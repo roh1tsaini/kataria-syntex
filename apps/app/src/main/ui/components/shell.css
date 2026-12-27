@@ -92,10 +92,10 @@
     visibility 0s var(--duration-navigation);
 }
 /* Wide layouts keep the sidebar track at its full width in both states: the
-   top row stays on the outer `--sidebar` frame, and closing the sidebar hides
-   only the flat panel below it while the work area expands left. */
+   top row stays put, and closing the sidebar narrows only the part below it
+   while the work area expands left. */
 /* The sidebar's top block holds the wordmark row with the Search and
-   open/close toggle pair on the outer frame, side by side beside the wordmark
+   open/close toggle pair, side by side beside the wordmark
    in both sidebar states. */
 .shell-sidebar-top {
   position: relative;
@@ -142,7 +142,7 @@
   min-height: var(--shell-company-row-h);
   align-items: center;
 }
-/* Open/close and Search stay mounted on the outer frame, side by side at the
+/* Open/close and Search stay mounted side by side at the
    top row's right end beside `threads.` in both sidebar states. */
 .shell-sidebar-actions {
   position: absolute;
@@ -393,10 +393,9 @@
   flex: 1;
   flex-direction: column;
 }
-/* The content top bar holds work tabs and the native drag region. It sits
-   outside the rounded work area panel, directly on the `--sidebar` outer shell
-   frame and directly above the rounded work area panel, and leaves room for
-   macOS traffic lights and Windows caption controls. */
+/* The content top bar holds work tabs and the native drag region. It is the
+   top of the flat work side, shares its fill, and leaves room for macOS
+   traffic lights and Windows caption controls. */
 .shell-topbar {
   position: relative;
   z-index: var(--z-drawer);
@@ -410,12 +409,11 @@
   border-bottom: 0;
   background: transparent;
 }
-/* 6px top + 36px tab + 6px bottom = 48px. The strip starts flush with the
-   rounded work area panel's left edge and ends 6px plus the window controls
-   from the right edge, matching the panel's right inset. */
+/* 6px top + 36px tab + 6px bottom = 48px. The strip starts one small step in
+   from the divider and ends beside the window controls. */
 .shell-topbar-tabbed {
-  padding: calc(var(--tl-inset) + var(--shell-frame-inset))
-    calc(var(--shell-frame-inset) + var(--wc-w)) var(--shell-frame-inset) 0;
+  padding: calc(var(--tl-inset) + var(--space-1-5))
+    calc(var(--space-1-5) + var(--wc-w)) var(--space-1-5) var(--space-1-5);
   gap: 0;
 }
 .shell-page-topic {
@@ -2231,13 +2229,13 @@
   padding-top: var(--space-grid);
   border-top: var(--border-w) solid var(--border);
 }
-/* Wide desktop shell frame. The sidebar tone fills the outer shell frame, the
-   work area column sits inside it as a rounded inset panel, and the sidebar
-   panel below the top row is a floating rounded card inset by the narrow frame
-   gap on all four sides. The top row (wordmark, Search, toggle) and the work
-   tabs stay on the outer `--sidebar` frame. The sidebar track keeps its width
-   in both states so the top bar never moves; closing the sidebar narrows the
-   panel to an icon rail and lets the work area expand left beside it. */
+/* Wide desktop shell: two flat sides. The sidebar is one full-height side in
+   the sidebar tone, the tabs and the page are the other in the page tone, and
+   one hairline divides them. Neither side floats, rounds or frames itself.
+   The sidebar track keeps its width in both states so the top bar never moves;
+   closing the sidebar narrows the part below the top row to an icon rail, the
+   top row joins the tabs as one header, and the page expands beside the
+   rail. */
 @media (width >= 768px) {
   :root {
     --sidebar-rail-btn: max(
@@ -2245,25 +2243,20 @@
       calc(var(--icon-size) + var(--space-5))
     );
     --sidebar-toggle-size: var(--sidebar-rail-btn);
-    /* The panel's inline padding keeps every row's leading edge on the top
-       row's 12px wordmark axis once the frame gap and border are counted. */
-    --sidebar-row-inset: calc(
-      var(--space-3) - var(--shell-frame-inset) - var(--border-w)
-    );
-    /* One rail button plus the row inset and both hairlines: the rail keeps
-       its icons centered on the panel's own axis with integer edges. */
+    /* Every row's leading edge sits on the top row's 12px wordmark axis. */
+    --sidebar-row-inset: var(--space-3);
+    /* One rail button, the row inset on both sides and the divider. */
     --sidebar-collapsed-w: calc(
-      var(--sidebar-rail-btn) + 2 * var(--sidebar-row-inset) + 2 *
-        var(--border-w)
+      var(--sidebar-rail-btn) + 2 * var(--sidebar-row-inset) + var(--border-w)
     );
-    /* The top row shares the app bar's height. The sidebar panel below it
-       starts at the top row's bottom edge, aligned with the work area panel's
-       top edge. */
+    /* The top row shares the app bar's height. */
     --shell-brand-row-h: var(--app-bar-h);
     --shell-company-row-h: var(--control-h-lg);
   }
-  .app-shell-root {
-    background: var(--sidebar);
+  /* In light themes the work side takes the card white, so the two sides read
+     apart at a glance; dark themes already separate them. */
+  :root:not(.dark) .app-shell-root {
+    --background: var(--card);
   }
   .shell-sidebar {
     position: relative;
@@ -2285,22 +2278,24 @@
     visibility: visible;
     transition: none;
   }
-  /* The panel fills the track: the top row sits on the outer `--sidebar`
-     frame, and the content below leaves the frame gap on its right edge so
-     the outer frame shows between the sidebar panel and the rounded work area
-     panel. */
+  /* Open, the whole track is one flat side closed by the divider. Closed, only
+     the rail below the top row keeps the sidebar tone. */
   .shell-sidebar-panel {
     width: 100%;
     min-width: 0;
     flex: 1 1 auto;
-    border-right: 0;
+    border-right: var(--border-w) solid var(--sidebar-border);
     padding-top: max(var(--tl-inset), var(--safe-area-inset-top));
     padding-bottom: 0;
+    background: var(--sidebar);
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar-panel {
+    border-right-color: transparent;
     background: transparent;
   }
   .shell-sidebar-top {
     padding-bottom: 0;
-    background: var(--sidebar);
+    background: transparent;
   }
   .shell-sidebar-actions {
     top: calc(
@@ -2308,28 +2303,24 @@
         (var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2
     );
   }
-  /* The Company switcher through Settings form one floating `--background`
-     card inset by the narrow frame gap on all four sides, with rounded
-     corners and a crisp hairline all around. The brand, Search and toggle
-     stay on the outer `--sidebar` frame above it. Closing the sidebar narrows
-     this card to the icon rail and leaves the top row untouched. */
+  /* Company through Settings. Closing the sidebar narrows this to the icon
+     rail, which then carries the tone, the header line and the divider. */
   .shell-sidebar-content {
     display: flex;
-    width: calc(var(--sidebar-w) - 2 * var(--shell-frame-inset));
+    width: 100%;
     min-width: 0;
     min-height: 0;
     flex: 1 1 auto;
     flex-direction: column;
-    margin: 0 var(--shell-frame-inset) var(--shell-frame-inset)
-      var(--shell-frame-inset);
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-surface);
-    background: var(--background);
+    border-top: var(--border-w) solid transparent;
+    background: var(--sidebar);
     overflow: hidden;
     transition: width var(--duration-navigation) var(--ease-surface);
   }
   .app-shell-root[data-sidebar="closed"] .shell-sidebar-content {
     width: var(--sidebar-collapsed-w);
+    border-top-color: var(--sidebar-border);
+    border-right: var(--border-w) solid var(--sidebar-border);
   }
   .shell-sidebar-content
     :is(.shell-company-row, .shell-navigation, .shell-sidebar-footer) {
@@ -2346,38 +2337,36 @@
   .shell-sidebar-content .shell-sidebar-footer {
     padding-bottom: var(--space-3);
   }
-  /* The column stays transparent on the sidebar frame; the rounded work area
-     panel is the direct work area child below the tab strip. */
   .app-shell-col {
     height: 100%;
     padding-top: var(--safe-area-inset-top);
   }
   /* Only the direct work area container: nested scrollers (the tab panes and
-     the Settings task workspace) keep their own edges. Closed, the work area
-     expands left beside the icon rail and keeps the same frame gap on its
-     left edge. */
+     the Settings task workspace) keep their own edges. Its top line is the one
+     divider under the tabs. Closed, it expands left to meet the icon rail. */
   .app-shell-col > .shell-workspace,
   .app-shell-col > .shell-scroll {
-    margin: 0 var(--shell-frame-inset) var(--shell-frame-inset) 0;
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-surface);
+    border-top: var(--border-w) solid var(--border);
     background: var(--background);
     transition: margin-left var(--duration-navigation) var(--ease-surface);
   }
   .app-shell-root[data-sidebar="closed"] .app-shell-col > .shell-workspace,
   .app-shell-root[data-sidebar="closed"] .app-shell-col > .shell-scroll {
-    margin-left: calc(
-      var(--shell-frame-inset) + var(--sidebar-collapsed-w) +
-        var(--shell-frame-inset) - var(--sidebar-w)
-    );
+    margin-left: calc(var(--sidebar-collapsed-w) - var(--sidebar-w));
   }
   .app-shell-col > .shell-workspace {
     overflow: clip;
   }
-  /* No actual top bar still leaves room for the outer wordmark and toggle.
-     The sidebar and work panels therefore share the same start edge here too. */
-  .app-shell-col:not([data-topbar="true"]) > .shell-workspace,
-  .app-shell-col:not([data-topbar="true"]) > .shell-scroll {
+  /* With no top bar the open work side runs to the window's top edge. Closed,
+     it starts below the wordmark row, level with the rail. */
+  .app-shell-root:not([data-sidebar="closed"])
+    .app-shell-col:not([data-topbar="true"])
+    > :is(.shell-workspace, .shell-scroll) {
+    border-top: 0;
+  }
+  .app-shell-root[data-sidebar="closed"]
+    .app-shell-col:not([data-topbar="true"])
+    > :is(.shell-workspace, .shell-scroll) {
     margin-top: var(--shell-brand-row-h);
   }
   .shell-nav-link {

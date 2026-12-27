@@ -21,7 +21,7 @@ async function openApp(page: Page) {
       ? page.locator(
           '.mobile-search-circle[aria-label="Search"]:not(:disabled)',
         )
-      : page.getByRole("searchbox", { name: "Search orders" }),
+      : page.getByRole("searchbox", { name: "Search order rows" }),
   ).toBeVisible();
   await page.evaluate(async () => {
     const url = "/src/main/ui/components/toast-store.ts";
@@ -364,7 +364,7 @@ test.describe("notification stack", () => {
     const search = phoneLayout(page)
       ? page.locator(".mobile-search-circle")
       : page.getByRole("searchbox", {
-          name: "Search orders",
+          name: "Search order rows",
         });
     await search.focus();
     await page.evaluate(() => {

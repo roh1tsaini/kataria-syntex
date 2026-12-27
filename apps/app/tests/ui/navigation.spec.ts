@@ -1791,7 +1791,7 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
     });
   const openTopBar = await readTopBar();
   expect(await readWorkLeft()).toBe(252);
-  expect(await readTabsLeft()).toBe(252);
+  expect(await readTabsLeft()).toBe(258);
   await close.click();
   await expect(root).toHaveAttribute("data-sidebar", "closed");
   await expect(sidebar).toBeVisible();
@@ -1821,8 +1821,8 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   ).toBeVisible();
   await expect(searchBtn).toBeVisible();
   expect(await readTopBar()).toEqual(openTopBar);
-  expect(await readWorkLeft()).toBe(60);
-  expect(await readTabsLeft()).toBe(252);
+  expect(await readWorkLeft()).toBe(61);
+  expect(await readTabsLeft()).toBe(258);
   expect(await page.evaluate(() => localStorage.getItem("ks-sidebar.v1"))).toBe(
     "closed",
   );
@@ -1835,8 +1835,8 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   await expect(
     sidebar.getByRole("img", { name: "threads.", exact: true }),
   ).toBeVisible();
-  expect(await readWorkLeft()).toBe(60);
-  expect(await readTabsLeft()).toBe(252);
+  expect(await readWorkLeft()).toBe(61);
+  expect(await readTabsLeft()).toBe(258);
   await open.click();
   await expect(root).toHaveAttribute("data-sidebar", "open");
   await expect(close).toBeFocused();
@@ -2043,8 +2043,8 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   await expect(page).toHaveURL(/\/color-recipes$/);
   await expect(page.locator(".work-tab-slot[data-entering]")).toHaveCount(0);
 
-  // Work tabs sit on the sidebar frame above the inset rounded work area
-  // panel, whose own top border divides them from the page.
+  // Two flat sides: the tabs and the page share the work side, and the page's
+  // own top border divides them.
   const workArea = await page.locator(".app-shell-col").evaluate((element) => {
     const style = getComputedStyle(element);
     return {
@@ -2096,19 +2096,19 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       };
     });
   expect(workPanel).toMatchObject({
-    borderTopLeftRadius: "20px",
-    borderBottomRightRadius: "20px",
+    borderTopLeftRadius: "0px",
+    borderBottomRightRadius: "0px",
     marginTop: "0px",
-    marginRight: "6px",
-    marginBottom: "6px",
+    marginRight: "0px",
+    marginBottom: "0px",
     borderTopWidth: "1px",
   });
   expect(
     Math.abs(workPanel.top - (topbar.top + topbar.height)),
-    "the rounded work area starts on the tab strip's bottom edge",
+    "the work area starts on the tab strip's bottom edge",
   ).toBeLessThanOrEqual(1);
   const sidebarSurface = await page
-    .locator(".shell-sidebar-content")
+    .locator(".shell-sidebar-panel")
     .evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
@@ -2129,20 +2129,20 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       };
     });
   expect(sidebarSurface).toMatchObject({
-    left: 6,
-    borderTopLeftRadius: "20px",
-    borderBottomRightRadius: "20px",
-    borderTopWidth: "1px",
+    top: 0,
+    left: 0,
+    borderTopLeftRadius: "0px",
+    borderBottomRightRadius: "0px",
+    borderTopWidth: "0px",
     borderRightWidth: "1px",
-    borderBottomWidth: "1px",
-    borderLeftWidth: "1px",
+    borderBottomWidth: "0px",
+    borderLeftWidth: "0px",
     boxShadow: "none",
     backdropFilter: "none",
   });
-  expect(sidebarSurface.top).toBe(workPanel.top);
-  expect(sidebarSurface.bottom).toBe((page.viewportSize()?.height ?? 0) - 6);
-  expect(workPanel.left - sidebarSurface.right).toBe(6);
-  expect(workPanel.bottom).toBe((page.viewportSize()?.height ?? 0) - 6);
+  expect(sidebarSurface.bottom).toBe(page.viewportSize()?.height);
+  expect(workPanel.left, "the two sides touch").toBe(sidebarSurface.right);
+  expect(workPanel.bottom).toBe(page.viewportSize()?.height);
   const sidebarTop = await page
     .locator(".shell-sidebar-top")
     .evaluate((element) => {
@@ -2159,14 +2159,14 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   expect(sidebarTop).toMatchObject({
     top: 0,
     left: 0,
-    right: 252,
+    right: 251,
     height: 48,
   });
   const shellColors = await page.evaluate(() => {
     const root = document.querySelector(".app-shell-root");
     if (!root) throw new Error("Missing shell root");
     const probe = document.createElement("div");
-    document.body.append(probe);
+    root.append(probe);
     probe.style.backgroundColor = "var(--sidebar)";
     const sidebarTone = getComputedStyle(probe).backgroundColor;
     probe.style.backgroundColor = "var(--background)";
@@ -2178,9 +2178,9 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       backgroundTone,
     };
   });
-  expect(shellColors.root).toBe(shellColors.sidebarTone);
-  expect(sidebarSurface.background).toBe(shellColors.backgroundTone);
-  expect(sidebarTop.background).toBe(shellColors.sidebarTone);
+  expect(shellColors.root).toBe(shellColors.backgroundTone);
+  expect(sidebarSurface.background).toBe(shellColors.sidebarTone);
+  expect(shellColors.sidebarTone).not.toBe(shellColors.backgroundTone);
   expect(workPanel.background).toBe(shellColors.backgroundTone);
 
   const firstTab = await page
@@ -2310,7 +2310,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   const openSidebarWidth = await readSidebarWidth();
   expect(openSidebarWidth).toBe(252);
   expect(await readWorkLeft()).toBe(252);
-  expect(await readTabsLeft()).toBe(252);
+  expect(await readTabsLeft()).toBe(258);
 
   const startSampler = () =>
     page.evaluate(() => {
@@ -2402,7 +2402,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     }[],
   ) => {
     for (const frame of frames) {
-      expect(Math.abs(frame.tabsLeft - 252)).toBeLessThanOrEqual(1);
+      expect(Math.abs(frame.tabsLeft - 258)).toBeLessThanOrEqual(1);
       expect(
         Math.abs(frame.wordmarkLeft - openTopBar.wordmark.x),
       ).toBeLessThanOrEqual(1);
@@ -2431,15 +2431,15 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   expect(closeFrames.length).toBeGreaterThan(0);
   const closingWork = closeFrames.map((frame) => frame.workLeft);
   expect(Math.max(...closingWork)).toBeLessThanOrEqual(252.5);
-  expect(Math.min(...closingWork)).toBeGreaterThanOrEqual(59.5);
+  expect(Math.min(...closingWork)).toBeGreaterThanOrEqual(60.5);
   for (let index = 1; index < closeFrames.length; index += 1) {
     expect(closeFrames[index].workLeft).toBeLessThanOrEqual(
       closeFrames[index - 1].workLeft + 0.5,
     );
   }
   expectTopBarFixed(closeFrames);
-  expect(await readWorkLeft()).toBe(60);
-  expect(await readTabsLeft()).toBe(252);
+  expect(await readWorkLeft()).toBe(61);
+  expect(await readTabsLeft()).toBe(258);
   expect(await readTopBar()).toEqual(openTopBar);
   await expect(sidebarContent).toBeVisible();
   await expect(sidebarContent).not.toHaveAttribute("inert", "");

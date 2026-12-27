@@ -71,20 +71,19 @@
    height. The shared stage rule caps the block at min(40rem, 72dvh), which
    left it stranded high on tall windows (768x1024, 1280x800). The floors
    below state the workspace panel's own height instead, so the block lands
-   on the panel's centre line: the frame insets and the page padding are the
-   panel's, and the top bar only exists on desktop or tabbed wide layouts,
+   on the panel's centre line: the page padding is the panel's, and the top bar only exists on desktop or tabbed wide layouts,
    which the column states as data-topbar. */
 @media (width >= 768px) {
   .app-shell-col:not([data-topbar="true"]) .page-empty-stage {
     min-height: calc(
-      100dvh - var(--shell-frame-inset) * 2 - var(--gutter) -
+      100dvh - var(--gutter) -
         max(var(--space-8), var(--safe-area-inset-bottom))
     );
   }
 
   .app-shell-col[data-topbar="true"] .page-empty-stage {
     min-height: calc(
-      100dvh - var(--app-bar-h) - var(--shell-frame-inset) - var(--gutter) -
+      100dvh - var(--app-bar-h) - var(--gutter) -
         max(var(--space-8), var(--safe-area-inset-bottom))
     );
   }

@@ -196,8 +196,7 @@
   color: var(--muted-foreground);
   /* One weight for every tab: a bolder active label re-measures wider than its
      own ellipsis allowed, so activating a tab would re-truncate its words and
-     shove its neighbours. The card fill, the control border, the ink and the
-     accent icon carry the active state instead. */
+     shove its neighbours. The tinted fill, the ink and the accent icon carry the active state instead. */
   font-weight: 500;
   transition:
     translate var(--tab-slide-duration, var(--duration-tab-reorder))
@@ -216,8 +215,8 @@
 .work-tab[data-shift="right"] {
   translate: var(--tab-drag-space) 0;
 }
-/* Inactive tabs are plain muted labels; hover adds only a quiet fill on the
-   sidebar frame, and only on pointers that can hover, so a tap never leaves a
+/* Inactive tabs are plain muted labels; hover adds only a quiet fill,
+   and only on pointers that can hover, so a tap never leaves a
    stuck fill. */
 @media (hover: hover) {
   .work-tab:hover {
@@ -226,8 +225,7 @@
   }
 }
 .work-tab[data-active="true"] {
-  background: var(--card);
-  border-color: var(--control-border);
+  background: var(--sidebar-active);
   color: var(--foreground);
 }
 
@@ -323,8 +321,7 @@
   width: var(--work-tab-h);
   height: var(--work-tab-h);
   border-radius: var(--radius-control);
-  border-color: var(--control-border);
-  background: var(--card);
+  background: transparent;
 }
 .work-tab-add:disabled,
 .work-tab-add[aria-disabled="true"] {
@@ -338,8 +335,7 @@
 }
 @media (hover: hover) {
   .work-tab-add:not(:disabled, [aria-disabled="true"]):hover {
-    border-color: var(--control-border-hover);
-    background: var(--surface-hover);
+    background: var(--sidebar-hover);
     color: var(--foreground);
   }
   .work-tab-close:hover {
@@ -395,7 +391,7 @@
 }
 /* Only the WhatsApp canvas pane takes keyboard focus (the F6 loop). Regular
    work tab panes hold focusable page controls and are not tab stops, so the
-   rounded work area never draws a ring around the whole page. */
+   work area never draws a ring around the whole page. */
 .shell-tab-pane-whatsapp:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: calc(-1 * var(--focus-outline-w));

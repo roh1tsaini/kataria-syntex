@@ -3224,9 +3224,8 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     tight(glyphReduced ?? ""),
     "reduced motion removes the glyph",
   ).toContain(".mobile-glyph-cross{display:none;}");
-  /* Wide desktop shell frame: the work tabs sit on the sidebar frame above an
-     inset rounded work area panel, and the sidebar is a floating rounded card
-     that narrows to an icon rail while the top bar stays. */
+  /* Wide desktop shell: two flat sides with one divider. The sidebar narrows
+     to an icon rail while the top bar stays. */
   expect(
     appShell,
     "the sidebar keeps one toggle control in its top row",
@@ -3250,13 +3249,19 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   );
   expect(
     wideCss,
-    "the sidebar panel floats on all four sides with rounded corners and a border all around",
+    "the open sidebar is one flat side closed by one divider",
   ).toMatch(
-    /\.shell-sidebar-content\s*\{[^}]*width:\s*calc\(var\(--sidebar-w\) - 2 \* var\(--shell-frame-inset\)\);[^}]*margin:\s*0 var\(--shell-frame-inset\) var\(--shell-frame-inset\)\s*var\(--shell-frame-inset\);[^}]*border:\s*var\(--border-w\) solid var\(--border\);[^}]*border-radius:\s*var\(--radius-surface\);[^}]*background:\s*var\(--background\);/,
+    /\.shell-sidebar-panel\s*\{[^}]*border-right:\s*var\(--border-w\) solid var\(--sidebar-border\);[^}]*background:\s*var\(--sidebar\);/,
   );
-  expect(wideCss, "the sidebar top row sits on the outer frame").toMatch(
-    /\.shell-sidebar-top\s*\{[^}]*background:\s*var\(--sidebar\);/,
-  );
+  for (const selector of [
+    ".shell-sidebar-content {",
+    ".app-shell-col > .shell-scroll {",
+  ]) {
+    expect(
+      ruleBlock(wideCss, selector),
+      `${selector} is flat, with no rounded frame`,
+    ).not.toMatch(/border-radius|border:|margin:/);
+  }
   expect(
     wideCss,
     "closing the sidebar narrows the panel to the icon rail",
@@ -3271,19 +3276,19 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   );
   expect(
     wideCss,
-    "the rounded work area panel is the direct work area child",
+    "one line under the tabs belongs to the direct work area child",
   ).toMatch(
-    /\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*border:\s*var\(--border-w\) solid var\(--border\);[^}]*border-radius:\s*var\(--radius-surface\);/,
+    /\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*border-top:\s*var\(--border-w\) solid var\(--border\);[^}]*background:\s*var\(--background\);/,
   );
   expect(
     wideCss,
     "the closed work area expands left beside the icon rail",
   ).toMatch(
-    /\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*margin-left:\s*calc\(\s*var\(--shell-frame-inset\) \+ var\(--sidebar-collapsed-w\) \+\s*var\(--shell-frame-inset\) - var\(--sidebar-w\)\s*\);/,
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*margin-left:\s*calc\(var\(--sidebar-collapsed-w\) - var\(--sidebar-w\)\);/,
   );
   expect(
     tight(ruleBlock(shell, ".shell-topbar {")),
-    "the top bar sits on the sidebar frame without a bottom divider",
+    "the page below owns the one divider under the tabs",
   ).toContain("border-bottom:0;");
   expect(
     appShell,

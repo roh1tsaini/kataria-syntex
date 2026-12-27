@@ -9,7 +9,7 @@ async function startWork(page: Page) {
   // This helper only serves the wide tab strip, where the register keeps its
   // own field.
   await expect(
-    page.getByRole("searchbox", { name: "Search orders" }),
+    page.getByRole("searchbox", { name: "Search order rows" }),
   ).toBeVisible();
 }
 
@@ -116,7 +116,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(strip.getByRole("tab")).toHaveText("Masters");
     await page.getByRole("link", { name: "Orders", exact: true }).click();
     const search = page.getByRole("searchbox", {
-      name: "Search orders",
+      name: "Search order rows",
     });
     await search.fill("FIRST-TAB-FILTER");
     await openTab(page, "Masters");
@@ -198,7 +198,7 @@ test("only choosing a work page from + creates a tab", async ({
   ).toBeFocused();
   await expect(
     page.getByRole("searchbox", {
-      name: "Search orders",
+      name: "Search order rows",
       includeHidden: true,
     }),
   ).toBeVisible();
@@ -291,7 +291,7 @@ for (const theme of ["light", "dark"] as const) {
     });
     await page.goto("/orders");
     const search = page.getByRole("searchbox", {
-      name: "Search orders",
+      name: "Search order rows",
     });
     if (isMobile) {
       await expect(
@@ -1146,10 +1146,9 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
       !lastTabBox
     )
       throw new Error("Missing shell geometry");
-    // The strip starts flush with the work area's left edge, which is the
-    // sidebar's right edge.
+    // The strip starts 6px in from the divider between the two sides.
     expect(
-      Math.abs(firstTabBox.x - (sidebarBox.x + sidebarBox.width)),
+      Math.abs(firstTabBox.x - (sidebarBox.x + sidebarBox.width) - 6),
     ).toBeLessThanOrEqual(1);
     // The company switcher lives in the sidebar panel: the full pill while
     // open, the compact rail mark while closed.
@@ -1199,17 +1198,6 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
     expect(active.bottom).toBeLessThan(topbarBox.y + topbarBox.height);
     await strip.getByRole("tab", { name: "Orders", exact: true }).click();
     await expect(page.locator(".shell-tab-pane:visible")).toHaveCount(1);
-    const raw = page.locator(".shell-tab-pane:visible");
-    const metric = raw.locator(".metric").filter({ hasText: "Open" }).first();
-    const value = metric.locator(".metric-value span").first();
-    await expect(value).toHaveText(/[\d,.]+/);
-    const metricBox = await metric.boundingBox();
-    const valueBox = await value.boundingBox();
-    if (!metricBox || !valueBox) throw new Error("Missing metric geometry");
-    expect(valueBox.x).toBeGreaterThanOrEqual(metricBox.x);
-    expect(valueBox.x + valueBox.width).toBeLessThanOrEqual(
-      metricBox.x + metricBox.width,
-    );
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

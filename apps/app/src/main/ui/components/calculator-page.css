@@ -139,25 +139,20 @@
 
 @media (width >= 768px) {
   .calculator-page {
-    /* Below the content top bar, which is measured rather than guessed, and
-       inset to match the rounded work area panel it covers. */
-    inset-block-start: var(--calculator-page-top, var(--shell-frame-inset));
-    inset-block-end: var(--shell-frame-inset);
-    inset-inline-start: 0;
-    inset-inline-end: var(--shell-frame-inset);
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-surface);
+    /* Below the content top bar, which is measured rather than guessed, flush
+       with the flat work side it covers. */
+    inset-block-start: var(--calculator-page-top, 0px);
+    inset-block-end: 0;
+    inset-inline: 0;
+    border-top: var(--border-w) solid var(--border);
     overflow: clip;
     padding-block-start: 0;
   }
 
   /* Closed, the calculator page expands left beside the icon rail with the
-     work area panel it covers. */
+     work side it covers. */
   .app-shell-root[data-sidebar="closed"] .calculator-page {
-    inset-inline-start: calc(
-      var(--shell-frame-inset) + var(--sidebar-collapsed-w) +
-        var(--shell-frame-inset) - var(--sidebar-w)
-    );
+    inset-inline-start: calc(var(--sidebar-collapsed-w) - var(--sidebar-w));
   }
 
   .calculator-page-stage {

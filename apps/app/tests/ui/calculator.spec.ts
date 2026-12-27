@@ -1746,7 +1746,7 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
   // The panel floats with no scrim, so the form beside it stays readable and
   // clickable while a figure is worked out.
   const search = page.getByRole("searchbox", {
-    name: "Search orders",
+    name: "Search order rows",
     exact: true,
   });
   await expect(search).toBeVisible();
@@ -2160,7 +2160,7 @@ test("wide: re-clicking the sidebar row focuses the open panel and closing hands
   await page.keyboard.type("12+");
 
   const search = page.getByRole("searchbox", {
-    name: "Search orders",
+    name: "Search order rows",
     exact: true,
   });
   await search.click();
