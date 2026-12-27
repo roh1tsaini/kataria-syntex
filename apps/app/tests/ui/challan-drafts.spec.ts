@@ -65,12 +65,10 @@ async function fillDraft(
       await page.keyboard.press("Escape");
     }
   }
+  await form
+    .getByRole("button", { name: "Add yarn without an order", exact: true })
+    .click();
   const group = form.locator(".dc-group-card").first();
-  if ((await group.count()) === 0) {
-    await form
-      .getByRole("button", { name: "Add yarn without an order", exact: true })
-      .click();
-  }
   await expect(group).toBeVisible();
   await pickOption(
     page,

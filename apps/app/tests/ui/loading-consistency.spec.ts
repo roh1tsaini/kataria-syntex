@@ -105,30 +105,22 @@ test("challan validation returns to the first invalid field and keeps the draft"
   await expect(form).toBeVisible();
   const partyCombo = form.getByRole("combobox", { name: "Party", exact: true });
   await partyCombo.click();
-  const partySearch = isMobile
-    ? page.getByRole("combobox", { name: /Search Party/i })
-    : partyCombo;
-  if (await partySearch.count()) await partySearch.fill("Shah");
+  // A short phone list has no search field.
+  if (!isMobile) await partyCombo.fill("Shah");
   const partyOption = page
     .getByRole("option", { name: /Shah Textiles/ })
     .first();
   if (isMobile) await partyOption.tap();
   else await partyOption.click();
 
-  let group = form.locator(".dc-group-card").first();
-  if ((await group.count()) === 0) {
-    await form
-      .getByRole("button", { name: "Add yarn without an order", exact: true })
-      .click();
-    group = form.locator(".dc-group-card").first();
-  }
+  await form
+    .getByRole("button", { name: "Add yarn without an order", exact: true })
+    .click();
+  const group = form.locator(".dc-group-card").first();
   await expect(group).toBeVisible();
   const denierCombo = group.getByRole("combobox", { name: /^Denier/ });
   await denierCombo.click();
-  const denierSearch = isMobile
-    ? page.getByRole("combobox", { name: /Search Denier/i })
-    : denierCombo;
-  if (await denierSearch.count()) await denierSearch.fill("150/48");
+  if (!isMobile) await denierCombo.fill("150/48");
   const denierOption = page.getByRole("option", { name: /^150\/48$/ }).first();
   if (isMobile) await denierOption.tap();
   else await denierOption.click();
