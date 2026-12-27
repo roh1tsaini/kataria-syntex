@@ -32,7 +32,7 @@ async function frameBoxes(page: Page): Promise<BootFrame> {
       // button, so it holds its own row from the boot frame on.
       registerHeading: box(".register-status-line"),
       toolbar: box(".register-toolbar"),
-      register: box(".ui-register"),
+      register: box(".ui-register, .order-rows-list-frame, .order-row-card"),
     };
   });
 }
@@ -72,11 +72,11 @@ function drift(
  * controls on a `.register-toolbar` row, and a register without one keeps the
  * compact Filter or Sort button beside its count line instead. Those
  * two shapes hold their own frames, so each route is measured against the one
- * it really paints.
+ * it really paints. `hasSummary` marks the registers with a metric strip.
  */
-for (const { path, viewSwitch } of [
-  { path: "/challans", viewSwitch: false },
-  { path: "/orders", viewSwitch: false },
+for (const { path, viewSwitch, hasSummary } of [
+  { path: "/challans", viewSwitch: false, hasSummary: true },
+  { path: "/orders", viewSwitch: false, hasSummary: false },
 ]) {
   test(`cold boot on ${path} holds the boot frame until the loaded register`, async ({
     page,
@@ -181,15 +181,16 @@ for (const { path, viewSwitch } of [
       ),
       "the loaded title keeps the boot skeleton's left edge",
     ).toBeLessThanOrEqual(2);
-    expect(
-      drift(
-        ".metric-strip height",
-        bootBoxes.metricStrip,
-        loadedBoxes.metricStrip,
-        "height",
-      ),
-      "the loaded summary keeps the boot strip's height",
-    ).toBeLessThanOrEqual(2);
+    if (hasSummary)
+      expect(
+        drift(
+          ".metric-strip height",
+          bootBoxes.metricStrip,
+          loadedBoxes.metricStrip,
+          "height",
+        ),
+        "the loaded summary keeps the boot strip's height",
+      ).toBeLessThanOrEqual(2);
     expect(
       drift(
         ".register-status-line top",

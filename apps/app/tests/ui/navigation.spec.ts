@@ -472,7 +472,7 @@ test("navigation lists Workspace and Manage groups in the wide sidebar and phone
   ).toBeVisible();
 });
 
-test("page navigation morphs size without fading the incoming page", async ({
+test("page navigation swaps pages without overlap and settles quickly", async ({
   page,
   isMobile,
 }) => {
@@ -487,7 +487,7 @@ test("page navigation morphs size without fading the incoming page", async ({
   });
   if (isMobile) await page.getByRole("button", menuName).click();
 
-  const transition = await page
+  const motion = await page
     .getByRole("link", { name: "Masters", exact: true })
     .filter({ visible: true })
     .evaluate(async (element) => {
@@ -495,83 +495,51 @@ test("page navigation morphs size without fading the incoming page", async ({
         throw new Error("Missing route link");
       const stage = document.querySelector(".shell-page-stage");
       if (!stage) throw new Error("Missing page stage");
-      let sawExitGhost = false;
-      let sawHeightMorph = false;
-      let liveFaded = false;
-      const checkOverlap = () => {
-        const ghost = stage.querySelector<HTMLElement>(
-          ".shell-transition-ghost",
-        );
-        const live = stage.querySelector<HTMLElement>(
-          ".shell-page-frame:not(.shell-page-exit)",
-        );
-        if (ghost) sawExitGhost = true;
-        const transition = stage.querySelector(".shell-page-transition");
-        if (
-          transition
-            ?.getAnimations()
-            .some(
-              (animation) =>
-                animation.effect instanceof KeyframeEffect &&
-                animation.effect
-                  .getKeyframes()
-                  .some((frame) => frame.height !== undefined),
-            )
-        ) {
-          sawHeightMorph = true;
-        }
-        if (ghost && live) {
-          const liveOpacity = Number(getComputedStyle(live).opacity);
-          if (liveOpacity < 0.98) liveFaded = true;
-        }
-      };
-      const observer = new MutationObserver(checkOverlap);
-      observer.observe(stage, { childList: true, subtree: true });
+      const opacities: number[] = [];
+      const rises: number[] = [];
+      let sawGhost = false;
+      let duration = 0;
+      let arrivedAt: number | null = null;
       element.click();
       const deadline = performance.now() + 5_000;
-      let newPageAt: number | null = null;
       while (performance.now() < deadline) {
         await new Promise(requestAnimationFrame);
-        checkOverlap();
-        if (
-          stage.querySelector(".shell-page-frame:not(.shell-page-exit) h1")
-            ?.textContent === "Masters"
-        ) {
-          newPageAt ??= performance.now();
-          if (performance.now() - newPageAt >= 350) break;
-        }
+        if (stage.querySelector(".shell-transition-ghost")) sawGhost = true;
+        const frame = stage.querySelector(".shell-page-frame");
+        if (frame?.querySelector("h1")?.textContent !== "Masters") continue;
+        const style = getComputedStyle(frame);
+        opacities.push(Number(style.opacity));
+        rises.push(
+          style.transform === "none" ? 0 : new DOMMatrix(style.transform).m42,
+        );
+        for (const animation of frame.getAnimations())
+          duration = Number(animation.effect?.getTiming().duration ?? 0);
+        arrivedAt ??= performance.now();
+        if (performance.now() - arrivedAt >= 350) break;
       }
-      observer.disconnect();
-      const transition = stage.querySelector(".shell-page-transition");
-      const live = stage.querySelector(
-        ".shell-page-frame:not(.shell-page-exit)",
-      );
-      const heightSettled =
-        transition && live
-          ? Math.abs(
-              transition.getBoundingClientRect().height -
-                live.getBoundingClientRect().height,
-            ) < 1
-          : false;
+      const frame = stage.querySelector(".shell-page-frame");
       return {
-        sawExitGhost,
-        sawHeightMorph,
-        liveFaded,
-        heightSettled,
-        reachedDestination: newPageAt !== null,
+        opacities,
+        rises,
+        sawGhost,
+        duration,
+        resting: frame ? getComputedStyle(frame).transform : "missing",
       };
     });
 
-  expect(transition.reachedDestination).toBe(true);
-  // Wide route changes crossfade the outgoing page while the incoming page
-  // stays fully opaque. Phone route changes remain instant.
-  expect(transition.sawExitGhost).toBe(!isMobile);
-  expect(transition.sawHeightMorph).toBe(!isMobile);
-  expect(transition.liveFaded).toBe(false);
-  expect(transition.heightSettled).toBe(true);
-  await expect(
-    page.getByRole("heading", { name: "Masters", exact: true }),
-  ).toBeVisible();
+  expect(motion.opacities.length, "the page arrived").toBeGreaterThan(0);
+  expect(motion.sawGhost, "the old page never overlaps the new one").toBe(
+    false,
+  );
+  expect(motion.duration, "the shared enter step").toBe(180);
+  expect(Math.min(...motion.opacities)).toBeGreaterThanOrEqual(0.7);
+  expect(Math.max(...motion.rises)).toBeLessThanOrEqual(8);
+  for (let index = 1; index < motion.rises.length; index += 1)
+    expect(motion.rises[index]).toBeLessThanOrEqual(
+      motion.rises[index - 1] + 0.01,
+    );
+  expect(motion.opacities.at(-1)).toBe(1);
+  expect(motion.resting, "no resting transform").toBe("none");
   await expect(page.locator(".shell-page-frame")).toHaveCount(1);
   await expect
     .poll(() => scroll.evaluate((element) => element.scrollTop))

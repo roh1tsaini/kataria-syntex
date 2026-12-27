@@ -28,6 +28,8 @@ import {
 } from "@/lib/job-work-flow-queries";
 import { useMasters } from "@/store/masters";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
+import { OrderRowsHeader } from "@/ui/components/order-rows/order-rows-header";
+import { OrderRowsSkeleton } from "@/ui/components/order-rows/order-rows-skeleton";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { OPEN_ORDER_ROW_NOUN, ORDER_ROW_NOUN } from "@/ui/lib/register-nouns";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -139,27 +141,7 @@ const OrderRowsLineList = memo(function OrderRowsLineList({
 
   return (
     <div className="order-rows-list-frame" role="table" aria-label="Order rows">
-      <div className="order-rows-header-row" role="row">
-        <span role="columnheader" aria-label="Select" />
-        <span role="columnheader">Item / party</span>
-        <span role="columnheader" className="order-rows-header-num">
-          Ordered
-        </span>
-        <span role="columnheader" className="order-rows-header-num">
-          Sent
-        </span>
-        <span role="columnheader" className="order-rows-header-num">
-          Returned
-        </span>
-        <span role="columnheader" className="order-rows-header-num">
-          Delivered
-        </span>
-        <span role="columnheader">Status</span>
-        <span role="columnheader">Worker / due</span>
-        <span role="columnheader" className="order-rows-header-actions">
-          Actions
-        </span>
-      </div>
+      <OrderRowsHeader />
       <ul
         ref={listRef}
         className="order-rows-line-virtual-list"
@@ -901,13 +883,11 @@ export function OrderRowsView({
           </div>
         </RegisterCard>
       ) : !firstPage ? (
-        <RegisterCard>
-          <DelayedSkeleton
-            reserve={<div className="register-loading-reserve" aria-hidden />}
-          >
-            <RegisterRowsSkeleton kind="orders" view="list" />
-          </DelayedSkeleton>
-        </RegisterCard>
+        <DelayedSkeleton
+          reserve={<div className="register-loading-reserve" aria-hidden />}
+        >
+          <OrderRowsSkeleton />
+        </DelayedSkeleton>
       ) : rows.length === 0 ? (
         <RegisterCard>
           {hasFilterCriteria ? (

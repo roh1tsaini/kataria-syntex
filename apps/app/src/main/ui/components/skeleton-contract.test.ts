@@ -245,14 +245,16 @@ test("page transitions never start a visible frame from transparent", () => {
   expect(source).not.toContain('fill: "backwards"');
   expect(source).not.toContain("delay:");
 
-  // Instant plans return before any clone is made. Push, pop and wide size
-  // morphs may copy a small outgoing page; large pages still skip the copy.
-  const instantReturn = source.indexOf('if (plan.kind === "instant") {');
+  // Instant and enter plans return before any clone is made. Only push and pop
+  // may copy a small outgoing page; large pages still skip the copy.
+  const instantReturn = source.indexOf(
+    'if (plan.kind === "instant" || plan.kind === "enter") {',
+  );
   const cloneCall = source.indexOf("prepareGhostClone(frame)");
   expect(instantReturn).toBeGreaterThanOrEqual(0);
   expect(
     cloneCall,
-    "only push, pop and size morph transitions may clone the outgoing page",
+    "only push and pop transitions may clone the outgoing page",
   ).toBeGreaterThan(instantReturn);
 
   // Fallback (no clone) and sibling view keyframes never animate the

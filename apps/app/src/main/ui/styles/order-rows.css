@@ -256,6 +256,16 @@
   white-space: nowrap;
 }
 
+/* Loading rows: the loaded row's own grid with quiet bars. */
+.order-row-line-loading + .order-row-line-loading {
+  border-top: var(--border-w) solid var(--border);
+}
+
+.order-rows-loading-cards {
+  display: grid;
+  gap: var(--space-2);
+}
+
 /* ── Compact cards (< 1280px, including 390px phone) ────────────────────── */
 
 .order-rows-virtual-list {

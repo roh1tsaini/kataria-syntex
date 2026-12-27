@@ -393,9 +393,9 @@ export function parseTransitionLocation(href: string): TransitionLocation {
   return parseTransitionLocationFallback(href);
 }
 
-/** A planned page transition: an instant swap, a size morph or a phone slide. */
+/** A planned page transition: a swap, a quick arrival or a phone slide. */
 export type PageTransitionPlan = {
-  kind: "instant" | "push" | "pop" | "morph";
+  kind: "instant" | "enter" | "push" | "pop";
   resetScroll: boolean;
 };
 
@@ -403,18 +403,11 @@ export type PageTransitionPlan = {
  * Plans the transition between two shell hrefs, purely from the layer each
  * one opens:
  * - Same layer (`null`): the same page stays; nothing animates.
- * - Wide route change: a size morph with a scroll reset. The incoming page
- *   paints at full opacity while the outgoing page crossfades and a bounded
- *   height difference glides. Large pages skip the clone.
- * - Phone route change: an instant swap with a scroll reset.
- * - Wide `?task=`/`?section=` change: an instant swap without a scroll
- *   reset, so task opens and closes feel crisp and the page frame never
- *   drops below full opacity. A transformed page frame would also become the
- *   containing block for every fixed layer inside it, and a fade from
- *   transparent would show a blank frame, so a page push slides on phone and
- *   on wide a task layer appears at once while a route change uses the morph.
- * - Phone `?task=`/`?section=` depth change: directional `push` and `pop`
- *   slides. A same-depth change swaps instantly.
+ * - Route change, wide or phone: `enter` with a scroll reset.
+ * - `?task=`/`?entry=` change on wide, and a same-depth one on phone: `enter`
+ *   without a scroll reset.
+ * - Phone `?task=`/`?section=` depth change: directional `push` and `pop`.
+ * - Wide Settings section change: an instant swap inside its own dialog.
  * - Reduced motion: always an instant swap.
  */
 export function planPageTransition(
@@ -425,21 +418,15 @@ export function planPageTransition(
   const prev = parseTransitionLocation(prevHref);
   const next = parseTransitionLocation(nextHref);
   if (prev.layerKey === next.layerKey) return null;
-  if (prev.pathname !== next.pathname) {
-    if (!options.phone && !options.reduced) {
-      return { kind: "morph", resetScroll: true };
+  const resetScroll = prev.pathname !== next.pathname;
+  if (options.reduced) return { kind: "instant", resetScroll };
+  if (!resetScroll) {
+    if (options.phone && next.depth !== prev.depth) {
+      return { kind: next.depth > prev.depth ? "push" : "pop", resetScroll };
     }
-    return { kind: "instant", resetScroll: true };
+    if (!options.phone && next.pathname === "/settings") {
+      return { kind: "instant", resetScroll };
+    }
   }
-  if (options.reduced) return { kind: "instant", resetScroll: false };
-  if (options.phone) {
-    if (next.depth > prev.depth) {
-      return { kind: "push", resetScroll: false };
-    }
-    if (next.depth < prev.depth) {
-      return { kind: "pop", resetScroll: false };
-    }
-    return { kind: "instant", resetScroll: false };
-  }
-  return { kind: "instant", resetScroll: false };
+  return { kind: "enter", resetScroll };
 }

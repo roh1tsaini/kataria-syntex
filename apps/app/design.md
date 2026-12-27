@@ -375,12 +375,12 @@ Android paints the stored skin before the WebView mounts. [LaunchAppearance.kt](
 
 Four curves, one job each, and every duration is a token so no screen invents its own timing.
 
-| Token             | Value                               | Job                                                                 |
-| ----------------- | ----------------------------------- | ------------------------------------------------------------------- |
-| `--ease-feedback` | `cubic-bezier(0.16, 1, 0.3, 1)`     | Presses, hovers and small reveals that must feel immediate          |
-| `--ease-surface`  | `cubic-bezier(0.32, 0.72, 0, 1)`    | Sheets, the drawer, the sidebar track, phone page pushes and morphs |
-| `--ease-exit`     | `cubic-bezier(0.32, 0, 0.67, 0)`    | Anything leaving, so a closing layer accelerates away               |
-| `--ease-spring`   | `cubic-bezier(0.34, 1.22, 0.64, 1)` | Sliding indicators and small pills, one overshoot that still lands  |
+| Token             | Value                               | Job                                                                               |
+| ----------------- | ----------------------------------- | --------------------------------------------------------------------------------- |
+| `--ease-feedback` | `cubic-bezier(0.16, 1, 0.3, 1)`     | Presses, hovers and small reveals that must feel immediate                        |
+| `--ease-surface`  | `cubic-bezier(0.32, 0.72, 0, 1)`    | Page changes, sheets, the drawer, the sidebar track, phone page pushes and morphs |
+| `--ease-exit`     | `cubic-bezier(0.32, 0, 0.67, 0)`    | Anything leaving, so a closing layer accelerates away                             |
+| `--ease-spring`   | `cubic-bezier(0.34, 1.22, 0.64, 1)` | Sliding indicators and small pills, one overshoot that still lands                |
 
 | Duration          | Value          | Used by                                                                   |
 | ----------------- | -------------- | ------------------------------------------------------------------------- |
@@ -397,8 +397,9 @@ Four curves, one job each, and every duration is a token so no screen invents it
 
 - **Enter and exit are not symmetric.** Leaving is always shorter than arriving, and every departing layer accelerates away on the exit curve. The shared exit is 120ms. Only two layers use a longer local exit: a wide dialog uses 130ms, and a phone island and its scrim use 170ms so the tall island clears before the portal unmounts.
 
-- **Phone page push.** A task-layer push and pop animate the outgoing ghost, dim and incoming frame over the navigation duration.
-- **Wide page change.** A route change crossfades the outgoing page and morphs a bounded height difference with the shared enter and exit steps, so a narrow table and a larger table do not jump. The incoming page stays fully opaque and its frame is never transformed, because that would capture fixed descendants as its containing block. Large pages skip the outgoing clone, and reduced motion swaps instantly.
+- **Phone page push.** Opening or closing a task page on a phone slides: the outgoing ghost, dim and incoming frame move over the navigation duration.
+- **Page change.** Every route change on wide and phone, and a task page opening or closing on wide, plays one motion: the outgoing page leaves in the same frame, and the incoming page rises 8px (`--space-2`) while it settles from 0.72 opacity over `--duration-morph-open` (180ms) on `--ease-surface`. The two pages never overlap, page height never animates, and no frame is blank. Reduced motion swaps instantly.
+- **Forms open ready.** Each register loads its own form and detail pages once it is idle, so the first open plays the page change straight into its content.
 
 - **A wide dialog settles on one step.** Plain, form and alert dialogs are centered cards: lift 6px from 0.96 scale over 200ms on the surface curve, and leave in 130ms on the exit curve. A phone island keeps sheet motion. Give the search launcher the same `@starting-style` step so a lazy palette still enters after its chunk loads; reduced motion lands it immediately.
 - **The floating calculator takes the wide dialog's step.** It lifts from that same scale on the overlay entrance, and its opacity and transform leave on the exit curve while the panel is still painted, so `display: none` lands only after they end.

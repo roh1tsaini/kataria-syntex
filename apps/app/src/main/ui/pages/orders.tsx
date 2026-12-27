@@ -1,4 +1,7 @@
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
+import { OrdersModeSwitch } from "@/ui/components/order-rows/orders-mode-switch";
+import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
+import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import { ORDER_NOUN } from "@/ui/lib/register-nouns";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
@@ -154,6 +157,7 @@ const OrderNotAvailablePage = lazyRoute(() =>
 const preloadOrderDetails = () => {
   void OrderDetailsPage.preload().catch(() => {});
 };
+const ORDER_LAYERS = [OrderForm, OrderDetailsPage];
 
 type Layer = { kind: "new" } | { kind: "detail" | "edit"; id: string };
 
@@ -186,55 +190,6 @@ const STATUS_OPTIONS: readonly {
 ];
 
 const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
-
-function OrdersModeSwitch({
-  value,
-  onChange,
-}: {
-  value: OrdersViewMode;
-  onChange: (next: OrdersViewMode) => void;
-}) {
-  return (
-    <div className="orders-mode-switch">
-      <SlidingChoiceGroup
-        role="group"
-        aria-label="Rows or orders"
-        className="register-view-choices segmented-choice"
-      >
-        {(["rows", "orders"] as const).map((option) => (
-          <Button
-            key={option}
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-pressed={value === option}
-            data-choice-item=""
-            onClick={() => onChange(option)}
-          >
-            <SlidingChoiceIndicator active={value === option} />
-            {option === "rows" ? "Rows" : "Orders"}
-          </Button>
-        ))}
-      </SlidingChoiceGroup>
-    </div>
-  );
-}
-
-function useCompactDesktopList(): boolean {
-  const [matches, setMatches] = useState(() =>
-    typeof window !== "undefined"
-      ? window.matchMedia("(min-width: 1280px)").matches
-      : false,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia("(min-width: 1280px)");
-    const onChange = (event: MediaQueryListEvent) => setMatches(event.matches);
-    setMatches(mql.matches);
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
-  }, []);
-  return matches;
-}
 
 function orderItemsMeta(order: OrderRecord): string {
   const count = order.lines.filter(
@@ -670,6 +625,7 @@ export function OrdersPage() {
     suppressLayerFocusRef.current(),
   );
   const { mode, setMode } = useOrdersMode();
+  useIdlePreload(ORDER_LAYERS);
   const phone = useFormFactor();
   const compactDesktop = useCompactDesktopList();
   const wide = useWideLayout();

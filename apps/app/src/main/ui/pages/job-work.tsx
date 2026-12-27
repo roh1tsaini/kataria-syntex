@@ -50,6 +50,7 @@ import { lazyRoute } from "@/lib/lazy-route";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { MoreMenu } from "@/ui/components/more-menu";
+import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import {
   LOT_NOUN,
   OUT_LOT_NOUN,
@@ -146,6 +147,7 @@ const ChallanSeriesPage = lazyRoute(() =>
     default: module.ChallanSeriesPage,
   })),
 );
+const PAGE_LAYERS = [JobWorkForm, JobWorkDetails];
 
 type JobWorkLayer =
   { kind: "new" } | { kind: "series" } | { kind: "view" | "edit"; id: string };
@@ -912,6 +914,7 @@ function JobWorkEditLayer({
 }
 
 export function JobWorkPage() {
+  useIdlePreload(PAGE_LAYERS);
   const phone = useFormFactor();
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);

@@ -1,4 +1,5 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import { MASTER_NOUNS } from "@/ui/lib/register-nouns";
 import {
   memo,
@@ -104,6 +105,7 @@ const MasterFormPage = lazyRoute(() =>
 const preloadMasterForm = () => {
   void MasterFormPage.preload().catch(() => {});
 };
+const PAGE_LAYERS = [MasterFormPage];
 
 const SORTS: RegisterSortOption<"name">[] = [
   { label: "Name: A to Z", sort: { key: "name", direction: "asc" } },
@@ -525,6 +527,7 @@ function MasterErrorDialog({
 }
 
 export function MastersPage() {
+  useIdlePreload(PAGE_LAYERS);
   const [searchParams, setSearchParams] = useLiveSearchParams();
   const parsed = masterKindSchema.safeParse(searchParams.get("list"));
   const requestedKind = parsed.success ? parsed.data : "company";

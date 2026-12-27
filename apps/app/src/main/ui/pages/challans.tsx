@@ -1,4 +1,5 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import { CHALLAN_NOUN } from "@/ui/lib/register-nouns";
 import {
   memo,
@@ -94,6 +95,7 @@ const preloadChallanDetails = () => {
 const preloadChallanForm = () => {
   void ChallanForm.preload().catch(() => {});
 };
+const PAGE_LAYERS = [ChallanForm, ChallanDetailsPage, JobWorkForm];
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
@@ -626,6 +628,7 @@ const ChallanTableList = memo(function ChallanTableList({
 });
 
 export function ChallansPage() {
+  useIdlePreload(PAGE_LAYERS);
   const companyId = useMasters((state) => state.activeCompanyId);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const noCompany = companiesLoaded && !companyId;

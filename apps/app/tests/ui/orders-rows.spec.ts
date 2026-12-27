@@ -50,7 +50,9 @@ test.describe("Orders row-by-row view", () => {
 
     // Every row shows Ordered, Sent, Returned, Delivered steps: once in the
     // sticky header on wide (>= 1280px), and on one line inside each card on phone.
-    const rowSelector = isMobile ? ".order-row-card" : ".order-row-line";
+    const rowSelector = isMobile
+      ? ".order-row-card[data-row-id]"
+      : ".order-row-line[data-row-id]";
     const firstRow = page.locator(rowSelector).first();
     await expect(firstRow).toBeVisible();
     if (isMobile) {
@@ -121,7 +123,9 @@ test.describe("Orders row-by-row view", () => {
     page,
     isMobile,
   }) => {
-    const rowSelector = isMobile ? ".order-row-card" : ".order-row-line";
+    const rowSelector = isMobile
+      ? ".order-row-card[data-row-id]"
+      : ".order-row-line[data-row-id]";
     await page.goto("/orders");
     await expect(page.locator(rowSelector).first()).toBeVisible();
     const stages = page.getByRole("group", {
@@ -143,7 +147,9 @@ test.describe("Orders row-by-row view", () => {
     page,
     isMobile,
   }) => {
-    const rowSelector = isMobile ? ".order-row-card" : ".order-row-line";
+    const rowSelector = isMobile
+      ? ".order-row-card[data-row-id]"
+      : ".order-row-line[data-row-id]";
     await page.goto("/orders");
     const rows = page.locator(rowSelector);
     await expect(rows.first()).toBeVisible();
@@ -201,7 +207,9 @@ test.describe("Orders row-by-row view", () => {
     page,
     isMobile,
   }) => {
-    const rowSelector = isMobile ? ".order-row-card" : ".order-row-line";
+    const rowSelector = isMobile
+      ? ".order-row-card[data-row-id]"
+      : ".order-row-line[data-row-id]";
     await page.goto("/orders");
     const notSentChip = page
       .getByRole("group", { name: "Order row filters", exact: true })

@@ -22,6 +22,12 @@ import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { useMasters } from "@/store/masters";
 import { PageLayout } from "@/ui/components/page-layout";
+import {
+  OrderRowsSkeleton,
+  PendingNeedChips,
+} from "@/ui/components/order-rows/order-rows-skeleton";
+import { OrdersModeSwitch } from "@/ui/components/order-rows/orders-mode-switch";
+import { useOrdersMode } from "@/ui/components/order-rows/use-orders-mode";
 import { PageHeader } from "@/ui/components/page-header";
 import {
   PagePrimaryAction,
@@ -587,15 +593,41 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
 
 function OrdersSkeleton() {
   const phone = useFormFactor();
+  const { mode } = useOrdersMode();
   const { view: savedView } = useRegisterView("list");
   // Phone has no List/Board switch: it loads the section chip row over the list.
   const view = phone ? "list" : savedView;
+  const modeSwitch = <OrdersModeSwitch value={mode} disabled />;
+  if (mode === "rows") {
+    return (
+      <PageLayout role="status" aria-label="Loading orders…">
+        <StaticPageHeader
+          title="Orders"
+          action={{ icon: Plus, label: "New order" }}
+        />
+        <section className="register-section" aria-hidden>
+          {phone && <div className="orders-phone-top-row">{modeSwitch}</div>}
+          <PendingRegisterToolbar
+            showViewControl
+            viewControl={modeSwitch}
+            title="Orders"
+            srOnlyTitle
+            searchLabel="Search order rows"
+            placeholder="Search party, order, denier, color"
+            lead={<PendingNeedChips />}
+          />
+          <OrderRowsSkeleton />
+        </section>
+      </PageLayout>
+    );
+  }
   return (
     <PageLayout role="status" aria-label="Loading orders…">
       <StaticPageHeader
         title="Orders"
         action={{ icon: Plus, label: "New order" }}
       />
+      {phone && <div className="mb-3">{modeSwitch}</div>}
       <MetricStrip
         className="register-summary"
         label="Order summary"
@@ -611,7 +643,7 @@ function OrdersSkeleton() {
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           showViewControl
-          view={view}
+          viewControl={modeSwitch}
           title="Orders"
           srOnlyTitle
           searchLabel="Search orders"
