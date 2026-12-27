@@ -1683,9 +1683,9 @@ test("the phone header owns Calculator as one more circle of its own family", ()
   for (const rule of closedRules) {
     expect(
       rule.selector,
-      "no closed-sidebar rule touches the top bar or its controls",
+      "closing only tightens the control pair; the wordmark and tabs keep no rule of their own",
     ).not.toMatch(
-      /\.shell-topbar|\.shell-sidebar-top|\.shell-brand|\.shell-sidebar-actions|\.shell-search-trigger|\.shell-sidebar-toggle/,
+      /\.shell-topbar|\.shell-sidebar-top|\.shell-brand|\.shell-search-trigger|\.shell-sidebar-toggle/,
     );
   }
 
@@ -3237,15 +3237,15 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   const wideCss = mediaBlocks(shell, "@media (width >= 768px)").join("\n");
   expect(
     wideCss,
-    "the wide sidebar track keeps its width in both states",
+    "the wide sidebar track travels on the navigation step",
   ).toMatch(
-    /\.shell-sidebar\s*\{[^}]*width:\s*var\(--sidebar-w\);[^}]*transition:\s*none;/,
+    /\.shell-sidebar\s*\{[^}]*width:\s*var\(--sidebar-w\);[^}]*transition:\s*width var\(--duration-navigation\) var\(--ease-surface\);/,
   );
   expect(
     wideCss,
-    "the closed sidebar track stays visible and keeps its width",
+    "the closed sidebar track stays visible and hugs the top row",
   ).toMatch(
-    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar\s*\{[^}]*width:\s*var\(--sidebar-w\);[^}]*transform:\s*none;[^}]*visibility:\s*visible;/,
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar\s*\{[^}]*width:\s*var\(--sidebar-closed-w\);[^}]*transform:\s*none;[^}]*visibility:\s*visible;/,
   );
   expect(
     wideCss,
@@ -3284,7 +3284,7 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     wideCss,
     "the closed work area expands left beside the icon rail",
   ).toMatch(
-    /\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*margin-left:\s*calc\(var\(--sidebar-collapsed-w\) - var\(--sidebar-w\)\);/,
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*margin-left:\s*calc\(\s*var\(--sidebar-collapsed-w\) - var\(--sidebar-closed-w\)\s*\);/,
   );
   expect(
     tight(ruleBlock(shell, ".shell-topbar {")),

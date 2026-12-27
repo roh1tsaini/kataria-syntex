@@ -91,9 +91,6 @@
     transform var(--duration-navigation) var(--ease-surface),
     visibility 0s var(--duration-navigation);
 }
-/* Wide layouts keep the sidebar track at its full width in both states: the
-   top row stays put, and closing the sidebar narrows only the part below it
-   while the work area expands left. */
 /* The sidebar's top block holds the wordmark row with the Search and
    open/close toggle pair, side by side beside the wordmark
    in both sidebar states. */
@@ -2232,10 +2229,9 @@
 /* Wide desktop shell: two flat sides. The sidebar is one full-height side in
    the sidebar tone, the tabs and the page are the other in the page tone, and
    one hairline divides them. Neither side floats, rounds or frames itself.
-   The sidebar track keeps its width in both states so the top bar never moves;
-   closing the sidebar narrows the part below the top row to an icon rail, the
-   top row joins the tabs as one header, and the page expands beside the
-   rail. */
+   Closing the sidebar narrows the part below the top row to an icon rail and
+   the page expands beside it. The top row tightens around the wordmark, Search
+   and the toggle, and the tabs move in beside them as one header. */
 @media (width >= 768px) {
   :root {
     --sidebar-rail-btn: max(
@@ -2248,6 +2244,13 @@
     /* One rail button, the row inset on both sides and the divider. */
     --sidebar-collapsed-w: calc(
       var(--sidebar-rail-btn) + 2 * var(--sidebar-row-inset) + var(--border-w)
+    );
+    /* Closed, the top row hugs its own content: the wordmark (4.25 times its
+       type size), Search and the toggle, so the tabs move in beside them. */
+    --sidebar-closed-w: calc(
+      var(--space-3) + var(--text-brand) * 4.25 + var(--space-3) + 2 *
+        var(--sidebar-toggle-size) + var(--space-1) + var(--space-1-5) +
+        var(--border-w)
     );
     /* The top row shares the app bar's height. */
     --shell-brand-row-h: var(--app-bar-h);
@@ -2265,18 +2268,16 @@
     z-index: auto;
     flex: 0 0 auto;
     width: var(--sidebar-w);
-    inline-size: var(--sidebar-w);
     overflow: clip;
     visibility: visible;
     transform: none;
-    transition: none;
+    transition: width var(--duration-navigation) var(--ease-surface);
   }
   .app-shell-root[data-sidebar="closed"] .shell-sidebar {
-    width: var(--sidebar-w);
-    inline-size: var(--sidebar-w);
+    width: var(--sidebar-closed-w);
     transform: none;
     visibility: visible;
-    transition: none;
+    transition: width var(--duration-navigation) var(--ease-surface);
   }
   /* Open, the whole track is one flat side closed by the divider. Closed, only
      the rail below the top row keeps the sidebar tone. */
@@ -2302,12 +2303,18 @@
       max(var(--tl-inset), var(--safe-area-inset-top)) +
         (var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2
     );
+    transition: inset-inline-end var(--duration-navigation) var(--ease-surface);
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar-actions {
+    inset-inline-end: var(--space-1-5);
   }
   /* Company through Settings. Closing the sidebar narrows this to the icon
      rail, which then carries the tone, the header line and the divider. */
   .shell-sidebar-content {
     display: flex;
-    width: 100%;
+    /* A fixed open width keeps this edge on the page's left edge while both
+       travel. */
+    width: calc(var(--sidebar-w) - var(--border-w));
     min-width: 0;
     min-height: 0;
     flex: 1 1 auto;
@@ -2352,7 +2359,7 @@
   }
   .app-shell-root[data-sidebar="closed"] .app-shell-col > .shell-workspace,
   .app-shell-root[data-sidebar="closed"] .app-shell-col > .shell-scroll {
-    margin-left: calc(var(--sidebar-collapsed-w) - var(--sidebar-w));
+    margin-left: calc(var(--sidebar-collapsed-w) - var(--sidebar-closed-w));
   }
   .app-shell-col > .shell-workspace {
     overflow: clip;

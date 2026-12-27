@@ -1799,15 +1799,15 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
     .poll(() =>
       sidebar.evaluate((element) => element.getBoundingClientRect().width),
     )
-    .toBe(252);
+    .toBe(209);
   await expect(open).toBeFocused();
   await expect(open).not.toHaveAttribute("title");
   await open.hover();
   await expect(page.locator(".ui-tooltip")).toHaveText(/Ctrl or Cmd \+ B/);
   await page.mouse.move(0, 0);
-  // Only the panel below the top row narrows to the icon rail: the wordmark,
-  // Search, toggle and work tabs stay on the same pixels while the work area
-  // expands left beside the rail.
+  // The panel below the top row narrows to the icon rail and the page expands
+  // beside it. The wordmark stays put while Search, the toggle and the tabs
+  // move in beside it with even gaps.
   const sidebarContent = sidebar.locator(".shell-sidebar-content");
   await expect(sidebarContent).toBeVisible();
   await expect(sidebarContent).not.toHaveAttribute("inert", "");
@@ -1820,9 +1820,17 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
     sidebar.getByRole("img", { name: "threads.", exact: true }),
   ).toBeVisible();
   await expect(searchBtn).toBeVisible();
-  expect(await readTopBar()).toEqual(openTopBar);
+  const closedTopBar = await readTopBar();
+  expect(closedTopBar.wordmark).toEqual(openTopBar.wordmark);
+  expect(closedTopBar.search.x).toBeLessThan(openTopBar.search.x);
+  const gaps = [
+    closedTopBar.search.x -
+      (closedTopBar.wordmark.x + closedTopBar.wordmark.width),
+    closedTopBar.tabs.x - (closedTopBar.toggle.x + closedTopBar.toggle.width),
+  ];
+  for (const gap of gaps) expect(Math.abs(gap - 12)).toBeLessThanOrEqual(1.5);
   expect(await readWorkLeft()).toBe(61);
-  expect(await readTabsLeft()).toBe(258);
+  expect(await readTabsLeft()).toBe(215);
   expect(await page.evaluate(() => localStorage.getItem("ks-sidebar.v1"))).toBe(
     "closed",
   );
@@ -1836,7 +1844,7 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
     sidebar.getByRole("img", { name: "threads.", exact: true }),
   ).toBeVisible();
   expect(await readWorkLeft()).toBe(61);
-  expect(await readTabsLeft()).toBe(258);
+  expect(await readTabsLeft()).toBe(215);
   await open.click();
   await expect(root).toHaveAttribute("data-sidebar", "open");
   await expect(close).toBeFocused();
@@ -2393,7 +2401,9 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       };
       return host.__sidebarMotion?.frames ?? [];
     });
-  const expectTopBarFixed = (
+  // The wordmark never moves; Search, the toggle and the tabs travel together
+  // between their open and closed places without overshooting either.
+  const expectTopBarGlides = (
     frames: {
       tabsLeft: number;
       wordmarkLeft: number;
@@ -2402,21 +2412,18 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     }[],
   ) => {
     for (const frame of frames) {
-      expect(Math.abs(frame.tabsLeft - 258)).toBeLessThanOrEqual(1);
       expect(
         Math.abs(frame.wordmarkLeft - openTopBar.wordmark.x),
       ).toBeLessThanOrEqual(1);
-      expect(
-        Math.abs(frame.searchLeft - openTopBar.search.x),
-      ).toBeLessThanOrEqual(1);
-      expect(
-        Math.abs(frame.toggleLeft - openTopBar.toggle.x),
-      ).toBeLessThanOrEqual(1);
+      expect(frame.tabsLeft).toBeGreaterThanOrEqual(214.5);
+      expect(frame.tabsLeft).toBeLessThanOrEqual(258.5);
+      expect(frame.searchLeft).toBeLessThanOrEqual(openTopBar.search.x + 0.5);
+      expect(frame.toggleLeft).toBeLessThan(frame.tabsLeft - 36);
     }
   };
 
-  // Closing narrows the sidebar panel to the icon rail: the top bar stays on
-  // the same pixels while the work area expands left beside the rail.
+  // Closing narrows the sidebar panel to the icon rail, the page expands
+  // beside it and the top row tightens around the wordmark.
   await startSampler();
   await page
     .getByRole("button", { name: "Close sidebar", exact: true })
@@ -2426,7 +2433,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     "data-sidebar",
     "closed",
   );
-  await expect.poll(readSidebarWidth).toBe(252);
+  await expect.poll(readSidebarWidth).toBe(209);
   const closeFrames = await readSampler();
   expect(closeFrames.length).toBeGreaterThan(0);
   const closingWork = closeFrames.map((frame) => frame.workLeft);
@@ -2437,10 +2444,9 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       closeFrames[index - 1].workLeft + 0.5,
     );
   }
-  expectTopBarFixed(closeFrames);
+  expectTopBarGlides(closeFrames);
   expect(await readWorkLeft()).toBe(61);
-  expect(await readTabsLeft()).toBe(258);
-  expect(await readTopBar()).toEqual(openTopBar);
+  expect(await readTabsLeft()).toBe(215);
   await expect(sidebarContent).toBeVisible();
   await expect(sidebarContent).not.toHaveAttribute("inert", "");
   await expect(
@@ -2456,7 +2462,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   await expect(toggleButton).toBeVisible();
 
   // Opening restores the panel and returns the work area to its open edge
-  // while the top bar stays on the same pixels.
+  // while the top row returns to its open places.
   const closedWorkLeft = await readWorkLeft();
   await startSampler();
   await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
@@ -2475,13 +2481,14 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       openFrames[index - 1].workLeft - 0.5,
     );
   }
-  expectTopBarFixed(openFrames);
+  expectTopBarGlides(openFrames);
   await expect
     .poll(async () => Math.abs((await readWorkLeft()) - 252))
     .toBeLessThanOrEqual(1);
   await expect
     .poll(async () => Math.abs((await readSidebarWidth()) - openSidebarWidth))
     .toBeLessThanOrEqual(0.5);
+  await expect.poll(readTopBar).toEqual(openTopBar);
   await expect(sidebarContent).toBeVisible();
   await expect(sidebarContent).not.toHaveAttribute("inert", "");
   const reopenedCompanyBox = await sidebar

@@ -152,7 +152,9 @@
   /* Closed, the calculator page expands left beside the icon rail with the
      work side it covers. */
   .app-shell-root[data-sidebar="closed"] .calculator-page {
-    inset-inline-start: calc(var(--sidebar-collapsed-w) - var(--sidebar-w));
+    inset-inline-start: calc(
+      var(--sidebar-collapsed-w) - var(--sidebar-closed-w)
+    );
   }
 
   .calculator-page-stage {

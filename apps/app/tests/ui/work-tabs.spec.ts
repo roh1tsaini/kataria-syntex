@@ -1087,7 +1087,7 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
       .poll(() =>
         sidebar.evaluate((element) => element.getBoundingClientRect().width),
       )
-      .toBe(252);
+      .toBe(sidebarOpen ? 252 : 209);
     const sidebarContent = sidebar.locator(".shell-sidebar-content");
     await expect(sidebarContent).toBeVisible();
     if (!sidebarOpen) {
@@ -1108,7 +1108,9 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
         brandBox.y + brandBox.height,
       );
       expect(
-        Math.abs(openBox.x + openBox.width - (sidebarBox.x + 252 - 12)),
+        Math.abs(
+          openBox.x + openBox.width - (sidebarBox.x + sidebarBox.width - 7),
+        ),
       ).toBeLessThanOrEqual(1);
       await expect(sidebar.locator(".shell-brand-wordmark")).toBeVisible();
     }
