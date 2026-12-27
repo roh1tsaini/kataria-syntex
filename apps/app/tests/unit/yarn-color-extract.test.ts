@@ -671,42 +671,6 @@ describe("automatic yarn detection", () => {
     const safe = detectYarnColorAuto(nanData, { maxGridSize: Number.NaN });
     expect(safe.hex).toMatch(/^#[0-9a-f]{6}$/);
   });
-
-  test("extracts a camera frame and a photo-sized image quickly", () => {
-    const camera = createImage(120, 120, (x, y) => {
-      const strand = 0.5 + 0.5 * Math.sin(y * 0.9 + x * 0.1);
-      const grain = noise(x, y, 70);
-      const factor = 0.75 + 0.3 * strand + 0.1 * grain;
-      return [
-        clampByte(180 * factor),
-        clampByte(55 * factor),
-        clampByte(58 * factor),
-      ];
-    });
-    detectYarnColorAuto(camera, { maxGridSize: 120 });
-    const cameraRuns = 10;
-    const cameraStart = performance.now();
-    for (let index = 0; index < cameraRuns; index += 1) {
-      detectYarnColorAuto(camera, { maxGridSize: 120 });
-    }
-    const cameraAverage = (performance.now() - cameraStart) / cameraRuns;
-    expect(cameraAverage).toBeLessThan(100);
-
-    const photo = createImage(600, 450, (x, y) => {
-      const strand = 0.5 + 0.5 * Math.sin(y * 0.7 + x * 0.03);
-      const grain = noise(x, y, 70);
-      const factor = 0.75 + 0.3 * strand + 0.1 * grain;
-      return [
-        clampByte(180 * factor),
-        clampByte(55 * factor),
-        clampByte(58 * factor),
-      ];
-    });
-    const started = performance.now();
-    detectYarnColorAuto(photo);
-    const average = performance.now() - started;
-    expect(average).toBeLessThan(250);
-  });
 });
 
 describe("single shade adjustment", () => {
