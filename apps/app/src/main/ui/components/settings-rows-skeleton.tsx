@@ -25,7 +25,7 @@ export function SettingsRowsSkeleton({
             {twoLine && <Skeleton className="h-3 w-56 max-w-full" />}
           </div>
           {action ? (
-            <Skeleton className="h-(--control-h-sm) w-20 rounded-full" />
+            <Skeleton className="h-(--control-h-sm) w-20 rounded-(--radius-capsule)" />
           ) : (
             <Skeleton className="h-5 w-16" />
           )}

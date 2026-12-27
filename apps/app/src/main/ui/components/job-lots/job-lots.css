@@ -721,7 +721,7 @@
   display: inline-flex;
   align-items: center;
   border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-capsule);
   background: var(--muted);
   color: var(--foreground);
   padding: 2px var(--space-2-5);

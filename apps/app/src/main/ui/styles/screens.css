@@ -788,7 +788,7 @@
   max-width: 100%;
   align-items: stretch;
   padding-inline: var(--space-unit);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-capsule);
   outline: var(--border-w) solid var(--control-border);
   outline-offset: calc(-1 * var(--border-w));
   background: var(--muted);
@@ -799,7 +799,7 @@
   min-height: max(var(--control-h), var(--touch-min));
   flex: 1 1 auto;
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: calc(var(--radius-capsule) - var(--space-unit));
   background: transparent;
   overflow-wrap: anywhere;
 }
@@ -853,7 +853,7 @@
   gap: var(--space-1-5);
   padding: var(--space-unit) var(--space-grid);
   border: var(--border-w) solid var(--control-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-capsule);
   background: var(--card);
   background-clip: padding-box;
   color: var(--muted-foreground);
@@ -1030,7 +1030,7 @@
 
 .register-search,
 .register-sort-picker {
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-capsule);
 }
 
 .register-search input {

@@ -12,7 +12,7 @@ import "@/ui/components/ui/primitives.css";
 const SKELETON_SHAPES = {
   text: "rounded-(--shape-sm)",
   control: "rounded-(--radius-control)",
-  pill: "rounded-full",
+  pill: "rounded-(--radius-capsule)",
   surface: "rounded-(--radius-surface)",
   circle: "rounded-full",
 } as const;

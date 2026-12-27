@@ -220,9 +220,14 @@
   --keycap-border-w: var(--border-w);
   --keycap-edge-w: 2px;
   --radius-none: 0px;
-  --radius-control: var(--space-3);
-  --radius-surface: var(--shape-2xl);
-  --radius-overlay: var(--shape-3xl);
+  /* The wide shell is two flat sides, so its corners stay crisp. The phone
+     block below keeps the softer touch set. */
+  --radius-control: var(--shape-md);
+  --radius-surface: var(--space-3);
+  --radius-overlay: var(--space-4);
+  /* Labelled buttons, chips, search fields and switches: a control corner on
+     wide, a full capsule on a phone. */
+  --radius-capsule: var(--radius-control);
   --radius-navigation: 40px;
   --surface-padding: var(--space-3);
   --skeleton-surface: color-mix(in srgb, var(--foreground) 9%, var(--card));
@@ -234,11 +239,11 @@
   --overlay-padding: var(--space-5);
   --control-px: var(--space-3);
   --radius-inner: max(
-    0px,
+    var(--shape-sm),
     calc(var(--radius-surface) - var(--surface-padding))
   );
   --radius-overlay-inner: max(
-    0px,
+    var(--shape-sm),
     calc(var(--radius-overlay) - var(--overlay-padding))
   );
   --radius-full: 9999px;
@@ -853,6 +858,7 @@
        the box at 130 and 150 percent as it does at 100. */
     --touch-min: max(44px, calc(44px * var(--text-scale)));
     --radius-control: var(--shape-xl);
+    --radius-capsule: var(--radius-full);
     --radius-surface: var(--shape-2xl);
     --radius-overlay: var(--shape-3xl);
     --overlay-padding: var(--space-5);

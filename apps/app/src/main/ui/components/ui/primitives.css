@@ -260,7 +260,10 @@
   opacity: 1;
 }
 
-.ui-button[data-shape="capsule"],
+.ui-button[data-shape="capsule"] {
+  border-radius: var(--radius-capsule);
+}
+
 .ui-button[data-shape="circle"] {
   border-radius: var(--radius-full);
 }
@@ -1406,7 +1409,7 @@
 
 .calendar-shortcuts {
   --shortcut-padding: var(--space-unit);
-  --shortcut-radius: var(--radius-full);
+  --shortcut-radius: var(--radius-capsule);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-unit);
@@ -1419,7 +1422,10 @@
   flex: 1 1 0;
   min-inline-size: min(100%, 5.6em);
   padding-inline: var(--space-unit);
-  border-radius: var(--radius-full);
+  border-radius: max(
+    0px,
+    calc(var(--shortcut-radius) - var(--shortcut-padding))
+  );
   font-size: var(--text-meta);
 }
 

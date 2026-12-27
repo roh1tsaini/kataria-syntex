@@ -2190,7 +2190,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       height: element.getBoundingClientRect().height,
       radius: getComputedStyle(element).borderTopLeftRadius,
     }));
-  expect(firstTab).toEqual({ height: 36, radius: "12px" });
+  expect(firstTab).toEqual({ height: 36, radius: "8px" });
   const closeBox = await strip.locator(".work-tab-close").first().boundingBox();
   expect(closeBox?.width).toBe(24);
   expect(closeBox?.height).toBe(24);
@@ -2205,7 +2205,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     height: element.getBoundingClientRect().height,
     radius: getComputedStyle(element).borderTopLeftRadius,
   }));
-  expect(addBox).toEqual({ width: 36, height: 36, radius: "12px" });
+  expect(addBox).toEqual({ width: 36, height: 36, radius: "8px" });
   const navLink = await page
     .locator(".shell-sidebar .shell-nav-link")
     .first()
@@ -2214,7 +2214,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       fontSize: getComputedStyle(element).fontSize,
       radius: getComputedStyle(element).borderTopLeftRadius,
     }));
-  expect(navLink).toEqual({ height: 36, fontSize: "14px", radius: "12px" });
+  expect(navLink).toEqual({ height: 36, fontSize: "14px", radius: "8px" });
 
   const companyLabel = page.locator(
     ".company-switcher-sidebar .company-switcher-label",
@@ -2259,7 +2259,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   expect(settingsMetrics).toEqual({
     height: 38,
     fontSize: "14px",
-    radius: "12px",
+    radius: "8px",
   });
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();

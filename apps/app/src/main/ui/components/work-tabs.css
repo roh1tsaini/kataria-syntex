@@ -304,8 +304,8 @@
   }
 }
 /* The close control is one small square inside the tab, a 24px box with
-   its own 14px glyph, set 5px in from the tab's end so its 7px corner sits
-   concentrically inside the 12px tab corner. A coarse pointer grows the
+   its own 14px glyph, set 5px in from the tab's end so its corner sits
+   concentrically inside the tab corner. A coarse pointer grows the
    button box to the documented touch minimum while the glyph keeps its size. */
 .work-tab-close {
   width: 24px;
@@ -532,7 +532,7 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-3);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-capsule);
   font-size: var(--text-body);
   font-weight: 500;
 }
@@ -624,7 +624,7 @@
   gap: var(--space-2);
   padding: var(--space-0-5) var(--space-0-5) var(--space-0-5) var(--space-3);
   border: var(--border-w) solid transparent;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-capsule);
   background: var(--accent);
   color: var(--accent-foreground);
   font-size: var(--text-dense);
@@ -641,7 +641,7 @@
   flex: none;
   padding: var(--space-0-5) var(--space-3);
   border: var(--border-w) solid var(--control-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-capsule);
   background: var(--card);
   background-clip: padding-box;
   color: var(--foreground);
