@@ -1,4 +1,5 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { CHALLAN_NOUN } from "@/ui/lib/register-nouns";
 import {
   memo,
   Suspense,
@@ -1035,17 +1036,6 @@ export function ChallansPage() {
                     : "kg",
               },
               {
-                label: "Saved challans",
-                singular: "Saved challan",
-                value: companyId
-                  ? summary
-                    ? fmtInt(summary.count)
-                    : recordsQuery.isError
-                      ? "-"
-                      : undefined
-                  : "0",
-              },
-              {
                 label: "Total rows",
                 value: companyId
                   ? summary
@@ -1164,6 +1154,7 @@ export function ChallansPage() {
               filters={activeFilters}
               onClearFilters={() => setFilters(EMPTY_FILTERS)}
               onClearAll={clearAll}
+              noun={CHALLAN_NOUN}
             >
               <RegisterFilterField
                 label="Challan type"

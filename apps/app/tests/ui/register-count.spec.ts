@@ -1,329 +1,176 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
 
+const N = String.raw`\d[\d,]*`;
+/** Each register counts in its own words, never as generic results. */
 const REGISTERS = [
-  { path: "/orders", name: "Orders" },
-  { path: "/job-work", name: "Job work" },
-  { path: "/challans", name: "Challans" },
-  { path: "/tracker", name: "Tracker" },
-  { path: "/masters", name: "Masters" },
-  { path: "/color-recipes", name: "Color recipes" },
-  { path: "/recycle-bin", name: "Recycle bin" },
-  { path: "/", name: "Home" },
+  { path: "/orders", words: "open order rows?" },
+  { path: "/job-work", words: "lots? with (?:a job worker|job workers)" },
+  { path: "/challans", words: "challans?" },
+  { path: "/tracker", words: "order rows?" },
+  { path: "/masters", words: "(?:company|companies)" },
+  { path: "/masters?list=party", words: "(?:party|parties)" },
+  { path: "/masters?list=color", words: "colors?" },
+  { path: "/masters?list=quality", words: "deniers?" },
+  { path: "/masters?list=tare_item", words: "tare items?" },
+  { path: "/color-recipes", words: "color recipes?" },
+  { path: "/recycle-bin", words: "deleted records?" },
 ] as const;
 
-const COUNT_TEXT = /^\d[\d,]* results?( out of \d[\d,]*)?$/;
+const countOf = (page: Page) =>
+  page.locator(".register-result-count").filter({ visible: true });
 
-async function waitForCount(page: Page): Promise<Locator> {
-  const count = page.locator(".register-result-count");
-  await expect(count).toBeVisible();
-  await expect(count.locator(".ui-skeleton")).toHaveCount(0);
-  const pill = count.locator("span").first();
-  await expect(pill).toHaveText(COUNT_TEXT);
-  return pill;
-}
-
-async function measureRegister(page: Page) {
+/** What sits right under the count line, and whether anything else is between
+ *  the toolbar and the rows after it. */
+async function measureLine(page: Page) {
   return page.evaluate(() => {
-    const visible = (el: Element | null): el is HTMLElement => {
-      if (!(el instanceof HTMLElement)) return false;
-      const rect = el.getBoundingClientRect();
-      return (
-        rect.width > 0 &&
-        rect.height > 0 &&
-        getComputedStyle(el).visibility !== "hidden"
-      );
-    };
-    const box = (el: Element | null) => {
-      if (!el) return null;
-      const rect = el.getBoundingClientRect();
-      return {
-        x: rect.x,
-        y: rect.y,
-        w: rect.width,
-        h: rect.height,
-        right: rect.right,
-        bottom: rect.bottom,
-      };
-    };
-    const pick = (selector: string) =>
-      [...document.querySelectorAll(selector)].find(visible) ?? null;
-    const count = pick(".register-result-count");
-    const heading = count?.closest(".register-heading") ?? null;
-    const card = pick(".ui-register");
-    const toolbar = pick(".register-toolbar");
-    const chips = pick(".section-chips");
-    const chipEls = chips
-      ? [...chips.querySelectorAll(".section-chip")].filter(visible)
-      : [];
-    const countBox = box(count);
-    const cardBox = box(card);
-    const chipsBox = box(chips);
-    const toolbarBox = box(toolbar);
-    const headingBox = box(heading);
-    const pill = count?.querySelector("span") ?? null;
-    let pillLines = 0;
-    if (pill && pill.firstChild) {
-      const range = document.createRange();
-      range.selectNodeContents(pill);
-      pillLines = range.getClientRects().length;
-    }
+    const lines = [
+      ...document.querySelectorAll<HTMLElement>(".register-status-line"),
+    ].filter((element) => element.getBoundingClientRect().width > 0);
+    const line = lines[0];
+    if (!line) throw new Error("Missing count line");
+    const box = line.getBoundingClientRect();
+    const above = [
+      ...document.querySelectorAll<HTMLElement>(
+        ".register-toolbar, .register-lead, .jw-section-bar",
+      ),
+    ].filter((element) => element.getBoundingClientRect().height > 0);
+    const owner = line.closest(".register-tools") ?? line;
+    const next = owner.nextElementSibling?.getBoundingClientRect();
     return {
-      countBox,
-      cardBox,
-      chipsBox,
-      toolbarBox,
-      headingBox,
-      titleHidden: heading?.getAttribute("data-title-hidden") === "true",
-      chipOverlaps:
-        countBox && chipEls.length
-          ? chipEls
-              .filter((el) => {
-                const rect = el.getBoundingClientRect();
-                return !(
-                  countBox.right <= rect.x + 0.5 ||
-                  countBox.x >= rect.right - 0.5 ||
-                  countBox.bottom <= rect.y + 0.5 ||
-                  countBox.y >= rect.bottom - 0.5
-                );
-              })
-              .map((el) => el.textContent?.trim() ?? "")
-          : [],
-      cardOverlap:
-        countBox && cardBox
-          ? !(
-              countBox.right <= cardBox.x + 0.5 ||
-              countBox.x >= cardBox.right - 0.5 ||
-              countBox.bottom <= cardBox.y + 0.5 ||
-              countBox.y >= cardBox.bottom - 0.5
-            )
-          : false,
-      toolbarOverlap:
-        countBox && toolbarBox
-          ? !(
-              countBox.right <= toolbarBox.x + 0.5 ||
-              countBox.x >= toolbarBox.right - 0.5 ||
-              countBox.bottom <= toolbarBox.y + 0.5 ||
-              countBox.y >= toolbarBox.bottom - 0.5
-            )
-          : false,
-      chipsOverlap:
-        countBox && chipsBox
-          ? !(
-              countBox.right <= chipsBox.x + 0.5 ||
-              countBox.x >= chipsBox.right - 0.5 ||
-              countBox.bottom <= chipsBox.y + 0.5 ||
-              countBox.y >= chipsBox.bottom - 0.5
-            )
-          : false,
-      strip: chips
-        ? {
-            overflowX: getComputedStyle(chips).overflowX,
-            clientWidth: chips.clientWidth,
-            scrollWidth: chips.scrollWidth,
-          }
-        : null,
-      pillLines,
-      pillHeight: pill ? pill.getBoundingClientRect().height : 0,
+      lines: lines.length,
+      height: line.clientHeight,
+      top: box.top,
+      bottom: box.bottom,
+      aboveBottom: Math.max(
+        0,
+        ...above.map((element) => element.getBoundingClientRect().bottom),
+      ),
+      nextTop: next?.top ?? -1,
       docWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
     };
   });
 }
 
-test("phone count line sits above chips and cards without blocking chip scroll", async ({
+test("every register counts in its own words on one line above its rows", async ({
   page,
   isMobile,
 }) => {
-  test.skip(!isMobile, "Phone layout");
-  for (const { path, name } of REGISTERS) {
-    await page.goto(path);
-    await waitForCount(page);
-    const layout = await measureRegister(page);
-    expect(layout.countBox, `${name}: count box`).not.toBeNull();
-    expect(layout.cardBox, `${name}: card box`).not.toBeNull();
-    if (!layout.countBox || !layout.cardBox) continue;
-    expect(layout.cardOverlap, `${name}: count never overlaps the card`).toBe(
-      false,
-    );
-    expect(
-      layout.countBox.bottom,
-      `${name}: count sits above the card`,
-    ).toBeLessThanOrEqual(layout.cardBox.y + 1);
-    if (layout.chipsBox) {
-      expect(
-        layout.chipsOverlap,
-        `${name}: count never overlaps the chip strip`,
-      ).toBe(false);
-      expect(
-        layout.chipOverlaps,
-        `${name}: count never overlaps a chip`,
-      ).toEqual([]);
-      expect(
-        layout.countBox.bottom,
-        `${name}: count sits above the chip strip`,
-      ).toBeLessThanOrEqual(layout.chipsBox.y + 1);
-      expect(layout.strip?.overflowX, `${name}: chips scroll sideways`).toMatch(
-        /auto|scroll/,
-      );
-      if (
-        layout.strip &&
-        layout.strip.scrollWidth > layout.strip.clientWidth + 1
-      ) {
-        const moved = await page.evaluate(() => {
-          const strip = [
-            ...document.querySelectorAll<HTMLElement>(".section-chips"),
-          ].find((el) => el.getBoundingClientRect().width > 0);
-          if (!strip) return null;
-          strip.scrollLeft = strip.scrollWidth;
-          return strip.scrollLeft;
-        });
-        expect(moved, `${name}: chips scroll horizontally`).toBeGreaterThan(0);
-      }
-    }
-    if (layout.titleHidden) {
-      expect(
-        Math.abs(layout.countBox.x - layout.cardBox.x),
-        `${name}: count aligns with the page gutter`,
-      ).toBeLessThanOrEqual(1);
-    } else if (layout.headingBox) {
-      expect(
-        Math.abs(layout.headingBox.x - layout.cardBox.x),
-        `${name}: heading aligns with the page gutter`,
-      ).toBeLessThanOrEqual(1);
-    }
-    expect(
-      layout.docWidth,
-      `${name}: no sideways page overflow`,
-    ).toBeLessThanOrEqual(layout.innerWidth);
-  }
-});
-
-test("wide count stays in the heading row without overlap or wrap at 1440, 1024 and 768", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Wide layout");
-  for (const width of [1440, 1024, 768]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const { path, name } of REGISTERS) {
+  const widths = isMobile ? [null] : [1440, 800];
+  for (const width of widths) {
+    if (width) await page.setViewportSize({ width, height: 900 });
+    for (const { path, words } of REGISTERS) {
+      const name = `${path} @${width ?? "phone"}`;
       await page.goto(path);
-      await waitForCount(page);
-      const layout = await measureRegister(page);
-      expect(layout.countBox, `${name} @${width}: count box`).not.toBeNull();
-      expect(layout.cardBox, `${name} @${width}: card box`).not.toBeNull();
+      await expect(countOf(page), name).toHaveText(
+        new RegExp(`^${N} ${words}$`),
+      );
+      const line = await measureLine(page);
+      expect(line.lines, `${name}: one count line`).toBe(1);
+      // The box carries 6px of focus room on every side.
       expect(
-        layout.headingBox,
-        `${name} @${width}: heading box`,
-      ).not.toBeNull();
-      if (!layout.countBox || !layout.cardBox || !layout.headingBox) continue;
+        line.top + 6,
+        `${name}: the line follows the toolbar and tabs`,
+      ).toBeGreaterThanOrEqual(line.aboveBottom - 1);
       expect(
-        layout.toolbarOverlap,
-        `${name} @${width}: count never overlaps the toolbar`,
-      ).toBe(false);
+        line.bottom - 6,
+        `${name}: the line sits above the rows`,
+      ).toBeLessThanOrEqual(line.nextTop + 1);
       expect(
-        layout.pillLines,
-        `${name} @${width}: count wording stays on one line`,
-      ).toBe(1);
-      expect(
-        layout.pillHeight,
-        `${name} @${width}: count pill keeps one line height`,
-      ).toBeLessThanOrEqual(30);
-      expect(
-        layout.countBox.x,
-        `${name} @${width}: count stays inside the register`,
-      ).toBeGreaterThanOrEqual(layout.cardBox.x - 1);
-      expect(
-        layout.countBox.right,
-        `${name} @${width}: count stays inside the register`,
-      ).toBeLessThanOrEqual(layout.cardBox.right + 1);
-      expect(
-        layout.countBox.bottom,
-        `${name} @${width}: count sits above the card`,
-      ).toBeLessThanOrEqual(layout.cardBox.y + 1);
-      expect(
-        layout.countBox.y,
-        `${name} @${width}: count sits in the heading row`,
-      ).toBeGreaterThanOrEqual(layout.headingBox.y - 1);
-      expect(
-        layout.countBox.bottom,
-        `${name} @${width}: count sits in the heading row`,
-      ).toBeLessThanOrEqual(layout.headingBox.bottom + 1);
-      expect(
-        layout.docWidth,
-        `${name} @${width}: no sideways page overflow`,
-      ).toBeLessThanOrEqual(layout.innerWidth);
+        line.nextTop - line.bottom,
+        `${name}: nothing stands between the line and the rows`,
+      ).toBeLessThanOrEqual(24);
+      expect(line.height, `${name}: one text line`).toBeLessThanOrEqual(60);
+      expect(line.docWidth, `${name}: no sideways page`).toBeLessThanOrEqual(
+        line.innerWidth,
+      );
     }
   }
 });
 
-test("count wording reads results and results out of total", async ({
+test("filters join the count on the same line and leave the rows in place", async ({
   page,
   isMobile,
-  demoApi,
 }) => {
-  let pill: Locator;
-  if (isMobile) {
-    await page.goto("/orders");
-    pill = await waitForCount(page);
-    await expect(pill).toHaveText(/^\d[\d,]* results$/);
-    const sections = page.getByRole("group", {
-      name: "Order sections",
-      exact: true,
-    });
-    await sections.getByRole("button", { name: /^Open/ }).click();
-    await expect(pill).toHaveText(/^1 result out of \d+$/);
-    const filtered = await measureRegister(page);
-    expect(filtered.chipsOverlap).toBe(false);
-    expect(filtered.chipOverlaps).toEqual([]);
-    await sections.getByRole("button", { name: /^All/ }).click();
-    await expect(pill).toHaveText(/^\d[\d,]* results$/);
-  } else {
-    await page.goto("/orders");
-    pill = await waitForCount(page);
-    await expect(pill).toHaveText(/^\d[\d,]* results$/);
-    const search = page.getByRole("searchbox", { name: "Search orders" });
-    await search.fill("ORD-1");
-    await expect(pill).toHaveText(/^1 result out of \d+$/);
-    await search.fill("zzzz-no-order");
-    await expect(pill).toHaveText(/^0 results out of \d+$/);
-    await search.fill("");
-    await expect(pill).toHaveText(/^\d[\d,]* results$/);
-
-    await page.goto("/job-work");
-    pill = await waitForCount(page);
-    await expect(pill).toHaveText("3 results");
-    const jobWorkSearch = page.getByRole("searchbox", {
-      name: "Search job work challans",
-    });
-    await jobWorkSearch.fill("JW1-2");
-    await expect(pill).toHaveText("1 result out of 3");
-    await jobWorkSearch.fill("");
-    await expect(pill).toHaveText("3 results");
-
-    await page.goto("/masters?list=color");
-    pill = await waitForCount(page);
-    await expect(pill).toHaveText("6 results");
-    const masterSearch = page.getByRole("searchbox");
-    await masterSearch.fill("zzzz-no-color");
-    await expect(pill).toHaveText("0 results out of 6");
+  await page.goto("/orders");
+  const count = countOf(page);
+  await expect(count).toHaveText(/^\d+ open order rows?$/);
+  const before = await measureLine(page);
+  await page
+    .getByRole("group", { name: "Order row filters" })
+    .getByRole("button", { name: /^Not sent/ })
+    .click();
+  await expect(count).toHaveText(/^Showing \d+ of \d+ order rows$/);
+  const active = page.getByRole("group", { name: "Active filters" });
+  const chip = active.getByRole("button", { name: "Remove Not sent filter" });
+  await expect(chip).toBeVisible();
+  const countBox = await count.boundingBox();
+  const chipBox = await chip.boundingBox();
+  if (!countBox || !chipBox) throw new Error("Missing count line parts");
+  expect(
+    Math.abs(
+      countBox.y + countBox.height / 2 - (chipBox.y + chipBox.height / 2),
+    ),
+  ).toBeLessThanOrEqual(2);
+  if (!isMobile) {
+    await expect
+      .poll(async () => (await measureLine(page)).nextTop)
+      .toBeCloseTo(before.nextTop, 0);
+    await page
+      .getByRole("searchbox", { name: "Search order rows" })
+      .fill("zzzz-no-order");
+    await expect(count).toHaveText(/^Showing 0 of \d+ order rows$/);
+    await active
+      .getByRole("button", { name: "Remove Search: zzzz-no-order filter" })
+      .click();
   }
+  await chip.click();
+  await expect(count).toHaveText(/^\d+ open order rows?$/);
+  await expect(active).toHaveCount(0);
+});
 
-  // One matching record in the whole register reads singular, not "1 results".
+test("a single record reads in the singular", async ({ page, demoApi }) => {
   const base = (await (
     await demoApi.request("/api/masters/company/register")
   ).json()) as { records: unknown[]; count: number; total: number };
   await page.route("**/api/masters/company/register**", (route) =>
     route.fulfill({
-      json: {
-        ...base,
-        records: base.records.slice(0, 1),
-        count: 1,
-        total: 1,
-      },
+      json: { ...base, records: base.records.slice(0, 1), count: 1, total: 1 },
     }),
   );
   await page.goto("/masters?list=company");
-  pill = await waitForCount(page);
-  await expect(pill).toHaveText("1 result");
+  await expect(countOf(page)).toHaveText("1 company");
+});
+
+test("the tracker never prints one figure over another in a small window", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide windows");
+  for (const width of [768, 1024, 1279, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/tracker");
+    await expect(countOf(page)).toBeVisible();
+    const spills = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          ".tracker-table :is(th, td), .tracker-card-stat",
+        ),
+      ]
+        .filter((cell) => {
+          const box = cell.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return (
+            !cell.matches(":first-child") &&
+            [...range.getClientRects()].some(
+              (text) => text.left < box.left - 1 || text.right > box.right + 1,
+            )
+          );
+        })
+        .map((cell) => cell.textContent),
+    );
+    expect(spills, `tracker @${width}`).toEqual([]);
+  }
 });

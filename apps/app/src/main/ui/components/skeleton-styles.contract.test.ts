@@ -3045,7 +3045,7 @@ test("a register end never states a total or count line", () => {
   ).toContain("padding-bottom: calc(var(--control-h-lg) + var(--space-grid))");
 
   // Rows that closed a list with "Showing all 12 records" are gone for good:
-  // the heading count pill owns the total. Both rules that served that line are
+  // the count line above the rows owns the total. Both rules that served that line are
   // dead, and a stale copy of either would style a line nobody may draw.
   expect(
     screens.includes(".register-reveal-end[data-compact]"),
@@ -3059,8 +3059,12 @@ test("a register end never states a total or count line", () => {
   // No business-app screen may print a bottom total. The copy below is the
   // shape that shipped in cards, tables, lists and board columns.
   const bottomTotal = /Showing\s+(?:all\b|1\s+record|\$\{)/i;
-  const offenders = walkSources(join(MAIN_DIR, "ui"), (path) =>
-    bottomTotal.test(readFileSync(path, "utf8")),
+  // `registerCountLabel` words the one count line above the rows.
+  const offenders = walkSources(
+    join(MAIN_DIR, "ui"),
+    (path) =>
+      !path.endsWith("register-controls.tsx") &&
+      bottomTotal.test(readFileSync(path, "utf8")),
   );
   expect(
     offenders,

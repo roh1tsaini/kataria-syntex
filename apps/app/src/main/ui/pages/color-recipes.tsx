@@ -36,6 +36,7 @@ import { masterListQuery } from "@/lib/register-queries";
 import { colorPickerOptions } from "@/lib/master-options";
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import { RECIPE_NOUN } from "@/ui/lib/register-nouns";
 import { CloseButton } from "@/ui/components/icon-button";
 import {
   ColorRecipeViewControl,
@@ -920,12 +921,15 @@ export function ColorRecipesPage() {
               viewControl={
                 <ColorRecipeViewControl value={view} onChange={setView} />
               }
+              noun={RECIPE_NOUN}
+              lead={
+                phone && (
+                  <div className="color-recipe-view-bar">
+                    <ColorRecipeViewControl value={view} onChange={setView} />
+                  </div>
+                )
+              }
             />
-            {phone && (
-              <div className="color-recipe-view-bar">
-                <ColorRecipeViewControl value={view} onChange={setView} />
-              </div>
-            )}
 
             <RegisterCard>
               {failed ? (

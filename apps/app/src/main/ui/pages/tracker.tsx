@@ -36,6 +36,11 @@ import { registerAccountKey } from "@/lib/query";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { useMasters } from "@/store/masters";
 import { Skeleton } from "@/ui/components/motion";
+import {
+  JOB_WORKER_NOUN,
+  NO_ORDER_LOT_NOUN,
+  ORDER_ROW_NOUN,
+} from "@/ui/lib/register-nouns";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
@@ -70,6 +75,7 @@ import {
   SlidingChoiceIndicator,
 } from "@/ui/components/ui/sliding-choice";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
+import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   NOT_COUNTED_LABEL,
@@ -688,16 +694,16 @@ const TrackerCardsList = memo(function TrackerCardsList({
 
 function WorkersView({
   workers,
-  phone,
+  cards,
   onPickWorker,
   onOpenNoOrder,
 }: {
   workers: readonly JobWorkWorkerSummary[];
-  phone: boolean;
+  cards: boolean;
   onPickWorker: (workerId: string) => void;
   onOpenNoOrder: () => void;
 }) {
-  if (!phone) {
+  if (!cards) {
     return (
       <div className="tracker-table-frame">
         <div className="tracker-table-scroll">
@@ -949,6 +955,9 @@ export function TrackerPage() {
   const parties = useMasters((state) => state.parties);
   const qualities = useMasters((state) => state.qualities);
   const phone = useFormFactor();
+  // Nine figure columns need a full-size window; a narrower one reads as cards
+  // instead of squeezing words into each other.
+  const compactDesktop = useCompactDesktopList();
 
   const colorQuery = useQuery({
     ...masterListQuery(account, "color"),
@@ -1204,6 +1213,25 @@ export function TrackerPage() {
           ? 0
           : undefined;
 
+  // The register answers with the filtered count alone, so the unfiltered one
+  // is read separately and only while something narrows the list.
+  const totalQuery = useQuery({
+    queryKey: ["tracker", account, companyId, "total", trackerTab],
+    enabled: Boolean(account && companyId && hasCriteria && view !== "workers"),
+    queryFn: ({ signal }) =>
+      readTracker(
+        { company: companyId, tab: trackerTab, direction: "desc" },
+        undefined,
+        signal,
+      ),
+  });
+  const total =
+    view === "workers"
+      ? workersQuery.data?.workers.length
+      : hasCriteria
+        ? totalQuery.data?.count
+        : count;
+
   const windowKey = JSON.stringify([account, companyId, criteria, sort]);
 
   const viewControl = (
@@ -1291,6 +1319,7 @@ export function TrackerPage() {
           srOnlyTitle
           title="Tracker"
           count={count}
+          total={total}
           search={search}
           onSearchChange={setSearch}
           searchLabel="Search tracker"
@@ -1308,6 +1337,16 @@ export function TrackerPage() {
           onClearFilters={clearFilters}
           onClearAll={clearAll}
           viewControl={phone ? undefined : viewControl}
+          noun={
+            view === "workers"
+              ? JOB_WORKER_NOUN
+              : view === "noOrder"
+                ? NO_ORDER_LOT_NOUN
+                : ORDER_ROW_NOUN
+          }
+          lead={
+            phone && <div className="tracker-switch-row">{viewControl}</div>
+          }
         >
           {view === "orders" && (
             <RegisterFilterField
@@ -1346,8 +1385,6 @@ export function TrackerPage() {
             </>
           )}
         </RegisterToolbar>
-
-        {phone && <div className="tracker-switch-row">{viewControl}</div>}
 
         {error ? (
           <ScreenNotice
@@ -1421,7 +1458,7 @@ export function TrackerPage() {
           ) : (
             <WorkersView
               workers={filteredWorkers}
-              phone={phone}
+              cards={!compactDesktop}
               onPickWorker={handlePickWorker}
               onOpenNoOrder={() => setView("noOrder")}
             />
@@ -1476,7 +1513,7 @@ export function TrackerPage() {
               )}
             </EmptyContent>
           </Empty>
-        ) : phone ? (
+        ) : !compactDesktop ? (
           <TrackerCardsList
             entries={entries}
             tab={trackerTab}

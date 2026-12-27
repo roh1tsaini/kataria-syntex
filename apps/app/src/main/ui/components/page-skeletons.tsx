@@ -40,7 +40,7 @@ import {
   SlidingChoiceIndicator,
 } from "@/ui/components/ui/sliding-choice";
 import {
-  CountPillSkeleton,
+  PendingStatusLine,
   RegisterCard,
   PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
@@ -522,18 +522,18 @@ function RecycleBinSkeleton() {
           srOnlyTitle
           searchLabel="Search deleted records"
           placeholder="Search deleted records"
+          // The retention note is constant policy copy, so it rides the
+          // loading state as real text and the card keeps its place.
+          lead={
+            <div className="register-note">
+              <Info aria-hidden />
+              <p>
+                Deleted records are listed here for 30 days and can be restored
+                during that time. Older records stay stored until deleted.
+              </p>
+            </div>
+          }
         />
-        {/* The retention note is constant policy copy, so it rides the
-         * loading state as real text: the note wraps to the exact lines the
-         * loaded one does on every viewport, and the card keeps its place
-         * when data lands. */}
-        <div className="register-note">
-          <Info aria-hidden />
-          <p>
-            Deleted records are listed here for 30 days and can be restored
-            during that time. Older records stay stored until deleted.
-          </p>
-        </div>
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="recycle"
@@ -616,20 +616,18 @@ function OrdersSkeleton() {
           srOnlyTitle
           searchLabel="Search orders"
           placeholder="Search orders"
+          lead={
+            phone && (
+              <div className="section-chips register-section-chips">
+                <span className="section-chip">All</span>
+                <span className="section-chip">Open</span>
+                <span className="section-chip">In progress</span>
+                <span className="section-chip">Completed</span>
+                <span className="section-chip">Cancelled</span>
+              </div>
+            )
+          }
         />
-        {/* The loaded phone register's own status chips, disabled: the strip
-         * sits above the card, where the loaded screen renders it, so the boot
-         * frame reserves the row or the handoff drops the card by its height.
-         * Wide keeps the List/Board switch instead and paints no strip. */}
-        {phone && (
-          <div className="section-chips register-section-chips">
-            <span className="section-chip">All</span>
-            <span className="section-chip">Open</span>
-            <span className="section-chip">In progress</span>
-            <span className="section-chip">Completed</span>
-            <span className="section-chip">Cancelled</span>
-          </div>
-        )}
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="orders"
@@ -661,6 +659,7 @@ function JobWorkSkeleton() {
           <span className="section-chip">All</span>
           <span className="section-chip">Rejected</span>
         </div>
+        <PendingStatusLine />
         <RegisterCard>
           <div className="p-4 grid gap-(--space-2)">
             <Skeleton className="h-12 w-full" />
@@ -686,11 +685,6 @@ function ChallansSkeleton() {
         label="Challan summary"
         metrics={[
           { label: "Total net", value: undefined, unit: "kg" },
-          {
-            label: "Saved challans",
-            singular: "Saved challan",
-            value: undefined,
-          },
           { label: "Total rows", value: undefined },
         ]}
       />
@@ -748,8 +742,10 @@ function ColorRecipesSkeleton() {
           placeholder="Search denier, color or note"
           sortLabel="Denier: A to Z"
           viewControl={viewControl}
+          lead={
+            phone && <div className="color-recipe-view-bar">{viewControl}</div>
+          }
         />
-        {phone && <div className="color-recipe-view-bar">{viewControl}</div>}
         <RegisterCard>
           <ColorRecipeGridSkeleton rows={6} label="Loading color recipes…" />
         </RegisterCard>
@@ -805,8 +801,8 @@ function MastersSkeleton() {
           placeholder={MASTER_SEARCH[list.kind]}
           sortLabel="Name: A to Z"
           actions={wide ? actions : undefined}
+          lead={wide ? undefined : masterNav}
         />
-        {!wide && masterNav}
         <RegisterCard className="master-register">
           <RegisterRowsSkeleton
             kind={rowLayout.skeletonKind}

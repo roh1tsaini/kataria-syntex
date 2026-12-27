@@ -280,19 +280,10 @@ export function CountPill({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The count pill's loading placeholder, shared by every skeleton that holds
- * a pill's slot: it wears the loaded `CountPill`'s exact height (its
- * min-height floor, meta line box and padding), so nothing shifts when the
- * real count lands.
- */
-export function CountPillSkeleton() {
-  return (
-    <Skeleton
-      shape="pill"
-      className="inline-block h-[max(var(--space-5),calc(var(--text-meta)*var(--leading-body)+var(--space-1)))] w-8 align-middle"
-    />
-  );
+/** The count's loading placeholder, one text line inside the fixed-height
+ *  count line, so nothing shifts when the real count lands. */
+export function CountSkeleton() {
+  return <Skeleton className="inline-block h-[1em] w-20 align-middle" />;
 }
 
 /**
@@ -318,6 +309,7 @@ export function PendingRegisterToolbar({
   sortLabel = "Date: newest first",
   view = "list",
   actions,
+  lead,
 }: {
   showViewControl?: boolean;
   /** A screen-specific disabled view choice, such as List and Grid. */
@@ -327,8 +319,8 @@ export function PendingRegisterToolbar({
   /** The route's real heading, rendered as the loaded toolbar's real h2. */
   title: string;
   /**
-   * Mirrors the loaded toolbar's hidden-title layout, so the count pill's slot
-   * and the toolbar row keep the same box when the data lands.
+   * Mirrors the loaded toolbar's hidden-title layout, so the toolbar row keeps
+   * the same box when the data lands.
    */
   srOnlyTitle?: boolean;
   /** The loaded search input's accessible name. */
@@ -341,6 +333,8 @@ export function PendingRegisterToolbar({
   view?: "list" | "board";
   /** Disabled page actions that sit at the toolbar row's end on wide. */
   actions?: ReactNode;
+  /** The loaded toolbar's own tabs, chips or note above the count line. */
+  lead?: ReactNode;
 }) {
   const phone = useFormFactor();
   // Phone holds the disabled Filter / Sort circle beside the bottom-left
@@ -408,16 +402,13 @@ export function PendingRegisterToolbar({
       className="register-tools"
       aria-hidden
       data-title-hidden={srOnlyTitle ? "true" : undefined}
+      data-has-actions={actions ? "true" : undefined}
     >
       <div
         className="register-heading"
         data-title-hidden={srOnlyTitle ? "true" : undefined}
       >
         <h2>{title}</h2>
-        {/* The fetched count is the toolbar's only unknown. */}
-        <span className="register-result-count">
-          <CountPillSkeleton />
-        </span>
         {actions && <div className="register-heading-actions">{actions}</div>}
         {description && (
           <p className="register-heading-description">{description}</p>
@@ -497,6 +488,19 @@ export function PendingRegisterToolbar({
           {viewControl}
         </div>
       )}
+      {lead && <div className="register-lead">{lead}</div>}
+      <PendingStatusLine />
+    </div>
+  );
+}
+
+/** The count line while its register loads: the count is the only unknown. */
+export function PendingStatusLine() {
+  return (
+    <div className="register-status-line">
+      <span className="register-result-count">
+        <CountSkeleton />
+      </span>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
+import { ORDER_NOUN } from "@/ui/lib/register-nouns";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   memo,
@@ -1349,6 +1350,20 @@ export function OrdersPage() {
                       onClearFilters={clearFilters}
                       onClearAll={clear}
                       viewControl={phone ? undefined : viewSwitch}
+                      noun={ORDER_NOUN}
+                      lead={
+                        phone && (
+                          <RegisterSectionChips
+                            label="Order sections"
+                            sections={sections}
+                            value={status || "all"}
+                            onChange={(next) =>
+                              setStatus(next === "all" ? "" : next)
+                            }
+                            allCount={sectionTotal}
+                          />
+                        )
+                      }
                     >
                       {!phone && (
                         <RegisterFilterField
@@ -1371,17 +1386,6 @@ export function OrdersPage() {
                         onChange={setDenier}
                       />
                     </RegisterToolbar>
-                    {phone && (
-                      <RegisterSectionChips
-                        label="Order sections"
-                        sections={sections}
-                        value={status || "all"}
-                        onChange={(next) =>
-                          setStatus(next === "all" ? "" : next)
-                        }
-                        allCount={sectionTotal}
-                      />
-                    )}
                     {error && !firstPage ? (
                       <RegisterCard>
                         <div className="m-3 md:m-4">

@@ -29,6 +29,7 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { restoreRecycleItem } from "@/lib/business-api";
 import { recycleBinKeys, recycleBinPageQuery } from "@/lib/recycle-bin-queries";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { DELETED_NOUN } from "@/ui/lib/register-nouns";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -618,6 +619,19 @@ export function RecycleBinPage() {
               filters={activeFilters}
               onClearFilters={() => setFilters(EMPTY_FILTERS)}
               onClearAll={clearAll}
+              noun={DELETED_NOUN}
+              // The note is static policy copy, so it stays mounted in every
+              // state and the card keeps its place when data lands.
+              lead={
+                <div className="register-note" role="note">
+                  <Info aria-hidden />
+                  <p>
+                    Deleted records are listed here for 30 days and can be
+                    restored during that time. Older records stay stored until
+                    deleted.
+                  </p>
+                </div>
+              }
             >
               <RegisterPeriodFilterField
                 label="Deleted date"
@@ -635,16 +649,6 @@ export function RecycleBinPage() {
                 }
               />
             </RegisterToolbar>
-            {/* The note is static policy copy, so it stays mounted in every
-              state: the card keeps its place when data lands, including an
-              empty bin. */}
-            <div className="register-note" role="note">
-              <Info aria-hidden />
-              <p>
-                Deleted records are listed here for 30 days and can be restored
-                during that time. Older records stay stored until deleted.
-              </p>
-            </div>
             <RegisterCard>
               {loadError && !query.data ? (
                 <div className="m-3 md:m-4">

@@ -1,4 +1,5 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { MASTER_NOUNS } from "@/ui/lib/register-nouns";
 import {
   memo,
   Suspense,
@@ -923,8 +924,9 @@ export function MastersPage() {
               onClearFilters={() => undefined}
               onClearAll={() => setSearch("")}
               actions={wide ? addAction : undefined}
+              noun={MASTER_NOUNS[kind]}
+              lead={wide ? undefined : listNav}
             />
-            {!wide && listNav}
             <RegisterCard className="master-register">
               {error && records === null ? (
                 <div className="m-3 md:m-4">

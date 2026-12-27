@@ -2067,7 +2067,7 @@ test("wide masters puts the chips above one row of search, sort and Add; phone k
     return;
   }
   // Wide: the chip tabs sit above one controls row holding the search field,
-  // the full sort select, the count pill and the Add action.
+  // the full sort select and the Add action.
   const toolbar = page.locator(".register-toolbar");
   await expect(toolbar).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Search companies" });
@@ -2082,7 +2082,9 @@ test("wide masters puts the chips above one row of search, sort and Add; phone k
   await expect(sort).toBeVisible();
   await expect(sort).toContainText("Name: A to Z");
   await expect(add).toBeVisible();
-  await expect(heading).toContainText("2");
+  await expect(page.locator(".register-result-count")).toHaveText(
+    "2 companies",
+  );
   // The page transition settles before the boxes are compared.
   await expect
     .poll(async () => {

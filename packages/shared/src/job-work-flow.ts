@@ -426,6 +426,8 @@ export const jobWorkLotsPageSchema = object({
   summary: object({
     total: nonNegativeInt,
     count: nonNegativeInt,
+    /** Lots still with job workers across the company, before any filter. */
+    openTotal: nonNegativeInt,
     outCount: nonNegativeInt,
     partialCount: nonNegativeInt,
     returnedCount: nonNegativeInt,
@@ -526,6 +528,10 @@ export const orderRowPageSchema = object({
   summary: object({
     total: nonNegativeInt,
     count: nonNegativeInt,
+    /** Open rows that match the filters. */
+    activeCount: nonNegativeInt,
+    /** Open rows across the company, before any filter. */
+    openTotal: nonNegativeInt,
     toSendCount: nonNegativeInt,
     atWorkerCount: nonNegativeInt,
     readyCount: nonNegativeInt,

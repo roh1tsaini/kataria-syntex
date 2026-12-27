@@ -149,6 +149,7 @@ test("empty state shows helpful message when no job work exists", async ({
             total: 0,
             count: 0,
             outCount: 0,
+            openTotal: 0,
             partialCount: 0,
             returnedCount: 0,
           },

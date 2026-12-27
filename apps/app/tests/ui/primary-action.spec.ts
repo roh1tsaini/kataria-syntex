@@ -399,6 +399,8 @@ test("empty registers keep their create actions accessible", async ({
       total: 0,
       count: 0,
       toSendCount: 0,
+      activeCount: 0,
+      openTotal: 0,
       atWorkerCount: 0,
       readyCount: 0,
       finishedCount: 0,

@@ -28,6 +28,8 @@ import {
 } from "@/lib/job-work-flow-queries";
 import { useMasters } from "@/store/masters";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
+import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
+import { OPEN_ORDER_ROW_NOUN, ORDER_ROW_NOUN } from "@/ui/lib/register-nouns";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
@@ -101,23 +103,6 @@ const NEEDS_OPTIONS = ORDER_ROW_NEED_DEFS.map((need) => ({
   value: need.id,
   label: need.label,
 }));
-
-function useCompactDesktopList(): boolean {
-  const [matches, setMatches] = useState(() =>
-    typeof window !== "undefined"
-      ? window.matchMedia("(min-width: 1280px)").matches
-      : false,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia("(min-width: 1280px)");
-    const onChange = (event: MediaQueryListEvent) => setMatches(event.matches);
-    setMatches(mql.matches);
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
-  }, []);
-  return matches;
-}
-
 const OrderRowsLineList = memo(function OrderRowsLineList({
   rows,
   windowKey,
@@ -478,7 +463,7 @@ export function OrderRowsView({
         ? [
             {
               key: "need",
-              label: `Filter: ${orderRowNeedLabel(need)}`,
+              label: orderRowNeedLabel(need),
               onRemove: () => setNeed("all_open"),
             },
           ]
@@ -526,10 +511,7 @@ export function OrderRowsView({
   const summary = firstPage?.summary;
   const needCounts: Record<OrderRowNeedFilter, number> | null = summary
     ? {
-        all_open: Math.max(
-          0,
-          summary.total - summary.finishedCount - summary.cancelledCount,
-        ),
+        all_open: summary.activeCount,
         to_send: summary.toSendCount,
         at_worker: summary.atWorkerCount,
         ready: summary.readyCount,
@@ -815,7 +797,50 @@ export function OrderRowsView({
         srOnlyTitle
         title="Orders"
         count={summary ? summary.count : error ? 0 : undefined}
-        total={summary ? summary.total : error ? 0 : undefined}
+        total={
+          summary
+            ? need === "all_open"
+              ? summary.openTotal
+              : summary.total
+            : error
+              ? 0
+              : undefined
+        }
+        noun={need === "all_open" ? OPEN_ORDER_ROW_NOUN : ORDER_ROW_NOUN}
+        lead={
+          // Non-exclusive need filters stay one tap away on both phone and
+          // wide because a row of 500 cones can be partly unsent, partly at a
+          // job worker, and partly ready at the same time.
+          <div
+            className="orders-stage-chips"
+            role="group"
+            aria-label="Order row filters"
+          >
+            {ORDER_ROW_NEED_DEFS.map((def) => {
+              const count = needCounts?.[def.id];
+              return (
+                <button
+                  key={def.id}
+                  type="button"
+                  className="section-chip"
+                  aria-pressed={need === def.id}
+                  onClick={() =>
+                    setNeed(
+                      need === def.id && def.id !== "all_open"
+                        ? "all_open"
+                        : def.id,
+                    )
+                  }
+                >
+                  <span>{def.label}</span>
+                  {count !== undefined && (
+                    <span className="section-chip-count">{fmtInt(count)}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        }
         search={search}
         onSearchChange={setSearch}
         searchLabel="Search order rows"
@@ -859,39 +884,6 @@ export function OrderRowsView({
           onChange={setColor}
         />
       </RegisterToolbar>
-
-      {/* Non-exclusive need filters stay one tap away on both phone and wide
-          because a row of 500 cones can be partly unsent, partly at a job
-          worker, and partly ready at the same time. */}
-      <div
-        className="orders-stage-chips"
-        role="group"
-        aria-label="Order row filters"
-      >
-        {ORDER_ROW_NEED_DEFS.map((def) => {
-          const count = needCounts?.[def.id];
-          return (
-            <button
-              key={def.id}
-              type="button"
-              className="section-chip"
-              aria-pressed={need === def.id}
-              onClick={() =>
-                setNeed(
-                  need === def.id && def.id !== "all_open"
-                    ? "all_open"
-                    : def.id,
-                )
-              }
-            >
-              <span>{def.label}</span>
-              {count !== undefined && (
-                <span className="section-chip-count">{fmtInt(count)}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
 
       {error && !firstPage ? (
         <RegisterCard>

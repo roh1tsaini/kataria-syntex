@@ -645,8 +645,7 @@
   padding: 0;
 }
 
-.register-heading,
-.register-result-count {
+.register-heading {
   display: flex;
   align-items: center;
   gap: var(--space-inline);
@@ -690,18 +689,57 @@
   line-height: var(--leading-heading);
 }
 
-.register-result-count {
+/* The one line directly above a register's rows: the count in the page's own
+ * words, then the active filters. Its height never depends on a filter, so
+ * the table below stays put, and it scrolls sideways instead of wrapping. The
+ * padding and the matching negative margin leave room for focus rings. */
+.register-status-line {
+  display: flex;
   min-width: 0;
-  flex-wrap: wrap;
-  color: var(--muted-foreground);
+  min-height: var(--control-h-sm);
+  align-items: center;
+  gap: var(--space-inline);
+  box-sizing: content-box;
+  margin: calc(-1 * var(--focus-room));
+  padding: var(--focus-room);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+
+@media (width < 768px) {
+  .register-status-line {
+    min-height: calc(var(--space-unit) * 8);
+  }
+}
+
+.register-status-line::-webkit-scrollbar {
+  display: none;
+}
+
+.register-result-count {
+  flex: none;
+  color: var(--foreground);
   font-size: var(--text-meta);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Tabs, chips or a note between the toolbar and the count line. */
+.register-lead {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.register-lead > * {
+  margin-block: 0;
 }
 
 /* A register whose title the page chrome already names keeps its h2 for
- * assistive technology and its count pill for the eye: the title clips to a
- * 1px box instead of leaving an empty heading line, and the pill sits at the
- * toolbar row's end on wide or on its own line above the chips on phone. */
+ * assistive technology, clipped to a 1px box instead of leaving an empty
+ * heading line. Page actions, when there are any, sit at the toolbar's end. */
 .register-heading[data-title-hidden="true"] {
   position: relative;
   justify-content: flex-end;
@@ -722,7 +760,13 @@
 }
 
 .register-tools[data-title-hidden="true"] {
+  position: relative;
   gap: var(--space-2);
+}
+
+.register-tools[data-title-hidden="true"]:not([data-has-actions])
+  > .register-heading {
+  display: contents;
 }
 
 @media (width >= 768px) {
@@ -745,33 +789,40 @@
     justify-self: end;
   }
 
-  .register-tools[data-title-hidden="true"] > .register-filter-chips {
+  .register-tools[data-title-hidden="true"]
+    > :is(.register-lead, .register-status-line) {
+    grid-column: 1 / -1;
+  }
+
+  .register-tools[data-title-hidden="true"]:not([data-has-actions])
+    > .register-toolbar {
     grid-column: 1 / -1;
   }
 }
 
-/* When the register section is too narrow to hold the heading and the
-   toolbar side by side, the heading row sits above the full-width toolbar so
-   no control has to wrap its label. */
+/* When the register section is too narrow to hold the actions and the toolbar
+   side by side, the actions sit above the full-width toolbar so no control
+   has to wrap its label. The tabs and the count line always follow. */
 @container register-section (width < 36.25em) {
   .register-tools[data-title-hidden="true"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .register-tools[data-title-hidden="true"] > .register-toolbar {
+  .register-tools[data-title-hidden="true"] > * {
     grid-column: 1;
-    grid-row: 2;
   }
 
-  .register-tools[data-title-hidden="true"] > .register-heading {
+  .register-tools[data-title-hidden="true"][data-has-actions]
+    > .register-heading {
     grid-column: 1;
     grid-row: 1;
     justify-self: end;
   }
 
-  .register-tools[data-title-hidden="true"] > .register-filter-chips {
+  .register-tools[data-title-hidden="true"][data-has-actions]
+    > .register-toolbar {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: 2;
   }
 }
 
@@ -1041,7 +1092,7 @@
  * beside the app-drawn .ui-search-clear and read as a second X. The native one
  * stays hidden wherever a field offers the shared clear button, including
  * search fields outside the register toolbars. */
-.register-search input::-webkit-search-cancel-button,
+:is(.register-search, .jw-search) input::-webkit-search-cancel-button,
 .ui-input-group:has(.ui-search-clear) input::-webkit-search-cancel-button {
   display: none;
 }
@@ -1270,16 +1321,11 @@
   gap: var(--space-grid);
 }
 
-/* The chip row mounts and unmounts as a whole. `register-controls.tsx` FLIPs
-   the rows below it on the compositor, so this stays a plain flex wrap: no
-   ancestor holds a resting transform, and the table's sticky header and scroll
-   timeline keep working. */
 .register-filter-chips {
   display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: var(--space-inline);
+  gap: var(--space-unit);
 }
 
 @keyframes register-chip-enter {
@@ -1306,7 +1352,7 @@
 }
 
 .register-filter-chip > span {
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .register-reveal-end,

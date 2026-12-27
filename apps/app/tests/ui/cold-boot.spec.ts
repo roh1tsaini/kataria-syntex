@@ -30,7 +30,7 @@ async function frameBoxes(page: Page): Promise<BootFrame> {
       metricStrip: box(".metric-strip"),
       // The register's heading line carries the phone's compact Filter or Sort
       // button, so it holds its own row from the boot frame on.
-      registerHeading: box(".register-heading"),
+      registerHeading: box(".register-status-line"),
       toolbar: box(".register-toolbar"),
       register: box(".ui-register"),
     };
@@ -70,7 +70,7 @@ function drift(
  * One cold-boot route per toolbar shape. `viewSwitch` says whether the
  * register shows a List/Board switch: a register that has one puts its phone
  * controls on a `.register-toolbar` row, and a register without one keeps the
- * compact Filter or Sort button on the `.register-heading` line instead. Those
+ * compact Filter or Sort button beside its count line instead. Those
  * two shapes hold their own frames, so each route is measured against the one
  * it really paints.
  */
@@ -192,7 +192,7 @@ for (const { path, viewSwitch } of [
     ).toBeLessThanOrEqual(2);
     expect(
       drift(
-        ".register-heading top",
+        ".register-status-line top",
         bootBoxes.registerHeading,
         loadedBoxes.registerHeading,
         "top",
@@ -201,7 +201,7 @@ for (const { path, viewSwitch } of [
     ).toBeLessThanOrEqual(2);
     expect(
       drift(
-        ".register-heading height",
+        ".register-status-line height",
         bootBoxes.registerHeading,
         loadedBoxes.registerHeading,
         "height",

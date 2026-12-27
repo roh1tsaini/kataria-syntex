@@ -873,14 +873,14 @@ test("the pending register toolbar keeps every static control real", () => {
   ).not.toContain("RegisterToolbarSkeleton");
 
   // The fetched count is the toolbar's only unknown: the single `<Skeleton` in
-  // the file belongs to CountPillSkeleton, and the toolbar itself waits on the
-  // shared pill only.
+  // the file belongs to CountSkeleton, and the toolbar itself waits on the
+  // shared count line only.
   expect(
     countOf(chrome, "<Skeleton"),
-    "the count pill is the one fetched slot in the register chrome",
+    "the count is the one fetched slot in the register chrome",
   ).toBe(1);
-  const pill = componentSource(chrome, "export function CountPillSkeleton");
-  expect(pill, "the only fetched slot renders the count pill").toContain(
+  const pill = componentSource(chrome, "export function CountSkeleton");
+  expect(pill, "the only fetched slot renders the count").toContain(
     "<Skeleton",
   );
 
@@ -896,8 +896,8 @@ test("the pending register toolbar keeps every static control real", () => {
     toolbar,
     "no static toolbar control may wait as a grey bar",
   ).not.toContain("<Skeleton");
-  expect(toolbar, "the toolbar waits on the shared count pill").toContain(
-    "<CountPillSkeleton />",
+  expect(toolbar, "the toolbar ends on the shared count line").toContain(
+    "<PendingStatusLine />",
   );
   // The search field, the filter, the sort picker and the view switch are the
   // loaded toolbar's own controls, disabled.
@@ -1078,33 +1078,18 @@ test("a lone tab's replacement never fades in from nothing", () => {
   );
 });
 
-test("the count pill placeholder is one shared component, never a hand-rolled pill", () => {
-  const chrome = readSource("register-chrome.tsx");
-  expect(chrome).toContain("export function CountPillSkeleton");
-
-  // The exact-height class string lives once, in the shared definition.
-  // `CountPill` is 22px wide and its height floors at `--space-5` while the
-  // meta line box plus padding can exceed it; any copy of this string in
-  // another file is a pill height waiting to drift.
-  const exactHeight =
-    "h-[max(var(--space-5),calc(var(--text-meta)*var(--leading-body)+var(--space-1)))]";
-  const occurrences = (source: string) => source.split(exactHeight).length - 1;
-  expect(occurrences(chrome)).toBe(1);
-
+test("the count placeholder is one shared component inside the count line", () => {
+  expect(readSource("register-chrome.tsx")).toContain(
+    "export function CountSkeleton",
+  );
   for (const file of ["register-chrome.tsx", "register-controls.tsx"]) {
     const source = readSource(file);
-    expect(
-      source,
-      `${file} renders the shared count pill placeholder`,
-    ).toContain("<CountPillSkeleton />");
-    expect(
-      occurrences(source),
-      `${file} must not hand-roll the pill's exact height`,
-    ).toBe(file === "register-chrome.tsx" ? 1 : 0);
-    expect(
-      source,
-      `${file} must not keep a placeholder shorter than CountPill`,
-    ).not.toContain("min-h-(--space-5) w-8");
+    expect(source, `${file} holds the shared count line`).toContain(
+      'className="register-status-line"',
+    );
+    expect(source, `${file} renders the shared placeholder`).toContain(
+      "<CountSkeleton />",
+    );
   }
 });
 

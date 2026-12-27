@@ -1685,7 +1685,13 @@ export async function listJobWorkLots(
       .orderBy(desc(jobWorkLots.date), desc(jobWorkLots.id))
       .limit(pageSize + 1),
     db
-      .select({ total: sql<number>`count(*)`.mapWith(Number) })
+      .select({
+        total: sql<number>`count(*)`.mapWith(Number),
+        openTotal:
+          sql<number>`coalesce(sum(case when ${jobWorkLots.closedAt} is null then 1 else 0 end), 0)`.mapWith(
+            Number,
+          ),
+      })
       .from(jobWorkLots)
       .where(
         and(
@@ -1735,6 +1741,7 @@ export async function listJobWorkLots(
     summary: {
       total: totalRows[0]?.total ?? 0,
       count: matchedCount,
+      openTotal: totalRows[0]?.openTotal ?? 0,
       outCount: counts?.outCount ?? 0,
       partialCount: counts?.partialCount ?? 0,
       returnedCount: counts?.returnedCount ?? 0,
@@ -3132,7 +3139,13 @@ export async function listOrderRows(
       )
       .limit(rowPageSize + 1),
     db
-      .select({ total: sql<number>`count(*)`.mapWith(Number) })
+      .select({
+        total: sql<number>`count(*)`.mapWith(Number),
+        openTotal:
+          sql<number>`coalesce(sum(case when ${activeSql} then 1 else 0 end), 0)`.mapWith(
+            Number,
+          ),
+      })
       .from(orderLines)
       .innerJoin(orders, eq(orders.id, orderLines.orderId))
       .where(
@@ -3241,6 +3254,8 @@ export async function listOrderRows(
     summary: {
       total: totalRows[0]?.total ?? 0,
       count,
+      activeCount: summary?.activeCount ?? 0,
+      openTotal: totalRows[0]?.openTotal ?? 0,
       toSendCount: summary?.toSendCount ?? 0,
       atWorkerCount: summary?.atWorkerCount ?? 0,
       readyCount: summary?.readyCount ?? 0,

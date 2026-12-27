@@ -50,6 +50,11 @@ import { lazyRoute } from "@/lib/lazy-route";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { MoreMenu } from "@/ui/components/more-menu";
+import {
+  LOT_NOUN,
+  OUT_LOT_NOUN,
+  REJECTED_LOT_NOUN,
+} from "@/ui/lib/register-nouns";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
@@ -63,6 +68,8 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
+  RegisterStatusLine,
+  type RegisterActiveFilter,
   RegisterVirtualSpacer,
   RegisterWindowRows,
   TABLE_ROW_ESTIMATE,
@@ -1336,6 +1343,41 @@ export function JobWorkPage() {
 
   const openCount = (summary?.outCount ?? 0) + (summary?.partialCount ?? 0);
   const returnedCount = summary?.returnedCount ?? 0;
+  const lotFilters: RegisterActiveFilter[] = [
+    ...(filter === "returned"
+      ? [
+          {
+            key: "state",
+            label: "Returned",
+            onRemove: () => {
+              setFilter("all");
+              clearSelection();
+            },
+          },
+        ]
+      : []),
+    ...(selectedWorkerId
+      ? [
+          {
+            key: "worker",
+            label: `Job worker: ${
+              workers.find((item) => item.jobWorkerId === selectedWorkerId)
+                ?.jobWorkerName ?? "Selected"
+            }`,
+            onRemove: () => {
+              setSelectedWorkerId(null);
+              clearSelection();
+            },
+          },
+        ]
+      : []),
+  ];
+  const clearLotFilters = () => {
+    setSearch("");
+    setSelectedWorkerId(null);
+    if (filter === "returned") setFilter("all");
+    clearSelection();
+  };
   const totalLots = summary?.total ?? 0;
 
   return (
@@ -1525,6 +1567,27 @@ export function JobWorkPage() {
                 </div>
               </div>
             )}
+
+            <RegisterStatusLine
+              {...(filter === "rejected"
+                ? {
+                    noun: REJECTED_LOT_NOUN,
+                    count: rejectsQuery.data?.rejects.length,
+                    loading: rejectsQuery.isPending,
+                    filters: [],
+                  }
+                : {
+                    noun: filter === "out" ? OUT_LOT_NOUN : LOT_NOUN,
+                    count: summary?.count,
+                    total:
+                      filter === "out" ? summary?.openTotal : summary?.total,
+                    loading: lotsQuery.isPending,
+                    search: debouncedSearch,
+                    onSearchChange: setSearch,
+                    filters: lotFilters,
+                  })}
+              onClearAll={clearLotFilters}
+            />
 
             {filter === "rejected" ? (
               <RejectedListSection

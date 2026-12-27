@@ -43,14 +43,13 @@ import {
   makeCustomRegisterPeriod,
   registerPeriodParts,
 } from "@kataria-syntex/app-core/registers";
-import { fmtDay } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
 
 import {
   PhoneFilterActionHostContext,
   useAnchorVisible,
 } from "@/ui/components/phone-bottom-search";
-import { CountPill } from "@/ui/components/register-card";
-import { CountPillSkeleton } from "@/ui/components/register-chrome";
+import { CountSkeleton } from "@/ui/components/register-chrome";
 import {
   RegisterFilterMenuFieldContext,
   type RegisterFilterMenuFieldProps,
@@ -345,72 +344,27 @@ export function RegisterPeriodFilterField({
   );
 }
 
-/**
- * The register heading: title, count pill and one optional scope line. Built
- * once so Home's queue and every register read the same.
- */
-export function RegisterHeading({
-  id,
+/** What a register counts, in the words of its own page. */
+export type RegisterNoun = { one: string; many: string };
+
+/** The register heading: title, optional scope line and page actions. */
+function RegisterHeading({
   title,
-  count,
-  total,
   description,
-  countLabel = "matching records",
-  loading = false,
   srOnlyTitle = false,
   actions,
 }: {
-  /** Set when the section names itself through aria-labelledby. */
-  id?: string;
   title: string;
-  count?: number;
-  total?: number;
-  /** One quiet scope line under the title, for a register that needs it. */
   description?: string;
-  /** What the pill counts, read after it by screen readers. */
-  countLabel?: string;
-  /**
-   * True while the counted rows load: holds the count pill's slot with a
-   * placeholder of its exact height, so the heading never jumps when the
-   * count arrives. Loading wins over any count a caller substitutes (such
-   * as a `?? 0` fallback), so a fake zero never paints before the real
-   * figure is known.
-   */
-  loading?: boolean;
-  /**
-   * True when the page header or active tab already names the screen. The h2
-   * stays mounted for assistive technology and is clipped to a 1px box; the
-   * count pill stays visible, on its own line above the chips on phone and
-   * at the toolbar row's end on wide.
-   */
   srOnlyTitle?: boolean;
-  /** Page actions that sit at the toolbar row's end on wide layouts. */
   actions?: ReactNode;
 }) {
-  const label = loading ? null : registerCountLabel(count, total);
   return (
     <div
       className="register-heading"
       data-title-hidden={srOnlyTitle ? "true" : undefined}
     >
-      <h2 id={id}>{title}</h2>
-      {label !== null ? (
-        <span
-          className="register-result-count"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          <CountPill>{label}</CountPill>
-          <span className="sr-only">{countLabel}</span>
-        </span>
-      ) : (
-        loading && (
-          <span className="register-result-count">
-            <CountPillSkeleton />
-          </span>
-        )
-      )}
+      <h2>{title}</h2>
       {actions && <div className="register-heading-actions">{actions}</div>}
       {description && (
         <p className="register-heading-description">{description}</p>
@@ -418,6 +372,97 @@ export function RegisterHeading({
     </div>
   );
 }
+
+/**
+ * The one line directly above a register's rows: how many there are, in the
+ * page's own words, then every active filter. It keeps to a single line and
+ * scrolls sideways when the filters outgrow it.
+ */
+export function RegisterStatusLine({
+  count,
+  total,
+  noun,
+  loading = false,
+  search = "",
+  onSearchChange,
+  filters,
+  onClearAll,
+  chipsRef,
+}: {
+  count?: number;
+  total?: number;
+  noun: RegisterNoun;
+  /** Holds the count's place, so a stand-in zero never paints. */
+  loading?: boolean;
+  search?: string;
+  onSearchChange?: (value: string) => void;
+  filters: readonly RegisterActiveFilter[];
+  onClearAll: () => void;
+  chipsRef?: RefObject<HTMLDivElement | null>;
+}) {
+  const words = search.trim();
+  const active = filters.length > 0 || words.length > 0;
+  return (
+    <div className="register-status-line">
+      {loading || count === undefined ? (
+        loading && (
+          <span className="register-result-count">
+            <CountSkeleton />
+          </span>
+        )
+      ) : (
+        <span
+          className="register-result-count"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {registerCountLabel(noun, count, active ? total : undefined)}
+        </span>
+      )}
+      {active && (
+        <div
+          className="register-filter-chips"
+          ref={chipsRef}
+          role="group"
+          aria-label="Active filters"
+        >
+          {words.length > 0 && onSearchChange && (
+            <RegisterFilterChip
+              chipKey="__search__"
+              label={`Search: ${words}`}
+              onRemove={() => onSearchChange("")}
+            />
+          )}
+          {filters.map((filter) => (
+            <RegisterFilterChip
+              key={filter.key}
+              chipKey={filter.key}
+              label={filter.label}
+              onRemove={filter.onRemove}
+            />
+          ))}
+          {count !== 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              data-filter-chip="__clear_all__"
+              onClick={onClearAll}
+            >
+              Clear all
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export type RegisterActiveFilter = {
+  key: string;
+  label: string;
+  onRemove: () => void;
+};
 
 /** Where one filter chip or the Clear all button rested in the last snapshot. */
 type RegisterFlipSpot = { left: number; top: number };
@@ -501,6 +546,7 @@ export function RegisterToolbar<Key extends string>({
   description,
   count,
   total,
+  noun,
   loading = false,
   srOnlyTitle = false,
   search,
@@ -515,13 +561,17 @@ export function RegisterToolbar<Key extends string>({
   onClearAll,
   viewControl,
   actions,
+  lead,
   children,
 }: {
   title: string;
   /** One quiet scope line under the title, for a register that needs it. */
   description?: string;
   count?: number;
+  /** Every record the filters choose from. */
   total?: number;
+  /** What the rows are, such as an order and orders. */
+  noun: RegisterNoun;
   /**
    * True while the register's own figures load: the toolbar stays mounted in
    * place from the first frame instead of appearing once data arrives.
@@ -530,9 +580,7 @@ export function RegisterToolbar<Key extends string>({
   loading?: boolean;
   /**
    * True when the page header or active tab already names the screen. The h2
-   * stays mounted for assistive technology and is clipped to a 1px box; the
-   * count pill stays visible, on its own line above the chips on phone and
-   * at the toolbar row's end on wide.
+   * stays mounted for assistive technology and is clipped to a 1px box.
    */
   srOnlyTitle?: boolean;
   search: string;
@@ -542,7 +590,7 @@ export function RegisterToolbar<Key extends string>({
   sort: RegisterSort<Key>;
   sortOptions: readonly RegisterSortOption<Key>[];
   onSortChange: (value: RegisterSort<Key>) => void;
-  filters: { key: string; label: string; onRemove: () => void }[];
+  filters: RegisterActiveFilter[];
   onClearFilters: () => void;
   onClearAll: () => void;
   /**
@@ -553,6 +601,9 @@ export function RegisterToolbar<Key extends string>({
   viewControl?: ReactNode;
   /** Page actions that sit at the toolbar row's end on wide layouts. */
   actions?: ReactNode;
+  /** Tabs, chips or a note that belong between the toolbar and the count
+   *  line, so that line always sits directly above the rows. */
+  lead?: ReactNode;
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
@@ -707,7 +758,6 @@ export function RegisterToolbar<Key extends string>({
         <ListFilter aria-hidden />
       )}
       {filterButtonLabel}
-      {filters.length > 0 && <CountPill>{filters.length}</CountPill>}
     </Button>
   );
   // Phone's own control: the solid circle with a crisp hairline border that
@@ -828,13 +878,11 @@ export function RegisterToolbar<Key extends string>({
       className="register-tools"
       ref={toolsRef}
       data-title-hidden={srOnlyTitle ? "true" : undefined}
+      data-has-actions={actions ? "true" : undefined}
     >
       <RegisterHeading
         title={title}
-        count={count}
-        total={total}
         description={description}
-        loading={pending}
         srOnlyTitle={srOnlyTitle}
         actions={actions}
       />
@@ -947,33 +995,18 @@ export function RegisterToolbar<Key extends string>({
             {viewControl}
           </div>
         )}
-        {filters.length > 0 && (
-          <div
-            className="register-filter-chips"
-            ref={chipsRef}
-            role="group"
-            aria-label="Active filters"
-          >
-            {filters.map((filter) => (
-              <RegisterFilterChip
-                key={filter.key}
-                chipKey={filter.key}
-                label={filter.label}
-                onRemove={filter.onRemove}
-              />
-            ))}
-            {count !== 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                data-filter-chip="__clear_all__"
-                onClick={onClearAll}
-              >
-                Clear all
-              </Button>
-            )}
-          </div>
-        )}
+        {lead && <div className="register-lead">{lead}</div>}
+        <RegisterStatusLine
+          count={count}
+          total={total}
+          noun={noun}
+          loading={pending}
+          search={search}
+          onSearchChange={onSearchChange}
+          filters={filters}
+          onClearAll={onClearAll}
+          chipsRef={chipsRef}
+        />
       </>
     </div>
   );
@@ -1057,16 +1090,13 @@ function RegisterFilterChip({
   );
 }
 
-const INDIAN_NUMBER_FORMAT = new Intl.NumberFormat("en-IN");
-
-/** One count in one pill: "8 results", or "3 results out of 8" while criteria narrow it. */
-function registerCountLabel(count?: number, total?: number) {
-  if (count === undefined) return null;
-  const results = count === 1 ? "result" : "results";
-  if (total === undefined || count === total) {
-    return `${INDIAN_NUMBER_FORMAT.format(count)} ${results}`;
-  }
-  return `${INDIAN_NUMBER_FORMAT.format(count)} ${results} out of ${INDIAN_NUMBER_FORMAT.format(total)}`;
+/** "2 orders", or "Showing 2 of 8 orders" while filters narrow the list. */
+function registerCountLabel(noun: RegisterNoun, count: number, total?: number) {
+  const words = (value: number) =>
+    `${fmtInt(value)} ${value === 1 ? noun.one : noun.many}`;
+  return total === undefined
+    ? words(count)
+    : `Showing ${fmtInt(count)} of ${words(total)}`;
 }
 
 /** Sort as a labelled field inside the phone Filter and sort sheet. */

@@ -1174,6 +1174,7 @@ export function createDemoJobWorkFlow(
       summary: {
         total: allFirm.length,
         count: filtered.length,
+        openTotal: allFirm.filter((l) => l.closedAt === null).length,
         outCount,
         partialCount,
         returnedCount,
@@ -1732,6 +1733,8 @@ export function createDemoJobWorkFlow(
     const isActive = (r: OrderRowItem) =>
       r.status !== "completed" && r.status !== "cancelled";
     const needCounts = {
+      activeCount: base.filter(isActive).length,
+      openTotal: allRows.filter(isActive).length,
       toSendCount: base.filter((r) => isActive(r) && r.needs.toSend).length,
       atWorkerCount: base.filter((r) => isActive(r) && r.needs.atWorker).length,
       readyCount: base.filter((r) => isActive(r) && r.needs.ready).length,
