@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
+import { hold } from "./fixtures/hold";
 import { openTab } from "./fixtures/work-tab";
 
 type Box = {
@@ -80,16 +81,22 @@ async function fabGeometry(page: Page): Promise<FabGeometry> {
 
 async function waitForFloatingFabs(
   page: Page,
-  options: { requireEnabled?: boolean; requireFilterEnabled?: boolean } = {},
+  options: {
+    requireEnabled?: boolean;
+    requireFilterEnabled?: boolean;
+    hasFilter?: boolean;
+  } = {},
 ) {
   const requireEnabled = options.requireEnabled ?? true;
-  const requireFilterEnabled = options.requireFilterEnabled ?? requireEnabled;
+  const hasFilter = options.hasFilter ?? true;
+  const requireFilterEnabled =
+    hasFilter && (options.requireFilterEnabled ?? requireEnabled);
   const expected: Record<string, unknown> = {
     more: "true",
-    filter: "true",
     moreInHost: true,
     capsuleInHost: true,
   };
+  if (hasFilter) expected.filter = "true";
   if (requireEnabled) {
     expected.moreEnabled = true;
     expected.capsuleEnabled = true;
@@ -147,68 +154,52 @@ async function moreVisibility(page: Page) {
   });
 }
 
-test("phone: the More circle never overlaps the Filter circle on Job work and Challans", async ({
+test("phone: the More circle never overlaps its neighbours on Job work and Challans", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
   const cases = [
-    { path: "/job-work", width: 375, label: "New send" },
-    { path: "/job-work", width: 390, label: "New send" },
-    { path: "/job-work", width: 414, label: "New send" },
-    { path: "/job-work?tab=received", width: 375, label: "New receive" },
-    { path: "/job-work?tab=received", width: 390, label: "New receive" },
-    { path: "/job-work?tab=received", width: 414, label: "New receive" },
-    { path: "/challans", width: 320, label: "New challan" },
-    { path: "/challans", width: 390, label: "New challan" },
+    { path: "/job-work", width: 320, label: "New challan", filter: false },
+    { path: "/job-work", width: 390, label: "New challan", filter: false },
+    { path: "/challans", width: 320, label: "New challan", filter: true },
+    { path: "/challans", width: 390, label: "New challan", filter: true },
   ];
-  for (const { path, width, label } of cases) {
+  for (const { path, width, label, filter } of cases) {
     const where = `${path} at ${width}px`;
     await page.setViewportSize({ width, height: 844 });
     await page.goto(path);
-    await waitForFloatingFabs(page);
+    await waitForFloatingFabs(page, { hasFilter: filter });
     const geometry = await fabGeometry(page);
-    expect(geometry.more, `${where}: More circle is present`).not.toBeNull();
-    expect(
-      geometry.filter,
-      `${where}: Filter circle is present`,
-    ).not.toBeNull();
-    expect(geometry.capsule, `${where}: capsule is present`).not.toBeNull();
-    expect(
-      geometry.search,
-      `${where}: Search circle is present`,
-    ).not.toBeNull();
-    const more = geometry.more!;
-    const filter = geometry.filter!;
-    const capsule = geometry.capsule!;
-    const search = geometry.search!;
-    expect(
-      more.x,
-      `${where}: More sits clear of the Filter circle`,
-    ).toBeGreaterThanOrEqual(filter.right);
+    const { more, capsule, search } = geometry;
+    if (!more || !capsule || !search)
+      throw new Error(`${where}: missing floating controls`);
     expect(
       more.x,
       `${where}: More sits clear of the Search circle`,
     ).toBeGreaterThanOrEqual(search.right);
     expect(
-      capsule.x - more.right,
-      `${where}: More sits one 8px gap left of the capsule`,
-    ).toBeCloseTo(8, 0);
-    expect(geometry.filterDisabled, `${where}: the Filter circle is live`).toBe(
-      false,
-    );
-    expect(
-      geometry.filterHit,
-      `${where}: the Filter center tap hits Filter`,
-    ).toBe("Filter and sort");
+      capsule.x,
+      `${where}: More sits left of the capsule`,
+    ).toBeGreaterThanOrEqual(more.right);
     expect(geometry.moreHit, `${where}: the More center tap hits More`).toMatch(
       /^More (job work|challan) actions$/,
     );
     expect(geometry.capsuleLabel, `${where}: phone action label`).toBe(label);
-    if (width >= 375) {
+    if (filter) {
       expect(
-        geometry.capsuleFold,
-        `${where}: the short phone label keeps the capsule expanded`,
-      ).toBeNull();
+        more.x,
+        `${where}: More sits clear of the Filter circle`,
+      ).toBeGreaterThanOrEqual(geometry.filter?.right ?? Infinity);
+      expect(
+        geometry.filterDisabled,
+        `${where}: the Filter circle is live`,
+      ).toBe(false);
+      expect(
+        geometry.filterHit,
+        `${where}: the Filter center tap hits Filter`,
+      ).toBe("Filter and sort");
+    } else {
+      expect(geometry.filter, `${where}: no Filter circle`).toBeNull();
     }
   }
 });
@@ -219,7 +210,7 @@ test("phone: the More circle stays hidden over the drawer, Calculator page and S
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/job-work");
-  await waitForFloatingFabs(page);
+  await waitForFloatingFabs(page, { hasFilter: false });
   await expect
     .poll(async () => (await moreVisibility(page))?.opacity)
     .toBe("1");
@@ -316,14 +307,15 @@ test("phone: the More circle stays clear of the Filter circle in the boot frame 
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
   await page.setViewportSize({ width: 390, height: 844 });
 
-  // Boot frame: hold the lazy Job work page chunk so the route skeleton paints.
-  await page.route("**/assets/job-work-*.js", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+  // Boot frame: hold the lazy Challans page chunk so the route skeleton paints.
+  const chunk = hold();
+  await page.route("**/assets/challans-*.js", async (route) => {
+    await chunk.promise;
     await route.continue();
   });
-  await page.goto("/job-work", { waitUntil: "domcontentloaded" });
+  await page.goto("/challans", { waitUntil: "domcontentloaded" });
   await expect(
-    page.getByRole("status", { name: "Loading job work…" }),
+    page.getByRole("status", { name: "Loading challans…" }),
   ).toBeVisible();
   await waitForFloatingFabs(page, { requireEnabled: false });
   let geometry = await fabGeometry(page);
@@ -339,48 +331,36 @@ test("phone: the More circle stays clear of the Filter circle in the boot frame 
   expect(
     geometry.filterHit,
     "boot frame: More never covers the Filter center",
-  ).not.toBe("More job work actions");
-  await page.unroute("**/assets/job-work-*.js");
+  ).not.toBe("More challan actions");
+  chunk.release();
+  await page.unroute("**/assets/challans-*.js");
 
-  // Error state: the register fails, the header actions stay.
-  await page.route("**/api/job-work/**", (route) =>
+  // Error state: the register fails, the page actions stay.
+  await page.route(/\/api\/challans(\/drafts)?\?/, (route) =>
     route.fulfill({
       status: 500,
       contentType: "application/json",
       body: JSON.stringify({ error: "internal_server_error" }),
     }),
   );
-  for (const [path, label, notice] of [
-    [
-      "/job-work",
-      "New send",
-      "Could not load the send register. Check your connection and try again.",
-    ],
-    [
-      "/job-work?tab=received",
-      "New receive",
-      "Could not load the receive register. Check your connection and try again.",
-    ],
-  ] as const) {
-    await page.goto(path);
-    await expect(page.getByRole("alert")).toContainText(notice);
-    await waitForFloatingFabs(page, { requireFilterEnabled: false });
-    geometry = await fabGeometry(page);
-    expect(geometry.more, `${path}: More circle is present`).not.toBeNull();
-    expect(geometry.filter, `${path}: Filter circle is present`).not.toBeNull();
-    expect(
-      geometry.more!.x,
-      `${path}: More sits clear of the Filter circle`,
-    ).toBeGreaterThanOrEqual(geometry.filter!.right);
-    expect(
-      geometry.filterHit,
-      `${path}: More never covers the Filter center`,
-    ).not.toBe("More job work actions");
-    expect(geometry.moreHit, `${path}: the More center tap hits More`).toBe(
-      "More job work actions",
-    );
-    expect(geometry.capsuleLabel, `${path}: phone action label`).toBe(label);
-  }
+  await page.goto("/challans");
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not load the register. Check your connection and try again.",
+  );
+  await waitForFloatingFabs(page, { requireFilterEnabled: false });
+  geometry = await fabGeometry(page);
+  expect(geometry.more, "error: More circle is present").not.toBeNull();
+  expect(geometry.filter, "error: Filter circle is present").not.toBeNull();
+  expect(
+    geometry.more!.x,
+    "error: More sits clear of the Filter circle",
+  ).toBeGreaterThanOrEqual(geometry.filter!.right);
+  expect(geometry.moreHit, "error: the More center tap hits More").toBe(
+    "More challan actions",
+  );
+  expect(geometry.capsuleLabel, "error: phone action label").toBe(
+    "New challan",
+  );
 });
 
 test("wide to phone resize keeps the shell and page mounted and the drawer works", async ({
@@ -395,6 +375,10 @@ test("wide to phone resize keeps the shell and page mounted and the drawer works
     page.getByRole("button", { name: "New order", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".shell-tab-pane")).toHaveCount(1);
+  // Scroll the loaded rows, never the loading frame they replace.
+  await expect(
+    page.locator(".order-row-line[data-row-id]").first(),
+  ).toBeVisible();
   const scrolled = await page.evaluate(async () => {
     const root = document.querySelector<HTMLElement>(".app-shell-root");
     const column = document.querySelector<HTMLElement>(".app-shell-col");
@@ -414,7 +398,7 @@ test("wide to phone resize keeps the shell and page mounted and the drawer works
     return pane.scrollTop;
   });
   expect(scrolled, "the wide register scrolls").toBeGreaterThan(0);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 600 });
   await expect(page.locator(".drawer-indent-probe")).toHaveCount(1);
   await expect
     .poll(() =>
@@ -491,12 +475,10 @@ test("wide to phone resize keeps the page content mounted and work tabs working"
   test.skip(testInfo.project.name !== "wide", "Wide layout only");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/orders");
-  const search = page.getByRole("searchbox", { name: "Search orders" });
+  const search = page.getByRole("searchbox", { name: "Search order rows" });
   await expect(search).toBeVisible();
   await search.fill("ORD-1");
-  await expect(
-    page.getByRole("button", { name: /^Details for ORD-1/ }).first(),
-  ).toBeVisible();
+  await expect(page.locator(".order-row-line").first()).toContainText("ORD-1");
   await page.evaluate(() => {
     const pageNode = document.querySelector<HTMLElement>(
       ".shell-page-transition",

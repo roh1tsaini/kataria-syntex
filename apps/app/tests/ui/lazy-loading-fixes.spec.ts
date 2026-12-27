@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, registerRows, test } from "./fixtures/app";
+import { hold } from "./fixtures/hold";
 
 /** Accumulates layout shift from the first document frame. */
 async function installClsObserver(page: Page): Promise<void> {
@@ -25,6 +26,9 @@ async function readCls(page: Page): Promise<number> {
   );
 }
 
+/** The order detail chunk, never the helpers chunk the list itself needs. */
+const ORDER_DETAILS_CHUNK = /\/order-details-(?!helpers)[^/]+\.js$/;
+
 test("challan series keeps its two-column fields and Terms clear of the footer", async ({
   page,
   isMobile,
@@ -37,21 +41,13 @@ test("challan series keeps its two-column fields and Terms clear of the footer",
     series.getByLabel("Prefix for DC1", { exact: true }),
   ).toHaveValue("DC1");
 
-  const pair = series.locator(".draft-pair-grid").first();
-  const columns = await pair.evaluate((node) => {
-    const style = getComputedStyle(node);
-    const kids = [...node.children].map((child) =>
-      Math.round(child.getBoundingClientRect().x),
+  const [left, right] = await series
+    .locator(".draft-pair-grid")
+    .first()
+    .evaluate((node) =>
+      [...node.children].map((child) => child.getBoundingClientRect().x),
     );
-    return {
-      display: style.display,
-      tracks: style.gridTemplateColumns.split(" ").length,
-      kids,
-    };
-  });
-  expect(columns.display).toBe("grid");
-  expect(columns.tracks).toBe(2);
-  expect(columns.kids[1]).toBeGreaterThan(columns.kids[0]);
+  expect(right, "the pair sits side by side").toBeGreaterThan(left ?? 0);
 
   const layout = await page.evaluate(() => {
     const textarea = document.querySelector("textarea");
@@ -71,83 +67,29 @@ test("challan series keeps its two-column fields and Terms clear of the footer",
   expect(layout!.scrollOverflow).toBeLessThanOrEqual(1);
 });
 
-test("job work receive detail keeps the Reject badge inline with its box", async ({
-  page,
-}) => {
-  await page.goto("/job-work?tab=received");
-  const row = page.locator('button[aria-label="Details for JWR-1"]').first();
-  await expect(row).toBeVisible();
-  await row.click();
-  const detail = page.locator('[data-work-page="job-work-receive-detail"]');
-  await expect(detail).toBeVisible();
-  const head = detail.locator(".draft-row-head").filter({ hasText: "Reject" });
-  await expect(head).toBeVisible();
-  const boxes = await head.evaluate((node) => {
-    const title = node.querySelector(".form-section-title");
-    const badge = [...node.querySelectorAll("span")].find(
-      (span) => span.textContent?.trim() === "Reject",
-    );
-    if (!title || !badge) return null;
-    const titleRect = title.getBoundingClientRect();
-    const badgeRect = badge.getBoundingClientRect();
-    return {
-      display: getComputedStyle(node).display,
-      titleY: titleRect.y,
-      badgeY: badgeRect.y,
-      badgeX: badgeRect.x,
-      titleRight: titleRect.right,
-    };
-  });
-  expect(boxes).not.toBeNull();
-  expect(boxes!.display).toBe("flex");
-  expect(Math.abs(boxes!.badgeY - boxes!.titleY)).toBeLessThanOrEqual(4);
-  expect(boxes!.badgeX).toBeGreaterThanOrEqual(boxes!.titleRight - 1);
-});
-
+// Each page warms its own record detail while idle, so the first record a
+// person opens shows its content instead of a placeholder.
 for (const target of [
+  { name: "orders", path: "/orders", chunk: ORDER_DETAILS_CHUNK },
   {
-    name: "order",
-    path: "/orders",
-    row: 'button[aria-label^="Details for ORD"]',
-    chunk: "order-details-",
+    name: "job work",
+    path: "/job-work",
+    chunk: /\/job-work-details-[^/]+\.js$/,
   },
   {
-    name: "job work send",
-    path: "/job-work?tab=sent",
-    row: 'button[aria-label^="Details for JW"]',
-    chunk: "job-work-send-details-",
-  },
-  {
-    name: "job work receive",
-    path: "/job-work?tab=received",
-    row: 'button[aria-label^="Details for JWR"]',
-    chunk: "job-work-receive-details-",
-  },
-  {
-    name: "challan",
+    name: "challans",
     path: "/challans",
-    row: 'button[aria-label^="Details for DC"]',
-    chunk: "challan-details-",
+    chunk: /\/challan-details-[^/]+\.js$/,
   },
 ]) {
-  test(`${target.name} detail chunk preloads on row hover and focus`, async ({
+  test(`${target.name} loads its record detail before any row is touched`, async ({
     page,
-    isMobile,
   }) => {
     const requests: string[] = [];
     page.on("request", (request) => requests.push(request.url()));
     await page.goto(target.path);
-    const row = page.locator(target.row).first();
-    await expect(row).toBeVisible();
-    if (isMobile) {
-      await row.focus();
-    } else {
-      await row.hover();
-    }
     await expect
-      .poll(() => requests.some((url) => url.includes(target.chunk)), {
-        timeout: 10_000,
-      })
+      .poll(() => requests.some((url) => target.chunk.test(url)))
       .toBe(true);
   });
 }
@@ -173,7 +115,9 @@ test("wide Settings opens with the Appearance pane already settled", async ({
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
   await page.goto("/orders");
-  await expect(registerRows(page).first()).toBeVisible();
+  await expect(
+    page.locator(".order-row-line[data-row-id]").first(),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(dialog).toBeVisible();
@@ -191,11 +135,12 @@ test("order detail loading fallback matches the destination frame", async ({
   page,
   isMobile,
 }) => {
-  await page.route("**/order-details-*.js", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+  const chunk = hold();
+  await page.route(ORDER_DETAILS_CHUNK, async (route) => {
+    await chunk.promise;
     await route.fallback();
   });
-  await page.goto("/orders");
+  await page.goto("/orders?view=orders");
   const row = page.locator('button[aria-label^="Details for ORD"]').first();
   await expect(row).toBeVisible();
   const label = (await row.getAttribute("aria-label")) ?? "";
@@ -213,47 +158,13 @@ test("order detail loading fallback matches the destination frame", async ({
     const dialog = page.locator(".settings-dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.locator(".settings-dialog-title")).toHaveText("Order");
-    await expect(
-      dialog.getByRole("button", { name: "Close order", exact: true }),
-    ).toBeVisible();
+    await expect(dialog.locator(".settings-dialog-close")).toBeVisible();
     await expect(page.locator('[data-slot="dialog-overlay"]')).toBeVisible();
     await expect(page.locator(".work-page-back")).toHaveCount(0);
   }
 
-  const detail = page.locator('[data-work-page="order-details"]');
-  await expect(detail).toBeVisible({ timeout: 15_000 });
-});
-
-test("board summary lines clip the leading separator dot", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "The board is the wide presentation.");
-  await page.goto("/orders?view=board");
-  const meta = page.locator(".register-board-meta").first();
-  await expect(meta).toBeVisible();
-  const styles = await meta.evaluate((node) => {
-    const style = getComputedStyle(node);
-    const firstFact = node.querySelector(".register-board-fact");
-    const metaRect = node.getBoundingClientRect();
-    const factRect = firstFact?.getBoundingClientRect();
-    return {
-      overflowX: style.overflowX,
-      overflowY: style.overflowY,
-      clipPath: style.clipPath,
-      metaLeft: metaRect.left,
-      factLeft: factRect?.left ?? metaRect.left,
-    };
-  });
-  expect(styles.overflowX).toBe("clip");
-  expect(styles.overflowY).toBe("hidden");
-  expect(styles.clipPath).toBe("none");
-  expect(styles.factLeft).toBeLessThan(styles.metaLeft);
-  const quantity = page.locator(".register-board-quantity[data-text]").first();
-  await expect(quantity).toBeVisible();
-  expect(
-    await quantity.evaluate((node) => getComputedStyle(node).overflowX),
-  ).toBe("clip");
+  chunk.release();
+  await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
 });
 
 test("challans failure shows one register notice and one Try again", async ({

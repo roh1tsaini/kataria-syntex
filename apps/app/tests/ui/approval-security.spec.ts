@@ -71,7 +71,7 @@ test("manual code approval grants the waiting device", async ({
   // session, so no target account is chosen here.
   await expect(page.getByText("Device", { exact: true })).toBeVisible();
   await expect(
-    page.getByText("Test computer · Desktop app", { exact: true }),
+    page.getByText(`${DEV_LOGIN.deviceLabel} · Desktop app`, { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Signs in as", { exact: true })).toBeVisible();
   await expect(page.getByText("Test user", { exact: true })).toBeVisible();

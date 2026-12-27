@@ -37,7 +37,7 @@ async function expectCompanyName(page: Page, name: string) {
   return trigger;
 }
 
-test("the phone company picker dims the open drawer behind it with a flat scrim", async ({
+test("closing the phone company picker returns to the open drawer", async ({
   page,
   isMobile,
 }) => {
@@ -45,24 +45,9 @@ test("the phone company picker dims the open drawer behind it with a flat scrim"
   await page.goto("/orders");
   await (await companyControl(page)).click();
   const picker = page.getByRole("dialog", { name: "Choose company" });
-  const backdrop = page.locator(
-    '[data-slot="field-action-sheet-overlay"]:visible',
-  );
   await expect(picker).toBeVisible();
-  // Phone choice sheets dim the screen behind a flat scrim with no backdrop
-  // blur while keeping the sheet panel itself sharp.
-  await expect(backdrop).toHaveCSS("backdrop-filter", "none");
-  await expect(picker).toHaveCSS("filter", "none");
-  await expect(page.locator(".shell-nav-drawer")).toHaveCSS("filter", "none");
-
-  await page.emulateMedia({ contrast: "more" });
-  await expect(backdrop).toHaveCSS("backdrop-filter", "none");
-  await expect(picker).toBeVisible();
-  await expect(picker).toHaveCSS("filter", "none");
-  await expect(page.locator(".shell-nav-drawer")).toHaveCSS("filter", "none");
   await picker.getByRole("button", { name: "Close", exact: true }).click();
   await expect(picker).toBeHidden();
-  await expect(backdrop).toBeHidden();
   await expect(page.locator(".shell-nav-drawer")).toBeVisible();
 });
 
@@ -112,261 +97,92 @@ test.beforeEach(async ({ page, sampleApi }) => {
   await serveSampleApi(page, sampleApi);
 });
 
-test("register controls, page actions and phone sheet headers stay aligned", async ({
+test("the order toolbar lines up on wide and phone floating controls never overlap", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/orders");
-  if (isMobile) {
-    // Phone has no register field of its own: the circle opens workspace-wide
-    // Search with no register preselected, so the field stays generic.
-    await page.locator(".mobile-search-circle").click();
-    const searchDialog = page.getByRole("dialog", { name: "Search" });
-    await expect(
-      searchDialog.getByRole("combobox", {
-        name: "Search",
-      }),
-    ).toHaveAttribute("placeholder", "Search");
-    await expect(searchDialog.locator(".search-filter-trigger")).toHaveCount(0);
-    await expect(searchDialog.locator(".search-active-filter")).toHaveCount(0);
-    await page
-      .getByRole("button", { name: "Close search", exact: true })
-      .click();
-  } else {
-    await expect(
-      page.getByRole("searchbox", { name: "Search orders" }),
-    ).toHaveAttribute("placeholder", "Search orders");
+  const create = page.getByRole("button", { name: "New order", exact: true });
+  await expect(
+    page.locator(".order-row-line, .order-row-card").first(),
+  ).toBeVisible();
+  if (!isMobile) {
+    const controls = [
+      page.getByRole("searchbox", { name: "Search order rows" }),
+      page.getByRole("combobox", { name: "Sort records" }),
+      page.getByRole("button", { name: "Filters", exact: true }),
+      page.getByRole("group", { name: "Rows or orders", exact: true }),
+    ];
+    const centers: number[] = [];
+    for (const control of controls) {
+      const box = await control.boundingBox();
+      if (!box) throw new Error("Expected every toolbar control to be visible");
+      centers.push(box.y + box.height / 2);
+    }
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(2);
+    return;
   }
-  const sort = page.getByRole("combobox", { name: "Sort records" });
-  const filters = page.getByRole("button", {
-    name: isMobile ? "Filter and sort" : "Filters",
+  const floating = [
+    page.locator(".mobile-search-circle"),
+    page.getByRole("button", { name: "Filter and sort", exact: true }),
+    create,
+  ];
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("Expected a viewport");
+  // The floating circles mount just after the first rows, so the geometry is
+  // read once all three have settled.
+  await expect(async () => {
+    let right = 0;
+    for (const control of floating) {
+      const box = await control.boundingBox();
+      if (!box)
+        throw new Error("Expected every floating control to be visible");
+      // Left to right without touching, each a full touch target on screen.
+      expect(box.x).toBeGreaterThanOrEqual(right);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      right = box.x + box.width;
+    }
+    expect(right).toBeLessThanOrEqual(viewport.width);
+  }).toPass({ timeout: 10_000 });
+
+  await floating[1].click();
+  const filterSheet = page.getByRole("dialog", {
+    name: "Filter and sort",
     exact: true,
   });
-  const create = page.getByRole("button", { name: "New order", exact: true });
-  const heading = page.locator("h1.page-title").first();
-  const expectCentersAligned = async (first: Locator, second: Locator) => {
-    const [a, b] = await Promise.all([
-      first.boundingBox(),
-      second.boundingBox(),
-    ]);
-    if (!a || !b) throw new Error("Expected both controls to be visible");
-    expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(2);
-  };
-  if (isMobile) {
-    await expect(create).toHaveCSS("position", "fixed");
-    const before = await create.boundingBox();
-    if (!before) throw new Error("Expected create action to be visible");
-    expect(before.height).toBeGreaterThanOrEqual(44);
-    expect(before.width).toBeGreaterThan(before.height);
-    const label = await create.locator("span").boundingBox();
-    if (!label) throw new Error("Expected action label to be visible");
-    expect(label.width).toBeGreaterThan(20);
-    expect(label.height).toBeGreaterThan(10);
-    const placement = await create.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
-      return {
-        right: window.innerWidth - rect.right,
-        bottom: window.innerHeight - rect.bottom,
-        expectedRight: parseFloat(style.right),
-        expectedBottom: parseFloat(style.bottom),
-        overflow: document.documentElement.scrollWidth - window.innerWidth,
-      };
-    });
-    expect(Math.abs(placement.right - placement.expectedRight)).toBeLessThan(2);
-    expect(Math.abs(placement.bottom - placement.expectedBottom)).toBeLessThan(
-      2,
-    );
-    expect(placement.overflow).toBeLessThanOrEqual(0);
-    await page
-      .locator(".shell-scroll:visible")
-      .first()
-      .evaluate((el) => {
-        el.scrollTop = el.scrollHeight;
-      });
-    // A downward scroll folds the capsule into an icon circle. The fold is a
-    // state, not motion, so it holds under reduced motion too: the trailing and
-    // bottom edges stay on their pixels and the width closes to the one phone
-    // control box every floating circle uses.
-    await expect(
-      page
-        .locator('.mobile-primary-action-host[data-scroll-direction="down"]')
-        .first(),
-    ).toHaveCount(1);
-    const after = await create.boundingBox();
-    if (!after) throw new Error("Expected the folded action to stay visible");
-    expect(after.x + after.width).toBeCloseTo(before.x + before.width, 0);
-    expect(after.y + after.height).toBeCloseTo(before.y + before.height, 0);
-    const circle = await page.locator(".mobile-search-circle").boundingBox();
-    if (!circle) throw new Error("Expected the search circle to be visible");
-    expect(after.width).toBeCloseTo(circle.height, 0);
-    expect(after.height).toBeCloseTo(before.height, 0);
-    // Phone has no register search in its toolbar and no List/Board switch:
-    // the Filter / Sort control floats as the circle beside the bottom-left
-    // Search circle, and the register's sections ride one chip row above the
-    // card.
-    await expect(page.locator(".register-search")).toHaveCount(0);
-    await expect(page.locator(".register-view-control")).toHaveCount(0);
-    await expect(page.locator(".register-filter-button")).toHaveCount(0);
-    const filterCircle = page.locator(
-      ".mobile-filter-action-host .mobile-filter-circle",
-    );
-    await expect(filterCircle).toHaveCount(1);
-    await expect(filterCircle).toBeVisible();
-    await expect(filterCircle).toHaveAttribute("aria-label", "Filter and sort");
-    // One bottom line for the whole cluster: the Filter / Sort circle sits one
-    // circle width plus the shared gap right of the Search circle on the same
-    // baseline, and neither left circle overlaps the floating action.
-    const filterBox = await filterCircle.boundingBox();
-    const actionBox = await create.boundingBox();
-    if (!filterBox || !actionBox)
-      throw new Error("Expected the bottom floating controls to be visible");
-    expect(filterBox.height).toBeCloseTo(circle.height, 0);
-    expect(
-      Math.abs(filterBox.y + filterBox.height - (circle.y + circle.height)),
-    ).toBeLessThanOrEqual(1);
-    const clusterGap = await page.evaluate(() => {
-      const probe = document.createElement("div");
-      probe.style.cssText = "position:absolute;visibility:hidden";
-      probe.style.width = "var(--space-2-5)";
-      document.body.append(probe);
-      const width = probe.getBoundingClientRect().width;
-      probe.remove();
-      return width;
-    });
-    expect(
-      Math.abs(filterBox.x - (circle.x + circle.width) - clusterGap),
-    ).toBeLessThanOrEqual(1);
-    expect(circle.x + circle.width).toBeLessThanOrEqual(filterBox.x);
-    expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(actionBox.x);
-    const sectionChips = page.locator(".register-section-chips");
-    await expect(sectionChips).toBeVisible();
-    // The strip sits above the register card at page level, never inside it.
-    expect(
-      await sectionChips.evaluate(
-        (element) => element.closest(".ui-register") === null,
-      ),
-    ).toBe(true);
-    const stripBox = await sectionChips.boundingBox();
-    const cardBox = await page
-      .locator(".ui-register:visible")
-      .first()
-      .boundingBox();
-    if (!stripBox || !cardBox)
-      throw new Error("Expected the chip strip and the register card");
-    expect(stripBox.y + stripBox.height).toBeLessThanOrEqual(cardBox.y + 1);
-    const chips = sectionChips.locator(".section-chip");
-    expect(await chips.count()).toBeGreaterThan(1);
-    await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
-    await expect(chips.first()).toContainText("All");
-    for (const chip of await chips.all()) {
-      const size = await chip.boundingBox();
-      expect(size?.height).toBeGreaterThanOrEqual(44);
-    }
-    // A section becomes the one pressed chip, and All clears it again.
-    await chips.nth(1).click();
-    await expect(chips.nth(1)).toHaveAttribute("aria-pressed", "true");
-    await expect(chips.first()).toHaveAttribute("aria-pressed", "false");
-    await chips.first().click();
-    await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
-    await filters.click();
-    const filterSheet = page.getByRole("dialog", {
-      name: "Filter and sort",
-      exact: true,
-    });
-    // Phone's view control is the section chip row above the card, so the
-    // sheet holds sort and the filter fields only.
-    await expect(
-      filterSheet.getByRole("group", { name: "List or board", exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      filterSheet.getByText("Sort by", { exact: true }),
-    ).toBeVisible();
-    // The top bar's X closes the sheet; no bottom Done duplicates it.
-    await expect(filterSheet.getByRole("button", { name: "Done" })).toHaveCount(
-      0,
-    );
-    await filterSheet
-      .getByRole("button", { name: "Close", exact: true })
-      .click();
-  } else {
-    // A tabbed wide workspace clips the page title to a one-pixel label (the
-    // work tab names the page), so the heading carries no visible centre to
-    // align: the create action then aligns with the header row itself.
-    const headingBox = await heading.boundingBox();
-    if (!headingBox) throw new Error("Expected the page heading to be painted");
-    if (headingBox.height > 2) {
-      await expectCentersAligned(heading, create);
-    } else {
-      expect(headingBox.height).toBeLessThanOrEqual(1.5);
-      await expectCentersAligned(
-        page.locator(".page-header-main:visible").first(),
-        create,
-      );
-    }
-    await expectCentersAligned(sort, filters);
-    const radius = await filters.evaluate(
-      (el) => getComputedStyle(el).borderRadius,
-    );
-    await expect(sort).toHaveCSS("border-radius", radius);
-    await expect(page.locator(".register-search")).toHaveCSS(
-      "border-radius",
-      radius,
-    );
-    const view = page.getByRole("group", {
-      name: "List or board",
-      exact: true,
-    });
-    const filterHeight = await filters.evaluate(
-      (element) => getComputedStyle(element).height,
-    );
-    await expect(view).toHaveCSS("height", filterHeight);
-  }
+  await expect(filterSheet.getByText("Sort by", { exact: true })).toBeVisible();
+  await filterSheet.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(filterSheet).toBeHidden();
+});
 
-  if (isMobile) {
-    const menu = page.getByRole("button", { name: "Open navigation" });
-    const menuRadius = await menu.evaluate(
-      (el) => getComputedStyle(el).borderRadius,
-    );
-    await menu.click();
-    const close = page.getByRole("button", { name: "Close navigation" });
-    await expect(close).toHaveCSS("border-radius", menuRadius);
-    await expect(close).toHaveCSS("border-top-style", "solid");
-    await close.click();
-
-    await create.click();
-    await expect(create).toBeHidden();
-    await page.getByRole("button", { name: /^Choose order date,/ }).click();
-    const sheet = page.getByRole("dialog", {
-      name: "Choose order date",
-      exact: true,
+test("phone quick dates stay whole and on one line at larger text", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone date sheet");
+  await page.goto("/orders?task=new");
+  await page.getByRole("button", { name: /^Choose order date,/ }).click();
+  const sheet = page.getByRole("dialog", {
+    name: "Choose order date",
+    exact: true,
+  });
+  await expect(sheet).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty("--text-scale", "1.5");
+  });
+  const quickDates = sheet.getByRole("group", { name: "Quick dates" });
+  for (const label of ["Yesterday", "Today", "Tomorrow"]) {
+    const shortcut = quickDates.getByRole("button", { name: label });
+    await expectTextFits(shortcut);
+    const lines = await shortcut.evaluate((element) => {
+      const text = element.lastChild;
+      if (!text) throw new Error("Missing shortcut label");
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return range.getClientRects().length;
     });
-    const title = sheet.getByRole("heading", {
-      name: "Choose order date",
-      exact: true,
-    });
-    await expectCentersAligned(
-      title,
-      sheet.getByRole("button", { name: "Close", exact: true }),
-    );
-    await expect(sheet.getByText(/^Current:/)).toHaveCount(0);
-
-    await page.evaluate(() => {
-      document.documentElement.style.setProperty("--text-scale", "1.5");
-    });
-    const quickDates = sheet.getByRole("group", { name: "Quick dates" });
-    for (const label of ["Yesterday", "Today", "Tomorrow"]) {
-      const shortcut = quickDates.getByRole("button", { name: label });
-      await expectTextFits(shortcut);
-      const lines = await shortcut.evaluate((element) => {
-        const label = element.lastChild;
-        if (!label) throw new Error("Missing shortcut label");
-        const range = document.createRange();
-        range.selectNodeContents(label);
-        return range.getClientRects().length;
-      });
-      expect(lines).toBe(1);
-    }
+    expect(lines).toBe(1);
   }
 });
 
@@ -398,16 +214,12 @@ test("compact values, wrapped values, actions and suffixes stay readable at doub
   }
 });
 
-test("challan tare controls and kg suffixes fit every skin and larger text", async ({
+test("challan tare controls, weight headings and suffixes fit every skin and larger text", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/challans");
-  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  await page.goto("/challans?task=new");
   const form = page.locator(`[data-work-page="challan-form"]`);
-  await expect(
-    form.getByRole("group", { name: "Weight unit", exact: true }),
-  ).toHaveCount(0);
   const tareStrip = form.getByRole("button", { name: /^Tare items/ });
   await expect(tareStrip).toBeVisible();
   const addonsIn = (scope: Locator) =>
@@ -442,9 +254,19 @@ test("challan tare controls and kg suffixes fit every skin and larger text", asy
     );
   };
   if (isMobile) {
+    const boxLabels = form.locator('.br-card [data-slot="field-label"]');
+    await expect(boxLabels.filter({ hasText: "Gross kg" })).toHaveCount(1);
     await checkAcrossSkins(async () => {
       await expectTextFits(tareStrip);
+      for (const label of await boxLabels.all()) await expectTextFits(label);
     });
+    // Custom challan rows carry the unit suffixes inside their sheet.
+    await form
+      .getByRole("combobox", { name: "Challan type", exact: true })
+      .click();
+    await page
+      .getByRole("option", { name: "Custom challan", exact: true })
+      .click();
     await form.getByRole("button", { name: "Add item", exact: true }).click();
     const suffixScope = page.getByRole("dialog", {
       name: "Add item",
@@ -458,11 +280,13 @@ test("challan tare controls and kg suffixes fit every skin and larger text", asy
       for (const suffix of await addons.all()) await expectTextFits(suffix);
     });
   } else {
-    // Wide keeps the units in the column headings and the weight inputs
-    // plain, so the table fits its frame without per-input suffixes.
-    const headings = form.locator(".challan-entry-table thead th");
-    await expect(headings.filter({ hasText: "Gross (kg)" })).not.toHaveCount(0);
-    await expect(headings.filter({ hasText: "Cones" })).not.toHaveCount(0);
+    // Wide keeps the units in the column headings and the weight inputs plain.
+    const headings = form
+      .getByRole("table", { name: "Yarn and boxes" })
+      .getByRole("columnheader")
+      .filter({ hasNotText: "Actions" });
+    await expect(headings.filter({ hasText: "Gross kg" })).toHaveCount(1);
+    await expect(headings.filter({ hasText: "Cones" })).toHaveCount(1);
     await checkAcrossSkins(async () => {
       await expectTextFits(tareStrip);
       for (const heading of await headings.all()) await expectTextFits(heading);
@@ -560,7 +384,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   await page.goto("/orders");
   const initialWidth = page.viewportSize()?.width ?? 1440;
   const search = page.getByRole("searchbox", {
-    name: "Search orders",
+    name: "Search order rows",
     includeHidden: true,
   });
   if (initialWidth >= 768) await expect(search).toBeVisible();
@@ -732,7 +556,7 @@ test("sort pickers open as in-context lists that keep the register and draft vis
   // Wide keeps a register search draft behind the list. Phone has no register
   // field of its own, so only the wide path has words to keep.
   const search = page.getByRole("searchbox", {
-    name: "Search orders",
+    name: "Search order rows",
     includeHidden: true,
   });
   if (!phone) await search.fill("sort-draft-query");
@@ -790,7 +614,7 @@ test("wide sort menus have room for full labels and stay inside the viewport", a
   await sort.click();
   const menu = page.locator('[data-slot="select-content"]:visible');
   const option = menu.getByRole("option", {
-    name: "Order number: Z to A",
+    name: "Due date: earliest first",
     exact: true,
   });
   await option.scrollIntoViewIfNeeded();

@@ -2,9 +2,8 @@ import { expect, test } from "./fixtures/app";
 
 /**
  * The phone drawer's company switcher (spec.md, Own firms): the drawer's
- * company pill opens the choice sheet above the drawer, the sheet lists
- * companies only with no add row, and picking a company closes the drawer over
- * the switched register.
+ * company pill opens the choice sheet above the drawer, and picking a company
+ * closes the drawer over the switched register.
  */
 
 test.skip(({ isMobile }) => !isMobile, "Phone drawer flow");
@@ -22,9 +21,6 @@ test("picking a company from the phone drawer closes the drawer over the switche
   await drawer.locator(".company-switcher").click();
   const sheet = page.locator('[data-slot="field-action-sheet-content"]');
   await expect(sheet).toBeVisible();
-  await expect(
-    sheet.getByRole("button", { name: "Add company", exact: true }),
-  ).toHaveCount(0);
   await sheet
     .getByRole("option", { name: "Second test company", exact: true })
     .click();

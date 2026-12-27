@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
 test("wide Order items table shows units in headings and aligns every control", async ({
@@ -46,111 +47,96 @@ test("wide Order items table shows units in headings and aligns every control", 
   await expect(page.getByLabel("Rough weight")).toHaveValue("");
 });
 
-test("wide Challan items table keeps units in headings and fits its frame", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Wide entry tables only");
-  await page.goto("/challans");
-  await page.getByRole("button", { name: "New challan", exact: true }).click();
-  const table = page.locator(".challan-entry-table");
-  await expect(table).toBeVisible();
-  await expect(
-    table.getByRole("columnheader", {
-      name: "Gross (kg)",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    table.getByRole("columnheader", { name: "Tare (kg)", exact: true }),
-  ).toBeVisible();
-  const unitSuffixes = await table
-    .locator("tbody [data-slot='input-group-addon']")
-    .evaluateAll((addons) =>
-      addons.map((addon) => (addon.textContent ?? "").trim()).filter(Boolean),
+/** What a person would notice on a wide entry table: width, headings, hints. */
+async function entryTableFit(table: Locator) {
+  return table.evaluate((element) => {
+    const wrap = element.parentElement;
+    const wrappedHeadings = [...element.querySelectorAll("thead th")].flatMap(
+      (th) => {
+        if (th.querySelector(".sr-only") || !th.getClientRects().length)
+          return [];
+        const range = document.createRange();
+        range.selectNodeContents(th);
+        const lines = new Set(
+          [...range.getClientRects()]
+            .filter((rect) => rect.width > 0)
+            .map((rect) => Math.round(rect.top)),
+        );
+        return lines.size > 1 ? [th.textContent?.trim()] : [];
+      },
     );
-  expect(unitSuffixes).toEqual([]);
-  const geometry = await table.evaluate((element) => ({
-    wrap: element.parentElement?.clientWidth ?? 0,
-    scroll: element.parentElement?.scrollWidth ?? 0,
-  }));
-  expect(geometry.scroll).toBeLessThanOrEqual(geometry.wrap + 1);
-});
-
-async function entryTableFit(page: import("@playwright/test").Page) {
-  return page.locator(".entry-table").evaluate((table) => {
-    const wrap = table.parentElement;
-    const headers = [...table.querySelectorAll<HTMLElement>("thead th")].filter(
-      (th) => th.getClientRects().length > 0,
-    );
-    const baseTare = headers.find(
-      (th) => th.textContent?.trim() === "Base tare (kg)",
-    );
-    let baseTareLines: number | null = null;
-    if (baseTare) {
-      const range = document.createRange();
-      range.selectNodeContents(baseTare);
-      baseTareLines = [...range.getClientRects()].filter(
-        (rect) => rect.width > 0,
-      ).length;
-    }
-    const inputs = [
-      ...table.querySelectorAll<HTMLInputElement>("tbody tr.entry-row input"),
-    ];
-    const clipped = inputs.flatMap((input) => {
-      if (!input.placeholder) return [];
+    const clippedHints = [
+      ...element.querySelectorAll<HTMLInputElement>("tbody input"),
+    ].flatMap((input) => {
+      if (!input.placeholder || !input.getClientRects().length) return [];
       const style = getComputedStyle(input);
-      const canvas = document.createElement("canvas");
-      const context = canvas.getContext("2d");
+      const context = document.createElement("canvas").getContext("2d");
       if (!context) return [];
       context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const textWidth = context.measureText(input.placeholder).width;
-      const contentWidth =
+      const room =
         input.clientWidth -
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight);
-      return textWidth > contentWidth + 0.5
-        ? [{ placeholder: input.placeholder, textWidth, contentWidth }]
+      return context.measureText(input.placeholder).width > room + 0.5
+        ? [input.placeholder]
         : [];
     });
     return {
-      wrapWidth: wrap?.clientWidth ?? 0,
-      scrollWidth: wrap?.scrollWidth ?? 0,
-      baseTareLines,
-      clipped,
-      placeholders: inputs.slice(0, 2).map((input) => input.placeholder),
+      sidewaysScroll: (wrap?.scrollWidth ?? 0) - (wrap?.clientWidth ?? 0),
+      wrappedHeadings,
+      clippedHints,
     };
   });
 }
 
-test("wide entry tables keep Base tare on one line and their placeholders whole", async ({
+test("wide Challan and Job Work tables keep units in headings and fit their frame", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "Wide entry tables only");
-  for (const [path, name] of [
-    ["/challans?task=new", "Challan"],
-    ["/job-work?task=new", "Job Work Challan"],
-    ["/job-work?tab=received&task=new", "Job Work Receive"],
-  ] as const) {
-    await page.goto(path);
-    const table = page.locator(".entry-table");
+  const challan = page.locator('[data-work-page="challan-form"]');
+  const forms = [
+    {
+      name: "Delivery challan",
+      open: () => page.goto("/challans?task=new"),
+      table: page.getByRole("table", { name: "Yarn and boxes" }),
+      headings: ["Gross kg", "Tare kg", "Net kg"],
+    },
+    {
+      name: "Custom challan",
+      open: async () => {
+        await page.goto("/challans?task=new");
+        await challan.getByRole("combobox", { name: "Challan type" }).click();
+        await page.getByRole("option", { name: "Custom challan" }).click();
+      },
+      table: page.locator(".challan-entry-table"),
+      headings: ["Gross (kg)", "Base tare (kg)", "Tare (kg)", "Net (kg)"],
+    },
+    {
+      name: "Job Work Challan",
+      open: () => page.goto("/job-work?task=new"),
+      table: page.getByRole("table", { name: "Lots and boxes" }),
+      headings: ["Gross kg", "Tare kg", "Net kg"],
+    },
+  ];
+  for (const { name, open, table, headings } of forms) {
+    await open();
     await expect(table, `${name} table is visible`).toBeVisible();
-    const fit = await entryTableFit(page);
-    expect(fit.placeholders, `${name} Box and Lot placeholders`).toEqual([
-      "e.g. 12",
-      "e.g. KS-1",
-    ]);
-    expect(fit.clipped, `${name} placeholders are not clipped`).toEqual([]);
-    expect(
-      fit.scrollWidth,
-      `${name} table fits its frame without sideways scroll`,
-    ).toBeLessThanOrEqual(fit.wrapWidth + 1);
-    if (name !== "Job Work Challan") {
-      expect(
-        fit.baseTareLines,
-        `${name} Base tare header stays on one line`,
-      ).toBe(1);
+    for (const heading of headings) {
+      await expect(
+        table.getByRole("columnheader", { name: heading, exact: true }),
+      ).toBeVisible();
     }
+    const unitSuffixes = await table
+      .locator("tbody [data-slot='input-group-addon']")
+      .evaluateAll((addons) =>
+        addons.map((addon) => (addon.textContent ?? "").trim()).filter(Boolean),
+      );
+    expect(unitSuffixes, `${name} cells carry no unit suffix`).toEqual([]);
+    expect.soft(await entryTableFit(table), `${name} table fits`).toEqual({
+      sidewaysScroll: 0,
+      wrappedHeadings: [],
+      clippedHints: [],
+    });
   }
 });

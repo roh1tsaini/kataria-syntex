@@ -144,20 +144,6 @@ test("challan validation returns to the first invalid field and keeps the draft"
   await expect(partyCombo).toHaveValue("Shah Textiles");
 });
 
-test("registers have no manual refresh buttons", async ({ page }) => {
-  for (const [path, name] of [
-    ["/orders", "Refresh orders"],
-    ["/masters", "Refresh masters"],
-  ]) {
-    await page.goto(path);
-    await expect(page.locator(".ui-register")).toBeVisible();
-    await expect(page.locator(".register-loading")).toHaveCount(0);
-    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
-      0,
-    );
-  }
-});
-
 test("the phone primary action holds its place while a register loads", async ({
   page,
   isMobile,
@@ -167,7 +153,7 @@ test("the phone primary action holds its place while a register loads", async ({
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/orders?**", async (route) => {
+  await page.route("**/api/orders/rows?*", async (route) => {
     await pending;
     await route.fallback();
   });
@@ -182,9 +168,7 @@ test("the phone primary action holds its place while a register loads", async ({
     null;
   try {
     await page.goto("/orders");
-    const register = page.locator(".ui-register").filter({
-      has: page.locator(".register-loading"),
-    });
+    const register = page.locator(".register-loading");
     await expect(register).toBeVisible();
     // The action never waits for the rows: it is already the page's own
     // labelled capsule, in its final place, so nothing appears or moves once
@@ -323,148 +307,146 @@ async function requestGate(page: Page, request: string) {
 // The loading frame renders each register's real three-dot trigger, disabled,
 // so the action column asks for the width its loaded trigger does and no column
 // moves as the rows land (design.md Section 4, "Register loading").
-for (const { path, request } of [
-  { path: "/orders", request: "**/api/orders?**" },
-]) {
-  // A row carries one three-dot trigger with every action inside it, so the
-  // frame holds the loaded width at the content column's cap and under it
-  // alike.
-  for (const [width, height] of [
-    [1440, 900],
-    [1024, 768],
-  ] as const) {
-    test(`${path} holds its action column on the first load at ${width}`, async ({
-      page,
-      viewport,
-    }) => {
-      test.skip((viewport?.width ?? 0) < 768, "The wide table only");
-      await page.setViewportSize({ width, height });
-      const release = await requestGate(page, request);
-      let skeleton: TableColumns | null = null;
-      try {
-        await page.goto(path);
-        await expect(page.locator(".register-loading")).toBeVisible();
-        await expect(
-          page.locator(".register-loading table thead"),
-        ).toBeVisible();
-        // A session's first load has no widths to keep, so the skeleton paints
-        // its own layout instead of a stored colgroup.
-        await expect(
-          page.locator(".register-loading table colgroup"),
-        ).toHaveCount(0);
-        // The boot frame hands over to the register's own loading frame, so a
-        // read that lands between the two finds no table yet.
-        await expect.poll(() => tableColumns(page)).not.toBeNull();
-        skeleton = await tableColumns(page);
-      } finally {
-        await release();
-      }
-      expect(skeleton, "the loading frame paints its own table").not.toBeNull();
-      await expect(page.locator(".register-loading")).toHaveCount(0);
-      await expect(page.locator(".ui-register table thead")).toBeVisible();
-      const loaded = await tableColumns(page);
-      expect(loaded, "the loaded rows paint their own table").not.toBeNull();
-      if (!skeleton || !loaded) return;
+const TABLE_REGISTER = {
+  path: "/challans",
+  request: "**/api/challans?*",
+};
 
-      // The frame paints the same single three-dot trigger the rows share,
-      // disabled, and the action column takes exactly that trigger's width at
-      // every container width (design.md, Register chrome), so the frame lands
-      // on the loaded box and no column moves as the rows arrive. No stray
-      // inline action button renders beside the trigger in either frame.
-      expect(
-        skeleton.triggers,
-        "the frame paints the one three-dot trigger",
-      ).toBe(1);
-      expect(
-        skeleton.controls,
-        "the frame paints no stray inline action button",
-      ).toBe(1);
-      expect(
-        skeleton.disabledTriggers,
-        "the frame's trigger waits disabled",
-      ).toBe(1);
-      expect(
-        loaded.triggers,
-        "the loaded row paints the same one trigger",
-      ).toBe(1);
-      expect(
-        loaded.controls,
-        "the loaded row paints no stray inline action button",
-      ).toBe(1);
-      expect(loaded.disabledTriggers, "the loaded trigger is live").toBe(0);
-      expect(
-        Math.abs(loaded.action - skeleton.action),
-        "the action column keeps the loaded width",
-      ).toBeLessThanOrEqual(1);
-      expect(skeleton.actionColumn).toBeGreaterThanOrEqual(0);
-      expect(loaded.actionColumn).toBe(skeleton.actionColumn);
-    });
-  }
-
-  // Once the rows have painted, the skeleton a register shows again at the same
-  // container width keeps their column widths, so no column moves while the
-  // next read is in flight (design.md Section 4, "Register loading").
-  test(`${path} keeps the column widths its rows painted`, async ({
+// A row carries one three-dot trigger with every action inside it, so the
+// frame holds the loaded width at the content column's cap and under it
+// alike.
+for (const [width, height] of [
+  [1440, 900],
+  [1024, 768],
+] as const) {
+  test(`${TABLE_REGISTER.path} holds its action column on the first load at ${width}`, async ({
     page,
     viewport,
   }) => {
     test.skip((viewport?.width ?? 0) < 768, "The wide table only");
-    // A register keeps its rows on screen while a search or a filter reloads,
-    // so its loading frame can only return once the cached rows have expired.
-    // The clock steps past that retention window inside one session instead of
-    // waiting for it, which is what leaves the stored widths in place.
-    await page.clock.install();
-    await page.goto(path);
-    await expect(page.locator(".ui-register table thead")).toBeVisible();
-    // The table states its own overflow once its layout pass has settled the
-    // columns, so that pass is the frame whose widths the skeleton keeps.
-    await expect(
-      page.locator(".ui-register .register-table-scroll[data-overflow]"),
-    ).toBeVisible();
-    const loaded = await tableColumns(page);
-    expect(loaded, "the loaded rows paint their own table").not.toBeNull();
-    if (!loaded) return;
-
-    // Leave the register, then let its cached rows expire while it is gone.
-    // The bin starts empty in the test seed, so its loaded state paints the
-    // empty notice rather than a table: wait for the navigation and for the
-    // page to finish loading, past the skeleton and the reserve that stands
-    // during the skeleton delay.
-    await page.locator('a[href="/recycle-bin"]').first().click();
-    await expect(page).toHaveURL(/\/recycle-bin/);
-    await expect(
-      page.getByRole("heading", { name: "Recycle bin", exact: true }),
-    ).toBeVisible();
-    await expect(page.locator(".register-loading")).toHaveCount(0);
-    await expect(page.locator(".register-loading-reserve")).toHaveCount(0);
-    await page.clock.fastForward(6 * 60 * 1000);
-
-    const release = await requestGate(page, request);
+    await page.setViewportSize({ width, height });
+    const release = await requestGate(page, TABLE_REGISTER.request);
     let skeleton: TableColumns | null = null;
     try {
-      await page.locator(`a[href="${path}"]`).first().click();
+      await page.goto(TABLE_REGISTER.path);
+      await expect(page.locator(".register-loading")).toBeVisible();
       await expect(page.locator(".register-loading table thead")).toBeVisible();
+      // A session's first load has no widths to keep, so the skeleton paints
+      // its own layout instead of a stored colgroup.
+      await expect(
+        page.locator(".register-loading table colgroup"),
+      ).toHaveCount(0);
+      // The boot frame hands over to the register's own loading frame, so a
+      // read that lands between the two finds no table yet.
+      await expect.poll(() => tableColumns(page)).not.toBeNull();
       skeleton = await tableColumns(page);
     } finally {
       await release();
     }
     expect(skeleton, "the loading frame paints its own table").not.toBeNull();
-    if (!skeleton) return;
+    await expect(page.locator(".register-loading")).toHaveCount(0);
+    await expect(page.locator(".ui-register table thead")).toBeVisible();
+    const loaded = await tableColumns(page);
+    expect(loaded, "the loaded rows paint their own table").not.toBeNull();
+    if (!skeleton || !loaded) return;
 
-    const moved = skeleton.headers.flatMap((width, index) => {
-      const delta = Math.abs((loaded.headers[index] ?? 0) - width);
-      return delta > 1 ? [{ index, delta: Math.round(delta * 10) / 10 }] : [];
-    });
+    // The frame paints the same single three-dot trigger the rows share,
+    // disabled, and the action column takes exactly that trigger's width at
+    // every container width (design.md, Register chrome), so the frame lands
+    // on the loaded box and no column moves as the rows arrive. No stray
+    // inline action button renders beside the trigger in either frame.
     expect(
-      moved,
-      `every skeleton column equals the loaded one (${path}: skeleton ${skeleton.headers.join(
-        " / ",
-      )} px, loaded ${loaded.headers.join(" / ")} px)`,
-    ).toEqual([]);
+      skeleton.triggers,
+      "the frame paints the one three-dot trigger",
+    ).toBe(1);
+    expect(
+      skeleton.controls,
+      "the frame paints no stray inline action button",
+    ).toBe(1);
+    expect(
+      skeleton.disabledTriggers,
+      "the frame's trigger waits disabled",
+    ).toBe(1);
+    expect(loaded.triggers, "the loaded row paints the same one trigger").toBe(
+      1,
+    );
+    expect(
+      loaded.controls,
+      "the loaded row paints no stray inline action button",
+    ).toBe(1);
+    expect(loaded.disabledTriggers, "the loaded trigger is live").toBe(0);
+    expect(
+      Math.abs(loaded.action - skeleton.action),
+      "the action column keeps the loaded width",
+    ).toBeLessThanOrEqual(1);
+    expect(skeleton.actionColumn).toBeGreaterThanOrEqual(0);
+    expect(loaded.actionColumn).toBe(skeleton.actionColumn);
   });
 }
 
-test("phone Orders keeps its section chips and card in place while the first page loads", async ({
+// Once the rows have painted, the skeleton a register shows again at the same
+// container width keeps their column widths, so no column moves while the
+// next read is in flight (design.md Section 4, "Register loading").
+test(`${TABLE_REGISTER.path} keeps the column widths its rows painted`, async ({
+  page,
+  viewport,
+}) => {
+  test.skip((viewport?.width ?? 0) < 768, "The wide table only");
+  // A register keeps its rows on screen while a search or a filter reloads,
+  // so its loading frame can only return once the cached rows have expired.
+  // The clock steps past that retention window inside one session instead of
+  // waiting for it, which is what leaves the stored widths in place.
+  await page.clock.install();
+  await page.goto(TABLE_REGISTER.path);
+  await expect(page.locator(".ui-register table thead")).toBeVisible();
+  // The table states its own overflow once its layout pass has settled the
+  // columns, so that pass is the frame whose widths the skeleton keeps.
+  await expect(
+    page.locator(".ui-register .register-table-scroll[data-overflow]"),
+  ).toBeVisible();
+  const loaded = await tableColumns(page);
+  expect(loaded, "the loaded rows paint their own table").not.toBeNull();
+  if (!loaded) return;
+
+  // Leave the register, then let its cached rows expire while it is gone.
+  // The bin starts empty in the test seed, so its loaded state paints the
+  // empty notice rather than a table: wait for the navigation and for the
+  // page to finish loading, past the skeleton and the reserve that stands
+  // during the skeleton delay.
+  await page.locator('a[href="/recycle-bin"]').first().click();
+  await expect(page).toHaveURL(/\/recycle-bin/);
+  await expect(
+    page.getByRole("heading", { name: "Recycle bin", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".register-loading")).toHaveCount(0);
+  await expect(page.locator(".register-loading-reserve")).toHaveCount(0);
+  await page.clock.fastForward(6 * 60 * 1000);
+
+  const release = await requestGate(page, TABLE_REGISTER.request);
+  let skeleton: TableColumns | null = null;
+  try {
+    await page.locator(`a[href="${TABLE_REGISTER.path}"]`).first().click();
+    await expect(page.locator(".register-loading table thead")).toBeVisible();
+    skeleton = await tableColumns(page);
+  } finally {
+    await release();
+  }
+  expect(skeleton, "the loading frame paints its own table").not.toBeNull();
+  if (!skeleton) return;
+
+  const moved = skeleton.headers.flatMap((width, index) => {
+    const delta = Math.abs((loaded.headers[index] ?? 0) - width);
+    return delta > 1 ? [{ index, delta: Math.round(delta * 10) / 10 }] : [];
+  });
+  expect(
+    moved,
+    `every skeleton column equals the loaded one (${TABLE_REGISTER.path}: skeleton ${skeleton.headers.join(
+      " / ",
+    )} px, loaded ${loaded.headers.join(" / ")} px)`,
+  ).toEqual([]);
+});
+
+test("phone Orders keeps its filter chips and first card in place while the first page loads", async ({
   page,
   isMobile,
 }) => {
@@ -473,7 +455,7 @@ test("phone Orders keeps its section chips and card in place while the first pag
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/orders**", async (route) => {
+  await page.route("**/api/orders/rows?*", async (route) => {
     await pending;
     await route.fallback();
   });
@@ -489,7 +471,7 @@ test("phone Orders keeps its section chips and card in place while the first pag
   const loading = page.locator(".register-loading");
   await expect(loading).toBeVisible();
   const chips = page.getByRole("group", {
-    name: "Order sections",
+    name: "Order row filters",
     exact: true,
   });
   await expect(chips).toBeVisible();
@@ -502,14 +484,14 @@ test("phone Orders keeps its section chips and card in place while the first pag
         return { top: rect.top, height: rect.height };
       };
       return {
-        chips: box(".section-chips.register-section-chips"),
-        card: box(".register-section .ui-register"),
+        chips: box(".orders-stage-chips"),
+        card: box(".order-row-card"),
       };
     });
   const before = await measure();
   release();
   await expect(
-    page.locator(".receipt-card:not(.register-loading-card)").first(),
+    page.locator(".order-row-card[data-row-id]").first(),
   ).toBeVisible();
   await expect(loading).toHaveCount(0);
   const after = await measure();

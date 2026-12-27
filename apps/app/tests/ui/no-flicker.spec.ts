@@ -66,9 +66,7 @@ async function observeContent(page: Page) {
       // A frame is blank when it faded below near-full opacity or holds
       // neither a visible heading nor the skeleton or rows replacing it.
       const heading = active.querySelector("h1, h2");
-      const content = active.querySelector(
-        `${rows}, .register-loading, .register-board-loading`,
-      );
+      const content = active.querySelector(`${rows}, .register-loading`);
       const holdsContent =
         (heading ? visible(heading) : false) ||
         (content ? visible(content) : false);
@@ -90,23 +88,16 @@ async function observeContent(page: Page) {
   });
 }
 
-/** A navigation kept the page's own DOM and rows in place. */
-function expectRetainedContent(result: WatchResult) {
+/**
+ * A sibling navigation keeps the page's own DOM and rows in place, with every
+ * visible frame opaque and holding real content.
+ */
+function expectSteadyNavigation(result: WatchResult) {
   expect(result.skeletons).toEqual([]);
   expect(result.mainReplaced).toBe(false);
   expect(result.hostReplaced).toBe(false);
   expect(result.chromeReplaced).toBe(false);
   expect(result.emptyFrames).toBe(0);
-}
-
-/**
- * A sibling navigation also kept every visible frame opaque and holding
- * real content. The phone push and pop transitions that follow a `?task=`
- * depth change are designed motion, not sibling navigation, so they keep
- * their own near-full-opacity floor and are checked with the helper above.
- */
-function expectSteadyNavigation(result: WatchResult) {
-  expectRetainedContent(result);
   expect(result.blankFrames).toBe(0);
   expect(result.minOpacity).toBeGreaterThanOrEqual(0.98);
 }

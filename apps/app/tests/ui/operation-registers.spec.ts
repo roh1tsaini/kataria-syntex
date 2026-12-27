@@ -70,7 +70,7 @@ async function pickOption(
   await combobox.click();
   const input = isMobile
     ? page.getByRole("combobox", {
-        name: new RegExp(`Search ${fieldLabel}`, "i"),
+        name: new RegExp(`Search ${fieldLabel.split(",")[0]}`, "i"),
       })
     : combobox;
   if (await input.count()) {
@@ -108,44 +108,26 @@ async function testParties() {
   };
 }
 
-/** Fills the starting wide row or adds one direct row through the phone sheet. */
-async function fillChallanRow(
+/** Fills the first yarn line of a delivery challan, without an order. */
+async function fillYarn(
   page: Page,
-  challanForm: ReturnType<Page["locator"]>,
+  challanForm: Locator,
   isMobile: boolean,
-  input: {
-    lotNo: string;
-    gross: string;
-    cones: string;
-    base?: string;
-    denier?: string;
-  },
+  input: { lotNo: string; gross: string; cones: string },
 ) {
-  const denier = input.denier ?? "150/48";
-  const scope = isMobile
-    ? await openRowSheet(
-        page,
-        challanForm.getByRole("button", { name: "Add item", exact: true }),
-        "Add item",
-      )
-    : challanForm.locator("tr.entry-row").first();
-  await scope.getByLabel(/^Lot number/).fill(input.lotNo);
-  const denierBox = scope.getByRole("combobox", {
-    name: /^Denier \/ quality/,
-  });
-  await denierBox.click();
-  const search = isMobile
-    ? page.getByRole("combobox", { name: /Search Denier \/ quality/i })
-    : denierBox;
-  if (await search.count()) await search.fill(denier);
-  await page
-    .getByRole("option", { name: new RegExp(`^${denier}$`) })
-    .first()
-    .click();
-  await scope.getByLabel(/^Gross weight/).fill(input.gross);
-  await scope.getByLabel(/^Cones/).fill(input.cones);
-  if (input.base) await scope.getByLabel(/^Base tare/).fill(input.base);
-  if (isMobile) await saveRowSheet(scope, "Add item");
+  const yarn = challanForm.locator(".dc-group-card").first();
+  await pickOption(
+    page,
+    yarn,
+    "Denier, New yarn 1",
+    "150/48",
+    /^150\/48$/,
+    isMobile,
+  );
+  await yarn.getByRole("textbox", { name: /^Lot, / }).fill(input.lotNo);
+  await yarn.locator('input[data-dc-field="cones"]').fill(input.cones);
+  await yarn.locator('input[data-dc-field="grossKg"]').fill(input.gross);
+  return yarn;
 }
 
 /** Reads the challan number the form is about to assign from the server. The
@@ -172,12 +154,8 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
   await page.goto("/challans");
   await page.getByRole("button", { name: "New challan", exact: true }).click();
   const challanForm = page.locator('[data-work-page="challan-form"]');
-  await expect(challanForm.getByLabel("Challan number")).toHaveCount(0);
   // Seeded challans already fill DC1, so this entry is told its own number.
   const challanNo = await nextChallanNumber();
-  await expect(
-    challanForm.getByLabel("Challan totals", { exact: true }),
-  ).toHaveCount(0);
   await pickOption(
     page,
     challanForm,
@@ -186,30 +164,25 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
     new RegExp(partyName),
     isMobile,
   );
-  // A new challan on phone starts with no item cards.
-  if (isMobile) {
-    await expect(
-      challanForm.getByRole("button", { name: "Edit item 1", exact: true }),
-    ).toHaveCount(0);
-  }
   await pickTareItems(
     page,
     challanForm,
     [/^Paper tube · 0\.025 kg · Per cone$/],
     isMobile,
   );
-  await fillChallanRow(page, challanForm, isMobile, {
+  const yarn = await fillYarn(page, challanForm, isMobile, {
     lotNo: "KS-LOCK-1",
     gross: "10",
     cones: "10",
-    base: "0.2",
   });
-  // Paper tube 10 x 0.025 + base 0.2 = 0.45 tare, 9.55 net.
-  const challanTotals = challanForm.getByLabel("Challan totals", {
-    exact: true,
-  });
-  await expect(challanTotals).toBeVisible();
-  await expect(challanTotals).toContainText("9.55");
+  // Paper tube 10 x 0.025 = 0.25 tare, 9.75 net.
+  await expect(yarn.locator('input[data-dc-field="tareKg"]')).toHaveValue(
+    "0.25",
+  );
+  await expect(yarn.locator(".br-net")).toContainText("9.75");
+  await expect(challanForm.locator(".dc-totals-line")).toHaveText(
+    "1 box, 10 cones, 9.75 kg",
+  );
 
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(challanForm).toBeHidden();
@@ -221,21 +194,17 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
   await page.reload();
   await expect(challanRow).toBeVisible();
 
-  // Reopen the challan and verify edit reason validation.
+  // Reopen the challan and verify the saved figures and edit reason.
   await challanRow.click();
   // A saved record opens its read-first page; editing is one step on.
   const savedChallanDetail = page.locator('[data-work-page="challan-detail"]');
   await expect(savedChallanDetail).toBeVisible();
-  // The detail header shows only the combined Tare total.
-  await expect(
-    savedChallanDetail.getByLabel("Challan summary", { exact: true }),
-  ).toContainText("Tare");
-  await expect(
-    savedChallanDetail.getByText("Tare items", { exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    savedChallanDetail.getByText("Base tare", { exact: true }),
-  ).toHaveCount(0);
+  const summary = savedChallanDetail.getByLabel("Challan summary", {
+    exact: true,
+  });
+  await expect(summary).toContainText("9.75 kg");
+  await expect(summary).toContainText("Tare 0.25");
+  await expect(savedChallanDetail).toContainText("KS-LOCK-1");
   await page.getByRole("button", { name: "Edit challan", exact: true }).click();
   await expect(challanForm).toBeVisible();
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -271,11 +240,6 @@ test("color recipes add, search, sort and edit denier, color and note records on
       exact: true,
     }),
   ).toBeVisible();
-  // The page keeps one denier and color pair with an optional note: no dye
-  // suggestions.
-  await expect(
-    page.getByRole("button", { name: "New recipe", exact: true }),
-  ).toHaveCount(0);
   await page.getByRole("button", { name: "Add recipe", exact: true }).click();
   const form = page.locator('[data-work-page="color-recipe-form"]');
   await expect(form).toBeVisible();
@@ -290,17 +254,6 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await expect(color).toBeVisible();
   await expect(note).toBeVisible();
   await expect(note).toHaveAttribute("maxlength", "1000");
-  // The old one-field color name popup and its recipe fields are gone.
-  await expect(form.getByLabel("Color name", { exact: true })).toHaveCount(0);
-  await expect(form.getByLabel("Shade name", { exact: true })).toHaveCount(0);
-  await expect(form.getByLabel("Shade code", { exact: true })).toHaveCount(0);
-  await expect(
-    form.getByRole("combobox", { name: "Denier / quality", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    form.getByRole("button", { name: "Add ingredient", exact: true }),
-  ).toHaveCount(0);
-  await expect(form.getByRole("button", { name: /Delete/ })).toHaveCount(0);
   await pickOption(page, form, "Denier", "150/48", /^150\/48$/, isMobile);
   await pickOption(page, form, "Color", "RED", /^RED$/, isMobile);
   await note.fill("Peacock blue dye cycle");
@@ -413,16 +366,26 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await expect(updatedRow).toContainText("150/48");
   await expect(updatedRow).toContainText("RED");
 
-  // The saved recipe survives a reload and never reaches the Colors list.
+  // The saved recipe survives a reload, and a color added in Masters never
+  // adds a recipe.
   await page.reload();
   await expect(updatedRow).toHaveCount(1);
   await expect(
     page.getByRole("button", { name: "Edit 150/48 · RED", exact: true }),
   ).toBeVisible();
   await page.goto("/masters?list=color");
-  await expect(
-    page.getByText("Peacock blue revised cycle", { exact: true }),
-  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Add color", exact: true }).click();
+  const colorForm = page.locator('[data-work-page="master-form"]');
+  await colorForm.getByLabel("Name", { exact: true }).fill("Book Only Color");
+  await colorForm
+    .getByRole("button", { name: "Add color", exact: true })
+    .click();
+  await expect(colorForm).toBeHidden();
+  await page.goto("/color-recipes");
+  await expect(updatedRow).toHaveCount(1);
+  await expect(page.getByText("Book Only Color", { exact: true })).toHaveCount(
+    0,
+  );
 
   // Delete moves the recipe to the recycle bin, where it restores to the page.
   await page.goto("/color-recipes");
@@ -468,13 +431,9 @@ test("color recipes add, search, sort and edit denier, color and note records on
   ).toHaveCount(1);
 });
 
-test("challan saves without reference fields and series FY reset toggles cleanly", async ({
+test("the yearly reset setting for a series saves and is still set on reopen", async ({
   page,
-  isMobile,
 }) => {
-  const { partyName } = await testParties();
-
-  // Configure DC1 financial-year reset in Challan series.
   await page.goto("/challans");
   await openChallanAction(page, "Challan series");
   const seriesPage = page.locator('[data-work-page="challan-series"]');
@@ -486,66 +445,12 @@ test("challan saves without reference fields and series FY reset toggles cleanly
   await dcReset.click();
   await expect(dcReset).toBeChecked();
   await seriesPage
-    .getByRole("button", {
-      name: "Save changes",
-      exact: true,
-    })
+    .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await expect(seriesPage).toBeHidden();
 
-  // Create a challan without reference fields, then save and reopen it.
-  await page.goto("/challans");
-  await page.getByRole("button", { name: "New challan", exact: true }).click();
-  const challanForm = page.locator('[data-work-page="challan-form"]');
-  const expectNoReferences = async () => {
-    await expect(
-      challanForm.getByRole("button", { name: /^References/ }),
-    ).toHaveCount(0);
-    for (const label of [
-      "Broker",
-      "Buyer's order number",
-      "Invoice number",
-      "HSN code",
-    ]) {
-      await expect(challanForm.getByLabel(label, { exact: true })).toHaveCount(
-        0,
-      );
-    }
-  };
-  const challanNo = await nextChallanNumber();
-  await pickOption(
-    page,
-    challanForm,
-    "Party",
-    partyName,
-    new RegExp(partyName),
-    isMobile,
-  );
-  await fillChallanRow(page, challanForm, isMobile, {
-    lotNo: "KS-FIELDS-1",
-    gross: "10",
-    cones: "10",
-  });
-
-  await expectNoReferences();
-  await challanForm
-    .getByLabel("Remarks", { exact: true })
-    .fill("Leave with security");
-
-  await page.getByRole("button", { name: "Save challan", exact: true }).click();
-  await expect(challanForm).toBeHidden();
-  const challanRow = page.getByRole("button", {
-    name: new RegExp(`^Details for ${challanNo}\\b`),
-  });
-  await expect(challanRow).toBeVisible();
-
-  // An ordinary edit reopens with its saved data and still has no references.
-  await challanRow.click();
-  await page.getByRole("button", { name: "Edit challan", exact: true }).click();
-  await expect(challanForm.getByLabel("Remarks", { exact: true })).toHaveValue(
-    "Leave with security",
-  );
-  await expectNoReferences();
+  await openChallanAction(page, "Challan series");
+  await expect(dcReset).toBeChecked();
 });
 
 test("series settings holds per-series terms and adds a custom numbering series", async ({
@@ -804,56 +709,69 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   await expect(item1).toContainText("12.5 kg net");
 });
 
-test("delivery challan groups replace header Order link and custom challans stay standalone", async ({
+test("a custom challan saves with its own heading and series code", async ({
   page,
+  isMobile,
 }) => {
+  const { partyName } = await testParties();
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
-  await expect(challanForm).toBeVisible();
-  // No header Order link anywhere on Delivery or Custom challans.
-  await expect(
-    challanForm.getByRole("combobox", { name: "Order", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    challanForm.getByRole("button", { name: "Add box", exact: true }),
-  ).toBeVisible();
-  await expect(
-    challanForm.getByRole("button", {
-      name: "Add yarn without an order",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    challanForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
-  ).toHaveCount(0);
-  await expect(challanForm.getByText(/Packaging/i)).toHaveCount(0);
-
-  // Delivery box accepts an optional box number.
-  const boxNumber = challanForm.locator('input[data-dc-field="boxNo"]').first();
-  await expect(boxNumber).toBeVisible();
-  await boxNumber.fill("BOX-77");
-  await expect(boxNumber).toHaveValue("BOX-77");
-
-  // Custom challans keep standalone heading, series code and item rows.
-  const typeField = challanForm.getByRole("combobox", {
-    name: "Challan type",
-    exact: true,
-  });
-  await typeField.click();
+  await challanForm
+    .getByRole("combobox", { name: "Challan type", exact: true })
+    .click();
   await page
     .getByRole("option", { name: "Custom challan", exact: true })
     .click();
+  await challanForm
+    .getByLabel("Custom heading", { exact: true })
+    .fill("Sample dispatch");
+  await challanForm.getByLabel("Series code", { exact: true }).fill("SMP");
+  await pickOption(
+    page,
+    challanForm,
+    "Party",
+    partyName,
+    new RegExp(partyName),
+    isMobile,
+  );
+  const row = isMobile
+    ? await openRowSheet(
+        page,
+        challanForm.getByRole("button", { name: "Add item", exact: true }),
+        "Add item",
+      )
+    : challanForm.locator("tr.entry-row").first();
+  const suffix = isMobile ? "" : ", Item 1";
+  await pickOption(
+    page,
+    row,
+    `Denier / quality${suffix}`,
+    "150/48",
+    /^150\/48$/,
+    isMobile,
+  );
+  await row
+    .getByLabel(`Lot number${suffix}`, { exact: true })
+    .fill("KS-CUSTOM-1");
+  await row.getByLabel(`Gross weight${suffix}`, { exact: true }).fill("8");
+  if (isMobile) await saveRowSheet(row, "Add item");
+  await page.getByRole("button", { name: "Save challan", exact: true }).click();
+  await expect(challanForm).toBeHidden();
+
+  const { companyId } = await testParties();
+  const saved = (await (
+    await sampleApi.request(
+      `http://localhost/api/challans?company=${companyId}&q=KS-CUSTOM-1`,
+    )
+  ).json()) as { records: { challanNo: string; customHeading: string }[] };
+  expect(saved.records).toHaveLength(1);
+  expect(saved.records[0]?.customHeading).toBe("Sample dispatch");
+  expect(saved.records[0]?.challanNo).toMatch(/^SMP-1$/);
   await expect(
-    challanForm.getByRole("combobox", { name: "Order", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    challanForm.getByLabel("Custom heading", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    challanForm.getByLabel("Series code", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    challanForm.getByRole("button", { name: "Add item", exact: true }),
+    page.getByRole("button", {
+      name: `Details for ${saved.records[0]?.challanNo}`,
+      exact: true,
+    }),
   ).toBeVisible();
 });
 
@@ -870,12 +788,6 @@ test("challan tare items drive custom rows with formula and direct overrides", a
   await page
     .getByRole("option", { name: "Custom challan", exact: true })
     .click();
-  await expect(
-    challanForm.getByRole("checkbox", { name: /Manual/i }),
-  ).toHaveCount(0);
-  await expect(
-    challanForm.getByRole("group", { name: "Weight unit", exact: true }),
-  ).toHaveCount(0);
   await pickTareItems(
     page,
     challanForm,

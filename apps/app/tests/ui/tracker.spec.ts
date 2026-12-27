@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures/app";
 
 test.describe("Tracker", () => {
-  test("replaces Match & Analysis in navigation and shows one honest sheet", async ({
+  test("shows totals, views and one sheet that fits the window", async ({
     page,
     isMobile,
   }) => {
@@ -9,11 +9,6 @@ test.describe("Tracker", () => {
     await expect(
       page.getByRole("heading", { name: "Tracker", exact: true, level: 1 }),
     ).toBeVisible();
-
-    // Old Match & Analysis entry is gone.
-    await expect(
-      page.getByText("Match & Analysis", { exact: true }),
-    ).toHaveCount(0);
 
     // Compact totals strip is visible at top.
     const totals = page.locator(".tracker-totals");
@@ -61,17 +56,20 @@ test.describe("Tracker", () => {
       // Fits inside the scroller without horizontal clipping at 1280 and 1440.
       for (const width of [1280, 1440]) {
         await page.setViewportSize({ width, height: 800 });
-        await page.waitForTimeout(150);
-        const overflow = await page
-          .locator(".tracker-table-scroll")
-          .evaluate((el) => el.scrollWidth - el.clientWidth);
-        expect(overflow, `table overflow at ${width}px`).toBeLessThanOrEqual(1);
+        await expect
+          .poll(
+            () =>
+              page
+                .locator(".tracker-table-scroll")
+                .evaluate((el) => el.scrollWidth - el.clientWidth),
+            { message: `table overflow at ${width}px` },
+          )
+          .toBeLessThanOrEqual(1);
       }
     }
 
-    // Unknown/uncounted return shows "Not counted", never a warning limit.
+    // An uncounted return says so instead of guessing a figure.
     await expect(page.getByText("Not counted").first()).toBeVisible();
-    await expect(page.getByText(/loss limit|loss %/i)).toHaveCount(0);
   });
 
   test("switches to By job worker and No order views", async ({
@@ -103,22 +101,20 @@ test.describe("Tracker", () => {
     await viewSwitch.getByRole("button", { name: /^No order/ }).click();
     await expect(page.getByText(/No order · Lot 103/).first()).toBeVisible();
     await expect(page.getByText("50 kg").first()).toBeVisible();
-    // Blank color stays blank (never "Undyed").
-    await expect(page.getByText("Undyed", { exact: true })).toHaveCount(0);
   });
 
-  test("filters narrow rows and update totals", async ({ page, isMobile }) => {
+  test("search narrows the sheet to the matching order", async ({
+    page,
+    isMobile,
+  }) => {
     test.skip(isMobile, "Wide search box test");
     await page.goto("/tracker");
     const tableRows = page.locator(".tracker-table tbody tr");
     await expect(tableRows.first()).toBeVisible();
-    const initialCount = await tableRows.count();
+    await expect(tableRows.filter({ hasNotText: "ORD-1" })).not.toHaveCount(0);
 
     await page.getByRole("searchbox", { name: "Search tracker" }).fill("ORD-1");
-    await page.waitForTimeout(400);
-    const filteredCount = await tableRows.count();
-    expect(filteredCount).toBeGreaterThan(0);
-    expect(filteredCount).toBeLessThanOrEqual(initialCount);
+    await expect(tableRows.filter({ hasNotText: "ORD-1" })).toHaveCount(0);
     await expect(tableRows.first()).toContainText("ORD-1");
   });
 

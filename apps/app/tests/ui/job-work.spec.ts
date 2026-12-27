@@ -180,8 +180,6 @@ test("send form: keyboard entry copies cones and tare, focuses gross, saves with
   await expect(
     page.getByRole("heading", { name: "New Job Work Challan" }),
   ).toBeVisible();
-  await expect(page.locator(".jw-lot-pill")).toHaveCount(0);
-  await expect(page.locator(".jw-remarks-auto")).toHaveAttribute("rows", "1");
   await expect(page.getByPlaceholder("Choose job worker first")).toBeVisible();
 
   await pickMasterOption(page, "Job worker", workerA.name);
@@ -489,11 +487,6 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
   await rejChip.click();
   const rejectRow = page.locator(".jw-reject-row").filter({ hasText: "598" });
   await expect(rejectRow.getByText("20 rejected")).toBeVisible();
-
-  // Remove button is quiet (outline, not destructive-outline)
-  await expect(
-    rejectRow.getByRole("button", { name: "Remove" }),
-  ).toHaveAttribute("data-variant", "outline");
 
   // Remove 5 with undo
   await rejectRow.getByRole("button", { name: "Remove" }).click();

@@ -277,7 +277,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   // Group 1 offers both returned lots and picked 502 (70 cones > 25).
   const group1 = groups.nth(0);
   await expect(group1).toContainText(`ORD-${order1.number}`);
-  await expect(group1).toContainText("150/48 · RED");
+  await expect(group1).toHaveAttribute("aria-label", "150/48 · RED");
   await expect(group1.getByRole("combobox", { name: /Lot for/ })).toContainText(
     "Lot 502",
   );
@@ -358,8 +358,14 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   await page.goto(`/challans?task=view:${saved.id}`);
   const detail = page.locator('[data-work-page="challan-detail"]');
   await expect(detail).toBeVisible();
-  await expect(detail).toContainText("Lot 502");
-  await expect(detail).toContainText("Lot 503");
+  // Wide prints the lot in its own table column, phone as a badge.
+  for (const lot of ["502", "503"]) {
+    await expect(
+      isMobile
+        ? detail.getByText(`Lot ${lot}`, { exact: true })
+        : detail.getByRole("cell", { name: lot, exact: true }),
+    ).toBeVisible();
+  }
   await expect(detail).toContainText(`ORD-${order1.number}`);
   await expect(detail).toContainText(`ORD-${order2.number}`);
   await expect(detail).toContainText("Row finished");
@@ -393,7 +399,6 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   await confirmDialog
     .getByRole("button", { name: "Cancel", exact: true })
     .click();
-  void isMobile;
 });
 
 test("without an order: pick party to see ready rows, or add standalone yarn with auto lot & box", async ({
@@ -461,7 +466,7 @@ test("without an order: pick party to see ready rows, or add standalone yarn wit
     .click();
   await expect(groups).toHaveCount(2);
   const standalone = groups.nth(1);
-  await expect(standalone).toContainText("New yarn");
+  await expect(standalone).toHaveAttribute("aria-label", /^New yarn/);
   await pickOption(
     page,
     standalone,
@@ -470,8 +475,8 @@ test("without an order: pick party to see ready rows, or add standalone yarn wit
     /^150\/48$/,
     isMobile,
   );
-  // Once denier is picked, the card title updates from New yarn.
-  await expect(standalone.locator(".dc-group-title")).toHaveText("150/48");
+  // Once denier is picked, the yarn is named by it instead of New yarn.
+  await expect(standalone).toHaveAttribute("aria-label", "150/48");
   // Leave color, lot, box, cones and tare blank -> still saves!
   await standalone.locator('input[data-dc-field="grossKg"]').first().fill("20");
   // Quiet one-line totals strip under the last card.
@@ -484,9 +489,7 @@ test("without an order: pick party to see ready rows, or add standalone yarn wit
   ).toBeVisible();
 });
 
-test("requires only party, denier and box weight on a delivery challan", async ({
-  page,
-}) => {
+test("a delivery challan asks for a party before saving", async ({ page }) => {
   await page.goto("/challans?task=new");
   const form = page.locator('[data-work-page="challan-form"]');
   await form.getByRole("button", { name: "Save challan", exact: true }).click();

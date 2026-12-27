@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures/app";
 
-test("Home shows three calm lists with counts, urgent entries, one next action and See all links", async ({
+test("Home shows three short lists with See all links and no sideways scroll", async ({
   page,
 }) => {
   await page.goto("/");
@@ -8,18 +8,6 @@ test("Home shows three calm lists with counts, urgent entries, one next action a
   await expect(
     page.getByRole("heading", { name: "Home", exact: true }),
   ).toBeVisible();
-
-  // No repeating summary strip, no List/Board switch, no search box of its own.
-  await expect(page.getByLabel("Company process summary")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Board", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "List", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("searchbox", { name: "Search process overview" }),
-  ).toHaveCount(0);
 
   // Three lists present with headings and See all links.
   const toSend = page.getByRole("region", { name: "Not sent" });

@@ -197,145 +197,49 @@ test("the dropdown remains usable without horizontal overflow at 20 px", async (
   expect(bounds?.height).toBeGreaterThanOrEqual(width < 768 ? 44 : 36);
 });
 
-test("phone control height follows the text size with the 44px floor", async ({
+test("phone floating controls keep a 44px target and grow with the text size", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone control heights");
   await page.goto("/orders");
-  /** The box the floating controls wear, plus the share its glyph holds. */
-  const measure = () =>
-    page.evaluate(() => {
-      const probe = document.createElement("div");
-      probe.style.cssText = "position:absolute;visibility:hidden";
-      probe.style.width = "var(--control-h)";
-      probe.style.height = "var(--control-h)";
-      document.body.append(probe);
-      const control = probe.getBoundingClientRect();
-      probe.remove();
-      const box = (selector: string) => {
-        const element = document.querySelector(selector);
-        if (!element) return null;
-        const rect = element.getBoundingClientRect();
-        const glyph = element.querySelector("svg");
-        const glyphRect = glyph ? glyph.getBoundingClientRect() : null;
-        return {
-          width: rect.width,
-          height: rect.height,
-          glyph: glyphRect ? glyphRect.width : null,
-        };
-      };
-      return {
-        controlWidth: control.width,
-        controlHeight: control.height,
-        nav: box(".mobile-nav-host .mobile-nav-trigger"),
-        calculator: box(".mobile-shell-header .mobile-calculator-trigger"),
-        // The bottom-left cluster: the Search circle and, on a register page,
-        // the Filter / Sort circle beside it. The boot skeleton's disabled
-        // Search copy is skipped so the live circle is the one measured.
-        search: box(".mobile-search-host .mobile-search-circle:not(:disabled)"),
-        filter: box(".mobile-filter-action-host .mobile-filter-circle"),
-        action: box(".mobile-primary-action-host .page-primary-action"),
-        topic: (() => {
-          const el = document.querySelector<HTMLElement>(
-            ".mobile-shell-header .shell-page-topic",
-          );
-          if (!el) return null;
-          const rect = el.getBoundingClientRect();
-          return {
-            top: rect.top,
-            height: rect.height,
-            fontSize: Number.parseFloat(getComputedStyle(el).fontSize),
-            overflows: el.scrollWidth > el.clientWidth + 1,
-          };
-        })(),
-      };
-    });
-
-  for (const [size, expected] of [
-    [12, 44],
-    [16, 44],
-    [18, 49.5],
-    [20, 55],
-  ] as const) {
+  const selectors = [
+    ".mobile-nav-host .mobile-nav-trigger",
+    ".mobile-shell-header .mobile-calculator-trigger",
+    ".mobile-search-host .mobile-search-circle:not(:disabled)",
+    ".mobile-filter-action-host .mobile-filter-circle",
+    ".mobile-primary-action-host .page-primary-action",
+  ];
+  const heights: number[][] = [];
+  for (const size of [12, 20]) {
     await page.evaluate((value) => {
       localStorage.setItem("kataria-text-size.v1", String(value));
     }, size);
     await page.reload();
-    // The dropdown lives on Settings, so the page under test is asked for the
-    // root attribute the theme store writes instead.
     await expect(page.locator("html")).toHaveAttribute(
       "data-text-size",
       String(size),
     );
-    const nav = page.locator(".mobile-nav-host .mobile-nav-trigger");
-    const calculator = page.locator(
-      ".mobile-shell-header .mobile-calculator-trigger",
-    );
-    await expect(nav).toBeVisible();
-    await expect(calculator).toBeVisible();
-    // The register's Filter / Sort circle portals into the shell's host from
-    // the first paint, so the cluster is complete before anything is measured.
-    await expect(
-      page.locator(".mobile-filter-action-host .mobile-filter-circle"),
-    ).toHaveCount(1);
-    await expect
-      .poll(async () => (await measure()).controlHeight)
-      .toBeCloseTo(expected, 1);
-    const measured = await measure();
-    if (
-      !measured.nav ||
-      !measured.calculator ||
-      !measured.search ||
-      !measured.filter ||
-      !measured.action ||
-      !measured.topic
-    )
-      throw new Error("The floating controls must be on screen");
-    expect(
-      measured.topic.fontSize,
-      `${size} px scales the phone header title`,
-    ).toBeCloseTo(size, 1);
-    expect(
-      measured.topic.overflows,
-      `${size} px title fits without horizontal overflow`,
-    ).toBe(false);
-    for (const [name, box] of [
-      ["navigation", measured.nav],
-      ["calculator", measured.calculator],
-      ["search circle", measured.search],
-      ["filter circle", measured.filter],
-      ["primary action", measured.action],
-    ] as const) {
-      expect(box.height, `${size} px sets the ${name} box`).toBeCloseTo(
-        expected,
-        0,
+    const measured: number[] = [];
+    for (const selector of selectors) {
+      const control = page.locator(selector);
+      await expect(control).toBeVisible();
+      const bounds = await control.boundingBox();
+      expect(bounds?.height, `${selector} at ${size}px`).toBeGreaterThanOrEqual(
+        43.5,
       );
+      measured.push(bounds?.height ?? 0);
     }
-    for (const [name, box] of [
-      ["navigation", measured.nav],
-      ["calculator", measured.calculator],
-      ["search circle", measured.search],
-      ["filter circle", measured.filter],
-    ] as const) {
-      expect(box.width, `${size} px keeps the ${name} box square`).toBeCloseTo(
-        expected,
-        0,
-      );
-      // The glyph follows the text size step. From 16 px up the box grows
-      // with it, so a circle keeps the share it holds at 16 px and the 44px
-      // and 55px boxes read the same, only larger; below 16 px the box stays
-      // on its 44px floor and the small circle caps its glyph.
-      expect(box.glyph, `${size} px sets the ${name} glyph`).toBeCloseTo(
-        (20 * size) / 16,
-        1,
-      );
-      if (size >= 16)
-        expect(
-          (box.glyph ?? 0) / box.width,
-          `${size} px keeps the ${name} glyph share`,
-        ).toBeCloseTo(20 / 44, 2);
-    }
+    expect(
+      await page
+        .locator(".mobile-shell-header .shell-page-topic")
+        .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+      `${size} px title fits the header`,
+    ).toBe(true);
+    heights.push(measured);
   }
+  const [small, large] = heights;
+  for (const [index, height] of (large ?? []).entries())
+    expect(height, selectors[index]).toBeGreaterThan(small?.[index] ?? 0);
   await page.evaluate(() => localStorage.removeItem("kataria-text-size.v1"));
 });

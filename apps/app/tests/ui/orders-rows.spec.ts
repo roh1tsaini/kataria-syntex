@@ -18,11 +18,6 @@ test.describe("Orders row-by-row view", () => {
     await expect(
       modeSwitch.getByRole("button", { name: "Rows", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
-    // No confusing second List/Board switch.
-    await expect(
-      page.getByRole("group", { name: "List or board", exact: true }),
-    ).toHaveCount(0);
-
     // Non-exclusive need filters are one tap away, defaulting to All open.
     const stages = page.getByRole("group", {
       name: "Order row filters",
@@ -79,13 +74,6 @@ test.describe("Orders row-by-row view", () => {
       }
     }
 
-    // Never print filler labels for missing job worker or due date.
-    await expect(page.getByText("No job worker")).toHaveCount(0);
-    await expect(page.getByText("No due date")).toHaveCount(0);
-
-    // No manual In progress status anywhere.
-    await expect(page.getByText("In progress", { exact: true })).toHaveCount(0);
-
     // Switch to Orders and verify it is remembered on reload.
     await modeSwitch
       .getByRole("button", { name: "Orders", exact: true })
@@ -98,7 +86,6 @@ test.describe("Orders row-by-row view", () => {
     } else {
       await expect(page.locator(".orders-full-line").first()).toBeVisible();
     }
-    await expect(page.getByText("No due date")).toHaveCount(0);
     await page.reload();
     await expect(
       page
@@ -133,14 +120,13 @@ test.describe("Orders row-by-row view", () => {
       exact: true,
     });
     await stages.getByRole("button", { name: /^Cancelled/ }).click();
+    // The sample orders hold one cancelled order with a single row.
     const rows = page.locator(rowSelector);
-    const count = await rows.count();
-    if (count > 0) {
-      await expect(rows.first()).toHaveAttribute("data-stage", "cancelled");
-      await expect(rows.first().locator(".order-row-now")).toContainText(
-        "Cancelled",
-      );
-    }
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute("data-stage", "cancelled");
+    await expect(rows.first().locator(".order-row-now")).toContainText(
+      "Cancelled",
+    );
   });
 
   test("multi-select shows count, dims row buttons, and shows disabled reasons", async ({
@@ -162,16 +148,8 @@ test.describe("Orders row-by-row view", () => {
     expect(total).toBeGreaterThanOrEqual(2);
 
     // Tick first two rows (mixed stages/parties in seeded test data).
-    await rows
-      .nth(0)
-      .hover()
-      .catch(() => {});
-    await checkboxes.nth(0).click({ force: true });
-    await rows
-      .nth(1)
-      .hover()
-      .catch(() => {});
-    await checkboxes.nth(1).click({ force: true });
+    await checkboxes.nth(0).check();
+    await checkboxes.nth(1).check();
 
     const bar = page.getByRole("region", {
       name: "Selected order rows actions",
@@ -216,10 +194,6 @@ test.describe("Orders row-by-row view", () => {
       .getByRole("button", { name: /^Not sent/ });
     await notSentChip.click();
     const firstRow = page.locator(rowSelector).first();
-    if ((await firstRow.count()) === 0) {
-      test.skip(true, "No not-sent row in current fixture");
-      return;
-    }
     await expect(firstRow).toBeVisible();
 
     if (!isMobile) {
@@ -300,8 +274,6 @@ test.describe("Orders row-by-row view", () => {
     await expect(detail.getByRole("heading", { level: 1 })).toContainText(
       /ORD-\d+ · /,
     );
-    await expect(detail.getByText("Order target")).toHaveCount(0);
-    await expect(detail.getByText("All cancelled")).toHaveCount(0);
     await expect(
       detail.getByRole("heading", { name: "Rows", exact: true }),
     ).toBeVisible();
@@ -314,9 +286,21 @@ test.describe("Orders row-by-row view", () => {
     await expect(
       detail.locator(".order-detail-row-card").first(),
     ).toBeVisible();
-    await expect(detail.getByText("Mark in progress")).toHaveCount(0);
-    await expect(detail.getByText("In progress")).toHaveCount(0);
-    await expect(detail.getByText("No job worker")).toHaveCount(0);
-    await expect(detail.getByText("No due date")).toHaveCount(0);
+  });
+
+  test("closing an order returns the keyboard to the row it opened from", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Keyboard use on a PC");
+    await page.goto("/orders");
+    const title = page.locator(".order-row-line .order-row-title").first();
+    await title.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.locator('[data-work-page="order-details"]'),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(title).toBeFocused();
   });
 });

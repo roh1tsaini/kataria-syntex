@@ -228,8 +228,10 @@ export function OrderDetailsPage({
     }
   };
   const restoreFocus = () => {
+    // The Rows view opens an order from a row title, the Orders view from its
+    // Details button.
     const trigger = document.querySelector<HTMLElement>(
-      `[aria-label^="Details for ${CSS.escape(formatOrderNumber(order.number))}"]`,
+      `[data-opens-order="${CSS.escape(order.id)}"], [aria-label^="Details for ${CSS.escape(formatOrderNumber(order.number))}"]`,
     );
     if (trigger?.isConnected && trigger.getClientRects().length > 0)
       return trigger;

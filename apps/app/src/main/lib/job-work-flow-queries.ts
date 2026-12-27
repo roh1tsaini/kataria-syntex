@@ -18,6 +18,7 @@ import type {
   JobWorkLotCursor,
   JobWorkLotsQuery,
   OrderRowCursor,
+  OrderRowItem,
   OrderRowRegisterQuery,
   TrackerCursor,
   TrackerQuery,
@@ -198,4 +199,30 @@ export async function invalidateFlowQueries(company?: string) {
       queryKey: ["recycle-bin", account],
     }),
   ]);
+}
+
+/** The named order rows in the order asked for, finished and cancelled ones
+ *  included. */
+export async function loadOrderRowsByIds(
+  companyId: string,
+  ids: readonly string[],
+  signal?: AbortSignal,
+): Promise<OrderRowItem[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return [];
+  const found = new Map<string, OrderRowItem>();
+  for (let start = 0; start < unique.length; start += 200) {
+    const chunk = unique.slice(start, start + 200);
+    const result = await listOrderRows(
+      { company: companyId, ids: chunk, sort: "date", direction: "desc" },
+      undefined,
+      signal,
+    );
+    for (const row of result.rows) {
+      found.set(row.id.toLowerCase(), row);
+    }
+  }
+  return ids
+    .map((id) => found.get(id.toLowerCase()))
+    .filter((row): row is OrderRowItem => Boolean(row));
 }

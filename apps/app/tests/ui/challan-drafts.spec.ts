@@ -1,4 +1,3 @@
-import { mkdirSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, registerRows, test } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
@@ -81,7 +80,7 @@ async function fillDraft(
     new RegExp(`^${input.denier ?? "150/48"}$`),
     isMobile,
   );
-  await group.getByLabel("Lot", { exact: true }).fill(input.lotNo);
+  await group.getByRole("textbox", { name: /^Lot, / }).fill(input.lotNo);
   await group.locator('input[data-dc-field="cones"]').first().fill(input.cones);
   await group
     .locator('input[data-dc-field="grossKg"]')
@@ -89,142 +88,129 @@ async function fillDraft(
     .fill(input.grossKg);
 }
 
-for (const theme of ["light", "dark"] as const) {
-  test(`${theme}: draft saves on the server, reopens, converts once and deletes`, async ({
-    page,
-    sampleApi,
-    isMobile,
-  }, testInfo) => {
-    await page.emulateMedia({ colorScheme: theme });
-    const form = await openNewChallan(page);
-    await fillDraft(page, form, isMobile, {
-      party: true,
-      lotNo: "DRAFT-UI-1",
-      grossKg: "12.5",
-      cones: "10",
-      baseTareKg: "0.2",
-      tareItem: true,
-      denier: "150/48",
-    });
-    // Paper tube 10 x 0.025 = 0.25; net 12.25.
-    const firstGroup = form.locator(".dc-group-card").first();
-    await expect(
-      firstGroup.locator('input[data-dc-field="tareKg"]').first(),
-    ).toHaveValue("0.25");
-    await expect(firstGroup.locator(".br-net").first()).toContainText("12.25");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
-    await expect(form).toBeHidden();
-
-    const drafts = page.getByRole("region", { name: "Drafts", exact: true });
-    await expect(drafts).toBeVisible();
-    await expect(drafts).toContainText("Shah Textiles");
-    await expect(drafts).toContainText("Delivery challan");
-    const draftCard = drafts
-      .locator(".draft-row")
-      .filter({ hasText: "Shah Textiles" });
-    await expect(draftCard).toHaveCount(1);
-    mkdirSync("tmp/drafts", { recursive: true });
-    await page.screenshot({
-      path: `tmp/drafts/${testInfo.project.name}-${theme}-list.png`,
-      fullPage: true,
-    });
-
-    // Reopen from the server, edit and save the draft again.
-    await draftCard.getByRole("button", { name: "Open", exact: true }).click();
-    const reopened = page.locator('[data-work-page="challan-form"]');
-    await expect(reopened).toBeVisible();
-    await expect(
-      reopened.getByRole("heading", { name: "Edit challan draft" }),
-    ).toBeVisible();
-    const reopenedGroup = reopened.locator(".dc-group-card").first();
-    await expect(reopenedGroup.getByLabel("Lot", { exact: true })).toHaveValue(
-      "DRAFT-UI-1",
-    );
-    await page.screenshot({
-      path: `tmp/drafts/${testInfo.project.name}-${theme}-form.png`,
-      fullPage: true,
-    });
-    await reopenedGroup.getByLabel("Lot", { exact: true }).fill("DRAFT-UI-2");
-    await reopened
-      .getByRole("button", { name: "Save draft", exact: true })
-      .click();
-    await expect(reopened).toBeHidden();
-    await expect(
-      page
-        .getByRole("region", { name: "Drafts", exact: true })
-        .locator(".draft-row")
-        .filter({ hasText: "Shah Textiles" }),
-    ).toHaveCount(1);
-
-    // Convert: normal validation, number assigned, draft removed.
-    const beforeRows = await registerRows(page).count();
-    await page
-      .getByRole("region", { name: "Drafts", exact: true })
-      .getByRole("button", { name: "Open", exact: true })
-      .click();
-    const convertForm = page.locator('[data-work-page="challan-form"]');
-    await expect(convertForm).toBeVisible();
-    await convertForm
-      .getByRole("button", { name: "Save challan", exact: true })
-      .click();
-    await expect(convertForm).toBeHidden();
-    await expect(
-      page.getByRole("region", { name: "Drafts", exact: true }),
-    ).toHaveCount(0);
-    await expect(registerRows(page)).toHaveCount(beforeRows + 1);
-    const savedList = (await (
-      await sampleApi.request(
-        "http://localhost/api/challans?company=test-company&q=DRAFT-UI-2",
-      )
-    ).json()) as {
-      records: Array<{
-        id: string;
-        challanNo: string;
-        rows: Array<{ lotNo: string }>;
-      }>;
-    };
-    const converted = savedList.records.find((row) =>
-      row.rows.some((item) => item.lotNo === "DRAFT-UI-2"),
-    );
-    expect(converted?.challanNo).toMatch(/^DC1-\d+$/);
-    if (!converted) throw new Error("Converted challan missing");
-    await page
-      .getByRole("button", { name: `Details for ${converted.challanNo}` })
-      .click();
-    const details = page.locator('[data-work-page="challan-detail"]');
-    await expect(details).toContainText("DRAFT-UI-2");
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(details).toBeHidden();
-
-    // Delete a second draft from the list.
-    const second = await openNewChallan(page);
-    await fillDraft(page, second, isMobile, {
-      party: false,
-      lotNo: "DRAFT-DELETE",
-      grossKg: "4",
-      cones: "4",
-    });
-    await second
-      .getByRole("button", { name: "Save draft", exact: true })
-      .click();
-    await expect(second).toBeHidden();
-    const deleteDrafts = page.getByRole("region", {
-      name: "Drafts",
-      exact: true,
-    });
-    const deleteCard = deleteDrafts
-      .locator(".draft-row")
-      .filter({ hasText: "Delivery challan draft" })
-      .first();
-    await expect(deleteCard).toBeVisible();
-    await deleteCard.getByRole("button", { name: /^Delete draft/ }).click();
-    await page
-      .getByRole("alertdialog", { name: "Delete this draft?" })
-      .getByRole("button", { name: "Delete", exact: true })
-      .click();
-    await expect(deleteDrafts).toHaveCount(0);
+test("draft saves on the server, reopens, converts once and deletes", async ({
+  page,
+  sampleApi,
+  isMobile,
+}) => {
+  const form = await openNewChallan(page);
+  await fillDraft(page, form, isMobile, {
+    party: true,
+    lotNo: "DRAFT-UI-1",
+    grossKg: "12.5",
+    cones: "10",
+    baseTareKg: "0.2",
+    tareItem: true,
+    denier: "150/48",
   });
-}
+  // Paper tube 10 x 0.025 = 0.25; net 12.25.
+  const firstGroup = form.locator(".dc-group-card").first();
+  await expect(
+    firstGroup.locator('input[data-dc-field="tareKg"]').first(),
+  ).toHaveValue("0.25");
+  await expect(firstGroup.locator(".br-net").first()).toContainText("12.25");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  const drafts = page.getByRole("region", { name: "Drafts", exact: true });
+  await expect(drafts).toBeVisible();
+  await expect(drafts).toContainText("Shah Textiles");
+  await expect(drafts).toContainText("Delivery challan");
+  const draftCard = drafts
+    .locator(".draft-row")
+    .filter({ hasText: "Shah Textiles" });
+  await expect(draftCard).toHaveCount(1);
+
+  // Reopen from the server, edit and save the draft again.
+  await draftCard.getByRole("button", { name: "Open", exact: true }).click();
+  const reopened = page.locator('[data-work-page="challan-form"]');
+  await expect(reopened).toBeVisible();
+  await expect(
+    reopened.getByRole("heading", { name: "Edit challan draft" }),
+  ).toBeVisible();
+  const reopenedLot = reopened
+    .locator(".dc-group-card")
+    .first()
+    .getByRole("textbox", { name: /^Lot, / });
+  await expect(reopenedLot).toHaveValue("DRAFT-UI-1");
+  await reopenedLot.fill("DRAFT-UI-2");
+  await reopened
+    .getByRole("button", { name: "Save draft", exact: true })
+    .click();
+  await expect(reopened).toBeHidden();
+  await expect(
+    page
+      .getByRole("region", { name: "Drafts", exact: true })
+      .locator(".draft-row")
+      .filter({ hasText: "Shah Textiles" }),
+  ).toHaveCount(1);
+
+  // Convert: normal validation, number assigned, draft removed.
+  const beforeRows = await registerRows(page).count();
+  await page
+    .getByRole("region", { name: "Drafts", exact: true })
+    .getByRole("button", { name: "Open", exact: true })
+    .click();
+  const convertForm = page.locator('[data-work-page="challan-form"]');
+  await expect(convertForm).toBeVisible();
+  await convertForm
+    .getByRole("button", { name: "Save challan", exact: true })
+    .click();
+  await expect(convertForm).toBeHidden();
+  await expect(
+    page.getByRole("region", { name: "Drafts", exact: true }),
+  ).toHaveCount(0);
+  await expect(registerRows(page)).toHaveCount(beforeRows + 1);
+  const savedList = (await (
+    await sampleApi.request(
+      "http://localhost/api/challans?company=test-company&q=DRAFT-UI-2",
+    )
+  ).json()) as {
+    records: Array<{
+      id: string;
+      challanNo: string;
+      rows: Array<{ lotNo: string }>;
+    }>;
+  };
+  const converted = savedList.records.find((row) =>
+    row.rows.some((item) => item.lotNo === "DRAFT-UI-2"),
+  );
+  expect(converted?.challanNo).toMatch(/^DC1-\d+$/);
+  if (!converted) throw new Error("Converted challan missing");
+  await page
+    .getByRole("button", { name: `Details for ${converted.challanNo}` })
+    .click();
+  const details = page.locator('[data-work-page="challan-detail"]');
+  await expect(details).toContainText("DRAFT-UI-2");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(details).toBeHidden();
+
+  // Delete a second draft from the list.
+  const second = await openNewChallan(page);
+  await fillDraft(page, second, isMobile, {
+    party: false,
+    lotNo: "DRAFT-DELETE",
+    grossKg: "4",
+    cones: "4",
+  });
+  await second.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(second).toBeHidden();
+  const deleteDrafts = page.getByRole("region", {
+    name: "Drafts",
+    exact: true,
+  });
+  const deleteCard = deleteDrafts
+    .locator(".draft-row")
+    .filter({ hasText: "Delivery challan draft" })
+    .first();
+  await expect(deleteCard).toBeVisible();
+  await deleteCard.getByRole("button", { name: /^Delete draft/ }).click();
+  await page
+    .getByRole("alertdialog", { name: "Delete this draft?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(deleteDrafts).toHaveCount(0);
+});
 
 test("Packing is gone from navigation and Job Work Challan drafts convert from Challans", async ({
   page,
@@ -257,7 +243,14 @@ test("Packing is gone from navigation and Job Work Challan drafts convert from C
     /Surat Dye Works/,
     isMobile,
   );
-  await pickOption(page, sendForm, "Denier", "150/48", /^150\/48$/, isMobile);
+  await pickOption(
+    page,
+    sendForm,
+    "Denier, lot 1",
+    "150/48",
+    /^150\/48$/,
+    isMobile,
+  );
   if (isMobile) {
     const decimals = sendForm.locator('.br-card input[inputmode="decimal"]');
     await decimals.nth(0).fill("5");

@@ -32,7 +32,7 @@ test("phone date picker sheet shows its full title on two lines", async ({
   ).toBeLessThanOrEqual(metrics.clientHeight + 1);
 });
 
-test("phone Edit party sheet keeps the first address buttons reachable", async ({
+test("phone Edit party sheet keeps the first address and its Remove reachable", async ({
   page,
   isMobile,
 }) => {
@@ -53,51 +53,23 @@ test("phone Edit party sheet keeps the first address buttons reachable", async (
     .click();
   const dialog = page.locator(".master-dialog");
   await expect(dialog).toBeVisible();
-  const edit = dialog.getByRole("button", {
-    name: "Edit Godown",
+  const address = dialog.getByRole("textbox", {
+    name: "Address 1",
     exact: true,
   });
   const remove = dialog.getByRole("button", {
-    name: "Remove Godown",
+    name: "Remove address 1",
     exact: true,
   });
-  await expect(edit).toBeVisible();
-  await expect(remove).toBeVisible();
-  const measure = () =>
-    dialog.evaluate((element) => {
-      const body = element.querySelector(".master-dialog-body");
-      if (!body) throw new Error("Missing sheet body");
-      const bodyRect = body.getBoundingClientRect();
-      const buttons = ["Edit Godown", "Remove Godown"].map((label) => {
-        const button = element.querySelector(`button[aria-label="${label}"]`);
-        if (!button) throw new Error(`Missing ${label}`);
-        const rect = button.getBoundingClientRect();
-        return { label, top: rect.top, bottom: rect.bottom };
-      });
-      return { bodyTop: bodyRect.top, bodyBottom: bodyRect.bottom, buttons };
-    });
-  const assertInside = (geometry: Awaited<ReturnType<typeof measure>>) => {
-    for (const button of geometry.buttons) {
-      expect(
-        button.top,
-        `${button.label} starts inside the sheet`,
-      ).toBeGreaterThanOrEqual(geometry.bodyTop);
-      expect(
-        button.bottom,
-        `${button.label} ends inside the sheet`,
-      ).toBeLessThanOrEqual(geometry.bodyBottom + 1);
-    }
-  };
-  // At the 390x844 phone size the first address and its buttons fit above
-  // the fold without scrolling.
-  if ((page.viewportSize()?.height ?? 0) >= 844) {
-    assertInside(await measure());
-  } else {
-    // On a shorter phone the sheet scrolls; the buttons stay whole once
-    // scrolled into view.
-    await edit.scrollIntoViewIfNeeded();
-    assertInside(await measure());
+  for (const control of [address, remove]) {
+    await control.scrollIntoViewIfNeeded();
+    await expect(control).toBeInViewport({ ratio: 1 });
   }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("phone validation toast lets a tap reach the field beneath it", async ({

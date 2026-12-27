@@ -655,7 +655,7 @@
     min-width: calc(100px * var(--text-scale));
   }
   .challan-entry-table .entry-col-picker {
-    min-width: calc(150px * var(--text-scale));
+    min-width: calc(164px * var(--text-scale));
   }
   .challan-entry-table .entry-col-num {
     min-width: calc(92px * var(--text-scale));

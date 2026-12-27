@@ -44,6 +44,7 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   invalidateFlowQueries,
   nextJobWorkNumbersQuery,
+  loadOrderRowsByIds,
 } from "@/lib/job-work-flow-queries";
 import {
   invalidateOperations,
@@ -316,33 +317,6 @@ function validateCustomRow(
     issues.netKg = "Net weight must be above zero.";
   }
   return issues;
-}
-
-/** Walks `GET /orders/rows` pages until all target ids are found or exhausted. */
-async function fetchOrderRowsByIds(
-  companyId: string,
-  ids: readonly string[],
-  signal?: AbortSignal,
-): Promise<OrderRowItem[]> {
-  const wanted = new Set(ids);
-  const found = new Map<string, OrderRowItem>();
-  let cursor: Parameters<typeof listOrderRows>[1] = undefined;
-  for (let page = 0; page < 20 && found.size < wanted.size; page += 1) {
-    const result = await listOrderRows(
-      { company: companyId, sort: "date", direction: "desc" },
-      cursor,
-      signal,
-    );
-    for (const row of result.rows) {
-      if (wanted.has(row.id)) found.set(row.id, row);
-    }
-    if (!result.next) break;
-    cursor = result.next;
-  }
-  return ids.flatMap((id) => {
-    const item = found.get(id);
-    return item ? [item] : [];
-  });
 }
 
 async function fetchPartyOrderRows(
@@ -1131,7 +1105,7 @@ export function ChallanForm({
     let live = true;
     void (async () => {
       try {
-        const matched = await fetchOrderRowsByIds(
+        const matched = await loadOrderRowsByIds(
           companyId,
           capturedRowIds,
           controller.signal,
@@ -1214,7 +1188,7 @@ export function ChallanForm({
     let live = true;
     void (async () => {
       try {
-        const orderRows = await fetchOrderRowsByIds(
+        const orderRows = await loadOrderRowsByIds(
           companyId,
           linkedIds,
           controller.signal,

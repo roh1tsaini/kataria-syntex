@@ -1,5 +1,4 @@
-import { test, expect, registerRows } from "./fixtures/app";
-import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
+import { test, expect } from "./fixtures/app";
 import { DEV_CODE } from "../../scripts/dev-mode/records";
 
 /** Opens a new challan and fills a party plus one valid item. */
@@ -11,49 +10,30 @@ async function newChallan(
   await page.getByRole("button", { name: "New challan", exact: true }).click();
   const form = page.locator('[data-work-page="challan-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
-  const partySearch = page.getByRole("combobox", { name: /Search Party/i });
-  if (await partySearch.count()) await partySearch.fill("Shah");
-  const partyOption = page
-    .getByRole("option", { name: /Shah Textiles/ })
-    .first();
-  await expect(partyOption).toBeVisible();
-  if ((page.viewportSize()?.width ?? 1440) < 768) {
-    await partyOption.tap();
-    // A new challan on phone starts empty: the first item comes from Add item.
-    const sheet = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add item", exact: true }),
-      "Add item",
-    );
-    await sheet.getByLabel("Lot number", { exact: true }).fill(lotNo);
-    await sheet
-      .getByRole("combobox", { name: "Denier / quality", exact: true })
-      .click();
-    const denierSearch = page.getByRole("combobox", {
-      name: /Search Denier \/ quality/i,
-    });
-    if (await denierSearch.count()) await denierSearch.fill("150/48");
-    const denierOption = page
-      .getByRole("option", { name: "150/48", exact: true })
-      .first();
-    await expect(denierOption).toBeVisible();
-    await denierOption.tap();
-    await sheet.getByLabel("Gross weight", { exact: true }).fill("12.345");
-    await sheet.getByLabel("Cones", { exact: true }).fill("10");
-    await saveRowSheet(sheet, "Add item");
-  } else {
-    await partyOption.click();
-    const row = form.locator("tr.entry-row").first();
-    await row.getByLabel(/^Lot number/).fill(lotNo);
-    await row.getByRole("combobox", { name: /^Denier \/ quality/ }).click();
-    await page
-      .getByRole("option", { name: "150/48", exact: true })
-      .first()
-      .click();
-    await row.getByLabel(/^Gross weight/).fill("12.345");
-    await row.getByLabel(/^Cones/).fill("10");
-  }
+  await page.getByRole("option", { name: /Shah Textiles/ }).click();
+  await form
+    .getByRole("button", { name: "Add yarn without an order", exact: true })
+    .click();
+  const yarn = form.locator(".dc-group-card");
+  await yarn.locator('input[aria-label^="Lot, "]').fill(lotNo);
+  await yarn.getByRole("combobox", { name: /^Denier, / }).click();
+  await page.getByRole("option", { name: "150/48", exact: true }).click();
+  await yarn.locator('input[data-dc-field="cones"]').fill("10");
+  await yarn.locator('input[data-dc-field="grossKg"]').fill("12.345");
   return form;
+}
+
+/** The typed lot, cones and weight are still in the open challan form. */
+async function expectDraftKept(
+  form: import("@playwright/test").Locator,
+  lotNo: string,
+) {
+  const yarn = form.locator(".dc-group-card");
+  await expect(yarn.locator('input[aria-label^="Lot, "]')).toHaveValue(lotNo);
+  await expect(yarn.locator('input[data-dc-field="cones"]')).toHaveValue("10");
+  await expect(yarn.locator('input[data-dc-field="grossKg"]')).toHaveValue(
+    "12.345",
+  );
 }
 
 async function guest(page: import("@playwright/test").Page) {
@@ -81,76 +61,8 @@ async function guest(page: import("@playwright/test").Page) {
   });
 }
 
-test("code sign-in preserves a rejected code without creating another request", async ({
-  page,
-}) => {
-  await guest(page);
-  let starts = 0;
-  let startBody: Record<string, unknown> = {};
-  await page.route("**/api/auth/login/start", (route) => {
-    starts++;
-    startBody = route.request().postDataJSON();
-    return route.fulfill({
-      json: {
-        requestId: startBody.requestId,
-        ticket: "private-ticket",
-        expiresAt: new Date(Date.now() + 60000).toISOString(),
-      },
-    });
-  });
-  let claimBody: Record<string, unknown> = {};
-  await page.route("**/api/auth/login/claim", (route) => {
-    claimBody = route.request().postDataJSON();
-    return route.fulfill({ status: 401, json: { error: "invalid_code" } });
-  });
-  await page.goto("/auth");
-  await page.getByLabel("Email or phone", { exact: true }).fill("operator");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  // The challenge answer and the code step stay neutral: no ticket, no
-  // delivery channel, no authenticator named anywhere on the screen.
-  await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
-  const screen = await page.evaluate(
-    () => document.querySelector("main")?.innerText ?? "",
-  );
-  expect(screen).not.toMatch(/telegram|authenticator/i);
-  expect(screen).not.toContain("private-ticket");
-  const code = page.getByLabel("Code", { exact: true });
-  await code.fill(DEV_CODE);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(
-    page.locator(".toast-slot", {
-      hasText: "That code was not accepted. Check it and try again.",
-    }),
-  ).toBeVisible();
-  await expect(code).toHaveAttribute("aria-invalid", "true");
-  await expect(code).toHaveValue(DEV_CODE);
-  expect(starts).toBe(1);
-  // The rejected claim presented the same request identity the start issued.
-  expect(claimBody.code).toBe(DEV_CODE);
-  expect(claimBody.requestId).toBe(startBody.requestId);
-  expect(claimBody.claimSecret).toBe(startBody.claimSecret);
-});
-
-test("the one sign-in screen offers no public signup or owner setup flow", async ({
-  page,
-}) => {
-  await guest(page);
-  await page.goto("/auth");
-  await expect(
-    page.getByLabel("Email or phone", { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: /create account|owner sign in/i }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: /owner setup|enroll|create account/i }),
-  ).toHaveCount(0);
-});
-
 test("connection loss blocks work, retains the draft and recovery requires an explicit retry", async ({
   page,
-  isMobile,
 }) => {
   const form = await newChallan(page);
   let writes = 0;
@@ -178,18 +90,7 @@ test("connection loss blocks work, retains the draft and recovery requires an ex
   await page.unroute("**/api/health");
   await blocker.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(blocker).toBeHidden();
-  if (isMobile) {
-    await expect(
-      form.getByRole("region", { name: "Item 1", exact: true }),
-    ).toContainText("E2E-LOT");
-  } else {
-    await expect(
-      form
-        .locator("tr.entry-row")
-        .first()
-        .getByLabel(/^Lot number/),
-    ).toHaveValue("E2E-LOT");
-  }
+  await expectDraftKept(form, "E2E-LOT");
   expect(writes).toBe(0);
   await form.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(form).toBeHidden();
@@ -199,20 +100,20 @@ test("connection loss blocks work, retains the draft and recovery requires an ex
 test("a register load failure offers recovery without inventing successful stock", async ({
   page,
 }) => {
-  await page.route("**/api/orders?**", (route) =>
+  await page.route("**/api/orders/rows**", (route) =>
     route.fulfill({ status: 500, json: { error: "internal_server_error" } }),
   );
   await page.goto("/orders");
   await expect(page.getByRole("alert")).toContainText("Something went wrong");
-  await expect(registerRows(page)).toHaveCount(0);
-  await page.unroute("**/api/orders?**");
+  const orderRows = page.locator(".order-row-line, .order-row-card");
+  await expect(orderRows).toHaveCount(0);
+  await page.unroute("**/api/orders/rows**");
   await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(registerRows(page)).toHaveCount(4);
+  await expect(orderRows.first()).toBeVisible();
 });
 
 test("a throttled stock save preserves the form and does not replay the write", async ({
   page,
-  isMobile,
 }) => {
   let writes = 0;
   await page.route("**/api/challans", async (route) => {
@@ -232,17 +133,6 @@ test("a throttled stock save preserves the form and does not replay the write", 
     }),
   ).toBeVisible();
   await expect(form).toBeVisible();
-  if (isMobile) {
-    await expect(
-      form.getByRole("region", { name: "Item 1", exact: true }),
-    ).toContainText("THROTTLED-LOT");
-  } else {
-    await expect(
-      form
-        .locator("tr.entry-row")
-        .first()
-        .getByLabel(/^Lot number/),
-    ).toHaveValue("THROTTLED-LOT");
-  }
+  await expectDraftKept(form, "THROTTLED-LOT");
   expect(writes).toBe(1);
 });

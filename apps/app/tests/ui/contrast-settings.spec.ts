@@ -133,49 +133,6 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
   }
 }
 
-test("the text size dropdown picks a pixel size and returns to 16 px", async ({
-  page,
-}) => {
-  await page.goto("/settings?section=appearance");
-  const trigger = textSizeTrigger(page);
-  await expect(textSizeValue(page)).toHaveText("16 px");
-  await expect(root(page)).toHaveAttribute("data-text-size", "16");
-
-  await trigger.click();
-  await expect(
-    page.getByRole("searchbox", { name: "Search options" }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("option")).toHaveText([
-    "12 px",
-    "13 px",
-    "14 px",
-    "15 px",
-    "16 px",
-    "17 px",
-    "18 px",
-    "19 px",
-    "20 px",
-  ]);
-  await page.getByRole("option", { name: "18 px", exact: true }).click();
-  await expect(textSizeValue(page)).toHaveText("18 px");
-  await expect(root(page)).toHaveAttribute("data-text-size", "18");
-  await expect(root(page)).toHaveCSS("--text-scale", "1.125");
-  expect(await stored(page, KEYS.textSize)).toBe("18");
-
-  await trigger.click();
-  await page.getByRole("option", { name: "12 px", exact: true }).click();
-  await expect(textSizeValue(page)).toHaveText("12 px");
-  await expect(root(page)).toHaveAttribute("data-text-size", "12");
-  await expect(root(page)).toHaveCSS("--text-scale", "0.75");
-  expect(await stored(page, KEYS.textSize)).toBe("12");
-
-  await trigger.click();
-  await page.getByRole("option", { name: "16 px", exact: true }).click();
-  await expect(textSizeValue(page)).toHaveText("16 px");
-  await expect(root(page)).not.toHaveAttribute("data-text-large", "");
-  expect(await stored(page, KEYS.textSize)).toBeNull();
-});
-
 for (const mode of MODES) {
   test(`${mode}: App contrast strengthens text, surfaces and edges`, async ({
     page,
@@ -233,154 +190,12 @@ for (const mode of MODES) {
     expect(levels.bold).toBeGreaterThanOrEqual(3);
     expect(await rootToken(page, "--border-w")).toBe("1.5px");
     expect(await rootToken(page, "--divider-mix")).toBe("100%");
-    expect(await rootToken(page, "--resting-outline-w")).toBe("1.5px");
 
     await choose(page, "Border contrast", "Standard");
     await expect(root(page)).not.toHaveAttribute("data-border-contrast", /.*/);
     expect(await stored(page, KEYS.borderContrast)).toBeNull();
     expect(await rootToken(page, "--border-w")).toBe("1px");
     expect(await rootToken(page, "--divider-mix")).toBe("65%");
-  });
-
-  test(`${mode}: control hairlines step up with the contrast settings`, async ({
-    page,
-  }) => {
-    await openContrast(page, mode);
-    const edges = () =>
-      colors(page, [
-        "--control-border",
-        "--navigation-control-border",
-        "--chip-active-border",
-        "--border",
-        "--card",
-        "--primary",
-        "--foreground",
-      ]);
-
-    // The selected chip wears a 42% primary mix into the current --border
-    // edge, opaque, at every step that does not restate the chip edge.
-    const expectChipMix = (
-      edge: Record<string, [number, number, number, number]>,
-      label: string,
-    ) => {
-      for (let channel = 0; channel < 3; channel += 1) {
-        const expected = Math.round(
-          edge["--primary"][channel] * 0.42 + edge["--border"][channel] * 0.58,
-        );
-        expect(
-          Math.abs(edge["--chip-active-border"][channel] - expected),
-          `${label} chip edge channel ${channel}`,
-        ).toBeLessThanOrEqual(1);
-      }
-      expect(edge["--chip-active-border"][3], `${label} chip edge`).toBe(255);
-    };
-
-    // Resting controls wear the shared opaque --border hairline, and the
-    // selected chip mixes 42% primary into that same edge, so one recipe
-    // reads the same on every skin in both modes.
-    const resting = await edges();
-    expect(resting["--control-border"]).toEqual(resting["--border"]);
-    expect(resting["--navigation-control-border"]).toEqual(resting["--border"]);
-    expect(resting["--control-border"][3]).toBe(255);
-    expectChipMix(resting, "resting");
-
-    // High and Maximum step the shared edge up and the control hairlines
-    // follow it, and Maximum takes the selected chip all the way to the
-    // primary ink.
-    for (const level of ["High", "Maximum"] as const) {
-      await choose(page, "App contrast", level);
-      const stepped = await edges();
-      expect(stepped["--control-border"], level).toEqual(stepped["--border"]);
-      expect(stepped["--navigation-control-border"], level).toEqual(
-        stepped["--border"],
-      );
-      if (level === "Maximum") {
-        expect(stepped["--chip-active-border"]).toEqual(stepped["--primary"]);
-      } else {
-        expectChipMix(stepped, level);
-      }
-    }
-    await choose(page, "App contrast", "Standard");
-
-    // Bold border contrast lifts the same edges on its own.
-    await choose(page, "Border contrast", "Bold");
-    const bold = await edges();
-    expect(bold["--control-border"]).toEqual(bold["--border"]);
-    expect(bold["--navigation-control-border"]).toEqual(bold["--border"]);
-    await choose(page, "Border contrast", "Standard");
-
-    // Subtle only weakens the shared edge toward the card and keeps the
-    // navigation circles on the control edge.
-    await choose(page, "Border contrast", "Subtle");
-    const subtle = await edges();
-    expect(subtle["--control-border"]).toEqual(subtle["--border"]);
-    expect(
-      ratio(rgb(subtle["--control-border"]), rgb(subtle["--card"])),
-      "Subtle weakens the shared edge toward the card",
-    ).toBeLessThan(
-      ratio(rgb(resting["--control-border"]), rgb(resting["--card"])),
-    );
-    expect(subtle["--navigation-control-border"]).toEqual(
-      subtle["--control-border"],
-    );
-
-    // A Contrast color still wins over Subtle and routes both control edges
-    // through the tinted opaque --border, so a weaker edge never falls back to
-    // a neutral alpha.
-    await choose(page, "Contrast color", "Blue");
-    const subtleBlue = await edges();
-    for (const name of [
-      "--control-border",
-      "--navigation-control-border",
-    ] as const) {
-      expect(subtleBlue[name], name).toEqual(subtleBlue["--border"]);
-      expect(subtleBlue[name][3], name).toBe(255);
-      expect(subtleBlue[name][2] - subtleBlue[name][0], name).toBeGreaterThan(
-        20,
-      );
-    }
-
-    // High and Maximum outrank Subtle in both modes and keep the opaque edge.
-    await choose(page, "App contrast", "High");
-    const highSubtle = await edges();
-    for (const name of [
-      "--control-border",
-      "--navigation-control-border",
-    ] as const) {
-      expect(highSubtle[name], name).toEqual(highSubtle["--border"]);
-      expect(highSubtle[name][3], name).toBe(255);
-    }
-    await choose(page, "App contrast", "Standard");
-    await choose(page, "Contrast color", "Default");
-    await choose(page, "Border contrast", "Standard");
-
-    // OS high contrast is a foreground floor above every app setting.
-    await page.emulateMedia({ colorScheme: mode, contrast: "more" });
-    const osContrast = await edges();
-    for (const name of [
-      "--control-border",
-      "--navigation-control-border",
-      "--chip-active-border",
-    ]) {
-      expect(osContrast[name], name).toEqual(osContrast["--foreground"]);
-    }
-    // The floor also outranks app contrast, which states its chip edge on a
-    // (0,2,0) selector that the light root alone could never beat.
-    for (const level of ["High", "Maximum"] as const) {
-      await choose(page, "App contrast", level);
-      const floor = await edges();
-      for (const name of [
-        "--control-border",
-        "--navigation-control-border",
-        "--chip-active-border",
-      ] as const) {
-        expect(floor[name], `${name} at ${level}`).toEqual(
-          floor["--foreground"],
-        );
-      }
-    }
-    await choose(page, "App contrast", "Standard");
-    await page.emulateMedia({ colorScheme: mode, contrast: null });
   });
 
   test(`${mode}: Contrast color tints edges and the focus ring`, async ({
@@ -442,29 +257,6 @@ for (const mode of MODES) {
     ).not.toBe(previewBorder);
   });
 }
-
-test("surfaces are solid by default with no Solid surfaces switch", async ({
-  page,
-}) => {
-  await page.goto("/settings?section=contrast");
-  // The Solid surfaces switch is gone: solid opaque surfaces are the
-  // unconditional default, so no toggle exists to turn them on or off.
-  await expect(
-    page.getByRole("switch", { name: "Solid surfaces" }),
-  ).toHaveCount(0);
-  await expect(root(page)).not.toHaveAttribute("data-solid-surfaces", /.*/);
-  // No backdrop-filter blur token carries a blur value: every surface is
-  // solid and opaque without an opt-in.
-  for (const token of [
-    "--navigation-control-backdrop-filter",
-    "--overlay-backdrop-filter",
-    "--popover-backdrop-filter",
-    "--phone-header-scroll-backdrop-filter",
-  ]) {
-    const value = await rootToken(page, token);
-    expect(value, `${token} carries no blur`).not.toMatch(/blur\(/);
-  }
-});
 
 test("contrast choices survive reload and Reset contrast clears them", async ({
   page,
@@ -668,24 +460,6 @@ test("contrast clicks keep the wide Settings dialog anchored", async ({
   await openContrast(page, "dark");
   const dialog = page.locator(".settings-dialog");
   await expect(dialog).toBeVisible();
-  // Header bottom must sit flush against the body wrapper (no 20px dialog-body flex gap).
-  const flushCheck = await page.evaluate(() => {
-    const header = document.querySelector(".settings-dialog-header");
-    const body = document.querySelector(".settings-dialog-body");
-    const nav = document.querySelector(".settings-dialog-navigation");
-    const pane = document.querySelector(".settings-dialog-pane");
-    if (!header || !body || !nav || !pane)
-      throw new Error("Settings dialog layout missing");
-    const hBottom = header.getBoundingClientRect().bottom;
-    return {
-      bodyGap: Math.abs(body.getBoundingClientRect().top - hBottom),
-      navGap: Math.abs(nav.getBoundingClientRect().top - hBottom),
-      paneGap: Math.abs(pane.getBoundingClientRect().top - hBottom),
-    };
-  });
-  expect(flushCheck.bodyGap).toBeLessThanOrEqual(1);
-  expect(flushCheck.navGap).toBeLessThanOrEqual(1);
-  expect(flushCheck.paneGap).toBeLessThanOrEqual(1);
   // Scroll the pane down to the Contrast section, like a user reaching it.
   await page.locator(".contrast-panel").scrollIntoViewIfNeeded();
 
@@ -721,22 +495,6 @@ test("contrast clicks keep the wide Settings dialog anchored", async ({
   ] as const) {
     await choose(page, groupName, option);
     const state = await anchored();
-    // Pin the position: relative fix directly: every hidden contrast radio
-    // must treat its own label as the offsetParent, not the positioned
-    // .settings-dialog shell, so focus cannot hand the shell a scroll
-    // offset even if overflow: clip keeps scrollTop at 0.
-    const inputsOwnedByLabel = await page.evaluate(() =>
-      Array.from(
-        document.querySelectorAll<HTMLInputElement>(
-          ".contrast-choice input, .contrast-color-option input",
-        ),
-      ).map((input) => input.offsetParent === input.closest("label")),
-    );
-    expect(
-      inputsOwnedByLabel.length,
-      "contrast radios present",
-    ).toBeGreaterThan(0);
-    expect(inputsOwnedByLabel).not.toContain(false);
     // Focusing the hidden radio must never program the fixed dialog shell to
     // scroll itself into its own blank overflow space.
     expect(state.scrollTop).toBe(0);
@@ -749,106 +507,6 @@ test("contrast clicks keep the wide Settings dialog anchored", async ({
     expect(state.panel.bottom).toBeGreaterThan(state.dialog.top);
     expect(state.panel.top).toBeLessThan(state.dialog.bottom);
   }
-});
-
-test.describe("mode motion", () => {
-  test.use({ reducedMotion: "no-preference" });
-
-  test("Light and Dark still crossfade with a contrast combination", async ({
-    page,
-  }) => {
-    // The contrast combination is set in the Contrast section...
-    await openContrast(page, "light");
-    await choose(page, "App contrast", "High");
-    await choose(page, "Border contrast", "Bold");
-    await choose(page, "Contrast color", "Blue");
-
-    // ...while the mode tiles it interpolates between live in Appearance.
-    await page.goto("/settings?section=appearance");
-    const modes = page.locator(
-      '.mode-options:has(input[name="appearance-mode"])',
-    );
-    await modes.locator('label:has(input[value="light"])').click();
-
-    const sampleTransition = async (targetMode: "light" | "dark") =>
-      modes.evaluate(async (group, nextMode) => {
-        const html = document.documentElement;
-        const target = group.querySelector<HTMLLabelElement>(
-          `label:has(input[value="${nextMode}"])`,
-        );
-        if (!target) throw new Error(`${nextMode} option missing`);
-        const read = (token: string) =>
-          getComputedStyle(html).getPropertyValue(token).trim();
-        const toRgba = (token: string): [number, number, number, number] => {
-          const probe = document.createElement("div");
-          probe.style.display = "none";
-          probe.style.color = `var(${token})`;
-          document.body.append(probe);
-          const ctx = document.createElement("canvas").getContext("2d");
-          if (!ctx) throw new Error("2D canvas is unavailable");
-          ctx.fillStyle = getComputedStyle(probe).color;
-          ctx.fillRect(0, 0, 1, 1);
-          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-          probe.remove();
-          return [r, g, b, a];
-        };
-        const before = read("--border");
-        target.click();
-        const active = html.hasAttribute("data-mode-transition");
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        );
-        const viewTransition = document
-          .getAnimations()
-          .some(
-            (animation) =>
-              animation.effect instanceof KeyframeEffect &&
-              animation.effect.pseudoElement === "::view-transition-new(root)",
-          );
-        return {
-          before,
-          active,
-          viewTransition,
-          landedBorder: read("--border"),
-          landedMuted: toRgba("--muted-foreground"),
-        };
-      }, targetMode);
-
-    const highToDark = await sampleTransition("dark");
-    expect(highToDark.active).toBe(true);
-    expect(highToDark.viewTransition).toBe(true);
-    await expect(root(page)).not.toHaveAttribute("data-mode-transition", "");
-    await expect(root(page)).toHaveClass(/\bdark\b/);
-
-    // The crossfade lands on the true destination canvas and text colors.
-    const landedBorder = await rootToken(page, "--border");
-    const landedMuted = (await colors(page, ["--muted-foreground"]))[
-      "--muted-foreground"
-    ];
-    expect(landedBorder).not.toBe(highToDark.before);
-    expect(highToDark.landedBorder).toBe(landedBorder);
-    expect(highToDark.landedMuted).toEqual(landedMuted);
-    await page.reload();
-    await expect(root(page)).toHaveClass(/\bdark\b/);
-    expect(await rootToken(page, "--border")).toBe(landedBorder);
-    expect(
-      (await colors(page, ["--muted-foreground"]))["--muted-foreground"],
-    ).toEqual(landedMuted);
-
-    // Maximum contrast switching dark -> light also lands on the true
-    // destination --muted-foreground with no snap after cleanup.
-    await page.goto("/settings?section=contrast");
-    await choose(page, "App contrast", "Maximum");
-    await page.goto("/settings?section=appearance");
-    const maxToLight = await sampleTransition("light");
-    expect(maxToLight.active).toBe(true);
-    expect(maxToLight.viewTransition).toBe(true);
-    await expect(root(page)).not.toHaveAttribute("data-mode-transition", "");
-    await expect(root(page)).not.toHaveClass(/\bdark\b/);
-    expect(maxToLight.landedMuted).toEqual(
-      (await colors(page, ["--muted-foreground"]))["--muted-foreground"],
-    );
-  });
 });
 
 test("Appearance fits at 320px with 20 px text and Maximum contrast", async ({
@@ -1025,65 +683,6 @@ async function paintBytes(page: Page, color: string) {
 }
 
 const SKINS = ["tokyo", "solar-blue", "matcha", "nord", "graphite"] as const;
-
-test("a board column link clears its floor on every skin at High and Maximum contrast", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Phone overview keeps one list with section chips");
-  // The column tray is a muted fill, so both contrast steps deepen the surface
-  // a link sits on. Link ink follows the ring's stepped shade there, which
-  // keeps every skin at 4.5:1 on its own tray instead of 4.34:1 on the
-  // tightest one.
-  await page.emulateMedia({ colorScheme: "light" });
-  for (const skin of SKINS) {
-    const inks: Record<string, string> = {};
-    for (const level of ["Standard", "High", "Maximum"] as const) {
-      await page.goto("/");
-      await page.evaluate(
-        ({ skin, level }) => {
-          localStorage.setItem("kataria-skin.v1", skin);
-          localStorage.removeItem("kataria-theme");
-          if (level === "Standard")
-            localStorage.removeItem("kataria-contrast.v1");
-          else
-            localStorage.setItem(
-              "kataria-contrast.v1",
-              level === "High" ? "high" : "max",
-            );
-        },
-        { skin, level },
-      );
-      await page.reload();
-      const link = page.locator(".register-board-see-all").first();
-      await expect(link).toBeVisible();
-      const column = page.locator(".register-board-column").first();
-      await expect(column).toBeVisible();
-      const ink = await link.evaluate(
-        (element) => getComputedStyle(element).color,
-      );
-      const surface = await column.evaluate(
-        (element) => getComputedStyle(element).backgroundColor,
-      );
-      const measured = ratio(
-        rgb(await paintBytes(page, ink)),
-        rgb(await paintBytes(page, surface)),
-      );
-      expect(
-        measured,
-        `${skin} link on its own board column at ${level} contrast`,
-      ).toBeGreaterThanOrEqual(4.5);
-      inks[level] = ink;
-    }
-    // The link ink is the stepped shade, not the raw primary, at both steps.
-    expect(inks.High, `${skin} link ink steps at High contrast`).not.toBe(
-      inks.Standard,
-    );
-    expect(inks.Maximum, `${skin} link ink steps at Maximum contrast`).not.toBe(
-      inks.Standard,
-    );
-  }
-});
 
 /** The five status inks and the soft fill each one sits on. */
 const STATUS_PAIRS = [

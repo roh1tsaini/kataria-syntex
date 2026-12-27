@@ -28,7 +28,6 @@ import {
 import { Input } from "@/ui/components/ui/input";
 import { WeightInput } from "@/ui/components/weight-input";
 import { initKeyboardInset } from "@/ui/lib/keyboard-inset";
-import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import "@/ui/globals.css";
 
 if (!import.meta.env.DEV || import.meta.env.MODE !== "dev-mode")
@@ -47,11 +46,6 @@ function Overlays() {
   const [secondWeight, setSecondWeight] = useState("");
   const [cones, setCones] = useState("");
   const [chosen, setChosen] = useState(false);
-  // Holds the pending-save state the real forms arm, so a test can resize the
-  // window across 768px while `useFormFactor` is deliberately holding its
-  // presentation swap.
-  const [held, setHeld] = useState(false);
-  usePendingSaveGuard(held);
   const params = new URLSearchParams(location.search);
   const kind = params.get("kind");
   const rows = Math.max(0, Number.parseInt(params.get("rows") ?? "0", 10) || 0);
@@ -62,20 +56,8 @@ function Overlays() {
           Toggle overlay
         </button>
       )}
-      <button
-        data-testid="hold-pending-save"
-        aria-pressed={held}
-        onClick={() => setHeld((value) => !value)}
-      >
-        Hold pending save
-      </button>
-      {kind === "sheet" || kind === "sheet-kept" ? (
-        <FieldActionSheet
-          open={open}
-          onOpenChange={setOpen}
-          title="Options"
-          keepMounted={kind === "sheet-kept"}
-        >
+      {kind === "sheet" ? (
+        <FieldActionSheet open={open} onOpenChange={setOpen} title="Options">
           <button
             data-testid="sheet-option"
             data-chosen={chosen ? "true" : undefined}

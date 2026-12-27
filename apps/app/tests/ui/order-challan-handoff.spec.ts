@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures/app";
 
-test("Make delivery challan from an order row keeps row handoff URL", async ({
+test("Make delivery challan on an order row opens a challan holding that row", async ({
   page,
   sampleApi,
 }) => {
@@ -44,5 +44,10 @@ test("Make delivery challan from an order row keeps row handoff URL", async ({
       page.getByRole("button", { name: "Make delivery challan", exact: true }),
     )
     .click();
+  // The challan opens already holding that order row.
   await expect(page).toHaveURL(/\/challans/);
+  const form = page.locator('[data-work-page="challan-form"]');
+  await expect(form.locator(".dc-group-card").first()).toContainText(
+    `ORD-${order.number}`,
+  );
 });

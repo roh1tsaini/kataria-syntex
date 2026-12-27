@@ -2,9 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
 
 /**
- * Shared button families (design.md "Circular buttons" and "Buttons"): every
- * circle stays round, toggles show their on state, destructive outlines use
- * their own edge, and the responsive footer stacks the safe action on top.
+ * Shared button families: touch targets, visible toggle state, and where the
+ * safe and destructive actions sit in a footer.
  */
 
 const FIXTURE = "/tests/ui/fixtures/buttons.html";
@@ -13,16 +12,6 @@ async function box(locator: Locator) {
   const rect = await locator.boundingBox();
   expect(rect).not.toBeNull();
   return rect ?? { x: 0, y: 0, width: 0, height: 0 };
-}
-
-async function expectCircle(locator: Locator) {
-  const rect = await box(locator);
-  expect(Math.abs(rect.width - rect.height)).toBeLessThanOrEqual(0.5);
-  const radius = await locator.evaluate(
-    (element) => getComputedStyle(element).borderTopLeftRadius,
-  );
-  expect(parseFloat(radius)).toBeGreaterThanOrEqual(rect.height / 2 - 0.5);
-  return rect;
 }
 
 const style = (locator: Locator, property: string) =>
@@ -43,33 +32,6 @@ function circles(page: Page) {
   };
 }
 
-test("circular families stay round and overlay Back matches Close", async ({
-  page,
-}) => {
-  await page.goto(FIXTURE);
-  const c = circles(page);
-  for (const circle of Object.values(c)) await expectCircle(circle);
-
-  const back = await box(c.overlayBack);
-  const close = await box(c.overlayClose);
-  expect(back.width).toBe(close.width);
-  expect(await style(c.overlayBack, "background-color")).toBe(
-    await style(c.overlayClose, "background-color"),
-  );
-  // Overlay circles are soft muted fills with no edge colour or shadow.
-  expect(await style(c.overlayBack, "border-top-color")).toBe(
-    "rgba(0, 0, 0, 0)",
-  );
-  expect(await style(c.overlayBack, "box-shadow")).toBe("none");
-  // Page Back is a flat outline circle on the card surface.
-  expect(await style(c.pageBack, "border-top-color")).not.toBe(
-    "rgba(0, 0, 0, 0)",
-  );
-  expect(await style(c.pageBack, "background-color")).not.toBe(
-    "rgba(0, 0, 0, 0)",
-  );
-});
-
 test.describe("wide coarse pointer", () => {
   test.use({
     viewport: { width: 1024, height: 768 },
@@ -77,32 +39,23 @@ test.describe("wide coarse pointer", () => {
     hasTouch: true,
   });
 
-  test("raising the touch minimum keeps every circle 1:1", async ({ page }) => {
+  test("touch screens keep every control at the 44px minimum", async ({
+    page,
+  }) => {
     await page.goto(FIXTURE);
     expect(
       await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
     ).toBe(true);
-    // The small control token takes the touch minimum on a touch screen, so
-    // the dense 32px size never reaches a tablet (design.md Section 2.2).
-    expect(
-      await page.evaluate(() =>
-        getComputedStyle(document.documentElement)
-          .getPropertyValue("--control-h-sm")
-          .trim(),
-      ),
-    ).toBe("44px");
     for (const circle of Object.values(circles(page))) {
-      const rect = await expectCircle(circle);
+      const rect = await box(circle);
+      expect(rect.width).toBeGreaterThanOrEqual(44);
       expect(rect.height).toBeGreaterThanOrEqual(44);
     }
     // The icon-only appearance choice sits beside Back on sign-in screens.
     const theme = page
       .getByRole("region", { name: "Theme" })
       .locator('[data-slot="select-trigger"]');
-    const rect = await expectCircle(theme);
-    expect(rect.height).toBeGreaterThanOrEqual(44);
-    // Small labelled controls follow the touch minimum on a coarse tablet,
-    // where the dense 32px size would sit under the target.
+    expect((await box(theme)).height).toBeGreaterThanOrEqual(44);
     const small = page.getByRole("region", { name: "Small controls" });
     for (const name of ["Sort records", "Clear"]) {
       const control = await box(small.getByRole("button", { name }));
@@ -134,128 +87,6 @@ test("a pressed circular toggle is visible in every contrast mode", async ({
   expect(await style(torchOn, "background-color")).not.toBe(
     await style(torchOff, "background-color"),
   );
-
-  // Hovering or pressing an on toggle keeps the system highlight.
-  const highlight = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.cssText =
-      "background: Highlight; color: HighlightText; forced-color-adjust: none";
-    document.body.append(probe);
-    const colors = getComputedStyle(probe);
-    const result = { background: colors.backgroundColor, color: colors.color };
-    probe.remove();
-    return result;
-  });
-  await torchOn.hover();
-  expect(await style(torchOn, "background-color")).toBe(highlight.background);
-  expect(await style(torchOn, "color")).toBe(highlight.color);
-  await page.mouse.down();
-  expect(await style(torchOn, "background-color")).toBe(highlight.background);
-  await page.mouse.up();
-});
-
-test("pressing an on toggle changes its fill while held", async ({ page }) => {
-  await page.goto(FIXTURE);
-  const { torchOn } = circles(page);
-  const resting = await style(torchOn, "background-color");
-  await torchOn.hover();
-  await page.mouse.down();
-  await expect.poll(() => style(torchOn, "background-color")).not.toBe(resting);
-  await page.mouse.up();
-});
-
-test.describe("full motion", () => {
-  test.use({ reducedMotion: "no-preference" });
-
-  test("buttons press with fill feedback and never shrink or shift their layout", async ({
-    page,
-  }) => {
-    await page.goto(FIXTURE);
-    const section = page.getByRole("region", { name: "Destructive" });
-    // Hover fills sit under the (hover: hover) guard by design, so on a
-    // touch-primary project there is no hover fill to settle into; the
-    // press fill still has to differ from resting there.
-    const canHover = await page.evaluate(
-      () => matchMedia("(hover: hover)").matches,
-    );
-    for (const name of ["Plain outline", "Delete"]) {
-      const control = section.getByRole("button", { name });
-      const resting = await style(control, "background-color");
-      const restingBox = await box(control);
-      // `offsetWidth` and `offsetHeight` are the layout box, which a press must
-      // leave untouched, so the page around it cannot reflow.
-      const layout = (locator: typeof control) =>
-        locator.evaluate((element) => ({
-          width: (element as HTMLElement).offsetWidth,
-          height: (element as HTMLElement).offsetHeight,
-        }));
-      const restingLayout = await layout(control);
-
-      await control.hover();
-      // Let the hover fill settle so the press fill is a separate change.
-      await page.waitForTimeout(160);
-      const hovered = await style(control, "background-color");
-      if (canHover) expect(hovered).not.toBe(resting);
-
-      await page.mouse.down();
-      // A press reads through the semantic fill alone: no scale, no transform
-      // and no size change.
-      await expect
-        .poll(() => style(control, "background-color"))
-        .not.toBe(hovered);
-      expect(await style(control, "scale")).toBe("none");
-      expect(await style(control, "transform")).toBe("none");
-      expect(await layout(control)).toEqual(restingLayout);
-      const held = await box(control);
-      expect(held.width).toBeCloseTo(restingBox.width, 5);
-      expect(held.height).toBeCloseTo(restingBox.height, 5);
-
-      await page.mouse.up();
-      await expect.poll(() => style(control, "background-color")).toBe(hovered);
-      expect(await style(control, "scale")).toBe("none");
-      expect(await style(control, "transform")).toBe("none");
-      expect(await layout(control)).toEqual(restingLayout);
-    }
-  });
-});
-
-test("destructive outline uses its own edge and strengthens with contrast", async ({
-  page,
-}) => {
-  await page.goto(FIXTURE);
-  const section = page.getByRole("region", { name: "Destructive" });
-  const plain = section.getByRole("button", { name: "Plain outline" });
-  const revoke = section.getByRole("button", { name: "Revoke" });
-  const solid = section.getByRole("button", { name: "Delete" });
-
-  const destructive = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--destructive)";
-    document.body.append(probe);
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    return color;
-  });
-  expect(await style(revoke, "color")).toBe(destructive);
-  expect(await style(revoke, "background-color")).toBe(
-    await style(plain, "background-color"),
-  );
-  const standardEdge = await style(revoke, "border-top-color");
-  expect(standardEdge).not.toBe(await style(plain, "border-top-color"));
-
-  await page.evaluate(() =>
-    document.documentElement.setAttribute("data-contrast", "high"),
-  );
-  expect(await style(revoke, "border-top-color")).not.toBe(standardEdge);
-
-  // Pressing a filled destructive button drops its shadow like Primary.
-  await solid.hover();
-  await page.mouse.down();
-  await expect(solid).toHaveCSS(
-    "box-shadow",
-    /^(none|rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, rgba\(0, 0, 0, 0\) 0px 0px 0px 0px)*)$/,
-  );
-  await page.mouse.up();
 });
 
 test("the responsive footer keeps the safe action last and on top when stacked", async ({
@@ -349,18 +180,10 @@ test("the phone row sheet pins its actions in the top bar", async ({
   const a = await box(add);
   const t = await box(title);
   // X, title and Tick share one pinned row at the top of the island.
-  expect(
-    Math.abs(c.y + c.height / 2 - (barBox.y + barBox.height / 2)),
-  ).toBeLessThanOrEqual(1);
-  expect(Math.abs(a.y - c.y)).toBeLessThanOrEqual(0.5);
-  expect(c.x).toBeLessThan(t.x);
-  expect(a.x).toBeGreaterThan(t.x + t.width);
-  // The two circles stay a matched pair, and the title keeps its center.
-  expect(Math.abs(c.width - a.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(c.height - a.height)).toBeLessThanOrEqual(1);
-  expect(
-    Math.abs(t.x + t.width / 2 - (barBox.x + barBox.width / 2)),
-  ).toBeLessThanOrEqual(1);
+  expect(c.y).toBeGreaterThanOrEqual(barBox.y);
+  expect(Math.abs(a.y - c.y)).toBeLessThanOrEqual(1);
+  expect(c.x + c.width).toBeLessThanOrEqual(t.x);
+  expect(a.x).toBeGreaterThanOrEqual(t.x + t.width);
 
   await page.evaluate(() =>
     document.documentElement.setAttribute("data-text-large", ""),

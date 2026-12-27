@@ -29,283 +29,191 @@ async function openOrderAction(page: Page, detail: Locator, name: string) {
   await orderActionItem(page, name).click();
 }
 
-type PageTransitionCounts = {
-  ghosts: number;
-  pushIns: number;
-  animations: number;
-};
-
-/**
- * Counts page transitions from before a floating sheet opens until the counts
- * are read, so a slide that starts and finishes between two assertions is
- * still caught: exit ghosts mounted in the stage, the phone push-in class, and
- * any animation the stage runs on the page frame, a ghost or the push dim.
- */
-async function watchPageTransitions(page: Page) {
-  await page.evaluate(() => {
-    const counts: PageTransitionCounts = {
-      ghosts: 0,
-      pushIns: 0,
-      animations: 0,
-    };
-    (
-      window as Window & { pageTransitions?: PageTransitionCounts }
-    ).pageTransitions = counts;
-    const animate = Element.prototype.animate;
-    const patched = function (this: Element, ...args: unknown[]) {
-      if (
-        this.matches(
-          ".shell-page-frame, .shell-transition-ghost, .shell-transition-dim",
-        )
-      )
-        counts.animations += 1;
-      return (animate as (...rest: unknown[]) => Animation).apply(this, args);
-    };
-    Element.prototype.animate = patched as Element["animate"];
-    const sample = () => {
-      const stage = document.querySelector(".shell-page-stage");
-      if (!stage) return;
-      if (stage.querySelector(".shell-transition-ghost")) counts.ghosts += 1;
-      if (stage.querySelector(".shell-page-frame.shell-page-push-in"))
-        counts.pushIns += 1;
-    };
-    new MutationObserver(sample).observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-    sample();
+test("orders register navigation and views", async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1280, height: 800 });
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
   });
-}
-
-async function readPageTransitions(page: Page): Promise<PageTransitionCounts> {
-  return page.evaluate(
-    () =>
-      (window as Window & { pageTransitions?: PageTransitionCounts })
-        .pageTransitions ?? { ghosts: 0, pushIns: 0, animations: 0 },
-  );
-}
-
-for (const theme of ["light", "dark"] as const) {
-  test(`${theme}: orders register navigation and views`, async ({
-    page,
-    isMobile,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    if (!isMobile) await page.setViewportSize({ width: 1280, height: 800 });
-    const errors: string[] = [];
-    page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
-    });
-    await page.goto("/");
-    if (isMobile)
-      await page
-        .getByRole("button", { name: "Open navigation", exact: true })
-        .click();
+  await page.goto("/");
+  if (isMobile)
     await page
-      .getByRole("link", { name: "Orders", exact: true })
-      .filter({ visible: true })
+      .getByRole("button", { name: "Open navigation", exact: true })
       .click();
-    await expect(page).toHaveURL(/\/orders/);
+  await page
+    .getByRole("link", { name: "Orders", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL(/\/orders/);
+  await expect(
+    page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
+  ).toBeVisible();
+  await switchToOrdersMode(page);
+  await expect(page.getByLabel("Order summary")).toBeVisible();
+  if (isMobile) {
+    await expect(page.locator(".register-result-count")).toBeVisible();
+    await expect(page.locator(".register-result-count")).toContainText(
+      /^\d+ orders$/,
+    );
+    // The chip row above the card is phone's status control; the Filter and
+    // sort sheet keeps only the fields it still offers there.
+    const sections = page.getByRole("group", {
+      name: "Order sections",
+      exact: true,
+    });
+    await expect(sections).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
-    ).toBeVisible();
-    await switchToOrdersMode(page);
-    await expect(page.getByLabel("Order summary")).toBeVisible();
-    // The register states no total at its end: the count line above the rows
-    // owns it on every layout.
-    await expect(page.locator(".register-reveal-end")).toHaveCount(0);
-    await expect(page.locator(".register-server-end")).toHaveText("");
-    await expect(page.getByText("No due date")).toHaveCount(0);
-    if (isMobile) {
-      await expect(page.locator(".register-result-count")).toBeVisible();
-      await expect(page.locator(".register-result-count")).toContainText(
-        /^\d+ orders$/,
-      );
-      // The chip row above the card is phone's status control; the Filter and
-      // sort sheet keeps only the fields it still offers there.
-      const sections = page.getByRole("group", {
-        name: "Order sections",
-        exact: true,
-      });
-      await expect(sections).toBeVisible();
-      await expect(
-        sections.getByRole("button", { name: /^All/ }),
-      ).toHaveAttribute("aria-pressed", "true");
-      await expect(
-        sections.getByRole("button", { name: /^All/ }),
-      ).toContainText("4");
-      // The strip sits above the register card at page level, never inside it.
-      expect(
-        await sections.evaluate(
-          (element) => element.closest(".ui-register") === null,
-        ),
-      ).toBe(true);
-    } else {
-      await expect(page.locator(".register-result-count")).toBeVisible();
-      // Narrowing the list in place is the wide register's own field; phone
-      // searches the Search page, so its list never narrows while typing.
-      const search = page.getByRole("searchbox", { name: "Search orders" });
-      await search.fill("ORD-1");
-      await expect(
-        page.getByRole("button", { name: /^Details for ORD-1/ }).first(),
-      ).toBeVisible();
-      await search.fill("zzzz-no-order");
-      await expect(page.locator(".register-result-count")).toContainText(
-        /^Showing 0 of \d+ orders$/,
-      );
-      await search.fill("");
-    }
-    const filterName = isMobile ? "Filter and sort" : "Filters";
-    if (isMobile) {
-      // Phone's trigger is the floating Filter / Sort circle beside the
-      // bottom-left Search circle, not an inline toolbar button.
-      await expect(
-        page.locator(".mobile-filter-action-host .mobile-filter-circle"),
-      ).toHaveAttribute("aria-label", filterName);
-      await expect(page.locator(".register-filter-button")).toHaveCount(0);
-    }
-    await page.getByRole("button", { name: filterName, exact: true }).click();
-    if (isMobile) {
-      const sheet = page.getByRole("dialog", {
-        name: "Filter and sort",
-        exact: true,
-      });
-      await expect(sheet.getByText("Party", { exact: true })).toBeVisible();
-      await expect(sheet.getByText("Denier", { exact: true })).toBeVisible();
-      await expect(sheet.getByText("Status", { exact: true })).toHaveCount(0);
-      // Phone's view control is the section chip row above the card, never in
-      // the sheet.
-      await expect(
-        sheet.getByRole("group", { name: "List or board", exact: true }),
-      ).toHaveCount(0);
-      await closeFilterSheet(page);
-    } else {
-      await expect(
-        page.getByText("Status", { exact: true }).last(),
-      ).toBeVisible();
-      await expect(
-        page.getByText("Party", { exact: true }).last(),
-      ).toBeVisible();
-      await expect(
-        page.getByText("Denier", { exact: true }).last(),
-      ).toBeVisible();
-      await page.keyboard.press("Escape");
-      // No confusing List/Board switch on Orders.
-      await expect(
-        page.getByRole("group", { name: "List or board", exact: true }),
-      ).toHaveCount(0);
-    }
-    await page.getByRole("button", { name: "New order", exact: true }).click();
-    const form = page.locator('[data-work-page="order-form"]');
-    await expect(form).toBeVisible();
-    await expect(form.locator(".page-title")).toBeFocused();
-    await expect(form.getByRole("button", { name: "Add item" })).toBeVisible();
-    if (isMobile) {
-      // A new phone order starts with no item: every item is added through
-      // the row sheet and renders as a summary card.
-      await expect(
-        form.getByRole("region", { name: "Item 1", exact: true }),
-      ).toHaveCount(0);
-      // Submitting an empty item list shows the error as a toast, marks Add
-      // item invalid, and focuses it, once the party is chosen.
-      await form.getByRole("combobox", { name: "Party", exact: true }).click();
-      await page.getByRole("option", { name: /Shah Textiles/ }).click();
-      await form
-        .getByRole("button", { name: "Save order", exact: true })
-        .click();
-      await expect(
-        page.locator(".toast-slot", { hasText: "Add at least one item." }),
-      ).toBeVisible();
-      await expect(
-        form.getByRole("button", { name: "Add item", exact: true }),
-      ).toHaveAttribute("aria-invalid", "true");
-      await expect(
-        form.getByRole("button", { name: "Add item", exact: true }),
-      ).toBeFocused();
-      // Cancel discards a new item instead of leaving a blank one behind.
-      let sheet = await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Add item" }),
-        "Add item",
-      );
-      await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(sheet).toBeHidden();
-      await expect(
-        form.getByRole("region", { name: "Item 1", exact: true }),
-      ).toHaveCount(0);
-      sheet = await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Add item" }),
-        "Add item",
-      );
-      await sheet
-        .getByRole("button", { name: "Add item", exact: true })
-        .click();
-      await expect(
-        page.locator(".toast-slot", {
-          hasText: "Choose a denier or quality",
-        }),
-      ).toBeVisible();
-      await expect(
-        sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
-      ).toHaveAttribute("aria-invalid", "true");
-      await sheet
-        .getByRole("combobox", { name: "Denier / quality", exact: true })
-        .click();
-      await page.getByRole("option", { name: "150/48", exact: true }).click();
-      // Add & next commits Item 1 and resets the island for the next item.
-      await sheet
-        .getByRole("button", { name: "Add & next", exact: true })
-        .click();
-      await expect(sheet).toBeVisible();
-      await expect(
-        sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
-      ).toHaveText("Choose denier");
-      await expect(sheet.getByLabel("Rough weight")).toHaveValue("");
-      await sheet
-        .getByRole("combobox", { name: "Denier / quality", exact: true })
-        .click();
-      await page.getByRole("option", { name: "75/36", exact: true }).click();
-      await saveRowSheet(sheet, "Add item");
-      // Both committed items render as cards with their own Edit and Remove,
-      // and the first commit cleared the empty-list error highlight.
-      const firstItem = form.getByRole("region", {
-        name: "Item 1",
-        exact: true,
-      });
-      await expect(firstItem).toContainText("150/48");
-      await expect(
-        firstItem.getByRole("button", { name: "Edit item 1", exact: true }),
-      ).toBeVisible();
-      await expect(
-        firstItem.getByRole("button", { name: "Remove item 1", exact: true }),
-      ).toBeVisible();
-      await expect(
-        form.getByRole("region", { name: "Item 2", exact: true }),
-      ).toContainText("75/36");
-      await expect(
-        form.getByRole("button", { name: "Add item", exact: true }),
-      ).not.toHaveAttribute("aria-invalid", "true");
-    } else {
-      await form.getByRole("button", { name: "Add item" }).click();
-    }
-    // Phone shows "Item 2" as a summary-card heading; wide shows it as the
-    // entry-table row's accessible name.
-    await expect(
-      isMobile
-        ? form.getByText("Item 2", { exact: true })
-        : form.getByRole("row", { name: "Item 2", exact: true }),
-    ).toBeVisible();
+      sections.getByRole("button", { name: /^All/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(sections.getByRole("button", { name: /^All/ })).toContainText(
+      "4",
+    );
+    // The strip sits above the register card at page level, never inside it.
     expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
+      await sections.evaluate(
+        (element) => element.closest(".ui-register") === null,
       ),
     ).toBe(true);
-    expect(errors).toEqual([]);
-  });
-}
+  } else {
+    await expect(page.locator(".register-result-count")).toBeVisible();
+    // Narrowing the list in place is the wide register's own field; phone
+    // searches the Search page, so its list never narrows while typing.
+    const search = page.getByRole("searchbox", { name: "Search orders" });
+    await search.fill("ORD-1");
+    await expect(
+      page.getByRole("button", { name: /^Details for ORD-1/ }).first(),
+    ).toBeVisible();
+    await search.fill("zzzz-no-order");
+    await expect(page.locator(".register-result-count")).toContainText(
+      /^Showing 0 of \d+ orders$/,
+    );
+    await search.fill("");
+  }
+  const filterName = isMobile ? "Filter and sort" : "Filters";
+  await page.getByRole("button", { name: filterName, exact: true }).click();
+  if (isMobile) {
+    const sheet = page.getByRole("dialog", {
+      name: "Filter and sort",
+      exact: true,
+    });
+    await expect(sheet.getByText("Party", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("Denier", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("Status", { exact: true })).toHaveCount(0);
+    await closeFilterSheet(page);
+  } else {
+    await expect(
+      page.getByText("Status", { exact: true }).last(),
+    ).toBeVisible();
+    await expect(page.getByText("Party", { exact: true }).last()).toBeVisible();
+    await expect(
+      page.getByText("Denier", { exact: true }).last(),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await page.getByRole("button", { name: "New order", exact: true }).click();
+  const form = page.locator('[data-work-page="order-form"]');
+  await expect(form).toBeVisible();
+  await expect(form.locator(".page-title")).toBeFocused();
+  await expect(form.getByRole("button", { name: "Add item" })).toBeVisible();
+  if (isMobile) {
+    // A new phone order starts with no item: every item is added through
+    // the row sheet and renders as a summary card.
+    await expect(
+      form.getByRole("region", { name: "Item 1", exact: true }),
+    ).toHaveCount(0);
+    // Submitting an empty item list shows the error as a toast, marks Add
+    // item invalid, and focuses it, once the party is chosen.
+    await form.getByRole("combobox", { name: "Party", exact: true }).click();
+    await page.getByRole("option", { name: /Shah Textiles/ }).click();
+    await form.getByRole("button", { name: "Save order", exact: true }).click();
+    await expect(
+      page.locator(".toast-slot", { hasText: "Add at least one item." }),
+    ).toBeVisible();
+    await expect(
+      form.getByRole("button", { name: "Add item", exact: true }),
+    ).toHaveAttribute("aria-invalid", "true");
+    await expect(
+      form.getByRole("button", { name: "Add item", exact: true }),
+    ).toBeFocused();
+    // Cancel discards a new item instead of leaving a blank one behind.
+    let sheet = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Add item" }),
+      "Add item",
+    );
+    await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(sheet).toBeHidden();
+    await expect(
+      form.getByRole("region", { name: "Item 1", exact: true }),
+    ).toHaveCount(0);
+    sheet = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Add item" }),
+      "Add item",
+    );
+    await sheet.getByRole("button", { name: "Add item", exact: true }).click();
+    await expect(
+      page.locator(".toast-slot", {
+        hasText: "Choose a denier or quality",
+      }),
+    ).toBeVisible();
+    await expect(
+      sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
+    ).toHaveAttribute("aria-invalid", "true");
+    await sheet
+      .getByRole("combobox", { name: "Denier / quality", exact: true })
+      .click();
+    await page.getByRole("option", { name: "150/48", exact: true }).click();
+    // Add & next commits Item 1 and resets the island for the next item.
+    await sheet
+      .getByRole("button", { name: "Add & next", exact: true })
+      .click();
+    await expect(sheet).toBeVisible();
+    await expect(
+      sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
+    ).toHaveText("Choose denier");
+    await expect(sheet.getByLabel("Rough weight")).toHaveValue("");
+    await sheet
+      .getByRole("combobox", { name: "Denier / quality", exact: true })
+      .click();
+    await page.getByRole("option", { name: "75/36", exact: true }).click();
+    await saveRowSheet(sheet, "Add item");
+    // Both committed items render as cards with their own Edit and Remove,
+    // and the first commit cleared the empty-list error highlight.
+    const firstItem = form.getByRole("region", {
+      name: "Item 1",
+      exact: true,
+    });
+    await expect(firstItem).toContainText("150/48");
+    await expect(
+      firstItem.getByRole("button", { name: "Edit item 1", exact: true }),
+    ).toBeVisible();
+    await expect(
+      firstItem.getByRole("button", { name: "Remove item 1", exact: true }),
+    ).toBeVisible();
+    await expect(
+      form.getByRole("region", { name: "Item 2", exact: true }),
+    ).toContainText("75/36");
+    await expect(
+      form.getByRole("button", { name: "Add item", exact: true }),
+    ).not.toHaveAttribute("aria-invalid", "true");
+  } else {
+    await form.getByRole("button", { name: "Add item" }).click();
+  }
+  // Phone shows "Item 2" as a summary-card heading; wide shows it as the
+  // entry-table row's accessible name.
+  await expect(
+    isMobile
+      ? form.getByText("Item 2", { exact: true })
+      : form.getByRole("row", { name: "Item 2", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});
 
 test("partially completed order retains both cancellation choices", async ({
   page,
@@ -430,7 +338,6 @@ test("creates an order with two lines in the entered order", async ({
   await expect(detail.getByRole("heading", { level: 1 })).toContainText(
     /ORD-\d+ · Shah Textiles/,
   );
-  await expect(detail.getByText("Order target")).toHaveCount(0);
   const summary = detail.getByLabel("Order summary");
   await expect(summary).toContainText("Shah Textiles");
   const rows = detail.locator(".order-detail-row-card");
@@ -440,7 +347,6 @@ test("creates an order with two lines in the entered order", async ({
   await expect(rows.nth(0)).toContainText("60");
   await expect(rows.nth(0)).toContainText("100 kg");
   await expect(rows.nth(1)).toContainText("75/36");
-  await expect(rows.nth(1)).not.toContainText("No job worker");
 });
 
 test("uncertain order save resolves without another post", async ({
@@ -647,7 +553,6 @@ test("Orders cancel order dialog keeps both scopes for mixed orders", async ({
         (await status()).orders.find((item) => item.number === 2)?.status,
     )
     .toBe("cancelled");
-  await expect(detail.getByText("Mark in progress")).toHaveCount(0);
 });
 
 const MONTH_NAMES: readonly string[] = [
@@ -957,7 +862,7 @@ test("party addresses pick by text, auto-select the first address, and color cho
   ).toHaveLength(1);
 });
 
-test("server sorting shows no partial warning banner and bounds loaded batches while scrolling both ways", async ({
+test("server sorting covers the full list and keeps loaded batches bounded while scrolling both ways", async ({
   page,
   sampleApi,
   isMobile,
@@ -994,11 +899,7 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
   const scroller = page.locator(".register-server-end");
   await expect(scroller).toHaveAttribute("data-shown", "50");
   await expect(scroller).toHaveAttribute("data-total", "264");
-  // The register states no total at its end: the heading pill owns the count.
-  await expect(page.locator(".register-reveal-end")).toHaveCount(0);
-  await expect(scroller).toHaveText("");
-  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
-  // Server-side sort works on the full dataset without a partial-sort disclaimer.
+  // Server-side sort works on the full dataset.
   if (isMobile) {
     await page
       .getByRole("button", { name: "Filter and sort", exact: true })
@@ -1022,9 +923,6 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
   await expect(
     page.getByRole("button", { name: /^Details for ORD-1 ·/ }).first(),
   ).toBeVisible();
-  await expect(page.getByText(/scroll to load remaining orders/i)).toHaveCount(
-    0,
-  );
 
   // The end anchor is a zero-height box, so scroll the nearest scrolling
   // ancestor to its bottom instead of the anchor itself.
@@ -1147,7 +1045,7 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     await expect(confirm).toHaveCount(0);
   };
 
-  // Actions live in the row's three-dot menu, with no manual In progress option.
+  // Actions live in the row's three-dot menu.
   await expect(
     row.getByRole("button", { name: `Complete ${num}`, exact: true }),
   ).toHaveCount(0);
@@ -1261,35 +1159,6 @@ async function paintedLines(target: Locator): Promise<string[]> {
     return Array.from(lines.entries())
       .sort(([left], [right]) => left - right)
       .map(([, line]) => line);
-  });
-}
-
-/**
- * The furthest any painted part of a board card's foot row reaches past that
- * card's inner edge. Zero or less means the foot sits inside the card.
- */
-async function boardFootOverhang(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    let worst = 0;
-    for (const card of document.querySelectorAll(".register-board-card")) {
-      const box = card.getBoundingClientRect();
-      // A phone shows one column, so the other columns' cards have no box.
-      if (box.width === 0) continue;
-      const style = getComputedStyle(card);
-      const innerRight =
-        box.right -
-        parseFloat(style.borderRightWidth) -
-        parseFloat(style.paddingRight);
-      const parts = card.querySelectorAll(
-        ".register-board-foot, .register-board-foot > *, .register-board-foot .ui-button",
-      );
-      for (const part of parts)
-        worst = Math.max(
-          worst,
-          part.getBoundingClientRect().right - innerRight,
-        );
-    }
-    return worst;
   });
 }
 

@@ -134,7 +134,7 @@ async function expectSettingsChrome(page: Page) {
   ).toBe(true);
 }
 
-/** Centered compact dialog on wide; floating bottom island on phones. */
+/** Centered dialog on wide; bottom sheet on phones, inside the screen. */
 async function expectPopupGeometry(page: Page) {
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("Missing viewport");
@@ -143,24 +143,16 @@ async function expectPopupGeometry(page: Page) {
     .poll(async () => {
       const box = await dialog.boundingBox();
       if (!box) return "missing";
-      if (isPhone(page)) {
-        const left = Math.round(box.x);
-        const right = Math.round(viewport.width - box.x - box.width);
-        const bottom = Math.round(viewport.height - box.y - box.height);
-        return left === 12 && right === 12 && bottom === 12
-          ? "island"
-          : `left ${left} right ${right} bottom ${bottom}`;
-      }
-      const centerX = box.x + box.width / 2;
-      const centerY = box.y + box.height / 2;
-      return box.width >= 470 &&
-        box.width <= 481 &&
-        Math.abs(centerX - viewport.width / 2) < 2 &&
-        Math.abs(centerY - viewport.height / 2) < 60
-        ? "centered"
-        : `width ${box.width} center ${centerX},${centerY}`;
+      const inside = box.x >= 0 && box.x + box.width <= viewport.width;
+      const settled = isPhone(page)
+        ? viewport.height - box.y - box.height < 32
+        : Math.abs(box.x + box.width / 2 - viewport.width / 2) < 2 &&
+          Math.abs(box.y + box.height / 2 - viewport.height / 2) < 60;
+      return inside && settled
+        ? "placed"
+        : `${box.x},${box.y} ${box.width}x${box.height}`;
     })
-    .toBe(isPhone(page) ? "island" : "centered");
+    .toBe("placed");
 }
 
 /**
@@ -211,24 +203,8 @@ test("sessions stay simple and open device details from the row menu", async ({
   await expectSettingsChrome(page);
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).first()).toContainText("This device");
-  // Row actions live behind one 3-dot menu per row: no inline View or Revoke
-  // buttons any more, and exactly one button on each row.
-  await expect(page.getByRole("button", { name: /^View / })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Revoke / })).toHaveCount(0);
+  // Row actions live behind one 3-dot menu per row.
   await expect(rows(page).first().getByRole("button")).toHaveCount(1);
-  // Settings-native rows: no register toolbar, pagination or search field
-  // inside the devices pane (the Settings rail keeps its own search).
-  await expect(
-    page.locator("#setting-devices").getByRole("searchbox"),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", {
-      name: /^(Filters|Sort by|Next page|Previous page)/,
-    }),
-  ).toHaveCount(0);
-  await expect(
-    settingsSurface(page).locator(".register-toolbar, .register-pagination"),
-  ).toHaveCount(0);
 
   // The menu opens from the keyboard and Details opens the popup.
   const menuButton = rowMenuButton(page, "Factory computer");

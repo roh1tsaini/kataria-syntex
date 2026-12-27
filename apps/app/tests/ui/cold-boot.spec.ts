@@ -67,16 +67,13 @@ function drift(
  * loaded strip holding real figures and notes.
  */
 /**
- * One cold-boot route per toolbar shape. `viewSwitch` says whether the
- * register shows a List/Board switch: a register that has one puts its phone
- * controls on a `.register-toolbar` row, and a register without one keeps the
- * compact Filter or Sort button beside its count line instead. Those
- * two shapes hold their own frames, so each route is measured against the one
- * it really paints. `hasSummary` marks the registers with a metric strip.
+ * One cold-boot route with a metric strip and one without. A phone register
+ * paints no toolbar row: its Filter or Sort button floats beside Search, so
+ * the count line is the frame to hold.
  */
-for (const { path, viewSwitch, hasSummary } of [
-  { path: "/challans", viewSwitch: false, hasSummary: true },
-  { path: "/orders", viewSwitch: false, hasSummary: false },
+for (const { path, hasSummary } of [
+  { path: "/challans", hasSummary: true },
+  { path: "/orders", hasSummary: false },
 ]) {
   test(`cold boot on ${path} holds the boot frame until the loaded register`, async ({
     page,
@@ -209,7 +206,7 @@ for (const { path, viewSwitch, hasSummary } of [
       ),
       "the loaded heading keeps the boot skeleton's height",
     ).toBeLessThanOrEqual(2);
-    if (!phone || viewSwitch) {
+    if (!phone) {
       expect(
         drift(
           ".register-toolbar top",
@@ -220,12 +217,9 @@ for (const { path, viewSwitch, hasSummary } of [
         "the loaded toolbar starts where the boot skeleton's did",
       ).toBeLessThanOrEqual(2);
     } else {
-      // Phone shows a toolbar row only beside a List/Board switch. Without one
-      // the Filter or Sort button rides the heading line, so both frames must
-      // paint no row at all: the heading drift above is the whole contract.
       expect(
         bootBoxes.toolbar,
-        "a phone register without a view switch paints no toolbar row while it boots",
+        "a phone register paints no toolbar row while it boots",
       ).toBeNull();
       expect(
         loadedBoxes.toolbar,

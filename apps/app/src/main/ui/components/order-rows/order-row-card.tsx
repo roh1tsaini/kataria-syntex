@@ -99,6 +99,7 @@ export const OrderRowLine = memo(function OrderRowLine({
         <button
           type="button"
           className="order-row-title"
+          data-opens-order={row.orderId}
           onClick={(event) => {
             event.stopPropagation();
             onOpenOrder(row.orderId);
@@ -315,6 +316,7 @@ export const OrderRowCard = memo(function OrderRowCard({
               <button
                 type="button"
                 className="order-row-title"
+                data-opens-order={row.orderId}
                 onClick={(event) => {
                   event.stopPropagation();
                   if (phone && selectionActive) {
