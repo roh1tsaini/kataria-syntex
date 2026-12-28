@@ -492,7 +492,7 @@ describe("test orders", () => {
     }
   });
 
-  test("requires operation headers, allows optional company and accepts delete body", async () => {
+  test("requires operation headers, allows optional company and requires delete revision query", async () => {
     const api = createSampleApi();
     expect(
       (
@@ -531,6 +531,14 @@ describe("test orders", () => {
           body: JSON.stringify({ revision: order.revision }),
         })
       ).status,
+    ).toBe(400);
+    expect(
+      (
+        await api.request(
+          `/api/orders/${order.id}?company=test-company&revision=${order.revision}`,
+          { method: "DELETE" },
+        )
+      ).status,
     ).toBe(204);
     expect(
       orderDuplicateCheckResponseSchema.parse(
@@ -546,11 +554,13 @@ describe("test orders", () => {
   test("sorts across all records, pages forward and backward without overlap, and rejects bad cursors", async () => {
     const api = createSampleApi();
     const secondParty = "test-party-z";
-    await api.request("/api/parties", {
+    await api.request("/api/masters/party", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        kind: "party",
         name: "Zeta Buyers",
+        locations: [],
       }),
     });
     for (let index = 0; index < 58; index++) {

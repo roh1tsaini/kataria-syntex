@@ -1,1 +1,0 @@
-ALTER TABLE `batches` DROP COLUMN `weight_supplied`;

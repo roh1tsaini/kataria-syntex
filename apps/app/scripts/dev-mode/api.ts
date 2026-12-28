@@ -3,7 +3,7 @@ import { devOperationRegisters } from "./operation-registers.ts";
 import { devMastersApi } from "./masters.ts";
 import { devOrdersApi } from "./orders.ts";
 import { createDevJobWorkFlow } from "./job-work-flow.ts";
-import { DEV_STATE_VERSION, type DevStateSnapshot } from "./state-store.ts";
+import type { DevStateSnapshot } from "./state-store.ts";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import {
@@ -607,7 +607,6 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     const ord = orders.exportState();
     const fl = flow.exportState();
     return {
-      version: DEV_STATE_VERSION,
       masters: masters.exportState(),
       colorRecipes: ops.colorRecipes,
       orders: ord.orders,

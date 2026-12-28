@@ -475,8 +475,7 @@ test("phone: the 404 title appears centered in the phone header", async ({
  * A phone page action belongs to the page header: its box sits inside the
  * header's own height, on the content's trailing edge, and the region under
  * the header starts at or below it. The title may push the action onto a row
- * of its own at large text, which is the case the header used to lose: the
- * action dropped to the left gutter and the header grew past it.
+ * of its own at large text; the header keeps the action on the right edge.
  */
 test("a phone page action floats beside the More circle on the content's right edge", async ({
   page,

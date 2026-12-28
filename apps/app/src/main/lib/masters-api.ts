@@ -34,8 +34,8 @@ export function listQualities() {
 }
 
 /**
- * The master list query lives here, not in register-queries, so the boot
- * graph (App shell into the masters store) never pulls the register chunk.
+ * The master list query lives here so the boot graph (App shell into the
+ * masters store) stays off the register query chunk.
  */
 export function masterListQuery(account: string | null, kind: MasterKind) {
   return queryOptions({

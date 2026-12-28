@@ -1797,16 +1797,13 @@ export function createDevJobWorkFlow(
             if (cmp !== 0) return cmp > 0;
             if (row.date !== cursor.date) return row.date < cursor.date;
           }
-          if (cursor.orderId !== undefined && cursor.position !== undefined) {
-            if (row.orderId !== cursor.orderId) {
-              return row.orderId < cursor.orderId;
-            }
-            if (row.position !== cursor.position) {
-              return row.position > cursor.position;
-            }
-            return row.id > cursor.id;
+          if (row.orderId !== cursor.orderId) {
+            return row.orderId < cursor.orderId;
           }
-          return row.id < cursor.id;
+          if (row.position !== cursor.position) {
+            return row.position > cursor.position;
+          }
+          return row.id > cursor.id;
         })
       : filtered;
     const rowPageSize = idSet

@@ -8,8 +8,6 @@ import {
   challanDraftFieldsSchema,
   challanDraftRecordSchema,
   challanDraftSaveSchema,
-  draftToChallanFields,
-  draftToJobWorkFields,
   challanRegisterCriteriaSchema,
   challanSaveSchema,
   challanSeriesSchema,
@@ -21,7 +19,7 @@ import {
   formatOperationNumber,
   operationCursorSchema,
   operationDeleteSchema,
-  roundKg3,
+  roundKg,
   stockOperationReferenceSchema,
   type ChallanDraftRecord,
   type ChallanDraftSave,
@@ -58,7 +56,6 @@ import type { DevRecords } from "./records.ts";
 const DAY = 86_400_000;
 const recycleCutoff = () => new Date(Date.now() - 30 * DAY).toISOString();
 
-type Entry = ChallanRecord;
 type DevColorRecipe = ColorRecipeRecord & { deletedAt: string | null };
 
 const collator = new Intl.Collator("en-IN", {
@@ -78,17 +75,6 @@ function compareField(
       ? a - b
       : collator.compare(String(a), String(b));
   return direction === "asc" ? result : -result;
-}
-
-function isChallan(record: Entry | null): record is ChallanRecord {
-  return Boolean(record && "challanNo" in record);
-}
-
-function recordNumber(record: Entry): string | null {
-  return isChallan(record) ? record.challanNo : null;
-}
-function recordSeries(record: Entry): string | null {
-  return isChallan(record) ? record.seriesCode : null;
 }
 
 export type DevFlowHooks = {
@@ -236,15 +222,14 @@ export function devOperationRegisters(
       if (
         entry.deletedAt ||
         record.companyId !== company ||
-        recordSeries(record) !== series
+        record.seriesCode !== series
       ) {
         continue;
       }
-      const number = recordNumber(record);
+      const number = record.challanNo;
       if (
         !number ||
-        (("financialYear" in record ? record.financialYear : "") ||
-          financialYearLabel(record.date)) !== year
+        (record.financialYear || financialYearLabel(record.date)) !== year
       ) {
         continue;
       }
@@ -294,16 +279,11 @@ export function devOperationRegisters(
     ]);
     for (const entry of records.values()) {
       if (entry.deletedAt || entry.record.companyId !== company) continue;
-      const series = recordSeries(entry.record);
+      const series = entry.record.seriesCode;
       if (!series || meta.has(series) || isReservedSeriesCode(series)) continue;
-      const label =
-        isChallan(entry.record) && entry.record.customHeading
-          ? entry.record.customHeading
-          : series;
+      const label = entry.record.customHeading || series;
       meta.set(series, {
-        challanType: isChallan(entry.record)
-          ? entry.record.challanType
-          : "custom",
+        challanType: entry.record.challanType,
         label,
         isCustom: true,
       });
@@ -370,7 +350,6 @@ export function devOperationRegisters(
     allowedDeletedColorIds?: ReadonlySet<string>;
     allowMissingLocation?: boolean;
     fallbackLocationLabel?: string;
-    previousSeriesCode?: string;
   };
 
   function findDevParty(id: string) {
@@ -430,10 +409,7 @@ export function devOperationRegisters(
     fields: ChallanRecord | z.infer<typeof challanSaveSchema>["fields"],
     options: DevReferenceOptions = {},
   ) {
-    if (
-      isReservedSeriesCode(fields.seriesCode) &&
-      options.previousSeriesCode !== fields.seriesCode
-    ) {
+    if (isReservedSeriesCode(fields.seriesCode)) {
       throw new RegisterError("invalid_request", 400);
     }
     assertCustomChallanStandalone(fields);
@@ -512,8 +488,8 @@ export function devOperationRegisters(
       record: seed.record,
       deletedAt: null,
     });
-    const series = recordSeries(seed.record);
-    const number = recordNumber(seed.record);
+    const series = seed.record.seriesCode;
+    const number = seed.record.challanNo;
     if (series && number) rememberNumber(seed.record.companyId, series, number);
   }
   app.onError((error, c) => {
@@ -623,12 +599,14 @@ export function devOperationRegisters(
     input: ChallanDraftSave,
     queryCompany: string | undefined,
   ): string {
-    const company = input.companyId ?? input.fields.companyId ?? queryCompany;
-    if (!company) throw new RegisterError("invalid_request", 400);
-    if (!data.companies.some((row) => row.id === company)) {
+    if (!queryCompany) throw new RegisterError("invalid_request", 400);
+    if (input.fields.companyId && input.fields.companyId !== queryCompany) {
+      throw new RegisterError("invalid_request", 400);
+    }
+    if (!data.companies.some((row) => row.id === queryCompany)) {
       throw new RegisterError("not_found", 404);
     }
-    return company;
+    return queryCompany;
   }
 
   app.get("/challans/drafts", (c) => {
@@ -718,47 +696,6 @@ export function devOperationRegisters(
     return c.body(null, 204);
   });
 
-  app.post("/challans/drafts/:id/convert", async (c) => {
-    const company = c.req.query("company");
-    if (!company) return c.json({ error: "invalid_request" }, 400);
-    const id = c.req.param("id");
-    const draft = drafts.get(id);
-    if (!draft || draft.companyId !== company) {
-      return c.json({ error: "not_found" }, 404);
-    }
-    if (draft.challanType === "job_work") {
-      const flow = getFlow?.() ?? null;
-      if (!flow) return c.json({ error: "invalid_request" }, 400);
-      const saved = flow.saveRecord(
-        {
-          revision: null,
-          reason: "",
-          fields: draftToJobWorkFields(draft),
-        },
-        null,
-      );
-      drafts.delete(draft.id);
-      return c.json({ id: saved.id }, 201);
-    }
-    const body = {
-      revision: null,
-      reason: "",
-      draftId: draft.id,
-      fields: draftToChallanFields(draft),
-    };
-    const forwarded = new Request(new URL("/challans", "http://dev.local"), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Operation-Id": c.req.header("x-operation-id") ?? crypto.randomUUID(),
-        "X-Operation-Created-At":
-          c.req.header("x-operation-created-at") ?? new Date().toISOString(),
-      },
-      body: JSON.stringify(body),
-    });
-    return app.fetch(forwarded);
-  });
-
   function haystack(record: ChallanRecord): string {
     return [
       record.date,
@@ -803,7 +740,7 @@ export function devOperationRegisters(
       total: all.length,
       count: matching.length,
       totalRows: matching.reduce((sum, row) => sum + row.totalRows, 0),
-      totalNetKg: roundKg3(
+      totalNetKg: roundKg(
         matching.reduce((sum, row) => sum + row.totalNetKg, 0),
       ),
     };
@@ -862,25 +799,6 @@ export function devOperationRegisters(
               value: sortValue(last, criteria.sort),
             }
           : null,
-    });
-  });
-
-  app.get(`${path}/next-number`, (c) => {
-    const company = c.req.query("company");
-    const code = challanSeriesSchema.safeParse(c.req.query("series"));
-    const dateQuery = z.iso.date().optional().safeParse(c.req.query("date"));
-    if (
-      !company ||
-      !code.success ||
-      isReservedSeriesCode(code.data) ||
-      !dateQuery.success
-    ) {
-      return c.json({ error: "invalid_request" }, 400);
-    }
-    const format = seriesFormat(company, code.data);
-    const { sequence } = nextDevNumber(company, code.data, dateQuery.data);
-    return c.json({
-      number: formatOperationNumber(format.prefix, sequence, format.suffix),
     });
   });
 
@@ -1005,7 +923,6 @@ export function devOperationRegisters(
                 ),
               )
             : new Set(),
-          previousSeriesCode: previous?.seriesCode,
         });
         const flow = getFlow?.() ?? null;
         const autoLotByKey = new Map<string, string>();

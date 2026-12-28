@@ -41,10 +41,6 @@ import {
   type OrderRecord,
 } from "@kataria-syntex/shared/orders";
 
-/** Version 2 added users and History. An older file loads with both empty and
- *  every saved record kept. */
-export const DEV_STATE_VERSION = 2;
-
 const defaultRepoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../..",
@@ -170,7 +166,6 @@ const seriesSettingSchema = z.object({
 });
 
 export type DevStateSnapshot = {
-  version: number;
   masters: { record: MasterRecord; deletedAt: string | null }[];
   colorRecipes: (ColorRecipeRecord & { deletedAt: string | null })[];
   orders: { order: OrderRecord; deletedAt: string | null }[];
@@ -351,7 +346,7 @@ export function validateStateSnapshot(
     }
   }
 
-  // 4. Operation records (challans + any legacy records; depend on company).
+  // 4. Operation records (depend on company).
   const operationRecords: DevStateSnapshot["operationRecords"] = [];
   const opRecordIds = new Set<string>();
   const flowCounters: Record<string, number> = {};
@@ -517,7 +512,7 @@ export function validateStateSnapshot(
     }
   }
 
-  // 11. Users and History (absent before version 2).
+  // 11. Users and History.
   const users: ManagedUser[] = [];
   for (const item of Array.isArray(raw.users) ? raw.users : []) {
     const parsed = managedUserSchema.safeParse(item);
@@ -536,14 +531,11 @@ export function validateStateSnapshot(
     const detail = Object.entries(skipped)
       .map(([k, v]) => `${k}: ${v}`)
       .join(", ");
-    log(
-      `[dev-state] skipped ${totalSkipped} outdated/invalid record(s) (${detail})`,
-    );
+    log(`[dev-state] skipped ${totalSkipped} invalid record(s) (${detail})`);
   }
 
   return {
     snapshot: {
-      version: DEV_STATE_VERSION,
       masters,
       colorRecipes,
       orders,

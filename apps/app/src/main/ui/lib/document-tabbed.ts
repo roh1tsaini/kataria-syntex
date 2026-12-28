@@ -14,10 +14,8 @@ let tabbedClaims = 0;
 /**
  * Marks the document as rendering a tabbed top bar.
  *
- * `:root:has(.shell-topbar-tabbed)` used to answer the same question, but a
- * `:has()` on the document root re-evaluates against the whole tree on every
- * DOM change. The attribute is that one fact written where the bar mounts, so
- * the first painted frame already carries it.
+ * Written where the bar mounts to avoid a root `:has()` selector
+ * re-evaluating on every DOM change, so the first painted frame carries it.
  */
 export function useDocumentTabbed(tabbed: boolean) {
   useLayoutEffect(() => {

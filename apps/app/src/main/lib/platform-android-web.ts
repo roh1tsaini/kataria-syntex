@@ -7,15 +7,15 @@
  */
 import type { BundleInfo } from "@capgo/capacitor-updater";
 import type {
+  AndroidBundlePayload,
   ReleaseManifest,
-  WebBundlePayload,
 } from "@kataria-syntex/shared/releases";
 import { capacitorApp, capacitorCore, detectHost, loadOnce } from "./platform";
 
 const capacitorUpdater = loadOnce(() => import("@capgo/capacitor-updater"));
 
 export type VerifiedAndroidWebUpdate = {
-  release: WebBundlePayload;
+  release: AndroidBundlePayload;
   url: string;
   nativeVersion: string;
   nativeVersionCode: number;
@@ -25,7 +25,7 @@ type UpdateSecurityPlugin = {
   verifyWebBundle(options: {
     envelope: string;
     url: string;
-  }): Promise<WebBundlePayload>;
+  }): Promise<AndroidBundlePayload>;
   markWebBundleReady(options: {
     version: string;
   }): Promise<{ highestReadyVersion: string }>;
@@ -157,7 +157,7 @@ export async function pendingAndroidWebBundle(): Promise<BundleInfo | null> {
 
 /** Download and queue a verified bundle without reloading the active page. */
 export async function stageAndroidWebBundle(
-  release: WebBundlePayload,
+  release: AndroidBundlePayload,
   url: string,
   onProgress: (percent: number) => void,
 ): Promise<BundleInfo> {

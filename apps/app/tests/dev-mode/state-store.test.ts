@@ -328,32 +328,6 @@ describe("test dev state persistence", () => {
     });
   });
 
-  test("keeps every saved record from a file written before users and History", async () => {
-    await withTempDir(async (dir) => {
-      const file = path.join(dir, "state.json");
-      const first = createSampleInstance();
-      const saved = first.exportState();
-      // What version 1 wrote: the same records, without the two new lists.
-      const { users: _users, history: _history, ...older } = saved;
-      writeFileSync(file, JSON.stringify({ ...older, version: 1 }), "utf8");
-
-      const loaded = loadDevState(file, () => undefined);
-      expect(loaded?.totalSkipped).toBe(0);
-      expect(loaded?.snapshot.users).toEqual([]);
-      expect(loaded?.snapshot.history).toEqual([]);
-      for (const key of [
-        "masters",
-        "colorRecipes",
-        "orders",
-        "operationRecords",
-        "flowRecords",
-        "flowLots",
-        "flowReturns",
-      ] as const)
-        expect(loaded?.snapshot[key].length).toBe(saved[key].length);
-    });
-  });
-
   test("saves users and History", async () => {
     await withTempDir(async (dir) => {
       const file = path.join(dir, "state.json");
@@ -457,11 +431,7 @@ describe("test dev state persistence", () => {
   test("concurrent writes coalesce cleanly, keep one session backup, and leave no temp files", async () => {
     await withTempDir(async (dir) => {
       const file = path.join(dir, "state.json");
-      writeFileSync(
-        file,
-        JSON.stringify({ version: 1, original: true }),
-        "utf8",
-      );
+      writeFileSync(file, JSON.stringify({ original: true }), "utf8");
 
       let counter = 0;
       const writer = createStateWriter(
@@ -482,7 +452,6 @@ describe("test dev state persistence", () => {
 
       expect(existsSync(`${file}.bak`)).toBe(true);
       expect(JSON.parse(readFileSync(`${file}.bak`, "utf8"))).toEqual({
-        version: 1,
         original: true,
       });
       const finalData = JSON.parse(readFileSync(file, "utf8")) as {

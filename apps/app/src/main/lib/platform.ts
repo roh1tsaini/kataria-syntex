@@ -151,8 +151,8 @@ export function syncNativeAppearance(
   if (!hexBackground) return;
   const hexCard = card === undefined ? undefined : normalizeColorHex(card);
   if (host === "electron") {
-    const setThemeBackground = window.desktop?.setThemeBackground;
-    if (!setThemeBackground) return;
+    const desktop = window.desktop;
+    if (!desktop) return;
     const next: NativeAppearance = {
       light,
       background: hexBackground,
@@ -170,10 +170,12 @@ export function syncNativeAppearance(
       return;
     }
     lastNativeAppearance = next;
-    void setThemeBackground(hexBackground, hexCard, preference).catch(() => {
-      // Keep the renderer theme if the window is closing.
-      if (lastNativeAppearance === next) lastNativeAppearance = null;
-    });
+    void desktop
+      .setThemeBackground(hexBackground, hexCard, preference)
+      .catch(() => {
+        // Keep the renderer theme if the window is closing.
+        if (lastNativeAppearance === next) lastNativeAppearance = null;
+      });
   } else if (host === "android") {
     const next: NativeAppearance = {
       light,
@@ -1687,7 +1689,7 @@ type DesktopWindow = {
 export function desktopWindow(): DesktopWindow | null {
   if (detectHost() !== "electron") return null;
   const d = window.desktop;
-  if (!d?.minimizeWindow || !d.platform) return null;
+  if (!d) return null;
   return {
     hasCaptionControls: d.platform !== "darwin",
     minimize: () => d.minimizeWindow(),

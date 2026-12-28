@@ -1167,9 +1167,9 @@ test("a narrowed strip still brings the selected tab into view", async ({
   // A narrow window keeps the tabs opened at 1440 px, and they no longer fit.
   await page.setViewportSize({ width: 800, height: 700 });
   // Both the check and the switch run in one evaluation, so the switch lands
-  // before the strip's observer has had a frame to catch up with the resize,
-  // which is the case that used to skip the correction. A pointer move or a
-  // focus would scroll the tab into view itself and hide it just the same.
+  // before the strip's observer has had a frame to catch up with the resize. A
+  // pointer move or a focus would scroll the tab into view itself and hide a
+  // missing correction.
   const before = await strip.evaluate((element) => {
     const last = Array.from(
       element.querySelectorAll<HTMLElement>('[role="tab"]'),

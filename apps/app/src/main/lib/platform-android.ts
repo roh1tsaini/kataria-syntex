@@ -5,7 +5,7 @@
  * Host detection stays in `platform.ts`; this module imports it.
  */
 import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
-import { capacitorApp, capacitorCore, detectHost, loadOnce } from "./platform";
+import { capacitorCore, detectHost, loadOnce } from "./platform";
 
 // ── Android bundle self-heal ─────────────────────────────────────────────────
 
@@ -33,49 +33,23 @@ function markHealAttempted(nativeVersion: string): void {
   }
 }
 
-/** Capacitor rejects an unregistered plugin or method with ExceptionCode
- *  UNIMPLEMENTED; every other rejection is a native read failure. */
-function isPluginUnavailable(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && error.code === "UNIMPLEMENTED"
-  );
-}
-
-/** Installed APK version name. The Installer plugin owns this read because it
- *  is the same package manager lookup the update flow compares against;
- *  App.getInfo() answers only when that plugin is unavailable. A native read
- *  failure stays null: a stale fallback value could otherwise make a
- *  cancelled install look successful. */
+/** Installed APK version name from the Installer plugin. A native read
+ *  failure stays null so a failed read cannot look like a completed install. */
 export async function readNativeAndroidVersion(): Promise<string | null> {
   if (detectHost() !== "android") return null;
-  let plugin: InstallerPlugin | null = null;
   try {
-    plugin = await installer();
-  } catch {
-    // Capacitor core itself is missing, so no plugin can answer and the
-    // App.getInfo() fallback below is the only read available.
-  }
-  if (plugin) {
-    try {
-      const { version } = await plugin.getInstalledVersion();
-      if (version) return version;
-    } catch (error) {
-      if (!isPluginUnavailable(error)) return null;
-    }
-  }
-  try {
-    const { App } = await capacitorApp();
-    const info = await App.getInfo();
-    return info.version || null;
+    const plugin = await installer();
+    const { version } = await plugin.getInstalledVersion();
+    return version || null;
   } catch {
     return null;
   }
 }
 
 /**
- * Only the APK's builtin bundle may need the post-install cache heal. A Capgo
- * bundle intentionally has a different version from native versionName, so the
- * old unconditional comparison would reload every web-first update forever.
+ * Only the APK's builtin bundle uses the post-install cache heal because a
+ * Capgo bundle intentionally carries a different version from native
+ * versionName.
  */
 export async function reloadOnStaleAndroidBundle(): Promise<void> {
   try {

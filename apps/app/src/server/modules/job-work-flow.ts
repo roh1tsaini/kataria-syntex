@@ -2797,7 +2797,7 @@ export async function computeProgressForLines(
 /**
  * Recomputes and persists `order_line_progress` rows inside the caller's
  * transaction (sequential queries for TiDB HTTP safety). Deletes rows for any
- * line that no longer exists or belongs to a deleted order.
+ * missing line or deleted order.
  */
 export async function recalculateOrderLineProgress(
   tx: Transaction,
@@ -3159,24 +3159,21 @@ export async function listOrderRows(
         ? sql<string>`lower(${partyNameExpr})`
         : orders.date;
   const nullable = query.sort === "due";
-  const tieOrderId = cursor?.orderId;
-  const tiePosition = cursor?.position;
-  const orderRowTie =
-    tieOrderId !== undefined && tiePosition !== undefined
-      ? or(
-          sql`${orders.id} < ${tieOrderId}`,
-          and(
-            eq(orders.id, tieOrderId),
-            or(
-              sql`${orderLines.position} > ${tiePosition}`,
-              and(
-                eq(orderLines.position, tiePosition),
-                sql`${orderLines.id} > ${cursor?.id ?? ""}`,
-              ),
+  const orderRowTie = cursor
+    ? or(
+        sql`${orders.id} < ${cursor.orderId}`,
+        and(
+          eq(orders.id, cursor.orderId),
+          or(
+            sql`${orderLines.position} > ${cursor.position}`,
+            and(
+              eq(orderLines.position, cursor.position),
+              sql`${orderLines.id} > ${cursor.id}`,
             ),
           ),
-        )
-      : sql`${orderLines.id} < ${cursor?.id ?? ""}`;
+        ),
+      )
+    : undefined;
   const sameDateTie = orderRowTie;
   const otherDateTie = or(
     sql`${orders.date} < ${cursor?.date ?? ""}`,
@@ -3956,7 +3953,7 @@ function finishedRowHistory(
 /**
  * Syncs `order_lines.finished_by` when a delivery challan is saved:
  * - Marks every line in `finishLineIds` as `completed` with `finishedBy = challanId`.
- * - Reopens lines previously finished by this challan that are no longer in `finishLineIds`.
+ * - Reopens lines finished by this challan that are absent from `finishLineIds`.
  * - Updates parent order status accordingly.
  * Returns the History records of the orders it changed.
  */

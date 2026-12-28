@@ -231,12 +231,12 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
   ],
   [
     "POST /api/challans/drafts",
-    "/api/challans/drafts",
+    "/api/challans/drafts?company=firm",
     edit("challans", "job_work"),
   ],
   [
     "PUT /api/challans/drafts/:id",
-    `/api/challans/drafts/${id}`,
+    `/api/challans/drafts/${id}?company=firm`,
     edit("challans", "job_work"),
   ],
   [
@@ -544,7 +544,6 @@ function draftStore(challanType: "delivery" | "job_work") {
 
 const saveDraft = (challanType: "delivery" | "job_work") => ({
   fields: { companyId: "firm", challanType },
-  companyId: "firm",
 });
 
 describe("one area's rights never reach the other area's records", () => {
@@ -556,8 +555,8 @@ describe("one area's rights never reach the other area's records", () => {
     for (const [method, path, body] of [
       ["GET", address, undefined],
       ["DELETE", address, undefined],
-      ["POST", "/api/challans/drafts", saveDraft(kind)],
-      ["PUT", `/api/challans/drafts/${id}`, saveDraft(kind)],
+      ["POST", "/api/challans/drafts?company=firm", saveDraft(kind)],
+      ["PUT", `/api/challans/drafts/${id}?company=firm`, saveDraft(kind)],
     ] as const) {
       const refused = await call(
         outsider,
@@ -581,7 +580,7 @@ describe("one area's rights never reach the other area's records", () => {
     const { response } = await call(
       challanStaff,
       "PUT",
-      `/api/challans/drafts/${id}`,
+      `/api/challans/drafts/${id}?company=firm`,
       saveDraft("job_work"),
       draftStore("delivery"),
     );

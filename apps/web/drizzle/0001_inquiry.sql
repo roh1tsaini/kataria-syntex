@@ -17,3 +17,4 @@ CREATE TABLE IF NOT EXISTS inquiries (
 CREATE INDEX IF NOT EXISTS idx_inquiries_email ON inquiries(email);
 CREATE INDEX IF NOT EXISTS idx_inquiries_created_at ON inquiries(created_at);
 CREATE INDEX IF NOT EXISTS idx_inquiries_ip ON inquiries(ip);
+CREATE INDEX IF NOT EXISTS idx_inquiries_ip_created_at ON inquiries(ip, created_at);

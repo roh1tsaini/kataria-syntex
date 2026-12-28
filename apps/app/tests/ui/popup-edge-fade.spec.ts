@@ -24,11 +24,14 @@ test("a cut-off filter submenu scrolls under its pinned search field", async ({
   // the submenu passes the 9-option search threshold and its list overflows
   // the short viewport.
   for (const name of ["Extra Party One", "Extra Party Two"]) {
-    const created = await sampleApi.request("http://test.test/api/parties", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
+    const created = await sampleApi.request(
+      "http://test.test/api/masters/party",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "party", name, locations: [] }),
+      },
+    );
     expect(created.status).toBe(201);
   }
   // A short window leaves the long option list taller than the viewport.

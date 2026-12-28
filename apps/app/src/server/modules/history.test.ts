@@ -1022,6 +1022,7 @@ describe("History of challans", () => {
     updatedAt: stamp,
     challanNo: "DC1-15",
     financialYear: "2026-27",
+    finishLineIds: [],
     reason: "",
     totalRows: 1,
     totalBags: 1,

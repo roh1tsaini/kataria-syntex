@@ -34,6 +34,7 @@ const order: OrderRecord = {
       status: "open",
       statusReason: null,
       statusChangedAt: null,
+      finishedBy: null,
     },
   ],
   progress: {

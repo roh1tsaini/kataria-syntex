@@ -583,9 +583,8 @@ export function AppShell({ children, renderPage }: AppShellProps) {
 }
 
 /**
- * Closes an open choice overlay on a company switch. The choice scope now
- * stays mounted across companies, so this replaces the reset its remount
- * used to perform: nothing opened for the old company stays on screen.
+ * Closes an open choice overlay on a company switch so nothing opened for the
+ * old company stays on screen.
  */
 function ChoiceResetOnCompanySwitch({ switches }: { switches: number }) {
   const { current, closeChoice } = useChoiceHost();

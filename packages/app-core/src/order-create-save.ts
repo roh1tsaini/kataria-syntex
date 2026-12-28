@@ -336,11 +336,6 @@ export class OrderCreateSaveController {
     this.invalidateIntent();
   }
 
-  /** Alias for dispose(), named for context-change wiring. */
-  invalidate(): void {
-    this.invalidateIntent();
-  }
-
   private currentContext(): OrderCreateSaveContext | null {
     try {
       return normalizeSaveContext(this.readCurrentContext());

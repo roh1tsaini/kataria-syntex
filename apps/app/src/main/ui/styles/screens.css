@@ -2803,7 +2803,7 @@ button.receipt-title {
      actions track hugs its content. A card whose footer carries no status
      badge states that with data-status="none", and its three-dot menu moves
      up onto the title row beside the text block, the geometry RegisterCardHead
-     gives the simple lists, so the footer row that used to hold only the menu
+     gives the simple lists, removing the menu-only footer row
      (about 50px of dead space under a short name) disappears. The menu spans
      the card's rows and centres against the text block, so a long name wraps
      inside its own track and never runs under the menu. Cards with a status

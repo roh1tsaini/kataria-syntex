@@ -55,8 +55,8 @@ import { initUpdater } from "./updater";
 import { getStartupSettings, setStartupOpenAtLogin } from "./startup";
 import { WHATSAPP_IPC_CHANNELS } from "./whatsapp/types";
 
-// Keep the existing userData folder by resolving its path before renaming the
-// app for menus and dialogs, so saved session and desktop state survive.
+// Resolve the data folder before the brand name is set for menus and dialogs:
+// the brand ends in a dot, which is not a safe Windows folder name.
 const userDataDir = app.getPath("userData");
 app.setName(APP_BRAND.name);
 app.setPath("userData", userDataDir);
@@ -921,9 +921,8 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     // Use the last renderer background or the Tokyo canvas on first launch.
-    // The stored value is re-checked here: a state file written by an older
-    // build (or edited by hand) must never reach the window constructor in
-    // a form Electron rejects.
+    // Re-check the stored value so a hand-edited state file never reaches the
+    // window constructor in a form Electron rejects.
     backgroundColor:
       strictHexColor(initialState.backgroundColor) ??
       (nativeTheme.shouldUseDarkColors ? "#101115" : "#f3f4f8"),

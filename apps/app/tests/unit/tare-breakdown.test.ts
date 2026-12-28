@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  boxWeights,
   challanRowWeights,
   challanTareBreakdown,
   tareBreakdown,
@@ -101,6 +100,6 @@ describe("unified tare breakdown", () => {
     expect(typed.lessKg).toBe(2.5);
     expect(typed.formulaLessKg).toBe(1.4);
     expect(typed.netKg).toBe(12.5);
-    expect(boxWeights({ ...base, lessKg: "" }, tareItems).lessKg).toBe(0);
+    expect(tareBreakdown({ ...base, lessKg: "" }, tareItems).lessKg).toBe(0);
   });
 });

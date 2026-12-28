@@ -109,7 +109,7 @@ async function openAppearance(page: Page, mode: (typeof MODES)[number]) {
   else await expect(root(page)).not.toHaveClass(/\bdark\b/);
 }
 
-/** The contrast controls moved to their own section in the Settings split. */
+/** Opens the contrast section in Settings. */
 async function openContrast(page: Page, mode: (typeof MODES)[number]) {
   await page.emulateMedia({ colorScheme: mode });
   await page.goto("/settings?section=contrast");

@@ -208,26 +208,6 @@
   font-size: var(--text-meta);
 }
 
-@media (width >= 768px) {
-  .entry-table.master-address-table {
-    table-layout: fixed;
-  }
-  .entry-table.master-address-table thead th:nth-child(1) {
-    width: 2.75rem;
-  }
-  .entry-table.master-address-table thead th.master-address-col-title {
-    width: 11rem;
-  }
-  .entry-table.master-address-table thead th.entry-th-actions,
-  .entry-table.master-address-table tbody tr > td.entry-cell-actions {
-    width: calc(var(--control-h-sm) + 2 * var(--space-2));
-    padding-inline: var(--space-2);
-  }
-  .entry-table.master-address-table tbody tr > td {
-    vertical-align: top;
-  }
-}
-
 .master-subsection {
   display: flex;
   flex-direction: column;

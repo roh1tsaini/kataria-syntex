@@ -4,7 +4,7 @@ import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
   challanRowWeights,
-  roundKg3,
+  roundKg,
 } from "@kataria-syntex/shared/challan-core";
 import type {
   ChallanFields,
@@ -44,11 +44,8 @@ export function assertCustomChallanStandalone(
  * Reserved counter codes (`LOT`, `JWBOX`, `DCBOX`) cannot be used as a
  * challan series code.
  */
-export function assertSeriesCodeAvailable(
-  seriesCode: string,
-  previousSeriesCode?: string,
-) {
-  if (isReservedSeriesCode(seriesCode) && previousSeriesCode !== seriesCode) {
+export function assertSeriesCodeAvailable(seriesCode: string) {
+  if (isReservedSeriesCode(seriesCode)) {
     throw new RegisterError("invalid_request", 400);
   }
 }
@@ -62,7 +59,7 @@ export function buildChallanRecord(
 ): ChallanRecord {
   const fields = input.fields;
   assertCustomChallanStandalone(fields);
-  assertSeriesCodeAvailable(fields.seriesCode, previous?.seriesCode);
+  assertSeriesCodeAvailable(fields.seriesCode);
   if (
     previous &&
     (!input.reason.trim() ||
@@ -91,12 +88,10 @@ export function buildChallanRecord(
       (total, row) => total + Number(row.cones),
       0,
     ),
-    totalGrossKg: roundKg3(
+    totalGrossKg: roundKg(
       weights.reduce((total, row) => total + row.grossKg, 0),
     ),
-    totalLessKg: roundKg3(
-      weights.reduce((total, row) => total + row.lessKg, 0),
-    ),
-    totalNetKg: roundKg3(weights.reduce((total, row) => total + row.netKg, 0)),
+    totalLessKg: roundKg(weights.reduce((total, row) => total + row.lessKg, 0)),
+    totalNetKg: roundKg(weights.reduce((total, row) => total + row.netKg, 0)),
   };
 }

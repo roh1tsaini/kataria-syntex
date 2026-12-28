@@ -52,9 +52,6 @@ export type AndroidBundlePayload = {
   minNativeVersionCode: number;
 };
 
-/** Alias used by the Android web-bundle client. */
-export type WebBundlePayload = AndroidBundlePayload;
-
 /** Signed envelope served at ANDROID_BUNDLE_MANIFEST_PATH. `payload` is the
  *  exact UTF-8 JSON string signed with ECDSA P-256 SHA-256; `signature` is
  *  base64 DER. */

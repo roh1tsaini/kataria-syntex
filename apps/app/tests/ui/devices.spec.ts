@@ -189,13 +189,6 @@ test.beforeEach(async ({ page }) => {
   await serveSampleApi(page, createSampleApi());
 });
 
-test("the old /devices address forwards into Settings", async ({ page }) => {
-  await page.goto("/devices");
-  await expect(page).toHaveURL(/\/settings\?section=devices/);
-  await expectSettingsChrome(page);
-  await expect(rows(page)).toHaveCount(3);
-});
-
 test("sessions stay simple and open device details from the row menu", async ({
   page,
 }) => {

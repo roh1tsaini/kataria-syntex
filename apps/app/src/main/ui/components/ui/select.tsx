@@ -187,8 +187,7 @@ function SelectTrigger({
   const sheet = React.useContext(SelectSheetContext);
   // The trigger hands its own node to the select, so a select that mounts
   // already open still knows which control opened it and the phone sheet can
-  // return focus there. It used to be a document query for the expanded
-  // trigger, which cost a whole-document walk on every first open.
+  // return focus there.
   const attachTrigger = React.useCallback(
     (node: HTMLButtonElement | null) => {
       if (node && sheet) sheet.triggerRef.current = node;

@@ -5,10 +5,8 @@ import { createContext, useCallback, useRef, type RefObject } from "react";
  *
  * The shell asks two questions on interaction paths: "is a work page open?"
  * on every navigation click and "is a dialog open?" on every shell shortcut.
- * Both used to answer by querying the document and measuring client rects,
- * which forces a style and layout pass per tap and per keystroke. Each
- * component now hands its own element over once, on mount, and the checks walk
- * the few elements that are on screen.
+ * Both answer from registered elements instead of querying the document and
+ * measuring client rects on every tap and keystroke.
  *
  * "Visible" means the element and its ancestors carry none of the attributes
  * the app hides surfaces with (a hidden tab pane, an inert work layer, an
@@ -19,8 +17,7 @@ import { createContext, useCallback, useRef, type RefObject } from "react";
 /**
  * An element, or any ancestor, hidden with an attribute the app sets or inside
  * the ghost clone a page leaves behind during a transition. Both markers take
- * the contents out of the answer, which is the rule the `data-work-page` sweep
- * these checks replaced used.
+ * the contents out of the answer.
  */
 const HIDDEN = "[hidden], [inert], [aria-hidden='true'], .shell-page-exit";
 

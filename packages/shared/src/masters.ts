@@ -12,13 +12,6 @@ import type { MasterKind } from "./master-kinds";
 import { MASTER_NAME_MAX_LENGTH, TARE_APPLIES_TO } from "./master-normalize";
 import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
-/**
- * The list metadata lives in the Zod-free `master-kinds` module. It stays
- * re-exported here for the Dev mode API scripts that read every master symbol from
- * this module.
- */
-export { MASTER_LISTS, type MasterKind } from "./master-kinds";
-
 export {
   normalizeMasterNameKey,
   TARE_APPLIES_TO,
@@ -161,32 +154,6 @@ export type MasterRecord = MasterInput & { id: string };
 /** A full Party payload, delivery locations included. */
 export type PartyMasterInput = ZodInfer<typeof partySchema>;
 
-/**
- * Quick-add Party creation from a shared entry picker: a name plus an
- * optional first address.
- */
-export const quickAddPartySchema = object({
-  name,
-  deliveryAddress: optionalText(1000),
-});
-export type QuickAddPartyBody = ZodInfer<typeof quickAddPartySchema>;
-
-/**
- * Builds the Party input for a quick-add. A nonblank address becomes the
- * party's only address, created inside the same save as the party itself;
- * `newLocationId` supplies that address's id.
- */
-export function quickAddPartyInput(
-  body: QuickAddPartyBody,
-  newLocationId: () => string,
-): PartyMasterInput {
-  const address = body.deliveryAddress;
-  return partySchema.parse({
-    kind: "party",
-    name: body.name,
-    locations: address ? [{ id: newLocationId(), address }] : [],
-  });
-}
 export function newMaster(kind: MasterKind): MasterInput {
   if (kind === "company")
     return masterInputSchema.parse({

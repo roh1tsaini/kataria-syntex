@@ -1165,20 +1165,19 @@ describe("TiDB operation register transactions", () => {
 });
 
 describe("operation reference validation after master deletion", () => {
-  test("restoring a binned legacy custom challan validates its party and restores it", async () => {
+  test("restoring a binned custom challan validates its party and restores it", async () => {
     const recent = new Date(Date.now() - 86_400_000).toISOString();
-    const legacyCustom = {
+    const customChallan = {
       companyId,
       challanType: "custom" as const,
       seriesCode: "SMP",
-      customHeading: "Legacy gate pass",
+      customHeading: "Sample gate pass",
       date: "2026-11-26",
       partyId: "party-1",
       partyName: "Shree Textiles",
-      orderId: null,
-      orderNo: "",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
+      tareItems: [],
       remarks: "",
       rows: [
         {
@@ -1191,14 +1190,20 @@ describe("operation reference validation after master deletion", () => {
           bags: "1",
           cones: "10",
           grossKg: "10",
+          baseTareKg: "",
           lessKg: "0",
+          orderId: null,
+          orderLineId: null,
+          lotId: null,
         },
       ],
-      id: "ch-legacy",
+      id: "ch-custom",
       updatedAt: "2026-11-26T10:05:00.000Z",
       revision: 2,
       reason: "",
       challanNo: "SMP-1",
+      financialYear: "FY 2026-27",
+      finishLineIds: [],
       totalRows: 1,
       totalBags: 1,
       totalCones: 10,
@@ -1216,11 +1221,11 @@ describe("operation reference validation after master deletion", () => {
       {
         query: /^select .* from `operation_records`.*for update$/,
         row: {
-          id: "ch-legacy",
+          id: "ch-custom",
           kind: "challan",
           company_id: companyId,
           date: "2026-11-26",
-          data: JSON.stringify(legacyCustom),
+          data: JSON.stringify(customChallan),
           updated_at: "2026-11-26T10:05:00.000Z",
           deleted_at: recent,
         },
@@ -1244,7 +1249,7 @@ describe("operation reference validation after master deletion", () => {
         fixture.db,
         auth,
         "challan",
-        "ch-legacy",
+        "ch-custom",
         null,
         companyId,
       ),

@@ -5,7 +5,6 @@ import {
   deriveOrderStatus,
   fmtDay,
   formatOrderNumber,
-  orderDeleteInputSchema,
   ORDER_CREATE_OPERATION_SCOPE,
   orderCreateInputSchema,
   orderUpdateInputSchema,
@@ -13,7 +12,7 @@ import {
   orderRegisterCursorValue,
   orderRegisterQuerySchema,
   orderRecordSchema,
-  roundKg3,
+  roundKg,
   type OrderLinkedRecord,
   type OrderProgress,
   type OrderRecord,
@@ -168,6 +167,7 @@ export function devOrdersApi(
         status: previous?.status ?? "open",
         statusReason: previous?.statusReason ?? null,
         statusChangedAt: previous?.statusChangedAt ?? null,
+        finishedBy: previous?.finishedBy ?? null,
       });
     }
     return {
@@ -256,7 +256,7 @@ export function devOrdersApi(
       }
     }
     return {
-      orderedKg: roundKg3(
+      orderedKg: roundKg(
         order.lines.reduce((sum, line) => sum + (line.targetKg ?? 0), 0),
       ),
       orderedCones: order.lines.reduce(
@@ -267,7 +267,7 @@ export function devOrdersApi(
       sentCones: jwTotals.sentCones,
       receivedKg: jwTotals.receivedKg,
       receivedCones: jwTotals.receivedCones,
-      dispatchedKg: roundKg3(dispatchedKg),
+      dispatchedKg: roundKg(dispatchedKg),
       dispatchedCones: Math.round(dispatchedCones),
     };
   }
@@ -646,22 +646,12 @@ export function devOrdersApi(
     row.order.revision++;
     return c.json(envelope(row.order));
   });
-  app.delete("/:id", async (c) => {
+  app.delete("/:id", (c) => {
     const company = companyQuery(c);
     if (!company.success) return c.json({ error: "invalid_request" }, 400);
     const row = findInCompany(c.req.param("id"), company.data);
     if (!row) return c.json({ error: "not_found" }, 404);
-    const queryRevision = c.req.query("revision");
-    const body =
-      queryRevision === undefined
-        ? orderDeleteInputSchema.safeParse(await c.req.json().catch(() => null))
-        : null;
-    const revision =
-      queryRevision === undefined
-        ? body?.success
-          ? body.data.revision
-          : NaN
-        : Number(queryRevision);
+    const revision = Number(c.req.query("revision"));
     if (!Number.isSafeInteger(revision) || revision < 1)
       return c.json({ error: "invalid_request" }, 400);
     if (revision !== row.order.revision)

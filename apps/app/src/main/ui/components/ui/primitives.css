@@ -1216,10 +1216,9 @@
 }
 
 /* Seven full day cells plus their six gaps and the popover's own padding are
-   the grid's real minimum inline size. A 320px popover used to squeeze 44px
-   cells down to 39px, which is under the touch minimum the token promises, so
-   the popover takes the wider of the token and that measured grid and still
-   never runs past the room the positioner measured. */
+   the grid's real minimum inline size (a 320px popover squeezes 44px cells to
+   39px, under the touch minimum), so the popover takes the wider of the token
+   and that measured grid while staying inside the room the positioner measured. */
 .date-picker-popover.ui-popover {
   width: min(
     max(
@@ -2099,8 +2098,8 @@
 /* Pause the one infinite animation family a collapsed section can hold, the
    load indicators, without stopping `.ui-expand`'s own grid-row/opacity
    transition. The selector stays a wildcard with an `:is()` filter so the
-   pause reaches a spinner nested any number of layers down, and a collapsed
-   section no longer pauses every animation of every control inside it. */
+   pause reaches a spinner nested any number of layers down without pausing
+   animations on other controls inside it. */
 .ui-expand[data-open="false"]
   *:is([data-slot="spinner"], .ui-skeleton, .animate-spin),
 .ui-expand[data-open="false"]

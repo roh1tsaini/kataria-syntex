@@ -8,7 +8,6 @@ import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
 import type { DispatchReportView } from "./dispatch-report-html";
-import { printBoxNo } from "@kataria-syntex/shared/print-format";
 
 export {
   challanTitle,
@@ -55,21 +54,19 @@ export function dispatchReportView(
       challanNo: record.challanNo,
       partyName: record.partyName,
       remarks: record.remarks,
-      rows: record.rows
-        .filter((row) => !("isReject" in row && row.isReject === true))
-        .map((row) => {
-          const weights = challanRowWeights(row, record.tareItems);
-          return {
-            boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
-            bags: row.bags ? Number(row.bags) : null,
-            lotNo: row.lotNo,
-            grossKg: weights.grossKg,
-            lessKg: weights.lessKg,
-            netKg: weights.netKg,
-            denier: row.denier,
-            color: shadeText(row.colorId, row.colorLabel, sources.colors),
-          };
-        }),
+      rows: record.rows.map((row) => {
+        const weights = challanRowWeights(row, record.tareItems);
+        return {
+          boxNo: row.boxNo,
+          bags: row.bags ? Number(row.bags) : null,
+          lotNo: row.lotNo,
+          grossKg: weights.grossKg,
+          lessKg: weights.lessKg,
+          netKg: weights.netKg,
+          denier: row.denier,
+          color: shadeText(row.colorId, row.colorLabel, sources.colors),
+        };
+      }),
     })),
   };
 }

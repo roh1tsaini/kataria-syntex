@@ -1,6 +1,5 @@
 import type { Env } from "../env";
 import { getDb } from "./db";
-import { purgeExpiredBin } from "./bin-maintenance";
 import { cleanupAuthState } from "./auth-maintenance";
 import { cleanupStockOperations } from "./stock-operation";
 import { purgeExpiredHistory } from "../modules/history";
@@ -19,7 +18,6 @@ export async function runScheduledMaintenance(env: Env): Promise<void> {
       cleanupStockOperations(db),
       purgeExpiredHistory(db),
     ]);
-    await purgeExpiredBin(db, 3);
   } catch (error) {
     // The scheduler cannot expose database values or affect a business request.
     console.error("scheduled_maintenance_failed");

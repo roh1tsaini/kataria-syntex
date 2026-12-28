@@ -3,8 +3,7 @@
  *
  * Each account is one WhatsApp sign-in kept in its own persistent Electron
  * partition. The primary account is always `default`, whose partition is
- * exactly `persist:whatsapp`, so a sign-in made before accounts existed stays
- * untouched. Added accounts get a main-generated UUID and the partition
+ * exactly `persist:whatsapp`. Added accounts get a main-generated UUID and the partition
  * `persist:whatsapp-<uuid>`. Labels are plain names staff choose ("Account 1"
  * by default); nothing is read from WhatsApp itself.
  *

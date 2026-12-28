@@ -10,7 +10,7 @@ import {
   printDocumentShell,
   packageCount,
   printKg,
-  printLongDate,
+  printShortDate,
 } from "@kataria-syntex/shared/print-format";
 
 type DispatchReportRow = {
@@ -88,7 +88,7 @@ function groupRows(group: DispatchReportGroup, totals: DispatchTotals) {
   const rows = group.rows
     .map((row, index) => {
       const first = index === 0;
-      return `<tr${first ? ' class="first"' : ""}><td>${first ? escapeHtml(printLongDate(group.date)) : ""}</td><td>${first ? escapeHtml(group.challanNo) : ""}</td><td class="party">${first ? escapeHtml(group.partyName) : ""}</td><td>${escapeHtml(boxCell(row.boxNo, row.bags))}</td><td>${escapeHtml(row.lotNo)}</td><td class="num weight-start">${printKg(row.grossKg)}</td><td class="num">${printKg(row.lessKg)}</td><td class="num nett">${printKg(row.netKg)}</td><td class="material-start">${escapeHtml(row.denier)}</td><td>${escapeHtml(row.color)}</td><td>${first ? escapeHtml(group.remarks) : ""}</td></tr>`;
+      return `<tr${first ? ' class="first"' : ""}><td>${first ? escapeHtml(printShortDate(group.date)) : ""}</td><td>${first ? escapeHtml(group.challanNo) : ""}</td><td class="party">${first ? escapeHtml(group.partyName) : ""}</td><td>${escapeHtml(boxCell(row.boxNo, row.bags))}</td><td>${escapeHtml(row.lotNo)}</td><td class="num weight-start">${printKg(row.grossKg)}</td><td class="num">${printKg(row.lessKg)}</td><td class="num nett">${printKg(row.netKg)}</td><td class="material-start">${escapeHtml(row.denier)}</td><td>${escapeHtml(row.color)}</td><td>${first ? escapeHtml(group.remarks) : ""}</td></tr>`;
     })
     .join("");
   return `<tbody class="group">${rows}<tr class="subtotal"><td colspan="5">Total · Ch. No. ${escapeHtml(group.challanNo)} · ${totals.boxes} ${totals.boxes === 1 ? "box" : "boxes"}</td>${totalCells(totals)}<td colspan="3"></td></tr></tbody>`;
@@ -139,7 +139,7 @@ export function dispatchReportHtml(view: DispatchReportView): string {
     }),
     { boxes: 0, grossKg: 0, lessKg: 0, netKg: 0 },
   );
-  const range = `FROM : ${escapeHtml(printLongDate(view.from))} &nbsp; TO : ${escapeHtml(printLongDate(view.to))}`;
+  const range = `FROM : ${escapeHtml(printShortDate(view.from))} &nbsp; TO : ${escapeHtml(printShortDate(view.to))}`;
   const head = `<thead><tr class="group-head"><th colspan="5">Dispatch details</th><th colspan="3" class="weight-start">Weight · kg</th><th colspan="3" class="material-start">Material</th></tr><tr>${COLUMNS.map((column) => `<th scope="col"${column.className ? ` class="${column.className}"` : ""}>${column.label}</th>`).join("")}</tr></thead>`;
   const body = view.groups.length
     ? `${view.groups.map((group, index) => groupRows(group, subtotals[index])).join("")}<tbody><tr class="grand"><td colspan="5">Grand Total · ${view.groups.length} ${view.groups.length === 1 ? "challan" : "challans"} · ${grand.boxes} ${grand.boxes === 1 ? "box" : "boxes"}</td>${totalCells(grand)}<td colspan="3"></td></tr></tbody>`

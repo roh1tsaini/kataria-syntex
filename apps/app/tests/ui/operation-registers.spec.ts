@@ -138,11 +138,16 @@ async function nextChallanNumber() {
   const now = new Date();
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const response = await sampleApi.request(
-    `http://localhost/api/challans/next-number?company=${encodeURIComponent(companyId)}&series=DC1&date=${date}`,
+    `http://localhost/api/challans/series-settings?company=${encodeURIComponent(companyId)}&date=${date}`,
   );
-  const body = (await response.json()) as { number?: string };
-  if (!body.number) throw new Error("Missing next challan number");
-  return body.number;
+  const body = (await response.json()) as {
+    settings?: Array<{ series: string; nextNumber: string }>;
+  };
+  const number = body.settings?.find(
+    (item) => item.series === "DC1",
+  )?.nextNumber;
+  if (!number) throw new Error("Missing next challan number");
+  return number;
 }
 
 test("delivery challan saves, reloads, edits and persists across reload", async ({

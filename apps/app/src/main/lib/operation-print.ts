@@ -26,9 +26,9 @@ import {
 import { jobWorkView } from "@kataria-syntex/shared/challan-view";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { JOB_WORK_SERIES } from "@kataria-syntex/shared/challan-core";
-import { printLongDate } from "@kataria-syntex/shared/print-format";
+import { printShortDate } from "@kataria-syntex/shared/print-format";
 import { appQueryClient, registerAccountKey } from "./query";
-import { masterListQuery } from "./register-queries";
+import { masterListQuery } from "./masters-api";
 
 async function masters(kind: MasterKind): Promise<MasterRecord[]> {
   const account = registerAccountKey(useAuth.getState().user);
@@ -195,7 +195,7 @@ const REPORT_PAGE_LIMIT = 100;
 
 function stamp(now: Date) {
   const pad = (value: number) => String(value).padStart(2, "0");
-  return `${printLongDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`)} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return `${printShortDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`)} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 /**

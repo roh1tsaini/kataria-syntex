@@ -54,21 +54,6 @@ type SnapshotFile = {
   ddl: SnapshotDdlItem[];
 };
 
-const PRE_SNAPSHOT_CUSTOM_FK_NAMES = new Map<string, string>([
-  [
-    "owner_authenticators:owner_authenticators_user_fk",
-    "owner_authenticators_user_id_users_id_fkey",
-  ],
-  [
-    "order_sequences:order_sequences_company_fk",
-    "order_sequences_company_id_companies_id_fkey",
-  ],
-  ["orders:orders_company_fk", "orders_company_id_companies_id_fkey"],
-  ["orders:orders_party_fk", "orders_party_id_parties_id_fkey"],
-  ["order_lines:order_lines_order_fk", "order_lines_order_id_orders_id_fkey"],
-  ["order_lines:order_lines_color_fk", "order_lines_color_id_colors_id_fkey"],
-]);
-
 function splitTopLevel(input: string): string[] {
   const parts: string[] = [];
   let current = "";
@@ -551,7 +536,7 @@ function schemaTablesFromCode(): Map<string, TableState> {
 describe("Database migration chain and Drizzle snapshot contract", () => {
   test("every SQL migration is strictly ordered, single-statement per breakpoint, and produces the schema in src/server/db", () => {
     const migrations = readMigrationFiles({ migrationsFolder: DRIZZLE_FOLDER });
-    expect(migrations.length).toBeGreaterThan(20);
+    expect(migrations.length).toBeGreaterThan(0);
 
     let previousTimestamp = "";
     for (const migration of migrations) {
@@ -585,9 +570,7 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
 
       expect(migratedTable.fks.size).toBe(expectedTable.fks.size);
       for (const [fkName, fkDef] of migratedTable.fks.entries()) {
-        const canonicalName =
-          PRE_SNAPSHOT_CUSTOM_FK_NAMES.get(`${tableName}:${fkName}`) ?? fkName;
-        const expectedFk = expectedTable.fks.get(canonicalName);
+        const expectedFk = expectedTable.fks.get(fkName);
         if (expectedFk) {
           expect(fkDef).toEqual(expectedFk);
         } else {

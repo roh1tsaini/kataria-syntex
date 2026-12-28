@@ -25,9 +25,7 @@ import {
 import {
   escapeHtml,
   financialYearLabel,
-  printBoxNo,
   printKg,
-  printLongDate,
   printShortDate,
 } from "@kataria-syntex/shared/print-format";
 
@@ -74,8 +72,11 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
     partyName: "SHRI RAM EMBROIDERY",
     deliveryLocationId: "loc1",
     deliveryLocationLabel: "Focal Point, Ludhiana",
+    tareItems: [],
     remarks: "Keep lots separate",
     challanNo: "DC1-267",
+    financialYear: "FY 2026-27",
+    finishLineIds: [],
     reason: "",
     totalRows: 2,
     totalBags: 0,
@@ -94,7 +95,11 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
         bags: "",
         cones: "27",
         grossKg: "40",
+        baseTareKg: "",
         lessKg: "3.35",
+        orderId: null,
+        orderLineId: null,
+        lotId: null,
       },
       {
         key: "r2",
@@ -106,7 +111,11 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
         bags: "",
         cones: "18",
         grossKg: "41.82",
+        baseTareKg: "",
         lessKg: "3.47",
+        orderId: null,
+        orderLineId: null,
+        lotId: null,
       },
     ],
     ...overrides,
@@ -122,15 +131,8 @@ describe("paper formats", () => {
     expect(financialYearLabel("not a date")).toBe("");
   });
 
-  test("box numbers print as the plain running number", () => {
-    expect(printBoxNo("BOX-1596")).toBe("1596");
-    expect(printBoxNo("box-7")).toBe("7");
-    expect(printBoxNo("A12")).toBe("A12");
-  });
-
   test("dates and weights use the pad shapes", () => {
     expect(printShortDate("2026-08-08")).toBe("08-08-2026");
-    expect(printLongDate("2026-08-08")).toBe("08-08-2026");
     expect(printKg(36.65)).toBe("36.650");
     expect(printKg(0.1 + 0.2)).toBe("0.300");
     expect(printKg(null)).toBe("");
@@ -165,7 +167,7 @@ describe("delivery challan", () => {
     expect("deliveryAt" in view).toBe(false);
     expect(view.copies).toEqual(["Original", "Duplicate", "Triplicate"]);
     expect(view.rows[0]).toMatchObject({
-      boxNo: "1596",
+      boxNo: "BOX-1596",
       cheese: 27,
       grossKg: 40,
       lessKg: 3.35,
@@ -527,7 +529,7 @@ describe("sales challan report", () => {
     expect(view.to).toBe("2026-08-09");
     expect(view.partyName).toBe("SHRI RAM EMBROIDERY");
     expect(view.groups[0].rows[0]).toMatchObject({
-      boxNo: "1596",
+      boxNo: "BOX-1596",
       netKg: 36.65,
       color: "COFFEE",
     });

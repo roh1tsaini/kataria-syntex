@@ -499,13 +499,18 @@ test("master fields reset visible searches, retain all options and wrap long nam
   isMobile,
 }) => {
   const longName = `Packaging and dyeing yarn supplier ${"LongSupplierName".repeat(5)}`;
-  const created = await sampleApi.request("http://test.test/api/parties", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name: longName,
-    }),
-  });
+  const created = await sampleApi.request(
+    "http://test.test/api/masters/party",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "party",
+        name: longName,
+        locations: [],
+      }),
+    },
+  );
   expect(created.status).toBe(201);
   await page.goto("/challans?task=new");
   const form = page.locator(`[data-work-page="challan-form"]`);

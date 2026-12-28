@@ -380,14 +380,13 @@ async function restorePendingAndroidWebUpdate(): Promise<void> {
       });
     }
   } catch {
-    // The existing APK path remains available if this native shell has no
-    // web-updater plugin or its local bundle database cannot be read.
+    // Keep the APK path available if the local bundle database cannot be read.
   }
 }
 
 /** Choose one Android update path from native-verified metadata. A compatible
  * web bundle always wins; APK bytes stage only when the web bundle's native
- * floor requires them, or when an older release has no web pointer at all. */
+ * floor requires them, or when the release has no web pointer. */
 async function checkAndroidManifest(
   manifest: ReleaseManifest,
 ): Promise<"up-to-date" | "available" | "error"> {
@@ -1064,7 +1063,7 @@ export function initUpdateChecks(): void {
     watchAndroidResume(() => void verifyAndroidInstall());
   }
   const desktop = desktopBridge();
-  if (desktop?.onUpdateStatus) {
+  if (desktop) {
     desktop.onUpdateStatus((s) => {
       if (s.kind === "available") {
         useUpdates.setState({

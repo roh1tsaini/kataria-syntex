@@ -137,8 +137,8 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/login/scan/": ScanApprovePage.preload,
 };
 
-/** Every shell nav item by its path, built once: `prefetchRoute` and every
- * `WorkScreen` render used to flatten and scan the same section list. */
+/** Every shell nav item by its path, built once for `prefetchRoute` and
+ * `WorkScreen`. */
 const NAV_ITEMS_BY_PATH = new Map(
   SECTIONS.flatMap((section) => section.items).map((item) => [item.to, item]),
 );
@@ -437,12 +437,6 @@ const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
           }
         />
       ))}
-      {/* The Devices page moved into Settings; its old address forwards
-       *  there for every signed-in user, no work permission needed. */}
-      <Route
-        path="/devices"
-        element={<Navigate to="/settings?section=devices" replace />}
-      />
       <Route path={WHATSAPP_TAB_PATH} element={<WhatsAppRoute />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
@@ -566,8 +560,8 @@ export function App() {
     void import("@/store/updates")
       .then((mod) => mod.initUpdateChecks())
       .catch(() => {});
-    // Every return to the tab used to run a full bootstrap. The store
-    // throttles it to once a minute and shares the in-flight call instead.
+    // Reconcile on return to the tab; the store throttles it to once a minute
+    // and shares any in-flight call.
     const refresh = () => {
       if (
         document.visibilityState === "visible" &&

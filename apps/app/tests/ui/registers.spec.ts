@@ -45,7 +45,7 @@ function filterTrigger(page: Page, active = 0, compact = true) {
 /**
  * The register itself stays on screen behind an open filter surface. Wide
  * shows its own search field there, and phone keeps the rows it reads instead,
- * because the field it used to show on phone is now the shell's Search page.
+ * because phone search lives on the shell's Search page.
  */
 async function expectRegisterInContext(
   page: Page,
@@ -248,11 +248,14 @@ test("wide submenus clear the parent on right, left and bottom", async ({
   // The test ships 7 parties plus All parties; seed two more so the submenu
   // passes the option search threshold.
   for (const name of ["Extra Party One", "Extra Party Two"]) {
-    const created = await sampleApi.request("http://localhost/api/parties", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
+    const created = await sampleApi.request(
+      "http://localhost/api/masters/party",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "party", name, locations: [] }),
+      },
+    );
     expect(created.status).toBe(201);
   }
   const filters = filterSurface(page);
@@ -386,12 +389,8 @@ test("every filter-bearing register opens the shared cascading menu", async ({
   const order = orders[0];
   if (!order) throw new Error("Missing test order");
   const deleted = await sampleApi.request(
-    `http://localhost/api/orders/${order.id}?company=test-company`,
-    {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ revision: order.revision }),
-    },
+    `http://localhost/api/orders/${order.id}?company=test-company&revision=${order.revision}`,
+    { method: "DELETE" },
   );
   expect(deleted.ok).toBe(true);
   const cases = [
@@ -626,12 +625,8 @@ test("recycle bin combines date filters and retains a working restore action", a
   const order = orders[0];
   if (!order) throw new Error("Missing test order");
   const deleted = await sampleApi.request(
-    `http://localhost/api/orders/${order.id}?company=test-company`,
-    {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ revision: order.revision }),
-    },
+    `http://localhost/api/orders/${order.id}?company=test-company&revision=${order.revision}`,
+    { method: "DELETE" },
   );
   expect(deleted.ok).toBe(true);
 

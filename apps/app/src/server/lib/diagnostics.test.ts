@@ -29,7 +29,7 @@ async function setup() {
     db.sqlite.exec(
       await Bun.file(
         new URL(
-          "../../../diagnostics-migrations/0003_diagnostics.sql",
+          "../../../diagnostics-migrations/0001_diagnostics.sql",
           import.meta.url,
         ),
       ).text(),

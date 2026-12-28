@@ -238,9 +238,8 @@ const indexedPageEntries: IndexedEntry[] = pageTemplates.map((page) => ({
 
 /**
  * Whether this shell reports Android permissions, which decides whether the
- * Permissions entry exists. It used to be asked on every keystroke, and asking
- * detects the host and, in a preview build, reads the address bar; the answer
- * can only change when the address does.
+ * Permissions entry exists. Cached by `window.location.search` because the
+ * answer only changes when the address changes.
  */
 let permissionsKey: string | null = null;
 let permissionsAvailable = false;

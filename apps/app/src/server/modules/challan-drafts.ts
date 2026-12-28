@@ -71,13 +71,11 @@ async function lockActiveCompany(tx: Transaction, company: string) {
   if (!row) throw new RegisterError("not_found", 404);
 }
 
-function resolveCompany(
-  input: ChallanDraftSave,
-  queryCompany?: string,
-): string {
-  const company = input.companyId ?? input.fields.companyId ?? queryCompany;
-  if (!company) throw new RegisterError("invalid_request", 400);
-  return company;
+function resolveCompany(input: ChallanDraftSave, queryCompany: string): string {
+  if (input.fields.companyId && input.fields.companyId !== queryCompany) {
+    throw new RegisterError("invalid_request", 400);
+  }
+  return queryCompany;
 }
 
 function recordFromFields(
@@ -151,7 +149,7 @@ export function createChallanDraft(
   db: Database,
   auth: Actor,
   input: ChallanDraftSave,
-  queryCompany?: string,
+  queryCompany: string,
 ): Promise<ChallanDraftRecord> {
   return businessTransaction(db, auth, async (tx) => {
     const company = resolveCompany(input, queryCompany);
@@ -178,7 +176,7 @@ export function updateChallanDraft(
   auth: Actor,
   id: string,
   input: ChallanDraftSave,
-  queryCompany?: string,
+  queryCompany: string,
 ): Promise<ChallanDraftRecord> {
   return businessTransaction(db, auth, async (tx) => {
     const company = resolveCompany(input, queryCompany);

@@ -24,16 +24,11 @@ import {
 } from "./challan-core";
 import type { ChallanType } from "./challan-core";
 import { isReservedSeriesCode } from "./flow-core";
-import {
-  jobWorkLotInputSchema,
-  type JobWorkFields,
-  type JobWorkRecord,
-} from "./job-work-flow";
+import { jobWorkLotInputSchema, type JobWorkRecord } from "./job-work-flow";
 import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
 export { formatKgInput, tareBreakdown } from "./challan-core";
 export {
-  formatTareAppliesTo,
   TARE_APPLIES_TO,
   TARE_APPLIES_TO_LABELS,
   type TareAppliesTo,
@@ -178,12 +173,26 @@ const record = {
   totalNetKg: zNumber(),
 };
 
+const storedTareItemSnapshotSchema = tareItemSnapshotSchema.extend({
+  appliesTo: zEnum(TARE_APPLIES_TO),
+});
+
+const storedChallanItem = challanItem.extend({
+  baseTareKg: weight,
+  lessKg: weight.nullable(),
+  orderId: id.nullable(),
+  orderLineId: id.nullable(),
+  lotId: id.nullable(),
+});
+
 export const challanRecordSchema = challan.extend({
+  tareItems: array(storedTareItemSnapshotSchema).max(50),
+  rows: array(storedChallanItem).min(1).max(100),
   ...record,
   challanNo: text(MAX_OPERATION_NUMBER_LENGTH).min(1),
-  financialYear: text(16).default(""),
+  financialYear: text(16),
   reason: text(1000),
-  finishLineIds: array(id).max(100).default([]),
+  finishLineIds: array(id).max(100),
   totalRows: zNumber(),
   totalBags: zNumber(),
 });
@@ -319,7 +328,6 @@ export const challanDraftFieldsSchema = object({
 export type ChallanDraftFields = ZodInfer<typeof challanDraftFieldsSchema>;
 
 export const challanDraftSaveSchema = object({
-  companyId: id.optional(),
   revision: revision.nullable().optional(),
   fields: challanDraftFieldsSchema,
 });
@@ -333,53 +341,3 @@ export const challanDraftRecordSchema = challanDraftFieldsSchema.extend({
   updatedAt: iso.datetime(),
 });
 export type ChallanDraftRecord = ZodInfer<typeof challanDraftRecordSchema>;
-
-/** Normal challan fields for converting a stored draft through normal validation. */
-export function draftToChallanFields(draft: ChallanDraftRecord): ChallanFields {
-  const challanType = draft.challanType === "custom" ? "custom" : "delivery";
-  return {
-    companyId: draft.companyId,
-    challanType,
-    seriesCode: draft.seriesCode || CHALLAN_SERIES[challanType],
-    customHeading: draft.customHeading,
-    date: draft.date,
-    partyId: draft.partyId ?? "",
-    partyName: draft.partyName,
-    deliveryLocationId: draft.deliveryLocationId,
-    deliveryLocationLabel: draft.deliveryLocationLabel,
-    tareItems: draft.tareItems,
-    remarks: draft.remarks,
-    rows: draft.rows.map((row) => ({
-      key: row.key,
-      boxNo: row.boxNo,
-      lotNo: row.lotNo,
-      denier: row.denier,
-      colorId: row.colorId,
-      colorLabel: row.colorLabel,
-      bags: row.bags,
-      cones: row.cones,
-      grossKg: row.grossKg,
-      baseTareKg: row.baseTareKg,
-      lessKg: row.lessKg,
-      orderId: row.orderId ?? null,
-      orderLineId: row.orderLineId ?? null,
-      lotId: row.lotId ?? null,
-      lotKey: row.lotKey ?? null,
-    })),
-  };
-}
-
-/** Job Work fields for converting a stored draft through normal validation. */
-export function draftToJobWorkFields(draft: ChallanDraftRecord): JobWorkFields {
-  return {
-    companyId: draft.companyId,
-    date: draft.date,
-    jobWorkerId: draft.jobWorkerId ?? "",
-    jobWorkerName: draft.jobWorkerName,
-    deliveryLocationId: draft.deliveryLocationId,
-    deliveryLocationLabel: draft.deliveryLocationLabel,
-    remarks: draft.remarks,
-    makeChallan: draft.makeChallan,
-    lots: draft.lots,
-  };
-}

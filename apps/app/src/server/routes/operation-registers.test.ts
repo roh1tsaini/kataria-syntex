@@ -35,7 +35,7 @@ describe("operation routes", () => {
       ["PUT", "/drafts/draft-1?company=c1"],
       ["DELETE", "/drafts/draft-1?company=c1"],
     ] as const) {
-      const response = await operationRegisterRoute("challan").request(
+      const response = await operationRegisterRoute().request(
         path,
         { method },
         env,

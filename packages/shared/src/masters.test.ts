@@ -4,8 +4,6 @@ import {
   masterInputSchema,
   newMaster,
   normalizeMasterNameKey,
-  quickAddPartyInput,
-  quickAddPartySchema,
 } from "./masters";
 import { firmFromMaster } from "./challan-view";
 import type { MasterRecord } from "./masters";
@@ -32,23 +30,15 @@ describe("company master details", () => {
     expect(company.website).toBe("https://katariastex.example");
   });
 
-  test("keeps phones optional and ignores legacy mobile data", () => {
-    const legacy = companySchema.parse({
-      kind: "company",
-      name: "Legacy firm",
-      mobile: "9876543210",
-    });
-    expect(legacy.phones).toEqual([]);
-    expect("mobile" in legacy).toBe(false);
-    expect(legacy.email).toBe("");
-    expect(legacy.website).toBe("");
-
+  test("keeps phones optional and drops blank entries", () => {
     const empty = companySchema.parse({
       kind: "company",
       name: "Blank firm",
       phones: ["", "  "],
     });
     expect(empty.phones).toEqual([]);
+    expect(empty.email).toBe("");
+    expect(empty.website).toBe("");
   });
 
   test("validates optional email and caps phone count", () => {
@@ -129,13 +119,6 @@ describe("company master details", () => {
       firmFromMaster({ ...company, id: "company-1", phones: [] }, "Fallback")
         .mobile,
     ).toBe("");
-    const legacy = {
-      ...company,
-      id: "company-1",
-      phones: [],
-      mobile: "+91 90000 00000",
-    } as unknown as MasterRecord;
-    expect(firmFromMaster(legacy, "Fallback").mobile).toBe("");
   });
 });
 
@@ -269,56 +252,5 @@ describe("party address validation", () => {
         ],
       }).success,
     ).toBe(false);
-  });
-});
-
-describe("quick-add party shortcut", () => {
-  test("an omitted or blank delivery address keeps a zero-location party", () => {
-    const omitted = quickAddPartySchema.parse({ name: "Supplier Co" });
-    expect(omitted.deliveryAddress).toBe("");
-    const blank = quickAddPartySchema.parse({
-      name: "Supplier Co",
-      deliveryAddress: "   ",
-    });
-    expect(blank.deliveryAddress).toBe("");
-
-    for (const body of [omitted, blank]) {
-      const input = quickAddPartyInput(body, () => "loc-1");
-      expect(input.kind).toBe("party");
-      expect(input.name).toBe("Supplier Co");
-      expect(input.locations).toEqual([]);
-      expect("address" in input).toBe(false);
-      expect("city" in input).toBe(false);
-      expect("state" in input).toBe(false);
-    }
-  });
-
-  test("a delivery address stores plain address text with no title", () => {
-    const body = quickAddPartySchema.parse({
-      name: "Supplier Co",
-      deliveryAddress: "  Warehouse 5, Ring Road  ",
-    });
-    expect(body.deliveryAddress).toBe("Warehouse 5, Ring Road");
-    const input = quickAddPartyInput(body, () => "loc-1");
-    expect(input.locations).toEqual([
-      { id: "loc-1", address: "Warehouse 5, Ring Road" },
-    ]);
-    expect(masterInputSchema.safeParse(input).success).toBe(true);
-  });
-
-  test("rejects a missing name and a delivery address over 1000 chars", () => {
-    expect(quickAddPartySchema.safeParse({}).success).toBe(false);
-    expect(
-      quickAddPartySchema.safeParse({
-        name: "Supplier Co",
-        deliveryAddress: "x".repeat(1001),
-      }).success,
-    ).toBe(false);
-    expect(
-      quickAddPartySchema.safeParse({
-        name: "Supplier Co",
-        deliveryAddress: "x".repeat(1000),
-      }).success,
-    ).toBe(true);
   });
 });

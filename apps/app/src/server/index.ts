@@ -127,7 +127,7 @@ app.route("/api/parties", partiesRoute);
 app.route("/api/qualities", qualitiesRoute);
 app.route("/api/masters", mastersRoute);
 app.route("/api/orders", ordersRoute);
-app.route("/api/challans", operationRegisterRoute("challan"));
+app.route("/api/challans", operationRegisterRoute());
 app.route("/api/job-work", jobWorkRoute);
 app.route("/api/tracker", trackerRoute);
 app.route("/api/color-recipes", colorRecipesRoute);

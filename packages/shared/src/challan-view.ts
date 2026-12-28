@@ -10,7 +10,7 @@ import { JOB_WORK_SERIES_LABELS, challanRowWeights } from "./challan-core";
 import type { TareRowInput } from "./challan-core";
 import { computeLotBoxNet } from "./flow-core";
 import type { JobWorkRecord } from "./job-work-flow";
-import { financialYearLabel, printBoxNo } from "./print-format";
+import { financialYearLabel } from "./print-format";
 
 type CompanyMaster = Extract<MasterRecord, { kind: "company" }>;
 type PartyMaster = Extract<MasterRecord, { kind: "party" }>;
@@ -79,7 +79,6 @@ type PrintableChallanRow = TareRowInput & {
   colorId: string | null;
   colorLabel: string;
   bags: string;
-  isReject?: boolean;
 };
 
 /** Printed table rows shared by sales challans and job-work slips. */
@@ -88,24 +87,22 @@ function challanViewRows(
   colors: ReadonlyMap<string, ColorMaster>,
   tareItems: readonly TareItemSnapshot[] = [],
 ): DeliveryChallanView["rows"] {
-  return rows
-    .filter((row) => row.isReject !== true)
-    .map((row) => {
-      const weights = challanRowWeights(row, tareItems);
-      const bags = row.bags ? Number(row.bags) : null;
-      const cones = row.cones ? Number(row.cones) : null;
-      return {
-        boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
-        bags,
-        cheese: cones,
-        grossKg: weights.grossKg,
-        lessKg: weights.lessKg,
-        netKg: weights.netKg,
-        denier: row.denier,
-        color: shadeText(row.colorId, row.colorLabel, colors),
-        lotNo: row.lotNo,
-      };
-    });
+  return rows.map((row) => {
+    const weights = challanRowWeights(row, tareItems);
+    const bags = row.bags ? Number(row.bags) : null;
+    const cones = row.cones ? Number(row.cones) : null;
+    return {
+      boxNo: row.boxNo,
+      bags,
+      cheese: cones,
+      grossKg: weights.grossKg,
+      lessKg: weights.lessKg,
+      netKg: weights.netKg,
+      denier: row.denier,
+      color: shadeText(row.colorId, row.colorLabel, colors),
+      lotNo: row.lotNo,
+    };
+  });
 }
 
 /** Masthead title by challan type; a custom challan prints its own heading. */
@@ -213,7 +210,7 @@ export function jobWorkView(
       const grossKg = weighed ? Number(box.grossKg) : null;
       const lessKg = weighed ? Number(box.tareKg || 0) : null;
       rows.push({
-        boxNo: box.boxNo ? printBoxNo(box.boxNo) : "",
+        boxNo: box.boxNo,
         bags: null,
         cheese: box.cones ? Number(box.cones) : null,
         grossKg,

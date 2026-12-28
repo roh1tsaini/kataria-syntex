@@ -210,15 +210,10 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
   await expect(deleteDrafts).toHaveCount(0);
 });
 
-test("Packing is gone from navigation and Job Work Challan drafts convert from Challans", async ({
+test("Job Work Challan drafts convert from Challans", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/");
-  const links = page.getByRole("link", { name: "Packing", exact: true });
-  await expect(links).toHaveCount(0);
-  await expect(page.getByText(/Packaging/i)).toHaveCount(0);
-
   await page.goto("/job-work");
   await expect(page.locator(".jw-page")).toBeVisible();
   await page
@@ -229,10 +224,6 @@ test("Packing is gone from navigation and Job Work Challan drafts convert from C
     .click();
   const sendForm = page.locator('[data-work-page="job-work-form"]');
   await expect(sendForm).toBeVisible();
-  await expect(
-    sendForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
-  ).toHaveCount(0);
-  await expect(sendForm.getByText(/Packaging/i)).toHaveCount(0);
   await pickOption(
     page,
     sendForm,

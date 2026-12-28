@@ -40,7 +40,7 @@ export const versionGate: MiddlewareHandler<{ Bindings: Env }> = async (
   if (EXEMPT_PATHS.has(c.req.path)) return next();
 
   const clientVersion = c.req.header("X-App-Version");
-  // No header = pre-gate client (old build) or a curl; same answer: update.
+  // Requests without X-App-Version or below the minimum version must update.
   if (!clientVersion || compareSemver(clientVersion, MIN_APP_VERSION) < 0) {
     return apiError(c, "update_required", 426, {
       minVersion: MIN_APP_VERSION,

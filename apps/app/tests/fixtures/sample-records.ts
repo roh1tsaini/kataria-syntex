@@ -14,7 +14,7 @@ import type {
 } from "@kataria-syntex/shared/challan";
 import {
   challanRowWeights,
-  roundKg3,
+  roundKg,
 } from "@kataria-syntex/shared/challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import type { OrderInput } from "@kataria-syntex/shared/orders";
@@ -325,9 +325,9 @@ export function createSampleRecords(): DevRecords {
       (sum, row) => sum + (Number(row.cones) || 0),
       0,
     ),
-    totalGrossKg: roundKg3(rows.reduce((sum, row) => sum + row.grossKg, 0)),
-    totalLessKg: roundKg3(rows.reduce((sum, row) => sum + row.lessKg, 0)),
-    totalNetKg: roundKg3(
+    totalGrossKg: roundKg(rows.reduce((sum, row) => sum + row.grossKg, 0)),
+    totalLessKg: roundKg(rows.reduce((sum, row) => sum + row.lessKg, 0)),
+    totalNetKg: roundKg(
       rows.reduce((sum, row) => sum + row.grossKg - row.lessKg, 0),
     ),
   });

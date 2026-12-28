@@ -115,7 +115,7 @@ export function registerSaveLookup(
   });
 }
 
-export function operationRegisterRoute(kind: "challan") {
+export function operationRegisterRoute() {
   const route = registerRoute();
   // A draft belongs to the area of the record it will become, so these routes
   // admit either area and the draft's own kind decides inside.
@@ -123,13 +123,13 @@ export function operationRegisterRoute(kind: "challan") {
   const draftEditor = requireAccess(
     (user) => canEdit(user, "challans") || canEdit(user, "job_work"),
   );
-  registerSaveLookup(route, `${kind}.save`, "challans");
+  registerSaveLookup(route, "challan.save", "challans");
   route.get("/", requireView("challans"), async (c) => {
     const query = challanRegisterCriteriaSchema.safeParse(c.req.query());
     if (!query.success) return apiError(c, "invalid_request", 400);
     const scope = await registerScope(
       c.get("auth"),
-      `operation:${kind}`,
+      "operation:challan",
       query.data,
     );
     const cursor = readScopedCursor(
@@ -214,26 +214,29 @@ export function operationRegisterRoute(kind: "challan") {
     });
   });
   route.post("/drafts", draftEditor, async (c) => {
+    const query = companyQuery.safeParse(c.req.query());
     const body = await readJson(c.req, challanDraftSaveSchema);
-    if (!body) return apiError(c, "invalid_request", 400);
+    if (!query.success || !body) return apiError(c, "invalid_request", 400);
     const draft = await createChallanDraft(
       getDb(c.env),
       c.get("auth"),
       body,
-      c.req.query("company"),
+      query.data.company,
     );
     return c.json({ id: draft.id, draft }, 201);
   });
   route.put("/drafts/:id", draftEditor, async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));
+    const query = companyQuery.safeParse(c.req.query());
     const body = await readJson(c.req, challanDraftSaveSchema);
-    if (!id.success || !body) return apiError(c, "invalid_request", 400);
+    if (!id.success || !query.success || !body)
+      return apiError(c, "invalid_request", 400);
     const draft = await updateChallanDraft(
       getDb(c.env),
       c.get("auth"),
       id.data,
       body,
-      c.req.query("company"),
+      query.data.company,
     );
     return c.json({ id: draft.id, draft });
   });
@@ -261,7 +264,7 @@ export function operationRegisterRoute(kind: "challan") {
     return c.json(
       await getOperationRecordDetail(
         getDb(c.env),
-        kind,
+        "challan",
         query.data.company,
         id.data,
       ),
@@ -285,7 +288,7 @@ export function operationRegisterRoute(kind: "challan") {
         await saveOperationRecord(
           getDb(c.env),
           c.get("auth"),
-          { kind, input },
+          { kind: "challan", input },
           id.data,
           reference,
         ),
@@ -300,10 +303,16 @@ export function operationRegisterRoute(kind: "challan") {
     if (!id.success || !query.success || !input) {
       return apiError(c, "invalid_request", 400);
     }
-    await changeOperationDeletion(getDb(c.env), c.get("auth"), kind, id.data, {
-      revision: input.revision,
-      company: query.data.company,
-    });
+    await changeOperationDeletion(
+      getDb(c.env),
+      c.get("auth"),
+      "challan",
+      id.data,
+      {
+        revision: input.revision,
+        company: query.data.company,
+      },
+    );
     return c.body(null, 204);
   });
   return route;

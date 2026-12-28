@@ -102,7 +102,6 @@ const FRAME_MODULE_NAMES = [
   "auth-session",
   "auth-shared",
   "authority",
-  "bin-maintenance",
   "bounded-json",
   "challan-drafts",
   "challan-history",

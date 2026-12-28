@@ -8,8 +8,8 @@ import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * The old bottom button's job, moved into the top bar. A `form` keeps the
- * Tick a real submit button, so validation and Enter still run the form.
+ * The sheet's primary action in the top bar. A `form` keeps the Tick a real
+ * submit button, so validation and Enter still run the form.
  */
 type SheetTopBarAction = {
   /** The footer button's label: the circle's accessible name and tooltip. */

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  boxWeights,
   challanDraftFieldsSchema,
   challanFieldsSchema,
   challanRecordSchema,
@@ -9,6 +8,7 @@ import {
   challanSeriesSchema,
   challanTareBreakdown,
   challanSeriesSettingsSaveSchema,
+  tareBreakdown,
 } from "@kataria-syntex/shared";
 import {
   assertSeriesCodeAvailable,
@@ -70,7 +70,7 @@ describe("operation register domain helpers", () => {
         appliesTo: "row" as const,
       },
     ];
-    const kgBox = boxWeights(
+    const kgBox = tareBreakdown(
       {
         cones: "10",
         grossKg: "10.6",
@@ -79,13 +79,16 @@ describe("operation register domain helpers", () => {
       },
       tareItems,
     );
-    expect(kgBox).toEqual({
-      grossKg: 10.6,
-      lessKg: 0.6,
+    expect({
+      cones: kgBox.cones,
+      lessKg: kgBox.lessKg,
+      netKg: kgBox.netKg,
+    }).toEqual({
       cones: 10,
+      lessKg: 0.6,
       netKg: 10,
     });
-    const directBox = boxWeights(
+    const directBox = tareBreakdown(
       {
         cones: "5",
         grossKg: "5.4",
@@ -94,10 +97,13 @@ describe("operation register domain helpers", () => {
       },
       tareItems,
     );
-    expect(directBox).toEqual({
-      grossKg: 5.4,
-      lessKg: 0.35,
+    expect({
+      cones: directBox.cones,
+      lessKg: directBox.lessKg,
+      netKg: directBox.netKg,
+    }).toEqual({
       cones: 5,
+      lessKg: 0.35,
       netKg: 5.05,
     });
     expect(
@@ -223,8 +229,8 @@ describe("operation register domain helpers", () => {
     expect(created.totalNetKg).toBe(10);
   });
 
-  test("decodes legacy challan records with defaulted fields and validates series settings", () => {
-    const legacyChallan = challanRecordSchema.parse({
+  test("decodes stored challan records and validates series settings", () => {
+    const storedChallan = challanRecordSchema.parse({
       id: UUID_2,
       companyId: COMPANY,
       challanType: "delivery",
@@ -235,6 +241,7 @@ describe("operation register domain helpers", () => {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
+      tareItems: [],
       remarks: "",
       rows: [
         {
@@ -249,12 +256,17 @@ describe("operation register domain helpers", () => {
           grossKg: "10",
           baseTareKg: "",
           lessKg: "0",
+          orderId: null,
+          orderLineId: null,
+          lotId: null,
         },
       ],
       revision: 1,
       updatedAt: "2026-11-26T10:00:00.000Z",
       reason: "",
       challanNo: "DC1-1",
+      financialYear: "FY 2026-27",
+      finishLineIds: [],
       totalRows: 1,
       totalBags: 1,
       totalCones: 10,
@@ -262,7 +274,7 @@ describe("operation register domain helpers", () => {
       totalLessKg: 0,
       totalNetKg: 10,
     });
-    expect(legacyChallan.financialYear).toBe("");
+    expect(storedChallan.financialYear).toBe("FY 2026-27");
     expect(
       challanSeriesSettingsSaveSchema.safeParse({
         companyId: COMPANY,

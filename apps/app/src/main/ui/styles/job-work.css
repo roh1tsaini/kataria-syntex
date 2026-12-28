@@ -23,25 +23,17 @@
   min-width: 0;
 }
 
-/* The two dates share one fixed track width, while the job worker picker
-   takes the flexible remaining track instead of a fixed 12rem column. */
-.receipt-details-grid.job-work-send-header-grid {
-  grid-template-columns: minmax(0, 12rem) minmax(0, 12rem) minmax(0, 1fr);
-}
-
 .receipt-details-grid.order-header-grid {
   grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) minmax(0, 12rem);
 }
 
 @container work-page (inline-size < 36rem) {
-  .receipt-details-grid.job-work-send-header-grid,
   .receipt-details-grid.order-header-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (width < 768px) {
-  .receipt-details-grid.job-work-send-header-grid,
   .receipt-details-grid.order-header-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -510,9 +502,8 @@
  * sections (Rohit: on PC, repeating item sections everywhere read as a single
  * compact, rectangular table instead of stacked cards).
  *
- * Phone widths keep the stacked .job-batch cards below untouched: every rule
- * here lives inside the wide media query, and the existing .job-batch rules
- * above stay in force until each form migrates, or for any remaining consumer.
+ * Phone widths keep the stacked .job-batch cards above; every rule here
+ * lives inside the wide media query.
  *
  * The frame matches the .data-table registers: flat and shadow-free, one
  * hairline border, --card fill and --radius-surface corners. Every color is a
@@ -782,7 +773,7 @@
    * data-actions="none" and the trailing actions column stays out of the
    * table entirely: no empty pinned sliver holding only cell padding. The
    * column returns with the second row. The last visible cell takes over the
-   * trailing padding the hidden cell used to carry, and the pinning rules
+   * trailing padding that the hidden actions cell would carry, and the pinning rules
    * above still answer the hidden header cell (display: none paints no box),
    * so no data column ever inherits the pinned edge. */
   .entry-table[data-actions="none"]

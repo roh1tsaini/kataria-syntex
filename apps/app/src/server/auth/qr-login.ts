@@ -260,7 +260,7 @@ export async function claimQrLogin(
     !timingSafeEqual(initial.claimSecretHash, claimSecretHash)
   )
     return { status: "pending", reason: "invalid_proof" };
-  if (initial.installationId && initial.installationId !== meta.installationId)
+  if (initial.installationId !== meta.installationId)
     return { status: "pending", reason: "invalid_proof" };
   if (
     initial.status !== "approved" ||
@@ -286,20 +286,18 @@ export async function claimQrLogin(
 
       // Lock the waiting device's existing installation row (if any) and the
       // approver's device, then recheck the approving session is still live.
-      const targetDevice = installationId
-        ? (
-            await tx
-              .select({ id: devices.id })
-              .from(devices)
-              .where(
-                and(
-                  eq(devices.userId, actor.id),
-                  eq(devices.installationId, installationId),
-                ),
-              )
-              .limit(1)
-          )[0]
-        : undefined;
+      const targetDevice = (
+        await tx
+          .select({ id: devices.id })
+          .from(devices)
+          .where(
+            and(
+              eq(devices.userId, actor.id),
+              eq(devices.installationId, installationId),
+            ),
+          )
+          .limit(1)
+      )[0];
       const deviceRefs: { userId: string; deviceId: string }[] = [];
       if (targetDevice)
         deviceRefs.push({ userId: actor.id, deviceId: targetDevice.id });
@@ -346,7 +344,7 @@ export async function claimQrLogin(
         row.deviceUserAgent !== initial.deviceUserAgent
       )
         return { status: "pending" };
-      if (row.installationId && row.installationId !== meta.installationId)
+      if (row.installationId !== meta.installationId)
         return { status: "pending", reason: "invalid_proof" };
 
       // A device revoked after the approval invalidates it; an older
@@ -382,7 +380,7 @@ export async function claimQrLogin(
           label: row.deviceLabel,
           platform: row.devicePlatform,
           userAgent: row.deviceUserAgent ?? undefined,
-          installationId: row.installationId ?? undefined,
+          installationId: row.installationId,
         },
         { approvedAt },
         {

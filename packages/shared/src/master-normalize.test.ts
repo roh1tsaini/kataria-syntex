@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   TARE_APPLIES_TO,
   TARE_APPLIES_TO_LABELS,
-  formatTareAppliesTo,
   tareItemFormulaKg,
 } from "./master-normalize";
 
@@ -33,7 +32,5 @@ describe("tare item formula", () => {
       cone: "Per cone",
       row: "Per row",
     });
-    expect(formatTareAppliesTo("cone")).toBe("Per cone");
-    expect(formatTareAppliesTo("row")).toBe("Per row");
   });
 });

@@ -72,7 +72,7 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 1      | Rate limit bucket             | implicit | `rate_limits`                                                                                                      | open, full, reset                                                                 |
 | 2      | Operation reference           | explicit | `stock_operations.state`                                                                                           | absent, pending, committed                                                        |
 | 2      | Caller-visible save outcome   | derived  | [stock-operation.ts](src/server/lib/stock-operation.ts)                                                            | `unknown`, `not_saved`, `committed`, `conflict`, `expired`                        |
-| 2      | Recycle bin item              | implicit | `deleted_at`, `purge_at` (per firm for orders and operations; shared for masters and Color recipes)                | live, binned, protected, purgeable, purged                                        |
+| 2      | Recycle bin item              | implicit | `deleted_at` (per firm for orders and operations; shared for masters and Color recipes)                            | live, binned                                                                      |
 | 3      | Order                         | explicit | `orders.status`                                                                                                    | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order line                    | explicit | `order_lines.status`                                                                                               | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order number                  | implicit | `order_sequences.next_number`                                                                                      | next, consumed                                                                    |
@@ -329,19 +329,13 @@ Orders and operation records use the active firm's Recycle bin over `deleted_at`
 | `tare_item`        | `tare_items`               | shared across firms | never          |
 | `color_recipe`     | `color_recipes`            | shared across firms | never          |
 
-| From      | To        | Trigger                              | Guard                                                                                        |
-| --------- | --------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| live      | binned    | delete                               | row update in one transaction; master delete sets `deleted_at`                               |
-| binned    | live      | restore                              | signed-in account, row locked and 30-day cutoff checked; active firm for firm-scoped entries |
-| binned    | purgeable | 30 days pass and nothing protects it | `purge_at` non-null                                                                          |
-| purgeable | purged    | `purgeExpiredBin`                    | row re-locked, expiry rechecked                                                              |
+| From   | To     | Trigger | Guard                                                                                        |
+| ------ | ------ | ------- | -------------------------------------------------------------------------------------------- |
+| live   | binned | delete  | row update in one transaction; master delete sets `deleted_at`                               |
+| binned | live   | restore | signed-in account, row locked and 30-day cutoff checked; active firm for firm-scoped entries |
 
 - Deleting the last active company returns `409 last_company_delete`; restoring a company brings back its linked operational records.
 - Restoring a master rechecks active duplicate names (`409 master_name_taken`); restoring a color recipe rechecks an active Denier and Color and the duplicate pair (`409 color_recipe_taken`).
-
-### Bin purge maintenance
-
-`purgeExpiredBin` in [bin-maintenance.ts](src/server/lib/bin-maintenance.ts) is the scheduled, finite purge hook. Physical purge stays disabled until its rollout prerequisites pass, so it currently deletes nothing. When enabled, it commits per row: lock one candidate, recheck its expiry, delete it, then commit. A scheduled run handles at most three rows every five minutes, so one bad row cannot discard another row's purge.
 
 ## Domain 3 - Orders, operation registers, masters and diagnostics
 
@@ -466,13 +460,12 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 
 `color_recipes` links a required Denier (`quality_id` referencing `qualities.id`), a required Color (`color_id` referencing `colors.id`), an optional note and an optional nullable `swatch_hex` (`varchar(7)`, lowercase `#rrggbb`), shared across all firms and outside the masters module. Reads join the live Denier and Color names, so renaming a Denier updates its recipes live; register order is Denier, then Color. An active duplicate `(quality_id, color_id)` pair is rejected with `409 color_recipe_taken`. The `swatch_hex` value is preserved on edit, soft-delete, Recycle bin listing and restore; clearing the swatch saves null.
 
-| From   | To        | Trigger                 | Guard                                                                                                                                 |
-| ------ | --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| none   | live      | create                  | signed-in account, active Denier and Color, `lockColorRecipeSave`, no active duplicate Denier + Color pair (`409 color_recipe_taken`) |
-| live   | live      | edit with a real change | row locked, `lockColorRecipeSave`, active Denier and Color, no active duplicate pair                                                  |
-| live   | binned    | delete                  | signed-in account, sets `deleted_at` for the shared Recycle bin                                                                       |
-| binned | live      | restore                 | signed-in account, within 30-day retention, active Denier and Color, `lockColorRecipeSave`, no active duplicate pair                  |
-| binned | purgeable | 30 days pass            | `purgeExpiredBin` maintenance path only; no manual permanent delete                                                                   |
+| From   | To     | Trigger                 | Guard                                                                                                                                 |
+| ------ | ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| none   | live   | create                  | signed-in account, active Denier and Color, `lockColorRecipeSave`, no active duplicate Denier + Color pair (`409 color_recipe_taken`) |
+| live   | live   | edit with a real change | row locked, `lockColorRecipeSave`, active Denier and Color, no active duplicate pair                                                  |
+| live   | binned | delete                  | signed-in account, sets `deleted_at` for the shared Recycle bin                                                                       |
+| binned | live   | restore                 | signed-in account, within 30-day retention, active Denier and Color, `lockColorRecipeSave`, no active duplicate pair                  |
 
 - `lockColorRecipeSave` in [color-recipes.ts](src/server/modules/color-recipes.ts) serializes saves behind the `app_settings` row `lock:color_recipe:save` (insert then `for update`), so two concurrent saves cannot both pass the duplicate scan.
 - `swatch_hex` stays on the row through soft-delete and restore; Recycle bin color recipe items include `swatchHex` so the saved value survives a round trip.
@@ -791,7 +784,6 @@ These guards describe current source behavior. Live-load, provider and device ac
 | Sign-in code replay is blocked                          | sign-in code claim path                                                                                    | atomic compare-and-set on consumption, so an accepted code cannot be reused                           |
 | QR approve and claim are single-winner                  | [qr-login.ts](src/server/auth/qr-login.ts)                                                                 | compare-and-set on `status` and `claimed_at`                                                          |
 | Challan series buckets cannot disagree                  | `operation_sequences` plus `operation_series_settings`                                                     | both derive from the same `financialYearKey`                                                          |
-| Bin purge cannot drop protected rows                    | `purgeExpiredBin`                                                                                          | the entry and its evidence are re-locked and expiry is rechecked per row                              |
 | Quality creates queue behind one row                    | `lockQualitySave`                                                                                          | insert-then-`for update` on `lock:master:quality`                                                     |
 | Color recipe saves queue behind one row                 | `lockColorRecipeSave`                                                                                      | insert-then-`for update` on `lock:color_recipe:save`                                                  |
 | Desktop state writes cannot interleave                  | `saveDesktopState`                                                                                         | one promise chain, `.tmp` then rename                                                                 |

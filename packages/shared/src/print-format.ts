@@ -33,12 +33,6 @@ export function printShortDate(iso: string): string {
   return parts ? `${parts[2]}-${parts[1]}-${parts[0]}` : iso;
 }
 
-/** "2026-08-08" becomes "08-08-2026", the report's date shape. */
-export function printLongDate(iso: string): string {
-  const parts = dateParts(iso);
-  return parts ? `${parts[2]}-${parts[1]}-${parts[0]}` : iso;
-}
-
 /**
  * Indian financial year key of a calendar day: 1 April starts a new year, so
  * "2026-03-31" is "2025-26" and "2026-04-01" is "2026-27".
@@ -68,14 +62,6 @@ export function financialYearLabel(iso: string): string {
  */
 export function financialYearDisplay(label: string): string {
   return label.replace(/^FY /, "FY\u00a0");
-}
-
-/**
- * Legacy box numbers may be stored with a `BOX-` prefix such as `BOX-1596`.
- * Paper prints the plain number (`1596`), the way cartons are marked.
- */
-export function printBoxNo(boxNo: string): string {
-  return boxNo.replace(/^BOX-/i, "");
 }
 
 /** A carton may contain several lots. Count it once, plus any loose bags. */

@@ -63,8 +63,7 @@ export function WorkPageActions({
  * `PageHeader`, focus starts on it, and actions sit beside the heading on wide
  * or at the end of the content on phone.
  *
- * Reusable contract for pages migrated in later batches (job work, masters,
- * staff, details):
+ * Shared contract for dedicated work pages:
  *
  * - Render instead of the parent register's visible content; keep the
  *   register mounted and hidden beneath it, or navigate to the page's
@@ -120,8 +119,8 @@ export function WorkPage({
     [headingRef],
   );
 
-  // The page itself is registered once for the shell's "is a page open?"
-  // checks, which used to query and measure every work page on each tap.
+  // Registered once for the shell's open-work-page checks, avoiding DOM
+  // queries per tap.
   const registerPage = useWorkPageRef();
   const elementRef = useRef<HTMLElement | null>(null);
   const pageRef = useCallback(

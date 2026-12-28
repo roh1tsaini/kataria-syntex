@@ -39,12 +39,10 @@ def APP_VERSION_CODE = appVersionCode.intValueExact()
 // any other host). CI passes the same FQDN the bundle bakes as VITE_API_URL;
 // a local build falls back to the placeholder so the manifest still merges.
 def APP_HOST_VALUE = project.findProperty('APP_HOST') ?: 'localhost'
-// APP_HOST is a bare FQDN only: a scheme (https://…), port or path poisons
-// the deep-link manifest host AND BuildConfig.APP_HOST, which made the
-// installer plugin reject every download (stale clients then sat locked out
-// of the API by the 426 floor). Fail the build here, at source, instead of
-// shipping an APK that can never update. The pipeline normalizes vars.APP_URL
-// (which may carry a scheme) before passing -PAPP_HOST.
+// APP_HOST is a bare FQDN only: a scheme, port or path breaks the deep-link
+// manifest host and BuildConfig.APP_HOST. Fail the build here instead of
+// shipping an APK that cannot update. The pipeline normalizes vars.APP_URL
+// before passing -PAPP_HOST.
 if (APP_HOST_VALUE =~ /[:\/\\\s]/) {
     throw new GradleException(
         "APP_HOST must be a bare hostname (no scheme, port or path). Got: '$APP_HOST_VALUE'"

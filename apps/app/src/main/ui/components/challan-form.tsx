@@ -27,6 +27,7 @@ import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import {
   formatKgInput,
   isTooPreciseWeight,
+  roundKg,
   weightPrecisionError,
 } from "@kataria-syntex/shared/weight";
 import { randomId } from "@kataria-syntex/app-core/id";
@@ -83,11 +84,10 @@ import {
 } from "@/ui/components/challan-delivery-groups";
 import { BoxTable } from "@/ui/components/box-rows";
 import { registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/register-queries";
+import { masterListQuery } from "@/lib/masters-api";
 import { useMasters } from "@/store/masters";
 import {
   parseNumberField,
-  roundKg3,
   type ChallanDraft,
   type ChallanItemDraft,
   type ChallanType,
@@ -440,7 +440,7 @@ function groupsFromSavedRows(
       lotNo: g.lotNo,
       returnedLots: [],
       progress: null,
-      priorThisChallan: { cones: priorCones, netKg: roundKg3(priorNetKg) },
+      priorThisChallan: { cones: priorCones, netKg: roundKg(priorNetKg) },
       finishRow: Boolean(g.orderLineId && finishedSet.has(g.orderLineId)),
       finishManual: isEdit,
       boxes,
@@ -1514,9 +1514,9 @@ export function ChallanForm({
       totalGroups: deliveryGroups.length,
       totalBoxes,
       totalCones,
-      totalGrossKg: roundKg3(totalGrossKg),
-      totalLessKg: roundKg3(totalLessKg),
-      totalNetKg: roundKg3(totalNetKg),
+      totalGrossKg: roundKg(totalGrossKg),
+      totalLessKg: roundKg(totalLessKg),
+      totalNetKg: roundKg(totalNetKg),
       hasNegativeNet,
       hasAnyValue,
     };
@@ -1557,9 +1557,9 @@ export function ChallanForm({
       totalRows: customRows.length,
       totalBags,
       totalCones,
-      totalGrossKg: roundKg3(totalGrossKg),
-      totalLessKg: roundKg3(totalLessKg),
-      totalNetKg: roundKg3(totalNetKg),
+      totalGrossKg: roundKg(totalGrossKg),
+      totalLessKg: roundKg(totalLessKg),
+      totalNetKg: roundKg(totalNetKg),
       hasNegativeNet,
       hasAnyValue,
     };

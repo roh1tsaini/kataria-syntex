@@ -3,14 +3,11 @@ import type { TareItemSnapshot } from "./challan";
 import { formatKgInput, parseKg, roundKg } from "./weight";
 
 export {
-  formatTareAppliesTo,
   TARE_APPLIES_TO,
   TARE_APPLIES_TO_LABELS,
   type TareAppliesTo,
 } from "./master-normalize";
 export { formatKgInput, parseKg, roundKg };
-/** Alias for roundKg. */
-export const roundKg3 = roundKg;
 
 export const CHALLAN_SERIES = {
   delivery: "DC1",
@@ -217,19 +214,6 @@ export function tareBreakdown(
     formulaLessKg,
     lessKg,
     netKg: roundKg(grossKg - lessKg),
-  };
-}
-
-export function boxWeights(
-  box: TareRowInput,
-  tareItems: readonly TareItemSnapshot[] = [],
-) {
-  const breakdown = tareBreakdown(box, tareItems);
-  return {
-    grossKg: parseKg(box.grossKg),
-    lessKg: breakdown.lessKg,
-    cones: breakdown.cones,
-    netKg: breakdown.netKg,
   };
 }
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listJobWorkLots } from "@kataria-syntex/app-core/job-work-flow";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -14,33 +14,11 @@ import { Button } from "@/ui/components/ui/button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Skeleton } from "@/ui/components/motion";
 
-type ReturnSheetProps = {
-  companyId: string;
-  lotIds: readonly string[];
-  onClose: () => void;
-  onReturned?: () => void;
-};
-
-type ReturnSheetModule = {
-  ReturnSheet: ComponentType<ReturnSheetProps>;
-};
-
-// Static Vite glob resolves cleanly whether or not Job Work has created the
-// shared ReturnSheet module yet, with zero broken dynamic alias imports.
-const returnSheetModules = import.meta.glob<ReturnSheetModule>(
-  "../job-lots/return-sheet.tsx",
+const LazyRealReturnSheet = lazy(() =>
+  import("../job-lots/return-sheet").then((mod) => ({
+    default: mod.ReturnSheet,
+  })),
 );
-const returnSheetLoader = Object.values(returnSheetModules)[0] ?? null;
-
-const LazyRealReturnSheet = returnSheetLoader
-  ? lazy(async () => {
-      const mod = await returnSheetLoader();
-      if (typeof mod.ReturnSheet !== "function") {
-        throw new Error("ReturnSheet export not available");
-      }
-      return { default: mod.ReturnSheet };
-    })
-  : null;
 
 function FallbackReturnDialog({
   onClose,
@@ -114,7 +92,7 @@ export async function findOpenLotIdsForLines(
 
 /**
  * Loads open lots for the selected order rows and opens the shared ReturnSheet
- * from Job Work in place. Falls back cleanly if the module is not present yet.
+ * from Job Work in place.
  */
 export function OrderReturnSheetHost({
   companyId,
@@ -189,15 +167,6 @@ export function OrderReturnSheetHost({
       <FallbackReturnDialog
         onClose={onClose}
         message="No open lots were found for the selected rows. Check Job Work if they were already returned."
-      />
-    );
-  }
-
-  if (!LazyRealReturnSheet) {
-    return (
-      <FallbackReturnDialog
-        onClose={onClose}
-        message="Mark returned opens in Job Work while the in-place return sheet finishes loading."
       />
     );
   }

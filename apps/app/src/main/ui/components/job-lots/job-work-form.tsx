@@ -59,7 +59,7 @@ import {
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { printJobWorkRecord } from "@/lib/operation-print";
 import { registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/register-queries";
+import { masterListQuery } from "@/lib/masters-api";
 import { useMasters } from "@/store/masters";
 import {
   BoxRows,

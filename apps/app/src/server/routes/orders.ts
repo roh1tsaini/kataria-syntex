@@ -3,7 +3,6 @@ import { coerce, iso, object, string, uuid } from "zod";
 import { ORDER_CREATE_OPERATION_SCOPE } from "@kataria-syntex/shared/orders-core";
 import {
   orderCreateInputSchema,
-  orderDeleteInputSchema,
   orderRegisterCursorValue,
   orderRegisterQuerySchema,
   orderSaveResultSchema,
@@ -230,25 +229,15 @@ ordersRoute.post("/:id/status", requireEdit("orders"), async (c) => {
 ordersRoute.delete("/:id", requireDelete("orders"), async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
   const query = companyQuery.safeParse(c.req.query());
-  const queryRevision = c.req.query("revision");
-  const revision =
-    queryRevision === undefined
-      ? (await readJson(c.req, orderDeleteInputSchema))?.revision
-      : revisionSchema.safeParse(queryRevision);
-  const value =
-    typeof revision === "number"
-      ? revision
-      : revision?.success
-        ? revision.data
-        : undefined;
-  if (!id.success || !query.success || value === undefined)
+  const revision = revisionSchema.safeParse(c.req.query("revision"));
+  if (!id.success || !query.success || !revision.success)
     return apiError(c, "invalid_request", 400);
   await deleteOrder(
     getDb(c.env),
     c.get("auth"),
     query.data.company,
     id.data,
-    value,
+    revision.data,
   );
   return c.body(null, 204);
 });

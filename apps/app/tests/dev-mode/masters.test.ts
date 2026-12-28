@@ -52,19 +52,23 @@ describe("test master duplicate names", () => {
     },
   );
 
-  test("quick-add party and quality shortcuts reject duplicates with 409", async () => {
+  test("party and quality creation reject duplicates with 409", async () => {
     const api = createSampleApi();
-    const party = await api.request("/api/parties", {
+    const party = await api.request("/api/masters/party", {
       method: "POST",
       headers: jsonHeaders,
-      body: JSON.stringify({ name: "  shah   textiles " }),
+      body: JSON.stringify({
+        kind: "party",
+        name: "  shah   textiles ",
+        locations: [],
+      }),
     });
     expect(party.status).toBe(409);
     expect(await party.json()).toEqual({ error: "master_name_taken" });
-    const quality = await api.request("/api/qualities", {
+    const quality = await api.request("/api/masters/quality", {
       method: "POST",
       headers: jsonHeaders,
-      body: JSON.stringify({ name: " 150/48 " }),
+      body: JSON.stringify({ kind: "quality", name: " 150/48 " }),
     });
     expect(quality.status).toBe(409);
     expect(await quality.json()).toEqual({ error: "master_name_taken" });

@@ -1,12 +1,8 @@
 import { Hono } from "hono";
-import { z } from "zod";
 import {
   masterInputSchema,
   masterKindSchema,
-  newMaster,
   normalizeMasterNameKey,
-  quickAddPartyInput,
-  quickAddPartySchema,
   TARE_APPLIES_TO_LABELS,
   type MasterInput,
   type MasterRecord,
@@ -356,22 +352,6 @@ export function devMastersApi(data: DevRecords) {
       }),
     );
   }
-  // Companies are created through the full master form only; qualities keep
-  // the name-only shortcut.
-  app.post("/qualities", async (c) => {
-    const body = z
-      .object({
-        name: z.string().trim().min(1).max(120),
-        tag: z.string().trim().min(1).max(24).optional(),
-      })
-      .safeParse(await c.req.json<unknown>().catch(() => null));
-    if (!body.success) return c.json({ error: "invalid_request" }, 400);
-    const input = { ...newMaster("quality"), name: body.data.name };
-    if (nameTaken(input)) return c.json({ error: "master_name_taken" }, 409);
-    return c.json({ quality: save(input) }, 201);
-  });
-  // Parties list only id and name; create accepts a name and an optional
-  // first delivery address, mirroring the server shortcut.
   app.get("/parties", (c) =>
     c.json({
       parties: records
@@ -380,15 +360,6 @@ export function devMastersApi(data: DevRecords) {
         .map((row) => ({ id: row.id, name: row.name })),
     }),
   );
-  app.post("/parties", async (c) => {
-    const body = quickAddPartySchema.safeParse(
-      await c.req.json<unknown>().catch(() => null),
-    );
-    if (!body.success) return c.json({ error: "invalid_request" }, 400);
-    const input = quickAddPartyInput(body.data, () => crypto.randomUUID());
-    if (nameTaken(input)) return c.json({ error: "master_name_taken" }, 409);
-    return c.json({ party: save(input) }, 201);
-  });
   function exportState() {
     return [
       ...records.map((record) => ({

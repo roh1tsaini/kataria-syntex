@@ -1,9 +1,9 @@
 {
   "version": "6",
   "dialect": "mysql",
-  "id": "a876fe18-5b21-4d60-938a-7400bec5b18d",
+  "id": "912823d4-0862-47c6-8114-bf8e1936af94",
   "prevIds": [
-    "9afe1586-b17b-4093-b72c-6fc30d884e3d"
+    "00000000-0000-0000-0000-000000000000"
   ],
   "ddl": [
     {
@@ -11,7 +11,15 @@
       "entityType": "tables"
     },
     {
-      "name": "batches",
+      "name": "challan_drafts",
+      "entityType": "tables"
+    },
+    {
+      "name": "change_history",
+      "entityType": "tables"
+    },
+    {
+      "name": "color_recipes",
       "entityType": "tables"
     },
     {
@@ -23,19 +31,27 @@
       "entityType": "tables"
     },
     {
+      "name": "delivery_lines",
+      "entityType": "tables"
+    },
+    {
       "name": "devices",
       "entityType": "tables"
     },
     {
-      "name": "dye_catalog",
+      "name": "job_work_lot_orders",
       "entityType": "tables"
     },
     {
-      "name": "history",
+      "name": "job_work_lots",
       "entityType": "tables"
     },
     {
-      "name": "job_workers",
+      "name": "job_work_redyes",
+      "entityType": "tables"
+    },
+    {
+      "name": "job_work_returns",
       "entityType": "tables"
     },
     {
@@ -43,11 +59,7 @@
       "entityType": "tables"
     },
     {
-      "name": "management_events",
-      "entityType": "tables"
-    },
-    {
-      "name": "operation_batch_allocations",
+      "name": "login_codes",
       "entityType": "tables"
     },
     {
@@ -63,6 +75,10 @@
       "entityType": "tables"
     },
     {
+      "name": "order_line_progress",
+      "entityType": "tables"
+    },
+    {
       "name": "order_lines",
       "entityType": "tables"
     },
@@ -72,14 +88,6 @@
     },
     {
       "name": "orders",
-      "entityType": "tables"
-    },
-    {
-      "name": "owner_authenticators",
-      "entityType": "tables"
-    },
-    {
-      "name": "packing_box_links",
       "entityType": "tables"
     },
     {
@@ -103,14 +111,6 @@
       "entityType": "tables"
     },
     {
-      "name": "shared_document_links",
-      "entityType": "tables"
-    },
-    {
-      "name": "staff_logins",
-      "entityType": "tables"
-    },
-    {
       "name": "stock_operations",
       "entityType": "tables"
     },
@@ -119,23 +119,11 @@
       "entityType": "tables"
     },
     {
-      "name": "telegram_admins",
-      "entityType": "tables"
-    },
-    {
       "name": "telegram_pending_actions",
       "entityType": "tables"
     },
     {
       "name": "users",
-      "entityType": "tables"
-    },
-    {
-      "name": "history_version_counters",
-      "entityType": "tables"
-    },
-    {
-      "name": "work_roles",
       "entityType": "tables"
     },
     {
@@ -192,21 +180,7 @@
       "generated": null,
       "name": "id",
       "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "varchar(40)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "lot_no",
-      "entityType": "columns",
-      "table": "batches"
+      "table": "challan_drafts"
     },
     {
       "type": "varchar(36)",
@@ -220,10 +194,10 @@
       "generated": null,
       "name": "company_id",
       "entityType": "columns",
-      "table": "batches"
+      "table": "challan_drafts"
     },
     {
-      "type": "varchar(36)",
+      "type": "varchar(24)",
       "notNull": true,
       "autoIncrement": false,
       "default": null,
@@ -232,12 +206,12 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "owner_id",
+      "name": "challan_type",
       "entityType": "columns",
-      "table": "batches"
+      "table": "challan_drafts"
     },
     {
-      "type": "varchar(10)",
+      "type": "longtext",
       "notNull": true,
       "autoIncrement": false,
       "default": null,
@@ -246,124 +220,12 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "owner_type",
+      "name": "data",
       "entityType": "columns",
-      "table": "batches"
+      "table": "challan_drafts"
     },
     {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "holder_id",
-      "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "varchar(10)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "holder_type",
-      "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "varchar(12)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "stage",
-      "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "varchar(60)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "denier",
-      "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "color_id",
-      "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "bigint",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "cones",
-      "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "double",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "kg",
-      "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "double",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "0",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "allocated_kg",
-      "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "bigint",
+      "type": "int",
       "notNull": true,
       "autoIncrement": false,
       "default": "1",
@@ -372,37 +234,9 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "stock_revision",
+      "name": "revision",
       "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "0",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "quantity_review_required",
-      "entityType": "columns",
-      "table": "batches"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "0",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "all_material_moved",
-      "entityType": "columns",
-      "table": "batches"
+      "table": "challan_drafts"
     },
     {
       "type": "varchar(24)",
@@ -416,7 +250,7 @@
       "generated": null,
       "name": "created_at",
       "entityType": "columns",
-      "table": "batches"
+      "table": "challan_drafts"
     },
     {
       "type": "varchar(24)",
@@ -430,7 +264,245 @@
       "generated": null,
       "name": "updated_at",
       "entityType": "columns",
-      "table": "batches"
+      "table": "challan_drafts"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "at",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "actor_id",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "varchar(120)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "actor_name",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "varchar(16)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "area",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "varchar(10)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "action",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "entity_id",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "varchar(200)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "title",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "company_id",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "changes",
+      "entityType": "columns",
+      "table": "change_history"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "color_recipes"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "quality_id",
+      "entityType": "columns",
+      "table": "color_recipes"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "color_id",
+      "entityType": "columns",
+      "table": "color_recipes"
+    },
+    {
+      "type": "varchar(1000)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "note",
+      "entityType": "columns",
+      "table": "color_recipes"
+    },
+    {
+      "type": "varchar(7)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "swatch_hex",
+      "entityType": "columns",
+      "table": "color_recipes"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "color_recipes"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "updated_at",
+      "entityType": "columns",
+      "table": "color_recipes"
     },
     {
       "type": "varchar(24)",
@@ -444,7 +516,7 @@
       "generated": null,
       "name": "deleted_at",
       "entityType": "columns",
-      "table": "batches"
+      "table": "color_recipes"
     },
     {
       "type": "varchar(36)",
@@ -471,132 +543,6 @@
       "collation": null,
       "generated": null,
       "name": "name",
-      "entityType": "columns",
-      "table": "colors"
-    },
-    {
-      "type": "varchar(40)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "code",
-      "entityType": "columns",
-      "table": "colors"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "party_id",
-      "entityType": "columns",
-      "table": "colors"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "notes",
-      "entityType": "columns",
-      "table": "colors"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "0",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "is_dark",
-      "entityType": "columns",
-      "table": "colors"
-    },
-    {
-      "type": "varchar(16)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "'customer_name'",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "shade_system",
-      "entityType": "columns",
-      "table": "colors"
-    },
-    {
-      "type": "varchar(8)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "depth",
-      "entityType": "columns",
-      "table": "colors"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "default_quality_id",
-      "entityType": "columns",
-      "table": "colors"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "aliases",
-      "entityType": "columns",
-      "table": "colors"
-    },
-    {
-      "type": "longtext",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "recipes",
       "entityType": "columns",
       "table": "colors"
     },
@@ -713,20 +659,6 @@
       "table": "companies"
     },
     {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "mobile",
-      "entityType": "columns",
-      "table": "companies"
-    },
-    {
       "type": "text",
       "notNull": false,
       "autoIncrement": false,
@@ -765,20 +697,6 @@
       "collation": null,
       "generated": null,
       "name": "website",
-      "entityType": "columns",
-      "table": "companies"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "terms",
       "entityType": "columns",
       "table": "companies"
     },
@@ -823,6 +741,132 @@
       "name": "deleted_at",
       "entityType": "columns",
       "table": "companies"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "delivery_lines"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "record_id",
+      "entityType": "columns",
+      "table": "delivery_lines"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "company_id",
+      "entityType": "columns",
+      "table": "delivery_lines"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "order_id",
+      "entityType": "columns",
+      "table": "delivery_lines"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "order_line_id",
+      "entityType": "columns",
+      "table": "delivery_lines"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "lot_id",
+      "entityType": "columns",
+      "table": "delivery_lines"
+    },
+    {
+      "type": "int",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "cones",
+      "entityType": "columns",
+      "table": "delivery_lines"
+    },
+    {
+      "type": "double",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "net_kg",
+      "entityType": "columns",
+      "table": "delivery_lines"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "deleted_at",
+      "entityType": "columns",
+      "table": "delivery_lines"
     },
     {
       "type": "varchar(36)",
@@ -951,22 +995,64 @@
       "table": "devices"
     },
     {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "lot_id",
+      "entityType": "columns",
+      "table": "job_work_lot_orders"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "order_id",
+      "entityType": "columns",
+      "table": "job_work_lot_orders"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "order_line_id",
+      "entityType": "columns",
+      "table": "job_work_lot_orders"
+    },
+    {
+      "type": "int",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "cones",
+      "entityType": "columns",
+      "table": "job_work_lot_orders"
+    },
+    {
       "type": "int",
       "notNull": true,
-      "autoIncrement": true,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "id",
-      "entityType": "columns",
-      "table": "dye_catalog"
-    },
-    {
-      "type": "varbinary(544)",
-      "notNull": true,
       "autoIncrement": false,
       "default": null,
       "onUpdateNow": false,
@@ -974,93 +1060,9 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "catalog_key",
+      "name": "position",
       "entityType": "columns",
-      "table": "dye_catalog"
-    },
-    {
-      "type": "varchar(120)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "name",
-      "entityType": "columns",
-      "table": "dye_catalog"
-    },
-    {
-      "type": "varchar(32)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "shade",
-      "entityType": "columns",
-      "table": "dye_catalog"
-    },
-    {
-      "type": "varchar(160)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "''",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "match_key",
-      "entityType": "columns",
-      "table": "dye_catalog"
-    },
-    {
-      "type": "varchar(512)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "source_url",
-      "entityType": "columns",
-      "table": "dye_catalog"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "first_seen_at",
-      "entityType": "columns",
-      "table": "dye_catalog"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "last_seen_at",
-      "entityType": "columns",
-      "table": "dye_catalog"
+      "table": "job_work_lot_orders"
     },
     {
       "type": "varchar(36)",
@@ -1074,21 +1076,7 @@
       "generated": null,
       "name": "id",
       "entityType": "columns",
-      "table": "history"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "entity",
-      "entityType": "columns",
-      "table": "history"
+      "table": "job_work_lots"
     },
     {
       "type": "varchar(36)",
@@ -1102,7 +1090,21 @@
       "generated": null,
       "name": "record_id",
       "entityType": "columns",
-      "table": "history"
+      "table": "job_work_lots"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "company_id",
+      "entityType": "columns",
+      "table": "job_work_lots"
     },
     {
       "type": "int",
@@ -1114,9 +1116,65 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "version",
+      "name": "position",
       "entityType": "columns",
-      "table": "history"
+      "table": "job_work_lots"
+    },
+    {
+      "type": "varchar(60)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "lot_no",
+      "entityType": "columns",
+      "table": "job_work_lots"
+    },
+    {
+      "type": "varchar(60)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "denier",
+      "entityType": "columns",
+      "table": "job_work_lots"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "color_id",
+      "entityType": "columns",
+      "table": "job_work_lots"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "job_worker_id",
+      "entityType": "columns",
+      "table": "job_work_lots"
     },
     {
       "type": "varchar(10)",
@@ -1128,26 +1186,12 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "kind",
+      "name": "date",
       "entityType": "columns",
-      "table": "history"
+      "table": "job_work_lots"
     },
     {
-      "type": "longtext",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "data",
-      "entityType": "columns",
-      "table": "history"
-    },
-    {
-      "type": "longtext",
+      "type": "int",
       "notNull": false,
       "autoIncrement": false,
       "default": null,
@@ -1156,13 +1200,13 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "before_data",
+      "name": "sent_cones",
       "entityType": "columns",
-      "table": "history"
+      "table": "job_work_lots"
     },
     {
-      "type": "varchar(36)",
-      "notNull": true,
+      "type": "double",
+      "notNull": false,
       "autoIncrement": false,
       "default": null,
       "onUpdateNow": false,
@@ -1170,9 +1214,79 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "user_id",
+      "name": "sent_kg",
       "entityType": "columns",
-      "table": "history"
+      "table": "job_work_lots"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "is_redye",
+      "entityType": "columns",
+      "table": "job_work_lots"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "closed_at",
+      "entityType": "columns",
+      "table": "job_work_lots"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "lost_cones",
+      "entityType": "columns",
+      "table": "job_work_lots"
+    },
+    {
+      "type": "double",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "lost_kg",
+      "entityType": "columns",
+      "table": "job_work_lots"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "rejects_removed_cones",
+      "entityType": "columns",
+      "table": "job_work_lots"
     },
     {
       "type": "varchar(24)",
@@ -1184,9 +1298,23 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "at",
+      "name": "updated_at",
       "entityType": "columns",
-      "table": "history"
+      "table": "job_work_lots"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "deleted_at",
+      "entityType": "columns",
+      "table": "job_work_lots"
     },
     {
       "type": "varchar(36)",
@@ -1198,9 +1326,93 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "party_id",
+      "name": "source_lot_id",
       "entityType": "columns",
-      "table": "job_workers"
+      "table": "job_work_redyes"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "target_lot_id",
+      "entityType": "columns",
+      "table": "job_work_redyes"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "cones",
+      "entityType": "columns",
+      "table": "job_work_redyes"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "job_work_returns"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "lot_id",
+      "entityType": "columns",
+      "table": "job_work_returns"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "company_id",
+      "entityType": "columns",
+      "table": "job_work_returns"
+    },
+    {
+      "type": "varchar(10)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "date",
+      "entityType": "columns",
+      "table": "job_work_returns"
     },
     {
       "type": "int",
@@ -1212,12 +1424,12 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "capacity_cones",
+      "name": "cones",
       "entityType": "columns",
-      "table": "job_workers"
+      "table": "job_work_returns"
     },
     {
-      "type": "int",
+      "type": "double",
       "notNull": false,
       "autoIncrement": false,
       "default": null,
@@ -1226,9 +1438,79 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "alert_days",
+      "name": "kg",
       "entityType": "columns",
-      "table": "job_workers"
+      "table": "job_work_returns"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "rejected_cones",
+      "entityType": "columns",
+      "table": "job_work_returns"
+    },
+    {
+      "type": "double",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "rejected_kg",
+      "entityType": "columns",
+      "table": "job_work_returns"
+    },
+    {
+      "type": "varchar(1000)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "''",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "note",
+      "entityType": "columns",
+      "table": "job_work_returns"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "created_by",
+      "entityType": "columns",
+      "table": "job_work_returns"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "job_work_returns"
     },
     {
       "type": "varchar(36)",
@@ -1255,20 +1537,6 @@
       "collation": null,
       "generated": null,
       "name": "party_id",
-      "entityType": "columns",
-      "table": "locations"
-    },
-    {
-      "type": "varchar(120)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "name",
       "entityType": "columns",
       "table": "locations"
     },
@@ -1296,7 +1564,7 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "is_default",
+      "name": "position",
       "entityType": "columns",
       "table": "locations"
     },
@@ -1312,25 +1580,11 @@
       "generated": null,
       "name": "id",
       "entityType": "columns",
-      "table": "management_events"
-    },
-    {
-      "type": "varchar(8)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "actor_source",
-      "entityType": "columns",
-      "table": "management_events"
+      "table": "login_codes"
     },
     {
       "type": "varchar(36)",
-      "notNull": true,
+      "notNull": false,
       "autoIncrement": false,
       "default": null,
       "onUpdateNow": false,
@@ -1338,13 +1592,13 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "actor_id",
+      "name": "user_id",
       "entityType": "columns",
-      "table": "management_events"
+      "table": "login_codes"
     },
     {
-      "type": "varchar(36)",
-      "notNull": true,
+      "type": "int",
+      "notNull": false,
       "autoIncrement": false,
       "default": null,
       "onUpdateNow": false,
@@ -1352,12 +1606,12 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "owner_user_id",
+      "name": "auth_version",
       "entityType": "columns",
-      "table": "management_events"
+      "table": "login_codes"
     },
     {
-      "type": "varchar(32)",
+      "type": "varchar(64)",
       "notNull": true,
       "autoIncrement": false,
       "default": null,
@@ -1366,12 +1620,12 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "action",
+      "name": "identifier_hash",
       "entityType": "columns",
-      "table": "management_events"
+      "table": "login_codes"
     },
     {
-      "type": "varchar(36)",
+      "type": "varchar(64)",
       "notNull": true,
       "autoIncrement": false,
       "default": null,
@@ -1380,9 +1634,79 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "subject_id",
+      "name": "budget_key",
       "entityType": "columns",
-      "table": "management_events"
+      "table": "login_codes"
+    },
+    {
+      "type": "varchar(64)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "claim_secret_hash",
+      "entityType": "columns",
+      "table": "login_codes"
+    },
+    {
+      "type": "varchar(64)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "installation_id",
+      "entityType": "columns",
+      "table": "login_codes"
+    },
+    {
+      "type": "varchar(100)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "device_label",
+      "entityType": "columns",
+      "table": "login_codes"
+    },
+    {
+      "type": "varchar(64)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "otp_hash",
+      "entityType": "columns",
+      "table": "login_codes"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "attempts",
+      "entityType": "columns",
+      "table": "login_codes"
     },
     {
       "type": "varchar(24)",
@@ -1394,12 +1718,12 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "at",
+      "name": "created_at",
       "entityType": "columns",
-      "table": "management_events"
+      "table": "login_codes"
     },
     {
-      "type": "varchar(36)",
+      "type": "varchar(24)",
       "notNull": true,
       "autoIncrement": false,
       "default": null,
@@ -1408,13 +1732,13 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "record_id",
+      "name": "expires_at",
       "entityType": "columns",
-      "table": "operation_batch_allocations"
+      "table": "login_codes"
     },
     {
-      "type": "varchar(36)",
-      "notNull": true,
+      "type": "varchar(24)",
+      "notNull": false,
       "autoIncrement": false,
       "default": null,
       "onUpdateNow": false,
@@ -1422,9 +1746,9 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "batch_id",
+      "name": "consumed_at",
       "entityType": "columns",
-      "table": "operation_batch_allocations"
+      "table": "login_codes"
     },
     {
       "type": "varchar(36)",
@@ -1456,7 +1780,7 @@
     },
     {
       "type": "varchar(36)",
-      "notNull": false,
+      "notNull": true,
       "autoIncrement": false,
       "default": null,
       "onUpdateNow": false,
@@ -1623,6 +1947,76 @@
       "table": "operation_series_settings"
     },
     {
+      "type": "varchar(80)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "label",
+      "entityType": "columns",
+      "table": "operation_series_settings"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "challan_type",
+      "entityType": "columns",
+      "table": "operation_series_settings"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "prefix",
+      "entityType": "columns",
+      "table": "operation_series_settings"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "suffix",
+      "entityType": "columns",
+      "table": "operation_series_settings"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "terms",
+      "entityType": "columns",
+      "table": "operation_series_settings"
+    },
+    {
       "type": "varchar(24)",
       "notNull": true,
       "autoIncrement": false,
@@ -1635,6 +2029,426 @@
       "name": "updated_at",
       "entityType": "columns",
       "table": "operation_series_settings"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "order_line_id",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "company_id",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "ordered_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "ordered_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "sent_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "sent_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "to_send_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "to_send_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "pending_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "pending_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "good_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "good_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "ready_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "ready_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "rejected_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "rejected_open_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "lost_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "lost_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "delivered_cones",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "delivered_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "weighed_sent_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "double",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "weighed_returned_kg",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "1",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "counted",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "has_return",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "has_open_lot",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "need_to_send",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "need_at_worker",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "int",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "0",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "need_ready",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "varchar(20)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "'not_sent'",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "stage",
+      "entityType": "columns",
+      "table": "order_line_progress"
+    },
+    {
+      "type": "varchar(24)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "updated_at",
+      "entityType": "columns",
+      "table": "order_line_progress"
     },
     {
       "type": "varchar(36)",
@@ -1707,6 +2521,20 @@
       "table": "order_lines"
     },
     {
+      "type": "varchar(36)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "job_worker_id",
+      "entityType": "columns",
+      "table": "order_lines"
+    },
+    {
       "type": "double",
       "notNull": false,
       "autoIncrement": false,
@@ -1731,20 +2559,6 @@
       "collation": null,
       "generated": null,
       "name": "target_cones",
-      "entityType": "columns",
-      "table": "order_lines"
-    },
-    {
-      "type": "varchar(500)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "notes",
       "entityType": "columns",
       "table": "order_lines"
     },
@@ -1787,6 +2601,20 @@
       "collation": null,
       "generated": null,
       "name": "status_changed_at",
+      "entityType": "columns",
+      "table": "order_lines"
+    },
+    {
+      "type": "varchar(36)",
+      "notNull": false,
+      "autoIncrement": false,
+      "default": null,
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "finished_by",
       "entityType": "columns",
       "table": "order_lines"
     },
@@ -1945,20 +2773,6 @@
       "table": "orders"
     },
     {
-      "type": "varchar(120)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "delivery_location_name",
-      "entityType": "columns",
-      "table": "orders"
-    },
-    {
       "type": "text",
       "notNull": false,
       "autoIncrement": false,
@@ -2108,188 +2922,6 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "user_id",
-      "entityType": "columns",
-      "table": "owner_authenticators"
-    },
-    {
-      "type": "varchar(192)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "encrypted_secret",
-      "entityType": "columns",
-      "table": "owner_authenticators"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "-1",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "last_counter",
-      "entityType": "columns",
-      "table": "owner_authenticators"
-    },
-    {
-      "type": "varchar(192)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "pending_secret",
-      "entityType": "columns",
-      "table": "owner_authenticators"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "pending_request_id",
-      "entityType": "columns",
-      "table": "owner_authenticators"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "pending_expires_at",
-      "entityType": "columns",
-      "table": "owner_authenticators"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "updated_at",
-      "entityType": "columns",
-      "table": "owner_authenticators"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "batch_id",
-      "entityType": "columns",
-      "table": "packing_box_links"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "packing_id",
-      "entityType": "columns",
-      "table": "packing_box_links"
-    },
-    {
-      "type": "varchar(32)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "box_no",
-      "entityType": "columns",
-      "table": "packing_box_links"
-    },
-    {
-      "type": "double",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "gross_kg",
-      "entityType": "columns",
-      "table": "packing_box_links"
-    },
-    {
-      "type": "double",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "less_kg",
-      "entityType": "columns",
-      "table": "packing_box_links"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "cones",
-      "entityType": "columns",
-      "table": "packing_box_links"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
       "name": "id",
       "entityType": "columns",
       "table": "parties"
@@ -2305,20 +2937,6 @@
       "collation": null,
       "generated": null,
       "name": "name",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "address",
       "entityType": "columns",
       "table": "parties"
     },
@@ -2347,132 +2965,6 @@
       "collation": null,
       "generated": null,
       "name": "mobile",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "text",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "tags",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "varchar(12)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "short_code",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "varchar(60)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "city",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "varchar(60)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "state",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "1",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "print_name_on_document",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "default_broker_id",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "varchar(120)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "booking_station",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "godown_address",
-      "entityType": "columns",
-      "table": "parties"
-    },
-    {
-      "type": "int",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "distance_km",
       "entityType": "columns",
       "table": "parties"
     },
@@ -2550,7 +3042,7 @@
       "type": "varchar(64)",
       "notNull": true,
       "autoIncrement": false,
-      "default": "''",
+      "default": null,
       "onUpdateNow": false,
       "onUpdateNowFsp": null,
       "charSet": null,
@@ -2564,7 +3056,7 @@
       "type": "varchar(100)",
       "notNull": true,
       "autoIncrement": false,
-      "default": "''",
+      "default": null,
       "onUpdateNow": false,
       "onUpdateNowFsp": null,
       "charSet": null,
@@ -2575,24 +3067,10 @@
       "table": "qr_logins"
     },
     {
-      "type": "varchar(60)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "requested_name",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
       "type": "varchar(10)",
       "notNull": true,
       "autoIncrement": false,
-      "default": "'web'",
+      "default": null,
       "onUpdateNow": false,
       "onUpdateNowFsp": null,
       "charSet": null,
@@ -2604,7 +3082,7 @@
     },
     {
       "type": "varchar(64)",
-      "notNull": false,
+      "notNull": true,
       "autoIncrement": false,
       "default": null,
       "onUpdateNow": false,
@@ -2631,62 +3109,6 @@
       "table": "qr_logins"
     },
     {
-      "type": "varchar(20)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "'staff'",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "purpose",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "varchar(10)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "'qr'",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "claim_method",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "target_user_id",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "int",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "target_permission_version",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
       "type": "varchar(10)",
       "notNull": true,
       "autoIncrement": false,
@@ -2697,34 +3119,6 @@
       "collation": null,
       "generated": null,
       "name": "status",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "varchar(200)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "identifier",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "granted_to",
       "entityType": "columns",
       "table": "qr_logins"
     },
@@ -2794,91 +3188,7 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "approver_permission_version",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "approval_method",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "totp_verified_at",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "varchar(64)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "otp_hash",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "0",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "otp_attempts",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "otp_expires_at",
-      "entityType": "columns",
-      "table": "qr_logins"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "otp_sent_at",
+      "name": "approver_auth_version",
       "entityType": "columns",
       "table": "qr_logins"
     },
@@ -2939,7 +3249,7 @@
       "table": "qualities"
     },
     {
-      "type": "varchar(60)",
+      "type": "varchar(120)",
       "notNull": true,
       "autoIncrement": false,
       "default": null,
@@ -2949,104 +3259,6 @@
       "collation": null,
       "generated": null,
       "name": "name",
-      "entityType": "columns",
-      "table": "qualities"
-    },
-    {
-      "type": "varchar(16)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "family",
-      "entityType": "columns",
-      "table": "qualities"
-    },
-    {
-      "type": "double",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "denier_or_count",
-      "entityType": "columns",
-      "table": "qualities"
-    },
-    {
-      "type": "int",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "ply",
-      "entityType": "columns",
-      "table": "qualities"
-    },
-    {
-      "type": "varchar(40)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "quality_name",
-      "entityType": "columns",
-      "table": "qualities"
-    },
-    {
-      "type": "varchar(8)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "hsn_code",
-      "entityType": "columns",
-      "table": "qualities"
-    },
-    {
-      "type": "varchar(30)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "tube_color",
-      "entityType": "columns",
-      "table": "qualities"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "aliases",
       "entityType": "columns",
       "table": "qualities"
     },
@@ -3219,328 +3431,6 @@
       "table": "sessions"
     },
     {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "totp_verified_at",
-      "entityType": "columns",
-      "table": "sessions"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "id",
-      "entityType": "columns",
-      "table": "shared_document_links"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "company_id",
-      "entityType": "columns",
-      "table": "shared_document_links"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "challan_id",
-      "entityType": "columns",
-      "table": "shared_document_links"
-    },
-    {
-      "type": "varchar(43)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "code",
-      "entityType": "columns",
-      "table": "shared_document_links"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "created_by",
-      "entityType": "columns",
-      "table": "shared_document_links"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "created_at",
-      "entityType": "columns",
-      "table": "shared_document_links"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "revoked_at",
-      "entityType": "columns",
-      "table": "shared_document_links"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "revoked_by",
-      "entityType": "columns",
-      "table": "shared_document_links"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "id",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "user_id",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "int",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "permission_version",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(64)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "identifier_hash",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(64)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "budget_key",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(64)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "claim_secret_hash",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(64)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "installation_id",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(100)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "device_label",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(64)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "otp_hash",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "encrypted_otp",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "0",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "attempts",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "created_at",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "expires_at",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "consumed_at",
-      "entityType": "columns",
-      "table": "staff_logins"
-    },
-    {
       "type": "varchar(36)",
       "notNull": true,
       "autoIncrement": false,
@@ -3695,34 +3585,6 @@
       "table": "tare_items"
     },
     {
-      "type": "varchar(8)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "type",
-      "entityType": "columns",
-      "table": "tare_items"
-    },
-    {
-      "type": "varchar(8)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "material",
-      "entityType": "columns",
-      "table": "tare_items"
-    },
-    {
       "type": "double",
       "notNull": false,
       "autoIncrement": false,
@@ -3732,21 +3594,21 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "grams",
+      "name": "weight_kg",
       "entityType": "columns",
       "table": "tare_items"
     },
     {
-      "type": "int",
+      "type": "varchar(8)",
       "notNull": true,
       "autoIncrement": false,
-      "default": "1",
+      "default": "'cone'",
       "onUpdateNow": false,
       "onUpdateNowFsp": null,
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "active",
+      "name": "applies_to",
       "entityType": "columns",
       "table": "tare_items"
     },
@@ -3791,62 +3653,6 @@
       "name": "deleted_at",
       "entityType": "columns",
       "table": "tare_items"
-    },
-    {
-      "type": "varchar(16)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "telegram_id",
-      "entityType": "columns",
-      "table": "telegram_admins"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "1",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "enabled",
-      "entityType": "columns",
-      "table": "telegram_admins"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "created_at",
-      "entityType": "columns",
-      "table": "telegram_admins"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "updated_at",
-      "entityType": "columns",
-      "table": "telegram_admins"
     },
     {
       "type": "varchar(36)",
@@ -3900,7 +3706,7 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "group_id",
+      "name": "chat_id",
       "entityType": "columns",
       "table": "telegram_pending_actions"
     },
@@ -4045,16 +3851,30 @@
       "table": "users"
     },
     {
-      "type": "varchar(32)",
-      "notNull": false,
+      "type": "varchar(10)",
+      "notNull": true,
       "autoIncrement": false,
-      "default": null,
+      "default": "'staff'",
       "onUpdateNow": false,
       "onUpdateNowFsp": null,
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "username",
+      "name": "role",
+      "entityType": "columns",
+      "table": "users"
+    },
+    {
+      "type": "varchar(300)",
+      "notNull": true,
+      "autoIncrement": false,
+      "default": "''",
+      "onUpdateNow": false,
+      "onUpdateNowFsp": null,
+      "charSet": null,
+      "collation": null,
+      "generated": null,
+      "name": "access",
       "entityType": "columns",
       "table": "users"
     },
@@ -4069,34 +3889,6 @@
       "collation": null,
       "generated": null,
       "name": "name",
-      "entityType": "columns",
-      "table": "users"
-    },
-    {
-      "type": "varchar(20)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "'staff'",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "role",
-      "entityType": "columns",
-      "table": "users"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "work_role_id",
       "entityType": "columns",
       "table": "users"
     },
@@ -4124,35 +3916,7 @@
       "charSet": null,
       "collation": null,
       "generated": null,
-      "name": "permission_version",
-      "entityType": "columns",
-      "table": "users"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "approved_by",
-      "entityType": "columns",
-      "table": "users"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": false,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "approved_at",
+      "name": "auth_version",
       "entityType": "columns",
       "table": "users"
     },
@@ -4183,182 +3947,23 @@
       "name": "updated_at",
       "entityType": "columns",
       "table": "users"
-    },
-    {
-      "type": "varchar(191)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "key",
-      "entityType": "columns",
-      "table": "history_version_counters"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "0",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "last_version",
-      "entityType": "columns",
-      "table": "history_version_counters"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "id",
-      "entityType": "columns",
-      "table": "work_roles"
-    },
-    {
-      "type": "varchar(60)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "name",
-      "entityType": "columns",
-      "table": "work_roles"
-    },
-    {
-      "type": "varchar(240)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "name_key",
-      "entityType": "columns",
-      "table": "work_roles"
-    },
-    {
-      "type": "text",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "permissions",
-      "entityType": "columns",
-      "table": "work_roles"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "0",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "all_work_permissions",
-      "entityType": "columns",
-      "table": "work_roles"
-    },
-    {
-      "type": "int",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": "1",
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "version",
-      "entityType": "columns",
-      "table": "work_roles"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "created_at",
-      "entityType": "columns",
-      "table": "work_roles"
-    },
-    {
-      "type": "varchar(24)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "updated_at",
-      "entityType": "columns",
-      "table": "work_roles"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "created_by",
-      "entityType": "columns",
-      "table": "work_roles"
-    },
-    {
-      "type": "varchar(36)",
-      "notNull": true,
-      "autoIncrement": false,
-      "default": null,
-      "onUpdateNow": false,
-      "onUpdateNowFsp": null,
-      "charSet": null,
-      "collation": null,
-      "generated": null,
-      "name": "updated_by",
-      "entityType": "columns",
-      "table": "work_roles"
     },
     {
       "columns": [
-        "record_id",
-        "batch_id"
+        "lot_id",
+        "position"
       ],
       "name": "PRIMARY",
-      "table": "operation_batch_allocations",
+      "table": "job_work_lot_orders",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
+        "source_lot_id",
+        "target_lot_id"
+      ],
+      "name": "PRIMARY",
+      "table": "job_work_redyes",
       "entityType": "pks"
     },
     {
@@ -4402,7 +4007,23 @@
         "id"
       ],
       "name": "PRIMARY",
-      "table": "batches",
+      "table": "challan_drafts",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
+        "id"
+      ],
+      "name": "PRIMARY",
+      "table": "change_history",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
+        "id"
+      ],
+      "name": "PRIMARY",
+      "table": "color_recipes",
       "entityType": "pks"
     },
     {
@@ -4426,6 +4047,14 @@
         "id"
       ],
       "name": "PRIMARY",
+      "table": "delivery_lines",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
+        "id"
+      ],
+      "name": "PRIMARY",
       "table": "devices",
       "entityType": "pks"
     },
@@ -4434,7 +4063,7 @@
         "id"
       ],
       "name": "PRIMARY",
-      "table": "dye_catalog",
+      "table": "job_work_lots",
       "entityType": "pks"
     },
     {
@@ -4442,15 +4071,7 @@
         "id"
       ],
       "name": "PRIMARY",
-      "table": "history",
-      "entityType": "pks"
-    },
-    {
-      "columns": [
-        "party_id"
-      ],
-      "name": "PRIMARY",
-      "table": "job_workers",
+      "table": "job_work_returns",
       "entityType": "pks"
     },
     {
@@ -4466,7 +4087,7 @@
         "id"
       ],
       "name": "PRIMARY",
-      "table": "management_events",
+      "table": "login_codes",
       "entityType": "pks"
     },
     {
@@ -4475,6 +4096,14 @@
       ],
       "name": "PRIMARY",
       "table": "operation_records",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
+        "order_line_id"
+      ],
+      "name": "PRIMARY",
+      "table": "order_line_progress",
       "entityType": "pks"
     },
     {
@@ -4499,22 +4128,6 @@
       ],
       "name": "PRIMARY",
       "table": "orders",
-      "entityType": "pks"
-    },
-    {
-      "columns": [
-        "user_id"
-      ],
-      "name": "PRIMARY",
-      "table": "owner_authenticators",
-      "entityType": "pks"
-    },
-    {
-      "columns": [
-        "batch_id"
-      ],
-      "name": "PRIMARY",
-      "table": "packing_box_links",
       "entityType": "pks"
     },
     {
@@ -4562,31 +4175,7 @@
         "id"
       ],
       "name": "PRIMARY",
-      "table": "shared_document_links",
-      "entityType": "pks"
-    },
-    {
-      "columns": [
-        "id"
-      ],
-      "name": "PRIMARY",
-      "table": "staff_logins",
-      "entityType": "pks"
-    },
-    {
-      "columns": [
-        "id"
-      ],
-      "name": "PRIMARY",
       "table": "tare_items",
-      "entityType": "pks"
-    },
-    {
-      "columns": [
-        "telegram_id"
-      ],
-      "name": "PRIMARY",
-      "table": "telegram_admins",
       "entityType": "pks"
     },
     {
@@ -4603,22 +4192,6 @@
       ],
       "name": "PRIMARY",
       "table": "users",
-      "entityType": "pks"
-    },
-    {
-      "columns": [
-        "key"
-      ],
-      "name": "PRIMARY",
-      "table": "history_version_counters",
-      "entityType": "pks"
-    },
-    {
-      "columns": [
-        "id"
-      ],
-      "name": "PRIMARY",
-      "table": "work_roles",
       "entityType": "pks"
     },
     {
@@ -4642,21 +4215,13 @@
         {
           "value": "company_id",
           "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "idx_batches_company",
-      "entityType": "indexes",
-      "table": "batches"
-    },
-    {
-      "columns": [
+        },
         {
-          "value": "owner_id",
+          "value": "updated_at",
+          "isExpression": false
+        },
+        {
+          "value": "id",
           "isExpression": false
         }
       ],
@@ -4665,14 +4230,18 @@
       "algorithm": null,
       "lock": null,
       "nameExplicit": true,
-      "name": "idx_batches_owner",
+      "name": "idx_challan_drafts_company",
       "entityType": "indexes",
-      "table": "batches"
+      "table": "challan_drafts"
     },
     {
       "columns": [
         {
-          "value": "party_id",
+          "value": "at",
+          "isExpression": false
+        },
+        {
+          "value": "id",
           "isExpression": false
         }
       ],
@@ -4681,9 +4250,57 @@
       "algorithm": null,
       "lock": null,
       "nameExplicit": true,
-      "name": "idx_colors_party",
+      "name": "idx_change_history_at",
       "entityType": "indexes",
-      "table": "colors"
+      "table": "change_history"
+    },
+    {
+      "columns": [
+        {
+          "value": "area",
+          "isExpression": false
+        },
+        {
+          "value": "at",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_change_history_area",
+      "entityType": "indexes",
+      "table": "change_history"
+    },
+    {
+      "columns": [
+        {
+          "value": "deleted_at",
+          "isExpression": false
+        },
+        {
+          "value": "quality_id",
+          "isExpression": false
+        },
+        {
+          "value": "color_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_color_recipes_deleted_quality_color",
+      "entityType": "indexes",
+      "table": "color_recipes"
     },
     {
       "columns": [
@@ -4728,6 +4345,94 @@
     {
       "columns": [
         {
+          "value": "record_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_delivery_lines_record",
+      "entityType": "indexes",
+      "table": "delivery_lines"
+    },
+    {
+      "columns": [
+        {
+          "value": "company_id",
+          "isExpression": false
+        },
+        {
+          "value": "deleted_at",
+          "isExpression": false
+        },
+        {
+          "value": "order_line_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_delivery_lines_line",
+      "entityType": "indexes",
+      "table": "delivery_lines"
+    },
+    {
+      "columns": [
+        {
+          "value": "company_id",
+          "isExpression": false
+        },
+        {
+          "value": "deleted_at",
+          "isExpression": false
+        },
+        {
+          "value": "order_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_delivery_lines_order",
+      "entityType": "indexes",
+      "table": "delivery_lines"
+    },
+    {
+      "columns": [
+        {
+          "value": "company_id",
+          "isExpression": false
+        },
+        {
+          "value": "deleted_at",
+          "isExpression": false
+        },
+        {
+          "value": "lot_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_delivery_lines_lot",
+      "entityType": "indexes",
+      "table": "delivery_lines"
+    },
+    {
+      "columns": [
+        {
           "value": "user_id",
           "isExpression": false
         }
@@ -4764,47 +4469,47 @@
     {
       "columns": [
         {
-          "value": "catalog_key",
+          "value": "order_line_id",
           "isExpression": false
         }
       ],
-      "isUnique": true,
+      "isUnique": false,
       "using": null,
       "algorithm": null,
       "lock": null,
       "nameExplicit": true,
-      "name": "idx_dye_catalog_key",
+      "name": "idx_jw_lot_orders_line",
       "entityType": "indexes",
-      "table": "dye_catalog"
+      "table": "job_work_lot_orders"
     },
     {
       "columns": [
         {
-          "value": "entity",
-          "isExpression": false
-        },
-        {
-          "value": "record_id",
-          "isExpression": false
-        },
-        {
-          "value": "version",
+          "value": "order_id",
           "isExpression": false
         }
       ],
-      "isUnique": true,
+      "isUnique": false,
       "using": null,
       "algorithm": null,
       "lock": null,
       "nameExplicit": true,
-      "name": "idx_history_record",
+      "name": "idx_jw_lot_orders_order",
       "entityType": "indexes",
-      "table": "history"
+      "table": "job_work_lot_orders"
     },
     {
       "columns": [
         {
-          "value": "at",
+          "value": "company_id",
+          "isExpression": false
+        },
+        {
+          "value": "deleted_at",
+          "isExpression": false
+        },
+        {
+          "value": "date",
           "isExpression": false
         },
         {
@@ -4817,9 +4522,141 @@
       "algorithm": null,
       "lock": null,
       "nameExplicit": true,
-      "name": "idx_history_expiry",
+      "name": "idx_jw_lots_company_date",
       "entityType": "indexes",
-      "table": "history"
+      "table": "job_work_lots"
+    },
+    {
+      "columns": [
+        {
+          "value": "record_id",
+          "isExpression": false
+        },
+        {
+          "value": "position",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_jw_lots_record_pos",
+      "entityType": "indexes",
+      "table": "job_work_lots"
+    },
+    {
+      "columns": [
+        {
+          "value": "company_id",
+          "isExpression": false
+        },
+        {
+          "value": "deleted_at",
+          "isExpression": false
+        },
+        {
+          "value": "job_worker_id",
+          "isExpression": false
+        },
+        {
+          "value": "closed_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_jw_lots_company_worker",
+      "entityType": "indexes",
+      "table": "job_work_lots"
+    },
+    {
+      "columns": [
+        {
+          "value": "company_id",
+          "isExpression": false
+        },
+        {
+          "value": "deleted_at",
+          "isExpression": false
+        },
+        {
+          "value": "lot_no",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_jw_lots_company_lot_no",
+      "entityType": "indexes",
+      "table": "job_work_lots"
+    },
+    {
+      "columns": [
+        {
+          "value": "target_lot_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_jw_redyes_target",
+      "entityType": "indexes",
+      "table": "job_work_redyes"
+    },
+    {
+      "columns": [
+        {
+          "value": "lot_id",
+          "isExpression": false
+        },
+        {
+          "value": "date",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_jw_returns_lot_date",
+      "entityType": "indexes",
+      "table": "job_work_returns"
+    },
+    {
+      "columns": [
+        {
+          "value": "company_id",
+          "isExpression": false
+        },
+        {
+          "value": "date",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_jw_returns_company_date",
+      "entityType": "indexes",
+      "table": "job_work_returns"
     },
     {
       "columns": [
@@ -4840,11 +4677,7 @@
     {
       "columns": [
         {
-          "value": "at",
-          "isExpression": false
-        },
-        {
-          "value": "id",
+          "value": "user_id",
           "isExpression": false
         }
       ],
@@ -4853,14 +4686,14 @@
       "algorithm": null,
       "lock": null,
       "nameExplicit": true,
-      "name": "idx_management_events_at",
+      "name": "idx_login_codes_user",
       "entityType": "indexes",
-      "table": "management_events"
+      "table": "login_codes"
     },
     {
       "columns": [
         {
-          "value": "batch_id",
+          "value": "expires_at",
           "isExpression": false
         }
       ],
@@ -4869,9 +4702,29 @@
       "algorithm": null,
       "lock": null,
       "nameExplicit": true,
-      "name": "idx_operation_batch_allocations_batch",
+      "name": "idx_login_codes_expiry",
       "entityType": "indexes",
-      "table": "operation_batch_allocations"
+      "table": "login_codes"
+    },
+    {
+      "columns": [
+        {
+          "value": "budget_key",
+          "isExpression": false
+        },
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_login_codes_budget",
+      "entityType": "indexes",
+      "table": "login_codes"
     },
     {
       "columns": [
@@ -4924,6 +4777,54 @@
       "name": "idx_operation_records_bin",
       "entityType": "indexes",
       "table": "operation_records"
+    },
+    {
+      "columns": [
+        {
+          "value": "company_id",
+          "isExpression": false
+        },
+        {
+          "value": "need_to_send",
+          "isExpression": false
+        },
+        {
+          "value": "need_at_worker",
+          "isExpression": false
+        },
+        {
+          "value": "need_ready",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_olp_company_needs",
+      "entityType": "indexes",
+      "table": "order_line_progress"
+    },
+    {
+      "columns": [
+        {
+          "value": "company_id",
+          "isExpression": false
+        },
+        {
+          "value": "stage",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "using": null,
+      "algorithm": null,
+      "lock": null,
+      "nameExplicit": true,
+      "name": "idx_olp_company_stage",
+      "entityType": "indexes",
+      "table": "order_line_progress"
     },
     {
       "columns": [
@@ -5192,90 +5093,6 @@
     {
       "columns": [
         {
-          "value": "code",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "uq_shared_document_links_code",
-      "entityType": "indexes",
-      "table": "shared_document_links"
-    },
-    {
-      "columns": [
-        {
-          "value": "challan_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "idx_shared_document_links_challan",
-      "entityType": "indexes",
-      "table": "shared_document_links"
-    },
-    {
-      "columns": [
-        {
-          "value": "user_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "idx_staff_logins_user",
-      "entityType": "indexes",
-      "table": "staff_logins"
-    },
-    {
-      "columns": [
-        {
-          "value": "expires_at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "idx_staff_logins_expiry",
-      "entityType": "indexes",
-      "table": "staff_logins"
-    },
-    {
-      "columns": [
-        {
-          "value": "budget_key",
-          "isExpression": false
-        },
-        {
-          "value": "created_at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "idx_staff_logins_budget",
-      "entityType": "indexes",
-      "table": "staff_logins"
-    },
-    {
-      "columns": [
-        {
           "value": "expires_at",
           "isExpression": false
         },
@@ -5313,25 +5130,9 @@
       "algorithm": null,
       "lock": null,
       "nameExplicit": true,
-      "name": "idx_tare_items_active_name",
+      "name": "idx_tare_items_name",
       "entityType": "indexes",
       "table": "tare_items"
-    },
-    {
-      "columns": [
-        {
-          "value": "enabled",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "idx_telegram_admins_enabled",
-      "entityType": "indexes",
-      "table": "telegram_admins"
     },
     {
       "columns": [
@@ -5403,81 +5204,33 @@
     },
     {
       "columns": [
-        {
-          "value": "username",
-          "isExpression": false
-        }
+        "quality_id"
       ],
-      "isUnique": true,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "idx_users_username",
-      "entityType": "indexes",
-      "table": "users"
-    },
-    {
-      "columns": [
-        {
-          "value": "name_key",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "idx_work_roles_name_key",
-      "entityType": "indexes",
-      "table": "work_roles"
-    },
-    {
-      "columns": [
-        {
-          "value": "name",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "using": null,
-      "algorithm": null,
-      "lock": null,
-      "nameExplicit": true,
-      "name": "idx_work_roles_name",
-      "entityType": "indexes",
-      "table": "work_roles"
-    },
-    {
-      "columns": [
-        "company_id"
-      ],
-      "tableTo": "companies",
+      "tableTo": "qualities",
       "columnsTo": [
         "id"
       ],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
-      "name": "batches_company_id_companies_id_fkey",
+      "name": "color_recipes_quality_id_qualities_id_fkey",
       "entityType": "fks",
-      "table": "batches"
+      "table": "color_recipes"
     },
     {
       "columns": [
-        "party_id"
+        "color_id"
       ],
-      "tableTo": "parties",
+      "tableTo": "colors",
       "columnsTo": [
         "id"
       ],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
-      "name": "colors_party_id_parties_id_fkey",
+      "name": "color_recipes_color_id_colors_id_fkey",
       "entityType": "fks",
-      "table": "colors"
+      "table": "color_recipes"
     },
     {
       "columns": [
@@ -5505,21 +5258,6 @@
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
-      "name": "job_workers_party_id_parties_id_fkey",
-      "entityType": "fks",
-      "table": "job_workers"
-    },
-    {
-      "columns": [
-        "party_id"
-      ],
-      "tableTo": "parties",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
       "name": "locations_party_id_parties_id_fkey",
       "entityType": "fks",
       "table": "locations"
@@ -5535,7 +5273,7 @@
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
-      "name": "order_lines_order_fk",
+      "name": "order_lines_order_id_orders_id_fkey",
       "entityType": "fks",
       "table": "order_lines"
     },
@@ -5550,7 +5288,22 @@
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
-      "name": "order_lines_color_fk",
+      "name": "order_lines_color_id_colors_id_fkey",
+      "entityType": "fks",
+      "table": "order_lines"
+    },
+    {
+      "columns": [
+        "job_worker_id"
+      ],
+      "tableTo": "parties",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "order_lines_job_worker_id_parties_id_fkey",
       "entityType": "fks",
       "table": "order_lines"
     },
@@ -5565,7 +5318,7 @@
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
-      "name": "order_sequences_company_fk",
+      "name": "order_sequences_company_id_companies_id_fkey",
       "entityType": "fks",
       "table": "order_sequences"
     },
@@ -5580,7 +5333,7 @@
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
-      "name": "orders_company_fk",
+      "name": "orders_company_id_companies_id_fkey",
       "entityType": "fks",
       "table": "orders"
     },
@@ -5595,39 +5348,9 @@
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
-      "name": "orders_party_fk",
+      "name": "orders_party_id_parties_id_fkey",
       "entityType": "fks",
       "table": "orders"
-    },
-    {
-      "columns": [
-        "user_id"
-      ],
-      "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "name": "owner_authenticators_user_fk",
-      "entityType": "fks",
-      "table": "owner_authenticators"
-    },
-    {
-      "columns": [
-        "granted_to"
-      ],
-      "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "name": "qr_logins_granted_to_users_id_fkey",
-      "entityType": "fks",
-      "table": "qr_logins"
     },
     {
       "columns": [
@@ -5658,51 +5381,6 @@
       "name": "sessions_device_id_devices_id_fkey",
       "entityType": "fks",
       "table": "sessions"
-    },
-    {
-      "columns": [
-        "company_id"
-      ],
-      "tableTo": "companies",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "name": "shared_document_links_company_id_companies_id_fkey",
-      "entityType": "fks",
-      "table": "shared_document_links"
-    },
-    {
-      "columns": [
-        "challan_id"
-      ],
-      "tableTo": "operation_records",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "name": "shared_document_links_challan_id_operation_records_id_fkey",
-      "entityType": "fks",
-      "table": "shared_document_links"
-    },
-    {
-      "columns": [
-        "work_role_id"
-      ],
-      "tableTo": "work_roles",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "name": "users_work_role_id_work_roles_id_fkey",
-      "entityType": "fks",
-      "table": "users"
     }
   ],
   "renames": []

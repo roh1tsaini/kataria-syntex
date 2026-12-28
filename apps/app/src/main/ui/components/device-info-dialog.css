@@ -1,6 +1,5 @@
 /* Device details popup: a compact centered dialog on wide layouts and the
-   shared floating bottom island on phones (`presentation="form"`). Classes use
-   the `device-popup-` prefix so they never meet older `device-info-` rules. */
+   shared floating bottom island on phones (`presentation="form"`). */
 
 .device-popup {
   --form-dialog-w: var(--approval-dialog-w);

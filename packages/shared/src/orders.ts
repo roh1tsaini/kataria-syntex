@@ -120,7 +120,6 @@ export const orderStatusActionSchema = discriminatedUnion("target", [
   }),
 ]);
 export type OrderStatusAction = ZodOutput<typeof orderStatusActionSchema>;
-export const orderDeleteInputSchema = strictObject({ revision: positiveInt });
 const nullableString = string().nullable();
 export const orderLineRecordSchema = strictObject({
   id,
@@ -128,14 +127,14 @@ export const orderLineRecordSchema = strictObject({
   denier: string(),
   colorId: nullableString,
   colorName: nullableString,
-  jobWorkerId: nullableString.default(null),
-  jobWorkerName: nullableString.default(null),
+  jobWorkerId: nullableString,
+  jobWorkerName: nullableString,
   targetKg: positiveMeasurementKg.nullable(),
   targetCones: positiveInt.nullable(),
   status: orderStatusSchema,
   statusReason: nullableString,
   statusChangedAt: nullableString,
-  finishedBy: nullableString.optional(),
+  finishedBy: nullableString,
   progress: orderRowProgressSchema.optional(),
   stage: orderRowStageSchema.optional(),
 });
@@ -263,13 +262,13 @@ export type OrderOption = ZodOutput<typeof orderOptionSchema>;
 export const orderOptionsPageSchema = strictObject({
   orders: array(orderOptionSchema),
   nextCursor: orderCursorSchema.nullable(),
-  prevCursor: orderCursorSchema.nullable().optional(),
+  prevCursor: orderCursorSchema.nullable(),
 });
 export type OrderOptionsPage = ZodOutput<typeof orderOptionsPageSchema>;
 export const orderPageSchema = strictObject({
   orders: array(orderRecordSchema),
   nextCursor: orderCursorSchema.nullable(),
-  prevCursor: orderCursorSchema.nullable().optional(),
+  prevCursor: orderCursorSchema.nullable(),
   summary: orderSummarySchema,
 });
 export type OrderPage = ZodOutput<typeof orderPageSchema>;

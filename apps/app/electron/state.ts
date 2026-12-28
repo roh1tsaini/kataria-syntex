@@ -21,9 +21,8 @@ export type DesktopState = {
 const FILE = () => join(app.getPath("userData"), "desktop-state.json");
 
 /** A stored theme background is only trusted back in strict `#rrggbb` hex
- *  form: the window constructor and `setBackgroundColor` reject anything
- *  else, and a hand-edited or older-build state file must degrade to the
- *  built-in default instead of throwing at startup. */
+ *  form so a hand-edited state file degrades to the default instead of
+ *  throwing at startup. */
 const STRICT_HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 function strictHexColor(value: unknown): string | undefined {

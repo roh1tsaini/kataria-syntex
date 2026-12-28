@@ -102,16 +102,12 @@ export const qrLogins = mysqlTable(
     code: varchar("code", { length: 64 }).notNull().unique(),
     // SHA-256 of the secret the waiting device keeps to itself. The QR carries
     // the request id only, so a screenshot or a forwarded link cannot be claimed.
-    claimSecretHash: varchar("claim_secret_hash", { length: 64 })
-      .notNull()
-      .default(""),
+    claimSecretHash: varchar("claim_secret_hash", { length: 64 }).notNull(),
     // Shown on the approve screen so the person approving reads which device is
     // asking, not just whose account it would open.
-    deviceLabel: varchar("device_label", { length: 100 }).notNull().default(""),
-    devicePlatform: varchar("device_platform", { length: 10 })
-      .notNull()
-      .default("web"),
-    installationId: varchar("installation_id", { length: 64 }),
+    deviceLabel: varchar("device_label", { length: 100 }).notNull(),
+    devicePlatform: varchar("device_platform", { length: 10 }).notNull(),
+    installationId: varchar("installation_id", { length: 64 }).notNull(),
     deviceUserAgent: varchar("device_user_agent", { length: 500 }),
     status: varchar("status", { length: 10 }).notNull().default("pending"),
     approvedBy: varchar("approved_by", { length: 36 }).references(

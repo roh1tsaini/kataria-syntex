@@ -16,7 +16,7 @@ import {
 } from "@/lib/job-work-flow-queries";
 import { colorPickerOptions } from "@/lib/master-options";
 import { registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/register-queries";
+import { masterListQuery } from "@/lib/masters-api";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";

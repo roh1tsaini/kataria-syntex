@@ -351,6 +351,7 @@ describe("order row helpers (Section 9 needs)", () => {
           status: "open",
           statusReason: null,
           statusChangedAt: null,
+          finishedBy: null,
         },
         {
           id: "l2",
@@ -365,6 +366,7 @@ describe("order row helpers (Section 9 needs)", () => {
           status: "cancelled",
           statusReason: null,
           statusChangedAt: null,
+          finishedBy: null,
         },
       ],
       progress: {

@@ -451,8 +451,8 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // `page-skeletons`, `register-chrome` and `register-loading`
                 // are reached through `shell-boot-skeleton`'s dependency
                 // capture; the select trigger class lives in
-                // `ui/lib/select-trigger-class`, so that capture no longer
-                // reaches the select overlay family. The theme hook, the
+                // `ui/lib/select-trigger-class`, so that capture stays off
+                // the select overlay family. The theme hook, the
                 // shortcut table, the shell's session and document helpers,
                 // the overlay registry, `cn`, the form-factor and
                 // loading-delay hooks, the work-route map and the nav config
@@ -460,7 +460,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // reaches the browser inside this one chunk instead of four
                 // more requests.
                 name: "shell-shared",
-                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|platform-whatsapp|masters-api|device-permissions|work-route|lazy-route)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|work-shortcuts|session-hint|document-tabbed|overlay-registry|choice-open|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|platform-whatsapp|masters-api|device-permissions|work-route|lazy-route)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|keyboard-inset|work-shortcuts|session-hint|document-tabbed|overlay-registry|choice-open|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
                 priority: 30,
               },
               {
@@ -487,7 +487,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
               {
                 // The two small primitives the sign-in screen and scan-approve
                 // read directly. Claimed ahead of `ui-form-fields` so that
-                // chunk no longer captures them and pulls the overlay stack
+                // chunk does not capture them and pull the overlay stack
                 // into guest pages.
                 name: "ui-form-primitives",
                 test: /src[\\/]main[\\/]ui[\\/]components[\\/]ui[\\/](?:field|label)\./,
@@ -506,7 +506,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
               {
                 // Small form primitives the dialog and form screens mount.
                 name: "ui-forms",
-                test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|lead-tile|screen-notice|sliding-choice|suffix-input|ui[\\/](?:badge|checkbox|textarea))))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|lead-tile|screen-notice|suffix-input|ui[\\/](?:badge|checkbox|textarea|sliding-choice))))\./,
               },
               {
                 // The search category list is read by the shell's Search page
@@ -527,7 +527,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // Nothing here is reachable from boot: every entry in this list
                 // is imported by a lazy page or its loader.
                 name: "register-queries",
-                test: /src[\\/]main[\\/]lib[\\/](?:register-queries|master-register-queries|orders-queries|operation-queries|recycle-bin-queries)\./,
+                test: /src[\\/]main[\\/]lib[\\/](?:master-register-queries|orders-queries|operation-queries|recycle-bin-queries)\./,
                 minSize: 0,
               },
             ],

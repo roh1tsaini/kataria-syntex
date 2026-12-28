@@ -27,7 +27,7 @@ import {
   emptyOrderProgress,
   type OrderStatus,
 } from "@kataria-syntex/shared/orders-core";
-import { roundKg3 } from "@kataria-syntex/shared/challan-core";
+import { roundKg } from "@kataria-syntex/shared/challan-core";
 import {
   challanRecordSchema,
   type ChallanRecord,
@@ -377,13 +377,13 @@ async function orderProgressFor(
       return [
         record.id,
         {
-          orderedKg: roundKg3(progress.orderedKg),
+          orderedKg: roundKg(progress.orderedKg),
           orderedCones: Math.round(progress.orderedCones),
-          sentKg: roundKg3(progress.sentKg),
+          sentKg: roundKg(progress.sentKg),
           sentCones: Math.round(progress.sentCones),
-          receivedKg: roundKg3(progress.receivedKg),
+          receivedKg: roundKg(progress.receivedKg),
           receivedCones: Math.round(progress.receivedCones),
-          dispatchedKg: roundKg3(progress.dispatchedKg),
+          dispatchedKg: roundKg(progress.dispatchedKg),
           dispatchedCones: Math.round(progress.dispatchedCones),
         },
       ];
@@ -402,7 +402,7 @@ function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
         ? NO_CHALLAN_LABEL
         : (item.record.challanNo ?? NO_CHALLAN_LABEL),
       partyName: item.record.jobWorkerName,
-      netKg: roundKg3(Math.max(0, item.record.totalNetKg ?? 0)),
+      netKg: roundKg(Math.max(0, item.record.totalNetKg ?? 0)),
       cones:
         item.record.totalCones !== null
           ? Math.max(0, Math.round(item.record.totalCones))
@@ -417,7 +417,7 @@ function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
     cones: Math.max(0, Math.round(item.record.totalCones)),
     number: item.record.challanNo,
     partyName: item.record.partyName,
-    netKg: roundKg3(Math.max(0, item.record.totalNetKg)),
+    netKg: roundKg(Math.max(0, item.record.totalNetKg)),
     status: item.record.challanType,
   };
 }
@@ -491,13 +491,13 @@ export async function getOrder(
       ...record,
       lines: linesWithProgress,
       progress: {
-        orderedKg: roundKg3(progress.orderedKg),
+        orderedKg: roundKg(progress.orderedKg),
         orderedCones: Math.round(progress.orderedCones),
-        sentKg: roundKg3(progress.sentKg),
+        sentKg: roundKg(progress.sentKg),
         sentCones: Math.round(progress.sentCones),
-        receivedKg: roundKg3(progress.receivedKg),
+        receivedKg: roundKg(progress.receivedKg),
         receivedCones: Math.round(progress.receivedCones),
-        dispatchedKg: roundKg3(progress.dispatchedKg),
+        dispatchedKg: roundKg(progress.dispatchedKg),
         dispatchedCones: Math.round(progress.dispatchedCones),
       },
     },

@@ -76,7 +76,7 @@ describe("job work print view", () => {
     expect(view.remarks).toBe("Dye deep");
     expect(view.copies).toEqual(["Original", "Duplicate"]);
     expect(view.rows[0]).toEqual({
-      boxNo: "1596",
+      boxNo: "BOX-1596",
       bags: null,
       cheese: 5,
       grossKg: 10,
@@ -267,6 +267,7 @@ const challanRecord: ChallanRecord = challanRecordSchema.parse({
   partyName: "Shree Textiles",
   deliveryLocationId: null,
   deliveryLocationLabel: "",
+  tareItems: [],
   remarks: "",
   rows: [
     {
@@ -279,11 +280,16 @@ const challanRecord: ChallanRecord = challanRecordSchema.parse({
       bags: "1",
       cones: "5",
       grossKg: "10",
+      baseTareKg: "",
       lessKg: "0.5",
+      orderId: null,
+      orderLineId: null,
+      lotId: null,
     },
   ],
   challanNo: "DC1-5",
   financialYear: "FY 2026-27",
+  finishLineIds: [],
   reason: "",
   totalRows: 1,
   totalBags: 1,
@@ -314,22 +320,6 @@ describe("delivery challan print view", () => {
     ).toBe("Challan");
   });
 
-  test("never prints reject rows on a delivery challan", () => {
-    const rejectRow = {
-      ...challanRecord.rows[0],
-      key: "row2",
-      boxNo: "BOX-2",
-      lotNo: "REJECTED",
-      isReject: true,
-    };
-    const view = deliveryChallanView(
-      { ...challanRecord, rows: [...challanRecord.rows, rejectRow] },
-      { ...sources, party: null },
-    );
-    expect(view.rows).toHaveLength(1);
-    expect(view.rows[0]?.lotNo).toBe("L1");
-  });
-
   test("applies saved header tare items and row base tare to loose rows", () => {
     const recordWithTare = challanRecordSchema.parse({
       ...challanRecord,
@@ -353,6 +343,9 @@ describe("delivery challan print view", () => {
           cones: "10",
           grossKg: "15",
           baseTareKg: "0.05",
+          orderId: null,
+          orderLineId: null,
+          lotId: null,
           lessKg: null,
         },
       ],

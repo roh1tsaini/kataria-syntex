@@ -570,12 +570,8 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
       order: { id: string; revision: number };
     };
     const deleted = await api.request(
-      `/api/orders/${order.id}?company=${companyId}`,
-      {
-        method: "DELETE",
-        headers: json,
-        body: JSON.stringify({ revision: order.revision }),
-      },
+      `/api/orders/${order.id}?company=${companyId}&revision=${order.revision}`,
+      { method: "DELETE" },
     );
     expect(deleted.status).toBe(204);
     return order.id;

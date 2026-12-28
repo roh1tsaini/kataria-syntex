@@ -16,7 +16,6 @@ import {
   challanRowWeights,
   challanTareBreakdown,
   formatOperationNumber,
-  boxWeights,
 } from "./challan-core";
 
 const challanRow = {
@@ -347,6 +346,7 @@ describe("challan and job work links", () => {
       totalLessKg: 0.5,
       totalNetKg: 9.5,
       financialYear: "FY 2026-27",
+      finishLineIds: [],
       reason: "",
       totalRows: 1,
       totalBags: 1,
@@ -355,58 +355,16 @@ describe("challan and job work links", () => {
       challanRecordSchema.parse({
         ...challan,
         ...recordBase,
+        tareItems: [],
+        rows: challan.rows.map((row) => ({
+          ...row,
+          orderId: null,
+          orderLineId: null,
+          lotId: null,
+        })),
         challanNo: number,
       }).challanNo,
     ).toBe(number);
-  });
-
-  test("old stored records with removed fields still parse", () => {
-    // Schemas strip unknown keys, so old rows read fine without carrying
-    // removed transport and reference values into the current record.
-    const legacy = challanRecordSchema.parse({
-      ...challan,
-      brokerId: "broker-1",
-      broker: "Old Broker",
-      buyersOrderNo: "BUY-OLD",
-      invoiceNo: "INV-OLD",
-      hsnCode: "5402",
-      orderId: "order-1",
-      orderNo: "ORD-7",
-      consigneePartyId: "party-2",
-      consigneeName: "Surat Weaver",
-      consigneeAddress: "Pandesara GIDC",
-      throughPartyId: "party-3",
-      through: "Ratan Transport",
-      ppRrMrNo: "PP-12",
-      lrNo: "LR-34",
-      vehicleNo: "GJ-05-AB-1234",
-      driver: "Ramesh",
-      ewayBillNo: "987654321000",
-      id: "challan-1",
-      revision: 1,
-      updatedAt: "2026-01-02T00:00:00.000Z",
-      totalCones: 5,
-      totalGrossKg: 10,
-      totalLessKg: 0.5,
-      totalNetKg: 9.5,
-      challanNo: "DC1-1",
-      financialYear: "FY 2026-27",
-      reason: "",
-      totalRows: 1,
-      totalBags: 1,
-    });
-    expect(legacy.challanNo).toBe("DC1-1");
-    expect("orderId" in legacy).toBe(false);
-    expect("orderNo" in legacy).toBe(false);
-    expect("brokerId" in legacy).toBe(false);
-    expect("broker" in legacy).toBe(false);
-    expect("buyersOrderNo" in legacy).toBe(false);
-    expect("invoiceNo" in legacy).toBe(false);
-    expect("hsnCode" in legacy).toBe(false);
-    expect("consigneeName" in legacy).toBe(false);
-    expect("through" in legacy).toBe(false);
-    expect("vehicleNo" in legacy).toBe(false);
-    expect("ewayBillNo" in legacy).toBe(false);
   });
 });
 

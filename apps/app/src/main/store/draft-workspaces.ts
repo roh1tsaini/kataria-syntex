@@ -3,7 +3,6 @@ import type {
   ChallanRecord,
 } from "@kataria-syntex/shared/challan";
 
-export { roundKg3 } from "@kataria-syntex/shared/challan-core";
 export type { ChallanType } from "@kataria-syntex/shared/challan-core";
 
 export type ChallanItemDraft = ChallanFields["rows"][number];

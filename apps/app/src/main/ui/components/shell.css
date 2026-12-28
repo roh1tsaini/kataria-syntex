@@ -2509,7 +2509,7 @@
      caps' transforms move: each cap is one `--radius-navigation` square at
      an inline-start corner, filled with the drawer tone and masked to the
      region outside the quarter-disc that the rounded corner cuts away, so
-     it repaints the plain drawer the clipped corner used to reveal. The
+     it repaints the plain drawer behind the rounded corner. The
      caps scale from the page corner itself (scale 1 is the settled open
      radius, shrinking 1:1 with a finger during a dismiss swipe), they
      paint above the scrim pseudo-element, and their transparent disc
@@ -3622,13 +3622,11 @@
     display: contents;
   }
   /* Opening the drawer only dims the bottom floating controls in place. They
-     used to live in the page column, which takes a `transform` while the drawer
-     slides; a transform makes that column the containing block for a fixed
-     child, so the pair was carried sideways onto the dimmed strip and the
-     Search circle smeared along the 70px edge. They are siblings of the column
-     now, so this rule only fades them where they stand and restores them when
-     the drawer lands closed. `scale` is a composited property, so the fade never
-     re-rasterises the circle's fill, and reduced motion zeroes both durations. */
+     are siblings of the page column so its `transform` during the drawer slide
+     does not carry them sideways; this rule only fades them where they stand
+     and restores them when the drawer lands closed. `scale` is a composited
+     property, so the fade never re-rasterises the circle's fill, and reduced
+     motion zeroes both durations. */
   .app-shell-root:is(
       [data-drawer-open="true"],
       [data-drawer-moving="true"],

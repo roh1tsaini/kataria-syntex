@@ -11,9 +11,9 @@ type MotionKind =
   | "spring";
 
 // globals.css is the single numeric authority; this module only reads it.
-// Every curve below is the Wave 1 alias of one of the four motion tokens:
-// `--ease-morph` is `--ease-surface`, `--ease-out` is `--ease-feedback`, so a
-// caller asks for the step it wants and never repeats a cubic-bezier.
+// `--ease-morph` maps to `--ease-surface` and `--ease-out` maps to
+// `--ease-feedback`, so callers ask for the step they want without repeating
+// a cubic-bezier.
 const MOTION_TOKENS: Record<
   MotionKind,
   { duration: `--duration-${string}`; easing: `--ease-${string}` }

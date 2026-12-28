@@ -555,7 +555,7 @@ test.describe("phone floating primary action", () => {
 
   // Reduced motion removes the transition, never the fold (design.md Section
   // 3.2). This block states the preference the rest of the suite disables, so
-  // the folded state is pinned where it used to be skipped.
+  // the folded state stays pinned under reduced motion.
   test.describe("under reduced motion", () => {
     test.use({ reducedMotion: "reduce" });
 

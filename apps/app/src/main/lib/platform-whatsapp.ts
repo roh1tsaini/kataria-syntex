@@ -41,9 +41,7 @@ export type {
 /** True when this shell can host the dedicated WhatsApp tab in its work pane.
  *  False on web and Android, so the tab never appears there. */
 export function supportsWhatsAppTab(): boolean {
-  return Boolean(
-    desktopBridge()?.shareOnWhatsApp && desktopBridge()?.setWhatsAppTab,
-  );
+  return Boolean(desktopBridge());
 }
 
 /** Places the tab over the measured work pane. Null closes a mounted tab.
@@ -66,32 +64,32 @@ export async function focusWhatsAppTab(
 
 /** Discards the tab and all shares from the workspace being left. */
 export async function resetWhatsAppWorkspace(): Promise<void> {
-  await desktopBridge()?.resetWhatsAppWorkspace?.();
+  await desktopBridge()?.resetWhatsAppWorkspace();
 }
 
 /** Notifies the tab strip where focus goes when it leaves WhatsApp's views. */
 export function onWhatsAppFocusReturn(
   cb: (target: WhatsAppFocusTarget) => void,
 ): () => void {
-  return desktopBridge()?.onWhatsAppFocusReturn?.(cb) ?? (() => {});
+  return desktopBridge()?.onWhatsAppFocusReturn(cb) ?? (() => {});
 }
 
 /** The WhatsApp tab's accounts and status, or null where there is none. */
 export async function getWhatsAppState(): Promise<WhatsAppState | null> {
-  return (await desktopBridge()?.getWhatsAppState?.()) ?? null;
+  return (await desktopBridge()?.getWhatsAppState()) ?? null;
 }
 
 export function onWhatsAppState(
   cb: (state: WhatsAppState) => void,
 ): () => void {
-  return desktopBridge()?.onWhatsAppState?.(cb) ?? (() => {});
+  return desktopBridge()?.onWhatsAppState(cb) ?? (() => {});
 }
 
 /** App shortcuts pressed while WhatsApp had keyboard focus. */
 export function onWhatsAppCommand(
   cb: (command: WhatsAppCommand) => void,
 ): () => void {
-  return desktopBridge()?.onWhatsAppCommand?.(cb) ?? (() => {});
+  return desktopBridge()?.onWhatsAppCommand(cb) ?? (() => {});
 }
 
 /** Opens a menu on the transparent view above WhatsApp so the native WhatsApp
@@ -100,20 +98,20 @@ export function onWhatsAppCommand(
 export async function showWhatsAppMenu(
   request: WhatsAppMenuRequest,
 ): Promise<boolean> {
-  return (await desktopBridge()?.showWhatsAppMenu?.(request)) === true;
+  return (await desktopBridge()?.showWhatsAppMenu(request)) === true;
 }
 
 /** Hides the overlay menu, if one is open. With a menu id, only that opening
  *  is hidden. */
 export async function hideWhatsAppMenu(menuId?: string): Promise<void> {
-  await desktopBridge()?.hideWhatsAppMenu?.(menuId);
+  await desktopBridge()?.hideWhatsAppMenu(menuId);
 }
 
 /** A menu item picked on the overlay view. */
 export function onWhatsAppMenuAction(
   cb: (action: WhatsAppMenuAction) => void,
 ): () => void {
-  return desktopBridge()?.onWhatsAppMenuAction?.(cb) ?? (() => {});
+  return desktopBridge()?.onWhatsAppMenuAction(cb) ?? (() => {});
 }
 
 /** The overlay menu closed without a pick (Escape, Tab, outside click, blur
@@ -121,7 +119,7 @@ export function onWhatsAppMenuAction(
 export function onWhatsAppMenuClosed(
   cb: (closed: WhatsAppMenuClosed) => void,
 ): () => void {
-  return desktopBridge()?.onWhatsAppMenuClosed?.(cb) ?? (() => {});
+  return desktopBridge()?.onWhatsAppMenuClosed(cb) ?? (() => {});
 }
 
 const NO_WHATSAPP: WhatsAppAccountResult = { ok: false, error: "invalid" };
@@ -130,32 +128,32 @@ const NO_WHATSAPP: WhatsAppAccountResult = { ok: false, error: "invalid" };
  *  host's answer; `busy` means an attach or sign-in clear is running. */
 export const whatsAppAccounts = {
   reload: async (tabId: string): Promise<WhatsAppAccountResult> =>
-    (await desktopBridge()?.reloadWhatsApp?.(tabId)) ?? NO_WHATSAPP,
+    (await desktopBridge()?.reloadWhatsApp(tabId)) ?? NO_WHATSAPP,
   select: async (
     tabId: string,
     accountId: string,
   ): Promise<WhatsAppAccountResult> =>
-    (await desktopBridge()?.selectWhatsAppAccount?.(tabId, accountId)) ??
+    (await desktopBridge()?.selectWhatsAppAccount(tabId, accountId)) ??
     NO_WHATSAPP,
   add: async (tabId: string): Promise<WhatsAppAccountResult> =>
-    (await desktopBridge()?.addWhatsAppAccount?.(tabId)) ?? NO_WHATSAPP,
+    (await desktopBridge()?.addWhatsAppAccount(tabId)) ?? NO_WHATSAPP,
   rename: async (
     tabId: string,
     accountId: string,
     label: string,
   ): Promise<WhatsAppAccountResult> =>
-    (await desktopBridge()?.renameWhatsAppAccount?.(tabId, accountId, label)) ??
+    (await desktopBridge()?.renameWhatsAppAccount(tabId, accountId, label)) ??
     NO_WHATSAPP,
   remove: async (
     tabId: string,
     accountId: string,
   ): Promise<WhatsAppAccountResult> =>
-    (await desktopBridge()?.removeWhatsAppAccount?.(tabId, accountId)) ??
+    (await desktopBridge()?.removeWhatsAppAccount(tabId, accountId)) ??
     NO_WHATSAPP,
   forget: async (
     tabId: string,
     accountId: string,
   ): Promise<WhatsAppAccountResult> =>
-    (await desktopBridge()?.forgetWhatsAppAccount?.(tabId, accountId)) ??
+    (await desktopBridge()?.forgetWhatsAppAccount(tabId, accountId)) ??
     NO_WHATSAPP,
 };

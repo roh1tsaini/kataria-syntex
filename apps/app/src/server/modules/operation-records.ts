@@ -122,7 +122,7 @@ function decode(kind: OperationKind, row: Pick<Row, "data">): OperationRecord {
     return schema.parse(JSON.parse(row.data)) as OperationRecord;
   } catch {
     // Stored record JSON is written only from validated records, so a row
-    // that no longer parses is corruption, not a client error.
+    // that fails schema validation is corrupt data, not a client error.
     throw new OperationError("operation_corrupt", 500);
   }
 }
@@ -421,8 +421,8 @@ function parseSeriesNumber(
 }
 
 /**
- * Reads one stored document's series and running number for recovery. A
- * corrupt legacy row is skipped instead of failing every later save or read.
+ * Reads one stored document's series and running number for counter recovery.
+ * An unreadable row is skipped instead of blocking later saves or reads.
  */
 function readStoredSeriesNumber(
   data: string,
@@ -506,10 +506,10 @@ async function nextSequenceForSeries(
     .limit(1);
   const [row] = await (lock ? counter.for("update") : counter);
   if (row) return row.next;
-  // No counter row yet (legacy series, or numbering mode just switched):
-  // seed from the highest number already issued instead of restarting at 1.
-  // The scan is bounded to this series, and to the financial year when the
-  // series resets yearly.
+  // No counter row yet (first number in this series or after a numbering-mode
+  // switch): seed from the highest number already issued instead of restarting
+  // at 1. The scan stays bounded to this series, and to the financial year
+  // when the series resets yearly.
   const { first, last } = financialYearDateBounds(date);
   const issuedYear = sql<
     string | null
@@ -1068,8 +1068,7 @@ export function saveOperationRecord(
         }
         const company = input.fields.companyId;
         await lockOperationCompany(tx, company);
-        const draftId =
-          "draftId" in save.input ? (save.input.draftId ?? null) : null;
+        const draftId = save.input.draftId ?? null;
         if (draftId && id !== null) {
           throw new RegisterError("invalid_request", 400);
         }
@@ -1089,260 +1088,252 @@ export function saveOperationRecord(
           null;
         let pendingFinishLineIds: string[] | null = null;
         const history: HistoryRecord[] = [];
-        if (save.kind === "challan") {
-          const old =
-            previous && "challanNo" in previous && "challanType" in previous
-              ? previous
-              : null;
-          const fields = save.input.fields;
-          assertCustomChallanStandalone(fields);
-          assertSeriesCodeAvailable(fields.seriesCode, old?.seriesCode);
-          const resolved = await validateChallanReferences(tx, fields, {
-            allowDeletedParty: old?.partyId === fields.partyId,
-            allowMissingLocation:
-              old !== null &&
-              old.partyId === fields.partyId &&
-              fields.deliveryLocationId !== null &&
-              old.deliveryLocationId === fields.deliveryLocationId,
-            fallbackLocationLabel: old?.deliveryLocationLabel,
-            allowedDeletedColorIds: old
-              ? new Set(
-                  old.rows.flatMap((row) => (row.colorId ? [row.colorId] : [])),
-                )
-              : new Set(),
-          });
+        const old = previous;
+        const fields = save.input.fields;
+        assertCustomChallanStandalone(fields);
+        assertSeriesCodeAvailable(fields.seriesCode);
+        const resolved = await validateChallanReferences(tx, fields, {
+          allowDeletedParty: old?.partyId === fields.partyId,
+          allowMissingLocation:
+            old !== null &&
+            old.partyId === fields.partyId &&
+            fields.deliveryLocationId !== null &&
+            old.deliveryLocationId === fields.deliveryLocationId,
+          fallbackLocationLabel: old?.deliveryLocationLabel,
+          allowedDeletedColorIds: old
+            ? new Set(
+                old.rows.flatMap((row) => (row.colorId ? [row.colorId] : [])),
+              )
+            : new Set(),
+        });
 
-          const rowOrderIds = [
-            ...new Set(
-              fields.rows.flatMap((row) => (row.orderId ? [row.orderId] : [])),
+        const rowOrderIds = [
+          ...new Set(
+            fields.rows.flatMap((row) => (row.orderId ? [row.orderId] : [])),
+          ),
+        ];
+        const rowLineIds = [
+          ...new Set(
+            fields.rows.flatMap((row) =>
+              row.orderLineId ? [row.orderLineId] : [],
             ),
-          ];
-          const rowLineIds = [
-            ...new Set(
-              fields.rows.flatMap((row) =>
-                row.orderLineId ? [row.orderLineId] : [],
+          ),
+        ];
+        const rowLotIds = [
+          ...new Set(
+            fields.rows.flatMap((row) => (row.lotId ? [row.lotId] : [])),
+          ),
+        ];
+        const orderPartyMap = new Map<string, string>();
+        const orderNames = new Map<string, string>();
+        if (rowOrderIds.length) {
+          const orderRows = await tx
+            .select({
+              id: orders.id,
+              partyId: orders.partyId,
+              number: orders.number,
+            })
+            .from(orders)
+            .where(
+              and(
+                inArray(orders.id, rowOrderIds),
+                eq(orders.companyId, company),
+                isNull(orders.deletedAt),
               ),
-            ),
-          ];
-          const rowLotIds = [
-            ...new Set(
-              fields.rows.flatMap((row) => (row.lotId ? [row.lotId] : [])),
-            ),
-          ];
-          const orderPartyMap = new Map<string, string>();
-          const orderNames = new Map<string, string>();
-          if (rowOrderIds.length) {
-            const orderRows = await tx
-              .select({
-                id: orders.id,
-                partyId: orders.partyId,
-                number: orders.number,
-              })
-              .from(orders)
-              .where(
-                and(
-                  inArray(orders.id, rowOrderIds),
-                  eq(orders.companyId, company),
-                  isNull(orders.deletedAt),
-                ),
-              );
-            if (orderRows.length !== rowOrderIds.length) {
+            );
+          if (orderRows.length !== rowOrderIds.length) {
+            throw new RegisterError("invalid_request", 400);
+          }
+          for (const o of orderRows) {
+            if (o.partyId !== fields.partyId) {
               throw new RegisterError("invalid_request", 400);
             }
-            for (const o of orderRows) {
-              if (o.partyId !== fields.partyId) {
-                throw new RegisterError("invalid_request", 400);
-              }
-              orderPartyMap.set(o.id, o.partyId);
-              orderNames.set(o.id, formatOrderNumber(o.number));
-            }
+            orderPartyMap.set(o.id, o.partyId);
+            orderNames.set(o.id, formatOrderNumber(o.number));
           }
-          const lineToOrderMap = new Map<string, string>();
-          if (rowLineIds.length) {
-            const lineRows = await tx
-              .select({
-                id: orderLines.id,
-                orderId: orderLines.orderId,
-                partyId: orders.partyId,
-                position: orderLines.position,
-                number: orders.number,
-              })
-              .from(orderLines)
-              .innerJoin(orders, eq(orders.id, orderLines.orderId))
-              .where(
-                and(
-                  inArray(orderLines.id, rowLineIds),
-                  eq(orders.companyId, company),
-                  isNull(orders.deletedAt),
-                ),
-              );
-            if (lineRows.length !== rowLineIds.length) {
+        }
+        const lineToOrderMap = new Map<string, string>();
+        if (rowLineIds.length) {
+          const lineRows = await tx
+            .select({
+              id: orderLines.id,
+              orderId: orderLines.orderId,
+              partyId: orders.partyId,
+              position: orderLines.position,
+              number: orders.number,
+            })
+            .from(orderLines)
+            .innerJoin(orders, eq(orders.id, orderLines.orderId))
+            .where(
+              and(
+                inArray(orderLines.id, rowLineIds),
+                eq(orders.companyId, company),
+                isNull(orders.deletedAt),
+              ),
+            );
+          if (lineRows.length !== rowLineIds.length) {
+            throw new RegisterError("invalid_request", 400);
+          }
+          for (const l of lineRows) {
+            if (l.partyId !== fields.partyId) {
               throw new RegisterError("invalid_request", 400);
             }
-            for (const l of lineRows) {
-              if (l.partyId !== fields.partyId) {
-                throw new RegisterError("invalid_request", 400);
-              }
-              lineToOrderMap.set(l.id, l.orderId);
-              orderNames.set(l.id, orderRowName(l));
-            }
+            lineToOrderMap.set(l.id, l.orderId);
+            orderNames.set(l.id, orderRowName(l));
           }
-          const lotNoMap = new Map<string, string>();
-          if (rowLotIds.length) {
-            const lotRows = await tx
-              .select({ id: jobWorkLots.id, lotNo: jobWorkLots.lotNo })
-              .from(jobWorkLots)
-              .where(
-                and(
-                  inArray(jobWorkLots.id, rowLotIds),
-                  eq(jobWorkLots.companyId, company),
-                  isNull(jobWorkLots.deletedAt),
-                ),
-              );
-            if (lotRows.length !== rowLotIds.length) {
-              throw new RegisterError("invalid_request", 400);
-            }
-            for (const l of lotRows) lotNoMap.set(l.id, l.lotNo);
+        }
+        const lotNoMap = new Map<string, string>();
+        if (rowLotIds.length) {
+          const lotRows = await tx
+            .select({ id: jobWorkLots.id, lotNo: jobWorkLots.lotNo })
+            .from(jobWorkLots)
+            .where(
+              and(
+                inArray(jobWorkLots.id, rowLotIds),
+                eq(jobWorkLots.companyId, company),
+                isNull(jobWorkLots.deletedAt),
+              ),
+            );
+          if (lotRows.length !== rowLotIds.length) {
+            throw new RegisterError("invalid_request", 400);
           }
+          for (const l of lotRows) lotNoMap.set(l.id, l.lotNo);
+        }
 
-          const numberedRows = [];
-          const autoLotByKey = new Map<string, string>();
-          for (const row of fields.rows) {
-            let orderId = row.orderId ?? null;
-            const orderLineId = row.orderLineId ?? null;
-            const lotId = row.lotId ?? null;
-            if (orderLineId) {
-              const ownerOrderId = lineToOrderMap.get(orderLineId);
-              if (!ownerOrderId)
-                throw new RegisterError("invalid_request", 400);
-              if (orderId && orderId !== ownerOrderId) {
-                throw new RegisterError("invalid_request", 400);
-              }
-              orderId = ownerOrderId;
-            }
-            if (orderId && !orderPartyMap.has(orderId) && !orderLineId) {
+        const numberedRows = [];
+        const autoLotByKey = new Map<string, string>();
+        for (const row of fields.rows) {
+          let orderId = row.orderId ?? null;
+          const orderLineId = row.orderLineId ?? null;
+          const lotId = row.lotId ?? null;
+          if (orderLineId) {
+            const ownerOrderId = lineToOrderMap.get(orderLineId);
+            if (!ownerOrderId) throw new RegisterError("invalid_request", 400);
+            if (orderId && orderId !== ownerOrderId) {
               throw new RegisterError("invalid_request", 400);
             }
-            let lotNo = row.lotNo.trim();
-            if (!lotNo) {
-              if (lotId && lotNoMap.has(lotId)) {
-                lotNo = lotNoMap.get(lotId) ?? "";
+            orderId = ownerOrderId;
+          }
+          if (orderId && !orderPartyMap.has(orderId) && !orderLineId) {
+            throw new RegisterError("invalid_request", 400);
+          }
+          let lotNo = row.lotNo.trim();
+          if (!lotNo) {
+            if (lotId && lotNoMap.has(lotId)) {
+              lotNo = lotNoMap.get(lotId) ?? "";
+            } else {
+              const lotKey = row.lotKey?.trim() || null;
+              const shared = lotKey ? autoLotByKey.get(lotKey) : undefined;
+              if (shared) {
+                lotNo = shared;
               } else {
-                const lotKey = row.lotKey?.trim() || null;
-                const shared = lotKey ? autoLotByKey.get(lotKey) : undefined;
-                if (shared) {
-                  lotNo = shared;
-                } else {
-                  lotNo = String(
-                    await takeReservedCounter(tx, company, LOT_COUNTER, 1),
-                  );
-                  if (lotKey) autoLotByKey.set(lotKey, lotNo);
-                }
+                lotNo = String(
+                  await takeReservedCounter(tx, company, LOT_COUNTER, 1),
+                );
+                if (lotKey) autoLotByKey.set(lotKey, lotNo);
               }
-            } else {
-              await bumpReservedCounterPast(tx, company, LOT_COUNTER, lotNo);
             }
-            let boxNo = row.boxNo.trim();
-            if (!boxNo) {
-              boxNo = String(
-                await takeReservedCounter(tx, company, DC_BOX_COUNTER, 1),
-              );
-            } else {
-              await bumpReservedCounterPast(tx, company, DC_BOX_COUNTER, boxNo);
-            }
-            numberedRows.push({
-              ...row,
-              boxNo,
-              lotNo,
-              orderId,
-              orderLineId,
-              lotId,
-              lotKey: null,
-            });
+          } else {
+            await bumpReservedCounterPast(tx, company, LOT_COUNTER, lotNo);
           }
+          let boxNo = row.boxNo.trim();
+          if (!boxNo) {
+            boxNo = String(
+              await takeReservedCounter(tx, company, DC_BOX_COUNTER, 1),
+            );
+          } else {
+            await bumpReservedCounterPast(tx, company, DC_BOX_COUNTER, boxNo);
+          }
+          numberedRows.push({
+            ...row,
+            boxNo,
+            lotNo,
+            orderId,
+            orderLineId,
+            lotId,
+            lotKey: null,
+          });
+        }
 
-          let number = old?.challanNo;
-          if (!number) {
-            const config = await seriesConfig(
-              tx,
-              company,
-              fields.seriesCode,
-              true,
-            );
-            const reset = config.reset;
-            const year = financialYearKey(fields.date);
-            const fyBucket = reset ? year : "";
-            const initialNext = await nextSequenceForSeries(
-              tx,
-              company,
-              fields.seriesCode,
-              reset,
-              fields.date,
-              config,
-              true,
-            );
-            const assigned = await allocate(
-              tx,
-              company,
-              fields.seriesCode,
-              1,
-              fyBucket,
-              initialNext,
-            );
-            await rememberChallanNumber(
-              tx,
-              company,
-              fields.seriesCode,
-              reset ? "" : year,
-              assigned,
-            );
-            number = formatOperationNumber(
-              config.prefix,
-              assigned,
-              config.suffix,
-            );
-          }
-          record = buildChallanRecord(
-            {
-              ...save.input,
-              fields: {
-                ...fields,
-                ...resolved,
-                rows: numberedRows,
-              },
+        let number = old?.challanNo;
+        if (!number) {
+          const config = await seriesConfig(
+            tx,
+            company,
+            fields.seriesCode,
+            true,
+          );
+          const reset = config.reset;
+          const year = financialYearKey(fields.date);
+          const fyBucket = reset ? year : "";
+          const initialNext = await nextSequenceForSeries(
+            tx,
+            company,
+            fields.seriesCode,
+            reset,
+            fields.date,
+            config,
+            true,
+          );
+          const assigned = await allocate(
+            tx,
+            company,
+            fields.seriesCode,
+            1,
+            fyBucket,
+            initialNext,
+          );
+          await rememberChallanNumber(
+            tx,
+            company,
+            fields.seriesCode,
+            reset ? "" : year,
+            assigned,
+          );
+          number = formatOperationNumber(
+            config.prefix,
+            assigned,
+            config.suffix,
+          );
+        }
+        record = buildChallanRecord(
+          {
+            ...save.input,
+            fields: {
+              ...fields,
+              ...resolved,
+              rows: numberedRows,
             },
-            old,
+          },
+          old,
+          recordId,
+          now,
+          number,
+        );
+        if (old) await addMissingOrderNames(tx, old.rows, orderNames);
+        history.push(
+          challanHistory(
+            old ? "edited" : "added",
+            record,
+            old ? challanChanges(old, record, orderNames) : undefined,
+          ),
+        );
+        if (fields.challanType === "delivery") {
+          const computedWeights = numberedRows.map((row) =>
+            challanRowWeights(row, fields.tareItems),
+          );
+          pendingDeliveryRows = numberedRows.map((row, idx) => ({
+            id: crypto.randomUUID(),
             recordId,
-            now,
-            number,
-          );
-          if (old) await addMissingOrderNames(tx, old.rows, orderNames);
-          history.push(
-            challanHistory(
-              old ? "edited" : "added",
-              record,
-              old ? challanChanges(old, record, orderNames) : undefined,
-            ),
-          );
-          if (fields.challanType === "delivery") {
-            const computedWeights = numberedRows.map((row) =>
-              challanRowWeights(row, fields.tareItems),
-            );
-            pendingDeliveryRows = numberedRows.map((row, idx) => ({
-              id: crypto.randomUUID(),
-              recordId,
-              companyId: company,
-              orderId: row.orderId,
-              orderLineId: row.orderLineId,
-              lotId: row.lotId,
-              cones: row.cones ? Number(row.cones) : null,
-              netKg: computedWeights[idx]?.netKg ?? 0,
-              deletedAt: null,
-            }));
-            pendingFinishLineIds = save.input.finishLineIds ?? [];
-          }
-        } else {
-          throw new RegisterError("invalid_request", 400);
+            companyId: company,
+            orderId: row.orderId,
+            orderLineId: row.orderLineId,
+            lotId: row.lotId,
+            cones: row.cones ? Number(row.cones) : null,
+            netKg: computedWeights[idx]?.netKg ?? 0,
+            deletedAt: null,
+          }));
+          pendingFinishLineIds = save.input.finishLineIds ?? [];
         }
         const values = {
           date: record.date,
@@ -1557,7 +1548,7 @@ export function operationBinItem(
   try {
     record = decode(row.kind, row);
   } catch {
-    // A corrupt legacy row never blocks the recycle bin list.
+    // Skip unreadable rows so they never block the recycle bin list.
     return null;
   }
   return {

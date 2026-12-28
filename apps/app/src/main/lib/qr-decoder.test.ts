@@ -531,8 +531,7 @@ describe("jsqr worker", () => {
     const controller = new AbortController();
     await expectUnavailable(decoder.decode(video, region, controller.signal));
 
-    // One raster was captured for the worker frame; no second raster is drawn
-    // for a main-thread scan that no longer exists.
+    // One raster was captured for the worker frame; no second raster is drawn.
     expect(scanned).toBe(1);
     const worker = onlyWorker();
     expect(worker.terminated).toBe(true);

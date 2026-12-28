@@ -32,7 +32,7 @@ import {
 import { foldSearch } from "@kataria-syntex/shared/format";
 import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/register-queries";
+import { masterListQuery } from "@/lib/masters-api";
 import { colorPickerOptions } from "@/lib/master-options";
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";

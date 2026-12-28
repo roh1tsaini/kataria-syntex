@@ -28,8 +28,6 @@ const SERVER_MESSAGES = {
     "This entry changed. Reopen it before saving your changes.",
   operation_challan_reason_required:
     "Enter a reason for the amendment. The challan type and number stay the same.",
-  operation_job_work_unavailable:
-    "This job-work record or linked stock can no longer be changed.",
   operation_conflict:
     "This entry was already saved with different details. Check the saved entry before saving again.",
   operation_expired:
@@ -40,8 +38,6 @@ const SERVER_MESSAGES = {
     "This lot already has returns, re-dyeing or a delivery linked to it, so it cannot be removed or reduced below what came back.",
   rejects_changed:
     "Available rejected cones changed. Reload the rejects list and try again.",
-  duplicate_party_address:
-    "This party already has that address. Enter a different address.",
   master_name_taken:
     "This name already exists in the master lists. Open that record or use another name.",
   color_recipe_taken:
