@@ -12,12 +12,7 @@ These rules come from Rohit. Read this file first in every session. If an older 
 
 ## Sub-agent model
 
-Use only Claude Sonnet for sub-agents. If it is not available, tell Rohit. Do not swap in another.
-
-| Task                                                    | Level   |
-| ------------------------------------------------------- | ------- |
-| Normal work: clear, contained tasks                     | `high`  |
-| Hard work: tricky logic, large changes, careful reviews | `xhigh` |
+Use only Gemini Helium (`gemini-helium`, from the Antigravity provider) at `high` for sub-agents, and only when a task needs them. If it is not available, tell Rohit. Do not swap in another.
 
 ## The app
 

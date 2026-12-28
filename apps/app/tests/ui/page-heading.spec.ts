@@ -186,13 +186,17 @@ test("phone header scroll state respects reduced motion and layout changes", asy
       scroll.evaluate((element) => element.scrollHeight - element.clientHeight),
     )
     .toBeGreaterThan(400);
-  await scroll.evaluate((element) => {
-    element.scrollTop = 400;
-  });
-  await expect
-    .poll(() => scroll.evaluate((element) => element.scrollTop))
-    .toBe(400);
-  await expect(bar).toHaveAttribute("data-scrolled", "true");
+  // Opening the page returns the scroller to the top once, which can land after
+  // the first scroll here.
+  await expect(async () => {
+    await scroll.evaluate((element) => {
+      element.scrollTop = 400;
+    });
+    await expect(bar).toHaveAttribute("data-scrolled", "true", {
+      timeout: 1000,
+    });
+    expect(await scroll.evaluate((element) => element.scrollTop)).toBe(400);
+  }).toPass({ timeout: 15_000 });
   expect(
     await backdrop.evaluate((element) => element.getAnimations().length),
     "reduced motion runs no header animation",

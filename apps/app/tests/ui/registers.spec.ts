@@ -103,40 +103,43 @@ async function closeFilters(page: Page) {
 }
 
 async function expectNoOverflow(page: Page) {
-  const issues = await page
-    .locator(
-      ".ui-register, .ui-register td, .orders-full-line, .order-row-card, .register-toolbar, .register-filter-chip, .register-server-end, .register-filter-panel [data-slot=select-trigger]",
-    )
-    .evaluateAll((elements) =>
-      elements.flatMap((element) => {
-        if (!element.getClientRects().length) return [];
-        const node = element as HTMLElement;
-        return node.scrollWidth > node.clientWidth + 1
-          ? [
-              {
-                text: node.innerText,
-                width: node.clientWidth,
-                content: node.scrollWidth,
-                overflowingChildren: Array.from(node.querySelectorAll("*"))
-                  .filter(
-                    (child) =>
-                      child.getClientRects().length &&
-                      child.getBoundingClientRect().right >
-                        node.getBoundingClientRect().right + 1,
-                  )
-                  .map((child) => ({
-                    className: child.getAttribute("class"),
-                    text: child.textContent?.slice(0, 100) ?? "",
-                    width: child.clientWidth,
-                    right: child.getBoundingClientRect().right,
-                  }))
-                  .slice(0, 12),
-              },
-            ]
-          : [];
-      }),
-    );
-  expect(issues).toEqual([]);
+  // A resize or a new text size settles over a frame or two before the
+  // register picks its layout. Overflow that stays still fails.
+  const issues = () =>
+    page
+      .locator(
+        ".ui-register, .ui-register td, .orders-full-line, .order-row-card, .register-toolbar, .register-filter-chip, .register-server-end, .register-filter-panel [data-slot=select-trigger]",
+      )
+      .evaluateAll((elements) =>
+        elements.flatMap((element) => {
+          if (!element.getClientRects().length) return [];
+          const node = element as HTMLElement;
+          return node.scrollWidth > node.clientWidth + 1
+            ? [
+                {
+                  text: node.innerText,
+                  width: node.clientWidth,
+                  content: node.scrollWidth,
+                  overflowingChildren: Array.from(node.querySelectorAll("*"))
+                    .filter(
+                      (child) =>
+                        child.getClientRects().length &&
+                        child.getBoundingClientRect().right >
+                          node.getBoundingClientRect().right + 1,
+                    )
+                    .map((child) => ({
+                      className: child.getAttribute("class"),
+                      text: child.textContent?.slice(0, 100) ?? "",
+                      width: child.clientWidth,
+                      right: child.getBoundingClientRect().right,
+                    }))
+                    .slice(0, 12),
+                },
+              ]
+            : [];
+        }),
+      );
+  await expect.poll(issues).toEqual([]);
 }
 
 let sampleApi: ReturnType<typeof createSampleApi>;

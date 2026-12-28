@@ -638,7 +638,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 
 - **Hidden** area: no sidebar row, work tab, Home lane, search result or shortcut. A direct link shows **You do not have access** with **Go home**.
 - **View**: records open and print, with no add, edit, status, send or return control, no selection boxes and no draft list. Color recipes and Masters names are plain text.
-- **Delete** switch off: no delete or undo-return control, and no **Recycle bin**.
+- **Delete** switch off: no delete or undo-return control, and no **Recycle bin**. Discarding a challan draft needs only **Edit**.
 - Firms are added, edited and deleted by managers only.
 - A change of access applies while the app is open: the workspace reloads under the new access and a page that is now closed shows the no-access page.
 - [route-access.ts](src/main/ui/lib/route-access.ts) owns which pages and tasks open, and [use-access.ts](src/main/ui/hooks/use-access.ts) answers screens. No screen checks a role itself.

@@ -663,14 +663,12 @@ export function ChallansPage() {
   const recordsQuery = useOperationRegister("challan", companyId, criteria);
   const draftsQuery = useChallanDrafts(companyId);
   const access = useAccess("challans");
-  const { edit: jobWorkEdit, remove: jobWorkRemove } = useAccess("job_work");
+  const { edit: jobWorkEdit } = useAccess("job_work");
   const manager = useIsManager();
   // A draft opens in its form, so it shows only to someone who may save it.
   const drafts = (draftsQuery.data?.drafts ?? []).filter((draft) =>
     draft.challanType === "job_work" ? jobWorkEdit : access.edit,
   );
-  const canDeleteDraft = (draft: ChallanDraftRecord) =>
-    draft.challanType === "job_work" ? jobWorkRemove : access.remove;
   const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
   const wide = useWideLayout();
@@ -1125,17 +1123,15 @@ export function ChallansPage() {
                               >
                                 Open
                               </Button>
-                              {canDeleteDraft(draft) && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  aria-label={`Delete draft ${draftTitle(draft)}`}
-                                  onClick={() => deleteDraft(draft)}
-                                >
-                                  <Trash aria-hidden />
-                                </Button>
-                              )}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Delete draft ${draftTitle(draft)}`}
+                                onClick={() => deleteDraft(draft)}
+                              >
+                                <Trash aria-hidden />
+                              </Button>
                             </div>
                           </li>
                         ))}

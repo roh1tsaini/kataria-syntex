@@ -1082,9 +1082,13 @@ test("a tab dragged again while it settles measures its resting slot", async ({
   await expect
     .poll(async () => {
       const bounds = await lifted.boundingBox();
-      return bounds && Math.round(bounds.x + bounds.width / 2 - restingCenter);
+      // Tab widths are fractional, so the center may land a pixel either side.
+      return (
+        bounds &&
+        Math.abs(bounds.x + bounds.width / 2 - restingCenter + 40) <= 1
+      );
     })
-    .toBe(-40);
+    .toBe(true);
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(tabs).toHaveText(["Orders", "Home", "Masters"]);

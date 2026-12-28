@@ -7,7 +7,6 @@ import {
   type ChallanDraftSave,
 } from "@kataria-syntex/shared/challan";
 import {
-  canDelete,
   canEdit,
   canView,
   type AccessArea,
@@ -248,7 +247,7 @@ export function deleteChallanDraft(
     assertDraftAccess(
       auth,
       { challanType: row.challanType as ChallanDraftFields["challanType"] },
-      canDelete,
+      canEdit,
     );
     await tx
       .delete(challanDrafts)

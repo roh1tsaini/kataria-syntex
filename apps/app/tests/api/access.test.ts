@@ -242,7 +242,7 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
   [
     "DELETE /api/challans/drafts/:id",
     `/api/challans/drafts/${id}?company=firm`,
-    remove("challans", "job_work"),
+    edit("challans", "job_work"),
   ],
   [
     "GET /api/challans/:id",

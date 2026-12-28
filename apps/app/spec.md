@@ -32,7 +32,7 @@
 - A person who leaves is blocked and signed out everywhere. Their records stay.
 - Changing a phone number or email signs that person out everywhere.
 - The last admin cannot be removed or blocked.
-- Everything about users, access, sign-in codes, devices and History that can be done in the app can also be done from Telegram.
+- Everything about users, access, sign-in codes, devices and History that can be done in the app can also be done from Telegram. Firms, challan settings and other app settings stay in the app.
 - Every Telegram change has a single-use confirmation step that lasts 5 minutes.
 - Sign-in lasts until the user signs out, removes the device, or is blocked or reset.
 
@@ -243,10 +243,10 @@ flowchart LR
 - A draft may be incomplete: any field can be empty, including date, party, job worker, rows, weights and remarks.
 - A draft takes no challan number and has no effect on stock, job work balances, orders, reports, exports, dashboards, register counts or numbering.
 - A draft cannot be printed as a challan.
-- A draft can be opened, edited and deleted. Deleting a draft removes it.
+- A draft can be opened, edited and deleted. Deleting a draft removes it. Anyone with **Edit** in the draft's area can discard it; the Delete switch is not needed, because a draft is not a saved record.
 - Saving a draft as a challan runs the normal validation for its challan type, assigns the challan number, applies its normal order effects, and removes the draft in one transaction. A draft cannot be converted twice.
 - Drafts are stored on the server per firm, so a draft made on a phone shows on the PC.
-- Anyone who can enter challans can create and edit drafts. Only those allowed to make challans can turn a draft into a challan. All active users currently have full access, so the same active users can do both.
+- Anyone who can enter challans can create and edit drafts. Only those allowed to make challans can turn a draft into a challan.
 - Draft rows capture the same details as the challan rows they become: weights, base tare, cones, selected tare items (tubes), lot, box number, color and denier. They use the same automatic tare and net calculation as that challan type.
 - Box numbers are optional plain row details entered by the user. They have no automatic sequence, stock reservation or conflict check.
 

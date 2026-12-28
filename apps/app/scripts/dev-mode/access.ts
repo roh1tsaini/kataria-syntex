@@ -16,6 +16,9 @@ import {
 
 type Rule = (user: AccessHolder) => boolean;
 
+/** One order by id, not `options`, `duplicate-check` or a deeper path. */
+const ORDER_ID = /^(?!options$|duplicate-check$)[^/]+$/;
+
 const view =
   (...areas: AccessArea[]): Rule =>
   (user) =>
@@ -64,8 +67,7 @@ function challans(method: string, parts: readonly string[]): Rule {
       : (user) => canEdit(user, "challans");
   if (first === "drafts") {
     if (method === "GET") return view("challans", "job_work");
-    const may = method === "DELETE" ? canDelete : canEdit;
-    return (user) => may(user, "challans") || may(user, "job_work");
+    return (user) => canEdit(user, "challans") || canEdit(user, "job_work");
   }
   return area(method, "challans");
 }
@@ -84,14 +86,19 @@ export function requiredAccess(method: string, path: string): Rule | null {
       return owner ? (user) => canDelete(user, owner) : isManager;
     }
     case "orders":
-      return parts[0] === "rows"
-        ? view("orders", "job_work", "challans")
+      if (method === "GET" && parts[0] === "rows")
+        return view("orders", "job_work", "challans");
+      return method === "GET" && ORDER_ID.test(parts.join("/"))
+        ? view("orders", "tracker")
         : area(method, "orders");
     case "job-work":
-      return method === "GET" &&
-        (parts[0] === "lots" || parts[0] === "next-numbers")
-        ? view("job_work", "challans")
-        : area(method, "job_work");
+      if (method === "GET" && parts[0] === "lots")
+        return view("job_work", "challans", "tracker");
+      if (method === "GET" && parts[0] === "next-numbers")
+        return view("job_work", "challans");
+      if (method === "GET" && parts[0] === "workers")
+        return view("job_work", "tracker");
+      return area(method, "job_work");
     case "tracker":
       return view("tracker");
     case "color-recipes":

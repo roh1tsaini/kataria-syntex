@@ -16,7 +16,6 @@ import {
   type ChallanRegisterCriteria,
 } from "@kataria-syntex/shared/challan-core";
 import {
-  canDelete,
   canEdit,
   canView,
   type AccessArea,
@@ -123,9 +122,6 @@ export function operationRegisterRoute(kind: "challan") {
   const draftViewer = requireView("challans", "job_work");
   const draftEditor = requireAccess(
     (user) => canEdit(user, "challans") || canEdit(user, "job_work"),
-  );
-  const draftRemover = requireAccess(
-    (user) => canDelete(user, "challans") || canDelete(user, "job_work"),
   );
   registerSaveLookup(route, `${kind}.save`, "challans");
   route.get("/", requireView("challans"), async (c) => {
@@ -241,7 +237,8 @@ export function operationRegisterRoute(kind: "challan") {
     );
     return c.json({ id: draft.id, draft });
   });
-  route.delete("/drafts/:id", draftRemover, async (c) => {
+  // A draft is unfinished work, not a saved record: Edit is enough to discard it.
+  route.delete("/drafts/:id", draftEditor, async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));
     const query = companyQuery.safeParse(c.req.query());
     if (!id.success || !query.success) {
