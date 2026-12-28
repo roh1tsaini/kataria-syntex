@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api, ApiError, setAuthHandlers } from "../api";
+import { ACCESS_AREAS, type StaffAccess } from "@kataria-syntex/shared/access";
 import { parseAuthUser, type AuthUser } from "@kataria-syntex/shared/auth-core";
 import type {
   AuthConfig,
@@ -58,7 +59,7 @@ type AuthState = {
   /**
    * Unified code login. `startLogin` sends the identifier and returns a
    * challenge whose `claimSecret` never leaves the device; `claimLogin`
-   * exchanges the 8-digit code for a session. The start response is identical
+   * exchanges the 8-character code for a session. The start response is identical
    * for known and unknown identifiers, so these methods reveal neither
    * existence nor account details.
    */
@@ -170,8 +171,17 @@ function sameProfile(previous: AuthUser, next: AuthUser): boolean {
     previous.name === next.name &&
     previous.phone === next.phone &&
     previous.email === next.email &&
+    previous.role === next.role &&
+    sameAccess(previous.access, next.access) &&
     previous.status === next.status &&
     previous.authVersion === next.authVersion
+  );
+}
+
+function sameAccess(previous: StaffAccess, next: StaffAccess): boolean {
+  return (
+    previous.delete === next.delete &&
+    ACCESS_AREAS.every((area) => previous[area] === next[area])
   );
 }
 
@@ -183,11 +193,16 @@ async function reconcileSession(generation: number): Promise<void> {
     if (!user) throw new ApiError(401, "unauthorized");
     const previous = useAuth.getState().user;
     if (previous && sameProfile(previous, user)) return;
+    // A role or access change wipes the rows too: what was read under the old
+    // access must not stay on screen. The version alone is not enough, since
+    // `authChanged` has already moved it before this answer lands.
     if (
       previous &&
       (previous.id !== user.id ||
         previous.status !== user.status ||
-        previous.authVersion !== user.authVersion)
+        previous.authVersion !== user.authVersion ||
+        previous.role !== user.role ||
+        !sameAccess(previous.access, user.access))
     ) {
       invalidateDataCaches();
     }

@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { NO_ACCESS } from "./access";
 import {
+  formatLoginCode,
+  isLoginCode,
+  normalizeLoginCode,
   parseAuthUser,
   parseUserStatus,
   type AuthUser,
@@ -11,6 +15,8 @@ const user: AuthUser = {
   name: "Owner",
   phone: "+919876543210",
   email: null,
+  role: "staff",
+  access: NO_ACCESS,
   status: "active",
   authVersion: 1,
   createdAt: "2026-11-05T12:00:00.000Z",
@@ -19,6 +25,15 @@ const user: AuthUser = {
 describe("auth profile contract", () => {
   test("accepts a profile with the exact user fields", () => {
     expect(parseAuthUser(user)).toEqual(user);
+  });
+
+  test("accepts an email in place of a phone number", () => {
+    const profile: AuthUser = {
+      ...user,
+      phone: null,
+      email: "owner@example.com",
+    };
+    expect(parseAuthUser(profile)).toEqual(profile);
   });
 
   test("accepts optional email and each user status", () => {
@@ -38,6 +53,8 @@ describe("auth profile contract", () => {
       "name",
       "phone",
       "email",
+      "role",
+      "access",
       "status",
       "authVersion",
       "createdAt",
@@ -48,8 +65,9 @@ describe("auth profile contract", () => {
     }
   });
 
-  test("rejects stale role, username, work-role or permission fields", () => {
+  test("rejects unknown roles, username, work-role or permission fields", () => {
     expect(parseAuthUser({ ...user, role: "super_admin" })).toBeNull();
+    expect(parseAuthUser({ ...user, access: { orders: "view" } })).toBeNull();
     expect(parseAuthUser({ ...user, username: "owner" })).toBeNull();
     expect(parseAuthUser({ ...user, workRole: null })).toBeNull();
     expect(parseAuthUser({ ...user, permissionVersion: 1 })).toBeNull();
@@ -61,7 +79,7 @@ describe("auth profile contract", () => {
       { ...user, id: "x".repeat(37) },
       { ...user, name: "" },
       { ...user, name: "x".repeat(101) },
-      { ...user, phone: null },
+      { ...user, phone: null, email: null },
       { ...user, phone: "" },
       { ...user, phone: "x".repeat(21) },
       { ...user, email: 7 },
@@ -74,6 +92,14 @@ describe("auth profile contract", () => {
       { ...user, createdAt: "x".repeat(25) },
     ];
     for (const profile of invalid) expect(parseAuthUser(profile)).toBeNull();
+  });
+
+  test("reads a typed or pasted sign-in code", () => {
+    expect(normalizeLoginCode(" k7mp-4xrt ")).toBe("K7MP4XRT");
+    expect(isLoginCode("K7MP4XRT")).toBe(true);
+    expect(isLoginCode("K7MP4XR0")).toBe(false);
+    expect(isLoginCode("K7MP4XR")).toBe(false);
+    expect(formatLoginCode("K7MP4XRT")).toBe("K7MP-4XRT");
   });
 
   test("only recognizes pending, active and disabled statuses", () => {

@@ -328,6 +328,75 @@ describe("test dev state persistence", () => {
     });
   });
 
+  test("keeps every saved record from a file written before users and History", async () => {
+    await withTempDir(async (dir) => {
+      const file = path.join(dir, "state.json");
+      const first = createSampleInstance();
+      const saved = first.exportState();
+      // What version 1 wrote: the same records, without the two new lists.
+      const { users: _users, history: _history, ...older } = saved;
+      writeFileSync(file, JSON.stringify({ ...older, version: 1 }), "utf8");
+
+      const loaded = loadDevState(file, () => undefined);
+      expect(loaded?.totalSkipped).toBe(0);
+      expect(loaded?.snapshot.users).toEqual([]);
+      expect(loaded?.snapshot.history).toEqual([]);
+      for (const key of [
+        "masters",
+        "colorRecipes",
+        "orders",
+        "operationRecords",
+        "flowRecords",
+        "flowLots",
+        "flowReturns",
+      ] as const)
+        expect(loaded?.snapshot[key].length).toBe(saved[key].length);
+    });
+  });
+
+  test("saves users and History", async () => {
+    await withTempDir(async (dir) => {
+      const file = path.join(dir, "state.json");
+      const first = createDevInstance();
+      await first.app.request("/api/users", {
+        method: "POST",
+        ...json({
+          name: "Ravi",
+          phone: "9876543210",
+          email: null,
+          role: "staff",
+          access: {
+            orders: "view",
+            job_work: "hidden",
+            challans: "hidden",
+            tracker: "hidden",
+            color_recipes: "hidden",
+            masters: "hidden",
+            delete: false,
+          },
+        }),
+      });
+      const writer = createStateWriter(file, first.exportState, {
+        debounceMs: 5,
+      });
+      writer.scheduleSave();
+      await writer.flush();
+
+      const loaded = loadDevState(file, () => undefined);
+      expect(loaded?.totalSkipped).toBe(0);
+      const second = createDevInstance();
+      if (loaded) second.importState(loaded.snapshot);
+      const users = (await (await second.app.request("/api/users")).json()) as {
+        users: { name: string }[];
+      };
+      expect(users.users.map((user) => user.name)).toEqual(["Ravi"]);
+      const history = (await (
+        await second.app.request("/api/history")
+      ).json()) as { items: { title: string }[] };
+      expect(history.items.map((entry) => entry.title)).toEqual(["User Ravi"]);
+    });
+  });
+
   test("unreadable or corrupt state file never crashes and logs a warning", async () => {
     await withTempDir(async (dir) => {
       const missing = path.join(dir, "missing.json");

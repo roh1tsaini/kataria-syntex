@@ -1,3 +1,8 @@
+import {
+  NO_ACCESS,
+  type StaffAccess,
+  type UserRole,
+} from "@kataria-syntex/shared/access";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
 
@@ -13,8 +18,10 @@ export const databaseEnv = {
 type SessionOverrides = {
   userId?: string;
   name?: string;
-  phone?: string;
+  phone?: string | null;
   email?: string | null;
+  role?: UserRole;
+  access?: StaffAccess;
   status?: string;
   authVersion?: number;
   createdAt?: string;
@@ -26,64 +33,51 @@ type SessionOverrides = {
   deviceRevokedAt?: string | null;
   expiresAt?: string | null;
   lastSeenAt?: string;
-  ownerSettingValue?: string | null;
 };
 
 /**
- * Session read reply matching the column order of requireAuth's select:
- * users (id, name, phone, email, status, auth_version, created_at), sessions
- * (id, revoked_at, expires_at), devices (id, label, platform, revoked_at,
- * last_seen_at), app_settings (value).
+ * Session read reply matching the column order of requireAuth's select. The
+ * default person is an admin, so a route test reaches its own subject; access
+ * tests pass staff with exactly the rights they mean.
  */
 export function sessionReply(overrides: SessionOverrides = {}) {
   const now = new Date();
   const userId = overrides.userId ?? "staff";
-  const values: (string | number | null)[] = [
-    userId,
-    overrides.name ?? "Staff member",
-    overrides.phone ?? "+919987654321",
-    overrides.email === undefined ? null : overrides.email,
-    overrides.status ?? "active",
-    overrides.authVersion ?? 1,
-    overrides.createdAt ?? "2026-01-01T00:00:00.000Z",
-    overrides.sessionId ?? "session",
-    overrides.deviceId ?? "device",
-    overrides.deviceLabel ?? "Browser",
-    overrides.devicePlatform ?? "web",
-    overrides.sessionRevokedAt ?? null,
-    overrides.deviceRevokedAt ?? null,
-    overrides.expiresAt === undefined
-      ? new Date(now.getTime() + 30 * 86_400_000).toISOString()
-      : overrides.expiresAt,
-    overrides.lastSeenAt ?? now.toISOString(),
-    overrides.ownerSettingValue === undefined
-      ? null
-      : overrides.ownerSettingValue,
-  ];
-  const names = [
-    "id",
-    "name",
-    "phone",
-    "email",
-    "status",
-    "auth_version",
-    "created_at",
-    "id",
-    "id",
-    "label",
-    "platform",
-    "revoked_at",
-    "revoked_at",
-    "expires_at",
-    "last_seen_at",
-    "value",
+  const columns: [string, string | number | null][] = [
+    ["id", userId],
+    ["name", overrides.name ?? "Staff member"],
+    [
+      "phone",
+      overrides.phone === undefined ? "+919987654321" : overrides.phone,
+    ],
+    ["email", overrides.email === undefined ? null : overrides.email],
+    ["role", overrides.role ?? "admin"],
+    ["access", JSON.stringify(overrides.access ?? NO_ACCESS)],
+    ["status", overrides.status ?? "active"],
+    ["auth_version", overrides.authVersion ?? 1],
+    ["created_at", overrides.createdAt ?? "2026-01-01T00:00:00.000Z"],
+    ["id", overrides.sessionId ?? "session"],
+    ["id", overrides.deviceId ?? "device"],
+    ["label", overrides.deviceLabel ?? "Browser"],
+    ["platform", overrides.devicePlatform ?? "web"],
+    ["revoked_at", overrides.sessionRevokedAt ?? null],
+    ["revoked_at", overrides.deviceRevokedAt ?? null],
+    [
+      "expires_at",
+      overrides.expiresAt === undefined
+        ? new Date(now.getTime() + 30 * 86_400_000).toISOString()
+        : overrides.expiresAt,
+    ],
+    ["last_seen_at", overrides.lastSeenAt ?? now.toISOString()],
   ];
   return Response.json(
     {
-      rows: [values.map((value) => (value === null ? null : String(value)))],
-      types: names.map((name, index) => ({
+      rows: [
+        columns.map(([, value]) => (value === null ? null : String(value))),
+      ],
+      types: columns.map(([name]) => ({
         name,
-        type: index === 5 ? "INT" : "VARCHAR",
+        type: name === "auth_version" ? "INT" : "VARCHAR",
       })),
       rowsAffected: 0,
     },

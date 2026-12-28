@@ -128,6 +128,8 @@ export type WhatsAppMenuIconName =
   | "color-recipes"
   | "masters"
   | "recycle-bin"
+  | "history"
+  | "users"
   | "whatsapp";
 
 /** One row of a menu drawn on the overlay view above WhatsApp. */

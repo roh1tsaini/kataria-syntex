@@ -42,6 +42,7 @@ import {
 } from "@/lib/device-permissions";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import {
   UPDATE_ACTION_COPY,
@@ -82,6 +83,7 @@ import {
 } from "@/ui/hooks/use-theme";
 import { cn } from "@/ui/lib/cn";
 import "./shell.css";
+import "./ui/switch.css";
 
 const PermissionsPane = lazyRoute(() =>
   import("@/ui/components/android-permissions").then((m) => ({
@@ -429,14 +431,14 @@ function DesktopStartupSettings() {
           <button
             type="button"
             role="switch"
-            className="appearance-switch"
+            className="ui-switch"
             aria-label="Start with system"
             aria-checked={settings.openAtLogin}
             aria-describedby={`${id}-state`}
             disabled={!supported || busy}
             onClick={() => void toggle()}
           >
-            <span className="appearance-switch-thumb" aria-hidden="true" />
+            <span className="ui-switch-thumb" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -708,6 +710,7 @@ function AccountPane() {
           <div className="settings-list-main">
             <p className="settings-list-title">{user.name}</p>
             {contact && <p className="settings-list-meta">{contact}</p>}
+            <p className="settings-list-meta">{USER_ROLE_LABELS[user.role]}</p>
           </div>
         </div>
       </div>
@@ -872,7 +875,7 @@ const SETTING_CATALOG: SettingEntry[] = [
     id: "setting-account",
     title: "Name and contact",
     section: "account",
-    keywords: "account profile name phone email",
+    keywords: "account profile name phone email role",
   },
   {
     id: "setting-sign-out",

@@ -78,9 +78,11 @@ import { routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
   firstWorkPath,
+  sectionsFor,
   type NavItem,
 } from "@/ui/components/nav-config";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
+import { canOpenPath } from "@/ui/lib/route-access";
 import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
@@ -169,10 +171,6 @@ const WHATSAPP_COMMAND_KEYS: Record<WhatsAppCommand, string> = {
   settings: ",",
   sidebar: "b",
 };
-const navigationSections = SECTIONS.map((section) => ({
-  ...section,
-  items: section.items.filter((item) => item.to !== "/settings"),
-}));
 const ShellContext = createContext(false);
 // The floating phone action folds into an icon circle only for a deliberate
 // downward scroll of a page that can really scroll. Any upward move, the top of
@@ -395,9 +393,11 @@ const Navigation = memo(function Navigation({
   /** Desktop wide sidebar: offer the WhatsApp work tab in the menu. */
   whatsapp?: boolean;
 }) {
+  const user = useAuth((state) => state.user);
+  const sections = useMemo(() => sectionsFor(user), [user]);
   return (
     <nav id={id} aria-label="Main navigation" className="shell-navigation">
-      {navigationSections.map((section, index) => (
+      {sections.map((section, index) => (
         <div key={section.title} className="shell-nav-section">
           <p className="shell-section-label">{section.title}</p>
           <div className="shell-nav-list">
@@ -469,7 +469,9 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   // same reason: one shell serves both layouts, so a window crossing 768px
   // keeps its sidebar, its open calculator and the page it was holding instead
   // of tearing the whole subtree down and building it again.
-  const accountScope = `${user?.id}:${user?.authVersion}`;
+  // Role and access are part of the scope: a change remounts the pages, so
+  // none of them keeps rows or controls from the access it had before.
+  const accountScope = `${user?.id}:${user?.authVersion}:${user?.role}:${JSON.stringify(user?.access)}`;
   const accessScope = `${accountScope}:${company.switches}`;
   const scope = `${accessScope}:${workspacePhone}`;
   const settledScope = useRef<string | null>(null);
@@ -1624,6 +1626,7 @@ function Shell({
   const outlet = useOutlet();
   const choice = useChoiceHost();
   const phone = useFormFactor();
+  const user = useAuth((state) => state.user);
   // Kept mounted from the first open until its own exit reports back, so a page
   // can animate both directions and the panel closes on its own transition
   // without the shell remounting either of them. A shell that mounts with the
@@ -1845,7 +1848,10 @@ function Shell({
   }
   const tabRoute = items.find(
     (item) =>
-      item.to === workTabPath(location.pathname) && item.to !== "/settings",
+      item.to === workTabPath(location.pathname) &&
+      item.to !== "/settings" &&
+      // A page this person may not open never takes a work tab.
+      canOpenPath(user, item.to),
   );
   const workTabsSupported = supportsWorkTabs() && Boolean(renderPage);
   const workTabsAvailable = !workspacePhone && workTabsSupported;

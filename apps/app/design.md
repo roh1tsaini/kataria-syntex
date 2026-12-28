@@ -15,6 +15,7 @@ Three layers, one owner each. Tokens carry geometry, density, type, color, layer
 - [process-overview.css](src/main/ui/components/process-overview.css): Home lanes.
 - [appearance-settings.css](src/main/ui/components/appearance-settings.css), [appearance.ts](src/main/ui/lib/appearance.ts) and [use-theme.ts](src/main/ui/hooks/use-theme.ts): Skins, color mode, text scale, contrast settings and persistence.
 - [masters.css](src/main/ui/styles/masters.css): Master lists and detail forms.
+- [users.css](src/main/ui/styles/users.css) and [history.css](src/main/ui/styles/history.css): The Users form and created code, and the History list.
 - [job-work.css](src/main/ui/styles/job-work.css) and [draft-forms.css](src/main/ui/styles/draft-forms.css): Operation forms and the draft forms.
 - [tracker.css](src/main/ui/components/tracker/tracker.css): Tracker totals strip, sticky wide table, phone cards and chronological line story.
 - [android-permissions.css](src/main/ui/components/android-permissions.css): Android guided permission setup and the permission prompt.
@@ -534,9 +535,11 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 ### Home
 
 - Home shows three lanes of order rows for the active company: **Not sent**, **With job workers** and **Ready to deliver**. Each lane heading carries its count and a **See all** link, and lists its few earliest-due rows.
+- The lanes need the Orders area. A lane's action shows only with Edit in the area it works in: **Send** and **Mark returned** need Job Work, **Deliver** needs Challans.
 - Each row shows the color and denier, the party and order number, the due date when set, one status line and one action: **Send**, **Mark returned** or **Deliver**. An overdue row wears an **Overdue** badge.
 - The lanes sit in three equal columns from 1100px and stack in one column below that.
-- A lane owns its loading rows, its error notice with **Try again** and one muted line when empty. When all three lanes are empty, one **Ready to start** state offers **Add a party**, **Add a denier** and **Make an order**.
+- A lane owns its loading rows, its error notice with **Try again** and one muted line when empty. When all three lanes are empty, one **Ready to start** state offers **Add a party**, **Add a denier** and **Make an order**, each only with Edit in its area; with none of them it reads **Nothing needs action**.
+- Without Orders, Home offers one button for each page the person may open. With no area at all, it welcomes them by name and says an admin needs to give them access.
 - Never sum quantities across different stages.
 
 [process-overview.tsx](src/main/ui/components/process-overview.tsx) and [process-overview.css](src/main/ui/components/process-overview.css).
@@ -601,10 +604,44 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 ### Recycle bin
 
 - Same search, filter, sort, automatic loading and dialog language as Orders.
-- Every row keeps its **Restore** action from the shared definition.
+- A row keeps its **Restore** action from the shared definition. The page needs the Delete switch, and only records the person may restore offer it.
 - The phone facts line leads with the deletion time (**Deleted yesterday**) so the two-line clamp never cuts it, then the record type, the firm when the entry is firm-scoped, and the description. Shared masters and color recipes show no firm label. Wide deletion and restore-until dates read in full foreground.
 - Wide columns share spare width proportionally rather than pinning the record column, and the restore-until text wraps in the card footer under enlarged text.
 - One quiet note above the records explains retention in every bin state, including loading and empty, so the card keeps its place when data lands; the empty state only names the bin, and [spec.md](spec.md) owns the retention rule itself.
+
+### History
+
+- Managers only, in the sidebar **Manage** group beside **Recycle bin**. Newest first, grouped under day headings (**Today**, **Yesterday**, then the date).
+- One row for each change: an action badge (**Added**, **Edited**, **Deleted**, **Restored**) and the record's title, then who, the time, the firm and the area on one muted line. Changed fields follow as `Field: before → after`, with a blank value shown as **Blank**. Unchanged fields never appear.
+- Wide rows put the changed fields beside the title; phone rows stack them.
+- The toolbar has search and the **Area**, **Action** and **Firm** filters, and no sort. The next page loads near the end of the list. The count shows once every match is loaded.
+- There is no restore or other action anywhere on the page.
+
+[history.tsx](src/main/ui/pages/history.tsx) and [history.css](src/main/ui/styles/history.css).
+
+### Users
+
+- Managers only, in the sidebar **Manage** group. The list holds the people the signed-in manager may change: staff for an admin, admins and staff for the developer.
+- Register columns: **Name**, **Role**, **Phone or email**, **Status** (**Active**, **Blocked**), **Last seen** and the three-dot menu. Phone cards carry the same facts. Search covers name, phone and email.
+- Row menu: **Edit**, **Create code**, **Devices**, **Sign out everywhere** and **Block** or **Unblock**. A blocked person offers **Edit**, **Devices** and **Unblock**. **Block**, **Sign out everywhere** and signing out one device each ask first.
+- A name opens a detail page following the record detail actions: a facts card, **Access**, **Devices** (each with **Sign out**), and **Block** or **Unblock** alone at the end. **Devices** from the row menu opens the page at that list.
+- **Add** and **Edit** are dedicated pages: **Name**, **Phone** and **Email** with one line saying at least one of the two is needed, **Role** (a **Staff** or **Admin** choice for the developer, a locked **Staff** for an admin), then **Access**.
+- **Access** is one row for each area with a segmented **Hidden**, **View**, **Edit** choice (Tracker has no **Edit**), one switch **Can delete and restore**, and the presets **View everything** and **Edit everything**. An admin has no access rows, only **Admins can do everything.**
+- Saving a changed phone number or email asks first, since it signs the person out everywhere.
+- **Create code** opens a dialog with the code large in two groups of four, **Copy**, its expiry time and one line: call the person on their saved number, they enter their phone or email as usual, then type this code. The code is gone when the dialog closes.
+
+[users.tsx](src/main/ui/pages/users.tsx), [components/users](src/main/ui/components/users) and [users.css](src/main/ui/styles/users.css).
+
+### Access in the interface
+
+Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a person may not do; the server checks every action.
+
+- **Hidden** area: no sidebar row, work tab, Home lane, search result or shortcut. A direct link shows **You do not have access** with **Go home**.
+- **View**: records open and print, with no add, edit, status, send or return control, no selection boxes and no draft list. Color recipes and Masters names are plain text.
+- **Delete** switch off: no delete or undo-return control, and no **Recycle bin**.
+- Firms are added, edited and deleted by managers only.
+- A change of access applies while the app is open: the workspace reloads under the new access and a page that is now closed shows the no-access page.
+- [route-access.ts](src/main/ui/lib/route-access.ts) owns which pages and tasks open, and [use-access.ts](src/main/ui/hooks/use-access.ts) answers screens. No screen checks a role itself.
 
 ### Masters
 
@@ -676,10 +713,10 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - Both layouts share the controls, the saved values and the section query.
 - **Appearance tiles** keep the legend flush at `margin: 0` on `.appearance-legend`, and a chosen tile carries a 20px primary check badge inset from its edge with a 2px card halo, so the tick cuts cleanly out of the preview frame.
 - The skin and contrast tile grids step from five columns to three at a 34rem pane container, on the pane's own width rather than the viewport.
-- **Account** shows the signed-in user's name, phone number and optional email.
-- Every checkbox uses plain words, with a muted **N of M selected** count beside the legend, and no staff, role, code, Telegram administrator, management history or owner-proof administration panel appears.
+- **Account** shows the signed-in user's name, their phone number and email when set, and their role.
+- Settings holds no user, code or History panel: managers have the [Users](#users) and [History](#history) pages in the sidebar.
 - A section list keeps one pattern: a short heading, a hint only for a real rule, consequence or permission warning, an optional section action, then one rounded list surface with fine dividers. An empty list keeps the surface with one quiet line.
-- **Sign out** sits alone below a fine divider at the end of **Account**. Connected devices opens as its own section inside Settings; the recycle bin opens from the sidebar's Manage group, not from Settings.
+- **Sign out** sits alone below a fine divider at the end of **Account**. Connected devices opens as its own section inside Settings; the recycle bin, History and Users open from the sidebar's Manage group, not from Settings.
 
 ### Android permissions
 
@@ -698,7 +735,8 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 - Signed-out pages share one product identity, one appearance control and restrained panels.
 - They lead with the `threads.` wordmark alone (the signed-out `BrandLockup`, set in `--font-brand`, with no icon box and no business name beside it), and the header shares the panel's own column.
-- **One login screen for everyone.** One single-box login accepts an email or phone number, then one 8-digit code step. Sign-in rules and copy: [spec.md](spec.md#sign-in-otp-and-anti-abuse-security).
+- **One login screen for everyone.** One single-box login accepts an email or phone number, then one code step. Sign-in rules and copy: [spec.md](spec.md#sign-in-otp-and-anti-abuse-security).
+- **Code box:** one centered monospace field, placeholder `XXXX-XXXX`, showing capitals and numbers in two groups of four. Small letters, spaces, the dash and pasting are accepted; characters outside the code alphabet are ignored. Phones open the text keyboard with capitals and offer one-time-code autofill. **Sign in** works once all 8 characters are in, and one quiet line under **Start over** says a trusted person can give a code if none arrives.
 - **Phone (below 768 pixels):** the single-box login is primary, with no QR requester button. Its card and loading frame center vertically between the header and the footer, and the page scrolls from the top when the viewport is too short. A signed-in phone scans QR codes from Settings -> Connected devices -> **Sign in device** or the camera link `/login/scan/<id>`.
 - **Wide (768 pixels and up, web and Electron):** one unified `--card` surface at `--radius-surface` pairs the single-box sign-in form on the left with a `--muted` QR companion panel on the right, separated by one crisp internal `--border` hairline. Both panes stretch to the card's full height with their contents vertically centered, and the QR starts automatically once the Turnstile token arrives. The QR quiet zone stays opaque white with dark ink in every skin and mode.
 - The primary sign-in action rests on a quiet `--muted` fill with `--muted-foreground` ink and a `--border` edge while disabled, and keeps its primary fill with the spinner while a request runs.

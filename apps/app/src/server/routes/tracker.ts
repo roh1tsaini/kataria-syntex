@@ -3,6 +3,7 @@ import {
   trackerCursorSchema,
   trackerQuerySchema,
 } from "@kataria-syntex/shared/job-work-flow";
+import { requireView } from "../auth/access";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
@@ -13,7 +14,7 @@ import type { AuthEnv } from "./auth-shared";
 export const trackerRoute = new Hono<AuthEnv>();
 trackerRoute.use("*", requireAuth);
 
-trackerRoute.get("/", async (c) => {
+trackerRoute.get("/", requireView("tracker"), async (c) => {
   const query = trackerQuerySchema.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request", 400);
   const { cursor: rawCursor, ...criteria } = query.data;

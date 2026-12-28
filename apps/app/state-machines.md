@@ -33,7 +33,7 @@ Every business write in this app runs through one shape. Reading the state machi
 2. `devices` - `(id, user_id)`.
 3. `sessions` - `(id, device_id)`.
 
-The order is written as a comment on the function and is load-bearing: account reset, disable and device revocation in [staff.ts](src/server/auth/staff.ts) and QR approval and claim in [qr-login.ts](src/server/auth/qr-login.ts) take the same locks in the same order, so a revocation cannot interleave with the write it is meant to stop.
+The order is written as a comment on the function and is load-bearing: user changes and device revocation in [users.ts](src/server/auth/users.ts) and QR approval and claim in [qr-login.ts](src/server/auth/qr-login.ts) take the same locks in the same order, so a revocation cannot interleave with the write it is meant to stop.
 
 - `lockUsers` in [authority.ts](src/server/auth/authority.ts) locks at most two users in one ascending `inArray(...).orderBy(asc(users.id)).for("update")` statement. Never a per-user loop.
 - `lockDevices` and `lockSessionAuthority` in the same file lock devices and sessions only after every user involved is held.
@@ -66,7 +66,7 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 1      | Session validity              | implicit | `sessions`, `devices`, `users`                                                                                     | valid, expired, revoked, disabled                                                 |
 | 1      | Device registration           | explicit | `devices.revoked_at`                                                                                               | live, revoked                                                                     |
 | 1      | Session lifetime              | implicit | `sessions`, `devices`, `users`                                                                                     | persistent, ended                                                                 |
-| 1      | Sign-in OTP                   | explicit | `login_codes` (challenges and owner setup codes)                                                                   | issued, consumed, expired, exhausted                                              |
+| 1      | Sign-in code                  | explicit | `login_codes` (requested, created and `/setup` codes)                                                              | issued, consumed, expired, exhausted                                              |
 | 1      | QR sign-in                    | explicit | `qr_logins.status`, `claimed_at`                                                                                   | pending, approved, claimed, expired                                               |
 | 1      | Telegram pending confirmation | explicit | `telegram_pending_actions.status`, `chat_id`                                                                       | pending, consumed, cancelled, expired                                             |
 | 1      | Rate limit bucket             | implicit | `rate_limits`                                                                                                      | open, full, reset                                                                 |
@@ -118,31 +118,31 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 
 ### User account lifecycle
 
-States: `pending`, `active`, `disabled`, stored in `users.status` with a `pending` default in [schema.ts](src/server/db/schema.ts). User fields are `name`, required `phone` and optional `email`; there is no username or role column.
+States: `pending`, `active`, `disabled`, stored in `users.status` with a `pending` default in [schema.ts](src/server/db/schema.ts). A user has a `name`, a `role` (`developer`, `admin` or `staff`), per-area `access`, and a `phone`, an `email` or both. Who may change whom: [spec.md](spec.md#people-access-and-telegram-control).
 
-| From                   | To         | Trigger                                                              | Guard                                                                                                                                                                                         |
-| ---------------------- | ---------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| none                   | `pending`  | `/setup MOBILE` confirmed by the Telegram admin on an empty database | configured admin in private chat, single-use 5-minute confirmation; creates the configured owner and stores only a setup code hash in `login_codes`                                           |
-| `pending`              | `active`   | first sign-in claim for the pending owner with the `/setup` code     | configured owner id, setup code within 5 minutes and below 5 attempts, compare-and-set on `users.status = pending` and `users.auth_version`; issues the first session in the same transaction |
-| none                   | `active`   | `/add_user Name \| Phone \| Email` confirmed by the Telegram admin   | configured admin in private chat, single-use 5-minute confirmation, normalized fields; every active user has full access across all firms                                                     |
-| `active`               | `disabled` | `/disable_user` confirmed by the Telegram admin                      | configured admin in private chat, single-use confirmation; revokes devices and sessions, invalidates pending `login_codes` and advances `users.auth_version`                                  |
-| `disabled`             | `active`   | `/enable_user` confirmed by the Telegram admin                       | configured admin in private chat, single-use confirmation; fresh sign-in and device row required                                                                                              |
-| `active` or `disabled` | `active`   | `/reset_user` confirmed by the Telegram admin                        | configured admin in private chat, single-use confirmation; revokes devices and sessions, invalidates pending `login_codes` and advances `users.auth_version`; status stays unchanged          |
+| From       | To         | Trigger                                  | Guard                                                                                                                                                                       |
+| ---------- | ---------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none       | `pending`  | confirmed `/setup MOBILE`                | developer's private chat, empty database, one `app_settings` lock row; role `developer`, with a 5-minute setup code                                                         |
+| `pending`  | `active`   | first sign-in claim with the setup code  | role `developer`, compare-and-set on `status` and `auth_version`; issues the first session in the same transaction                                                          |
+| none       | `active`   | a manager or trusted person adds someone | `mayManage` in [management.ts](src/server/auth/management.ts), unique phone and email; from Telegram only once the developer account exists                                 |
+| `active`   | `disabled` | block                                    | never the developer; not the last active admin (every active admin locked in one read); signs out everywhere, voids codes, advances `auth_version`                          |
+| `disabled` | `active`   | unblock                                  | same right as block; the person signs in again                                                                                                                              |
+| any        | unchanged  | reset                                    | signs out everywhere, voids codes, advances `auth_version`                                                                                                                  |
+| any        | unchanged  | edit                                     | a changed phone or email signs out and voids codes; a changed role or access only advances `auth_version`; the last active admin cannot become staff; a name is just a name |
 
-- `/edit_user` updates name, phone or optional email with the same confirmation guard; an identifier change invalidates pending codes.
-- Read-side parsing in `parseUserStatus` in [auth-core.ts](../../packages/shared/src/auth-core.ts) maps an unknown stored value to `disabled`; a bad row never reads as usable.
-- Setup and user management run only through the configured Telegram admin in private chat. There is no allowlist, work role, granular permission or username field.
+- Every change runs in `managedTransaction` in [management.ts](src/server/auth/management.ts): target lock, authority recheck (app session, or Telegram trust and confirmation), write and History entry in one transaction.
+- Read-side parsing in `parseUserStatus` and `parseUserRole` in [packages/shared](../../packages/shared/src/auth-core.ts) never treats an unknown stored value as usable.
 
 ```mermaid
 stateDiagram-v2
   direction LR
   [*] --> Pending : /setup MOBILE confirmed
   Pending --> Active : first sign-in claim with setup code
-  [*] --> Active : /add_user confirmed
-  Active --> Disabled : /disable_user confirmed
-  Disabled --> Active : /enable_user confirmed
-  Active --> Active : /reset_user confirmed
-  Disabled --> Disabled : /reset_user confirmed
+  [*] --> Active : added
+  Active --> Disabled : blocked
+  Disabled --> Active : unblocked
+  Active --> Active : reset or edited
+  Disabled --> Disabled : reset or edited
 ```
 
 ### Effective session validity
@@ -152,55 +152,58 @@ Derived by `authenticatedIdentity` in [session.ts](src/server/auth/session.ts). 
 1. `users.status` is `active`.
 2. `sessions.revoked_at` is null.
 3. `devices.revoked_at` is null.
-4. `users.auth_version` is a positive safe integer matching the request's stamped `authVersion`.
+4. `users.auth_version` is a positive safe integer.
 5. `sessions.expires_at` is null, or still in the future when a non-null value exists.
 
-Every request re-reads these values and sends `X-Auth-Version`; the server keeps no cached authority. Sign-in stays active until the user signs out, revokes a device, or is disabled or reset from Telegram.
+Every request re-reads these values with the role and access, and sends `X-Auth-Version`; the server keeps no cached authority. A business write also needs the version the request started with. Sign-in stays active until the user signs out or removes the device, or is blocked, reset or given a new phone number or email.
 
 ### Device lifecycle
 
 States: live and revoked, stored on `devices.revoked_at`, with `last_seen_at` presence tracking.
 
-| From    | To      | Trigger                                                                         | Guard                                                  |
-| ------- | ------- | ------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| none    | live    | first sign-in on an installation                                                | `(user_id, installation_id)` unique                    |
-| live    | live    | presence refresh                                                                | `PRESENCE_INTERVAL_MS` is 5 minutes                    |
-| live    | revoked | own device revoke, `/revoke_device`, account disable, reset or session teardown | row locked under `devices`                             |
-| revoked | live    | a newer sign-in approval from the same installation                             | new device row or renewed installation and new session |
+| From    | To      | Trigger                                                                                 | Guard                                                  |
+| ------- | ------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| none    | live    | first sign-in on an installation                                                        | `(user_id, installation_id)` unique; sends an alert    |
+| live    | live    | presence refresh                                                                        | `PRESENCE_INTERVAL_MS` is 5 minutes                    |
+| live    | revoked | own removal, removal by a manager or Telegram, block, reset or a new sign-in identifier | row locked under `devices`                             |
+| revoked | live    | a newer sign-in approval from the same installation                                     | new device row or renewed installation and new session |
 
 - Code sign-in needs no device approval step. QR sign-in is self-only: a signed-in device approves its own new device with the last 4 characters of the 16-character code. Rules: [spec.md](spec.md#qr-code-sign-in).
 
 ### Session lifecycle
 
-All active users share one persistent lifetime. `sessions.expires_at` is null, and the cookie max-age is `PERSISTENT_COOKIE_MAX_AGE_SECONDS` (2 147 483 647 seconds) in `sessionCookieMaxAgeSeconds` in [session.ts](src/server/auth/session.ts). Validity comes from the account status, device and session revocation checks and `users.auth_version`, so a session survives a restart until the user signs out, revokes the device, or is disabled or reset from Telegram.
+All active users share one persistent lifetime. `sessions.expires_at` is null. The cookie max-age is `PERSISTENT_COOKIE_MAX_AGE_SECONDS` (400 days, the longest a browser keeps) in [session.ts](src/server/auth/session.ts), and activity renews it. Validity comes from the account status, device and session revocation checks and `users.auth_version`.
 
-### Sign-in OTP challenge
+### Sign-in code
 
-States: issued, consumed, expired, exhausted, stored on `login_codes` with `expires_at`, `consumed_at`, `attempts`, `auth_version`, `otp_hash`, `identifier_hash`, `budget_key`, `claim_secret_hash`, `installation_id`, `device_label` and `created_at`. One machine serves every active account; the configured owner's setup code also lives here. The Telegram `/codes` view lists active request metadata only, never plaintext OTPs.
+States: issued, consumed, expired, exhausted, stored on `login_codes` with `expires_at`, `consumed_at`, `attempts`, `auth_version`, `otp_hash`, `identifier_hash`, `budget_key`, `claim_secret_hash`, `installation_id`, `device_label` and `created_at`. A code is 8 characters from `LOGIN_CODE_ALPHABET`. Two kinds of row share the table:
 
-| From                         | To        | Trigger                                          | Guard                                                                                                                                            |
-| ---------------------------- | --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| none                         | issued    | sign-in start request                            | configuration present, Turnstile on plain browsers, 30 starts per 15 minutes per IP and per installation, 5 starts per 15 minutes per budget key |
-| issued                       | issued    | repeat start with the same request id and secret | same claim secret, identifier hash and installation; no new code sent                                                                            |
-| issued                       | consumed  | correct 8-digit code within 5 minutes            | compare-and-set on `consumed_at IS NULL`, `attempts` below 5 and matching `auth_version`                                                         |
-| issued                       | issued    | wrong code                                       | `attempts` incremented under the row lock                                                                                                        |
-| issued                       | exhausted | fifth wrong code                                 | `LOGIN_CODE_ATTEMPTS` is 5                                                                                                                       |
-| issued                       | expired   | `expires_at` passes                              | `LOGIN_CODE_TTL_MS` is 5 minutes                                                                                                                 |
-| consumed, expired, exhausted | terminal  | repeat start                                     | rejected as `invalid_code`                                                                                                                       |
+- **Request:** made by sign-in start, bound to the request id, claim secret and installation. Its code is delivered and lives 5 minutes (`LOGIN_CODE_TTL_MS`) with 5 guesses (`LOGIN_CODE_ATTEMPTS`).
+- **Created or setup code:** made for one person by [sign-in-code.ts](src/server/auth/sign-in-code.ts), budget key `created-code:<userId>`, stored as a keyed hash. A new one retires the old one. It lives `CREATED_CODE_TTL_MS` (10 minutes) or `SETUP_CODE_TTL_MS` (5 minutes) and survives `CREATED_CODE_ATTEMPTS` (100) wrong guesses.
 
-- Unknown, pending (other than the configured owner's setup) and disabled identifiers get an indistinguishable expiring challenge with no code and no delivery, so probing any identifier costs the same.
-- Delivery routing in [telegram.ts](src/server/lib/telegram.ts): the configured owner's OTP goes only to the private Telegram chat (`TELEGRAM_ADMIN_ID`); every other user's OTP goes to the configured Telegram group (`TELEGRAM_GROUP_ID`), falling back to `TELEGRAM_ADMIN_ID` only when no group is set. No other recipient is tried.
-- `login_codes.auth_version` is stamped at issue and compared at claim; disabling or resetting a user advances `users.auth_version`, so an older code cannot claim.
-- The owner setup code is stored as a hash on a `login_codes` row with budget key `setup-code:<userId>`; the first claim activates the pending owner and consumes both rows in one transaction ([owner-setup.ts](src/server/auth/owner-setup.ts), [otp-login.ts](src/server/auth/otp-login.ts)).
+| From                         | To        | Trigger                                           | Guard                                                                                                                             |
+| ---------------------------- | --------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| none                         | issued    | sign-in start request                             | configuration present, Turnstile on plain browsers, 30 starts per 15 minutes per IP and per installation                          |
+| issued                       | issued    | repeat start with the same request id and secret  | same claim secret, identifier hash and installation; nothing sent                                                                 |
+| issued                       | consumed  | claim with the request's code or the created code | compare-and-set on `consumed_at IS NULL`, within attempts and expiry, matching `auth_version`; a created code is consumed with it |
+| issued                       | issued    | wrong code                                        | `attempts` incremented on the request and on the person's live created code                                                       |
+| issued                       | exhausted | last allowed wrong code                           | the row's attempt limit                                                                                                           |
+| issued                       | expired   | `expires_at` passes                               | the row's lifetime                                                                                                                |
+| issued                       | consumed  | block, reset, new identifier or a newer code      | voided in the same transaction                                                                                                    |
+| consumed, expired, exhausted | terminal  | repeat start                                      | rejected as `invalid_code`                                                                                                        |
+
+- Unknown and blocked identifiers get an indistinguishable expiring request with no delivery and the same database work.
+- Per person, 5 requests in 15 minutes (`START_MAX_PER_WINDOW`) deliver a code. Later ones are accepted and send nothing; the first of them sends one alert.
+- Delivery is owned by [delivery](src/server/lib/delivery/index.ts): anything about the developer goes only to the private chat, everything else to the trusted group, or to the private chat while no group is set.
 - Turnstile on plain browsers is checked by `verifyBrowserChallenge` in [admission.ts](src/server/auth/admission.ts) for login start and wide QR start; the signed admission ticket binds request id, claim secret hash and installation for 10 minutes.
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> Issued : start creates the request row
-  Issued --> Consumed : correct code within 5 minutes
+  [*] --> Issued : start or create
+  Issued --> Consumed : correct code, or voided
   Issued --> Issued : wrong code, attempts plus one
-  Issued --> Exhausted : fifth wrong code
+  Issued --> Exhausted : attempt limit reached
   Issued --> Expired : expiry passes
   Consumed --> Terminal : repeat start rejected
   Exhausted --> Terminal : repeat start rejected
@@ -235,20 +238,22 @@ stateDiagram-v2
 
 - Phone login has no QR requester button; a signed-in phone scans from Settings -> Connected devices -> `Sign in device` or the camera link `/login/scan/<id>`. Rules: [spec.md](spec.md#qr-code-sign-in).
 
-### Telegram admin and pending confirmations
+### Telegram authority and pending confirmations
 
-- One Telegram bot admin, the configured owner (`TELEGRAM_ADMIN_ID`), controls setup and user management from private Telegram chat only. Commands: `/setup`, `/users`, `/add_user`, `/edit_user`, `/disable_user`, `/enable_user`, `/reset_user`, `/devices`, `/revoke_device`, `/codes`, `/code`, `/events`, `/logs`, `/status`, `/whoami`, `/help`, `/start`. Group chats receive OTPs and alerts only and grant no command authority. Authority is checked by `authorizeTelegramAdmin` in [telegram-authority.ts](src/server/auth/telegram-authority.ts); there is no allowlist table.
-- Pending confirmations: `telegram_pending_actions.status` is `pending`, `consumed` or `cancelled`; expiry is a timestamp, not a stored status. Each row stores `actor_id`, `chat_id`, `source_update_id`, `action_kind`, `payload_json`, `created_at`, `expires_at`, `consumed_at` and `cancelled_at`. Writes are single-use and expire after 5 minutes.
+- Commands run from the developer's private chat (`TELEGRAM_ADMIN_ID`) or from a person posting in the trusted group (`TELEGRAM_GROUP_ID`); [telegram-authority.ts](src/server/auth/telegram-authority.ts) is the check, and there is no allowlist table. Rules: [spec.md](spec.md#people-access-and-telegram-control).
+- Commands: `/users`, `/add_user`, `/edit_user`, `/block_user`, `/unblock_user`, `/reset_user`, `/code`, `/codes`, `/devices`, `/revoke_device`, `/history`, `/logs`, `/status`, `/whoami`, `/help`, `/start`, and `/setup` in private only. Roles, access and most actions also have buttons.
+- Pending confirmations: `telegram_pending_actions.status` is `pending`, `consumed` or `cancelled`; expiry is a timestamp, not a stored status. Each row stores `actor_id`, `chat_id`, `source_update_id`, `action_kind`, `payload_json`, `created_at`, `expires_at`, `consumed_at` and `cancelled_at`.
 
-| From     | To                | Trigger                                           | Guard                                                                                                               |
-| -------- | ----------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| none     | pending           | configured admin prepares a write in private chat | nonce unique, source update id unique, `chat_id` matches the actor's private chat, `expires_at` set 5 minutes ahead |
-| pending  | consumed          | configured admin confirms                         | compare-and-set on `status = pending` and matching actor, chat, action kind and payload                             |
-| pending  | cancelled         | configured admin cancels                          | compare-and-set on `status = pending`                                                                               |
-| pending  | expired (derived) | `expires_at` passes                               | confirm refuses and asks the admin to prepare again                                                                 |
-| consumed | terminal          | second confirm                                    | already non-pending                                                                                                 |
+| From     | To                | Trigger                            | Guard                                                                                                        |
+| -------- | ----------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| none     | pending           | a trusted person asks for a change | nonce unique, source update id unique, the chat it came from stored, `expires_at` set 5 minutes ahead        |
+| pending  | consumed          | the same person confirms           | compare-and-set on `status = pending` and matching actor, chat, action kind and payload; authority rechecked |
+| pending  | cancelled         | the same person cancels            | compare-and-set on `status = pending`                                                                        |
+| pending  | expired (derived) | `expires_at` passes                | confirm refuses                                                                                              |
+| consumed | terminal          | second confirm                     | already non-pending                                                                                          |
 
-- Management events record `actor_id`, `action`, `subject_id` and `at` in `management_events`; no credentials or request bodies are stored. `/events` reads them, `/logs` reads diagnostics.
+- A refused change rolls back the consumption with it, so the confirmation stays pending.
+- Who changed what is in `change_history` (`/history`), never with a code or token; failure reports are read with `/logs`.
 
 ### Durable rate limits and isolate shields
 
@@ -476,7 +481,7 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 
 - `recordDiagnostic` in [diagnostics.ts](src/server/lib/diagnostics.ts) upserts one row per code and category and increments `occurrences`.
 - `alert_at` and `alert_token` implement the bucket: a repeat inside the bucket updates the row without sending another message, and the token compare-and-set decides which caller owns the send.
-- The bucket is one hour, stated once in the owner copy in [diagnostic-alert.ts](src/server/lib/diagnostic-alert.ts).
+- The bucket is one hour (`ALERT_INTERVAL_MS`); the alert text in [telegram-messages.ts](src/server/auth/telegram-messages.ts) says so.
 - `maintainDiagnostics` trims old rows on a schedule.
 
 ## Domain 4 - Shared client core, stores, safe saves, navigation and QR scanning
@@ -782,7 +787,7 @@ These guards describe current source behavior. Live-load, provider and device ac
 | Firm operation writes are serialized per firm           | `companies` row lock in operation registers and order create                                               | one row, one order, first lock                                                                        |
 | Order mutations are firm-checked                        | order routes and `lockedOrder` in [orders-actions.ts](src/server/modules/orders-actions.ts)                | active firm id matches `orders.company_id` before the order lock                                      |
 | Order edits serialize on the order                      | `lockedOrder`                                                                                              | revision compare-and-set under `for("update")`                                                        |
-| Account reset and disable revoke everything             | `resetUserAccess` and `updateUser` in [staff.ts](src/server/auth/staff.ts)                                 | users, devices, sessions and pending `login_codes` update in one transaction; `auth_version` advances |
+| Reset, block and a new identifier revoke everything     | `resetUser`, `setUserBlocked` and `updateUser` in [users.ts](src/server/auth/users.ts)                     | users, devices, sessions and pending `login_codes` update in one transaction; `auth_version` advances |
 | Sign-in code replay is blocked                          | sign-in code claim path                                                                                    | atomic compare-and-set on consumption, so an accepted code cannot be reused                           |
 | QR approve and claim are single-winner                  | [qr-login.ts](src/server/auth/qr-login.ts)                                                                 | compare-and-set on `status` and `claimed_at`                                                          |
 | Challan series buckets cannot disagree                  | `operation_sequences` plus `operation_series_settings`                                                     | both derive from the same `financialYearKey`                                                          |

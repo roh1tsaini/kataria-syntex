@@ -59,6 +59,7 @@ import {
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { useAccess } from "@/ui/hooks/use-access";
 import {
   RegisterActions,
   RegisterCard,
@@ -364,6 +365,7 @@ function WorkerSummarySection({
 }
 
 const LotTableList = memo(function LotTableList({
+  canEdit,
   lots,
   windowKey,
   showStateBadge,
@@ -376,6 +378,8 @@ const LotTableList = memo(function LotTableList({
   onAssign,
   footer,
 }: {
+  /** Without Edit a lot can only be looked at. */
+  canEdit: boolean;
   lots: readonly JobWorkLotStateRecord[];
   windowKey: string;
   showStateBadge: boolean;
@@ -397,12 +401,12 @@ const LotTableList = memo(function LotTableList({
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const openLotIds = lots
-    .filter((lot) => lot.state !== "returned")
-    .map((lot) => lot.id);
+  const openLotIds = canEdit
+    ? lots.filter((lot) => lot.state !== "returned").map((lot) => lot.id)
+    : [];
   const allOpenSelected =
     openLotIds.length > 0 && openLotIds.every((id) => selectedIds.has(id));
-  const colSpan = showStateBadge ? 8 : 7;
+  const colSpan = (showStateBadge ? 7 : 6) + (canEdit ? 1 : 0);
 
   return (
     <RegisterTable
@@ -413,15 +417,17 @@ const LotTableList = memo(function LotTableList({
       <table className="data-table">
         <thead>
           <tr>
-            <th scope="col" className="w-10">
-              {openLotIds.length > 0 && (
-                <Checkbox
-                  aria-label="Select all open lots"
-                  checked={allOpenSelected}
-                  onChange={onToggleAll}
-                />
-              )}
-            </th>
+            {canEdit && (
+              <th scope="col" className="w-10">
+                {openLotIds.length > 0 && (
+                  <Checkbox
+                    aria-label="Select all open lots"
+                    checked={allOpenSelected}
+                    onChange={onToggleAll}
+                  />
+                )}
+              </th>
+            )}
             <th scope="col">Lot / Yarn</th>
             <th scope="col">Job worker</th>
             <th scope="col">Party / Order</th>
@@ -456,15 +462,17 @@ const LotTableList = memo(function LotTableList({
                     }
                     ref={tableWindow.measureElement}
                   >
-                    <td>
-                      {isOpen && (
-                        <Checkbox
-                          aria-label={`Select ${lotLabel(lot.lotNo)}`}
-                          checked={selectedIds.has(lot.id)}
-                          onChange={() => onToggleSelect(lot.id)}
-                        />
-                      )}
-                    </td>
+                    {canEdit && (
+                      <td>
+                        {isOpen && (
+                          <Checkbox
+                            aria-label={`Select ${lotLabel(lot.lotNo)}`}
+                            checked={selectedIds.has(lot.id)}
+                            onChange={() => onToggleSelect(lot.id)}
+                          />
+                        )}
+                      </td>
+                    )}
                     <td>
                       <button
                         type="button"
@@ -537,7 +545,7 @@ const LotTableList = memo(function LotTableList({
                     </td>
                     <td className="register-col-actions" data-actions="">
                       <div className="register-row-actions jw-row-actions-group">
-                        {isOpen ? (
+                        {!canEdit ? null : isOpen ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -585,6 +593,7 @@ const LotTableList = memo(function LotTableList({
 });
 
 const LotCardList = memo(function LotCardList({
+  canEdit,
   lots,
   windowKey,
   showStateBadge,
@@ -596,6 +605,7 @@ const LotCardList = memo(function LotCardList({
   onAssign,
   footer,
 }: {
+  canEdit: boolean;
   lots: readonly JobWorkLotStateRecord[];
   windowKey: string;
   showStateBadge: boolean;
@@ -665,7 +675,7 @@ const LotCardList = memo(function LotCardList({
                 }
               >
                 <div className="flex items-start gap-(--space-2)">
-                  {isOpen && (
+                  {canEdit && isOpen && (
                     <Checkbox
                       aria-label={`Select ${lotLabel(lot.lotNo)}`}
                       checked={selectedIds.has(lot.id)}
@@ -706,7 +716,7 @@ const LotCardList = memo(function LotCardList({
                   )
                 }
               >
-                {isOpen ? (
+                {!canEdit ? null : isOpen ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -740,6 +750,7 @@ const LotCardList = memo(function LotCardList({
 });
 
 function RejectedListSection({
+  canEdit,
   rejects,
   loading,
   error,
@@ -749,6 +760,7 @@ function RejectedListSection({
   onSendRedye,
   onRemove,
 }: {
+  canEdit: boolean;
   rejects: readonly JobWorkRejectItem[];
   loading: boolean;
   error: string | null;
@@ -819,42 +831,51 @@ function RejectedListSection({
       <ul className="jw-reject-list" aria-label="Rejected cones">
         {rejects.map((item) => {
           const checked = selectedIds.has(item.lotId);
+          const info = (
+            <div className="jw-reject-info">
+              <div className="jw-reject-title">
+                {lotTitleText(item.lotNo, item.colorLabel, item.denier)}
+              </div>
+              <div className="jw-reject-meta">
+                {item.jobWorkerName} · {fmtDay(item.date)}
+                {item.allocations.length
+                  ? ` · ${lotOrderSummary(item.allocations)}`
+                  : " · No order"}
+              </div>
+            </div>
+          );
           return (
             <li
               key={item.lotId}
               className="jw-reject-row"
               data-selected={checked ? "true" : undefined}
             >
-              <label className="jw-reject-check">
-                <Checkbox
-                  checked={checked}
-                  onChange={() => onToggle(item.lotId)}
-                />
-                <div className="jw-reject-info">
-                  <div className="jw-reject-title">
-                    {lotTitleText(item.lotNo, item.colorLabel, item.denier)}
-                  </div>
-                  <div className="jw-reject-meta">
-                    {item.jobWorkerName} · {fmtDay(item.date)}
-                    {item.allocations.length
-                      ? ` · ${lotOrderSummary(item.allocations)}`
-                      : " · No order"}
-                  </div>
-                </div>
-              </label>
+              {canEdit ? (
+                <label className="jw-reject-check">
+                  <Checkbox
+                    checked={checked}
+                    onChange={() => onToggle(item.lotId)}
+                  />
+                  {info}
+                </label>
+              ) : (
+                <div className="jw-reject-check">{info}</div>
+              )}
               <div className="jw-reject-end">
                 <span className="jw-reject-count">
                   {fmtInt(item.availableCones)} rejected
                 </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onRemove(item)}
-                >
-                  <Trash aria-hidden />
-                  Remove
-                </Button>
+                {canEdit && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onRemove(item)}
+                  >
+                    <Trash aria-hidden />
+                    Remove
+                  </Button>
+                )}
               </div>
             </li>
           );
@@ -920,6 +941,9 @@ export function JobWorkPage() {
   const account = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
+  const canEdit = useAccess("job_work").edit;
+  // Series settings are saved with Challans access.
+  const canEditSeries = useAccess("challans").edit;
 
   const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
@@ -1111,6 +1135,8 @@ export function JobWorkPage() {
           },
         },
       ];
+      // Everything below changes the lot.
+      if (!canEdit) return items.slice(0, 1);
       if (lot.state !== "returned") {
         items.push({
           label: "Mark returned",
@@ -1146,7 +1172,7 @@ export function JobWorkPage() {
       });
       return items;
     },
-    [push, handleReopenLot, oneTapReturn],
+    [push, handleReopenLot, oneTapReturn, canEdit],
   );
 
   const openNewForm = useCallback(() => {
@@ -1389,26 +1415,32 @@ export function JobWorkPage() {
         <PageHeader
           title="Job work"
           action={
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <MoreMenu
-                label="More job work actions"
-                items={[
-                  {
-                    id: "series",
-                    label: "Challan series",
-                    icon: Settings,
-                    onSelect: () => push({ kind: "series" }),
-                  },
-                ]}
-              />
-              <PagePrimaryAction
-                type="button"
-                icon={<Plus aria-hidden />}
-                label={phone ? "New challan" : "New Job Work Challan"}
-                onClick={openNewForm}
-                disabled={!companyId}
-              />
-            </div>
+            canEdit && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <MoreMenu
+                  label="More job work actions"
+                  items={
+                    canEditSeries
+                      ? [
+                          {
+                            id: "series",
+                            label: "Challan series",
+                            icon: Settings,
+                            onSelect: () => push({ kind: "series" }),
+                          },
+                        ]
+                      : []
+                  }
+                />
+                <PagePrimaryAction
+                  type="button"
+                  icon={<Plus aria-hidden />}
+                  label={phone ? "New challan" : "New Job Work Challan"}
+                  onClick={openNewForm}
+                  disabled={!companyId}
+                />
+              </div>
+            )
           }
         />
 
@@ -1594,6 +1626,7 @@ export function JobWorkPage() {
 
             {filter === "rejected" ? (
               <RejectedListSection
+                canEdit={canEdit}
                 rejects={rejects}
                 loading={rejectsQuery.isPending}
                 error={
@@ -1652,12 +1685,15 @@ export function JobWorkPage() {
                       <EmptyDescription>
                         {selectedWorkerId || debouncedSearch
                           ? "Clear your filters to see all lots."
-                          : "Send yarn to a job worker to track cones, returns and rejects here."}
+                          : canEdit
+                            ? "Send yarn to a job worker to track cones, returns and rejects here."
+                            : "Yarn sent to job workers shows here."}
                       </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
                 ) : !phone ? (
                   <LotTableList
+                    canEdit={canEdit}
                     lots={lots}
                     windowKey={windowKey}
                     showStateBadge={filter !== "out"}
@@ -1678,6 +1714,7 @@ export function JobWorkPage() {
                   />
                 ) : (
                   <LotCardList
+                    canEdit={canEdit}
                     lots={lots}
                     windowKey={windowKey}
                     showStateBadge={filter !== "out"}

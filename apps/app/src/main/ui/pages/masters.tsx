@@ -41,6 +41,7 @@ import { useMasters } from "@/store/masters";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
   RegisterServerEnd,
@@ -192,31 +193,33 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   start?: number;
   measure: (element: HTMLElement | null) => void;
   info: MasterDetail | undefined;
-  startForm: (record: MasterRecord) => void;
-  onDelete: (record: MasterRecord) => void;
+  /** Null without Edit, or for firms when not a manager. */
+  startForm: ((record: MasterRecord) => void) | null;
+  onDelete: ((record: MasterRecord) => void) | null;
 }) {
   // The name button opens the record itself; the menu carries the row's
   // other actions, Edit and Delete.
-  const actions: RegisterAction[] = [
-    {
+  const actions: RegisterAction[] = [];
+  if (startForm)
+    actions.push({
       label: "Edit",
       name: `Edit ${record.name}`,
       icon: PencilLine,
       onSelect: () => startForm(record),
-    },
-    {
+    });
+  if (onDelete)
+    actions.push({
       label: "Delete",
       name: `Delete ${record.name}`,
       icon: Trash,
       destructive: true,
       onSelect: () => onDelete(record),
-    },
-  ];
+    });
   // One mapping owns how this list paints its rows, so the card, the wide
   // row and the loading skeleton never drift apart.
   const { hasDetails, titleRowMenu } = masterListRowLayout(record.kind);
   if (start !== undefined) {
-    const titleButton = (
+    const titleButton = startForm ? (
       <button
         type="button"
         className="receipt-title text-left"
@@ -225,6 +228,8 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       >
         {record.name}
       </button>
+    ) : (
+      <p className="receipt-title">{record.name}</p>
     );
     const infoLine = info ? (
       <p className="master-card-info">{info.text}</p>
@@ -252,7 +257,9 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
           <>
             {titleButton}
             {infoLine}
-            <RegisterCardActions>{menu}</RegisterCardActions>
+            {actions.length > 0 && (
+              <RegisterCardActions>{menu}</RegisterCardActions>
+            )}
           </>
         )}
       </li>
@@ -261,25 +268,31 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   return (
     <tr data-index={index} ref={measure} data-opens-record="">
       <td>
-        <button
-          type="button"
-          className="record-link text-left"
-          aria-label={`Edit ${record.name}`}
-          onClick={() => startForm(record)}
-        >
-          {record.name}
-        </button>
+        {startForm ? (
+          <button
+            type="button"
+            className="record-link text-left"
+            aria-label={`Edit ${record.name}`}
+            onClick={() => startForm(record)}
+          >
+            {record.name}
+          </button>
+        ) : (
+          <span className="font-medium text-foreground">{record.name}</span>
+        )}
       </td>
       {hasDetails && (
         <td className="text-(length:--text-dense) text-muted-foreground">
           {info?.text}
         </td>
       )}
-      <td className="register-col-actions text-right" data-actions="">
-        <div className="register-row-actions">
-          <RegisterActions record={record.name} actions={actions} />
-        </div>
-      </td>
+      {actions.length > 0 && (
+        <td className="register-col-actions text-right" data-actions="">
+          <div className="register-row-actions">
+            <RegisterActions record={record.name} actions={actions} />
+          </div>
+        </td>
+      )}
     </tr>
   );
 });
@@ -295,8 +308,8 @@ const MasterCardList = memo(function MasterCardList({
   records: readonly MasterRecord[];
   windowKey: string;
   detailsById: ReadonlyMap<string, MasterDetail | undefined>;
-  startForm: (record: MasterRecord | null) => void;
-  onDelete: (record: MasterRecord) => void;
+  startForm: ((record: MasterRecord | null) => void) | null;
+  onDelete: ((record: MasterRecord) => void) | null;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
   const cardsWindow = useRegisterWindow(records, listRef, 112, {
@@ -353,8 +366,8 @@ const MasterTableList = memo(function MasterTableList({
   /** Lists whose records hold no facts paint no Details column. */
   hasDetails: boolean;
   detailsById: ReadonlyMap<string, MasterDetail | undefined>;
-  startForm: (record: MasterRecord | null) => void;
-  onDelete: (record: MasterRecord) => void;
+  startForm: ((record: MasterRecord | null) => void) | null;
+  onDelete: ((record: MasterRecord) => void) | null;
   footer: ReactNode;
 }) {
   const listRef = useRef<HTMLTableSectionElement | null>(null);
@@ -366,7 +379,8 @@ const MasterTableList = memo(function MasterTableList({
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const columnCount = hasDetails ? 3 : 2;
+  const hasActions = Boolean(startForm || onDelete);
+  const columnCount = 1 + (hasDetails ? 1 : 0) + (hasActions ? 1 : 0);
   return (
     <RegisterTable
       label={`${label} records`}
@@ -385,9 +399,11 @@ const MasterTableList = memo(function MasterTableList({
               Name
             </SortableHeading>
             {hasDetails && <th scope="col">Details</th>}
-            <th scope="col" className="register-col-actions text-right">
-              Actions
-            </th>
+            {hasActions && (
+              <th scope="col" className="register-col-actions text-right">
+                Actions
+              </th>
+            )}
           </tr>
         </thead>
         <tbody ref={listRef}>
@@ -579,6 +595,11 @@ export function MastersPage() {
   // One mapping owns the list's row shape for the table, the cards and the
   // loading skeleton alike.
   const rowLayout = masterListRowLayout(kind);
+  // Firms are managed by managers only; every other list follows Masters.
+  const access = useAccess("masters");
+  const manager = useIsManager();
+  const canEdit = kind === "company" ? manager : access.edit;
+  const canDelete = kind === "company" ? manager : access.remove;
   const acceptRecord = useMasters((s) => s.acceptRecord);
   const removeRecord = useMasters((s) => s.removeRecord);
   const setActiveCompany = useMasters((s) => s.setActiveCompany);
@@ -848,7 +869,7 @@ export function MastersPage() {
     );
   };
   const addLabel = `Add ${list.singular}`;
-  const addAction = (
+  const addAction = canEdit && (
     <PagePrimaryAction
       disabled={changingList || (records === null && !error)}
       onClick={() => startForm(null)}
@@ -989,8 +1010,8 @@ export function MastersPage() {
                       onSortChange={setSort}
                       hasDetails={rowLayout.hasDetails}
                       detailsById={detailsById}
-                      startForm={startForm}
-                      onDelete={deleteRecord}
+                      startForm={canEdit ? startForm : null}
+                      onDelete={canDelete ? deleteRecord : null}
                       footer={revealEnd}
                     />
                   ) : (
@@ -998,8 +1019,8 @@ export function MastersPage() {
                       records={filtered}
                       windowKey={viewKey}
                       detailsById={detailsById}
-                      startForm={startForm}
-                      onDelete={deleteRecord}
+                      startForm={canEdit ? startForm : null}
+                      onDelete={canDelete ? deleteRecord : null}
                     />
                   )}
                   {phone && revealEnd}

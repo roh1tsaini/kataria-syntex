@@ -5,7 +5,8 @@ import {
   prefetchRoute,
   prefetchRouteDataSoon,
 } from "@/ui/App";
-import { SECTIONS } from "./nav-config";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { sectionsFor } from "./nav-config";
 import { WhatsAppIcon } from "./whatsapp-host";
 
 /**
@@ -29,6 +30,7 @@ export function WorkTabMenu({
   onOpenTab: (path: string) => void;
   onOpenWhatsApp: () => void;
 }) {
+  const user = useAuth((state) => state.user);
   return (
     <Menu.Root open={open} onOpenChange={onOpenChange} triggerId={triggerId}>
       <Menu.Portal>
@@ -45,17 +47,13 @@ export function WorkTabMenu({
             data-slot="menu-content"
             className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {SECTIONS.map((section) => {
-              const items = section.items.filter(
-                (item) => item.to !== "/settings",
-              );
-              if (!items.length) return null;
+            {sectionsFor(user).map((section) => {
               return (
                 <Menu.Group key={section.title}>
                   <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">
                     {section.title}
                   </Menu.GroupLabel>
-                  {items.map((item) => (
+                  {section.items.map((item) => (
                     <Menu.Item
                       key={item.to}
                       className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"

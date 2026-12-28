@@ -17,7 +17,8 @@ export type RegisterKind =
   | "recycle"
   | "challan"
   | "jobWorkSend"
-  | "jobWorkReceive";
+  | "jobWorkReceive"
+  | "users";
 
 /**
  * The columns each loaded register table paints, label for label, so a
@@ -55,6 +56,7 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
   ],
   jobWorkSend: JOB_WORK_SEND_COLUMNS,
   jobWorkReceive: JOB_WORK_RECEIVE_COLUMNS,
+  users: ["Name", "Role", "Phone or email", "Status", "Last seen", "Actions"],
 };
 
 /**
@@ -317,6 +319,7 @@ export function RegisterRowsSkeleton({
   const hasWeight =
     kind === "challan" || kind === "jobWorkSend" || kind === "jobWorkReceive";
   const hasStatus =
+    kind === "users" ||
     kind === "orders" ||
     kind === "recycle" ||
     kind === "jobWorkSend" ||

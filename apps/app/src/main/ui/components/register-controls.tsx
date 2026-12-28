@@ -587,9 +587,10 @@ export function RegisterToolbar<Key extends string>({
   onSearchChange: (value: string) => void;
   searchLabel: string;
   placeholder: string;
-  sort: RegisterSort<Key>;
-  sortOptions: readonly RegisterSortOption<Key>[];
-  onSortChange: (value: RegisterSort<Key>) => void;
+  /** Left out for a register with one fixed order, which draws no sort. */
+  sort?: RegisterSort<Key>;
+  sortOptions?: readonly RegisterSortOption<Key>[];
+  onSortChange?: (value: RegisterSort<Key>) => void;
   filters: RegisterActiveFilter[];
   onClearFilters: () => void;
   onClearAll: () => void;
@@ -680,12 +681,12 @@ export function RegisterToolbar<Key extends string>({
   const idle =
     !pending && total === 0 && filters.length === 0 && search.length === 0;
   const controlsDisabled = pending || idle;
-  const sortValue = `${sort.key}:${sort.direction}`;
-  const needSortControls = !phone || filtersMounted;
+  const sortValue = sort ? `${sort.key}:${sort.direction}` : "";
+  const needSortControls = Boolean(sort) && (!phone || filtersMounted);
   // Both directions of every declared sort: a blank label in the picker is a
   // dead control, so the picker never lacks the one the current sort reads.
   const completeSorts = useMemo(
-    () => completeSortOptions(sortOptions),
+    () => completeSortOptions(sortOptions ?? []),
     [sortOptions],
   );
   const sortItems = needSortControls
@@ -709,7 +710,7 @@ export function RegisterToolbar<Key extends string>({
     const option = completeSorts.find(
       (item) => `${item.sort.key}:${item.sort.direction}` === value,
     );
-    if (option) onSortChange(option.sort);
+    if (option) onSortChange?.(option.sort);
   };
   const sortChoices = needSortControls
     ? sortItems.map((item) => (
@@ -723,7 +724,9 @@ export function RegisterToolbar<Key extends string>({
   const hasFilters = Boolean(children);
   const filterName = phone
     ? hasFilters
-      ? "Filter and sort"
+      ? sort
+        ? "Filter and sort"
+        : "Filters"
       : "Sort"
     : "Filters";
   const filterButtonLabel = phone
@@ -791,13 +794,15 @@ export function RegisterToolbar<Key extends string>({
   );
   const filterContent = (
     <div className="register-filter-panel">
-      <RegisterSortField
-        value={sortValue}
-        items={sortItems}
-        onChange={changeSort}
-      >
-        {sortChoices}
-      </RegisterSortField>
+      {sort && (
+        <RegisterSortField
+          value={sortValue}
+          items={sortItems}
+          onChange={changeSort}
+        >
+          {sortChoices}
+        </RegisterSortField>
+      )}
       {children}
       {children && (
         <Button
@@ -967,31 +972,33 @@ export function RegisterToolbar<Key extends string>({
               ) : (
                 filterButton
               ))}
-            <Select
-              value={sortValue}
-              items={sortItems}
-              onValueChange={changeSort}
-              sheetTitle="Sort records"
-              disabled={controlsDisabled}
-            >
-              <SelectTrigger
-                className="register-sort-picker"
-                aria-label="Sort records"
-                layout="content"
+            {sort && (
+              <Select
+                value={sortValue}
+                items={sortItems}
+                onValueChange={changeSort}
+                sheetTitle="Sort records"
+                disabled={controlsDisabled}
               >
-                <ArrowDownUp
-                  className="size-(--icon-size) text-muted-foreground"
-                  aria-hidden
-                />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent
-                alignItemWithTrigger={false}
-                className="register-sort-menu"
-              >
-                {sortChoices}
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  className="register-sort-picker"
+                  aria-label="Sort records"
+                  layout="content"
+                >
+                  <ArrowDownUp
+                    className="size-(--icon-size) text-muted-foreground"
+                    aria-hidden
+                  />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent
+                  alignItemWithTrigger={false}
+                  className="register-sort-menu"
+                >
+                  {sortChoices}
+                </SelectContent>
+              </Select>
+            )}
             {viewControl}
           </div>
         )}

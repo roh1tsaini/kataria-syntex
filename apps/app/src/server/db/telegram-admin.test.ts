@@ -15,6 +15,7 @@ import {
 
 const env: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
+  TELEGRAM_GROUP_ID: "-100999",
   TELEGRAM_WEBHOOK_SECRET: "fixed-test-secret".padEnd(32, "x"),
 };
 
@@ -36,16 +37,18 @@ type MockState = {
   pending: PendingRow | null;
 };
 
+/** The developer in private chat; anyone else speaks in the trusted group. */
 function actor(actorId: number, updateId: number) {
   const now = Date.now();
+  const developer = actorId === 12345;
   const result = createTelegramActor(
     env,
     env.TELEGRAM_WEBHOOK_SECRET,
     {
       updateId,
       actorId,
-      chatId: actorId,
-      chatType: "private",
+      chatId: developer ? actorId : -100999,
+      chatType: developer ? "private" : "supergroup",
       messageTimestamp: Math.floor(now / 1000),
     },
     now,
@@ -142,7 +145,7 @@ async function createProposal(
 }
 
 describe("Telegram pending actions", () => {
-  test("only the configured Telegram admin can create proposals", async () => {
+  test("the developer and group members can create proposals", async () => {
     const state: MockState = { pending: null };
     const db = mockDb(state);
     const result = await createTelegramPendingAction(
@@ -152,8 +155,18 @@ describe("Telegram pending actions", () => {
       proposal,
     );
     expect(result?.payload).toEqual(proposal.payload);
+    state.pending = null;
     await expect(
       createTelegramPendingAction(db, env, actor(54321, 333335), proposal),
+    ).resolves.toMatchObject({ kind: proposal.kind });
+    // A group that is no longer configured has no say.
+    await expect(
+      createTelegramPendingAction(
+        db,
+        { ...env, TELEGRAM_GROUP_ID: undefined },
+        actor(54321, 333336),
+        proposal,
+      ),
     ).rejects.toBeInstanceOf(AuthorizationError);
   });
 

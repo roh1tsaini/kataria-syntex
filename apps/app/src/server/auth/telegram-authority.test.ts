@@ -1,10 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { Db } from "../lib/db";
 import { AuthorizationError } from "./errors";
 import {
-  authorizeTelegramAdmin,
   createTelegramActor,
-  isTelegramPrimaryOwner,
+  telegramTrust,
   validTelegramWebhookSecret,
   type TelegramActorMetadata,
   type TelegramAuthorityEnvironment,
@@ -12,6 +10,7 @@ import {
 
 const env: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
+  TELEGRAM_GROUP_ID: "-1001234567890",
   TELEGRAM_WEBHOOK_SECRET: "fixed-test-secret".padEnd(32, "x"),
 };
 
@@ -29,16 +28,19 @@ function metadata(
   };
 }
 
-function makeActor(actorId: number, now = Date.now()) {
-  return createTelegramActor(
+const inGroup = { chatId: -1001234567890, chatType: "supergroup" };
+
+function makeActor(changes: Partial<TelegramActorMetadata> = {}) {
+  const now = Date.now();
+  const actor = createTelegramActor(
     env,
     env.TELEGRAM_WEBHOOK_SECRET,
-    metadata(now, { actorId, chatId: actorId }),
+    metadata(now, changes),
     now,
   );
+  if (!actor) throw new Error("actor_factory_failed");
+  return actor;
 }
-
-const emptyDb = {} as Db;
 
 describe("Telegram actors", () => {
   test("rejects short or invalid configured webhook secrets even when the header matches", () => {
@@ -53,73 +55,56 @@ describe("Telegram actors", () => {
     expect(validTelegramWebhookSecret(env, "x".repeat(32))).toBe(false);
   });
 
-  test("requires the timing-safe webhook secret, a private sender-own chat, and a fresh message", () => {
+  test("requires the timing-safe webhook secret, a trusted chat and a fresh message", () => {
     const now = 1_800_000_000_000;
-    const fresh = metadata(now);
-    expect(createTelegramActor(env, "wrong-secret", fresh, now)).toBeNull();
-    // Group chats grant no command authority: no actor is ever created.
-    expect(
-      createTelegramActor(
-        env,
-        env.TELEGRAM_WEBHOOK_SECRET,
-        metadata(now, { chatId: -1001234567890, chatType: "supergroup" }),
-        now,
-      ),
-    ).toBeNull();
-    expect(
-      createTelegramActor(
-        env,
-        env.TELEGRAM_WEBHOOK_SECRET,
-        metadata(now, { chatId: -1001234567890, chatType: "group" }),
-        now,
-      ),
-    ).toBeNull();
-    // Private chat but sender id != chat id: rejected.
-    expect(
-      createTelegramActor(
-        env,
-        env.TELEGRAM_WEBHOOK_SECRET,
-        metadata(now, { chatId: 99999 }),
-        now,
-      ),
-    ).toBeNull();
-    expect(
-      createTelegramActor(
-        env,
-        env.TELEGRAM_WEBHOOK_SECRET,
-        metadata(now, { messageTimestamp: (now - 301_000) / 1000 }),
-        now,
-      ),
-    ).toBeNull();
-    expect(
-      createTelegramActor(
-        env,
-        env.TELEGRAM_WEBHOOK_SECRET,
-        metadata(now, { messageTimestamp: now / 1000 + 1 }),
-        now,
-      ),
-    ).toBeNull();
-    expect(
-      createTelegramActor(
-        env,
-        env.TELEGRAM_WEBHOOK_SECRET,
-        metadata(now, { actorId: Number.MAX_SAFE_INTEGER + 1 }),
-        now,
-      ),
-    ).toBeNull();
+    const refused = (
+      changes: Partial<TelegramActorMetadata>,
+      secret = env.TELEGRAM_WEBHOOK_SECRET,
+    ) =>
+      expect(
+        createTelegramActor(env, secret, metadata(now, changes), now),
+      ).toBeNull();
+    refused({}, "wrong-secret");
+    // Another group, and the configured id sent as something else.
+    refused({ chatId: -1009999999999, chatType: "supergroup" });
+    refused({ chatId: -1001234567890, chatType: "channel" });
+    // A private chat that is not the sender's own, or not the developer's.
+    refused({ chatId: 99999 });
+    refused({ actorId: 67890, chatId: 67890 });
+    refused({ actorId: 67890 });
+    refused({ messageTimestamp: (now - 301_000) / 1000 });
+    refused({ messageTimestamp: now / 1000 + 1 });
+    refused({ actorId: Number.MAX_SAFE_INTEGER + 1 });
   });
 
-  test("a valid private-chat update from the sender's own chat creates an actor", () => {
+  test("the developer's own chat and the group carry different trust", () => {
     const now = 1_800_000_000_000;
-    const actor = createTelegramActor(
+    const developer = createTelegramActor(
       env,
       env.TELEGRAM_WEBHOOK_SECRET,
-      metadata(now),
+      metadata(now, { firstName: "Rohit" }),
       now,
     );
-    expect(actor).not.toBeNull();
-    expect(actor?.actorId).toBe("12345");
-    expect(actor?.chatId).toBe("12345");
+    expect(developer).toMatchObject({
+      actorId: "12345",
+      chatId: "12345",
+      firstName: "Rohit",
+      trust: "developer",
+    });
+    // Anyone in the group, the developer too, has group trust there.
+    for (const actorId of [67890, 12345]) {
+      const member = createTelegramActor(
+        env,
+        env.TELEGRAM_WEBHOOK_SECRET,
+        metadata(now, { ...inGroup, actorId, firstName: "Meena\nX" }),
+        now,
+      );
+      expect(member).toMatchObject({
+        chatId: "-1001234567890",
+        firstName: "Meena X",
+        trust: "group",
+      });
+    }
   });
 
   test("accepts the five-minute boundary and requires the original callback message timestamp", () => {
@@ -135,34 +120,24 @@ describe("Telegram actors", () => {
   });
 });
 
-describe("Telegram admin authority", () => {
-  test("only TELEGRAM_ADMIN_ID is authorized, without any database lookup", async () => {
-    const owner = makeActor(12345);
-    if (!owner) throw new Error("actor_factory_failed");
-    await expect(
-      authorizeTelegramAdmin(emptyDb, env, owner),
-    ).resolves.toMatchObject({ actorId: "12345", primaryOwner: true });
-    expect(isTelegramPrimaryOwner(env, owner)).toBe(true);
-    const other = makeActor(67890);
-    if (!other) throw new Error("actor_factory_failed");
-    await expect(
-      authorizeTelegramAdmin(emptyDb, env, other),
-    ).rejects.toBeInstanceOf(AuthorizationError);
-    expect(isTelegramPrimaryOwner(env, other)).toBe(false);
+describe("Telegram authority rechecks", () => {
+  test("follows the current configuration", () => {
+    const developer = makeActor();
+    const member = makeActor({ ...inGroup, actorId: 67890 });
+    expect(telegramTrust(env, developer)).toBe("developer");
+    expect(telegramTrust(env, member)).toBe("group");
+    for (const [actor, changed] of [
+      [developer, { ...env, TELEGRAM_ADMIN_ID: "54321" }],
+      [developer, { ...env, TELEGRAM_ADMIN_ID: undefined }],
+      [member, { ...env, TELEGRAM_GROUP_ID: "-100555" }],
+      [member, { ...env, TELEGRAM_GROUP_ID: undefined }],
+    ] as const)
+      expect(() => telegramTrust(changed, actor)).toThrow(AuthorizationError);
   });
 
-  test("rejects forged actors and missing configured admin ids", async () => {
-    const actor = makeActor(12345);
-    if (!actor) throw new Error("actor_factory_failed");
-    await expect(
-      authorizeTelegramAdmin(emptyDb, env, { ...actor }),
-    ).rejects.toBeInstanceOf(AuthorizationError);
-    await expect(
-      authorizeTelegramAdmin(
-        emptyDb,
-        { ...env, TELEGRAM_ADMIN_ID: undefined },
-        actor,
-      ),
-    ).rejects.toBeInstanceOf(AuthorizationError);
+  test("rejects forged actors", () => {
+    expect(() => telegramTrust(env, { ...makeActor() })).toThrow(
+      AuthorizationError,
+    );
   });
 });

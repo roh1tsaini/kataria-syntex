@@ -30,6 +30,7 @@ import type {
   TrackerTotals,
 } from "@kataria-syntex/shared/job-work-flow";
 import { readTracker } from "@kataria-syntex/app-core/job-work-flow";
+import { useAccess } from "@/ui/hooks/use-access";
 import { jobWorkWorkersQuery, trackerQuery } from "@/lib/job-work-flow-queries";
 import { masterListQuery } from "@/lib/masters-api";
 import { registerAccountKey } from "@/lib/query";
@@ -950,6 +951,8 @@ function WorkersView({
 
 export function TrackerPage() {
   const user = useAuth((state) => state.user);
+  const canOpenOrders = useAccess("orders").view;
+  const canOpenJobWork = useAccess("job_work").view;
   const account = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId) ?? "";
   const parties = useMasters((state) => state.parties);
@@ -1445,13 +1448,15 @@ export function TrackerPage() {
                     Clear all
                   </Button>
                 ) : (
-                  <Button
-                    nativeButton={false}
-                    render={<Link to="/job-work" />}
-                    variant="outline"
-                  >
-                    Open Job work
-                  </Button>
+                  canOpenJobWork && (
+                    <Button
+                      nativeButton={false}
+                      render={<Link to="/job-work" />}
+                      variant="outline"
+                    >
+                      Open Job work
+                    </Button>
+                  )
                 )}
               </EmptyContent>
             </Empty>
@@ -1495,20 +1500,24 @@ export function TrackerPage() {
                 </Button>
               ) : (
                 <div className="flex flex-wrap justify-center gap-(--space-2)">
-                  <Button
-                    nativeButton={false}
-                    render={<Link to="/orders" />}
-                    variant="outline"
-                  >
-                    Open Orders
-                  </Button>
-                  <Button
-                    nativeButton={false}
-                    render={<Link to="/job-work" />}
-                    variant="outline"
-                  >
-                    Open Job work
-                  </Button>
+                  {canOpenOrders && (
+                    <Button
+                      nativeButton={false}
+                      render={<Link to="/orders" />}
+                      variant="outline"
+                    >
+                      Open Orders
+                    </Button>
+                  )}
+                  {canOpenJobWork && (
+                    <Button
+                      nativeButton={false}
+                      render={<Link to="/job-work" />}
+                      variant="outline"
+                    >
+                      Open Job work
+                    </Button>
+                  )}
                 </div>
               )}
             </EmptyContent>

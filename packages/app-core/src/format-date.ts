@@ -80,6 +80,12 @@ export function fmtDateTime(value: string | Date): string {
   return `${DAY_FORMAT.format(value)}, ${formatTimeDate(value)}`;
 }
 
+/** Formats a timestamp's time of day as `"6:58 pm"`. */
+export function fmtTime(value: string): string {
+  const parsed = toDate(value);
+  return parsed ? formatTimeDate(parsed) : value;
+}
+
 export type RelativeTime = {
   /** Short relative label such as `"6 min ago"`, `"Yesterday"`, or `"24/11/2026"`. */
   text: string;

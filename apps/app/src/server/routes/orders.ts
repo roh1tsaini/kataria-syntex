@@ -13,7 +13,10 @@ import {
 import {
   orderRowCursorSchema,
   orderRowRegisterQuerySchema,
+  type OrderRowPage,
 } from "@kataria-syntex/shared/job-work-flow";
+import { canView } from "@kataria-syntex/shared/access";
+import { requireDelete, requireEdit, requireView } from "../auth/access";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
@@ -47,6 +50,18 @@ const duplicateQuerySchema = object({
 });
 const revisionSchema = coerce.number().int().positive().safe();
 
+const emptyOrderRowSummary = (): OrderRowPage["summary"] => ({
+  total: 0,
+  count: 0,
+  activeCount: 0,
+  openTotal: 0,
+  toSendCount: 0,
+  atWorkerCount: 0,
+  readyCount: 0,
+  finishedCount: 0,
+  cancelledCount: 0,
+});
+
 export const ordersRoute = new Hono<AuthEnv>();
 ordersRoute.use("*", requireAuth);
 ordersRoute.onError((error, c) => {
@@ -79,7 +94,7 @@ ordersRoute.onError((error, c) => {
   }
   throw error;
 });
-ordersRoute.get("/", async (c) => {
+ordersRoute.get("/", requireView("orders"), async (c) => {
   const query = orderRegisterQuerySchema.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request", 400);
   const { company, party, beforeValue, ...rest } = query.data;
@@ -93,16 +108,32 @@ ordersRoute.get("/", async (c) => {
     }),
   );
 });
-ordersRoute.get("/rows", async (c) => {
-  const query = orderRowRegisterQuerySchema.safeParse(c.req.query());
-  if (!query.success) return apiError(c, "invalid_request", 400);
-  const { cursor: rawCursor, ...criteria } = query.data;
-  const scope = await registerScope(c.get("auth"), "orders:rows", criteria);
-  const cursor = readScopedCursor(rawCursor, scope, orderRowCursorSchema);
-  if (cursor === null) return apiError(c, "invalid_request", 400);
-  return c.json(await listOrderRows(getDb(c.env), criteria, scope, cursor));
-});
-ordersRoute.get("/options", async (c) => {
+/** Also offers order rows inside the Job Work and Challan forms. */
+ordersRoute.get(
+  "/rows",
+  requireView("orders", "job_work", "challans"),
+  async (c) => {
+    const query = orderRowRegisterQuerySchema.safeParse(c.req.query());
+    if (!query.success) return apiError(c, "invalid_request", 400);
+    const { cursor: rawCursor, ...criteria } = query.data;
+    // A form only offers live rows: the closed lists and the counts belong
+    // to Orders.
+    const orderViewer = canView(c.get("auth"), "orders");
+    if (
+      !orderViewer &&
+      (criteria.needs === "finished" || criteria.needs === "cancelled")
+    )
+      return apiError(c, "forbidden", 403);
+    const scope = await registerScope(c.get("auth"), "orders:rows", criteria);
+    const cursor = readScopedCursor(rawCursor, scope, orderRowCursorSchema);
+    if (cursor === null) return apiError(c, "invalid_request", 400);
+    const page = await listOrderRows(getDb(c.env), criteria, scope, cursor);
+    return c.json(
+      orderViewer ? page : { ...page, summary: emptyOrderRowSummary() },
+    );
+  },
+);
+ordersRoute.get("/options", requireView("orders"), async (c) => {
   const query = orderRegisterQuerySchema.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request", 400);
   const { company, party, beforeValue, ...rest } = query.data;
@@ -116,7 +147,7 @@ ordersRoute.get("/options", async (c) => {
     }),
   );
 });
-ordersRoute.get("/duplicate-check", async (c) => {
+ordersRoute.get("/duplicate-check", requireView("orders"), async (c) => {
   const query = duplicateQuerySchema.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request", 400);
   const { company, ...rest } = query.data;
@@ -127,7 +158,7 @@ ordersRoute.get("/duplicate-check", async (c) => {
     }),
   });
 });
-ordersRoute.get("/operations/:id", async (c) => {
+ordersRoute.get("/operations/:id", requireView("orders"), async (c) => {
   const id = c.req.param("id");
   if (!uuid().safeParse(id).success || id !== id.toLowerCase())
     return apiError(c, "invalid_request", 400);
@@ -146,7 +177,8 @@ ordersRoute.get("/operations/:id", async (c) => {
     result: parsed.data,
   });
 });
-ordersRoute.get("/:id", async (c) => {
+/** Tracker opens an order to tell the story of its rows. */
+ordersRoute.get("/:id", requireView("orders", "tracker"), async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
   // The detail read always scopes to one company, like the register list;
   // an unscoped id read would reach across firms.
@@ -154,7 +186,7 @@ ordersRoute.get("/:id", async (c) => {
   if (!id.success || !query.success) return apiError(c, "invalid_request", 400);
   return c.json(await getOrder(getDb(c.env), id.data, query.data.company));
 });
-ordersRoute.post("/", async (c) => {
+ordersRoute.post("/", requireEdit("orders"), async (c) => {
   const operation = readStockOperationReference(c.req.raw.headers);
   const body = await readJson(c.req, orderCreateInputSchema);
   if (!body) return apiError(c, "invalid_request", 400);
@@ -163,7 +195,7 @@ ordersRoute.post("/", async (c) => {
     201,
   );
 });
-ordersRoute.put("/:id", async (c) => {
+ordersRoute.put("/:id", requireEdit("orders"), async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
   const query = companyQuery.safeParse(c.req.query());
   const body = await readJson(c.req, orderUpdateInputSchema);
@@ -179,7 +211,7 @@ ordersRoute.put("/:id", async (c) => {
     ),
   );
 });
-ordersRoute.post("/:id/status", async (c) => {
+ordersRoute.post("/:id/status", requireEdit("orders"), async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
   const query = companyQuery.safeParse(c.req.query());
   const body = await readJson(c.req, orderStatusActionSchema);
@@ -195,7 +227,7 @@ ordersRoute.post("/:id/status", async (c) => {
     ),
   );
 });
-ordersRoute.delete("/:id", async (c) => {
+ordersRoute.delete("/:id", requireDelete("orders"), async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
   const query = companyQuery.safeParse(c.req.query());
   const queryRevision = c.req.query("revision");

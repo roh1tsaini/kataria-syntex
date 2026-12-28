@@ -82,6 +82,14 @@ function database(steps: Step[]) {
       if (!step) {
         throw new Error(`Unexpected query #${cursor}: ${body.query}`);
       }
+      if (!step.query.test(body.query))
+        console.log(
+          "DBG",
+          cursor,
+          String(step.query).slice(0, 60),
+          "GOT",
+          body.query.slice(0, 110),
+        );
       expect(body.query).toMatch(step.query);
       if (steps[0]?.query.test("BEGIN") && cursor > 1) {
         expect(init?.headers?.["TiDB-Session"]).toBe("ops-test-session");
@@ -140,6 +148,7 @@ function stockOpPending(scope: string, requestId: string): Step[] {
 
 const begin: Step = { query: /^BEGIN$/ };
 const commit: Step = { query: /^COMMIT$/ };
+const historyInsert: Step = { query: /^insert into `change_history`/ };
 const rollback: Step = { query: /^ROLLBACK$/ };
 
 const auth = fixtureAuth("staff-1");
@@ -324,6 +333,8 @@ function colorRecipeMockDatabase(options: {
           )
             ? [color]
             : [];
+      } else if (query.startsWith("insert into `change_history`")) {
+        rows = [];
       } else if (query.startsWith("insert into `color_recipes`")) {
         rows = [];
       } else if (query.startsWith("update `color_recipes`")) {
@@ -587,6 +598,7 @@ describe("TiDB operation register transactions", () => {
       {
         query: /^select .* from `order_lines`.*for update$/,
       },
+      historyInsert,
       { query: /^update `stock_operations`/ },
       commit,
     ]);
@@ -1223,6 +1235,7 @@ describe("operation reference validation after master deletion", () => {
       },
       { query: /^select `order_line_id` from `delivery_lines`/ },
       { query: /^update `delivery_lines`/ },
+      historyInsert,
       commit,
     ]);
 

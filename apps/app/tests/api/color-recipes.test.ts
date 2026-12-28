@@ -197,6 +197,7 @@ describe("color recipe routes", () => {
       reply({ id: "color-1", name: "Maroon" }),
       reply(),
       reply(),
+      reply(), // History
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
@@ -227,7 +228,7 @@ describe("color recipe routes", () => {
       swatchHex: null,
     });
     expect(typeof body.item.id).toBe("string");
-    expect(transport).toHaveBeenCalledTimes(12);
+    expect(transport).toHaveBeenCalledTimes(13);
     const bodies = transport.mock.calls.map((call) =>
       String(call[1]?.body ?? ""),
     );
@@ -273,6 +274,7 @@ describe("color recipe routes", () => {
       reply({ id: "color-1", name: "Maroon" }),
       reply(),
       reply(),
+      reply(), // History
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
@@ -306,6 +308,8 @@ describe("color recipe routes", () => {
       reply({ id: "color-2", name: "Royal Blue" }),
       reply(),
       reply(),
+      reply({ denier: "150/48", color: "Maroon" }), // Names before the change
+      reply(), // History
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
@@ -336,7 +340,7 @@ describe("color recipe routes", () => {
       note: "Updated trial",
       swatchHex: "#2f89c5",
     });
-    expect(transport).toHaveBeenCalledTimes(13);
+    expect(transport).toHaveBeenCalledTimes(15);
     const update = transport.mock.calls
       .map((call) => String(call[1]?.body ?? ""))
       .find((body) => body.includes("update `color_recipes`"));
@@ -371,6 +375,7 @@ describe("color recipe routes", () => {
       reply({ id: "color-1", name: "Maroon" }),
       reply(),
       reply(),
+      reply(), // History
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
@@ -411,21 +416,23 @@ describe("color recipe routes", () => {
     for (const item of writeReplies([
       reply(),
       reply(),
-      reply({ id: "rec-1" }),
+      reply({ quality_id: "quality-1", color_id: "color-1" }),
       reply(),
+      reply({ denier: "150/48", color: "Maroon" }), // Names for History
+      reply(), // History
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
     const response = await del("/api/color-recipes/rec-1");
     expect(response.status).toBe(204);
     expect(await response.text()).toBe("");
-    expect(transport).toHaveBeenCalledTimes(10);
+    expect(transport).toHaveBeenCalledTimes(12);
     const bodies = transport.mock.calls.map((call) =>
       String(call[1]?.body ?? ""),
     );
     const targetLock = bodies.find(
       (body) =>
-        body.includes("select `id` from `color_recipes`") &&
+        body.includes("select `quality_id`, `color_id` from `color_recipes`") &&
         body.includes("for update"),
     );
     expect(targetLock).toContain("`color_recipes`.`deleted_at` is null");

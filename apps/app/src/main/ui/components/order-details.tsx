@@ -77,6 +77,8 @@ import {
   orderRowSteps,
   orderRowsHandoffHref,
 } from "./order-rows/order-row-helpers";
+import { primaryAllowed } from "./order-rows/order-row-menu";
+import { useAccess } from "@/ui/hooks/use-access";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/order-details.css";
 import "@/ui/styles/order-rows.css";
@@ -244,6 +246,11 @@ export function OrderDetailsPage({
   const { confirm, dialog } = useConfirm();
   const pendingKg = orderPendingKg(order);
   const user = useAuth((state) => state.user);
+  const orders = useAccess("orders");
+  const jobWork = useAccess("job_work");
+  const challans = useAccess("challans");
+  const canViewRecord = (kind: OrderLinkedRecordKind) =>
+    kind === "job_work" ? jobWork.view : challans.view;
   // The envelope's linked movements refresh with the order's revision, so a
   // status change or reload re-reads them instead of keeping a stale list.
   const linkedQuery = useQuery(
@@ -681,12 +688,12 @@ export function OrderDetailsPage({
           ]
       : []),
   ];
-  const actions = (
+  const actions = orders.edit ? (
     <>
       <MoreMenu items={moreItems} label="More order actions" disabled={busy} />
       {primary}
     </>
-  );
+  ) : undefined;
   const errorNotice = error ? (
     <ScreenNotice
       tone="error"
@@ -779,7 +786,7 @@ export function OrderDetailsPage({
     const items: MoreMenuItem[] = [];
     const lineProgress = lineProgressOf(line);
     const stage = lineStageOf(line);
-    if (stage !== "cancelled" && stage !== "finished") {
+    if (jobWork.edit && stage !== "cancelled" && stage !== "finished") {
       items.push({
         id: "send",
         label: "Send to job work",
@@ -788,7 +795,7 @@ export function OrderDetailsPage({
         onSelect: () => navigate(orderRowsHandoffHref("/job-work", [line.id])),
       });
     }
-    if (stage === "at_worker" || lineProgress.hasOpenLot) {
+    if (jobWork.edit && (stage === "at_worker" || lineProgress.hasOpenLot)) {
       items.push({
         id: "return",
         label: "Mark returned",
@@ -804,7 +811,7 @@ export function OrderDetailsPage({
         onSelect: () => setReturnLineIds([line.id]),
       });
     }
-    if (stage !== "cancelled") {
+    if (challans.edit && stage !== "cancelled") {
       items.push({
         id: "deliver",
         label: "Make delivery challan",
@@ -813,7 +820,7 @@ export function OrderDetailsPage({
         onSelect: () => navigate(orderRowsHandoffHref("/challans", [line.id])),
       });
     }
-    if (line.status === "open") {
+    if (orders.edit && line.status === "open") {
       items.push({
         id: "finish",
         label: "Finish row",
@@ -842,7 +849,10 @@ export function OrderDetailsPage({
           }),
       });
     }
-    if (line.status === "completed" || line.status === "cancelled") {
+    if (
+      orders.edit &&
+      (line.status === "completed" || line.status === "cancelled")
+    ) {
       items.push({
         id: "reopen",
         label: "Reopen row",
@@ -876,6 +886,12 @@ export function OrderDetailsPage({
           progress: lineProgress,
         });
         const primaryStep = orderRowPrimaryAction(stage);
+        const canPrimary = primaryAllowed(primaryStep.kind, {
+          send: jobWork.edit,
+          returns: jobWork.edit,
+          deliver: challans.edit,
+          edit: orders.edit,
+        });
         const headline = orderRowHeadline({
           colorId: line.colorId,
           colorName: line.colorName,
@@ -948,15 +964,17 @@ export function OrderDetailsPage({
                 )}
               </p>
               <div className="order-row-foot-actions">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={disabled}
-                  onClick={() => runRowPrimaryAction(line)}
-                >
-                  {primaryStep.label}
-                </Button>
+                {canPrimary && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={disabled}
+                    onClick={() => runRowPrimaryAction(line)}
+                  >
+                    {primaryStep.label}
+                  </Button>
+                )}
               </div>
             </div>
             {line.status !== order.status &&
@@ -1164,13 +1182,17 @@ export function OrderDetailsPage({
                         {linkedRecords.map((item) => (
                           <tr key={`${item.kind}-${item.id}`}>
                             <td>
-                              <Link
-                                className="record-link"
-                                to={orderLinkedRecordHref(item)}
-                                aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
-                              >
-                                {item.number}
-                              </Link>
+                              {canViewRecord(item.kind) ? (
+                                <Link
+                                  className="record-link"
+                                  to={orderLinkedRecordHref(item)}
+                                  aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
+                                >
+                                  {item.number}
+                                </Link>
+                              ) : (
+                                item.number
+                              )}
                             </td>
                             <td>{linkedRecordLabels[item.kind]}</td>
                             <td>
@@ -1202,17 +1224,21 @@ export function OrderDetailsPage({
                 )}
               </section>
             </section>
-            <footer className="order-details-footer">
-              <Button
-                variant="destructive-outline"
-                disabled={disabled}
-                onClick={() => void remove()}
-              >
-                <Trash aria-hidden="true" />
-                Delete order
-              </Button>
-              <div className="order-details-footer-actions">{actions}</div>
-            </footer>
+            {(orders.edit || orders.remove) && (
+              <footer className="order-details-footer">
+                {orders.remove && (
+                  <Button
+                    variant="destructive-outline"
+                    disabled={disabled}
+                    onClick={() => void remove()}
+                  >
+                    <Trash aria-hidden="true" />
+                    Delete order
+                  </Button>
+                )}
+                <div className="order-details-footer-actions">{actions}</div>
+              </footer>
+            )}
           </div>
           {returnSheetNode}
           {dialog}
@@ -1272,13 +1298,17 @@ export function OrderDetailsPage({
                 <li key={`${item.kind}-${item.id}`}>
                   <div className="grid min-w-0 gap-1">
                     <span className="register-badges">
-                      <Link
-                        className="record-link"
-                        to={orderLinkedRecordHref(item)}
-                        aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
-                      >
-                        {item.number}
-                      </Link>
+                      {canViewRecord(item.kind) ? (
+                        <Link
+                          className="record-link"
+                          to={orderLinkedRecordHref(item)}
+                          aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
+                        >
+                          {item.number}
+                        </Link>
+                      ) : (
+                        <span className="font-medium">{item.number}</span>
+                      )}
                       <Badge variant="outline">
                         {linkedRecordLabels[item.kind]}
                       </Badge>
@@ -1309,16 +1339,18 @@ export function OrderDetailsPage({
           )}
         </div>
       </section>
-      <div className="job-detail-danger">
-        <Button
-          variant="destructive-outline"
-          disabled={disabled}
-          onClick={() => void remove()}
-        >
-          <Trash aria-hidden="true" />
-          Delete order
-        </Button>
-      </div>
+      {orders.remove && (
+        <div className="job-detail-danger">
+          <Button
+            variant="destructive-outline"
+            disabled={disabled}
+            onClick={() => void remove()}
+          >
+            <Trash aria-hidden="true" />
+            Delete order
+          </Button>
+        </div>
+      )}
       {returnSheetNode}
       {dialog}
     </WorkPage>

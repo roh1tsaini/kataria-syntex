@@ -1,54 +1,55 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
-import { appSettings, devices, sessions, users } from "../db/schema";
-import type { Db, Transaction } from "../lib/db";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { devices, sessions, users } from "../db/schema";
+import type { Transaction } from "../lib/db";
 import { AuthorizationError } from "./errors";
-import { OWNER_SETTING_KEY } from "./owner-setting";
 import { authenticatedIdentity, type AuthContext } from "./session";
 
 export type LockedUser = Pick<
   typeof users.$inferSelect,
-  "id" | "name" | "phone" | "email" | "status" | "authVersion" | "createdAt"
+  | "id"
+  | "name"
+  | "phone"
+  | "email"
+  | "role"
+  | "access"
+  | "status"
+  | "authVersion"
+  | "createdAt"
 >;
-
-/** An owner setting is one user id, so a longer value is not an owner. */
-function ownerIdFrom(value: string | null | undefined): string | null {
-  return value && value.length <= 36 ? value : null;
-}
-
-export async function configuredOwnerId(db: Db): Promise<string | null> {
-  const row = (
-    await db
-      .select({ value: appSettings.value })
-      .from(appSettings)
-      .where(eq(appSettings.key, OWNER_SETTING_KEY))
-      .limit(1)
-  )[0];
-  return ownerIdFrom(row?.value);
-}
 
 /**
  * All involved users precede devices/sessions. One ascending id order keeps
  * the lock order the same for every caller, in a single round trip.
+ * `activeAdmins` also locks every active admin in that same read, so two
+ * changes cannot both believe another admin remains.
  */
 export async function lockUsers(
   tx: Transaction,
   userIds: readonly string[],
+  options: { activeAdmins?: boolean } = {},
 ): Promise<Map<string, LockedUser>> {
   const ids = [...new Set(userIds)].sort();
   if (!ids.length || ids.length > 2 || ids.some((id) => !id || id.length > 36))
     throw new AuthorizationError();
+  const named = inArray(users.id, ids);
   const rows = await tx
     .select({
       id: users.id,
       name: users.name,
       phone: users.phone,
       email: users.email,
+      role: users.role,
+      access: users.access,
       status: users.status,
       authVersion: users.authVersion,
       createdAt: users.createdAt,
     })
     .from(users)
-    .where(inArray(users.id, ids))
+    .where(
+      options.activeAdmins
+        ? or(named, and(eq(users.role, "admin"), eq(users.status, "active")))
+        : named,
+    )
     .orderBy(asc(users.id))
     .for("update");
   return new Map(rows.map((row) => [row.id, row]));

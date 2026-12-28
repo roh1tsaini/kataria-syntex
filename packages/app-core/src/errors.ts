@@ -54,7 +54,7 @@ const SERVER_MESSAGES = {
   invalid_identifier: "Enter a valid mobile number or email address.",
   not_found:
     "This record could not be found. Refresh the list; it may have been deleted.",
-  forbidden: "You can't do this action.",
+  forbidden: "You do not have access to do this. Ask an admin if you need it.",
   unauthorized: "Your session expired. Sign in again.",
   // auth / otp
   invalid_code: "That code was not accepted. Check it and try again.",
@@ -62,6 +62,11 @@ const SERVER_MESSAGES = {
   auth_not_ready: "Sign-in is not ready. Try again shortly.",
   turnstile_required: "Complete the browser security check.",
   turnstile_failed: "The browser security check expired. Try again.",
+  // users
+  user_identifier_taken: "Another user already has this phone number or email.",
+  user_blocked: "Unblock this person first.",
+  last_admin:
+    "At least one active admin is needed. Add or unblock another admin first.",
   // qr login
   qr_code_invalid: "That code is not valid or was already used.",
   qr_code_expired: "That code has expired. Request a new one.",

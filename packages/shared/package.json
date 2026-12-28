@@ -8,6 +8,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./access": "./src/access.ts",
     "./auth": "./src/auth.ts",
     "./auth-core": "./src/auth-core.ts",
     "./business": "./src/business.ts",
@@ -19,6 +20,7 @@
     "./errors": "./src/errors.ts",
     "./flow-core": "./src/flow-core.ts",
     "./format": "./src/format.ts",
+    "./history": "./src/history.ts",
     "./job-work-flow": "./src/job-work-flow.ts",
     "./master-kinds": "./src/master-kinds.ts",
     "./masters": "./src/masters.ts",
@@ -40,6 +42,7 @@
     "./shades": "./src/shades.ts",
     "./stock-operation": "./src/stock-operation.ts",
     "./stock-operation-core": "./src/stock-operation-core.ts",
+    "./users": "./src/users.ts",
     "./validation": "./src/validation.ts",
     "./weight": "./src/weight.ts"
   },

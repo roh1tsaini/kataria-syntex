@@ -46,6 +46,7 @@ import { LoadingButton } from "@/ui/components/loading-button";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { useAccess } from "@/ui/hooks/use-access";
 import {
   RegisterActions,
   type RegisterAction,
@@ -220,14 +221,15 @@ function recipeRowEstimate(view: ColorRecipeView, columns: number) {
 
 type ColorRecipeTileProps = {
   record: ColorRecipeRecord;
-  onOpen: (record: ColorRecipeRecord) => void;
+  /** Null without Edit: the record is read only. */
+  onOpen: ((record: ColorRecipeRecord) => void) | null;
   actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
 };
 
 /**
  * One recipe record: a thick row in List view or a shade-card tile in Grid
- * view. The title button stretches over the whole record, so tapping the
- * yarn opens edit too. Memo keeps unchanged records still during scrolling.
+ * view. With Edit the title button stretches over the whole record, so tapping
+ * the yarn opens edit too. Memo keeps unchanged records still during scrolling.
  */
 const ColorRecipeTile = memo(function ColorRecipeTile({
   record,
@@ -237,8 +239,18 @@ const ColorRecipeTile = memo(function ColorRecipeTile({
   const label = colorRecipeLabel(record);
   const openLabel = `Edit ${label}`;
   const actions = actionsFor(record);
+  const name = (
+    <>
+      <span className="color-recipe-tile-denier">{record.denier}</span>
+      <span className="color-recipe-tile-color">{record.colorName}</span>
+    </>
+  );
   return (
-    <article className="color-recipe-tile" role="listitem">
+    <article
+      className="color-recipe-tile"
+      role="listitem"
+      data-static={onOpen ? undefined : "true"}
+    >
       <div className="color-recipe-tile-swatch-frame">
         {record.swatchHex ? (
           <YarnSwatch
@@ -253,15 +265,18 @@ const ColorRecipeTile = memo(function ColorRecipeTile({
         )}
       </div>
       <div className="color-recipe-tile-head">
-        <button
-          type="button"
-          className="color-recipe-tile-title"
-          aria-label={openLabel}
-          onClick={() => onOpen(record)}
-        >
-          <span className="color-recipe-tile-denier">{record.denier}</span>
-          <span className="color-recipe-tile-color">{record.colorName}</span>
-        </button>
+        {onOpen ? (
+          <button
+            type="button"
+            className="color-recipe-tile-title"
+            aria-label={openLabel}
+            onClick={() => onOpen(record)}
+          >
+            {name}
+          </button>
+        ) : (
+          <div className="color-recipe-tile-title">{name}</div>
+        )}
         <div className="color-recipe-tile-actions">
           <RegisterActions record={label} actions={actions} />
         </div>
@@ -289,7 +304,7 @@ const ColorRecipeGrid = memo(function ColorRecipeGrid({
   view: ColorRecipeView;
   columns: number;
   windowKey: string;
-  onOpen: (record: ColorRecipeRecord) => void;
+  onOpen: ((record: ColorRecipeRecord) => void) | null;
   actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
   footer: ReactNode;
 }) {
@@ -746,6 +761,7 @@ function ColorRecipeFormDialog({
 
 export function ColorRecipesPage() {
   const user = useAuth((state) => state.user);
+  const access = useAccess("color_recipes");
   const account = registerAccountKey(user);
   const columns = useColorRecipeColumns();
   const phone = useFormFactor();
@@ -843,22 +859,26 @@ export function ColorRecipesPage() {
     [account, confirm],
   );
   const actionsFor = useCallback(
-    (record: ColorRecipeRecord): RegisterAction[] => [
-      {
-        label: "Edit",
-        name: `Edit ${colorRecipeLabel(record)}`,
-        icon: PencilLine,
-        onSelect: () => openRecord(record),
-      },
-      {
-        label: "Delete",
-        name: `Delete ${colorRecipeLabel(record)}`,
-        icon: Trash,
-        destructive: true,
-        onSelect: () => deleteRecipe(record),
-      },
-    ],
-    [deleteRecipe, openRecord],
+    (record: ColorRecipeRecord): RegisterAction[] => {
+      const actions: RegisterAction[] = [];
+      if (access.edit)
+        actions.push({
+          label: "Edit",
+          name: `Edit ${colorRecipeLabel(record)}`,
+          icon: PencilLine,
+          onSelect: () => openRecord(record),
+        });
+      if (access.remove)
+        actions.push({
+          label: "Delete",
+          name: `Delete ${colorRecipeLabel(record)}`,
+          icon: Trash,
+          destructive: true,
+          onSelect: () => deleteRecipe(record),
+        });
+      return actions;
+    },
+    [access.edit, access.remove, deleteRecipe, openRecord],
   );
 
   // A save lands in the cache of the account that opened the dialog; an
@@ -893,11 +913,13 @@ export function ColorRecipesPage() {
           <PageHeader
             title="Color recipes"
             action={
-              <PagePrimaryAction
-                onClick={openCreate}
-                icon={<Plus aria-hidden />}
-                label="Add recipe"
-              />
+              access.edit && (
+                <PagePrimaryAction
+                  onClick={openCreate}
+                  icon={<Plus aria-hidden />}
+                  label="Add recipe"
+                />
+              )
             }
           />
 
@@ -979,7 +1001,7 @@ export function ColorRecipesPage() {
                   view={view}
                   columns={columns}
                   windowKey={gridKey}
-                  onOpen={openRecord}
+                  onOpen={access.edit ? openRecord : null}
                   actionsFor={actionsFor}
                   footer={revealEnd}
                 />
@@ -989,7 +1011,7 @@ export function ColorRecipesPage() {
         </PageLayout>
       </div>
 
-      {dialog && (
+      {dialog && access.edit && (
         <ColorRecipeFormDialog
           key={dialog.record?.id ?? "new"}
           record={dialog.record}

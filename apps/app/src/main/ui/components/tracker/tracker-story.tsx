@@ -32,6 +32,7 @@ import type {
 } from "@kataria-syntex/shared/job-work-flow";
 import { orderEnvelopeSchema } from "@kataria-syntex/shared/orders";
 import { registerAccountKey } from "@/lib/query";
+import { canOpenHref } from "@/ui/lib/route-access";
 import { CloseButton } from "@/ui/components/icon-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
@@ -277,6 +278,7 @@ export function TrackerStoryDialog({
   onClose: () => void;
 }) {
   const account = useAuth((state) => registerAccountKey(state.user));
+  const user = useAuth((state) => state.user);
   const storyQuery = useQuery({
     queryKey: ["tracker", account, companyId, "story", entry?.kind, entry?.id],
     enabled: Boolean(account && companyId && entry),
@@ -499,17 +501,19 @@ export function TrackerStoryDialog({
                     )}
                     {event.links.length > 0 && (
                       <div className="tracker-event-links">
-                        {event.links.map((link) => (
-                          <Link
-                            key={`${event.id}:${link.to}`}
-                            to={link.to}
-                            className="tracker-story-link"
-                            onClick={onClose}
-                          >
-                            {link.label}
-                            <ArrowUpRight className="size-3" aria-hidden />
-                          </Link>
-                        ))}
+                        {event.links
+                          .filter((link) => canOpenHref(user, link.to))
+                          .map((link) => (
+                            <Link
+                              key={`${event.id}:${link.to}`}
+                              to={link.to}
+                              className="tracker-story-link"
+                              onClick={onClose}
+                            >
+                              {link.label}
+                              <ArrowUpRight className="size-3" aria-hidden />
+                            </Link>
+                          ))}
                       </div>
                     )}
                   </div>

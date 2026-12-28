@@ -1,149 +1,135 @@
-import type { Database, Db, Transaction } from "../lib/db";
-import { managementEvents } from "../db/management-events";
-import { users } from "../db/schema";
+/**
+ * The one path for changing users, shared by the app and Telegram: who is
+ * asking, whom they may touch, the row locks and the History actor.
+ */
+import {
+  canManageUser,
+  isManager,
+  NO_ACCESS,
+  parseUserRole,
+  type UserRole,
+} from "@kataria-syntex/shared/access";
 import {
   consumeTelegramPendingAction,
-  type TelegramActionInput,
-  type TelegramActionKind,
+  type TelegramPendingActionExpectation,
 } from "../db/telegram-admin";
-import { generateId } from "../lib/token";
-import { lockUsers, type LockedUser } from "./authority";
+import type { Database, Transaction } from "../lib/db";
+import { historyActor, type HistoryActor } from "../modules/history";
+import { lockSessionAuthority, lockUsers, type LockedUser } from "./authority";
 import { AuthorizationError } from "./errors";
+import type { Actor } from "./session";
 import {
-  authorizeTelegramAdmin,
+  telegramTrust,
   type TelegramActor,
   type TelegramAuthorityEnvironment,
+  type TelegramTrust,
 } from "./telegram-authority";
 
-export type TelegramManagementActor = Readonly<{
-  source: "telegram";
-  env: TelegramAuthorityEnvironment;
-  telegram: TelegramActor;
-  confirmationNonce?: string;
-}>;
-export type ManagementActor = TelegramManagementActor;
+/** A signed-in manager in the app, or a confirmed Telegram action. */
+export type Manager =
+  | { source: "app"; auth: Actor }
+  | {
+      source: "telegram";
+      env: TelegramAuthorityEnvironment;
+      telegram: TelegramActor;
+      confirmation: TelegramPendingActionExpectation;
+    };
 
-type ManagementAuthority = Readonly<{
-  actorId: string;
-  actorReference: string;
-  primaryOwner: boolean;
+/** What a manager is, for the who-may-touch-whom rule. */
+export type ManagerRank =
+  | { source: "app"; role: UserRole }
+  | { source: "telegram"; trust: TelegramTrust };
+
+/** "details" is name, phone, email, reset, codes and devices; "authority" is role, access and blocking. */
+export type UserChange = "details" | "authority";
+
+/**
+ * In the app an admin manages staff and the developer manages admins and staff.
+ * In Telegram both chats manage admins and staff. Only the developer's private
+ * chat reaches the developer's account, and never its role, access or status.
+ */
+export function mayManage(
+  rank: ManagerRank,
+  target: Readonly<{ role: UserRole }>,
+  change: UserChange,
+): boolean {
+  if (rank.source === "app")
+    return canManageUser({ role: rank.role, access: NO_ACCESS }, target);
+  if (target.role !== "developer") return true;
+  return rank.trust === "developer" && change === "details";
+}
+
+export type Authority = Readonly<{
+  history: HistoryActor;
+  /** The target, every active admin and, in the app, the manager: all locked. */
   users: ReadonlyMap<string, LockedUser>;
+  assert: (target: { role: UserRole }, change: UserChange) => void;
 }>;
 
-function authorityFrom(
-  authority: { actorId: string; primaryOwner: boolean },
-  users: ReadonlyMap<string, LockedUser> = new Map(),
-): ManagementAuthority {
+export const telegramHistoryActor = (actor: TelegramActor): HistoryActor => ({
+  id: `telegram:${actor.actorId}`,
+  name: `${actor.firstName} (Telegram)`,
+});
+
+function authorityFor(
+  rank: ManagerRank,
+  history: HistoryActor,
+  users: ReadonlyMap<string, LockedUser>,
+): Authority {
   return {
-    actorId: authority.actorId,
-    actorReference: `telegram:${authority.actorId}`,
-    primaryOwner: authority.primaryOwner,
+    history,
     users,
+    assert: (target, change) => {
+      if (!mayManage(rank, target, change)) throw new AuthorizationError();
+    },
   };
 }
 
-/** Management writes run only for the configured private-chat owner and lock their target. */
-async function lockManagementAuthority(
-  tx: Transaction,
-  actor: ManagementActor,
-  targetUserId?: string,
-): Promise<ManagementAuthority> {
-  const authority = await authorizeTelegramAdmin(
-    tx,
-    actor.env,
-    actor.telegram,
-    { lock: true },
-  );
-  const locked = targetUserId
-    ? await lockUsers(tx, [targetUserId])
-    : new Map<string, LockedUser>();
-  return authorityFrom(authority, locked);
-}
-
-export async function managementRead<T>(
+/**
+ * Locks, rechecks the manager's authority under those locks and, for Telegram,
+ * consumes the single-use confirmation, all with the write in one transaction.
+ */
+export async function managedTransaction<T>(
   db: Database,
-  actor: ManagementActor,
-  read: (db: Db, authority: ManagementAuthority) => Promise<T>,
-): Promise<T> {
-  const authority = await authorizeTelegramAdmin(db, actor.env, actor.telegram);
-  return read(db, authorityFrom(authority));
-}
-
-/** Read-only reachability check for the configured private-chat owner. */
-export async function managementPing(
-  db: Database,
-  actor: ManagementActor,
-): Promise<void> {
-  await managementRead(db, actor, async (readDb) => {
-    await readDb.select({ id: users.id }).from(users).limit(1);
-  });
-}
-
-type ManagementEventEntry = Readonly<{
-  actorId: string;
-  action: TelegramActionKind;
-  subjectId: string;
-  at?: string;
-}>;
-
-/** Writes non-secret management audit rows; never accepts or stores codes or credentials. */
-async function recordManagementEvents(
-  tx: Transaction,
-  entries: readonly ManagementEventEntry[],
-): Promise<void> {
-  if (entries.length === 0) return;
-  const now = new Date().toISOString();
-  for (const entry of entries) {
-    if (
-      !entry.actorId ||
-      entry.actorId.length > 36 ||
-      !entry.subjectId ||
-      entry.subjectId.length > 36
-    )
-      throw new AuthorizationError();
-  }
-  await tx.insert(managementEvents).values(
-    entries.map((entry) => ({
-      id: generateId(),
-      actorId: entry.actorId,
-      action: entry.action,
-      subjectId: entry.subjectId,
-      at: entry.at ?? now,
-    })),
-  );
-}
-
-export async function recordManagementEvent(
-  tx: Transaction,
-  entry: ManagementEventEntry,
-): Promise<void> {
-  await recordManagementEvents(tx, [entry]);
-}
-
-/** Confirmation consumption, domain changes and their real-actor audit commit or roll back together. */
-export async function managementMutation<T>(
-  db: Database,
-  actor: ManagementActor,
-  action: TelegramActionInput,
-  write: (
-    tx: Transaction,
-    authority: ManagementAuthority,
-  ) => Promise<{ result: T; subjectId: string }>,
-  targetUserId?: string,
+  manager: Manager,
+  targetId: string | null,
+  write: (tx: Transaction, authority: Authority) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    const authority = await lockManagementAuthority(tx, actor, targetUserId);
-    if (!actor.confirmationNonce) throw new AuthorizationError();
-    await consumeTelegramPendingAction(tx, actor.env, actor.telegram, {
-      ...action,
-      nonce: actor.confirmationNonce,
-    });
-    const { result, subjectId } = await write(tx, authority);
-    await recordManagementEvent(tx, {
-      actorId: authority.actorId,
-      action: action.kind,
-      subjectId,
-    });
-    return result;
+    const lockOptions = { activeAdmins: targetId !== null };
+    if (manager.source === "app") {
+      const { auth } = manager;
+      const users = await lockUsers(
+        tx,
+        targetId ? [auth.userId, targetId] : [auth.userId],
+        lockOptions,
+      );
+      await lockSessionAuthority(tx, auth, users);
+      const role = parseUserRole(users.get(auth.userId)?.role);
+      if (!role || !isManager({ role, access: NO_ACCESS }))
+        throw new AuthorizationError();
+      return write(
+        tx,
+        authorityFor({ source: "app", role }, historyActor(auth), users),
+      );
+    }
+    const trust = telegramTrust(manager.env, manager.telegram);
+    const users = targetId
+      ? await lockUsers(tx, [targetId], lockOptions)
+      : new Map<string, LockedUser>();
+    await consumeTelegramPendingAction(
+      tx,
+      manager.env,
+      manager.telegram,
+      manager.confirmation,
+    );
+    return write(
+      tx,
+      authorityFor(
+        { source: "telegram", trust },
+        telegramHistoryActor(manager.telegram),
+        users,
+      ),
+    );
   });
 }

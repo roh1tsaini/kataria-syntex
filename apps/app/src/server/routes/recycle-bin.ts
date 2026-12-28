@@ -1,26 +1,29 @@
 import { Hono } from "hono";
-import { and, eq, gt, isNotNull } from "drizzle-orm";
 import { object, string } from "zod";
+import { canDeleteAnywhere } from "@kataria-syntex/shared/access";
 import {
   recycleBinCriteriaSchema,
   recycleBinCursorSchema,
   recycleBinEntitySchema,
 } from "@kataria-syntex/shared/recycle-bin";
-import { orders } from "../db/schema";
+import { requireAccess } from "../auth/access";
 import { requireAuth } from "../auth/session";
-import { businessTransaction } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
-import { toIso } from "../lib/datetime";
 import { readScopedCursor, registerScope } from "../lib/register-read";
 import { changeOperationDeletion } from "../modules/operation-records";
 import { RegisterError } from "../modules/operation-register-rules";
-import { listRecycleBinPage } from "../modules/recycle-bin";
+import {
+  canRestoreEntity,
+  listRecycleBinPage,
+  restorableEntities,
+} from "../modules/recycle-bin";
+import { OrderError } from "../modules/orders";
+import { restoreOrder } from "../modules/orders-actions";
 import { ColorRecipeError, restoreColorRecipe } from "../modules/color-recipes";
 import { MasterError, restoreMaster } from "../modules/masters";
 import type { AuthEnv } from "./auth-shared";
 
-const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const companyQuerySchema = object({ company: string().trim().min(1).max(36) });
 
 export const recycleBinRoute = new Hono<AuthEnv>();
@@ -32,13 +35,20 @@ recycleBinRoute.onError((error, c) => {
     return apiError(c, error.code, error.status);
   if (error instanceof MasterError)
     return apiError(c, error.code, error.status);
+  if (error instanceof OrderError && error.status === 404)
+    return apiError(c, "not_found", 404);
   throw error;
 });
 
-recycleBinRoute.get("/", async (c) => {
+recycleBinRoute.get("/", requireAccess(canDeleteAnywhere), async (c) => {
   const query = recycleBinCriteriaSchema.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request", 400);
-  const scope = await registerScope(c.get("auth"), "recycle-bin", query.data);
+  const entities = restorableEntities(c.get("auth"));
+  // The listed kinds shape the page, so a cursor made with others is refused.
+  const scope = await registerScope(c.get("auth"), "recycle-bin", {
+    ...query.data,
+    entities,
+  });
   const cursor = readScopedCursor(
     c.req.query("cursor"),
     scope,
@@ -46,7 +56,7 @@ recycleBinRoute.get("/", async (c) => {
   );
   if (cursor === null) return apiError(c, "invalid_request", 400);
   return c.json(
-    await listRecycleBinPage(getDb(c.env), query.data, scope, cursor),
+    await listRecycleBinPage(getDb(c.env), entities, query.data, scope, cursor),
   );
 });
 
@@ -56,6 +66,8 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
   if (!entity.success || id.length === 0 || id.length > 36) {
     return apiError(c, "not_found", 404);
   }
+  if (!canRestoreEntity(c.get("auth"), entity.data))
+    return apiError(c, "forbidden", 403);
   const db = getDb(c.env);
   if (entity.data === "color_recipe") {
     await restoreColorRecipe(db, c.get("auth"), id);
@@ -84,34 +96,6 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
     );
     return c.json({ status: "restored" });
   }
-  await businessTransaction(db, c.get("auth"), async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(orders)
-      .where(
-        and(
-          eq(orders.id, id),
-          eq(orders.companyId, company.data.company),
-          isNotNull(orders.deletedAt),
-          gt(orders.deletedAt, toIso(new Date(Date.now() - RETENTION_MS))),
-        ),
-      )
-      .limit(1)
-      .for("update");
-    if (
-      !row?.deletedAt ||
-      new Date(row.deletedAt).getTime() + RETENTION_MS <= Date.now()
-    )
-      throw new RegisterError("not_found", 404);
-    const now = toIso(new Date());
-    await tx
-      .update(orders)
-      .set({
-        deletedAt: null,
-        updatedAt: now,
-        revision: row.revision + 1,
-      })
-      .where(eq(orders.id, id));
-  });
+  await restoreOrder(db, c.get("auth"), company.data.company, id);
   return c.json({ status: "restored" });
 });

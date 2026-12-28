@@ -135,6 +135,7 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { MoreMenu } from "@/ui/components/more-menu";
 import { toast } from "@/ui/components/toast";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import {
   Empty,
@@ -661,7 +662,15 @@ export function ChallansPage() {
 
   const recordsQuery = useOperationRegister("challan", companyId, criteria);
   const draftsQuery = useChallanDrafts(companyId);
-  const drafts = draftsQuery.data?.drafts ?? [];
+  const access = useAccess("challans");
+  const { edit: jobWorkEdit, remove: jobWorkRemove } = useAccess("job_work");
+  const manager = useIsManager();
+  // A draft opens in its form, so it shows only to someone who may save it.
+  const drafts = (draftsQuery.data?.drafts ?? []).filter((draft) =>
+    draft.challanType === "job_work" ? jobWorkEdit : access.edit,
+  );
+  const canDeleteDraft = (draft: ChallanDraftRecord) =>
+    draft.challanType === "job_work" ? jobWorkRemove : access.remove;
   const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
   const wide = useWideLayout();
@@ -957,7 +966,7 @@ export function ChallansPage() {
       title: "Print Original, Duplicate and Triplicate",
       onSelect: () => printChallan(row, true),
     },
-    ...(companyId
+    ...(companyId && access.remove
       ? [
           {
             label: "Delete",
@@ -989,13 +998,17 @@ export function ChallansPage() {
                   label="More challan actions"
                   onPreload={prefetchChallanSeriesPage}
                   items={[
-                    {
-                      id: "series-settings",
-                      label: "Challan series",
-                      icon: Settings,
-                      disabled: !companyId,
-                      onSelect: () => appendLayer({ kind: "series" }),
-                    },
+                    ...(access.edit
+                      ? [
+                          {
+                            id: "series-settings",
+                            label: "Challan series",
+                            icon: Settings,
+                            disabled: !companyId,
+                            onSelect: () => appendLayer({ kind: "series" }),
+                          },
+                        ]
+                      : []),
                     {
                       id: "sales-report",
                       label: "Sales report",
@@ -1006,14 +1019,16 @@ export function ChallansPage() {
                     },
                   ]}
                 />
-                <PagePrimaryAction
-                  disabled={!companyId}
-                  onClick={() => appendLayer({ kind: "new" })}
-                  onPointerEnter={preloadChallanForm}
-                  onFocus={preloadChallanForm}
-                  icon={<Plus aria-hidden />}
-                  label="New challan"
-                />
+                {access.edit && (
+                  <PagePrimaryAction
+                    disabled={!companyId}
+                    onClick={() => appendLayer({ kind: "new" })}
+                    onPointerEnter={preloadChallanForm}
+                    onFocus={preloadChallanForm}
+                    icon={<Plus aria-hidden />}
+                    label="New challan"
+                  />
+                )}
               </>
             }
           />
@@ -1054,7 +1069,9 @@ export function ChallansPage() {
           {companyId && (
             <>
               {(drafts.length > 0 ||
-                (draftsQuery.isError && !recordsQuery.isError)) && (
+                ((access.edit || jobWorkEdit) &&
+                  draftsQuery.isError &&
+                  !recordsQuery.isError)) && (
                 <section
                   className="register-section"
                   aria-labelledby="challan-drafts-title"
@@ -1108,15 +1125,17 @@ export function ChallansPage() {
                               >
                                 Open
                               </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                aria-label={`Delete draft ${draftTitle(draft)}`}
-                                onClick={() => deleteDraft(draft)}
-                              >
-                                <Trash aria-hidden />
-                              </Button>
+                              {canDeleteDraft(draft) && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={`Delete draft ${draftTitle(draft)}`}
+                                  onClick={() => deleteDraft(draft)}
+                                >
+                                  <Trash aria-hidden />
+                                </Button>
+                              )}
                             </div>
                           </li>
                         ))}
@@ -1239,7 +1258,7 @@ export function ChallansPage() {
                       </EmptyDescription>
                     )}
                   </EmptyHeader>
-                  {noCompany && (
+                  {noCompany && manager && (
                     <EmptyContent>
                       <Button
                         nativeButton={false}

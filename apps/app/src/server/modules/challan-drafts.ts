@@ -6,8 +6,15 @@ import {
   type ChallanDraftRecord,
   type ChallanDraftSave,
 } from "@kataria-syntex/shared/challan";
+import {
+  canDelete,
+  canEdit,
+  canView,
+  type AccessArea,
+} from "@kataria-syntex/shared/access";
+import { AuthorizationError } from "../auth/errors";
 import { businessTransaction } from "../auth/permissions";
-import type { AuthContext } from "../auth/session";
+import type { Actor } from "../auth/session";
 import { challanDrafts, companies } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
 import { OperationError } from "../lib/stock-operation";
@@ -38,6 +45,21 @@ function uniqueDraftRows(fields: ChallanDraftFields): ChallanDraftFields {
 
 function draftKind(fields: Pick<ChallanDraftFields, "challanType">) {
   return fields.challanType === "job_work" ? "job_work" : "challan";
+}
+
+/** The access area of the record a draft will become. */
+function draftArea(
+  fields: Pick<ChallanDraftFields, "challanType">,
+): AccessArea {
+  return draftKind(fields) === "job_work" ? "job_work" : "challans";
+}
+
+function assertDraftAccess(
+  auth: Actor,
+  draft: Pick<ChallanDraftFields, "challanType">,
+  allowed: typeof canView,
+) {
+  if (!allowed(auth, draftArea(draft))) throw new AuthorizationError();
 }
 
 async function lockActiveCompany(tx: Transaction, company: string) {
@@ -80,11 +102,21 @@ function recordFromFields(
   });
 }
 
-export function listChallanDrafts(
+/** Without a kind, lists the drafts of the areas the person can view. */
+export async function listChallanDrafts(
   db: Db,
+  auth: Actor,
   company: string,
-  kind?: "challan" | "job_work",
+  requested?: "challan" | "job_work",
 ): Promise<ChallanDraftRecord[]> {
+  const viewable = {
+    challan: canView(auth, "challans"),
+    job_work: canView(auth, "job_work"),
+  };
+  const both = viewable.challan && viewable.job_work;
+  const kind =
+    requested ?? (both ? undefined : viewable.challan ? "challan" : "job_work");
+  if (kind && !viewable[kind]) throw new AuthorizationError();
   const kindFilter =
     kind === "job_work"
       ? eq(challanDrafts.challanType, "job_work")
@@ -101,6 +133,7 @@ export function listChallanDrafts(
 
 export async function getChallanDraft(
   db: Db,
+  auth: Actor,
   company: string,
   id: string,
 ): Promise<ChallanDraftRecord> {
@@ -110,12 +143,14 @@ export async function getChallanDraft(
     .where(and(eq(challanDrafts.id, id), eq(challanDrafts.companyId, company)))
     .limit(1);
   if (!row) throw new RegisterError("not_found", 404);
-  return decodeDraft(row);
+  const draft = decodeDraft(row);
+  assertDraftAccess(auth, draft, canView);
+  return draft;
 }
 
 export function createChallanDraft(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   input: ChallanDraftSave,
   queryCompany?: string,
 ): Promise<ChallanDraftRecord> {
@@ -125,6 +160,7 @@ export function createChallanDraft(
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const record = recordFromFields(input.fields, company, id, 1, now, now);
+    assertDraftAccess(auth, record, canEdit);
     await tx.insert(challanDrafts).values({
       id,
       companyId: company,
@@ -140,7 +176,7 @@ export function createChallanDraft(
 
 export function updateChallanDraft(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   id: string,
   input: ChallanDraftSave,
   queryCompany?: string,
@@ -158,6 +194,7 @@ export function updateChallanDraft(
       .for("update");
     if (!row) throw new RegisterError("not_found", 404);
     const previous = decodeDraft(row);
+    assertDraftAccess(auth, previous, canEdit);
     if (
       input.revision !== undefined &&
       input.revision !== null &&
@@ -174,6 +211,8 @@ export function updateChallanDraft(
       previous.createdAt,
       now,
     );
+    // A draft may change type, which moves it to another area.
+    assertDraftAccess(auth, record, canEdit);
     await tx
       .update(challanDrafts)
       .set({
@@ -191,14 +230,14 @@ export function updateChallanDraft(
 
 export function deleteChallanDraft(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   id: string,
   company: string,
 ): Promise<void> {
   return businessTransaction(db, auth, async (tx) => {
     await lockActiveCompany(tx, company);
     const [row] = await tx
-      .select({ id: challanDrafts.id })
+      .select({ challanType: challanDrafts.challanType })
       .from(challanDrafts)
       .where(
         and(eq(challanDrafts.id, id), eq(challanDrafts.companyId, company)),
@@ -206,6 +245,11 @@ export function deleteChallanDraft(
       .limit(1)
       .for("update");
     if (!row) throw new RegisterError("not_found", 404);
+    assertDraftAccess(
+      auth,
+      { challanType: row.challanType as ChallanDraftFields["challanType"] },
+      canDelete,
+    );
     await tx
       .delete(challanDrafts)
       .where(

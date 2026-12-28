@@ -39,19 +39,30 @@ export type HomeLaneData = {
   error: string | null;
   onRetry: () => void;
   seeAllTo: string;
+  /** Whether the lane's one action (send, return or deliver) is allowed. */
+  canAct: boolean;
   emptyText: string;
+};
+
+/** What the first-run state offers, already narrowed to what is allowed. */
+export type HomeStart = {
+  addParty: boolean;
+  addDenier: boolean;
+  makeOrder: boolean;
 };
 
 function HomeLaneRow({
   laneId,
   row,
   today,
+  canAct,
   onMarkReturned,
   returningRowId,
 }: {
   laneId: HomeLaneData["id"];
   row: OrderRowItem;
   today: string;
+  canAct: boolean;
   onMarkReturned: (row: OrderRowItem) => void;
   returningRowId: string | null;
 }) {
@@ -87,7 +98,7 @@ function HomeLaneRow({
       </div>
 
       <div className="home-lane-row-action">
-        {laneId === "to_send" ? (
+        {!canAct ? null : laneId === "to_send" ? (
           <Link
             to={orderRowsHandoffHref("/job-work", [row.id])}
             className={buttonVariants({ variant: "outline", size: "xs" })}
@@ -122,10 +133,12 @@ function HomeLaneRow({
 
 export function ProcessOverview({
   lanes,
+  start,
   onMarkReturned,
   returningRowId,
 }: {
   lanes: readonly HomeLaneData[];
+  start: HomeStart;
   onMarkReturned: (row: OrderRowItem) => void;
   returningRowId: string | null;
 }) {
@@ -135,6 +148,7 @@ export function ProcessOverview({
   const totalCount = lanes.reduce((sum, lane) => sum + lane.count, 0);
 
   if (!anyLoading && !anyError && totalCount === 0) {
+    const canStart = start.addParty || start.addDenier || start.makeOrder;
     return (
       <section className="process-overview" aria-label="Home overview">
         <div className="home-lane">
@@ -143,33 +157,54 @@ export function ProcessOverview({
               <EmptyMedia variant="icon">
                 <Plus aria-hidden />
               </EmptyMedia>
-              <EmptyTitle>Ready to start</EmptyTitle>
-              <EmptyDescription>
-                Add a party and a denier, then create your first order to track
-                work from here.
-              </EmptyDescription>
+              <EmptyTitle>
+                {canStart ? "Ready to start" : "Nothing needs action"}
+              </EmptyTitle>
+              {canStart && (
+                <EmptyDescription>
+                  Add a party and a denier, then create your first order to
+                  track work from here.
+                </EmptyDescription>
+              )}
             </EmptyHeader>
-            <div className="home-empty-steps">
-              <Link
-                to="/masters?list=party&task=form"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                Add a party
-              </Link>
-              <Link
-                to="/masters?list=quality&task=form"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                Add a denier
-              </Link>
-              <Link
-                to="/orders?task=new"
-                className={buttonVariants({ variant: "default", size: "sm" })}
-              >
-                <Plus aria-hidden />
-                Make an order
-              </Link>
-            </div>
+            {canStart && (
+              <div className="home-empty-steps">
+                {start.addParty && (
+                  <Link
+                    to="/masters?list=party&task=form"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    Add a party
+                  </Link>
+                )}
+                {start.addDenier && (
+                  <Link
+                    to="/masters?list=quality&task=form"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    Add a denier
+                  </Link>
+                )}
+                {start.makeOrder && (
+                  <Link
+                    to="/orders?task=new"
+                    className={buttonVariants({
+                      variant: "default",
+                      size: "sm",
+                    })}
+                  >
+                    <Plus aria-hidden />
+                    Make an order
+                  </Link>
+                )}
+              </div>
+            )}
           </Empty>
         </div>
       </section>
@@ -238,6 +273,7 @@ export function ProcessOverview({
                       laneId={lane.id}
                       row={row}
                       today={today}
+                      canAct={lane.canAct}
                       onMarkReturned={onMarkReturned}
                       returningRowId={returningRowId}
                     />

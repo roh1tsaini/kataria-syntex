@@ -1,4 +1,5 @@
 import type { Device } from "@kataria-syntex/app-core";
+import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import {
   masterInputSchema,
@@ -33,6 +34,8 @@ export function createSampleRecords(): DevRecords {
     name: "Test user",
     email: "test@example.test",
     phone: "+919987654321",
+    role: "developer",
+    access: NO_ACCESS,
     status: "active",
     authVersion: 1,
     createdAt: ago(30),
@@ -479,6 +482,9 @@ export function createSampleRecords(): DevRecords {
     parties,
     qualities,
     devices,
+    managedUsers: [],
+    managedDevices: {},
+    history: [],
     masters,
     devColorRecipes,
     orderSeeds,

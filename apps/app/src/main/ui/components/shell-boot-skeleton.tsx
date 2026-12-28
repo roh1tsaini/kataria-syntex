@@ -12,7 +12,8 @@ import {
 
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { ThreadsWordmark } from "@/ui/components/brand";
-import { SECTIONS } from "@/ui/components/nav-config";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { sectionsFor } from "@/ui/components/nav-config";
 import { workTabPath } from "@/lib/work-route";
 import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
@@ -50,17 +51,6 @@ import "@/ui/components/process-overview.css";
  * would add boot weight for labels nobody can hover.
  */
 
-/** The sidebar's sections with Settings stripped, exactly as the shell's
- *  navigation builds them: Settings opens from the footer, not a section. */
-const NAV_SECTIONS = SECTIONS.map((section) => ({
-  ...section,
-  items: section.items.filter((item) => item.to !== "/settings"),
-}));
-
-/** Every address that can hold a work tab, the same list `app-shell`'s tab
- *  route check reads: the sections' items, with Settings itself excluded. */
-const TAB_ROUTE_ITEMS = SECTIONS.flatMap((section) => section.items);
-
 /** Settings is the one boot skeleton without register content (it renders
  *  list rows); every other route, including the home fallback, holds a
  *  register, receipt cards or their loading frame. */
@@ -74,14 +64,15 @@ export function ShellBootSkeleton() {
   const [primaryActionHost, setPrimaryActionHost] =
     useState<HTMLDivElement | null>(null);
   const { pathname } = useLocation();
-  // The sidebar renders the real navigation rows, with Settings stripped
-  // exactly as the shell's navigation strips it.
-  const navSections = NAV_SECTIONS;
+  // The sidebar renders the real navigation rows: only the pages this person
+  // may open.
+  const user = useAuth((state) => state.user);
+  const navSections = sectionsFor(user);
   // Mirrors the shell's own top bar: Settings' wide overlay is tabbed, and
   // every other tabbed route boots with the strip.
-  const tabRoute = TAB_ROUTE_ITEMS.find(
-    (item) => item.to === workTabPath(pathname) && item.to !== "/settings",
-  );
+  const tabRoute = navSections
+    .flatMap((section) => section.items)
+    .find((item) => item.to === workTabPath(pathname));
   const tabbed =
     !phone &&
     supportsWorkTabs() &&

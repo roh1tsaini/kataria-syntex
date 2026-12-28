@@ -9,11 +9,12 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { businessTransaction } from "../auth/permissions";
-import type { AuthContext } from "../auth/session";
+import type { Actor } from "../auth/session";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import {
   masterInputSchema,
   normalizeMasterNameKey,
+  TARE_APPLIES_TO_LABELS,
 } from "@kataria-syntex/shared/masters";
 import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 import {
@@ -30,8 +31,88 @@ import { masterInputsEqual, normalizedMasterInput } from "./master-equality";
 import { parseTags } from "../lib/tags";
 import { generateId } from "../lib/token";
 import { toIso } from "../lib/datetime";
+import {
+  historyActor,
+  historyChanges,
+  historyRowChanges,
+  recordHistory,
+  showKg,
+  type HistoryFields,
+  type HistoryRecord,
+} from "./history";
 
 export { masterInputsEqual };
+
+const MASTER_TITLES: Record<MasterKind, string> = {
+  company: "Company",
+  party: "Party",
+  color: "Color",
+  quality: "Denier",
+  tare_item: "Tare item",
+};
+
+function masterHistory(
+  action: HistoryRecord["action"],
+  kind: MasterKind,
+  record: { id: string; name: string },
+  changes?: HistoryRecord["changes"],
+): HistoryRecord {
+  return {
+    area: "masters",
+    action,
+    entityId: record.id,
+    // A firm's own record belongs to that firm; other masters are shared.
+    companyId: kind === "company" ? record.id : null,
+    title: `${MASTER_TITLES[kind]} ${record.name}`,
+    changes,
+  };
+}
+
+function masterFields(record: MasterInput): HistoryFields {
+  switch (record.kind) {
+    case "company":
+      return {
+        Name: record.name,
+        Address: record.address,
+        GSTIN: record.gstin,
+        PAN: record.pan,
+        Phones: record.phones.join(", "),
+        Email: record.email,
+        Website: record.website,
+      };
+    case "party":
+      return { Name: record.name, GSTIN: record.gstin, Mobile: record.mobile };
+    case "quality":
+    case "color":
+      return { Name: record.name };
+    case "tare_item":
+      return {
+        Name: record.name,
+        Weight: showKg(record.weightKg),
+        "Applies to": TARE_APPLIES_TO_LABELS[record.appliesTo],
+      };
+  }
+}
+
+type PartyLocation = Extract<
+  MasterInput,
+  { kind: "party" }
+>["locations"][number];
+
+function masterChanges(before: MasterInput, after: MasterInput) {
+  const changes = historyChanges(masterFields(before), masterFields(after));
+  if (before.kind !== "party" || after.kind !== "party") return changes;
+  return [
+    ...changes,
+    ...historyRowChanges<PartyLocation>(before.locations, after.locations, {
+      id: (location) => location.id,
+      name: (_location, index) => `Address ${index + 1}`,
+      fields: (location) => ({ "": location.address }),
+      summary: (location) => location.address,
+      order: "Address order",
+    }),
+  ];
+}
 
 export class MasterError extends Error {
   constructor(
@@ -240,7 +321,7 @@ async function assertMasterNameAvailable(
 export async function saveMaster(
   db: Database,
   input: MasterInput,
-  auth: AuthContext,
+  auth: Actor,
   id?: string,
 ): Promise<MasterRecord> {
   const recordId = id ?? generateId();
@@ -401,6 +482,14 @@ export async function saveMaster(
         break;
       }
     }
+    await recordHistory(tx, historyActor(auth), [
+      masterHistory(
+        current ? "edited" : "added",
+        input.kind,
+        { id: recordId, name: input.name },
+        current ? masterChanges(current, input) : undefined,
+      ),
+    ]);
     return { ...input, id: recordId };
   });
 }
@@ -408,7 +497,7 @@ export async function saveMaster(
 /** Soft delete moves any master to the shared 30-day Recycle bin. */
 export async function deleteMaster(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   kind: MasterKind,
   id: string,
 ): Promise<void> {
@@ -419,7 +508,7 @@ export async function deleteMaster(
     // saveMaster and restoreMaster.
     await lockMasterSave(tx, kind, now);
     const locked = await tx
-      .select({ id: table.id })
+      .select({ id: table.id, name: table.name })
       .from(table)
       .where(and(eq(table.id, id), isNull(table.deletedAt)))
       .limit(1)
@@ -467,13 +556,16 @@ export async function deleteMaster(
           .where(eq(tareItems.id, id));
         break;
     }
+    await recordHistory(tx, historyActor(auth), [
+      masterHistory("deleted", kind, locked[0]),
+    ]);
   });
 }
 
 /** Restore a master deleted within the last 30 days when its name is free. */
 export async function restoreMaster(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   kind: MasterKind,
   id: string,
 ): Promise<MasterRecord> {
@@ -529,6 +621,9 @@ export async function restoreMaster(
     }
     const restored = (await listMasters(tx, kind, id))[0];
     if (!restored) throw new MasterError("not_found");
+    await recordHistory(tx, historyActor(auth), [
+      masterHistory("restored", kind, locked),
+    ]);
     return restored;
   });
 }

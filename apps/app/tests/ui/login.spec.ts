@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures/app";
 import type { Page } from "@playwright/test";
+import { formatLoginCode } from "@kataria-syntex/shared/auth-core";
 import { DEV_CODE, DEV_LOGIN } from "../../scripts/dev-mode/records";
 
 /**
@@ -56,7 +57,9 @@ async function expectNeutralCopy(page: Page) {
   expect(text).not.toMatch(/telegram|authenticator/i);
 }
 
-test("one sign-in screen signs in with the 8-digit code", async ({ page }) => {
+test("one sign-in screen signs in with the 8-character code", async ({
+  page,
+}) => {
   await guest(page);
   let starts = 0;
   let startBody: Record<string, unknown> = {};
@@ -116,7 +119,7 @@ test("one sign-in screen signs in with the 8-digit code", async ({ page }) => {
   await expect(page).not.toHaveURL(/\/auth/);
   expect(claims).toBe(1);
   // The claim presents the same request identity the start issued, with the
-  // 8-digit code, and nothing about a delivery channel.
+  // bare code, and nothing about a delivery channel.
   expect(claimBody.code).toBe(DEV_CODE);
   expect(claimBody.requestId).toBe(startBody.requestId);
   expect(claimBody.claimSecret).toBe(startBody.claimSecret);
@@ -260,7 +263,7 @@ test("a rejected code keeps the entry and starts no new request", async ({
     }),
   ).toBeVisible();
   await expect(code).toHaveAttribute("aria-invalid", "true");
-  await expect(code).toHaveValue(DEV_CODE);
+  await expect(code).toHaveValue(formatLoginCode(DEV_CODE));
   expect(starts).toBe(1);
   // The rejected claim presented the request identity the start issued, and
   // the screen never shows the private ticket.
@@ -271,6 +274,41 @@ test("a rejected code keeps the entry and starts no new request", async ({
     DEV_LOGIN.ticket,
   );
   await expectNeutralCopy(page);
+});
+
+test("the code box takes typing and pasting in any shape", async ({ page }) => {
+  await guest(page);
+  await page.goto("/auth");
+  await startCodeStep(page);
+  const code = page.getByLabel("Code", { exact: true });
+  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  // A phone opens the text keyboard with capitals and offers the code.
+  await expect(code).toHaveAttribute("inputmode", "text");
+  await expect(code).toHaveAttribute("autocapitalize", "characters");
+  await expect(code).toHaveAttribute("autocomplete", "one-time-code");
+  await expect(code).toHaveAttribute("spellcheck", "false");
+  await expect(
+    page.getByText("If no code arrives, a trusted person can give you one."),
+  ).toBeVisible();
+  // Small letters, spaces and the dash are accepted; look-alikes are not.
+  await code.pressSequentially("k7m 0o1il-4xr");
+  await expect(code).toHaveValue("K7M4-XR");
+  await expect(signIn).toBeDisabled();
+  // A character typed in the middle stays where it was typed.
+  await code.press("Home");
+  for (let step = 0; step < 3; step += 1) await code.press("ArrowRight");
+  await code.pressSequentially("p");
+  await code.press("End");
+  await code.pressSequentially("tz");
+  await expect(code).toHaveValue("K7MP-4XRT");
+  await expect(signIn).toBeEnabled();
+  // A pasted code, dash and spaces included, lands whole.
+  await code.clear();
+  await code.focus();
+  await page.keyboard.insertText("  k7mp-4xrt ");
+  await expect(code).toHaveValue("K7MP-4XRT");
+  await signIn.click();
+  await expect(page).not.toHaveURL(/\/auth/);
 });
 
 test("start over returns to the identifier box with the entry kept", async ({

@@ -588,7 +588,7 @@ for (const mode of MODES) {
         const panelBox = panel?.getBoundingClientRect();
         const outside = [
           ...document.querySelectorAll<HTMLElement>(
-            ".contrast-choice, .contrast-color-option, .appearance-switch",
+            ".contrast-choice, .contrast-color-option, .ui-switch",
           ),
         ].filter((element) => {
           const box = element.getBoundingClientRect();

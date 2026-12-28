@@ -379,6 +379,11 @@
   cursor: pointer;
 }
 
+/* Without Edit the row is read only, so it is not a click target. */
+div.jw-reject-check {
+  cursor: auto;
+}
+
 .jw-reject-info {
   display: grid;
   gap: var(--space-0-5);

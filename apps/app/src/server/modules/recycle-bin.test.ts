@@ -3,6 +3,7 @@ import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { recycleBinCriteriaSchema } from "@kataria-syntex/shared/recycle-bin";
 import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
+import { RECYCLE_BIN_ENTITIES } from "@kataria-syntex/shared/recycle-bin";
 import { listRecycleBinPage } from "./recycle-bin";
 
 type SqlRecord = Record<string, string | number | null>;
@@ -178,6 +179,7 @@ describe("listRecycleBinPage", () => {
 
     const page1 = await listRecycleBinPage(
       db,
+      RECYCLE_BIN_ENTITIES,
       recycleBinCriteriaSchema.parse({
         company: "company-1",
         sort: "purgeAt",
@@ -200,6 +202,7 @@ describe("listRecycleBinPage", () => {
 
     const back = await listRecycleBinPage(
       db,
+      RECYCLE_BIN_ENTITIES,
       recycleBinCriteriaSchema.parse({
         company: "company-1",
         sort: "purgeAt",
@@ -230,6 +233,7 @@ describe("recycle bin round trips", () => {
     });
     const page = await listRecycleBinPage(
       db,
+      RECYCLE_BIN_ENTITIES,
       recycleBinCriteriaSchema.parse({ company: "company-1" }),
       scope,
       undefined,
@@ -317,6 +321,7 @@ describe("job work recycle items", () => {
     });
     const page = await listRecycleBinPage(
       db,
+      RECYCLE_BIN_ENTITIES,
       recycleBinCriteriaSchema.parse({ company: "company-1" }),
       scope,
       undefined,
@@ -370,6 +375,7 @@ describe("color recipe recycle items", () => {
 
     const page = await listRecycleBinPage(
       db,
+      RECYCLE_BIN_ENTITIES,
       recycleBinCriteriaSchema.parse({
         company: "company-1",
         q: "maroon",
@@ -423,6 +429,7 @@ describe("color recipe recycle items", () => {
     const beforeCursorCount = queries.length;
     await listRecycleBinPage(
       db,
+      RECYCLE_BIN_ENTITIES,
       recycleBinCriteriaSchema.parse({
         company: "company-1",
         q: "maroon",
@@ -542,6 +549,7 @@ describe("firm scoping in the recycle bin", () => {
 
     const firmA = await listRecycleBinPage(
       db,
+      RECYCLE_BIN_ENTITIES,
       recycleBinCriteriaSchema.parse({ company: "firm-a" }),
       scope,
       undefined,
@@ -568,6 +576,7 @@ describe("firm scoping in the recycle bin", () => {
 
     const firmB = await listRecycleBinPage(
       db,
+      RECYCLE_BIN_ENTITIES,
       recycleBinCriteriaSchema.parse({ company: "firm-b" }),
       scope,
       undefined,
@@ -643,6 +652,7 @@ describe("master recycle items", () => {
     });
     const page = await listRecycleBinPage(
       db,
+      RECYCLE_BIN_ENTITIES,
       recycleBinCriteriaSchema.parse({ company: "firm-a" }),
       scope,
       undefined,

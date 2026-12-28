@@ -7,7 +7,8 @@ import { AuthFlowError } from "./errors";
 
 const TICKET_MS = 10 * 60_000;
 const encoder = new TextEncoder();
-let signingCache: { source: string; key: CryptoKey } | undefined;
+// One derived key per purpose and isolate; a changed binding replaces it.
+const keyCache = new Map<string, { source: string; key: CryptoKey }>();
 const ticketSchema = object({
   v: literal(1),
   context: string().min(1).max(128),
@@ -31,10 +32,12 @@ function decode(value: string) {
   if (encode(bytes) !== value) throw new Error("invalid_encoding");
   return bytes;
 }
-async function signingKey(value: string | undefined) {
+/** Separate keys per purpose from the one server secret. No secret, no sign-in. */
+async function derivedKey(value: string | undefined, purpose: string) {
   try {
     if (!value || value.length !== 43) throw new Error();
-    if (signingCache?.source === value) return signingCache.key;
+    const cached = keyCache.get(purpose);
+    if (cached?.source === value) return cached.key;
     const material = decode(value);
     if (material.length !== 32) throw new Error();
     const source = await crypto.subtle.importKey(
@@ -49,25 +52,46 @@ async function signingKey(value: string | undefined) {
         name: "HKDF",
         hash: "SHA-256",
         salt: encoder.encode("kataria-syntex:auth:v1"),
-        info: encoder.encode("pending-login-admission"),
+        info: encoder.encode(purpose),
       },
       source,
       { name: "HMAC", hash: "SHA-256", length: 256 },
       false,
       ["sign", "verify"],
     );
-    // One key per isolate; a changed binding replaces it. No key material enters a response or log.
-    signingCache = { source: value, key };
+    // No key material enters a response or log.
+    keyCache.set(purpose, { source: value, key });
     return key;
   } catch {
     throw new AuthFlowError("auth_not_ready", 503);
   }
 }
 
+const signingKey = (value: string | undefined) =>
+  derivedKey(value, "pending-login-admission");
+
 export async function assertLoginConfiguration(
   key: string | undefined,
 ): Promise<void> {
   await signingKey(key);
+}
+
+/**
+ * Hash for a short code that has no client secret beside it: without the server
+ * key a leaked database row cannot be guessed offline.
+ */
+export async function keyedCodeHash(
+  secret: string | undefined,
+  message: string,
+): Promise<string> {
+  const mac = await crypto.subtle.sign(
+    "HMAC",
+    await derivedKey(secret, "created-login-code"),
+    encoder.encode(message),
+  );
+  return Array.from(new Uint8Array(mac), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 /** Admission tickets bound polling to a recently issued request; they never grant a session. */

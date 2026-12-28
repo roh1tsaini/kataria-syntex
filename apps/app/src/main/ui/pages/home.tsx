@@ -4,17 +4,20 @@
  * per row and a See all link.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Building2, Plus } from "lucide-react";
+import { Building2, House, Lock, Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { listJobWorkLots } from "@kataria-syntex/app-core/job-work-flow";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { ACCESS_AREAS, canView } from "@kataria-syntex/shared/access";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { homeLaneQuery } from "@/lib/job-work-flow-queries";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
+import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { useMarkReturned } from "@/ui/components/job-lots/return-sheet";
+import { sectionsFor } from "@/ui/components/nav-config";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
@@ -28,10 +31,47 @@ import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
 import {
   Empty,
+  EmptyContent,
+  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+
+/** Home without Orders: one button for each page the person may open. */
+function PageShortcuts() {
+  const user = useAuth((state) => state.user);
+  const pages = sectionsFor(user)
+    .flatMap((section) => section.items)
+    .filter((item) => item.to !== "/");
+  return (
+    <RegisterCard>
+      <Empty className="register-empty">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <House aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>Your pages</EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <div className="flex flex-wrap justify-center gap-(--space-2)">
+            {pages.map((item) => (
+              <Button
+                key={item.to}
+                nativeButton={false}
+                render={<Link to={item.to} />}
+                variant="outline"
+              >
+                <item.icon aria-hidden />
+                {item.label}
+              </Button>
+            ))}
+          </div>
+        </EmptyContent>
+      </Empty>
+    </RegisterCard>
+  );
+}
 
 export function HomePage() {
   const user = useAuth((state) => state.user);
@@ -41,6 +81,16 @@ export function HomePage() {
   const loaded = useMasters((state) => state.loaded);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const navigate = useNavigate();
+
+  const orders = useAccess("orders");
+  const jobWork = useAccess("job_work");
+  const challans = useAccess("challans");
+  const masters = useAccess("masters");
+  const manager = useIsManager();
+  const noAccess = useAuth(
+    ({ user: me }) =>
+      me !== null && !ACCESS_AREAS.some((area) => canView(me, area)),
+  );
 
   const [masterError, setMasterError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -65,7 +115,11 @@ export function HomePage() {
     };
   }, [user?.id, tick]);
 
-  const enabled = Boolean(user?.id && companyId && companiesLoaded);
+  // Every lane is a list of order rows with their counts, which belong to
+  // Orders. Each lane's one action needs Edit where that work happens.
+  const enabled = Boolean(
+    orders.view && user?.id && companyId && companiesLoaded,
+  );
   const activeCompany = companyId ?? "";
 
   const toSendQuery = useInfiniteQuery({
@@ -119,6 +173,7 @@ export function HomePage() {
   const lanes = useMemo<readonly HomeLaneData[]>(
     () => [
       {
+        canAct: jobWork.edit,
         id: "to_send",
         title: "Not sent",
         count: toSendQuery.data?.pages[0]?.summary.toSendCount ?? 0,
@@ -132,6 +187,7 @@ export function HomePage() {
         emptyText: "Nothing waiting to send.",
       },
       {
+        canAct: jobWork.edit,
         id: "at_worker",
         title: "With job workers",
         count: atWorkerQuery.data?.pages[0]?.summary.atWorkerCount ?? 0,
@@ -144,10 +200,11 @@ export function HomePage() {
             )
           : null,
         onRetry: () => void atWorkerQuery.refetch(),
-        seeAllTo: "/job-work",
+        seeAllTo: jobWork.view ? "/job-work" : "/orders?needs=at_worker",
         emptyText: "Nothing with job workers.",
       },
       {
+        canAct: challans.edit,
         id: "ready",
         title: "Ready to deliver",
         count: readyQuery.data?.pages[0]?.summary.readyCount ?? 0,
@@ -164,7 +221,14 @@ export function HomePage() {
         emptyText: "Nothing ready to deliver.",
       },
     ],
-    [toSendQuery, atWorkerQuery, readyQuery],
+    [
+      toSendQuery,
+      atWorkerQuery,
+      readyQuery,
+      jobWork.view,
+      jobWork.edit,
+      challans.edit,
+    ],
   );
 
   const noCompany = loaded && companies.length === 0;
@@ -176,7 +240,8 @@ export function HomePage() {
           <PageHeader
             title="Home"
             action={
-              noCompany && (
+              noCompany &&
+              manager && (
                 <PagePrimaryAction
                   onClick={() =>
                     navigate("/masters?list=company&task=form&select=1")
@@ -203,17 +268,41 @@ export function HomePage() {
               {masterError}
             </ScreenNotice>
           )}
-          {noCompany ? (
+          {noAccess ? (
+            <RegisterCard>
+              <Empty className="register-empty">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Lock aria-hidden />
+                  </EmptyMedia>
+                  <EmptyTitle>Welcome, {user?.name}</EmptyTitle>
+                  <EmptyDescription>
+                    An admin needs to give you access. Ask them, then your pages
+                    appear here.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            </RegisterCard>
+          ) : noCompany ? (
             <RegisterCard>
               <Empty className="register-empty">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <Building2 aria-hidden />
                   </EmptyMedia>
-                  <EmptyTitle>Add a company first</EmptyTitle>
+                  <EmptyTitle>
+                    {manager ? "Add a company first" : "No company yet"}
+                  </EmptyTitle>
+                  {!manager && (
+                    <EmptyDescription>
+                      An admin needs to add a company.
+                    </EmptyDescription>
+                  )}
                 </EmptyHeader>
               </Empty>
             </RegisterCard>
+          ) : !orders.view ? (
+            <PageShortcuts />
           ) : !companyId ? (
             loaded && (
               <ScreenNotice tone="info">
@@ -223,6 +312,11 @@ export function HomePage() {
           ) : (
             <ProcessOverview
               lanes={lanes}
+              start={{
+                addParty: masters.edit,
+                addDenier: masters.edit,
+                makeOrder: orders.edit,
+              }}
               onMarkReturned={(row) => void handleMarkReturned(row)}
               returningRowId={returningRowId}
             />

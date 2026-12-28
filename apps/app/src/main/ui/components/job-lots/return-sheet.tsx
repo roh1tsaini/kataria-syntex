@@ -33,6 +33,7 @@ import type {
 import { roundKg } from "@kataria-syntex/shared/weight";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { registerAccountKey } from "@/lib/query";
+import { useAccess } from "@/ui/hooks/use-access";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -109,6 +110,8 @@ export type UseMarkReturnedResult = {
  */
 export function useMarkReturned(companyId: string): UseMarkReturnedResult {
   const [isPending, setIsPending] = useState(false);
+  // Undo removes the return, so it needs the delete access.
+  const canUndo = useAccess("job_work").remove;
   const [editTarget, setEditTarget] = useState<{
     lotIds: readonly string[];
     returnId: string | null;
@@ -156,31 +159,32 @@ export function useMarkReturned(companyId: string): UseMarkReturnedResult {
             : `${fmtInt(uniqueIds.length)} lots returned`;
 
         toast.success(toastTitle, {
-          action: created.length
-            ? {
-                label: "Undo",
-                onClick: () => {
-                  void Promise.all(
-                    created.map((item) =>
-                      deleteJobWorkReturn(companyId, item.returnId),
-                    ),
-                  )
-                    .then(async () => {
-                      await invalidateFlowQueries(companyId);
-                      toast.success(
-                        single && firstLot
-                          ? `Undid return for ${lotLabel(firstLot.lotNo)}`
-                          : "Undid return",
-                      );
-                    })
-                    .catch((error: unknown) => {
-                      toast.error("Could not undo return", {
-                        description: friendlyError(error),
+          action:
+            canUndo && created.length
+              ? {
+                  label: "Undo",
+                  onClick: () => {
+                    void Promise.all(
+                      created.map((item) =>
+                        deleteJobWorkReturn(companyId, item.returnId),
+                      ),
+                    )
+                      .then(async () => {
+                        await invalidateFlowQueries(companyId);
+                        toast.success(
+                          single && firstLot
+                            ? `Undid return for ${lotLabel(firstLot.lotNo)}`
+                            : "Undid return",
+                        );
+                      })
+                      .catch((error: unknown) => {
+                        toast.error("Could not undo return", {
+                          description: friendlyError(error),
+                        });
                       });
-                    });
-                },
-              }
-            : undefined,
+                  },
+                }
+              : undefined,
           secondaryAction: {
             label: "Add count",
             onClick: () => {
@@ -202,7 +206,7 @@ export function useMarkReturned(companyId: string): UseMarkReturnedResult {
         setIsPending(false);
       }
     },
-    [companyId, isPending],
+    [companyId, isPending, canUndo],
   );
 
   const sheet = editTarget ? (
@@ -227,6 +231,7 @@ export function ReturnSheet(props: {
 }) {
   const { companyId, lotIds, editReturnId = null, onClose, onReturned } = props;
   const account = useAuth((state) => registerAccountKey(state.user));
+  const canUndo = useAccess("job_work").remove;
   const [lots, setLots] = useState<JobWorkLotStateRecord[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -448,21 +453,23 @@ export function ReturnSheet(props: {
                 : shortage && restMode === "lost"
                   ? shortage.labelLost
                   : undefined,
-            action: {
-              label: "Undo",
-              onClick: () => {
-                void deleteJobWorkReturn(companyId, returnId)
-                  .then(async () => {
-                    await invalidateFlowQueries(companyId);
-                    toast.success(`Undid return for ${lotText}`);
-                  })
-                  .catch((error: unknown) => {
-                    toast.error("Could not undo return", {
-                      description: friendlyError(error),
-                    });
-                  });
-              },
-            },
+            action: canUndo
+              ? {
+                  label: "Undo",
+                  onClick: () => {
+                    void deleteJobWorkReturn(companyId, returnId)
+                      .then(async () => {
+                        await invalidateFlowQueries(companyId);
+                        toast.success(`Undid return for ${lotText}`);
+                      })
+                      .catch((error: unknown) => {
+                        toast.error("Could not undo return", {
+                          description: friendlyError(error),
+                        });
+                      });
+                  },
+                }
+              : undefined,
           },
         );
       }
@@ -509,27 +516,28 @@ export function ReturnSheet(props: {
       toast.success(
         count === 1 ? "Lot returned" : `${fmtInt(count)} lots returned`,
         {
-          action: createdReturnIds.length
-            ? {
-                label: "Undo",
-                onClick: () => {
-                  void Promise.all(
-                    createdReturnIds.map((id) =>
-                      deleteJobWorkReturn(companyId, id),
-                    ),
-                  )
-                    .then(async () => {
-                      await invalidateFlowQueries(companyId);
-                      toast.success("Undid return");
-                    })
-                    .catch((error: unknown) => {
-                      toast.error("Could not undo return", {
-                        description: friendlyError(error),
+          action:
+            canUndo && createdReturnIds.length
+              ? {
+                  label: "Undo",
+                  onClick: () => {
+                    void Promise.all(
+                      createdReturnIds.map((id) =>
+                        deleteJobWorkReturn(companyId, id),
+                      ),
+                    )
+                      .then(async () => {
+                        await invalidateFlowQueries(companyId);
+                        toast.success("Undid return");
+                      })
+                      .catch((error: unknown) => {
+                        toast.error("Could not undo return", {
+                          description: friendlyError(error),
+                        });
                       });
-                    });
-                },
-              }
-            : undefined,
+                  },
+                }
+              : undefined,
         },
       );
       onReturned?.();

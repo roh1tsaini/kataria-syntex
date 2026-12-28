@@ -48,6 +48,7 @@ import { lazyRoute } from "@/lib/lazy-route";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
+import { openableHref } from "@/ui/lib/route-access";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -944,8 +945,8 @@ function RouteSearchList({
     };
   }, [trimmed, companyId, retry, searchKey, queryKey, fresh]);
   const catalog = useMemo(
-    () => workspaceSearchCatalog(companyId, trimmed),
-    [companyId, trimmed],
+    () => workspaceSearchCatalog(companyId, trimmed, user),
+    [companyId, trimmed, user],
   );
   const local = useMemo(
     () =>
@@ -953,9 +954,14 @@ function RouteSearchList({
     [catalog, trimmed],
   );
   const groupedHits = useMemo(() => {
+    const found = trimmed ? (fresh ? Object.values(fresh).flat() : hits) : [];
     const candidates = [
       ...local,
-      ...(trimmed ? (fresh ? Object.values(fresh).flat() : hits) : []),
+      // A viewer's record hit leads to its list instead of an edit form.
+      ...found.flatMap((hit) => {
+        const href = openableHref(user, hit.href);
+        return href ? [{ ...hit, href }] : [];
+      }),
     ];
     return groups.map((group) => ({
       ...group,
@@ -967,7 +973,7 @@ function RouteSearchList({
         return hit.category === group.category;
       }),
     }));
-  }, [local, trimmed, hits, fresh]);
+  }, [local, trimmed, hits, fresh, user]);
   // A scroller can end halfway through a row at any viewport height. Mark that
   // one cut row so CSS removes the whole partial glyph run instead of slicing
   // it. The row stays in the accessibility tree and becomes visible as soon as

@@ -114,6 +114,17 @@ export const MENU_ICONS: Record<WhatsAppMenuIconName, readonly MenuIconNode[]> =
         },
       ],
     ],
+    history: [
+      ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }],
+      ["path", { d: "M3 3v5h5" }],
+      ["path", { d: "M12 7v5l4 2" }],
+    ],
+    users: [
+      ["path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }],
+      ["path", { d: "M16 3.128a4 4 0 0 1 0 7.744" }],
+      ["path", { d: "M22 21v-2a4 4 0 0 0-3-3.87" }],
+      ["circle", { cx: "9", cy: "7", r: "4" }],
+    ],
     "recycle-bin": [
       ["path", { d: "M10 11v6" }],
       ["path", { d: "M14 11v6" }],

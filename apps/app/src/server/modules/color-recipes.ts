@@ -5,11 +5,18 @@ import {
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
 import { businessTransaction } from "../auth/permissions";
-import type { AuthContext } from "../auth/session";
+import type { Actor } from "../auth/session";
 import { appSettings, colorRecipes, colors, qualities } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
 import { toIso } from "../lib/datetime";
 import { generateId } from "../lib/token";
+import {
+  historyActor,
+  historyChanges,
+  recordHistory,
+  type HistoryFields,
+  type HistoryRecord,
+} from "./history";
 
 type ColorRecipeErrorCode =
   | "not_found"
@@ -54,6 +61,46 @@ function record(row: JoinedColorRecipeRow): ColorRecipeRecord {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+function recipeHistory(
+  action: HistoryRecord["action"],
+  recipe: { id: string; denier: string; colorName: string },
+  changes?: HistoryRecord["changes"],
+): HistoryRecord {
+  return {
+    area: "color_recipes",
+    action,
+    entityId: recipe.id,
+    title: `Color recipe ${recipe.denier}, ${recipe.colorName}`,
+    changes,
+  };
+}
+
+const recipeFields = (recipe: {
+  denier: string;
+  colorName: string;
+  note: string | null;
+  swatchHex: string | null;
+}): HistoryFields => ({
+  Denier: recipe.denier,
+  Color: recipe.colorName,
+  Note: recipe.note,
+  Swatch: recipe.swatchHex,
+});
+
+/** Names for a recipe's stored ids, binned masters included. */
+async function recipeNames(
+  tx: Transaction,
+  input: Pick<ColorRecipeInput, "qualityId" | "colorId">,
+) {
+  const [names] = await tx
+    .select({ denier: qualities.name, colorName: colors.name })
+    .from(qualities)
+    .innerJoin(colors, eq(colors.id, input.colorId))
+    .where(eq(qualities.id, input.qualityId))
+    .limit(1);
+  return names ?? { denier: "", colorName: "" };
 }
 
 /**
@@ -184,7 +231,7 @@ export async function listColorRecipes(db: Db): Promise<ColorRecipeRecord[]> {
 
 export function createColorRecipe(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   input: ColorRecipeInput,
 ): Promise<ColorRecipeRecord> {
   return businessTransaction(db, auth, async (tx) => {
@@ -202,6 +249,9 @@ export function createColorRecipe(
       createdAt: now,
       updatedAt: now,
     });
+    await recordHistory(tx, historyActor(auth), [
+      recipeHistory("added", { id, denier, colorName }),
+    ]);
     return record({
       id,
       qualityId: input.qualityId,
@@ -219,7 +269,7 @@ export function createColorRecipe(
 
 export function updateColorRecipe(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   id: string,
   input: ColorRecipeInput,
 ): Promise<ColorRecipeRecord> {
@@ -250,6 +300,25 @@ export function updateColorRecipe(
         updatedAt: now,
       })
       .where(eq(colorRecipes.id, id));
+    const names =
+      input.qualityId === current.qualityId && input.colorId === current.colorId
+        ? { denier, colorName }
+        : await recipeNames(tx, current);
+    await recordHistory(tx, historyActor(auth), [
+      recipeHistory(
+        "edited",
+        { id, denier, colorName },
+        historyChanges(
+          recipeFields({ ...current, ...names }),
+          recipeFields({
+            denier,
+            colorName,
+            note: input.note,
+            swatchHex: input.swatchHex,
+          }),
+        ),
+      ),
+    ]);
     return record({
       ...current,
       qualityId: input.qualityId,
@@ -265,14 +334,17 @@ export function updateColorRecipe(
 
 export function deleteColorRecipe(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   id: string,
 ): Promise<void> {
   return businessTransaction(db, auth, async (tx) => {
     const now = toIso(new Date());
     await lockColorRecipeSave(tx, now);
     const [current] = await tx
-      .select({ id: colorRecipes.id })
+      .select({
+        qualityId: colorRecipes.qualityId,
+        colorId: colorRecipes.colorId,
+      })
       .from(colorRecipes)
       .where(and(eq(colorRecipes.id, id), isNull(colorRecipes.deletedAt)))
       .limit(1)
@@ -282,12 +354,16 @@ export function deleteColorRecipe(
       .update(colorRecipes)
       .set({ deletedAt: now, updatedAt: now })
       .where(eq(colorRecipes.id, id));
+    const names = await recipeNames(tx, current);
+    await recordHistory(tx, historyActor(auth), [
+      recipeHistory("deleted", { id, ...names }),
+    ]);
   });
 }
 
 export function restoreColorRecipe(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   id: string,
 ): Promise<ColorRecipeRecord> {
   return businessTransaction(db, auth, async (tx) => {
@@ -318,6 +394,9 @@ export function restoreColorRecipe(
       .update(colorRecipes)
       .set({ deletedAt: null, updatedAt: now })
       .where(eq(colorRecipes.id, id));
+    await recordHistory(tx, historyActor(auth), [
+      recipeHistory("restored", { id, denier, colorName }),
+    ]);
     return record({
       ...current,
       denier,

@@ -19,11 +19,18 @@ import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
-import type {
-  RecycleBinCriteria,
-  RecycleBinCursor,
-  RecycleBinPage,
+import {
+  RECYCLE_BIN_ENTITIES,
+  type RecycleBinCriteria,
+  type RecycleBinCursor,
+  type RecycleBinPage,
 } from "@kataria-syntex/shared/recycle-bin";
+import {
+  canDelete,
+  isManager,
+  type AccessArea,
+  type AccessHolder,
+} from "@kataria-syntex/shared/access";
 import {
   colorRecipes,
   colors,
@@ -50,6 +57,36 @@ import { operationBinItem } from "./operation-records";
 
 const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const RECYCLE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type RecycleEntity = (typeof RECYCLE_BIN_ENTITIES)[number];
+
+/** Null marks firms, which only managers delete and restore. */
+const ENTITY_AREAS: Record<RecycleEntity, AccessArea | null> = {
+  order: "orders",
+  challan: "challans",
+  job_work: "job_work",
+  color_recipe: "color_recipes",
+  company: null,
+  party: "masters",
+  quality: "masters",
+  color: "masters",
+  tare_item: "masters",
+};
+
+/** Seeing a deleted record and restoring it need the right that deletes it. */
+export function canRestoreEntity(
+  user: AccessHolder,
+  entity: RecycleEntity,
+): boolean {
+  const area = ENTITY_AREAS[entity];
+  return area ? canDelete(user, area) : isManager(user);
+}
+
+export function restorableEntities(user: AccessHolder): RecycleEntity[] {
+  return RECYCLE_BIN_ENTITIES.filter((entity) =>
+    canRestoreEntity(user, entity),
+  );
+}
 
 /**
  * Code-unit comparison, mirroring the SQL side: titles order by
@@ -190,8 +227,10 @@ function jobWorkBinItem(row: OperationBinRow): RecycleItem | null {
   return null;
 }
 
+/** Reads only the listed kinds, so items and totals never cover others. */
 export async function listRecycleBinPage(
   db: Database,
+  entities: readonly RecycleEntity[],
   criteria: RecycleBinCriteria,
   scope: string,
   cursor?: RecycleBinCursor,
@@ -204,6 +243,10 @@ export async function listRecycleBinPage(
   );
   const reverse = Boolean(cursor && cursor.edge === "prev");
   const words = registerWords(criteria.q);
+  const listed = new Set(entities);
+  const operationKinds = (["challan", "job_work"] as const).filter((kind) =>
+    listed.has(kind),
+  );
 
   const orderLineCountExpr = sql<number>`(select count(*) from ${orderLines} where ${orderLines.orderId} = ${orders.id})`;
   const orderTitleExpr = sql<string>`concat('ORD-', ${orders.number}, ' · ', coalesce(${parties.name}, ''))`;
@@ -246,7 +289,7 @@ export async function listRecycleBinPage(
     isNotNull(operationRecords.deletedAt),
     gt(operationRecords.deletedAt, cutoffIso),
     eq(operationRecords.companyId, criteria.company),
-    inArray(operationRecords.kind, ["challan", "job_work"]),
+    inArray(operationRecords.kind, operationKinds),
   );
   const opsCriteria = and(
     criteria.deletedAfter
@@ -314,13 +357,9 @@ export async function listRecycleBinPage(
     tare_item: tareItems,
   } as const;
   type MasterBinKind = keyof typeof masterTables;
-  const masterBinKinds: MasterBinKind[] = [
-    "company",
-    "party",
-    "quality",
-    "color",
-    "tare_item",
-  ];
+  const masterBinKinds = (
+    ["company", "party", "quality", "color", "tare_item"] as const
+  ).filter((kind) => listed.has(kind));
   const masterDescription = (kind: MasterBinKind): SQL<string> => {
     switch (kind) {
       case "company":
@@ -582,11 +621,12 @@ export async function listRecycleBinPage(
     .from(recipeCountsQuery)
     .leftJoin(recipePageQuery, sql`true`);
 
+  // A query runs only when awaited, so an unlisted table is never read.
   const [orderCombined, opCombined, recipeCombined, masterResults] =
     await Promise.all([
-      orderCombinedQuery,
-      opCombinedQuery,
-      recipeCombinedQuery,
+      listed.has("order") ? orderCombinedQuery : [],
+      operationKinds.length ? opCombinedQuery : [],
+      listed.has("color_recipe") ? recipeCombinedQuery : [],
       masterResultsPromise,
     ]);
 

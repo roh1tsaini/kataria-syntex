@@ -43,6 +43,8 @@ function mockSession(status: "active" | "disabled" = "active") {
     "Owner",
     "+919987654321",
     null,
+    "developer",
+    "",
     status,
     "1",
     new Date(now.getTime() - 86_400_000).toISOString(),
@@ -54,9 +56,10 @@ function mockSession(status: "active" | "disabled" = "active") {
     null,
     null,
     now.toISOString(),
-    null,
   ];
   const types = [
+    "VARCHAR",
+    "VARCHAR",
     "VARCHAR",
     "VARCHAR",
     "VARCHAR",

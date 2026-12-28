@@ -1,4 +1,7 @@
 import type { Device } from "@kataria-syntex/app-core";
+import { NO_ACCESS } from "@kataria-syntex/shared/access";
+import type { ManagedDevice, ManagedUser } from "@kataria-syntex/shared/users";
+import type { DevHistoryEntry } from "./history.ts";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { Company, Party, Quality } from "@kataria-syntex/shared";
@@ -15,11 +18,11 @@ export const DEV_LOGIN = {
 };
 
 /**
- * The one 8-digit code every Dev mode code prompt accepts, for sign-in claims
- * and owner step-up proofs alike. Dev mode holds a single local account, so
- * one well-known code keeps each flow drivable without any delivery channel.
+ * The one sign-in code every Dev mode code prompt accepts. Dev mode holds a
+ * single local account, so one well-known code keeps sign-in drivable without
+ * any delivery channel.
  */
-export const DEV_CODE = "12345678";
+export const DEV_CODE = "K7MP4XRT";
 
 /** The local session token every Dev mode sign-in answer carries. */
 export const DEV_TOKEN = "dev-session-token-00123456789abcdefghij0123";
@@ -33,7 +36,7 @@ export type DevOperationSeed = { kind: "challan"; record: ChallanRecord };
 /** Everything Dev mode starts from. */
 export type DevRecords = ReturnType<typeof createBlankRecords>;
 
-/** A blank app: one local account, one device and no business records. */
+/** A blank app: the developer account, one device and no records. */
 export function createBlankRecords() {
   const ago = (days: number) =>
     new Date(Date.now() - days * 86_400_000).toISOString();
@@ -42,6 +45,8 @@ export function createBlankRecords() {
     name: "Dev mode",
     email: "dev@local.test",
     phone: "+910000000000",
+    role: "developer",
+    access: NO_ACCESS,
     status: "active",
     authVersion: 1,
     createdAt: ago(30),
@@ -62,6 +67,9 @@ export function createBlankRecords() {
     parties: [] as Party[],
     qualities: [] as Quality[],
     devices,
+    managedUsers: [] as ManagedUser[],
+    managedDevices: {} as Record<string, ManagedDevice[]>,
+    history: [] as DevHistoryEntry[],
     masters: [] as MasterRecord[],
     devColorRecipes: [] as ColorRecipeRecord[],
     orderSeeds: [] as DevOrderSeed[],

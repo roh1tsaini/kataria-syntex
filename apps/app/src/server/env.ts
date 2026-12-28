@@ -11,21 +11,22 @@ export type Env = {
   /** Release bucket: installers, APK and update manifests (see /releases). */
   RELEASES: R2Bucket;
   /**
-   * Configured owner and Telegram bot admin's personal Telegram user id
-   * (private chat, positive digits). Owner sign-in and setup codes go only
-   * here, other users' codes fall back here when no group is set, and
-   * private-chat commands are authorized only from this id.
+   * The developer's personal Telegram user id (private chat, positive digits).
+   * The developer's codes go only here, other codes fall back here while no
+   * group is set, and bot commands run from this private chat.
    */
   TELEGRAM_ADMIN_ID?: string;
   /**
-   * Private group (negative id) for non-owner sign-in codes only; owner codes
-   * never go here. The group grants no command authority.
+   * The trusted private group (negative id). It receives staff and admin codes
+   * and alerts, and everyone in it has the developer's Telegram control except
+   * over the developer's own account.
    */
   TELEGRAM_GROUP_ID?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   /**
-   * Canonical base64url 32-byte key; signs HMAC login admission tickets.
+   * Canonical base64url 32-byte key; signs HMAC login admission tickets and,
+   * through a separate derived key, hashes created sign-in codes.
    * Kept outside TiDB and never sent to clients.
    */
   TOTP_ENCRYPTION_KEY?: string;

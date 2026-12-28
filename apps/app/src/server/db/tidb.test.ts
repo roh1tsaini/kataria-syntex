@@ -94,6 +94,7 @@ describe("TiDB master writes", () => {
           /^insert into `companies`(?!.*`terms`)(?!.*`mobile`).*`address`.*`gstin`.*`pan`.*`phones`/,
         changed: 1,
       },
+      { query: /^insert into `change_history`/ },
       { query: /^COMMIT$/ },
     ]);
     const input = masterInputSchema.parse({

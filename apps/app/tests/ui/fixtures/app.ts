@@ -4,14 +4,23 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { createSampleApi } from "../../fixtures/sample-api";
+import {
+  createSampleInstance,
+  type SampleStaff,
+} from "../../fixtures/sample-api";
 import { openRowSheet, saveRowSheet } from "./row-sheet";
 
 export const test = base.extend<{
-  sampleApi: ReturnType<typeof createSampleApi>;
+  /** Signs the test in as staff with this access; null keeps the developer. */
+  staff: SampleStaff | null;
+  sample: ReturnType<typeof createSampleInstance>;
+  sampleApi: ReturnType<typeof createSampleInstance>["app"];
   appGuard: void;
 }>({
-  sampleApi: async ({}, use) => use(createSampleApi()),
+  staff: [null, { option: true }],
+  sample: async ({ staff }, use) =>
+    use(createSampleInstance(staff ?? undefined)),
+  sampleApi: async ({ sample }, use) => use(sample.app),
   appGuard: [
     async ({ page, context, sampleApi, baseURL }, use) => {
       const errors: string[] = [];
@@ -60,9 +69,11 @@ export const test = base.extend<{
             headers,
             body: request.postData() ?? undefined,
           });
+          const authVersion = response.headers.get("X-Auth-Version");
           await route.fulfill({
             status: response.status,
             contentType: "application/json",
+            headers: authVersion ? { "X-Auth-Version": authVersion } : {},
             body: await response.text(),
           });
         },
@@ -119,6 +130,21 @@ export async function searchAndSettle(
   await expect(rows.filter({ hasNotText: text })).toHaveCount(0);
   await expect(rows.filter({ hasText: text }).first()).toBeVisible();
   return rows;
+}
+
+/** The open row menu's choices: an anchored menu on wide, an island of
+ *  buttons on phone. Each is named for its record, such as `Edit Ravi`. */
+export function menuChoices(page: Page) {
+  return phoneLayout(page)
+    ? page.getByRole("dialog").getByRole("group").getByRole("button")
+    : page.getByRole("menuitem");
+}
+
+/** One choice of the open row menu, by the start of its name. */
+export function menuChoice(page: Page, name: RegExp) {
+  return phoneLayout(page)
+    ? page.getByRole("dialog").getByRole("button", { name })
+    : page.getByRole("menuitem", { name });
 }
 
 /** The dedicated order form work page. */

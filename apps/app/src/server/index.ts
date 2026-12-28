@@ -21,6 +21,8 @@ import { searchRoute } from "./routes/search";
 import { recycleBinRoute } from "./routes/recycle-bin";
 import { jobWorkRoute } from "./routes/job-work";
 import { trackerRoute } from "./routes/tracker";
+import { historyRoute } from "./routes/history";
+import { usersRoute } from "./routes/users";
 import { apiError } from "./lib/api-error";
 import { versionGate } from "./lib/version-gate";
 import { telegramRoute } from "./routes/telegram";
@@ -131,6 +133,8 @@ app.route("/api/tracker", trackerRoute);
 app.route("/api/color-recipes", colorRecipesRoute);
 app.route("/api/search", searchRoute);
 app.route("/api/recycle-bin", recycleBinRoute);
+app.route("/api/history", historyRoute);
+app.route("/api/users", usersRoute);
 app.route("/api/diagnostics", diagnosticsRoute);
 
 app.notFound((c) => {

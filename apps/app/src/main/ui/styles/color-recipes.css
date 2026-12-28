@@ -53,6 +53,16 @@
   }
 }
 
+/* Without Edit the record is read only, so nothing reacts to the pointer and
+   the title does not stretch over it. */
+.color-recipe-tile[data-static="true"]:is(:hover, :active, :focus-within) {
+  background: transparent;
+}
+
+.color-recipe-tile[data-static="true"] .color-recipe-tile-title::after {
+  content: none;
+}
+
 .color-recipe-tile-swatch-frame {
   min-width: 0;
 }

@@ -1,477 +1,419 @@
 import { describe, expect, test } from "bun:test";
-import { connect } from "@tidbcloud/serverless";
-import { drizzle } from "drizzle-orm/tidb-serverless";
-import { claimLogin, listLoginCodes, startLogin } from "./otp-login";
-import { ownerSetupBudgetKey, ownerSetupCodeHash } from "./owner-setup";
-import type { TelegramManagementActor } from "./management";
 import {
-  createTelegramActor,
-  type TelegramAuthorityEnvironment,
-} from "./telegram-authority";
-import { sha256Hex } from "../lib/token";
+  isLoginCode,
+  LOGIN_CODE_ALPHABET,
+  normalizeLoginCode,
+} from "@kataria-syntex/shared/auth-core";
+import type { Notice } from "../lib/delivery/index";
+import { generateLoginCode, sha256Hex } from "../lib/token";
+import type { TestTidb } from "../lib/test-tidb";
+import { setupDeveloper } from "./developer-setup";
+import { AuthFlowError, AuthorizationError } from "./errors";
+import { claimLogin, listSignInRequests, startLogin } from "./otp-login";
+import {
+  appManager,
+  env,
+  PEOPLE,
+  telegramManager,
+  world,
+  type Person,
+} from "./test-world";
+import { createUserCode, resetUser, setUserBlocked, updateUser } from "./users";
 
-type Row = Record<string, string | number | null>;
-type Step = {
-  query: RegExp;
-  row?: Row;
-  rows?: Row[];
-  changed?: number;
-  inspect?: (query: string) => void;
-};
-function database(steps: Step[]) {
-  let index = 0;
-  const client = connect({
-    host: "database.example.invalid",
-    username: "test",
-    password: "test",
-    database: "test",
-    fetch: async (_url, init) => {
-      const body: unknown = JSON.parse(init?.body ?? "{}");
-      if (
-        !body ||
-        typeof body !== "object" ||
-        !("query" in body) ||
-        typeof body.query !== "string"
-      )
-        throw new Error("bad_fixture");
-      const step = steps[index++];
-      if (!step || !step.query.test(body.query))
-        throw new Error(`unexpected statement ${body.query}`);
-      step.inspect?.(body.query);
-      const fields =
-        /^select (.+?) from /i
-          .exec(body.query)?.[1]
-          ?.split(", ")
-          .map(
-            (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
-          ) ?? [];
-      const rows = step.rows ?? (step.row ? [step.row] : []);
-      return Response.json(
-        {
-          rows: rows.map((row) =>
-            fields.map((name) =>
-              row[name] == null ? null : String(row[name]),
-            ),
-          ),
-          types: fields.map((name) => ({
-            name,
-            type: typeof rows[0]?.[name] === "number" ? "INT" : "VARCHAR",
-          })),
-          rowsAffected: step.changed ?? 0,
-        },
-        { headers: { "TiDB-Session": "otp-login-test" } },
-      );
-    },
-  });
-  return {
-    db: drizzle({ client }),
-    done: () => expect(index).toBe(steps.length),
-  };
-}
-
-const now = Date.now();
-const iso = (delta = 0) => new Date(now + delta).toISOString();
-const ownerId = "00000000-0000-4000-8000-000000000001";
-const userId = "00000000-0000-4000-8000-000000000002";
-const requestId = "10000000-0000-4000-8000-000000000001";
-const claimSecret = "A".repeat(43);
-const meta = {
-  installationId: "installation-12345678",
+const SECRET = env.TOTP_ENCRYPTION_KEY;
+const meta = (installationId = "installation-new-0001") => ({
+  installationId,
   platform: "web",
   label: "Office browser",
-};
-const claimProof = { requestId, claimSecret, ticket: "test-ticket" };
-const begin: Step = { query: /^BEGIN$/i };
-const commit: Step = { query: /^COMMIT$/i };
-const ownerSetting: Step = {
-  query: /from `app_settings`/,
-  row: { value: ownerId },
-};
+});
 
-const ownerUser: Row = {
-  id: ownerId,
-  name: "Owner",
-  phone: "+919987654321",
-  email: null,
-  status: "active",
-  auth_version: 1,
-  created_at: iso(-10000),
-};
-const user: Row = {
-  id: userId,
-  name: "Ravi",
-  phone: "+919876543210",
-  email: null,
-  status: "active",
-  auth_version: 2,
-  created_at: iso(-10000),
-};
-
-function loginCodeHash(otp: string): Promise<string> {
-  return sha256Hex(JSON.stringify(["login-code", requestId, claimSecret, otp]));
-}
-
-async function loginCodeRow(
-  overrides: Row = {},
-  otp = "12345678",
-): Promise<Row> {
-  return {
-    id: requestId,
-    user_id: userId,
-    auth_version: 2,
-    identifier_hash: "a".repeat(64),
-    budget_key: "b".repeat(64),
-    claim_secret_hash: await sha256Hex(claimSecret),
-    installation_id: meta.installationId,
-    device_label: meta.label,
-    otp_hash: await loginCodeHash(otp),
-    attempts: 0,
-    created_at: iso(-1000),
-    expires_at: iso(240_000),
-    consumed_at: null,
-    ...overrides,
+async function start(t: TestTidb, identifier: string, installation?: string) {
+  const request = {
+    requestId: crypto.randomUUID(),
+    claimSecret: "A".repeat(43),
   };
+  const result = await startLogin(
+    t.db,
+    { ...request, identifier },
+    meta(installation),
+  );
+  return { ...request, ...result, installation };
 }
+type Challenge = Awaited<ReturnType<typeof start>>;
 
-describe("unified OTP start", () => {
-  test("active user gets an 8-digit code with a user delivery notification", async () => {
-    const fixture = database([
-      { query: /from `users`.*limit 1$/, row: { id: userId } },
-      ownerSetting,
-      begin,
-      { query: /from `users`.*for update$/, row: user },
-      { query: /from `login_codes`.*for update$/ },
-      { query: /from `login_codes`.*budget_key.*for update$/ },
-      {
-        query: /^insert into `login_codes`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain(userId);
-          expect(sql).toContain("`otp_hash`");
-        },
-      },
-      commit,
-    ]);
-    const result = await startLogin(
-      fixture.db,
-      { requestId, claimSecret, identifier: "9876543210" },
-      meta,
-    );
-    expect(result.requestId).toBe(requestId);
-    expect(result.notification?.kind).toBe("user");
-    if (result.notification?.kind === "user") {
-      expect(result.notification.otp).toMatch(/^\d{8}$/);
-      expect(result.notification.name).toBe("Ravi");
-      expect(result.notification.deviceLabel).toBe("Office browser");
+const claim = (t: TestTidb, challenge: Challenge, code: string) =>
+  claimLogin(
+    t.db,
+    {
+      requestId: challenge.requestId,
+      claimSecret: challenge.claimSecret,
+      code,
+      ticket: "",
+    },
+    meta(challenge.installation),
+    SECRET,
+  );
+
+const codeOf = (notice: Notice | null) => {
+  if (!notice || !("code" in notice)) throw new Error("no_code_was_sent");
+  return notice.code;
+};
+const phone = (person: Person) => PEOPLE[person].phone;
+const createCode = async (t: TestTidb, person: Person = "staff") =>
+  (await createUserCode(t.db, appManager("admin"), PEOPLE[person].id, SECRET))
+    .issued;
+/** A code that is certainly not `code`. */
+const wrong = (code: string) =>
+  `${code.startsWith("A") ? "B" : "A"}${code.slice(1)}`;
+
+describe("codes", () => {
+  test("are 8 unambiguous characters, evenly drawn", () => {
+    const seen = new Set<string>();
+    for (let index = 0; index < 2000; index++) {
+      const code = generateLoginCode();
+      expect(isLoginCode(code)).toBe(true);
+      for (const char of code) seen.add(char);
     }
-    expect(Date.parse(result.expiresAt) - Date.now()).toBeGreaterThan(295_000);
-    fixture.done();
+    expect(seen.size).toBe(LOGIN_CODE_ALPHABET.length);
+    expect(normalizeLoginCode(" k7mp-4xrt ")).toBe("K7MP4XRT");
   });
+});
 
-  test("configured owner gets an owner delivery and an audit event", async () => {
-    const fixture = database([
-      { query: /from `users`.*limit 1$/, row: { id: ownerId } },
-      ownerSetting,
-      begin,
-      { query: /from `users`.*for update$/, row: ownerUser },
-      { query: /from `login_codes`.*for update$/ },
-      { query: /from `login_codes`.*budget_key.*for update$/ },
-      {
-        query: /^insert into `login_codes`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain(ownerId);
-          expect(sql).toContain("`otp_hash`");
-        },
-      },
-      {
-        query: /^insert into `management_events`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("'owner.otp.issue'");
-          expect(sql).not.toContain("12345678");
-        },
-      },
-      commit,
-    ]);
-    const result = await startLogin(
-      fixture.db,
-      { requestId, claimSecret, identifier: "+919987654321" },
-      meta,
-    );
-    expect(result.notification?.kind).toBe("owner");
-    if (result.notification?.kind === "owner") {
-      expect(result.notification.otp).toMatch(/^\d{8}$/);
-    }
-    fixture.done();
-  });
-
-  test("unknown identifier gets the identical generic shape with notification null", async () => {
-    const fixture = database([
-      { query: /from `users`.*limit 1$/ },
-      ownerSetting,
-      begin,
-      { query: /from `users`.*for update$/ },
-      { query: /from `login_codes`.*for update$/ },
-      { query: /from `login_codes`.*budget_key.*for update$/ },
-      {
-        query: /^insert into `login_codes`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("insert into `login_codes`");
-          expect(sql).toContain("null");
-        },
-      },
-      commit,
-    ]);
-    const result = await startLogin(
-      fixture.db,
-      { requestId, claimSecret, identifier: "unknown@example.com" },
-      meta,
-    );
-    expect(result).toEqual({
-      requestId,
-      expiresAt: expect.any(String),
-      notification: null,
+describe("a requested code", () => {
+  test("is delivered with the person, role and device, and works once", async () => {
+    const t = world();
+    const challenge = await start(t, "9000000004");
+    expect(challenge.notice).toMatchObject({
+      kind: "sign-in-code",
+      person: { name: "Ravi", role: "staff", phone: "+919000000004" },
+      deviceLabel: "Office browser",
     });
-    fixture.done();
-  });
-});
-
-describe("OTP claim", () => {
-  test("a wrong code increments attempts and returns null", async () => {
-    const row = await loginCodeRow();
-    const fixture = database([
-      { query: /from `login_codes`.*limit 1$/, row },
-      begin,
-      { query: /from `users`.*for update$/, row: user },
-      { query: /from `login_codes`.*for update$/, row },
-      {
-        query: /^update `login_codes` set `attempts`/,
-        changed: 1,
-        inspect: (sql) => expect(sql).toContain("`attempts` = 0"),
-      },
-      commit,
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "11111111" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-
-  test("the right code consumes the challenge and creates a persistent session", async () => {
-    const row = await loginCodeRow();
-    const fixture = database([
-      { query: /from `login_codes`.*limit 1$/, row },
-      begin,
-      { query: /from `users`.*for update$/, row: user },
-      { query: /from `login_codes`.*for update$/, row },
-      {
-        query: /^update `login_codes` set/,
-        changed: 1,
-      },
-      { query: /from `devices`.*for update$/ },
-      {
-        query: /^select `status` from `users`.*limit 1$/,
-        row: { status: "active" },
-      },
-      { query: /^insert into `devices`/, changed: 1 },
-      {
-        query: /^insert into `sessions`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("insert into `sessions`");
-          expect(sql).not.toContain("totp_verified_at");
-        },
-      },
-      commit,
-    ]);
-    const result = await claimLogin(
-      fixture.db,
-      { ...claimProof, code: "12345678" },
-      meta,
+    const code = codeOf(challenge.notice);
+    expect(JSON.stringify(t.all("select * from login_codes"))).not.toContain(
+      code,
     );
-    expect(result?.userId).toBe(userId);
-    expect(result?.name).toBe("Ravi");
+    const result = await claim(t, challenge, code);
+    expect(result).toMatchObject({
+      userId: PEOPLE.staff.id,
+      newDevice: true,
+      person: { name: "Ravi", role: "staff" },
+    });
     expect(result?.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    fixture.done();
+    expect(await claim(t, challenge, code)).toBeNull();
+    // The same installation is no longer a new device.
+    const again = await start(t, phone("staff"));
+    expect(await claim(t, again, codeOf(again.notice))).toMatchObject({
+      newDevice: false,
+    });
   });
 
-  test("refuses a pending code after the account authVersion advances", async () => {
-    const stale = await loginCodeRow({ auth_version: 1 });
-    const fixture = database([
-      { query: /from `login_codes`.*limit 1$/, row: stale },
-      begin,
-      { query: /from `users`.*for update$/, row: user },
-      { query: /from `login_codes`.*for update$/, row: stale },
-      commit,
-    ]);
+  test("needs its own claim secret and installation", async () => {
+    const t = world();
+    const challenge = await start(t, phone("staff"));
+    const code = codeOf(challenge.notice);
     expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
+      await claim(t, { ...challenge, claimSecret: "B".repeat(43) }, code),
     ).toBeNull();
-    fixture.done();
+    expect(
+      await claim(
+        t,
+        { ...challenge, installation: "another-device-0001" },
+        code,
+      ),
+    ).toBeNull();
+    expect(await claim(t, challenge, code)).not.toBeNull();
   });
+
+  test("dies after five wrong guesses", async () => {
+    const t = world();
+    const challenge = await start(t, phone("staff"));
+    const code = codeOf(challenge.notice);
+    for (let guess = 0; guess < 5; guess++)
+      expect(await claim(t, challenge, wrong(code))).toBeNull();
+    expect(await claim(t, challenge, code)).toBeNull();
+  });
+
+  test("a repeated start sends nothing again", async () => {
+    const t = world();
+    const challenge = await start(t, phone("staff"));
+    const repeat = await startLogin(
+      t.db,
+      { ...challenge, identifier: phone("staff") },
+      meta(),
+    );
+    expect(repeat.notice).toBeNull();
+    expect(repeat.expiresAt).toBe(challenge.expiresAt);
+  });
+
+  test.each(["expired", "reset", "blocked", "phone changed"] as const)(
+    "is refused once %s",
+    async (state) => {
+      const t = world();
+      const challenge = await start(t, phone("staff"));
+      const code = codeOf(challenge.notice);
+      const id = PEOPLE.staff.id;
+      if (state === "expired")
+        t.sqlite.run("update login_codes set expires_at = '2000-01-01'");
+      if (state === "reset") await resetUser(t.db, appManager("admin"), id);
+      if (state === "blocked")
+        await setUserBlocked(t.db, appManager("admin"), id, true);
+      if (state === "phone changed")
+        await updateUser(t.db, appManager("admin"), id, {
+          phone: "9111111111",
+        });
+      expect(await claim(t, challenge, code)).toBeNull();
+    },
+  );
 });
 
-describe("first-owner setup claim", () => {
-  const setupId = "20000000-0000-4000-8000-000000000001";
-  const pendingOwner: Row = {
-    id: ownerId,
-    name: "Owner",
-    phone: "+919987654321",
-    email: null,
-    status: "pending",
-    auth_version: 1,
-    created_at: iso(-10000),
-  };
-  async function setupRow(otp = "87654321"): Promise<Row> {
-    return {
-      id: setupId,
-      user_id: ownerId,
-      auth_version: 1,
-      identifier_hash: "d".repeat(64),
-      budget_key: ownerSetupBudgetKey(ownerId),
-      claim_secret_hash: "",
-      installation_id: "",
-      device_label: "",
-      otp_hash: await ownerSetupCodeHash(setupId, ownerId, otp),
-      attempts: 0,
-      created_at: iso(-1000),
-      expires_at: iso(240_000),
-      consumed_at: null,
+describe("unknown and blocked identifiers", () => {
+  test("look exactly like a known one and send nothing", async () => {
+    const t = world();
+    await setUserBlocked(t.db, appManager("admin"), PEOPLE.staff2.id, true);
+    const known = await start(t, phone("staff"));
+    for (const identifier of ["nobody@example.com", phone("staff2")]) {
+      const other = await start(t, identifier);
+      expect(other.notice).toBeNull();
+      expect(Object.keys(other).sort()).toEqual(Object.keys(known).sort());
+      expect(await claim(t, other, "AAAAAAAA")).toBeNull();
+    }
+  });
+
+  test("a wrong guess costs the same statements as for a known one", async () => {
+    const t = world();
+    const shape = async (identifier: string) => {
+      const challenge = await start(t, identifier);
+      const from = t.queries.length;
+      await claim(t, challenge, "AAAAAAAA");
+      return t.queries.slice(from).map((query) => query.split(" ")[0]);
     };
-  }
-
-  test("a wrong setup code counts against the setup row", async () => {
-    const challenge = await loginCodeRow({
-      user_id: ownerId,
-      auth_version: 1,
-    });
-    const fixture = database([
-      { query: /from `login_codes`.*limit 1$/, row: challenge },
-      begin,
-      { query: /from `users`.*for update$/, row: pendingOwner },
-      { query: /from `login_codes`.*for update$/, row: challenge },
-      ownerSetting,
-      {
-        query: /from `login_codes`.*budget_key.*for update$/,
-        row: await setupRow(),
-      },
-      {
-        query: /^update `login_codes` set `attempts`/,
-        changed: 1,
-        inspect: (sql) => expect(sql).toContain("`attempts` = 0"),
-      },
-      commit,
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "11111111" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-
-  test("the setup code activates the owner and creates a persistent session", async () => {
-    const challenge = await loginCodeRow({
-      user_id: ownerId,
-      auth_version: 1,
-    });
-    const fixture = database([
-      { query: /from `login_codes`.*limit 1$/, row: challenge },
-      begin,
-      { query: /from `users`.*for update$/, row: pendingOwner },
-      { query: /from `login_codes`.*for update$/, row: challenge },
-      ownerSetting,
-      {
-        query: /from `login_codes`.*budget_key.*for update$/,
-        row: await setupRow(),
-      },
-      { query: /^update `login_codes` set/, changed: 1 },
-      { query: /^update `login_codes` set/, changed: 1 },
-      {
-        query: /^update `users` set/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("`status` = 'active'");
-        },
-      },
-      { query: /from `devices`.*for update$/ },
-      {
-        query: /^select `status` from `users`.*limit 1$/,
-        row: { status: "active" },
-      },
-      { query: /^insert into `devices`/, changed: 1 },
-      { query: /^insert into `sessions`/, changed: 1 },
-      commit,
-    ]);
-    const result = await claimLogin(
-      fixture.db,
-      { ...claimProof, code: "87654321" },
-      meta,
+    expect(await shape("nobody@example.com")).toEqual(
+      await shape(phone("staff")),
     );
-    expect(result?.userId).toBe(ownerId);
-    expect(result?.name).toBe("Owner");
-    expect(result?.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    fixture.done();
   });
 });
 
-describe("owner-only code list", () => {
-  const env: TelegramAuthorityEnvironment = {
-    TELEGRAM_ADMIN_ID: "12345",
-    TELEGRAM_WEBHOOK_SECRET: "code-list-test-secret".padEnd(32, "x"),
-  };
-  const actor = createTelegramActor(env, env.TELEGRAM_WEBHOOK_SECRET, {
-    updateId: 70,
-    actorId: 12345,
-    chatId: 12345,
-    chatType: "private",
-    messageTimestamp: Math.floor(Date.now() / 1000),
-  });
-  if (!actor) throw new Error("actor_factory_failed");
-  const managementActor: TelegramManagementActor = {
-    source: "telegram",
-    env,
-    telegram: actor,
-  };
-
-  test("lists live request metadata without revealing codes and writes no audit events", async () => {
-    const row = await loginCodeRow();
-    row.name = "Ravi";
-    row.phone = "+919876543210";
-    const fixture = database([
-      {
-        query: /from `login_codes` inner join `users`/,
-        row,
-        inspect: (sql) => {
-          expect(sql).toContain("`users`.`auth_version`");
-        },
-      },
+describe("the per-person limit", () => {
+  test("stops messages, alerts once and keeps the challenge generic", async () => {
+    const t = world();
+    const results: Challenge[] = [];
+    for (let request = 0; request < 8; request++)
+      results.push(await start(t, phone("staff")));
+    expect(results.map((result) => result.notice?.kind ?? null)).toEqual([
+      "sign-in-code",
+      "sign-in-code",
+      "sign-in-code",
+      "sign-in-code",
+      "sign-in-code",
+      "code-limit",
+      null,
+      null,
     ]);
-    const page = await listLoginCodes(fixture.db, managementActor);
-    expect(page.codes).toEqual([
-      {
-        requestId,
-        userId,
-        name: "Ravi",
-        phone: "+919876543210",
-        deviceLabel: meta.label,
-        createdAt: iso(-1000),
-        expiresAt: iso(240_000),
-      },
-    ]);
-    expect(page.codes[0]).not.toHaveProperty("code");
-    expect(JSON.stringify(page)).not.toContain("12345678");
-    fixture.done();
+    // Another person is unaffected.
+    expect((await start(t, phone("staff2"))).notice?.kind).toBe("sign-in-code");
+    // An unknown identifier gets the same answers without any alert.
+    for (let request = 0; request < 8; request++)
+      expect((await start(t, "nobody@example.com")).notice).toBeNull();
   });
 
-  test("empty code list returns no codes and writes no audit events", async () => {
-    const fixture = database([
-      { query: /from `login_codes` inner join `users`/ },
-    ]);
-    expect(await listLoginCodes(fixture.db, managementActor)).toEqual({
-      codes: [],
-      nextCursor: null,
+  test("never stops a created code", async () => {
+    const t = world();
+    let held!: Challenge;
+    for (let request = 0; request < 7; request++)
+      held = await start(t, phone("staff"));
+    expect(held.notice).toBeNull();
+    const { code } = await createCode(t);
+    expect(await claim(t, held, code)).toMatchObject({
+      userId: PEOPLE.staff.id,
     });
-    fixture.done();
+  });
+});
+
+describe("a created code", () => {
+  test("works on any new sign-in of that person, once", async () => {
+    const t = world();
+    const { code, expiresAt } = await createCode(t);
+    expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(9.9 * 60_000);
+    expect(Date.parse(expiresAt) - Date.now()).toBeLessThanOrEqual(10 * 60_000);
+    // Someone else cannot use it.
+    expect(await claim(t, await start(t, phone("staff2")), code)).toBeNull();
+    const challenge = await start(t, phone("staff"));
+    expect(await claim(t, challenge, code)).toMatchObject({
+      userId: PEOPLE.staff.id,
+    });
+    expect(await claim(t, await start(t, phone("staff")), code)).toBeNull();
+  });
+
+  test("is replaced by a new one", async () => {
+    const t = world();
+    const first = await createCode(t);
+    const second = await createCode(t);
+    expect(
+      await claim(t, await start(t, phone("staff")), first.code),
+    ).toBeNull();
+    expect(
+      await claim(t, await start(t, phone("staff")), second.code),
+    ).not.toBeNull();
+  });
+
+  test("expires", async () => {
+    const t = world();
+    const { code } = await createCode(t);
+    t.sqlite.run(
+      "update login_codes set expires_at = '2000-01-01' where claim_secret_hash = ''",
+    );
+    expect(await claim(t, await start(t, phone("staff")), code)).toBeNull();
+  });
+
+  test.each(["blocked and unblocked", "reset", "phone changed"] as const)(
+    "dies when the person is %s",
+    async (state) => {
+      const t = world();
+      const { code } = await createCode(t);
+      const id = PEOPLE.staff.id;
+      if (state === "blocked and unblocked") {
+        await setUserBlocked(t.db, appManager("admin"), id, true);
+        await setUserBlocked(t.db, appManager("admin"), id, false);
+      }
+      if (state === "reset") await resetUser(t.db, appManager("admin"), id);
+      if (state === "phone changed")
+        await updateUser(t.db, appManager("admin"), id, {
+          phone: "9111111111",
+        });
+      const identifier =
+        state === "phone changed" ? "+919111111111" : phone("staff");
+      expect(await claim(t, await start(t, identifier), code)).toBeNull();
+    },
+  );
+
+  test("is bound to the authorization version", async () => {
+    const t = world();
+    const { code } = await createCode(t);
+    t.sqlite.run("update users set auth_version = 9 where id = ?", [
+      PEOPLE.staff.id,
+    ]);
+    expect(await claim(t, await start(t, phone("staff")), code)).toBeNull();
+  });
+
+  test("survives a handful of wrong guesses but not a hundred", async () => {
+    const t = world();
+    const { code } = await createCode(t);
+    const guess = async (times: number) => {
+      // Each challenge allows five; a fresh installation avoids no other limit.
+      for (let challenge = 0; challenge < times / 5; challenge++) {
+        const request = await start(t, phone("staff"));
+        for (let index = 0; index < 5; index++)
+          expect(await claim(t, request, wrong(code))).toBeNull();
+      }
+    };
+    await guess(95);
+    const survivor = await start(t, phone("staff"));
+    expect(await claim(t, survivor, code)).not.toBeNull();
+
+    const next = await createCode(t);
+    for (let challenge = 0; challenge < 20; challenge++) {
+      const request = await start(t, phone("staff"));
+      for (let index = 0; index < 5; index++)
+        await claim(t, request, wrong(next.code));
+    }
+    expect(
+      await claim(t, await start(t, phone("staff")), next.code),
+    ).toBeNull();
+  });
+
+  test("is stored as a keyed hash and fails closed without the key", async () => {
+    const t = world();
+    const { code } = await createCode(t);
+    const [row] = t.all<{ id: string; otp_hash: string }>(
+      "select id, otp_hash from login_codes",
+    );
+    expect(row.otp_hash).toMatch(/^[a-f0-9]{64}$/);
+    expect(row.otp_hash).not.toBe(
+      await sha256Hex(JSON.stringify([row.id, PEOPLE.staff.id, code])),
+    );
+    await expect(
+      createUserCode(t.db, appManager("admin"), PEOPLE.staff.id, undefined),
+    ).rejects.toMatchObject({ code: "auth_not_ready" });
+    expect(t.all("select id from login_codes")).toHaveLength(1);
+  });
+
+  test("is never listed as a waiting request", async () => {
+    const t = world();
+    await createCode(t);
+    await start(t, phone("staff"));
+    await start(t, phone("developer"));
+    const forGroup = await listSignInRequests(t.db, {
+      includeDeveloper: false,
+    });
+    expect(forGroup.requests.map((request) => request.name)).toEqual(["Ravi"]);
+    const forDeveloper = await listSignInRequests(t.db, {
+      includeDeveloper: true,
+    });
+    expect(forDeveloper.requests).toHaveLength(2);
+  });
+});
+
+describe("/setup", () => {
+  const run = async (t: TestTidb, mobile = "9000000001") =>
+    setupDeveloper(t.db, await telegramManager(t, "developer"), mobile, SECRET);
+  const empty = () => {
+    const t = world("developer");
+    for (const table of ["sessions", "devices", "users"])
+      t.sqlite.run(`delete from ${table}`);
+    return t;
+  };
+
+  test("makes a waiting developer whose 5-minute code activates it", async () => {
+    const t = empty();
+    const { user, issued } = await run(t);
+    expect(user).toMatchObject({ role: "developer", status: "pending" });
+    expect(Date.parse(issued.expiresAt) - Date.now()).toBeLessThanOrEqual(
+      5 * 60_000,
+    );
+    // No code message is sent for the sign-in itself.
+    const challenge = await start(t, "9000000001");
+    expect(challenge.notice).toBeNull();
+    expect(await claim(t, challenge, wrong(issued.code))).toBeNull();
+    expect(await claim(t, challenge, issued.code)).toMatchObject({
+      userId: user.id,
+      person: { role: "developer" },
+      newDevice: true,
+    });
+    expect(t.all("select status from users")).toEqual([{ status: "active" }]);
+    await expect(run(t)).rejects.toBeInstanceOf(AuthFlowError);
+  });
+
+  test("re-issues only for the same number while waiting", async () => {
+    const t = empty();
+    const first = await run(t);
+    const second = await run(t);
+    await expect(run(t, "9111111111")).rejects.toMatchObject({
+      code: "invalid_request",
+    });
+    expect(
+      await claim(t, await start(t, "9000000001"), first.issued.code),
+    ).toBeNull();
+    expect(
+      await claim(t, await start(t, "9000000001"), second.issued.code),
+    ).not.toBeNull();
+    expect(t.all("select id from users")).toHaveLength(1);
+  });
+
+  test("refuses a database that already has people", async () => {
+    const t = world("admin");
+    await expect(run(t)).rejects.toMatchObject({ code: "invalid_request" });
+  });
+
+  test("is not available to the group", async () => {
+    const t = empty();
+    await expect(
+      setupDeveloper(
+        t.db,
+        await telegramManager(t, "group"),
+        "9000000001",
+        SECRET,
+      ),
+    ).rejects.toBeInstanceOf(AuthorizationError);
+    expect(t.all("select id from users")).toHaveLength(0);
   });
 });

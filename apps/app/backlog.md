@@ -13,12 +13,6 @@ Local implementation of confirmed authentication, Orders, Job work, Match & Anal
 
 Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grouped by topic below.
 
-**User identifiers and Telegram views** ([People, access and Telegram control](spec.md#people-access-and-telegram-control), [Sign-in, OTP and anti-abuse security](spec.md#sign-in-otp-and-anti-abuse-security))
-
-- **Admin and developer codes:** decide which of these codes also go to the trusted group. Rohit chose a group with the same control as his own, and also chose admin codes only for himself; these conflict.
-- **Create code button:** decide whether a trusted person or an admin can create a sign-in code for someone who cannot request one.
-- **Code and log views:** decide exact visibility and delivery-outcome rules for the Telegram `/codes`, `/code` and `/logs` views.
-
 **Companies, stock and workflows** ([Firms and money](spec.md#firms-and-money))
 
 - **Inter-firm movement rules:** confirm whether stock or records can move between own firms. Visibility across own firms and shared Masters data are settled in [spec.md](spec.md#firms-and-money).
@@ -46,8 +40,8 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Challan non-tare deduction note (unreviewed):** confirm its business meaning, document or row scope, effect on weights, and whether and where it prints before adding it. No calculation or display rule is approved.
 - **Orders, board and dashboard:** decide the start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
 - **Reports:** decide party report remarks meaning and relation to delivery address.
-- **Deleting without restore:** decide whether a master or firm that is already used in records can be deleted, and who can see [History](spec.md#history).
-- **Independent backup:** Rohit wants a daily encrypted copy of the business data kept outside the database provider, on a free service. Decide where it is stored, how long copies are kept and how a restore works.
+- **Recycle bin purge:** deleted records are listed for 30 days and can be restored during that time; older records are hidden from the list but stay stored until deleted (the scheduled purge is a no-op). Decide whether a real automatic purge is wanted.
+- **Independent backup (discuss later):** Rohit wants a daily encrypted copy of the business data kept outside the database provider, on a free service. Decide where it is stored, how long copies are kept and how a restore works.
 - **Product vocabulary evidence (unreviewed):** existing business material lists textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`). Confirm which names belong in the quality master; do not treat the inventory examples as required seed records.
 - **Scan extraction and images:** decide the on-device extraction tool and any permitted free provider fallback (verify allowance before building); decide retention policy for scanned challan photos.
 - **Money features and records outside the app:** zero money, price, rate, GST amount or invoicing appears anywhere in the app ([spec.md](spec.md#firms-and-money)). Real business records outside the app show rates in these places:
@@ -67,11 +61,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Attach reliability:** attaching depends on WhatsApp Web's page structure, which WhatsApp changes without notice; when it breaks, users use **Show file** and drag the file in by hand until the probes in `apps/app/electron/whatsapp/whatsapp-dom.ts` are updated.
 
 ## Planned implementation
-
-**People, access and History**
-
-- **Access rebuild:** build the developer, trusted group, admin and staff rules in [spec.md](spec.md#people-access-and-telegram-control). In the code, every active user has full access, only `TELEGRAM_ADMIN_ID` has bot control, and a phone number is always required.
-- **History:** replace the Recycle bin and its restore actions with [History](spec.md#history).
 
 **Orders, job work and challans**
 
@@ -94,11 +83,12 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - **App sign-in Turnstile (owner action):** create the app-origin Turnstile widget in the Cloudflare dashboard, then set GitHub Actions variable `APP_TURNSTILE_SITE_KEY` and secret `APP_TURNSTILE_SECRET_KEY` ([DEPLOY.md](../../DEPLOY.md) App sign-in Turnstile). Keep this app setup distinct from the website widget.
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
-- **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, job work and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock rollback. Resolve any TiDB HTTP driver transaction issues before production.
+- **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, job work, challans, access and History) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock rollback. Resolve any TiDB HTTP driver transaction issues before production.
 - **Live migration backup check:** take and verify a database backup before applying pending `apps/app/drizzle/` migrations on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes). Confirm the backup before any migration that deletes legacy records or Packaging stock tables.
 - **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Unified sign-in and shared-IP acceptance:** complete shared browser and native sign-in journeys; verify live locks, revocation, persistent sessions and a 50-user shared-office burst against the current 30 starts per IP per 15 minutes limit.
-- **Telegram control:** verify `/setup`, `/users`, `/add_user`, `/edit_user`, `/disable_user`, `/enable_user`, `/reset_user`, `/devices`, `/revoke_device`, `/codes`, `/code`, `/events`, `/logs`, `/status`, `/whoami`, `/help` and `/start`, single-use 5-minute confirmation buttons, event audit, webhook and replay guards, and compromise response against the live bot and database; keep delivery failures independent of code use and stock saves.
+- **Telegram control:** verify every command and button in the developer's private chat and in the trusted group against the live bot and database: code routing for each role, refused anonymous posts, single-use 5-minute confirmations, created codes, new-device and too-many-requests alerts, History entries, webhook and replay guards. A Telegram failure must not affect sign-in or saves.
+- **Last admin guard:** confirm on the live database that two simultaneous changes cannot remove the last active admin.
 - **Shell and device acceptance:** recheck Electron (`APP_URL`) and Android APK (`VITE_API_URL` or `APP_URL`) builds against the configured origin; verify packaged Electron window behavior, app-close and restart persistent sign-in and live revocation across web, Electron and Android.
 - **Android keyboard insets on real phones (owner-verified pending):** verify the APK keyboard flow (`adjustResize` with edge-to-edge `setDecorFitsSystemWindows(false)`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) across Android API 24 to 29 (stepped keyboard insets), API 30 to 34 (animated insets) and API 35 to 36 (edge-to-edge), plus the physical phone feel of minimal-lift sheets above the keyboard ([Soft keyboard](design.md#soft-keyboard)).
 - **Owner-verified pending (physical devices and print):** verify Android physical layout, permissions setup, camera, device sign-in QR scanning and yarn color accuracy under factory light on real phones, in-place updates, signed web-bundle background/restart application, offline continuation and startup rollback, motion and signed-APK install; desktop and Android challan printing, Save as PDF and physical A5 layout; physical proofs of the two-up A5 delivery challan and the A4 sales challan report.

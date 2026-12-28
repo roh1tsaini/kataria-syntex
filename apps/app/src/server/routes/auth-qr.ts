@@ -18,7 +18,9 @@ import {
   verifyLoginTicket,
 } from "../auth/admission";
 import { requireAuth } from "../auth/session";
+import { deliver } from "../lib/delivery/index";
 import {
+  afterResponse,
   badRequest,
   buildDeviceMeta,
   clientIp,
@@ -194,6 +196,16 @@ authQrRoute.post("/qr/status", async (c) => {
     meta,
   );
   if (result.status !== "ok") return c.json(result);
+  if (result.newDevice)
+    afterResponse(
+      c,
+      deliver(c.env, {
+        kind: "new-device",
+        person: result.person,
+        deviceLabel: result.deviceLabel,
+        method: "QR",
+      }),
+    );
   const payload = await authPayload(db, result.userId);
   if (!payload) return apiError(c, "unauthorized", 401);
   setSessionCookie(c, result.session.token);

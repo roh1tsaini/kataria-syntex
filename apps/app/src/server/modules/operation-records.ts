@@ -30,6 +30,7 @@ import {
   challanRecordSchema,
   challanSeriesSchema,
   operationRequestResultSchema,
+  type ChallanRecord,
 } from "@kataria-syntex/shared/challan";
 import {
   DC_BOX_COUNTER,
@@ -37,6 +38,7 @@ import {
   isReservedSeriesCode,
 } from "@kataria-syntex/shared/flow-core";
 import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
+import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type {
   ChallanSave,
   ChallanSeriesSettingsSave,
@@ -52,7 +54,7 @@ import type {
   OperationSummary,
 } from "@kataria-syntex/shared/challan-core";
 import { businessTransaction } from "../auth/permissions";
-import type { AuthContext } from "../auth/session";
+import type { Actor } from "../auth/session";
 import {
   colors,
   companies,
@@ -83,8 +85,15 @@ import {
   RegisterError,
 } from "./operation-register-rules";
 import type { OperationRecord } from "./operation-register-rules";
+import {
+  challanChanges,
+  challanHistory,
+  seriesSettingHistory,
+} from "./challan-history";
 import { lockDraftForConversion } from "./challan-drafts";
 import { bumpReservedCounterPast, takeReservedCounter } from "./flow-counters";
+import { historyActor, recordHistory, type HistoryRecord } from "./history";
+import { jobWorkHistory, jobWorkTitle } from "./job-work-history";
 import {
   assertJobWorkRecordDeletable,
   recalculateOrderLineProgress,
@@ -780,7 +789,7 @@ export async function listChallanSeriesSettings(
 
 export async function saveChallanSeriesSettings(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   input: ChallanSeriesSettingsSave,
 ): Promise<ChallanSeriesSetting[]> {
   await businessTransaction(db, auth, async (tx) => {
@@ -790,6 +799,10 @@ export async function saveChallanSeriesSettings(
     await lockOperationCompany(tx, input.companyId);
     const now = new Date().toISOString();
     if (input.settings.length) {
+      const stored = await tx
+        .select()
+        .from(operationSeriesSettings)
+        .where(eq(operationSeriesSettings.companyId, input.companyId));
       await tx
         .insert(operationSeriesSettings)
         .values(
@@ -816,6 +829,11 @@ export async function saveChallanSeriesSettings(
             updatedAt: now,
           },
         });
+      await recordHistory(
+        tx,
+        historyActor(auth),
+        seriesSettingHistory(input.companyId, stored, input.settings),
+      );
     }
   });
   // The settings read runs after commit: a read failure leaves the save
@@ -969,6 +987,53 @@ async function validateChallanReferences(
 
 type Save = { kind: "challan"; input: ChallanSave };
 
+/** Names for order links the edit removed, which the save did not read. */
+async function addMissingOrderNames(
+  tx: Transaction,
+  rows: ChallanRecord["rows"],
+  names: Map<string, string>,
+): Promise<void> {
+  const lineIds = [
+    ...new Set(
+      rows.flatMap((row) =>
+        row.orderLineId && !names.has(row.orderLineId) ? [row.orderLineId] : [],
+      ),
+    ),
+  ];
+  if (lineIds.length) {
+    const found = await tx
+      .select({
+        id: orderLines.id,
+        position: orderLines.position,
+        number: orders.number,
+      })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(inArray(orderLines.id, lineIds));
+    for (const line of found) names.set(line.id, orderRowName(line));
+  }
+  const orderIds = [
+    ...new Set(
+      rows.flatMap((row) =>
+        !row.orderLineId && row.orderId && !names.has(row.orderId)
+          ? [row.orderId]
+          : [],
+      ),
+    ),
+  ];
+  if (orderIds.length) {
+    const found = await tx
+      .select({ id: orders.id, number: orders.number })
+      .from(orders)
+      .where(inArray(orders.id, orderIds));
+    for (const order of found)
+      names.set(order.id, formatOrderNumber(order.number));
+  }
+}
+
+const orderRowName = (line: { number: number; position: number }) =>
+  `${formatOrderNumber(line.number)} row ${line.position + 1}`;
+
 async function lockOperationCompany(tx: Transaction, company: string) {
   const [knownCompany] = await tx
     .select({ id: companies.id })
@@ -981,7 +1046,7 @@ async function lockOperationCompany(tx: Transaction, company: string) {
 
 export function saveOperationRecord(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   save: Save,
   id: string | null,
   operation: StockOperationReference,
@@ -1023,6 +1088,7 @@ export function saveOperationRecord(
         let pendingDeliveryRows: (typeof deliveryLines.$inferInsert)[] | null =
           null;
         let pendingFinishLineIds: string[] | null = null;
+        const history: HistoryRecord[] = [];
         if (save.kind === "challan") {
           const old =
             previous && "challanNo" in previous && "challanType" in previous
@@ -1064,9 +1130,14 @@ export function saveOperationRecord(
             ),
           ];
           const orderPartyMap = new Map<string, string>();
+          const orderNames = new Map<string, string>();
           if (rowOrderIds.length) {
             const orderRows = await tx
-              .select({ id: orders.id, partyId: orders.partyId })
+              .select({
+                id: orders.id,
+                partyId: orders.partyId,
+                number: orders.number,
+              })
               .from(orders)
               .where(
                 and(
@@ -1083,6 +1154,7 @@ export function saveOperationRecord(
                 throw new RegisterError("invalid_request", 400);
               }
               orderPartyMap.set(o.id, o.partyId);
+              orderNames.set(o.id, formatOrderNumber(o.number));
             }
           }
           const lineToOrderMap = new Map<string, string>();
@@ -1092,6 +1164,8 @@ export function saveOperationRecord(
                 id: orderLines.id,
                 orderId: orderLines.orderId,
                 partyId: orders.partyId,
+                position: orderLines.position,
+                number: orders.number,
               })
               .from(orderLines)
               .innerJoin(orders, eq(orders.id, orderLines.orderId))
@@ -1110,6 +1184,7 @@ export function saveOperationRecord(
                 throw new RegisterError("invalid_request", 400);
               }
               lineToOrderMap.set(l.id, l.orderId);
+              orderNames.set(l.id, orderRowName(l));
             }
           }
           const lotNoMap = new Map<string, string>();
@@ -1241,6 +1316,14 @@ export function saveOperationRecord(
             now,
             number,
           );
+          if (old) await addMissingOrderNames(tx, old.rows, orderNames);
+          history.push(
+            challanHistory(
+              old ? "edited" : "added",
+              record,
+              old ? challanChanges(old, record, orderNames) : undefined,
+            ),
+          );
           if (fields.challanType === "delivery") {
             const computedWeights = numberedRows.map((row) =>
               challanRowWeights(row, fields.tareItems),
@@ -1309,12 +1392,14 @@ export function saveOperationRecord(
           }
         }
         if (pendingFinishLineIds !== null) {
-          await syncChallanFinishedLines(
-            tx,
-            company,
-            recordId,
-            pendingFinishLineIds,
-            now,
+          history.push(
+            ...(await syncChallanFinishedLines(
+              tx,
+              company,
+              recordId,
+              pendingFinishLineIds,
+              now,
+            )),
           );
         }
         if (draft) {
@@ -1327,6 +1412,7 @@ export function saveOperationRecord(
               ),
             );
         }
+        await recordHistory(tx, historyActor(auth), history);
         return { id: recordId };
       },
     ),
@@ -1357,7 +1443,7 @@ async function lockRecord(
 
 export function changeOperationDeletion(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   kind: OperationKind,
   id: string,
   edit: { revision: number; company: string } | null,
@@ -1435,14 +1521,25 @@ export function changeOperationDeletion(
         data: JSON.stringify(record),
       })
       .where(eq(operationRecords.id, id));
+    const action = edit ? "deleted" : "restored";
+    const history: HistoryRecord[] = [
+      "challanType" in record
+        ? challanHistory(action, record)
+        : jobWorkHistory(action, {
+            id,
+            companyId: company,
+            title: jobWorkTitle(record),
+          }),
+    ];
     if (kind === "job_work") {
       await syncJobWorkLotsDeletion(tx, id, company, edit ? now : null, now);
     } else if (kind === "challan") {
       await syncDeliveryLinesDeletion(tx, id, company, edit ? now : null, now);
       if (edit) {
-        await reopenLinesFinishedBy(tx, company, id, now);
+        history.push(...(await reopenLinesFinishedBy(tx, company, id, now)));
       }
     }
+    await recordHistory(tx, historyActor(auth), history);
   });
 }
 

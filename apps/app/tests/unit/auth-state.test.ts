@@ -13,6 +13,7 @@ import {
   registerDataCache,
   useAuth,
 } from "@kataria-syntex/app-core";
+import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import {
   cacheSession,
   clearSessionCache,
@@ -26,6 +27,8 @@ const user = {
   name: "Test user",
   email: "user@example.invalid",
   phone: "+919876543210",
+  role: "developer" as const,
+  access: NO_ACCESS,
   status: "active" as const,
   authVersion: 1,
   createdAt: "2026-10-28T12:00:00.000Z",

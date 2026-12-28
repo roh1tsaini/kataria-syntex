@@ -47,7 +47,7 @@ export function workTabEditorKeys(href: string): string[] {
       const match = /^(edit|draft):(.+)$/.exec(layer);
       const key = match ? recordKey(path, match[1]!, match[2]!) : null;
       if (key) keys.push(key);
-    } else if (path === "/orders") {
+    } else if (path === "/orders" || path === "/users") {
       const match = /^edit:(.+)$/.exec(layer);
       const key = match ? recordKey(path, "edit", match[1]!) : null;
       if (key) keys.push(key);

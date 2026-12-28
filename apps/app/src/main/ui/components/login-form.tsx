@@ -4,10 +4,7 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { randomId } from "@kataria-syntex/app-core/id";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
-import {
-  LOGIN_OTP_LENGTH,
-  type LoginChallenge,
-} from "@kataria-syntex/shared/auth";
+import { isLoginCode, type LoginChallenge } from "@kataria-syntex/shared/auth";
 import { isPlainBrowser } from "@/lib/platform";
 import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { CodeInput } from "@/ui/components/code-input";
@@ -33,7 +30,7 @@ function newProof() {
 
 /**
  * The one sign-in form for everyone: a single Email or phone box, then an
- * 8-digit code entry. The start response is identical for known and unknown
+ * 8-character code entry. The start response is identical for known and unknown
  * identifiers, so the form never reveals whether an account exists. Copy stays
  * neutral: the delivery channel is a server-side detail the signed-out screen
  * never names.
@@ -65,7 +62,7 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
     setError(null);
     try {
       if (challenge) {
-        await claimLogin(challenge, code.trim());
+        await claimLogin(challenge, code);
         navigate(safeNextPath(params.get("next")), { replace: true });
       } else {
         proof.current ??= newProof();
@@ -113,16 +110,10 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
           <CodeInput
             id="login-code"
             value={code}
-            onChange={(event) => {
-              setCode(
-                event.target.value
-                  .replace(/\D/g, "")
-                  .slice(0, LOGIN_OTP_LENGTH),
-              );
+            onCode={(next) => {
+              setCode(next);
               if (error) setError(null);
             }}
-            pattern={`[0-9]{${LOGIN_OTP_LENGTH}}`}
-            placeholder={"0".repeat(LOGIN_OTP_LENGTH)}
             disabled={busy}
             enterKeyHint="go"
             aria-invalid={Boolean(error)}
@@ -136,7 +127,7 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
           size="lg"
           className="auth-primary-action"
           loading={busy}
-          disabled={busy || code.trim().length !== LOGIN_OTP_LENGTH}
+          disabled={busy || !isLoginCode(code)}
         >
           Sign in
         </LoadingButton>
@@ -148,6 +139,9 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
         >
           Start over
         </Button>
+        <p className="text-center text-(length:--text-meta) text-muted-foreground">
+          If no code arrives, a trusted person can give you one.
+        </p>
       </form>
     );
   }

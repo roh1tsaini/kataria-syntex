@@ -2,15 +2,21 @@ import { createMiddleware } from "hono/factory";
 import { getCookie, setCookie } from "hono/cookie";
 import { and, eq, isNull } from "drizzle-orm";
 import { parseUserStatus } from "@kataria-syntex/shared/auth-core";
+import {
+  NO_ACCESS,
+  parseStaffAccess,
+  parseUserRole,
+  type StaffAccess,
+  type UserRole,
+} from "@kataria-syntex/shared/access";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import { toDate, toIso } from "../lib/datetime";
 import { changedRows, getDb } from "../lib/db";
 import type { Db } from "../lib/db";
 import type { Env } from "../env";
-import { appSettings, devices, sessions, users } from "../db/schema";
+import { devices, sessions, users } from "../db/schema";
 import { generateId, generateToken, sha256Hex } from "../lib/token";
 import { apiError } from "../lib/api-error";
-import { OWNER_SETTING_KEY } from "./owner-setting";
 import {
   alertDeviceBurst,
   consumeDeviceBurst,
@@ -23,17 +29,33 @@ export type AuthContext = {
   sessionId: string;
   authVersion: number;
 };
+
+/** The signed-in person with their live role and access, read on every request. */
+export type Actor = AuthContext & {
+  name: string;
+  role: UserRole;
+  access: StaffAccess;
+};
+
+/** Stored access text. Blank or malformed text always means no access. */
+export function readStaffAccess(value: string): StaffAccess {
+  if (!value) return NO_ACCESS;
+  try {
+    return parseStaffAccess(JSON.parse(value)) ?? NO_ACCESS;
+  } catch {
+    return NO_ACCESS;
+  }
+}
 export type AuthVariables = {
-  auth: AuthContext;
-  /** True when this account is the configured primary owner, read with the session. */
-  configuredOwner?: boolean;
+  auth: Actor;
   requestId?: string;
   profile?: AuthUser;
   currentDevice?: { id: string; label: string; platform: string };
 };
-// Persistent browser cookies need a finite Max-Age; server validity is still
-// governed by the session row and account/device revocation checks.
-const PERSISTENT_COOKIE_MAX_AGE_SECONDS = 2_147_483_647;
+// Persistent browser cookies need a finite Max-Age, and 400 days is the most a
+// browser keeps (Hono refuses more). Activity renews it; server validity is
+// still governed by the session row and account/device revocation checks.
+const PERSISTENT_COOKIE_MAX_AGE_SECONDS = 400 * 86_400;
 const PRESENCE_INTERVAL_MS = 5 * 60 * 1000;
 
 export function sessionCookieMaxAgeSeconds(): number {
@@ -98,6 +120,8 @@ export const requireAuth = createMiddleware<{
       name: users.name,
       phone: users.phone,
       email: users.email,
+      role: users.role,
+      access: users.access,
       status: users.status,
       authVersion: users.authVersion,
       createdAt: users.createdAt,
@@ -109,15 +133,10 @@ export const requireAuth = createMiddleware<{
       deviceRevokedAt: devices.revokedAt,
       expiresAt: sessions.expiresAt,
       lastSeenAt: devices.lastSeenAt,
-      ownerSettingValue: appSettings.value,
     })
     .from(sessions)
     .innerJoin(devices, eq(sessions.deviceId, devices.id))
     .innerJoin(users, eq(devices.userId, users.id))
-    // The configured owner resolves with the session so owner-aware routing
-    // never costs another round trip. The join matches the setting key only,
-    // so the comparison below stays a byte-exact JavaScript match.
-    .leftJoin(appSettings, eq(appSettings.key, OWNER_SETTING_KEY))
     .where(eq(sessions.tokenHash, await sha256Hex(token)))
     .limit(1);
   const row = rows[0];
@@ -125,7 +144,9 @@ export const requireAuth = createMiddleware<{
   const auth = authenticatedIdentity(row, now);
   if (!auth || !row) return apiError(c, "unauthorized", 401);
   const status = parseUserStatus(row.status);
-  if (!status || status !== "active") return apiError(c, "unauthorized", 401);
+  const role = parseUserRole(row.role);
+  if (!status || status !== "active" || !role)
+    return apiError(c, "unauthorized", 401);
   c.header("X-Auth-Version", String(auth.authVersion));
   // Throttle only this device and only before presence writes. Sign-out stays
   // reachable so a throttled device can always end its own session.
@@ -172,18 +193,15 @@ export const requireAuth = createMiddleware<{
       void presence;
     }
   }
-  c.set("auth", auth);
-  // Exact byte comparison: a stored id is the owner only when it equals this
-  // user's id character for character.
-  c.set(
-    "configuredOwner",
-    Boolean(row.ownerSettingValue && row.ownerSettingValue === row.userId),
-  );
+  const access = readStaffAccess(row.access);
+  c.set("auth", { ...auth, name: row.name, role, access });
   c.set("profile", {
     id: auth.userId,
     name: row.name,
     phone: row.phone,
     email: row.email,
+    role,
+    access,
     status,
     authVersion: auth.authVersion,
     createdAt: row.createdAt,

@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { type Db } from "../lib/db";
 import type { Env } from "../env";
 import { users } from "../db/schema";
+import { toAuthUser } from "../auth/users";
 import { DEVICE_LABELS } from "@kataria-syntex/shared/devices";
 import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { apiError } from "../lib/api-error";
@@ -95,6 +96,8 @@ export async function authPayload(d: Db, userId: string) {
         name: users.name,
         phone: users.phone,
         email: users.email,
+        role: users.role,
+        access: users.access,
         status: users.status,
         authVersion: users.authVersion,
         createdAt: users.createdAt,
@@ -104,15 +107,14 @@ export async function authPayload(d: Db, userId: string) {
       .limit(1)
   )[0];
   if (!row || row.status !== "active") return null;
-  return {
-    user: {
-      id: row.id,
-      name: row.name,
-      phone: row.phone,
-      email: row.email,
-      status: "active" as const,
-      authVersion: row.authVersion,
-      createdAt: row.createdAt,
-    },
-  };
+  return { user: toAuthUser(row) };
+}
+
+/** Work that must not delay or fail the response, such as sending a message. */
+export function afterResponse(c: AuthCtx, work: Promise<unknown>) {
+  try {
+    c.executionCtx.waitUntil(work);
+  } catch {
+    void work;
+  }
 }

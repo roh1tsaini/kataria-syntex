@@ -1,10 +1,11 @@
+import { diagnosticAlertMessage } from "../auth/telegram-messages";
 import type { Env } from "../env";
 import {
   diagnosticFrames,
   recordDiagnostic,
   type DiagnosticInput,
 } from "./diagnostics";
-import { sendPrivateGroupMessage } from "./telegram";
+import { sendGroupMessage } from "./telegram";
 import { consumeFastBudget } from "./fast-budget";
 
 /** Optional reporting. Call through waitUntil; a report must never become part of a stock transaction. */
@@ -43,10 +44,7 @@ export async function sendDiagnosticAlert(
     frames: string[];
   },
 ): Promise<void> {
-  await sendPrivateGroupMessage(
-    env,
-    `threads. error\nCode: ${alert.code}\nArea: ${alert.route}\nPlatform: ${alert.platform}\nBuild: ${alert.version}\nReference: ${alert.correlationId}${alert.frames.length ? `\nSource: ${alert.frames.join(", ")}` : ""}\nRepeated reports are grouped for one hour. Private reports remain available for up to 30 days.`,
-  );
+  await sendGroupMessage(env, diagnosticAlertMessage(alert));
 }
 
 export function diagnosticRoute(path: string): DiagnosticInput["route"] {
@@ -64,6 +62,8 @@ export function diagnosticRoute(path: string): DiagnosticInput["route"] {
   if (path.startsWith("/api/health")) return "/api/health";
   if (path.startsWith("/api/diagnostics")) return "/api/diagnostics";
   if (path.startsWith("/api/telegram")) return "/api/telegram";
+  if (path.startsWith("/api/users")) return "/api/users";
+  if (path.startsWith("/api/history")) return "/api/history";
   if (path.startsWith("/api/auth")) return "/auth";
   return "unknown";
 }

@@ -49,6 +49,7 @@ import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
+import { useAccess } from "@/ui/hooks/use-access";
 import { AssignLotDialog } from "./assign-lot-dialog";
 import {
   formatQtyPair,
@@ -109,6 +110,8 @@ export function JobWorkDetails({
   onDeleted: () => void;
 }) {
   const account = useAuth((state) => registerAccountKey(state.user));
+  const access = useAccess("job_work");
+  const canViewOrders = useAccess("orders").view;
   const detailQuery = useQuery({
     ...jobWorkRecordDetailQuery(account, companyId, recordId),
     enabled: Boolean(account && companyId && recordId),
@@ -338,10 +341,12 @@ export function JobWorkDetails({
       {moreItems.length > 0 && (
         <MoreMenu items={moreItems} label="More job work actions" />
       )}
-      <Button onClick={() => onEdit(record, lotStates)}>
-        <PencilLine aria-hidden />
-        Edit
-      </Button>
+      {access.edit && (
+        <Button onClick={() => onEdit(record, lotStates)}>
+          <PencilLine aria-hidden />
+          Edit
+        </Button>
+      )}
     </>
   );
 
@@ -352,7 +357,7 @@ export function JobWorkDetails({
       title={heading}
       description={`Sent ${fmtDay(record.date)} · ${fmtInt(record.totalLots)} ${record.totalLots === 1 ? "lot" : "lots"} · ${fmtInt(record.totalBoxes)} ${record.totalBoxes === 1 ? "box" : "boxes"}`}
       onBack={onBack}
-      actions={actions}
+      actions={access.edit || moreItems.length > 0 ? actions : undefined}
       actionsClassName="job-detail-footer"
     >
       <section className="jw-panel job-summary" aria-label="Record summary">
@@ -414,24 +419,30 @@ export function JobWorkDetails({
                   </div>
                   <div className="jw-lot-meta-list mt-(--space-1)">
                     {lot.allocations.length > 0 ? (
-                      lot.allocations.map((alloc) => (
-                        <Link
-                          key={alloc.orderLineId}
-                          to={`/orders?task=detail:${encodeURIComponent(alloc.orderId)}`}
-                          className="jw-chain-link"
-                        >
-                          {alloc.partyName || "Order"} {alloc.orderNo}
-                          {alloc.cones !== null
+                      lot.allocations.map((alloc) => {
+                        const label = `${alloc.partyName || "Order"} ${alloc.orderNo}${
+                          alloc.cones !== null
                             ? ` (${fmtInt(alloc.cones)})`
-                            : ""}
-                        </Link>
-                      ))
+                            : ""
+                        }`;
+                        return canViewOrders ? (
+                          <Link
+                            key={alloc.orderLineId}
+                            to={`/orders?task=detail:${encodeURIComponent(alloc.orderId)}`}
+                            className="jw-chain-link"
+                          >
+                            {label}
+                          </Link>
+                        ) : (
+                          <span key={alloc.orderLineId}>{label}</span>
+                        );
+                      })
                     ) : (
                       <span>No order</span>
                     )}
                   </div>
                 </div>
-                {state && (
+                {state && access.edit && (
                   <div className="flex flex-wrap gap-(--space-1-5)">
                     <Button
                       type="button"
@@ -656,31 +667,37 @@ export function JobWorkDetails({
                               </div>
                             )}
                           </div>
-                          <div className="flex items-center gap-(--space-1-5)">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                setEditingReturn({
-                                  lotId: lot.id,
-                                  returnId: ret.id,
-                                })
-                              }
-                            >
-                              <PencilLine aria-hidden />
-                              Edit
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleUndoReturn(lot.lotNo, ret)}
-                            >
-                              <Undo2 aria-hidden />
-                              Undo
-                            </Button>
-                          </div>
+                          {access.edit && (
+                            <div className="flex items-center gap-(--space-1-5)">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                  setEditingReturn({
+                                    lotId: lot.id,
+                                    returnId: ret.id,
+                                  })
+                                }
+                              >
+                                <PencilLine aria-hidden />
+                                Edit
+                              </Button>
+                              {access.remove && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() =>
+                                    handleUndoReturn(lot.lotNo, ret)
+                                  }
+                                >
+                                  <Undo2 aria-hidden />
+                                  Undo
+                                </Button>
+                              )}
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -718,12 +735,14 @@ export function JobWorkDetails({
         </section>
       )}
 
-      <div className="job-detail-danger">
-        <Button variant="destructive-outline" onClick={handleDelete}>
-          <Trash aria-hidden />
-          Delete job work
-        </Button>
-      </div>
+      {access.remove && (
+        <div className="job-detail-danger">
+          <Button variant="destructive-outline" onClick={handleDelete}>
+            <Trash aria-hidden />
+            Delete job work
+          </Button>
+        </div>
+      )}
 
       {oneTapReturn.sheet}
       {returnLotIds && (

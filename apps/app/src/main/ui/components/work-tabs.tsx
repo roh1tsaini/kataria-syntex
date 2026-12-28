@@ -18,6 +18,8 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { canOpenPath } from "@/ui/lib/route-access";
 import { Plus, X } from "lucide-react";
 import { useCloseOnChoiceOpen } from "@/ui/lib/choice-open";
 import "./work-tabs.css";
@@ -75,7 +77,12 @@ const WorkTabMenu = lazyRoute(() =>
 );
 import { blockTabNavigation } from "@/ui/lib/save-guard";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
-import { SECTIONS, firstWorkPath, taskTabLabel } from "./nav-config";
+import {
+  SECTIONS,
+  firstWorkPath,
+  sectionsFor,
+  taskTabLabel,
+} from "./nav-config";
 import {
   clearWorkTabLabel,
   clearWorkTabLabels,
@@ -103,6 +110,8 @@ const TAB_MENU_ICONS: Record<string, WhatsAppMenuIconName> = {
   "/color-recipes": "color-recipes",
   "/masters": "masters",
   "/recycle-bin": "recycle-bin",
+  "/history": "history",
+  "/users": "users",
 };
 const paneId = (id: string) => `work-page-${encodeURIComponent(id)}`;
 const tabId = (id: string) => `work-tab-${encodeURIComponent(id)}`;
@@ -208,12 +217,15 @@ export function useCurrentWorkTabs(enabled: boolean, wide = true) {
   const tabs = useWorkTabs((state) => state.tabs);
   const activeId = useWorkTabs((state) => state.activeId);
   const href = `${location.pathname}${location.search}${location.hash}`;
+  const user = useAuth((state) => state.user);
   const allowedPaths = useMemo(() => {
-    const paths = pages.map((item) => item.to);
+    const paths = pages
+      .map((item) => item.to)
+      .filter((path) => canOpenPath(user, path));
     // Web and Android never allow, keep or render a WhatsApp tab.
     if (supportsWhatsAppTab()) paths.push(WHATSAPP_TAB_PATH);
     return paths;
-  }, []);
+  }, [user]);
   const allowed = useMemo(() => new Set(allowedPaths), [allowedPaths]);
   const path = workTabPath(location.pathname);
   const permitted = enabled && allowed.has(path);
@@ -460,11 +472,9 @@ export function WorkTabBar({
     if (!trigger) return null;
     const rect = trigger.getBoundingClientRect();
     const entries: WhatsAppMenuEntry[] = [];
-    for (const section of SECTIONS) {
-      const items = section.items.filter((item) => item.to !== "/settings");
-      if (!items.length) continue;
+    for (const section of sectionsFor(useAuth.getState().user)) {
       entries.push({ type: "group-label", label: section.title });
-      for (const item of items) {
+      for (const item of section.items) {
         entries.push({
           type: "item",
           id: "open-tab",

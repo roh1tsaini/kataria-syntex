@@ -1,0 +1,73 @@
+/* Users: the contact hint, the access rows and the created code. */
+.user-contact {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.user-hint {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+/* A fixed value reads as locked, the way a derived figure does. */
+.user-locked {
+  border-color: var(--border);
+  background: var(--muted);
+}
+
+.user-access {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.user-access-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-grid);
+}
+
+.user-access-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Beside its area name in a row; the role choice sits under its label and
+   keeps the same width. */
+.user-choice {
+  max-width: 18rem;
+}
+
+.settings-list-row > .user-choice {
+  flex: 0 1 18rem;
+}
+
+@media (width < 768px) {
+  .user-choice {
+    max-width: none;
+  }
+
+  .settings-list-row > .user-choice {
+    flex: 1 1 100%;
+  }
+}
+
+/* The code is read aloud over the phone, so it is the largest thing here. */
+.user-code {
+  font-family: var(--font-code);
+  font-size: calc(var(--text-page) * 1.5);
+  font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: var(--tracking-code);
+  line-height: var(--leading-heading);
+  text-align: center;
+  user-select: all;
+}
+
+.user-code-expiry {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  text-align: center;
+}

@@ -1,0 +1,95 @@
+/**
+ * User management calls (spec.md People, access and Telegram control). A
+ * created sign-in code is deliberately not a query or a mutation: it lives only
+ * in the component that shows it, never in a cache.
+ */
+import { queryOptions } from "@tanstack/react-query";
+import { api } from "@kataria-syntex/app-core/api";
+import type {
+  IssuedCode,
+  ManagedDevice,
+  ManagedUser,
+  UserInput,
+} from "@kataria-syntex/shared/users";
+import { appQueryClient } from "./query";
+
+const userKeys = {
+  all: ["users"] as const,
+  list: (account: string | null) => ["users", account, "list"] as const,
+  devices: (account: string | null, id: string) =>
+    ["users", account, "devices", id] as const,
+};
+
+export function usersQuery(account: string | null) {
+  return queryOptions({
+    queryKey: userKeys.list(account),
+    queryFn: async ({ signal }) =>
+      (await api<{ users: ManagedUser[] }>("/users", { signal })).users,
+    // Last seen and status move while the page is away.
+    staleTime: 0,
+  });
+}
+
+export function userDevicesQuery(account: string | null, id: string) {
+  return queryOptions({
+    queryKey: userKeys.devices(account, id),
+    queryFn: async ({ signal }) =>
+      (
+        await api<{ devices: ManagedDevice[] }>(userPath(id, "/devices"), {
+          signal,
+        })
+      ).devices,
+    staleTime: 0,
+  });
+}
+
+const userPath = (id: string, rest = "") =>
+  `/users/${encodeURIComponent(id)}${rest}`;
+
+/** Every change shows in the list, the devices and History at once. */
+function refresh() {
+  void appQueryClient.invalidateQueries({ queryKey: userKeys.all });
+  void appQueryClient.invalidateQueries({ queryKey: ["history"] });
+}
+
+async function change<T>(request: Promise<T>): Promise<T> {
+  const result = await request;
+  refresh();
+  return result;
+}
+
+export function saveUser(input: UserInput, id: string | null) {
+  return change(
+    api<{ user: ManagedUser }>(id ? userPath(id) : "/users", {
+      method: id ? "PUT" : "POST",
+      body: input,
+    }),
+  );
+}
+
+export function setUserBlocked(id: string, blocked: boolean) {
+  return change(
+    api<{ user: ManagedUser }>(userPath(id, blocked ? "/block" : "/unblock"), {
+      method: "POST",
+    }),
+  );
+}
+
+export function signOutUser(id: string) {
+  return change(
+    api<{ ok: boolean }>(userPath(id, "/reset"), { method: "POST" }),
+  );
+}
+
+export function signOutUserDevice(id: string, deviceId: string) {
+  return change(
+    api<{ ok: boolean }>(
+      userPath(id, `/devices/${encodeURIComponent(deviceId)}`),
+      { method: "DELETE" },
+    ),
+  );
+}
+
+export function createSignInCode(id: string) {
+  return change(api<IssuedCode>(userPath(id, "/code"), { method: "POST" }));
+}

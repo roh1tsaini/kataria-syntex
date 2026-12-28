@@ -378,65 +378,6 @@ legend.contrast-group-title + * {
 .contrast-switch-row .contrast-group-title {
   margin-bottom: 0;
 }
-/* The button is the touch target; the visible track sits inside it. */
-.appearance-switch {
-  position: relative;
-  display: inline-flex;
-  width: 52px;
-  height: max(32px, var(--touch-min));
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
-}
-.appearance-switch:focus-visible {
-  outline: none;
-}
-.appearance-switch::before {
-  box-sizing: border-box;
-  width: 44px;
-  height: 26px;
-  border: var(--border-w) solid var(--input);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--input) 60%, var(--card));
-  content: "";
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out);
-}
-.appearance-switch:focus-visible::before {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-.appearance-switch[aria-checked="true"]::before {
-  border-color: var(--primary);
-  background: var(--primary);
-}
-.appearance-switch-thumb {
-  box-sizing: border-box;
-  position: absolute;
-  top: 50%;
-  left: calc(50% - 22px + 3px);
-  width: 20px;
-  height: 20px;
-  border: var(--border-w) solid transparent;
-  border-radius: var(--radius-full);
-  background: var(--card);
-  background-clip: padding-box;
-  translate: 0 -50%;
-  transition: transform var(--duration-fast) var(--ease-out);
-}
-.appearance-switch[aria-checked="true"] .appearance-switch-thumb {
-  transform: translateX(18px);
-}
-.appearance-switch:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
 @media (forced-colors: active) {
   .contrast-choice,
   .contrast-color-option {
@@ -470,29 +411,6 @@ legend.contrast-group-title + * {
   }
   .contrast-swatch {
     border: var(--border-w) solid CanvasText;
-  }
-  .appearance-switch {
-    forced-color-adjust: none;
-  }
-  .appearance-switch::before {
-    border: 2px solid CanvasText;
-    background: Canvas;
-  }
-  .appearance-switch[aria-checked="true"]::before {
-    border-color: Highlight;
-    background: Highlight;
-  }
-  .appearance-switch-thumb {
-    border: 2px solid CanvasText;
-    background: CanvasText;
-  }
-  .appearance-switch[aria-checked="true"] .appearance-switch-thumb {
-    border-color: HighlightText;
-    background: HighlightText;
-  }
-  .appearance-switch:focus-visible::before {
-    outline: var(--focus-outline-w) solid Highlight;
-    outline-offset: var(--focus-outline-offset);
   }
   .appearance-check {
     forced-color-adjust: none;

@@ -79,9 +79,11 @@ export function devPlugin(): Plugin {
             writer.scheduleSave();
           }
           const cookies = result.headers.getSetCookie();
+          const authVersion = result.headers.get("X-Auth-Version");
           response.writeHead(result.status, {
             "Content-Type": "application/json",
             "Cache-Control": "no-store",
+            ...(authVersion ? { "X-Auth-Version": authVersion } : {}),
             ...(cookies.length ? { "Set-Cookie": cookies } : {}),
           });
           response.end(await result.text());

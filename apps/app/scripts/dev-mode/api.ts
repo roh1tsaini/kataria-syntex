@@ -17,7 +17,6 @@ import {
   recycleBinCriteriaSchema,
   recycleBinCursorSchema,
   formatOrderNumber,
-  LOGIN_OTP_LENGTH,
   type RecycleBinCriteria,
   type RecycleBinCursor,
   type QrLoginInfo,
@@ -35,6 +34,15 @@ import {
   DEV_LOGIN,
   DEV_TOKEN,
 } from "./records.ts";
+import {
+  isLoginCode,
+  normalizeLoginCode,
+} from "@kataria-syntex/shared/auth-core";
+import { canView } from "@kataria-syntex/shared/access";
+import { historyQuerySchema } from "@kataria-syntex/shared/history";
+import { requiredAccess } from "./access.ts";
+import { devHistory, diffSnapshots } from "./history.ts";
+import { devUsersApi } from "./users.ts";
 
 const DAY = 86_400_000;
 
@@ -55,9 +63,32 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     "/api/auth/qr/status",
   ]);
   app.use("/api/*", async (c, next) => {
-    if (!openPaths.has(c.req.path) && getCookie(c, "dev-signed-out") === "1")
+    if (openPaths.has(c.req.path)) return next();
+    if (getCookie(c, "dev-signed-out") === "1")
       return c.json({ error: "unauthorized" }, 401);
+    // As the server does: the client refreshes its profile when this moves.
+    c.header("X-Auth-Version", String(data.user.authVersion));
+    const allowed = requiredAccess(c.req.method, c.req.path.slice(5));
+    if (allowed && !allowed(data.user))
+      return c.json({ error: "forbidden" }, 403);
     await next();
+  });
+  const history = devHistory(
+    data.history,
+    (id) => data.companies.find((row) => row.id === id)?.name ?? null,
+  );
+  // Writes to business records: History compares the records before and after.
+  app.use("/api/*", async (c, next) => {
+    const recorded =
+      c.req.method !== "GET" &&
+      /^\/api\/(orders|job-work|challans|color-recipes|masters|recycle-bin)\b/.test(
+        c.req.path,
+      );
+    if (!recorded) return next();
+    const before = exportState();
+    await next();
+    if (c.res.ok)
+      history.record(data.user.name, diffSnapshots(before, exportState()));
   });
   // Signing out ends the local Dev mode session in this browser, the same as
   // a real revoked session. Reopening Dev mode starts a fresh one.
@@ -171,7 +202,11 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
   // challenge for every identifier, so it reveals neither existence nor
   // account details. Dev mode holds one local account and one well-known
   // code, which keeps every code prompt drivable without a delivery channel.
-  const loginCodeSchema = z.string().length(LOGIN_OTP_LENGTH).regex(/^\d+$/);
+  const loginCodeSchema = z
+    .string()
+    .max(24)
+    .transform(normalizeLoginCode)
+    .refine(isLoginCode);
   const loginChallenges = new Map<
     string,
     { claimSecret: string; ticket: string; expiresAt: number }
@@ -370,6 +405,12 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     return c.json({ ok: true, revokedCurrent: false });
   });
 
+  app.route("/api/users", devUsersApi(data, history));
+  app.get("/api/history", (c) => {
+    const parsed = historyQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    return c.json(history.list(parsed.data));
+  });
   app.route("/api/search", devSearchApi({ data, orders, operations, flow }));
   app.route("/api", masters.app);
   app.route("/api", operations.app);
@@ -397,7 +438,11 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
       ...operations.recycleItems(criteria.company),
       ...flow.recycleItems(criteria.company),
       ...masters.recycleItems(),
-    ];
+    ].filter((item) => {
+      // Only what this person could restore is listed.
+      const rule = requiredAccess("POST", `recycle-bin/${item.entity}`);
+      return !rule || rule(data.user);
+    });
 
     const words = registerWords(criteria.q);
     const compare = (
@@ -576,10 +621,14 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
       flowReturns: fl.returns,
       flowDeliveryLines: fl.deliveryLines,
       flowCounters: fl.counters,
+      users: structuredClone(data.managedUsers),
+      history: structuredClone(data.history),
     };
   }
 
   function importState(snapshot: DevStateSnapshot) {
+    data.managedUsers.splice(0, data.managedUsers.length, ...snapshot.users);
+    data.history.splice(0, data.history.length, ...snapshot.history);
     masters.replaceState(snapshot.masters);
     operations.replaceState({
       records: snapshot.operationRecords,
@@ -610,5 +659,5 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     }
   }
 
-  return { app, orders, flow, exportState, importState };
+  return { app, data, orders, flow, exportState, importState };
 }

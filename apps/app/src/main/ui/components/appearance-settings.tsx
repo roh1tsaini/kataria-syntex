@@ -22,6 +22,7 @@ import {
 import { useLiveReducedMotion } from "@/ui/lib/motion";
 import { useHapticsEnabled, useTheme } from "@/ui/hooks/use-theme";
 import "./appearance-settings.css";
+import "./ui/switch.css";
 
 const TEXT_SIZE_ITEMS = TEXT_SIZE_OPTIONS.map((size) => ({
   value: String(size),
@@ -274,7 +275,7 @@ export function HapticSettings() {
           <button
             type="button"
             role="switch"
-            className="appearance-switch"
+            className="ui-switch"
             aria-checked={supported && hapticsEnabled}
             aria-labelledby={`${id}-title`}
             aria-describedby={`${id}-state`}
@@ -285,7 +286,7 @@ export function HapticSettings() {
               if (next) hapticTap();
             }}
           >
-            <span className="appearance-switch-thumb" aria-hidden="true" />
+            <span className="ui-switch-thumb" aria-hidden="true" />
           </button>
         </div>
       </div>

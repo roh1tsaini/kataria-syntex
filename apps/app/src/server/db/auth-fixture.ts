@@ -1,11 +1,15 @@
-import type { AuthContext } from "../auth/session";
+import { NO_ACCESS } from "@kataria-syntex/shared/access";
+import type { Actor } from "../auth/session";
 
-export function fixtureAuth(userId: string): AuthContext {
+export function fixtureAuth(userId: string): Actor {
   return {
     userId,
     deviceId: "test-device",
     sessionId: "test-session",
     authVersion: 1,
+    name: "Test user",
+    role: "admin",
+    access: NO_ACCESS,
   };
 }
 

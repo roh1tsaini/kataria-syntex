@@ -61,7 +61,7 @@ describe("local UI test", () => {
     // A wrong code, secret or ticket and a stale request all fail the same
     // way, with the login-flow 401 that never ends a session.
     for (const body of [
-      { requestId, claimSecret, code: "00000000", ticket },
+      { requestId, claimSecret, code: "ABCDEFGH", ticket },
       { requestId, claimSecret: "x".repeat(43), code: DEV_CODE, ticket },
       { requestId, claimSecret, code: DEV_CODE, ticket: "stale-ticket" },
       {
@@ -75,10 +75,12 @@ describe("local UI test", () => {
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: "invalid_code" });
     }
+    // Small letters and the dash are accepted, as the server accepts them.
+    const typed = `${DEV_CODE.slice(0, 4)}-${DEV_CODE.slice(4)}`.toLowerCase();
     const claimed = await postJson(api, "/api/auth/login/claim", {
       requestId,
       claimSecret,
-      code: DEV_CODE,
+      code: typed,
       ticket,
     });
     expect(claimed.status).toBe(200);

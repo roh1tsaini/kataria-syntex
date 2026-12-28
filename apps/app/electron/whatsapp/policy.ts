@@ -268,6 +268,8 @@ const MENU_ICONS = new Set<WhatsAppMenuIconName>([
   "color-recipes",
   "masters",
   "recycle-bin",
+  "history",
+  "users",
   "whatsapp",
 ]);
 const MENU_ROLES = new Set(["menuitem", "menuitemradio"]);

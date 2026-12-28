@@ -26,7 +26,7 @@ export {
 export { stockOperations } from "./stock-operations";
 export { loginCodes } from "./login-codes";
 export { telegramPendingActions } from "./telegram-admin";
-export { managementEvents } from "./management-events";
+export { changeHistory } from "./change-history";
 
 // ── Users ──────────────────────────────────────────────────────────────────
 
@@ -34,8 +34,12 @@ export const users = mysqlTable(
   "users",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    phone: varchar("phone", { length: 20 }).notNull(),
+    // At least one of phone and email is always set (checked on every save).
+    phone: varchar("phone", { length: 20 }),
     email: varchar("email", { length: 200 }),
+    role: varchar("role", { length: 10 }).notNull().default("staff"),
+    // StaffAccess as JSON. Malformed or blank text means no access.
+    access: varchar("access", { length: 300 }).notNull().default(""),
     name: varchar("name", { length: 100 }).notNull(),
     status: varchar("status", { length: 20 }).notNull().default("pending"),
     authVersion: int("auth_version").notNull().default(1),

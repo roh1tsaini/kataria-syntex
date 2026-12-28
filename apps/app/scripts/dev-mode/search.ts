@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { canView } from "@kataria-syntex/shared/access";
 import {
   formatOrderNumber,
   searchQuerySchema,
@@ -45,8 +46,9 @@ export function devSearchApi({
     const numberMatch = (value: string) =>
       compactQuery.length > 0 &&
       value.toLowerCase().replace(/[\s-]/g, "").includes(compactQuery);
+    // Results only from areas the person may view, as the server does.
     const allowed = (name: keyof SearchResponse) =>
-      !category || category === name;
+      (!category || category === name) && canView(data.user, name);
     const result: SearchResponse = {
       orders: [],
       job_work: [],

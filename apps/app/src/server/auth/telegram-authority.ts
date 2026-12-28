@@ -1,19 +1,30 @@
+/**
+ * Who may run bot commands: the developer in that person's own private chat,
+ * or any real person posting in the trusted group. Nothing else, including a
+ * group member's private chat with the bot.
+ */
 import type { Env } from "../env";
-import type { Db, Transaction } from "../lib/db";
+import { telegramGroupId } from "../lib/telegram";
 import { timingSafeEqual } from "../lib/token";
 import { AuthorizationError } from "./errors";
 
 const TELEGRAM_MESSAGE_MAX_AGE_MS = 5 * 60_000;
 const TELEGRAM_SECRET_MAX_LENGTH = 256;
 const TELEGRAM_SECRET_MIN_LENGTH = 32;
+const NAME_MAX_LENGTH = 64;
 const telegramActorBrand: unique symbol = Symbol("TelegramActor");
 const verifiedActors = new WeakSet<object>();
+
+/** The chat a command came from decides what it may reach. */
+export type TelegramTrust = "developer" | "group";
 
 export type TelegramActor = Readonly<{
   readonly [telegramActorBrand]: true;
   actorId: string;
-  /** Private chat id. Command authority exists only in private chats, where it always equals actorId. */
+  /** Where every reply goes: the private chat or the group. */
   chatId: string;
+  firstName: string;
+  trust: TelegramTrust;
   updateId: string;
   messageTimestamp: number;
 }>;
@@ -21,6 +32,7 @@ export type TelegramActor = Readonly<{
 export type TelegramActorMetadata = Readonly<{
   updateId: unknown;
   actorId: unknown;
+  firstName?: unknown;
   chatId: unknown;
   chatType: unknown;
   /** For callbacks, this is the original message's date, not callback_query's date. */
@@ -29,7 +41,7 @@ export type TelegramActorMetadata = Readonly<{
 
 export type TelegramAuthorityEnvironment = Pick<
   Env,
-  "TELEGRAM_ADMIN_ID" | "TELEGRAM_WEBHOOK_SECRET"
+  "TELEGRAM_ADMIN_ID" | "TELEGRAM_GROUP_ID" | "TELEGRAM_WEBHOOK_SECRET"
 >;
 
 export function validTelegramWebhookSecret(
@@ -57,9 +69,9 @@ function positiveTelegramId(value: unknown): string | null {
   return Number.isSafeInteger(numeric) && numeric > 0 ? String(numeric) : null;
 }
 
-function isFreshMessageTimestamp(
+export function isFreshTelegramMessage(
   timestamp: unknown,
-  now: number,
+  now = Date.now(),
 ): timestamp is number {
   if (
     typeof timestamp !== "number" ||
@@ -78,12 +90,29 @@ function isFreshMessageTimestamp(
   );
 }
 
-/**
- * Creates an authority-bearing actor only for a fresh non-bot update in the
- * sender's own private chat. Group chats are sign-in code and alert delivery
- * only: group membership grants zero command authority, so no actor is ever
- * created from a group update.
- */
+/** The trust a chat carries for this sender, or null for any other chat. */
+export function telegramChatTrust(
+  env: Pick<Env, "TELEGRAM_ADMIN_ID" | "TELEGRAM_GROUP_ID">,
+  chatType: unknown,
+  chatId: unknown,
+  actorId: unknown,
+): TelegramTrust | null {
+  if (typeof chatId !== "number" || !Number.isSafeInteger(chatId)) return null;
+  if (chatType === "private") {
+    const developer = positiveTelegramId(env.TELEGRAM_ADMIN_ID);
+    return developer &&
+      String(chatId) === developer &&
+      positiveTelegramId(actorId) === developer
+      ? "developer"
+      : null;
+  }
+  return (chatType === "group" || chatType === "supergroup") &&
+    String(chatId) === telegramGroupId(env)
+    ? "group"
+    : null;
+}
+
+/** An authority-bearing actor only for a fresh update from a trusted chat. */
 export function createTelegramActor(
   env: TelegramAuthorityEnvironment,
   secretHeader: unknown,
@@ -92,26 +121,37 @@ export function createTelegramActor(
 ): TelegramActor | null {
   const actorId = positiveTelegramId(metadata.actorId);
   const updateId = metadata.updateId;
+  const trust = telegramChatTrust(
+    env,
+    metadata.chatType,
+    metadata.chatId,
+    metadata.actorId,
+  );
   if (
     !validTelegramWebhookSecret(env, secretHeader) ||
     !actorId ||
+    !trust ||
     typeof updateId !== "number" ||
     !Number.isSafeInteger(updateId) ||
     updateId < 0 ||
-    metadata.chatType !== "private" ||
-    typeof metadata.chatId !== "number" ||
-    !Number.isSafeInteger(metadata.chatId) ||
-    metadata.chatId <= 0 ||
-    String(metadata.chatId) !== actorId ||
-    !isFreshMessageTimestamp(metadata.messageTimestamp, now)
+    !isFreshTelegramMessage(metadata.messageTimestamp, now)
   ) {
     return null;
   }
+  const firstName =
+    typeof metadata.firstName === "string"
+      ? metadata.firstName
+          .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
+          .trim()
+          .slice(0, NAME_MAX_LENGTH)
+      : "";
 
   const actor = Object.freeze({
     [telegramActorBrand]: true as const,
     actorId,
-    chatId: actorId,
+    chatId: String(metadata.chatId),
+    firstName: firstName || actorId,
+    trust,
     updateId: String(updateId),
     messageTimestamp: metadata.messageTimestamp,
   });
@@ -126,50 +166,26 @@ export function assertVerifiedTelegramActor(
 ): void {
   if (
     !verifiedActors.has(actor) ||
-    !isFreshMessageTimestamp(actor.messageTimestamp, now)
+    !isFreshTelegramMessage(actor.messageTimestamp, now)
   ) {
     throw new AuthorizationError();
   }
 }
 
-type TelegramAdminAuthority = Readonly<{
-  actorId: string;
-  chatId: string;
-  primaryOwner: boolean;
-}>;
-
-type TelegramAuthorityDb = Db | Transaction;
-
 /**
- * Bot authority is the single configured private chat owner: only
- * TELEGRAM_ADMIN_ID, in that person's own private chat, may run commands.
- * The database parameter stays in the signature for locked mutation
- * transactions, which pass their transaction handle; no ACL lookup is needed.
+ * Rechecked against the current configuration wherever authority is used,
+ * including when a confirmation is consumed.
  */
-export async function authorizeTelegramAdmin(
-  db: TelegramAuthorityDb,
-  env: TelegramAuthorityEnvironment,
+export function telegramTrust(
+  env: Pick<Env, "TELEGRAM_ADMIN_ID" | "TELEGRAM_GROUP_ID">,
   actor: TelegramActor,
-  options: { lock?: boolean } = {},
-): Promise<TelegramAdminAuthority> {
-  void db;
-  void options;
+): TelegramTrust {
   assertVerifiedTelegramActor(actor);
-  const configuredOwner = positiveTelegramId(env.TELEGRAM_ADMIN_ID);
-  if (!configuredOwner || actor.actorId !== configuredOwner)
-    throw new AuthorizationError();
-  return {
-    actorId: actor.actorId,
-    chatId: actor.chatId,
-    primaryOwner: true,
-  };
-}
-
-export function isTelegramPrimaryOwner(
-  env: TelegramAuthorityEnvironment,
-  actor: TelegramActor,
-): boolean {
-  assertVerifiedTelegramActor(actor);
-  const ownerId = positiveTelegramId(env.TELEGRAM_ADMIN_ID);
-  return ownerId !== null && actor.actorId === ownerId;
+  const current =
+    actor.trust === "developer"
+      ? actor.chatId === positiveTelegramId(env.TELEGRAM_ADMIN_ID) &&
+        actor.actorId === actor.chatId
+      : actor.chatId === telegramGroupId(env);
+  if (!current) throw new AuthorizationError();
+  return actor.trust;
 }

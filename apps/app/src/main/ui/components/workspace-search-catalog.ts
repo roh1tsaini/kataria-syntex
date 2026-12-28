@@ -1,4 +1,6 @@
+import type { AccessHolder } from "@kataria-syntex/shared/access";
 import { devicePermissions } from "@/lib/platform";
+import { canOpenHref } from "@/ui/lib/route-access";
 import type { SearchHit } from "@kataria-syntex/shared/search-core";
 
 type CatalogEntry = SearchHit & {
@@ -75,7 +77,7 @@ const entries: CatalogEntry[] = [
     category: "settings",
     title: "Account",
     href: "/settings?section=account",
-    keywords: "account profile name phone email sign out",
+    keywords: "account profile name phone email role sign out",
   },
   {
     id: "devices",
@@ -90,6 +92,20 @@ const entries: CatalogEntry[] = [
     title: "Recycle bin",
     href: "/recycle-bin",
     keywords: "deleted restore trash",
+  },
+  {
+    id: "history",
+    category: "settings",
+    title: "History",
+    href: "/history",
+    keywords: "history changes changed who what log",
+  },
+  {
+    id: "users",
+    category: "settings",
+    title: "Users",
+    href: "/users",
+    keywords: "users staff people team access block",
   },
   {
     id: "new-order",
@@ -270,6 +286,7 @@ function wordMatchScore(haystack: string, word: string): number {
 export function workspaceSearchCatalog(
   companyId: string | null | undefined,
   query = "",
+  user: AccessHolder | null = null,
 ): SearchHit[] {
   const needle = query.trim().toLowerCase();
   // Words match in any order, as the workspace search rules require.
@@ -283,6 +300,8 @@ export function workspaceSearchCatalog(
   ].filter(
     (entry) =>
       (!entry.company || Boolean(companyId)) &&
+      // An entry never leads to a page or form the person may not open.
+      canOpenHref(user, entry.href) &&
       words.every((word) => wordMatchScore(entry.haystack, word) > 0),
   );
   // An empty query keeps the catalog order exactly as the filters list it.

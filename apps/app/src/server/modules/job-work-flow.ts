@@ -87,7 +87,7 @@ import {
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { roundKg } from "@kataria-syntex/shared/weight";
 import { businessTransaction } from "../auth/permissions";
-import type { AuthContext } from "../auth/session";
+import type { Actor } from "../auth/session";
 import {
   challanDrafts,
   colors,
@@ -121,7 +121,23 @@ import {
   peekReservedCounter,
   takeReservedCounter,
 } from "./flow-counters";
+import {
+  historyActor,
+  historyChanges,
+  recordHistory,
+  showCount,
+  type HistoryRecord,
+} from "./history";
 import { validateDeliveryLocation, validateJobWorker } from "./job-work";
+import {
+  jobWorkChanges,
+  jobWorkHistory,
+  jobWorkLotTitle,
+  jobWorkTitle,
+  lotStateChanges,
+  returnChanges,
+} from "./job-work-history";
+import { orderHistory, orderStatusChanges } from "./order-history";
 import { RegisterError } from "./operation-register-rules";
 
 type LotRow = typeof jobWorkLots.$inferSelect;
@@ -1095,7 +1111,7 @@ export async function syncJobWorkLotsDeletion(
 /** Creates or updates a `job_work` operation record and its normalized lot tables. */
 export function saveJobWorkRecord(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   input: JobWorkSave,
   id: string | null,
   operation: StockOperationReference,
@@ -1528,6 +1544,13 @@ export function saveJobWorkRecord(
               ),
             );
         }
+        await recordHistory(tx, historyActor(auth), [
+          jobWorkHistory(
+            previous ? "edited" : "added",
+            { id: recordId, companyId, title: jobWorkTitle(record) },
+            previous ? jobWorkChanges(previous, record) : undefined,
+          ),
+        ]);
         return { id: recordId };
       },
     ),
@@ -1750,7 +1773,7 @@ export async function listJobWorkLots(
 /** Creates a return on one lot and updates its closed/lost state under lock. */
 export async function createJobWorkReturn(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   companyId: string,
   lotId: string,
   input: Omit<JobWorkReturnCreate, "company">,
@@ -1828,6 +1851,13 @@ export async function createJobWorkReturn(
       { includeReturns: true },
     );
     if (!hydrated) throw new RegisterError("not_found", 404);
+    await recordHistory(tx, historyActor(auth), [
+      jobWorkHistory("added", {
+        id: retRow.id,
+        companyId,
+        title: `Return on ${jobWorkLotTitle(hydrated)}`,
+      }),
+    ]);
     return {
       return: {
         id: retRow.id,
@@ -1849,7 +1879,7 @@ export async function createJobWorkReturn(
 /** One-tap return: closes each lot as returned, not counted. */
 export async function createBulkJobWorkReturns(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   companyId: string,
   input: Omit<JobWorkBulkReturn, "company">,
 ): Promise<{ lots: JobWorkLotStateRecord[] }> {
@@ -1904,6 +1934,18 @@ export async function createBulkJobWorkReturns(
       updatedLots,
       { includeReturns: true },
     );
+    const byLot = new Map(insertRows.map((row) => [row.lotId, row.id]));
+    await recordHistory(
+      tx,
+      historyActor(auth),
+      hydrated.map((lot) =>
+        jobWorkHistory("added", {
+          id: byLot.get(lot.id) ?? lot.id,
+          companyId,
+          title: `Return on ${jobWorkLotTitle(lot)}`,
+        }),
+      ),
+    );
     return { lots: hydrated };
   });
 }
@@ -1911,7 +1953,7 @@ export async function createBulkJobWorkReturns(
 /** Updates one return and recalculates its lot state. */
 export async function updateJobWorkReturn(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   companyId: string,
   returnId: string,
   input: Omit<JobWorkReturnUpdate, "company">,
@@ -1992,6 +2034,27 @@ export async function updateJobWorkReturn(
       { includeReturns: true },
     );
     if (!hydrated) throw new RegisterError("not_found", 404);
+    await recordHistory(tx, historyActor(auth), [
+      jobWorkHistory(
+        "edited",
+        {
+          id: existing.id,
+          companyId,
+          title: `Return on ${jobWorkLotTitle(hydrated)}`,
+        },
+        [
+          ...returnChanges(existing, {
+            date: input.date,
+            cones,
+            kg,
+            rejectedCones,
+            rejectedKg,
+            note,
+          }),
+          ...lotStateChanges(lot, updatedLot),
+        ],
+      ),
+    ]);
     return {
       return: {
         id: existing.id,
@@ -2013,7 +2076,7 @@ export async function updateJobWorkReturn(
 /** Deletes (undoes) one return and recalculates its lot state. */
 export async function deleteJobWorkReturn(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   companyId: string,
   returnId: string,
 ): Promise<{ lot: JobWorkLotStateRecord }> {
@@ -2078,6 +2141,13 @@ export async function deleteJobWorkReturn(
       { includeReturns: true },
     );
     if (!hydrated) throw new RegisterError("not_found", 404);
+    await recordHistory(tx, historyActor(auth), [
+      jobWorkHistory("deleted", {
+        id: existing.id,
+        companyId,
+        title: `Return on ${jobWorkLotTitle(hydrated)}`,
+      }),
+    ]);
     return { lot: hydrated };
   });
 }
@@ -2085,7 +2155,7 @@ export async function deleteJobWorkReturn(
 /** Reopens a closed lot. */
 export async function reopenJobWorkLot(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   companyId: string,
   lotId: string,
 ): Promise<{ lot: JobWorkLotStateRecord }> {
@@ -2117,6 +2187,13 @@ export async function reopenJobWorkLot(
       { includeReturns: true },
     );
     if (!hydrated) throw new RegisterError("not_found", 404);
+    await recordHistory(tx, historyActor(auth), [
+      jobWorkHistory(
+        "edited",
+        { id: lotId, companyId, title: jobWorkLotTitle(hydrated) },
+        lotStateChanges(lot, { closedAt: null, lostCones: 0, lostKg: 0 }),
+      ),
+    ]);
     return { lot: hydrated };
   });
 }
@@ -2124,7 +2201,7 @@ export async function reopenJobWorkLot(
 /** Sets a lot's color later and/or assigns it to order rows. */
 export async function assignJobWorkLot(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   companyId: string,
   lotId: string,
   input: Omit<JobWorkLotAssign, "company">,
@@ -2204,6 +2281,8 @@ export async function assignJobWorkLot(
       );
     }
     // Keep the parent operation record JSON in sync for print and edit views.
+    // Its old values are also what History compares against.
+    let changes: HistoryRecord["changes"] = [];
     const [recRow] = await tx
       .select()
       .from(operationRecords)
@@ -2239,6 +2318,7 @@ export async function assignJobWorkLot(
               : item,
           ),
         };
+        changes = jobWorkChanges(parsed.data, nextRecord);
         await tx
           .update(operationRecords)
           .set({ data: JSON.stringify(nextRecord), updatedAt: now })
@@ -2252,6 +2332,13 @@ export async function assignJobWorkLot(
       { includeReturns: true },
     );
     if (!hydrated) throw new RegisterError("not_found", 404);
+    await recordHistory(tx, historyActor(auth), [
+      jobWorkHistory(
+        "edited",
+        { id: lotId, companyId, title: jobWorkLotTitle(hydrated) },
+        changes,
+      ),
+    ]);
     return { lot: hydrated };
   });
 }
@@ -2308,7 +2395,7 @@ export async function listJobWorkRejects(
 /** Removes rejects from the list (or puts them back with a negative count). */
 export async function removeJobWorkRejects(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   companyId: string,
   lotId: string,
   input: Omit<JobWorkRejectRemove, "company">,
@@ -2367,6 +2454,16 @@ export async function removeJobWorkRejects(
       { includeReturns: true },
     );
     if (!hydrated) throw new RegisterError("not_found", 404);
+    await recordHistory(tx, historyActor(auth), [
+      jobWorkHistory(
+        "edited",
+        { id: lotId, companyId, title: jobWorkLotTitle(hydrated) },
+        historyChanges(
+          { "Rejects removed": showCount(lot.rejectsRemovedCones) },
+          { "Rejects removed": showCount(nextRemoved) },
+        ),
+      ),
+    ]);
     return { lot: hydrated };
   });
 }
@@ -3801,11 +3898,67 @@ export async function readTracker(
   };
 }
 
+/** An order row as read before a Delivery Challan changes its status. */
+const finishingColumns = {
+  id: orderLines.id,
+  orderId: orderLines.orderId,
+  position: orderLines.position,
+  status: orderLines.status,
+  orderNumber: orders.number,
+  orderStatus: orders.status,
+};
+type FinishingRow = {
+  id: string;
+  orderId: string;
+  position: number;
+  status: string;
+  orderNumber: number;
+  orderStatus: string;
+};
+
+/** One History record for each order whose rows changed status. */
+function finishedRowHistory(
+  companyId: string,
+  rows: readonly FinishingRow[],
+  rowStatus: ReadonlyMap<string, OrderStatus>,
+  orderStatus: ReadonlyMap<string, OrderStatus>,
+): HistoryRecord[] {
+  const byOrder = new Map<string, FinishingRow[]>();
+  for (const row of rows) {
+    const list = byOrder.get(row.orderId) ?? [];
+    list.push(row);
+    byOrder.set(row.orderId, list);
+  }
+  const state = (row: FinishingRow, status: string) => ({
+    id: row.id,
+    position: row.position,
+    status,
+    statusReason: null,
+  });
+  return [...byOrder].flatMap(([orderId, list]) => {
+    list.sort((a, b) => a.position - b.position);
+    const [first] = list;
+    if (!first) return [];
+    const order = { status: first.orderStatus, statusReason: null };
+    return orderHistory(
+      "edited",
+      { id: orderId, number: first.orderNumber, companyId },
+      orderStatusChanges(
+        order,
+        { ...order, status: orderStatus.get(orderId) ?? order.status },
+        list.map((row) => state(row, row.status)),
+        list.map((row) => state(row, rowStatus.get(row.id) ?? row.status)),
+      ),
+    );
+  });
+}
+
 /**
  * Syncs `order_lines.finished_by` when a delivery challan is saved:
  * - Marks every line in `finishLineIds` as `completed` with `finishedBy = challanId`.
  * - Reopens lines previously finished by this challan that are no longer in `finishLineIds`.
  * - Updates parent order status accordingly.
+ * Returns the History records of the orders it changed.
  */
 export async function syncChallanFinishedLines(
   tx: Transaction,
@@ -3813,9 +3966,9 @@ export async function syncChallanFinishedLines(
   challanId: string,
   finishLineIds: readonly string[],
   now: string,
-): Promise<void> {
+): Promise<HistoryRecord[]> {
   const previous = await tx
-    .select({ id: orderLines.id, orderId: orderLines.orderId })
+    .select(finishingColumns)
     .from(orderLines)
     .innerJoin(orders, eq(orders.id, orderLines.orderId))
     .where(
@@ -3831,6 +3984,13 @@ export async function syncChallanFinishedLines(
     .filter((row) => !nextSet.has(row.id))
     .map((row) => row.id);
   const affectedOrderIds = new Set(previous.map((row) => row.orderId));
+  // Rows that may change status, as they were.
+  const touched: FinishingRow[] = previous.filter(
+    (row) => !nextSet.has(row.id),
+  );
+  const rowStatus = new Map<string, OrderStatus>(
+    reopenIds.map((id) => [id, "open"]),
+  );
 
   if (reopenIds.length) {
     await tx
@@ -3846,7 +4006,7 @@ export async function syncChallanFinishedLines(
 
   if (finishLineIds.length) {
     const targets = await tx
-      .select({ id: orderLines.id, orderId: orderLines.orderId })
+      .select(finishingColumns)
       .from(orderLines)
       .innerJoin(orders, eq(orders.id, orderLines.orderId))
       .where(
@@ -3861,7 +4021,11 @@ export async function syncChallanFinishedLines(
     if (targets.length !== nextSet.size) {
       throw new RegisterError("invalid_request", 400);
     }
-    for (const target of targets) affectedOrderIds.add(target.orderId);
+    for (const target of targets) {
+      affectedOrderIds.add(target.orderId);
+      touched.push(target);
+      rowStatus.set(target.id, "completed");
+    }
     await tx
       .update(orderLines)
       .set({
@@ -3873,13 +4037,16 @@ export async function syncChallanFinishedLines(
       .where(inArray(orderLines.id, [...nextSet]));
   }
 
-  if (affectedOrderIds.size) {
-    await refreshOrderStatuses(tx, [...affectedOrderIds], now);
-  }
+  const orderStatus = await refreshOrderStatuses(
+    tx,
+    [...affectedOrderIds],
+    now,
+  );
   const touchedLineIds = [...new Set([...reopenIds, ...finishLineIds])];
   if (touchedLineIds.length) {
     await recalculateOrderLineProgress(tx, companyId, touchedLineIds, now);
   }
+  return finishedRowHistory(companyId, touched, rowStatus, orderStatus);
 }
 
 /** Reopens any order lines finished by a deleted delivery challan. */
@@ -3888,9 +4055,9 @@ export async function reopenLinesFinishedBy(
   companyId: string,
   challanId: string,
   now: string,
-): Promise<void> {
+): Promise<HistoryRecord[]> {
   const finished = await tx
-    .select({ id: orderLines.id, orderId: orderLines.orderId })
+    .select(finishingColumns)
     .from(orderLines)
     .innerJoin(orders, eq(orders.id, orderLines.orderId))
     .where(
@@ -3900,7 +4067,7 @@ export async function reopenLinesFinishedBy(
       ),
     )
     .for("update");
-  if (!finished.length) return;
+  if (!finished.length) return [];
   await tx
     .update(orderLines)
     .set({
@@ -3916,12 +4083,18 @@ export async function reopenLinesFinishedBy(
       ),
     );
   const orderIds = [...new Set(finished.map((row) => row.orderId))];
-  await refreshOrderStatuses(tx, orderIds, now);
+  const orderStatus = await refreshOrderStatuses(tx, orderIds, now);
   await recalculateOrderLineProgress(
     tx,
     companyId,
     finished.map((row) => row.id),
     now,
+  );
+  return finishedRowHistory(
+    companyId,
+    finished,
+    new Map(finished.map((row) => [row.id, "open"])),
+    orderStatus,
   );
 }
 
@@ -3929,7 +4102,8 @@ async function refreshOrderStatuses(
   tx: Transaction,
   orderIds: readonly string[],
   now: string,
-): Promise<void> {
+): Promise<Map<string, OrderStatus>> {
+  const statuses = new Map<string, OrderStatus>();
   for (const orderId of orderIds) {
     const lines = await tx
       .select({ status: orderLines.status })
@@ -3941,11 +4115,13 @@ async function refreshOrderStatuses(
         : "open") as OrderStatus,
     }));
     const nextStatus = deriveOrderStatus(parsed);
+    statuses.set(orderId, nextStatus);
     await tx
       .update(orders)
       .set({ status: nextStatus, statusChangedAt: now, updatedAt: now })
       .where(eq(orders.id, orderId));
   }
+  return statuses;
 }
 
 /** Soft-deletes or restores `delivery_lines` for a delivery challan. */

@@ -1,4 +1,5 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import { configureCore } from "../adapter";
 import { registerDataCache } from "../data-caches";
 import { useAuth } from "./auth";
@@ -8,6 +9,8 @@ const cachedUser = {
   name: "Test User",
   phone: "+919876543210",
   email: null,
+  role: "staff" as const,
+  access: NO_ACCESS,
   status: "active" as const,
   authVersion: 1,
   createdAt: "2026-11-05T12:00:00.000Z",
@@ -87,6 +90,15 @@ test("concurrent bootstraps share one request and keep an unchanged profile", as
   me.mockResolvedValue(Response.json({ user: renamed }));
   await useAuth.getState().bootstrap();
   expect(useAuth.getState().user).toEqual(renamed);
+
+  // An access change alone is a change: screens must follow it.
+  const opened = {
+    ...renamed,
+    access: { ...NO_ACCESS, orders: "view" as const },
+  };
+  me.mockResolvedValue(Response.json({ user: opened }));
+  await useAuth.getState().bootstrap();
+  expect(useAuth.getState().user).toEqual(opened);
 });
 
 test("bootstrap keeps a cached session when the network is offline", async () => {

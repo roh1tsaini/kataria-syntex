@@ -218,7 +218,7 @@ describe("auth session revocation and UUID parameter normalization", () => {
     "X-App-Version": APP_VERSION,
   };
 
-  function ownerSessionTransport() {
+  function sessionTransport() {
     const queries: string[] = [];
     const now = new Date();
     const nowIso = now.toISOString();
@@ -226,9 +226,11 @@ describe("auth session revocation and UUID parameter normalization", () => {
     const userId = "00000000-0000-4000-8000-000000000001";
     const cols: Record<string, string | number | null> = {
       id: userId,
-      name: "Owner",
+      name: "Asha",
       phone: "+919876543210",
       email: null,
+      role: "admin",
+      access: "",
       status: "active",
       auth_version: 1,
       created_at: "2026-01-01T00:00:00.000Z",
@@ -237,9 +239,6 @@ describe("auth session revocation and UUID parameter normalization", () => {
       revoked_at: null,
       expires_at: futureIso,
       last_seen_at: nowIso,
-      // The session read joins the configured owner setting and compares the
-      // stored value with this user in JavaScript.
-      value: userId,
     };
     const replyFor = (query: string): Response => {
       const select = /^select (.+?) from /i.exec(query)?.[1] ?? "";
@@ -282,7 +281,7 @@ describe("auth session revocation and UUID parameter normalization", () => {
   }
 
   test("logout guards session revocation update with revoked_at is null", async () => {
-    const queries = ownerSessionTransport();
+    const queries = sessionTransport();
     const res = await app.request(
       "/api/auth/logout",
       { method: "POST", headers: authHeaders },
@@ -293,26 +292,9 @@ describe("auth session revocation and UUID parameter normalization", () => {
     expect(update).toContain("`revoked_at` is null");
   });
 
-  test("the session read compares the owner setting in JavaScript, not in SQL", async () => {
-    // A SQL comparison would run under the table's case-insensitive collation,
-    // so a stored id differing only in case could pass for the owner.
-    const queries = ownerSessionTransport();
-    await app.request(
-      "/api/auth/logout",
-      { method: "POST", headers: authHeaders },
-      databaseEnv,
-    );
-    const session = queries.find((q) => /from `sessions`/i.test(q)) ?? "";
-    expect(session).toContain(
-      "left join `app_settings` on `app_settings`.`key` =",
-    );
-    expect(session).toContain("`app_settings`.`value` from");
-    expect(session).not.toContain("`app_settings`.`value` =");
-  });
-
   test("auth UUID routes normalize uppercase UUID parameters to lowercase", async () => {
     const upper = "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE";
-    const qrQueries = ownerSessionTransport();
+    const qrQueries = sessionTransport();
     const qrRes = await app.request(
       `/api/auth/qr/info?id=${upper}`,
       { headers: authHeaders },

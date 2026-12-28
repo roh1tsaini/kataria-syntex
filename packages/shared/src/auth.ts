@@ -1,5 +1,10 @@
 import type { AuthUser } from "./auth-core";
 export {
+  formatLoginCode,
+  isLoginCode,
+  LOGIN_CODE_ALPHABET,
+  LOGIN_CODE_LENGTH,
+  normalizeLoginCode,
   parseAuthUser,
   parseUserStatus,
   type AuthUser,
@@ -17,16 +22,14 @@ export type AuthSessionPayload = { user: AuthUser; token: string };
 //
 // The start response is deliberately identical for known and unknown
 // identifiers, so it reveals neither existence nor account details. Codes are
-// 8-digit numeric (LOGIN_OTP_LENGTH). Delivery is server-side only: the code
-// goes to the owner's private chat or the configured Telegram group; the
+// 8 capitals and digits (LOGIN_CODE_ALPHABET). Delivery is server-side only: the code
+// goes to Telegram; the
 // client never learns which happened, and user-facing copy stays neutral
 // ("Enter code"), never naming the delivery channel.
 //
 // Device info travels in the standard device headers (X-Device-Label,
 // X-Device-Fingerprint, X-Platform, User-Agent) on both calls; the ticket
 // issued at start binds the installation id the claim must present.
-
-export const LOGIN_OTP_LENGTH = 8;
 
 /** POST /api/auth/login/start */
 export type LoginStartRequest = {
@@ -51,7 +54,7 @@ export type LoginChallenge = LoginStartResult & { claimSecret: string };
 export type LoginClaimRequest = {
   requestId: string;
   claimSecret: string;
-  /** The 8-digit code, see LOGIN_OTP_LENGTH. */
+  /** The code, already passed through normalizeLoginCode. */
   code: string;
   ticket: string;
 };

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
@@ -95,6 +96,13 @@ function mockSql(
       name: "Staff",
       phone: "+919987654321",
       email: null,
+      role: "staff",
+      access: JSON.stringify({
+        ...NO_ACCESS,
+        challans: "edit",
+        job_work: "view",
+        delete: true,
+      }),
       status: "active",
       auth_version: 1,
       created_at: nowIso,
@@ -286,7 +294,7 @@ describe("operation register HTTP routes", () => {
     }
   });
 
-  test("any signed-in user can read and write challan registers", async () => {
+  test("challan staff read and write challan registers", async () => {
     mockSql();
 
     const readChallanList = await app.request(
@@ -411,7 +419,7 @@ describe("operation register HTTP routes", () => {
     ).toBe(400);
   });
 
-  test("series settings are available to any signed-in user", async () => {
+  test("challan staff read and save series settings", async () => {
     const queries = mockSql();
 
     const getSettings = await app.request(

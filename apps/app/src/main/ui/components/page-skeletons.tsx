@@ -18,6 +18,7 @@ import {
 
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { useDevicePermissionsSupported } from "@/lib/device-permissions";
+import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
   OrderRowsSkeleton,
@@ -240,7 +241,11 @@ const MASTER_SEARCH: Record<MasterKind, string> = {
 type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
 
 function HomeSkeleton() {
-  const lanes = ["Not sent", "With job workers", "Ready to deliver"] as const;
+  // Without Orders, Home holds no lanes to wait for.
+  const orders = useAccess("orders").view;
+  const lanes = orders
+    ? (["Not sent", "With job workers", "Ready to deliver"] as const)
+    : [];
   return (
     <div className="work-page-host">
       <PageLayout width="wide" role="status" aria-label="Loading Home…">
@@ -535,6 +540,54 @@ function RecycleBinSkeleton() {
   );
 }
 
+function HistorySkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading History…">
+      <StaticPageHeader title="History" />
+      <section className="register-section" aria-hidden>
+        <PendingRegisterToolbar
+          showSort={false}
+          title="History"
+          srOnlyTitle
+          searchLabel="Search history"
+          placeholder="Search what changed or who"
+        />
+        <RegisterCard>
+          <div className="grid gap-(--space-2) p-4">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        </RegisterCard>
+      </section>
+    </PageLayout>
+  );
+}
+
+function UsersSkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading users…">
+      <StaticPageHeader
+        title="Users"
+        action={{ icon: Plus, label: "Add user" }}
+      />
+      <section className="register-section" aria-hidden>
+        <PendingRegisterToolbar
+          showFilters={false}
+          title="Users"
+          srOnlyTitle
+          searchLabel="Search users"
+          placeholder="Search name, phone or email"
+          sortLabel="Name: A to Z"
+        />
+        <RegisterCard>
+          <RegisterRowsSkeleton kind="users" rows={3} label="Loading users…" />
+        </RegisterCard>
+      </section>
+    </PageLayout>
+  );
+}
+
 /* Route mapping ------------------------------------------------------------ */
 
 /**
@@ -556,6 +609,8 @@ export const SHELL_ROUTES = [
   "/tracker",
   "/color-recipes",
   "/recycle-bin",
+  "/history",
+  "/users",
   "/settings",
   "/masters",
 ] as const;
@@ -570,6 +625,8 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/tracker": <TrackerSkeleton />,
   "/color-recipes": <ColorRecipesSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
+  "/history": <HistorySkeleton />,
+  "/users": <UsersSkeleton />,
   "/settings": <SettingsSkeleton />,
   "/masters": <MastersSkeleton />,
 };
@@ -578,13 +635,13 @@ function OrdersSkeleton() {
   const phone = useFormFactor();
   const { mode } = useOrdersMode();
   const modeSwitch = <OrdersModeSwitch value={mode} disabled />;
+  const newOrder = useAccess("orders").edit
+    ? { icon: Plus, label: "New order" }
+    : undefined;
   if (mode === "rows") {
     return (
       <PageLayout role="status" aria-label="Loading orders…">
-        <StaticPageHeader
-          title="Orders"
-          action={{ icon: Plus, label: "New order" }}
-        />
+        <StaticPageHeader title="Orders" action={newOrder} />
         <section className="register-section" aria-hidden>
           {phone && <div className="orders-phone-top-row">{modeSwitch}</div>}
           <PendingRegisterToolbar
@@ -602,10 +659,7 @@ function OrdersSkeleton() {
   }
   return (
     <PageLayout role="status" aria-label="Loading orders…">
-      <StaticPageHeader
-        title="Orders"
-        action={{ icon: Plus, label: "New order" }}
-      />
+      <StaticPageHeader title="Orders" action={newOrder} />
       {phone && <div className="mb-3">{modeSwitch}</div>}
       <MetricStrip
         className="register-summary"
@@ -648,15 +702,21 @@ function OrdersSkeleton() {
 
 function JobWorkSkeleton() {
   const phone = useFormFactor();
+  const canEdit = useAccess("job_work").edit;
+  const canEditSeries = useAccess("challans").edit;
   return (
     <PageLayout width="wide" role="status" aria-label="Loading job work…">
       <StaticPageHeader
         title="Job work"
-        more="More job work actions"
-        action={{
-          icon: Plus,
-          label: phone ? "New challan" : "New Job Work Challan",
-        }}
+        more={canEdit && canEditSeries ? "More job work actions" : undefined}
+        action={
+          canEdit
+            ? {
+                icon: Plus,
+                label: phone ? "New challan" : "New Job Work Challan",
+              }
+            : undefined
+        }
       />
       <section className="register-section" aria-hidden>
         <div className="section-chips register-section-chips">
@@ -679,12 +739,13 @@ function JobWorkSkeleton() {
 }
 
 function ChallansSkeleton() {
+  const canEdit = useAccess("challans").edit;
   return (
     <PageLayout role="status" aria-label="Loading challans…">
       <StaticPageHeader
         title="Challans"
         more="More challan actions"
-        action={{ icon: Plus, label: "New challan" }}
+        action={canEdit ? { icon: Plus, label: "New challan" } : undefined}
       />
       <MetricStrip
         className="register-summary"
@@ -731,12 +792,13 @@ function TrackerSkeleton() {
 
 function ColorRecipesSkeleton() {
   const phone = useFormFactor();
+  const canEdit = useAccess("color_recipes").edit;
   const viewControl = <ColorRecipeViewControl value="list" disabled />;
   return (
     <PageLayout role="status" aria-label="Loading color recipes…">
       <StaticPageHeader
         title="Color recipes"
-        action={{ icon: Plus, label: "Add recipe" }}
+        action={canEdit ? { icon: Plus, label: "Add recipe" } : undefined}
       />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
@@ -770,9 +832,12 @@ function MastersSkeleton() {
   // handoff to the loaded page never changes the columns or the card layout.
   const rowLayout = masterListRowLayout(list.kind);
   const wide = useWideLayout();
-  const actions = (
-    <StaticPageActions action={{ icon: Plus, label: `Add ${list.singular}` }} />
-  );
+  const manager = useIsManager();
+  const mastersEdit = useAccess("masters").edit;
+  const add = (list.kind === "company" ? manager : mastersEdit)
+    ? { icon: Plus, label: `Add ${list.singular}` }
+    : undefined;
+  const actions = add && <StaticPageActions action={add} />;
   const masterNav = (
     <nav aria-hidden aria-label="Master lists">
       <div className="section-chips register-section-chips master-list-nav">
@@ -790,12 +855,7 @@ function MastersSkeleton() {
   );
   return (
     <PageLayout role="status" aria-label="Loading Masters…">
-      <StaticPageHeader
-        title="Masters"
-        action={
-          wide ? undefined : { icon: Plus, label: `Add ${list.singular}` }
-        }
-      />
+      <StaticPageHeader title="Masters" action={wide ? undefined : add} />
       <section className="register-section" aria-hidden>
         {wide && masterNav}
         <PendingRegisterToolbar

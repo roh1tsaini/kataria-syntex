@@ -171,6 +171,7 @@ describe("recycle-bin color recipe restore flow", () => {
               deleted_at: options.binnedColor ? recent : null,
             });
       if (query.includes("update `color_recipes`")) return emptyReply();
+      if (query.startsWith("insert into `change_history`")) return emptyReply();
       throw new Error(`Unexpected query: ${query}`);
     }) as unknown as typeof fetch);
   }

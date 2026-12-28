@@ -7,10 +7,10 @@ import {
   DEVICE_BURST_LIMIT,
   DEVICE_BURST_WINDOW_MS,
   alertDeviceBurst,
-  burstAlertText,
+  burstAlert,
   consumeDeviceBurst,
   isBurstExempt,
-  type OwnerMessageSender,
+  type GroupMessageSender,
 } from "./device-burst";
 
 type AuthRowOptions = {
@@ -21,7 +21,6 @@ type AuthRowOptions = {
   sessionRevokedAt?: string | null;
   deviceRevokedAt?: string | null;
   expiresAt?: string | null;
-  ownerSettingValue?: string | null;
 };
 
 function authResponse(options: AuthRowOptions): Response {
@@ -31,6 +30,8 @@ function authResponse(options: AuthRowOptions): Response {
     "Owner",
     "+919876543210",
     null,
+    "admin",
+    "",
     options.status ?? "active",
     String(options.authVersion ?? 1),
     new Date(now - 86_400_000).toISOString(),
@@ -42,9 +43,10 @@ function authResponse(options: AuthRowOptions): Response {
     options.deviceRevokedAt ?? null,
     options.expiresAt === undefined ? null : options.expiresAt,
     options.lastSeenAt ?? new Date(now).toISOString(),
-    options.ownerSettingValue ?? null,
   ];
   const types = [
+    "VARCHAR",
+    "VARCHAR",
     "VARCHAR",
     "VARCHAR",
     "VARCHAR",
@@ -195,8 +197,8 @@ describe("authenticated device burst shield", () => {
 
   test("groups one alert per device per fifteen minutes", async () => {
     const sent: string[] = [];
-    const send: OwnerMessageSender = async (_env, text) => {
-      sent.push(text);
+    const send: GroupMessageSender = async (_env, message) => {
+      sent.push(message.html);
       return true;
     };
     const id = deviceId("alert-group");
@@ -223,10 +225,10 @@ describe("authenticated device burst shield", () => {
 
   test("alert text carries no raw device or request content", () => {
     const id = "private-device-<script>\nsecret";
-    const text = burstAlertText(id);
+    const text = burstAlert(id).html;
     expect(text).toContain(String(DEVICE_BURST_LIMIT));
     expect(text).not.toContain(id);
-    expect(text).not.toContain("<");
+    expect(text).not.toContain("<script");
     expect(text).not.toContain("secret");
     expect(text.split("\n")).toHaveLength(5);
   });

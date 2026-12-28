@@ -82,6 +82,7 @@ const start: Step[] = [
   })),
 ];
 const rollback: Step = { query: /^ROLLBACK$/ };
+const historyInsert: Step = { query: /^insert into `change_history`/ };
 const input = {
   companyId: "company",
   date: "2026-11-01",
@@ -785,6 +786,7 @@ test("deleting an order increments its revision", async () => {
         expect(query).toContain("`revision` = 2");
       },
     },
+    historyInsert,
     { query: /^COMMIT$/ },
   ]);
   await deleteOrder(fixture.db, auth, "company", "order", 1);
@@ -847,6 +849,7 @@ test("create allocates a number and replays or conflicts on the operation", asyn
       rows: createdLines,
     },
     partyRead,
+    historyInsert,
     { query: /^update `stock_operations`/ },
     { query: /^COMMIT$/ },
   ]);
@@ -907,6 +910,7 @@ test("update retains closed line status and accepts a renamed denier", async () 
       rows: [orderRow("order", 1, "completed")],
     },
     { query: /^select .* from `order_lines`/, rows: [old] },
+    partyRead,
     {
       query: /^select .* from `qualities`/,
       rows: [{ name: "100D" }],
@@ -943,6 +947,7 @@ test("update retains closed line status and accepts a renamed denier", async () 
       rows: [old, { ...lineRow("new", "order", 1, "open"), denier: "100D" }],
     },
     partyRead,
+    historyInsert,
     { query: /^COMMIT$/ },
   ]);
   const result = await updateOrder(fixture.db, auth, "company", "order", {
@@ -975,6 +980,7 @@ test("update writes only changed, added and removed lines", async () => {
       query: /^select .* from `order_lines`/,
       rows: [unchanged, changed, removed],
     },
+    partyRead,
     {
       query: /^select .* from `qualities`/,
       rows: [{ name: "100D" }],
@@ -1030,6 +1036,7 @@ test("update writes only changed, added and removed lines", async () => {
       ],
     },
     partyRead,
+    historyInsert,
     { query: /^COMMIT$/ },
   ]);
   const result = await updateOrder(fixture.db, auth, "company", "order", {
@@ -1119,6 +1126,7 @@ test("order status transitions handle remaining, all and reopening", async () =>
         ),
       },
       partyRead,
+      historyInsert,
       { query: /^COMMIT$/ },
     ]);
     const result = await changeOrderStatus(
@@ -1176,6 +1184,7 @@ test("a line change keeps the order status timestamp unless the order status mov
       ),
     },
     partyRead,
+    historyInsert,
     { query: /^COMMIT$/ },
   ]);
   const kept = await changeOrderStatus(
@@ -1224,6 +1233,7 @@ test("a line change keeps the order status timestamp unless the order status mov
       rows: [{ ...openOnly[0], status: "completed" }],
     },
     partyRead,
+    historyInsert,
     { query: /^COMMIT$/ },
   ]);
   const changed = await changeOrderStatus(moved.db, auth, "company", "order", {
@@ -1255,6 +1265,7 @@ test("an edit may drop an open line but never a completed or cancelled one", asy
         rows: [orderRow("order", 1, "completed")],
       },
       { query: /^select .* from `order_lines`/, rows: closed },
+      partyRead,
       rollback,
     ]);
     await expect(
@@ -1278,6 +1289,7 @@ test("an edit may drop an open line but never a completed or cancelled one", asy
       rows: [orderRow("order", 1, "completed")],
     },
     { query: /^select .* from `order_lines`/, rows: closed },
+    partyRead,
     {
       query: /^select .* from `parties`.*for update$/,
       rows: [{ id: "party" }],
@@ -1301,6 +1313,7 @@ test("an edit may drop an open line but never a completed or cancelled one", asy
     },
     { query: /^select .* from `order_lines`/, rows: kept },
     partyRead,
+    historyInsert,
     { query: /^COMMIT$/ },
   ]);
   const result = await updateOrder(fixture.db, auth, "company", "order", {
@@ -1329,6 +1342,7 @@ test("editing an order keeps an unchanged binned party and color", async () => {
       rows: [orderRow("order", 1)],
     },
     { query: /^select .* from `order_lines`/, rows: [oldLine] },
+    partyRead,
     {
       query: /^select `id` from `parties`.*for update$/,
       rows: [{ id: "party" }],
@@ -1371,6 +1385,7 @@ test("editing an order rejects switching to a different binned party or color", 
       rows: [orderRow("order", 1)],
     },
     { query: /^select .* from `order_lines`/, rows: [oldLine] },
+    partyRead,
     {
       query: /^select `id` from `parties`.*for update$/,
       inspect: (query) => expect(query).toContain("deleted_at"),
@@ -1395,6 +1410,7 @@ test("editing an order rejects switching to a different binned party or color", 
       rows: [orderRow("order", 1)],
     },
     { query: /^select .* from `order_lines`/, rows: [coloredLine] },
+    partyRead,
     {
       query: /^select `id` from `parties`.*for update$/,
       rows: [{ id: "party" }],

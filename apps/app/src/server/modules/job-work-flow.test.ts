@@ -487,6 +487,9 @@ describe("job work flow server concurrency and locking", () => {
           if (/^select .* from `colors`/i.test(query)) {
             return tidbResponse(query, [], sessionId);
           }
+          if (/^insert into `change_history`/i.test(query)) {
+            return tidbResponse(query, [], sessionId);
+          }
           throw new Error(`Unexpected query in return lock test: ${query}`);
         },
       });
@@ -707,6 +710,9 @@ describe("job work flow server concurrency and locking", () => {
             }
             return tidbResponse(query, [], sessionId);
           }
+          if (/^insert into `change_history`/i.test(query)) {
+            return tidbResponse(query, [], sessionId);
+          }
           throw new Error(`Unexpected query in redye lock test: ${query}`);
         },
       });
@@ -886,6 +892,9 @@ describe("job work flow server concurrency and locking", () => {
             /^select .* from `job_work_lot_orders`/i.test(query) ||
             /^select .* from `job_work_redyes`/i.test(query)
           ) {
+            return tidbResponse(query, [], sessionId);
+          }
+          if (/^insert into `change_history`/i.test(query)) {
             return tidbResponse(query, [], sessionId);
           }
           throw new Error(`Unexpected query in numbering test: ${query}`);

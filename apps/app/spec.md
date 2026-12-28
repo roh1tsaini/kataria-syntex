@@ -15,8 +15,8 @@
 ### Who controls what
 
 - **Developer:** Rohit, the configured Telegram owner (`TELEGRAM_ADMIN_ID`). Full control in private Telegram chat, separate from the company owner, and full access in the app.
-- **Trusted group:** the configured Telegram group (`TELEGRAM_GROUP_ID`). It holds only people Rohit trusts, not all users. Every member has the same level of control as the developer, so they can do the work without him.
-- **Admin:** the company owner role. Full access to the business in all firms. There can be more than one admin, all equal. Admins are added and removed from Telegram, and have no Telegram control unless they are in the trusted group.
+- **Trusted group:** the configured Telegram group (`TELEGRAM_GROUP_ID`). It holds only people Rohit trusts, not app staff or all users. Every member has the same level of control as the developer, so they can do the work without him. The one exception is the developer's own account: only the developer can see its codes or change it.
+- **Admin:** the company owner role. Full access to the business in all firms. There can be more than one admin, all equal. Only the developer and the trusted group add or remove admins. An admin has no Telegram control unless they are in the trusted group.
 - **Staff:** only the access an admin gives them, in all firms.
 
 ### Users and staff access
@@ -24,13 +24,15 @@
 - A user has a name, plus a phone number, an email or both. At least one of phone number and email is required.
 - Admins manage staff inside the app: add, edit, block and set access.
 - Each area is **Hidden**, **View** or **Edit** for each staff member. The areas are Orders, Job Work, Challans, Tracker, Color recipes and Masters.
-- Deleting is a separate switch for each staff member, off by default.
+- Deleting is a separate switch for each staff member, off by default. It works only in areas where they have **Edit**, and restoring from the Recycle bin needs the same access.
+- New staff see nothing until an area is opened for them.
 - Staff with **Edit** can change any record in that area, not only their own.
 - The server checks every action. Hiding a button is never the only protection.
 - An access change applies immediately.
 - A person who leaves is blocked and signed out everywhere. Their records stay.
 - Changing a phone number or email signs that person out everywhere.
 - The last admin cannot be removed or blocked.
+- Everything about users, access, sign-in codes, devices and History that can be done in the app can also be done from Telegram.
 - Every Telegram change has a single-use confirmation step that lasts 5 minutes.
 - Sign-in lasts until the user signs out, removes the device, or is blocked or reset.
 
@@ -46,9 +48,12 @@ flowchart LR
 
 ## Sign-in, OTP and anti-abuse security
 
-- Login uses one `Email or phone` input (no username) followed by an 8-digit, single-use, 5-minute OTP.
+- Login uses one `Email or phone` input (no username) followed by an single-use, 5-minute code of 8 characters.
+- Codes mix capital letters and numbers and leave out look-alikes (0, O, 1, I and L). They show in two groups, for example `K7MP-4XRT`. Small letters, spaces and the dash are accepted when typing.
 - Every code comes to Telegram, clearly formatted with the person, device, time and expiry, so a trusted person can pass it on.
-- Staff codes go to the trusted group. Which admin and developer codes also go there is an open question in [backlog.md](backlog.md#open-owner-questions).
+- Staff and admin codes go to the trusted group. The developer's codes go only to the developer's private chat.
+- **Create code:** when someone cannot request a code, a trusted person can create one for them in the app or from Telegram. The developer and the trusted group can create one for admins and staff, and an admin for staff only. It works once, lasts 10 minutes, replaces any earlier created code and is recorded in History. The person enters their phone or email as usual, then types this code.
+- Too many requests stop new messages for that person, but never stop them from entering a created code.
 - Telegram is the only connected delivery service. Each future SMS or email service lives in its own separate file and stays unconnected until Rohit asks. A failure in one never affects Telegram delivery.
 - An unknown phone number or email creates no code, and the screen does not reveal that it is unknown.
 - Repeated requests are limited, and Telegram receives one alert instead of one message for each request.
@@ -64,7 +69,7 @@ flowchart LR
 ```mermaid
 flowchart TD
   Start["Email or phone"] --> Turnstile["Turnstile on plain browser"]
-  Turnstile --> Issue["8-digit CSPRNG OTP, hashed, 5-minute expiry"]
+  Turnstile --> Issue["8-character random code, hashed, 5-minute expiry"]
   Issue --> Telegram["Telegram: person, device, time and expiry"]
   Telegram --> Claim["Single-use claim, attempt limit 5"]
   Claim --> Session["Persistent sign-in"]
@@ -127,8 +132,10 @@ flowchart TD
 ## Firms and money
 
 - Two or more active own firms are allowed at the same time.
-- Operational data stays strictly separate per firm: Orders, Job work, Challans, Challan drafts, Match & Analysis, and firm-checked order mutations.
+- Operational data stays strictly separate per firm: Orders, Job work, Challans, Challan drafts, Match & Analysis, the per-firm Recycle bin for orders and operations, and firm-checked order mutations.
 - Only Masters data is shared across firms: Parties, Deniers / qualities, Colors, Tare items and Color recipes.
+- Deleted masters and Color recipes in the Recycle bin are shared across firms; deleted Orders, Job work and Challans stay in their own firm's Recycle bin.
+- Restoring a firm brings back its linked operational records.
 - Deleting the very last active firm is blocked (`409 last_company_delete`).
 - Zero money, price, rate, GST amount or invoicing appears anywhere in the app.
 
@@ -139,13 +146,17 @@ flowchart TB
   Firms --> FirmB["Firm B: separate operations"]
   FirmA --> Shared
   FirmB --> Shared
+  Shared -->|"Delete"| SharedBin["Shared Recycle bin: deleted masters and Color recipes"]
+  FirmA -->|"Delete"| FirmBin["Firm A Recycle bin: deleted orders and operations"]
+  FirmB -->|"Delete"| FirmBinB["Firm B Recycle bin: deleted orders and operations"]
 ```
 
 ## History
 
-- History replaces the Recycle bin. There is no Recycle bin and no restore.
-- History shows who changed what and when: records added, edited and deleted.
-- An edit shows only the fields that changed. History keeps no full copies or versions of a record.
+- History sits beside the Recycle bin. History shows what changed. The Recycle bin holds deleted records and can restore them.
+- Only the developer and admins can see History.
+- History shows who changed what and when: records added, edited, deleted and restored, including changes to users and access.
+- An edit shows only the fields that changed. History keeps no full copies or versions of a record, and nothing is restored from it.
 - Entries are kept for 90 days.
 
 ```mermaid
@@ -160,8 +171,8 @@ flowchart LR
 
 ## Navigation and screen memory
 
-- **Connected devices** lives inside **Settings**. **History** has its own page in the sidebar **Manage** group.
-- **Color recipes** sits in the sidebar **Manage** group, between **Masters** and **History**.
+- **Connected devices** lives inside **Settings**. **Recycle bin** and **History** have their own pages in the sidebar **Manage** group.
+- **Color recipes** sits in the sidebar **Manage** group, between **Masters** and **Recycle bin**.
 - **Orders** remembers its **Rows** or **Orders** view locally on the device.
 - **Search** uses the same workspace names as the sidebar. Search covers every category on PC and phone with no category tabs or filters, and results are grouped under category headings.
 - On PC, collapsing the sidebar keeps the company switcher in the top company row. It never moves down to the footer.
@@ -182,7 +193,7 @@ flowchart LR
 - **Companies** keep one `phones` list only; there is no separate `mobile` field or column.
 - **Parties** form one list where any party can act as a customer, a job worker, or both.
 - Every master list (Companies, Parties, Deniers / qualities, Colors and Tare items) rejects an active duplicate name after trimming, ignoring case and collapsing repeated spaces (`409 master_name_taken`).
-- A deleted master or Color recipe cannot be restored ([History](#history)).
+- Soft delete moves records from any of the six master lists (Companies, Parties, Deniers / qualities, Colors, Tare items and Color recipes) to the shared **Recycle bin**, where they are listed for 30 days and can be restored during that time. Older records stay stored until deleted.
 - Single **Tare items** master: `Name`, optional `Weight (kg)` (up to 3 decimals; blank reads `0 kg`) and `Applies to` (`Per cone` or `Per row`, default `Per cone`), with no tube or box category. A blank weight reads as `0 kg` everywhere, and list details read for example `0.025 kg · Per cone`.
 - **Color recipes** link a required Denier (`quality_id` -> `qualities.id`), a required Color and an optional Note of up to 1000 characters. Renaming a Denier updates its recipes live. The register sorts by Denier, then Color.
 - A Color recipe keeps an optional saved `swatchHex` (`#rrggbb`, lowercase). When set, the recipe shows a one-strip woven yarn preview on both phone and PC in the Color recipes list and the Add/Edit dialog. Clearing the swatch saves null.
@@ -192,13 +203,16 @@ flowchart LR
   - `Camera` reads a generous center aim frame live with subtle temporal smoothing, continuous exposure and white balance only when the camera supports them, a torch toggle when supported, and a quality check.
   - `Photo` automatically detects the yarn as soon as a photo loads and highlights it with a preview mask, with no tap needed. `Change photo` reads another photo. There are no manual area or lighting controls.
 - One non-destructive `Shade` slider adjusts the reading in OKLab without changing the stored base photo: lightness within -0.20 to 0.20, starting at the automatic result at zero. Changing the photo or source tab returns the slider to zero. `Use color` saves the adjusted lowercase `#rrggbb` hex; only that hex is stored, and no uploaded photo is kept.
-- An active duplicate Denier and Color pair (same `qualityId` and `colorId`) is rejected (`409 color_recipe_taken`).
+- An active duplicate Denier and Color pair (same `qualityId` and `colorId`) is rejected (`409 color_recipe_taken`). Restoring a recipe requires an active Denier and Color and no active duplicate pair.
+- Color recipes have no manual permanent delete.
 - Labels: `Add recipe` and `Edit recipe`.
 
 ```mermaid
 flowchart LR
-  Masters["Masters: Companies, Parties, Deniers / qualities, Colors, Tare items"] -->|"Delete"| History["History entry, no restore"]
-  Recipes["Color recipes"] -->|"Delete"| History
+  Masters["Masters: Companies, Parties, Deniers / qualities, Colors, Tare items"] -->|"Delete"| Bin["Shared Recycle bin: listed 30 days, stored until deleted"]
+  Recipes["Color recipes"] -->|"Delete"| Bin
+  Bin -->|"Restore"| Masters
+  Bin -->|"Restore"| Recipes
 ```
 
 ## Orders, Job work and Challans

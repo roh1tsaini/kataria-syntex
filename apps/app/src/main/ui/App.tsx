@@ -19,6 +19,7 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { hasCachedSession } from "@/ui/lib/session-hint";
 import { isNative } from "@/lib/platform";
 import { supportsWhatsAppTab } from "@/lib/platform-whatsapp";
+import { canOpenHref, canOpenPath } from "@/ui/lib/route-access";
 import {
   PERMISSIONS_SETUP_PATH,
   useDevicePermissionsSetupState,
@@ -109,6 +110,15 @@ const RecycleBinPage = lazyRoute(() =>
     default: m.RecycleBinPage,
   })),
 );
+const HistoryPage = lazyRoute(() =>
+  import("@/ui/pages/history").then((m) => ({ default: m.HistoryPage })),
+);
+const UsersPage = lazyRoute(() =>
+  import("@/ui/pages/users").then((m) => ({ default: m.UsersPage })),
+);
+const NoAccessPage = lazyRoute(() =>
+  import("@/ui/pages/no-access").then((m) => ({ default: m.NoAccessPage })),
+);
 
 const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/": HomePage.preload,
@@ -121,6 +131,8 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/color-recipes": ColorRecipesPage.preload,
   "/masters": MastersPage.preload,
   "/recycle-bin": RecycleBinPage.preload,
+  "/history": HistoryPage.preload,
+  "/users": UsersPage.preload,
   "/settings": SettingsRoute.preload,
   "/login/scan/": ScanApprovePage.preload,
 };
@@ -149,8 +161,9 @@ function seedRouteQuery(key: string, account: string) {
     stillCurrent() && useMasters.getState().activeCompanyId === company;
   switch (key) {
     case "/":
-      // Prefetch Home's three urgent order-row lanes directly.
-      if (!company) return;
+      // Prefetch Home's three urgent order-row lanes directly. They are
+      // order rows, so only for someone who may open Orders.
+      if (!company || !canOpenPath(useAuth.getState().user, "/orders")) return;
       void import("@/lib/job-work-flow-queries")
         .then(({ homeLaneQuery }) => {
           if (!companyCurrent()) return;
@@ -262,6 +275,24 @@ function seedRouteQuery(key: string, account: string) {
         })
         .catch(() => {});
       return;
+    case "/history":
+      void import("@/lib/history-queries")
+        .then(({ historyPageQuery }) => {
+          if (!stillCurrent()) return;
+          return appQueryClient.prefetchInfiniteQuery(
+            historyPageQuery(account, {}),
+          );
+        })
+        .catch(() => {});
+      return;
+    case "/users":
+      void import("@/lib/users-queries")
+        .then(({ usersQuery }) => {
+          if (!stillCurrent()) return;
+          return appQueryClient.prefetchQuery(usersQuery(account));
+        })
+        .catch(() => {});
+      return;
     case "/masters":
       void import("@/lib/master-register-queries")
         .then(({ masterRegisterPageQuery }) => {
@@ -349,6 +380,8 @@ export function prefetchRouteData(pathname: string): void {
   if (!account) return;
   const key = routeKey(pathname);
   if (!NAV_ITEMS_BY_PATH.has(workTabPath(key))) return;
+  // A read the server would refuse is never worth sending.
+  if (!canOpenPath(user, workTabPath(key))) return;
   seedRouteQuery(key, account);
 }
 
@@ -363,6 +396,8 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/tracker": <TrackerPage />,
   "/color-recipes": <ColorRecipesPage />,
   "/recycle-bin": <RecycleBinPage />,
+  "/history": <HistoryPage />,
+  "/users": <UsersPage />,
   "/settings": <SettingsRoute />,
   "/masters": <MastersPage />,
 };
@@ -377,6 +412,17 @@ function WhatsAppRoute() {
   return <Navigate to={firstWorkPath()} replace />;
 }
 
+/** A page or page task this person may not open answers with a plain note
+ *  instead of the page, for a direct link and for a change that lands while the
+ *  page is open. */
+function AccessGate({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const allowed = useAuth((state) =>
+    canOpenHref(state.user, `${location.pathname}${location.search}`),
+  );
+  return allowed ? children : <NoAccessPage />;
+}
+
 const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
   return (
     <Routes location={href}>
@@ -384,7 +430,11 @@ const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
         <Route
           key={path}
           path={path}
-          element={<ErrorBoundary key={path}>{element}</ErrorBoundary>}
+          element={
+            <ErrorBoundary key={path}>
+              <AccessGate>{element}</AccessGate>
+            </ErrorBoundary>
+          }
         />
       ))}
       {/* The Devices page moved into Settings; its old address forwards
@@ -529,13 +579,17 @@ export function App() {
     return () => document.removeEventListener("visibilitychange", refresh);
   }, []);
 
+  // An access change wipes the data caches, so the shared lists load again
+  // for the new profile, not only on sign-in.
+  const authVersion = useAuth((s) => s.user?.authVersion);
+  const access = useAuth((s) => s.user?.access);
   useEffect(() => {
     if (status === "authed")
       void useMasters
         .getState()
         .load()
         .catch(() => undefined);
-  }, [status]);
+  }, [status, authVersion, access]);
 
   // Signing in on a device with no cached session is the first moment the
   // workspace shell can mount. Start its chunk and the landing route's data

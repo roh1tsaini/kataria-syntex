@@ -1,207 +1,168 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { Env } from "../env";
-import { telegramRoute } from "./telegram";
+import { telegramCompactId } from "../auth/telegram-input";
+import { claimLogin, startLogin } from "../auth/otp-login";
+import {
+  deviceOf,
+  env as baseEnv,
+  PEOPLE,
+  world,
+  type Person,
+} from "../auth/test-world";
 import { app } from "../index";
-import { telegramExpandId } from "../auth/telegram-input";
+import { telegramRoute } from "./telegram";
 
 afterEach(() => mock.restore());
 
-type Row = Record<string, string | number | null>;
-type Step = {
-  query: RegExp;
-  row?: Row | (() => Row);
-  changed?: number;
-  unreachable?: boolean;
-  inspect?: (query: string, body: Record<string, unknown>) => void;
+const GROUP = Number(baseEnv.TELEGRAM_GROUP_ID);
+let next = 0;
+
+type Sent = {
+  method: string;
+  chat: string;
+  text: string;
+  buttons: { text: string; callback_data: string }[];
 };
 
-const ownerTelegramId = 12345;
-const env = {
-  DATABASE_URL: "mysql://test:test@database.example.invalid/test",
-  TELEGRAM_ADMIN_ID: String(ownerTelegramId),
-  TELEGRAM_WEBHOOK_SECRET: "webhook-test".padEnd(32, "x"),
-  TELEGRAM_BOT_TOKEN: "test-token",
-} as Env;
+/** A fresh database, bot and developer id: budgets are per person and isolate. */
+function bot(...people: Person[]) {
+  const developer = 20_000 + ++next;
+  const member = 30_000 + next;
+  const env = { ...baseEnv, TELEGRAM_ADMIN_ID: String(developer) } as Env;
+  const t = world(...people);
+  const sent: Sent[] = [];
+  const state = { telegramDown: false };
+  spyOn(globalThis, "fetch").mockImplementation((async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.origin !== "https://api.telegram.org") return t.answer(init?.body);
+    const method = url.pathname.split("/").at(-1) ?? "";
+    const body = JSON.parse(String(init?.body)) as {
+      chat_id?: string | number;
+      text?: string;
+      parse_mode?: string;
+      reply_markup?: { inline_keyboard: Sent["buttons"][] };
+    };
+    if (method !== "answerCallbackQuery") expect(body.parse_mode).toBe("HTML");
+    sent.push({
+      method,
+      chat: String(body.chat_id ?? ""),
+      text: body.text ?? "",
+      buttons: body.reply_markup?.inline_keyboard.flat() ?? [],
+    });
+    if (state.telegramDown) return new Response("down", { status: 503 });
+    return Response.json({
+      ok: true,
+      result: method === "answerCallbackQuery" ? true : { message_id: 42 },
+    });
+  }) as typeof fetch);
+  spyOn(console, "error").mockImplementation(() => undefined);
 
-const begin: Step = { query: /^BEGIN$/ };
-const commit: Step = { query: /^COMMIT$/ };
-
-function providerAndDatabase(
-  steps: Step[],
-  failDelivery: boolean | (() => boolean) = false,
-) {
-  let position = 0;
-  const calls: { method: string; body: Record<string, unknown> }[] = [];
-  const queries: string[] = [];
-  spyOn(globalThis, "fetch").mockImplementation(
-    Object.assign(
-      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-        const url = new URL(
-          typeof input === "string"
-            ? input
-            : input instanceof URL
-              ? input.href
-              : input.url,
-        );
-        const body: unknown =
-          typeof init?.body === "string" ? JSON.parse(init.body) : null;
-        if (!body || typeof body !== "object" || Array.isArray(body))
-          throw new Error("invalid_fixture_body");
-        if (url.origin === "https://api.telegram.org") {
-          const method = url.pathname.split("/").at(-1) ?? "";
-          calls.push({ method, body: body as Record<string, unknown> });
-          if (
-            (typeof failDelivery === "function"
-              ? failDelivery()
-              : failDelivery) &&
-            method !== "answerCallbackQuery"
-          )
-            return Response.json(
-              { ok: false, error_code: 503 },
-              { status: 503 },
-            );
-          return Response.json({
-            ok: true,
-            result:
-              method === "answerCallbackQuery" ? true : { message_id: 42 },
-          });
-        }
-        if (!("query" in body) || typeof body.query !== "string")
-          throw new Error("unexpected_external_request");
-        const step = steps[position++];
-        if (!step) throw new Error("unexpected_database_statement");
-        queries.push(body.query);
-        expect(body.query).toMatch(step.query);
-        if (step.unreachable) throw new Error("database_unreachable");
-        step.inspect?.(body.query, body as Record<string, unknown>);
-        const row = typeof step.row === "function" ? step.row() : step.row;
-        const fields =
-          /^select (.+?) from /i
-            .exec(body.query)?.[1]
-            ?.split(", ")
-            .map(
-              (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
-            ) ?? [];
-        return Response.json(
-          {
-            rows: row
-              ? [
-                  fields.map((field) =>
-                    row[field] == null ? null : String(row[field]),
-                  ),
-                ]
-              : [],
-            types: fields.map((name) => ({
-              name,
-              type: typeof row?.[name] === "number" ? "INT" : "VARCHAR",
-            })),
-            rowsAffected: step.changed ?? 0,
-          },
-          { headers: { "TiDB-Session": "telegram-route-test" } },
-        );
+  let update = next * 10_000;
+  const post = async (body: unknown, secret = env.TELEGRAM_WEBHOOK_SECRET) => {
+    const response = await telegramRoute.request(
+      "http://localhost/webhook",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": secret ?? "",
+        },
+        body: JSON.stringify(body),
       },
-      { preconnect: () => {} },
-    ),
-  );
-  return { calls, queries, done: () => expect(position).toBe(steps.length) };
-}
-
-function message(text: string, actor = ownerTelegramId, update = 100) {
-  return {
-    update_id: update,
-    message: {
-      message_id: update,
-      from: { id: actor, is_bot: false },
-      chat: { id: actor, type: "private" },
-      date: Math.floor(Date.now() / 1000),
-      text,
-    },
+      env,
+    );
+    expect(response.status).toBe(200);
   };
-}
-
-function groupMessage(text: string, actor = ownerTelegramId, update = 100) {
-  return {
-    update_id: update,
-    message: {
-      message_id: update,
-      from: { id: actor, is_bot: false },
-      chat: { id: -1001234567890, type: "supergroup" },
-      date: Math.floor(Date.now() / 1000),
-      text,
+  const chatOf = (where: "private" | "group", sender: number) =>
+    where === "group"
+      ? { id: GROUP, type: "supergroup" }
+      : { id: sender, type: "private" };
+  const message = (
+    text: string,
+    options: {
+      chat: "private" | "group";
+      from?: number;
+      name?: string;
+      extra?: object;
+      date?: number;
     },
-  };
-}
-
-function callback(data: string, actor = ownerTelegramId, update = 101) {
-  return {
-    update_id: update,
-    callback_query: {
-      id: `callback-${update}`,
-      from: { id: actor, is_bot: false },
+  ) => {
+    const from =
+      options.from ?? (options.chat === "private" ? developer : member);
+    update++;
+    return {
+      update_id: update,
       message: {
-        message_id: 42,
-        chat: { id: actor, type: "private" },
-        date: Math.floor(Date.now() / 1000),
+        message_id: update,
+        from: { id: from, is_bot: false, first_name: options.name ?? "Meena" },
+        chat: chatOf(options.chat, from),
+        date: options.date ?? Math.floor(Date.now() / 1000),
+        text,
+        ...options.extra,
       },
-      data,
-    },
+    };
   };
-}
-
-function post(body: unknown, secret = env.TELEGRAM_WEBHOOK_SECRET ?? "") {
-  return telegramRoute.request(
-    "http://localhost/webhook",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Telegram-Bot-Api-Secret-Token": secret,
+  const say = (text: string, chat: "private" | "group", from?: number) =>
+    post(message(text, { chat, from }));
+  const press = (
+    data: string,
+    chat: "private" | "group",
+    from = chat === "private" ? developer : member,
+  ) => {
+    update++;
+    return post({
+      update_id: update,
+      callback_query: {
+        id: `callback-${update}`,
+        from: { id: from, is_bot: false, first_name: "Meena" },
+        message: {
+          message_id: 42,
+          chat: chatOf(chat, from),
+          date: Math.floor(Date.now() / 1000),
+        },
+        data,
       },
-      body: JSON.stringify(body),
-    },
-    env,
-  );
-}
-
-function postApi(body: unknown, secret = env.TELEGRAM_WEBHOOK_SECRET ?? "") {
-  return app.request(
-    "http://localhost/api/telegram/webhook",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Telegram-Bot-Api-Secret-Token": secret,
-      },
-      body: JSON.stringify(body),
-    },
-    env,
-  );
-}
-
-function pendingRow(options: {
-  nonce: string;
-  actionKind: string;
-  payloadJson: string;
-  consumed: boolean;
-}): Row {
+    });
+  };
+  const messages = () =>
+    sent.filter((call) => call.method !== "answerCallbackQuery");
+  const last = () => messages().at(-1)?.text ?? "";
+  /** The callback data of the latest button with this label. */
+  const button = (label: string) => {
+    for (const call of [...messages()].reverse()) {
+      const found = call.buttons.find((item) => item.text === label);
+      if (found) return found.callback_data;
+    }
+    throw new Error(`no button ${label}`);
+  };
+  const confirm = (chat: "private" | "group") => press(button("Confirm"), chat);
   return {
-    nonce: options.nonce,
-    source_update_id: "100",
-    actor_id: String(ownerTelegramId),
-    chat_id: String(ownerTelegramId),
-    action_kind: options.actionKind,
-    payload_json: options.payloadJson,
-    status: options.consumed ? "consumed" : "pending",
-    created_at: new Date().toISOString(),
-    expires_at: new Date(Date.now() + 240_000).toISOString(),
-    consumed_at: options.consumed ? new Date().toISOString() : null,
-    cancelled_at: null,
+    t,
+    env,
+    sent,
+    state,
+    developer,
+    member,
+    post,
+    message,
+    say,
+    press,
+    messages,
+    last,
+    button,
+    confirm,
   };
 }
 
-describe("Telegram webhook administration", () => {
+const id = (person: Person) => telegramCompactId(PEOPLE[person].id);
+const phone = (person: Person) => PEOPLE[person].phone;
+
+describe("who the bot listens to", () => {
   test("the API rejects a forged webhook before reading an oversized body", async () => {
-    const fixture = providerAndDatabase([]);
+    const fixture = bot();
     const response = await app.request(
       "http://localhost/api/telegram/webhook",
       {
@@ -213,289 +174,404 @@ describe("Telegram webhook administration", () => {
         },
         body: "{}",
       },
-      env,
+      fixture.env,
     );
     expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ error: "unauthorized" });
-    expect(fixture.calls).toHaveLength(0);
-    fixture.done();
+    expect(fixture.sent).toHaveLength(0);
+    expect(fixture.t.queries).toHaveLength(0);
   });
 
-  test("rejects a wrong webhook secret before any database or provider request", async () => {
-    const fixture = providerAndDatabase([]);
-    expect((await postApi(message("/help"), "wrong")).status).toBe(401);
-    expect(fixture.calls).toHaveLength(0);
-    fixture.done();
-  });
-
-  test("group updates yield no actor and execute no commands", async () => {
-    const fixture = providerAndDatabase([]);
-    expect((await post(groupMessage("/users"))).status).toBe(200);
-    expect((await post(groupMessage("/help"))).status).toBe(200);
-    expect((await post(groupMessage("/setup +919876543210"))).status).toBe(200);
-    expect(fixture.calls).toHaveLength(0);
-    expect(fixture.queries).toHaveLength(0);
-    fixture.done();
-  });
-
-  test("a private chat where sender id != chat id grants no authority", async () => {
-    const fixture = providerAndDatabase([]);
-    const forged = {
-      update_id: 100,
-      message: {
-        message_id: 100,
-        from: { id: ownerTelegramId, is_bot: false },
-        chat: { id: 67890, type: "private" },
-        date: Math.floor(Date.now() / 1000),
-        text: "/users",
-      },
-    };
-    expect((await post(forged)).status).toBe(200);
-    expect(fixture.calls).toHaveLength(0);
-    fixture.done();
-  });
-
-  test("a stale message timestamp grants no authority", async () => {
-    const fixture = providerAndDatabase([]);
-    const stale = {
-      update_id: 100,
-      message: {
-        message_id: 100,
-        from: { id: ownerTelegramId, is_bot: false },
-        chat: { id: ownerTelegramId, type: "private" },
-        date: Math.floor(Date.now() / 1000) - 301,
-        text: "/users",
-      },
-    };
-    expect((await post(stale)).status).toBe(200);
-    expect(fixture.calls).toHaveLength(0);
-    fixture.done();
-  });
-
-  test("a non-owner private user gets silence and no database access", async () => {
-    const fixture = providerAndDatabase([]);
-    expect((await post(message("/help", 67890))).status).toBe(200);
-    expect(fixture.calls).toHaveLength(0);
-    expect(fixture.queries).toHaveLength(0);
-    fixture.done();
-  });
-
-  test("primary-owner help works without database access and lists clean commands", async () => {
-    const fixture = providerAndDatabase([]);
-    expect((await post(message("/help"))).status).toBe(200);
-    const text = String(fixture.calls[0]?.body.text ?? "");
-    expect(text).toContain("/add_user");
-    expect(text).toContain("/setup");
-    expect(text).not.toContain("/add_staff");
-    expect(text).not.toContain("/roles");
-    expect(text).not.toContain("/admins");
-    expect(fixture.calls[0]?.body.reply_markup).toBeDefined();
-    expect(fixture.queries).toHaveLength(0);
-    fixture.done();
-  });
-
-  test("/add_user confirms once despite replay and writes a clean user action", async () => {
-    let nonce = "";
-    let completed = false;
-    let usersCreated = 0;
-    const payloadJson = JSON.stringify({
-      input: { email: null, name: "Ravi", phone: "+919876543210" },
-    });
-    const pending = () =>
-      pendingRow({
-        nonce,
-        actionKind: "user.create",
-        payloadJson,
-        consumed: completed,
-      });
-    const ownerSetting = {
-      query: /from `app_settings`.*limit 1$/,
-      row: { value: "00000000-0000-4000-8000-000000000001" },
-    };
-    const fixture = providerAndDatabase([
-      ownerSetting,
-      begin,
-      {
-        query: /^insert into `telegram_pending_actions`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("'user.create'");
-          expect(sql).toContain("'12345'");
-        },
-      },
-      commit,
-      { query: /from `telegram_pending_actions`/, row: pending },
-      begin,
-      { query: /from `telegram_pending_actions`/, row: pending },
-      { query: /^update `telegram_pending_actions`/, changed: 1 },
-      ownerSetting,
-      {
-        query: /^insert into `users`/,
-        changed: 1,
-        inspect: (sql) => {
-          usersCreated++;
-          expect(sql).toContain("+919876543210");
-          expect(sql).toContain("'active'");
-          expect(sql).not.toContain("username");
-          expect(sql).not.toContain("role");
-        },
-      },
-      {
-        query: /^insert into `management_events`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("'user.create'");
-          expect(sql).toContain("'12345'");
-        },
-      },
-      {
-        query: /^COMMIT$/,
-        inspect: () => {
-          completed = true;
-        },
-      },
-      { query: /from `telegram_pending_actions`/, row: pending },
-    ]);
-    expect(
-      (await post(message("/add_user Ravi | +919876543210 | -"))).status,
-    ).toBe(200);
-    expect(usersCreated).toBe(0);
-    const markup = fixture.calls[0]?.body.reply_markup as
-      { inline_keyboard?: { callback_data: string }[][] } | undefined;
-    const data = markup?.inline_keyboard?.[0]?.[0]?.callback_data;
-    if (!data) throw new Error("confirmation_not_offered");
-    nonce = telegramExpandId(data.split(":")[1] ?? "") ?? "";
-    expect(nonce).not.toBe("");
-    expect((await post(callback(data))).status).toBe(200);
-    expect(usersCreated).toBe(1);
-    expect(
-      fixture.calls.some(
-        (call) =>
-          call.method === "editMessageText" &&
-          String(call.body.text).includes("User created"),
-      ),
-    ).toBe(true);
-    expect((await post(callback(data, ownerTelegramId, 102))).status).toBe(200);
-    expect(usersCreated).toBe(1);
-    expect(fixture.calls.at(-1)?.body.text).toContain("already completed");
-    expect(
-      fixture.queries.some((query) =>
-        /from `sessions`|totp_verified/.test(query),
-      ),
-    ).toBe(false);
-    fixture.done();
-  });
-
-  test("/add_user is blocked until /setup creates the owner", async () => {
-    const fixture = providerAndDatabase([
-      { query: /from `app_settings`.*limit 1$/ },
-    ]);
-    expect(
-      (await post(message("/add_user Ravi | +919876543210 | -"))).status,
-    ).toBe(200);
-    expect(fixture.calls).toHaveLength(1);
-    expect(String(fixture.calls[0]?.body.text)).toContain(
-      "Run /setup MOBILE first",
+  test("ignores everyone and everything outside its two chats, silently", async () => {
+    const fixture = bot();
+    const stale = Math.floor(Date.now() / 1000) - 301;
+    // Ordinary group talk and commands that are not ours.
+    await fixture.say("Lunch at 2?", "group");
+    await fixture.say("/start_dinner", "group");
+    // A group member or a stranger in private chat, and another group.
+    await fixture.say("/users", "private", fixture.member);
+    await fixture.say("/users", "private", 99);
+    await fixture.post(
+      fixture.message("/users", {
+        chat: "group",
+        extra: { chat: { id: -100111, type: "supergroup" } },
+      }),
     );
-    expect(
-      fixture.queries.some((query) =>
-        /insert into `telegram_pending_actions`/.test(query),
-      ),
-    ).toBe(false);
-    fixture.done();
+    // A bot, a forged chat and an old message.
+    await fixture.post(
+      fixture.message("/users", {
+        chat: "group",
+        extra: { from: { id: 5, is_bot: true } },
+      }),
+    );
+    await fixture.post(
+      fixture.message("/users", {
+        chat: "private",
+        extra: { chat: { id: fixture.developer + 1, type: "private" } },
+      }),
+    );
+    await fixture.post(
+      fixture.message("/users", { chat: "group", date: stale }),
+    );
+    await fixture.press("menu:users", "private", fixture.member);
+    await fixture.post(fixture.message("/users", { chat: "group" }), "wrong");
+    expect(fixture.sent).toHaveLength(0);
+    expect(fixture.t.queries).toHaveLength(0);
   });
 
-  test("/setup confirms once, creates the owner and sends the 8-digit code to the private chat", async () => {
-    let nonce = "";
-    let completed = false;
-    let setupSql = "";
-    const payloadJson = JSON.stringify({ phone: "+919876543210" });
-    const pending = () =>
-      pendingRow({
-        nonce,
-        actionKind: "owner.otp.issue",
-        payloadJson,
-        consumed: completed,
-      });
-    const fixture = providerAndDatabase([
-      begin,
+  test("asks anonymous admins and channels to post as themselves", async () => {
+    const fixture = bot();
+    const anonymous = (text: string) =>
+      fixture.post(
+        fixture.message(text, {
+          chat: "group",
+          extra: {
+            from: { id: 1087968824, is_bot: true },
+            sender_chat: { id: GROUP },
+          },
+        }),
+      );
+    await anonymous("Good morning");
+    expect(fixture.sent).toHaveLength(0);
+    await anonymous("/users");
+    expect(fixture.messages()).toHaveLength(1);
+    expect(fixture.last()).toContain("Post as yourself");
+    expect(fixture.messages()[0].chat).toBe(String(GROUP));
+    expect(fixture.t.queries).toHaveLength(0);
+  });
+
+  test("answers where it was asked, and offers /setup only in private", async () => {
+    const fixture = bot();
+    await fixture.say("/help", "group");
+    expect(fixture.messages().at(-1)?.chat).toBe(String(GROUP));
+    expect(fixture.last()).toContain("/add_user");
+    expect(fixture.last()).not.toContain("/setup");
+    await fixture.say("hello", "private");
+    expect(fixture.messages().at(-1)?.chat).toBe(String(fixture.developer));
+    expect(fixture.last()).toContain("/setup");
+    await fixture.say("/setup 9000000001", "group");
+    expect(fixture.last()).toContain("only in the developer");
+    await fixture.say("/whoami", "group");
+    expect(fixture.last()).toContain("Trusted group");
+  });
+});
+
+describe("the developer's account", () => {
+  test("is out of the group's reach, with no codes or controls", async () => {
+    const fixture = bot();
+    // A developer sign-in is waiting.
+    await startLogin(
+      fixture.t.db,
       {
-        query: /^insert into `telegram_pending_actions`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("'owner.otp.issue'");
-          expect(sql).toContain("+919876543210");
-        },
+        requestId: crypto.randomUUID(),
+        claimSecret: "A".repeat(43),
+        identifier: phone("developer"),
       },
-      commit,
-      { query: /from `telegram_pending_actions`/, row: pending },
-      begin,
-      { query: /from `telegram_pending_actions`/, row: pending },
-      { query: /^update `telegram_pending_actions`/, changed: 1 },
-      { query: /^insert into `app_settings`/, changed: 0 },
-      {
-        query: /from `app_settings`.*for update$/,
-        row: {
-          key: "super_admin_user_id",
-          value: "",
-          updated_at: new Date().toISOString(),
-        },
-      },
-      { query: /^select `id` from `users`.*limit 1$/ },
-      {
-        query: /^insert into `users`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("+919876543210");
-          expect(sql).toContain("'pending'");
-        },
-      },
-      { query: /^update `app_settings` set `value`/, changed: 1 },
-      { query: /^update `login_codes` set/, changed: 0 },
-      {
-        query: /^insert into `login_codes`/,
-        changed: 1,
-        inspect: (sql) => {
-          setupSql = sql;
-          expect(sql).toContain("setup-code:");
-        },
-      },
-      {
-        query: /^insert into `management_events`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("'owner.otp.issue'");
-        },
-      },
-      {
-        query: /^COMMIT$/,
-        inspect: () => {
-          completed = true;
-        },
-      },
-    ]);
-    expect((await post(message("/setup +919876543210"))).status).toBe(200);
-    const markup = fixture.calls[0]?.body.reply_markup as
-      { inline_keyboard?: { callback_data: string }[][] } | undefined;
-    const data = markup?.inline_keyboard?.[0]?.[0]?.callback_data;
-    if (!data) throw new Error("confirmation_not_offered");
-    nonce = telegramExpandId(data.split(":")[1] ?? "") ?? "";
-    expect((await post(callback(data))).status).toBe(200);
-    const codeMessage = fixture.calls
-      .filter((call) => call.method === "sendMessage")
-      .map((call) => String(call.body.text ?? ""))
-      .find((text) => text.includes("threads. owner setup"));
-    expect(codeMessage).toBeDefined();
-    const code = /Code: (\d{8})/.exec(codeMessage ?? "")?.[1];
-    expect(code).toMatch(/^\d{8}$/);
-    expect(setupSql).not.toContain(code ?? "");
+      { installationId: "new-device-000000001", platform: "web", label: "PC" },
+    );
+    await fixture.say("/users", "group");
     expect(
-      fixture.calls.some(
-        (call) =>
-          call.method === "editMessageText" &&
-          String(call.body.text).includes("Owner OTP issued"),
+      fixture
+        .messages()
+        .at(-1)
+        ?.buttons.map((item) => item.text),
+    ).not.toContain("Rohit · Developer");
+    await fixture.say("/codes", "group");
+    expect(fixture.last()).toContain("No one is waiting");
+    const dev = id("developer");
+    const attempts = [
+      `/users ${phone("developer")}`,
+      `/devices ${phone("developer")}`,
+      `/code ${phone("developer")}`,
+      `/edit_user ${phone("developer")} | X | ${phone("developer")} | -`,
+      `/block_user ${phone("developer")}`,
+      `/reset_user ${phone("developer")}`,
+      `/revoke_device ${phone("developer")} | ${deviceOf("developer")}`,
+    ];
+    for (const text of attempts) {
+      await fixture.say(text, "group");
+      expect(fixture.last()).toContain("Not allowed here");
+    }
+    for (const data of [
+      `users:${dev}`,
+      `edit-user:${dev}`,
+      `block:${dev}`,
+      `reset:${dev}`,
+      `code:${dev}`,
+      `staff:${dev}`,
+      `access:${dev}`,
+      `devices:${dev}`,
+      `codes-for:${dev}`,
+      `revoke:${dev}:${telegramCompactId(deviceOf("developer"))}`,
+    ]) {
+      await fixture.press(data, "group");
+      expect(fixture.last()).toContain("Not allowed here");
+    }
+    expect(
+      fixture.t.all("select nonce from telegram_pending_actions"),
+    ).toHaveLength(0);
+    for (const call of fixture.messages())
+      expect(call.text).not.toContain(phone("developer"));
+  });
+
+  test("shows the developer their own account without role or block controls", async () => {
+    const fixture = bot();
+    await fixture.say(`/users ${phone("developer")}`, "private");
+    expect(
+      fixture
+        .messages()
+        .at(-1)
+        ?.buttons.map((item) => item.text),
+    ).toEqual([
+      "Edit details",
+      "Reset sign-in",
+      "Create code",
+      "Devices",
+      "Signing in",
+      "Users",
+    ]);
+    await fixture.press(fixture.button("Create code"), "private");
+    await fixture.confirm("private");
+    const code = fixture
+      .messages()
+      .filter((call) => call.text.includes("Created sign-in code"));
+    expect(code.map((call) => call.chat)).toEqual([String(fixture.developer)]);
+    expect(
+      fixture.sent.filter((call) => call.chat === String(GROUP)),
+    ).toHaveLength(0);
+  });
+
+  test("is never sent to the group, also when the private chat fails", async () => {
+    const fixture = bot();
+    await fixture.say(`/code ${phone("developer")}`, "private");
+    fixture.state.telegramDown = true;
+    await fixture.confirm("private");
+    expect(
+      fixture.sent.filter((call) => call.chat === String(GROUP)),
+    ).toHaveLength(0);
+  });
+});
+
+describe("changes from Telegram", () => {
+  test("a group member adds staff after confirming, and only they can", async () => {
+    const fixture = bot();
+    await fixture.say("/add_user Kiran | 92222 22222 | -", "group");
+    expect(fixture.last()).toContain("Add staff?");
+    expect(fixture.last()).toContain("+919222222222");
+    expect(fixture.t.all("select id from users")).toHaveLength(5);
+    const data = fixture.button("Confirm");
+    await fixture.press(data, "group", fixture.member + 500);
+    expect(fixture.last()).toContain("Only the person who asked");
+    await fixture.press(data, "private");
+    expect(fixture.last()).toContain("Only the person who asked");
+    await fixture.press(data, "group");
+    expect(fixture.last()).toContain("<b>Done:</b> Person added. By Meena.");
+    expect(
+      fixture.t.all("select role, status from users where name = 'Kiran'"),
+    ).toEqual([{ role: "staff", status: "active" }]);
+    expect(
+      fixture.t.all("select actor_name, action from change_history"),
+    ).toEqual([{ actor_name: "Meena (Telegram)", action: "added" }]);
+    await fixture.press(data, "group");
+    expect(fixture.last()).toContain("already done");
+    expect(fixture.t.all("select id from users")).toHaveLength(6);
+  });
+
+  test("cancel changes nothing", async () => {
+    const fixture = bot();
+    await fixture.say(`/block_user ${phone("staff")}`, "group");
+    const confirmData = fixture.button("Confirm");
+    await fixture.press(fixture.button("Cancel"), "group");
+    expect(fixture.last()).toContain("Cancelled");
+    await fixture.press(confirmData, "group");
+    expect(fixture.last()).toContain("was cancelled");
+    expect(
+      fixture.t.all("select id from users where status = 'disabled'"),
+    ).toHaveLength(0);
+  });
+
+  test("a staff code goes to the group, tap to copy, and signs them in", async () => {
+    const fixture = bot();
+    await fixture.press(`users:${id("staff")}`, "private");
+    await fixture.press(fixture.button("Create code"), "private");
+    await fixture.confirm("private");
+    const notice = fixture
+      .messages()
+      .find((call) => call.text.includes("Created sign-in code"));
+    expect(notice?.chat).toBe(String(GROUP));
+    expect(notice?.text).toContain("Ravi");
+    expect(notice?.text).toContain(phone("staff"));
+    expect(fixture.last()).toContain("sent to the trusted group");
+    const code = /<code>([A-Z2-9]{4})-([A-Z2-9]{4})<\/code>/.exec(
+      notice?.text ?? "",
+    );
+    const request = {
+      requestId: crypto.randomUUID(),
+      claimSecret: "A".repeat(43),
+    };
+    const meta = {
+      installationId: "new-device-000000002",
+      platform: "web",
+      label: "PC",
+    };
+    await startLogin(
+      fixture.t.db,
+      { ...request, identifier: phone("staff") },
+      meta,
+    );
+    const claimed = await claimLogin(
+      fixture.t.db,
+      { ...request, ticket: "", code: `${code?.[1]}${code?.[2]}` },
+      meta,
+      baseEnv.TOTP_ENCRYPTION_KEY,
+    );
+    expect(claimed?.userId).toBe(PEOPLE.staff.id);
+    // Codes never reach the confirmation store or History.
+    expect(
+      JSON.stringify([
+        fixture.t.all("select * from telegram_pending_actions"),
+        fixture.t.all("select * from change_history"),
+      ]),
+    ).not.toContain(`${code?.[1]}${code?.[2]}`);
+  });
+
+  test("access and roles are set with buttons", async () => {
+    const fixture = bot();
+    await fixture.press(`users:${id("staff")}`, "group");
+    await fixture.press(fixture.button("Access"), "group");
+    await fixture.press(fixture.button("Orders: Hidden"), "group");
+    await fixture.press(fixture.button("Edit"), "group");
+    await fixture.confirm("group");
+    await fixture.press(`access:${id("staff")}`, "group");
+    await fixture.press(fixture.button("Delete: Off"), "group");
+    await fixture.confirm("group");
+    const stored = () =>
+      JSON.parse(
+        String(
+          fixture.t.all(
+            "select access from users where id = ?",
+            PEOPLE.staff.id,
+          )[0].access,
+        ),
+      ) as Record<string, unknown>;
+    expect(stored()).toMatchObject({
+      orders: "edit",
+      job_work: "hidden",
+      delete: true,
+    });
+    await fixture.press(`users:${id("staff")}`, "group");
+    await fixture.press(fixture.button("Make admin"), "group");
+    await fixture.confirm("group");
+    expect(
+      fixture.t.all("select role from users where id = ?", PEOPLE.staff.id),
+    ).toEqual([{ role: "admin" }]);
+    await fixture.press(`users:${id("staff")}`, "group");
+    await fixture.press(fixture.button("Make staff"), "group");
+    await fixture.confirm("group");
+    expect(stored()).toMatchObject({ orders: "hidden", delete: false });
+    await fixture.say("/history", "group");
+    expect(fixture.last()).toContain("• Orders: Hidden → Edit");
+    expect(fixture.last()).toContain("• Delete: Off → On");
+    expect(fixture.last()).toContain(
+      "<b>Meena (Telegram)</b> edited User Ravi",
+    );
+  });
+
+  test("the last admin stays", async () => {
+    const fixture = bot("developer", "admin");
+    await fixture.say(`/block_user ${phone("admin")}`, "private");
+    await fixture.confirm("private");
+    expect(fixture.last()).toContain("At least one active admin");
+    expect(fixture.t.all("select status from users")).toEqual([
+      { status: "active" },
+      { status: "active" },
+    ]);
+  });
+
+  test("editing uses - for a blank and devices can be removed", async () => {
+    const fixture = bot();
+    await fixture.say(
+      `/edit_user ${phone("staff")} | Ravi K | - | ravi@example.com`,
+      "group",
+    );
+    await fixture.confirm("group");
+    expect(
+      fixture.t.all(
+        "select name, phone, email from users where id = ?",
+        PEOPLE.staff.id,
       ),
-    ).toBe(true);
-    fixture.done();
+    ).toEqual([{ name: "Ravi K", phone: null, email: "ravi@example.com" }]);
+    await fixture.say(`/devices ${phone("staff2")}`, "group");
+    await fixture.press(fixture.button("Remove Sita's phone"), "group");
+    await fixture.confirm("group");
+    expect(
+      fixture.t.all(
+        "select id from devices where id = ? and revoked_at is null",
+        deviceOf("staff2"),
+      ),
+    ).toHaveLength(0);
+  });
+
+  test("every value in a message is escaped", async () => {
+    const fixture = bot();
+    fixture.t.sqlite.run("update users set name = ? where id = ?", [
+      '<a href="x">Evil</a> & co\nCode: AAAA',
+      PEOPLE.staff.id,
+    ]);
+    await fixture.press(`users:${id("staff")}`, "group");
+    expect(fixture.last()).toContain(
+      '<b>&lt;a href="x"&gt;Evil&lt;/a&gt; &amp; co Code: AAAA</b>',
+    );
+    expect(fixture.last()).not.toContain("<a ");
+  });
+
+  test("a failed message never undoes a confirmed change", async () => {
+    const fixture = bot();
+    await fixture.say(`/block_user ${phone("staff")}`, "group");
+    fixture.state.telegramDown = true;
+    await fixture.confirm("group");
+    expect(
+      fixture.t.all("select status from users where id = ?", PEOPLE.staff.id),
+    ).toEqual([{ status: "disabled" }]);
+  });
+
+  test("/setup makes the developer and sends its code to the private chat only", async () => {
+    const fixture = bot("developer");
+    for (const table of ["sessions", "devices", "users"])
+      fixture.t.sqlite.run(`delete from ${table}`);
+    await fixture.say("/add_user Kiran | 9222222222 | -", "group");
+    expect(fixture.last()).toContain("Run /setup MOBILE");
+    await fixture.say("/setup 9000000001", "private");
+    await fixture.confirm("private");
+    const code = fixture
+      .messages()
+      .filter((call) => call.text.includes("Developer setup code"));
+    expect(code.map((call) => call.chat)).toEqual([String(fixture.developer)]);
+    expect(code[0].text).toMatch(/<code>[A-Z2-9]{4}-[A-Z2-9]{4}<\/code>/);
+    expect(fixture.t.all("select role, status from users")).toEqual([
+      { role: "developer", status: "pending" },
+    ]);
+    await fixture.say("/setup 9111111111", "private");
+    await fixture.confirm("private");
+    expect(fixture.last()).toContain("only on an empty database");
+  });
+
+  test("status, logs and waiting requests answer", async () => {
+    const fixture = bot();
+    await fixture.say("/status", "group");
+    expect(fixture.last()).toContain("database is responding");
+    await fixture.say("/logs", "group");
+    expect(fixture.last()).toContain("Failure logs are unavailable");
+    await startLogin(
+      fixture.t.db,
+      {
+        requestId: crypto.randomUUID(),
+        claimSecret: "A".repeat(43),
+        identifier: phone("staff"),
+      },
+      { installationId: "new-device-000000003", platform: "web", label: "<i>" },
+    );
+    await fixture.say("/codes", "group");
+    expect(fixture.last()).toContain("Ravi (Staff)");
+    expect(fixture.last()).toContain("<code>&lt;i&gt;</code>");
   });
 });

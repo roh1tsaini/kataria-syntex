@@ -3,7 +3,9 @@ import type {
   QrLoginInfo,
   QrLoginInfoQuery,
 } from "@kataria-syntex/shared/devices";
+import { parseUserRole } from "@kataria-syntex/shared/access";
 import { changedRows, type Db, type Database } from "../lib/db";
+import type { NoticePerson } from "../lib/delivery/index";
 import { devices, qrLogins } from "../db/schema";
 import { generateId, generateQrLoginCode, timingSafeEqual } from "../lib/token";
 import { toIso, toDate } from "../lib/datetime";
@@ -218,7 +220,14 @@ type QrClaimResult =
   | { status: "pending"; reason?: "invalid_proof" }
   | { status: "expired" }
   | { status: "not_found" }
-  | { status: "ok"; userId: string; session: { token: string } };
+  | {
+      status: "ok";
+      userId: string;
+      person: NoticePerson;
+      deviceLabel: string;
+      newDevice: boolean;
+      session: { token: string };
+    };
 
 /**
  * Claim an approved self-only request. The new session always belongs to the
@@ -382,7 +391,18 @@ export async function claimQrLogin(
           device: reservedDevice,
         },
       );
-      return { status: "ok", userId: actor.id, session };
+      return {
+        status: "ok",
+        userId: actor.id,
+        person: {
+          name: actor.name,
+          role: parseUserRole(actor.role) ?? "staff",
+          phone: actor.phone,
+        },
+        deviceLabel: row.deviceLabel,
+        newDevice: !reservedDevice || !!reservedDevice.revokedAt,
+        session,
+      };
     });
   } catch (error) {
     if (error instanceof AuthorizationError) return { status: "pending" };

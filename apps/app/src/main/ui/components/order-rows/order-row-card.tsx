@@ -14,6 +14,7 @@ import {
   orderRowStatusLine,
   orderRowSteps,
 } from "./order-row-helpers";
+import { primaryAllowed, type OrderRowAllowed } from "./order-row-menu";
 
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE_PX = 8;
@@ -24,6 +25,9 @@ type SharedRowProps = {
   today: string;
   selected: boolean;
   selectionActive: boolean;
+  allowed: OrderRowAllowed;
+  /** Ticking rows only matters where a bulk action exists. */
+  selectable: boolean;
   isLast: boolean;
   start?: number;
   measure?: (element: HTMLElement | null) => void;
@@ -46,6 +50,8 @@ export const OrderRowLine = memo(function OrderRowLine({
   today,
   selected,
   selectionActive,
+  allowed,
+  selectable,
   isLast,
   start,
   measure,
@@ -81,18 +87,20 @@ export const OrderRowLine = memo(function OrderRowLine({
       onContextMenu={(event) => onContextMenu(event, row)}
     >
       <div className="order-row-check-wrap" role="cell">
-        <Checkbox
-          checked={selected}
-          aria-label={`Select ${rowLabel}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            if (event.shiftKey) {
-              event.preventDefault();
-              onToggleSelect(row, index, true);
-            }
-          }}
-          onChange={() => onToggleSelect(row, index, false)}
-        />
+        {selectable && (
+          <Checkbox
+            checked={selected}
+            aria-label={`Select ${rowLabel}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (event.shiftKey) {
+                event.preventDefault();
+                onToggleSelect(row, index, true);
+              }
+            }}
+            onChange={() => onToggleSelect(row, index, false)}
+          />
+        )}
       </div>
 
       <div className="order-row-line-item" role="cell">
@@ -158,19 +166,21 @@ export const OrderRowLine = memo(function OrderRowLine({
         data-dimmed={selectionActive ? "true" : undefined}
         role="cell"
       >
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="order-row-line-action-btn"
-          aria-label={`${primary.label} for ${rowLabel}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onPrimaryAction(row);
-          }}
-        >
-          {primary.shortLabel}
-        </Button>
+        {primaryAllowed(primary.kind, allowed) && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="order-row-line-action-btn"
+            aria-label={`${primary.label} for ${rowLabel}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPrimaryAction(row);
+            }}
+          >
+            {primary.shortLabel}
+          </Button>
+        )}
         <RegisterActions record={rowLabel} actions={actions} />
       </div>
     </div>
@@ -203,6 +213,8 @@ export const OrderRowCard = memo(function OrderRowCard({
   today,
   selected,
   selectionActive,
+  allowed,
+  selectable,
   phone,
   isLast,
   start,
@@ -227,7 +239,7 @@ export const OrderRowCard = memo(function OrderRowCard({
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (!phone || event.pointerType === "mouse") return;
+    if (!selectable || !phone || event.pointerType === "mouse") return;
     const target = event.target;
     if (
       target instanceof Element &&
@@ -261,7 +273,7 @@ export const OrderRowCard = memo(function OrderRowCard({
     { dueDate: row.dueDate, stage: row.stage },
     today,
   );
-  const showCheckbox = !phone || selectionActive || selected;
+  const showCheckbox = selectable && (!phone || selectionActive || selected);
   const rowLabel = `${headline}, ${meta.orderAndParty}`;
   const isCancelled = row.stage === "cancelled";
 
@@ -407,17 +419,19 @@ export const OrderRowCard = memo(function OrderRowCard({
           className="order-row-foot-actions"
           data-dimmed={selectionActive ? "true" : undefined}
         >
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={(event) => {
-              event.stopPropagation();
-              onPrimaryAction(row);
-            }}
-          >
-            {primary.label}
-          </Button>
+          {primaryAllowed(primary.kind, allowed) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={(event) => {
+                event.stopPropagation();
+                onPrimaryAction(row);
+              }}
+            >
+              {primary.label}
+            </Button>
+          )}
         </div>
       </div>
     </article>

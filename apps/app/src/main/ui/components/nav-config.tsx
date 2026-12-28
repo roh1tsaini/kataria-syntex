@@ -6,10 +6,14 @@ import {
   FileSpreadsheet,
   BarChart3,
   FlaskConical,
+  History,
   Settings,
   Trash,
+  Users,
   type LucideIcon,
 } from "lucide-react";
+import type { AccessHolder } from "@kataria-syntex/shared/access";
+import { canOpenPath } from "@/ui/lib/route-access";
 export type NavItem = {
   to: string;
   label: string;
@@ -69,6 +73,16 @@ export const SECTIONS: NavSection[] = [
         icon: Trash,
       },
       {
+        to: "/history",
+        label: "History",
+        icon: History,
+      },
+      {
+        to: "/users",
+        label: "Users",
+        icon: Users,
+      },
+      {
         to: "/settings",
         label: "Settings",
         icon: Settings,
@@ -76,6 +90,18 @@ export const SECTIONS: NavSection[] = [
     ],
   },
 ];
+
+/** The page sections as this person sees them: a hidden page has no entry
+ *  point, and a section left empty has no heading. Settings is not listed: it
+ *  opens from the footer. */
+export function sectionsFor(user: AccessHolder | null): NavSection[] {
+  return SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter(
+      (item) => item.to !== "/settings" && canOpenPath(user, item.to),
+    ),
+  })).filter((section) => section.items.length > 0);
+}
 
 const WORKSPACE_ORIGIN = "https://workspace.invalid";
 
@@ -118,6 +144,11 @@ export function taskTabLabel(path: string, href: string): string | null {
   if (path === "/masters") {
     if (top === "form") return "Add master";
     if (top.startsWith("form:")) return "Edit master";
+  }
+  if (path === "/users") {
+    if (top === "new") return "Add user";
+    if (top.startsWith("view:")) return "User";
+    if (top.startsWith("edit:")) return "Edit user";
   }
   return null;
 }

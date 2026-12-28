@@ -1,6 +1,8 @@
+import { burstAlertMessage } from "../auth/telegram-messages";
 import type { Env } from "../env";
 import { consumeFastBudget } from "./fast-budget";
-import { sendPrivateGroupMessage } from "./telegram";
+import { sendGroupMessage } from "./telegram";
+import type { Markup } from "./telegram-html";
 
 /**
  * Per-authenticated-device burst shield. This is an engineering default, not a
@@ -35,22 +37,20 @@ export function consumeDeviceBurst(
     : { allowed: false, retryAfterSeconds: RETRY_AFTER_SECONDS };
 }
 
-export type OwnerMessageSender = (
+export type GroupMessageSender = (
   env: Pick<Env, "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN">,
-  text: string,
+  message: Markup,
 ) => Promise<boolean>;
 
 /** Only a short server-generated reference is shown; no request or user content. */
-export function burstAlertText(deviceId: string): string {
+export function burstAlert(deviceId: string): Markup {
   const reference =
     deviceId.replace(/[^A-Za-z0-9]/g, "").slice(0, 8) || "unknown";
-  return [
-    "threads. traffic shield",
-    `Device: ${reference}`,
-    `Limit: ${DEVICE_BURST_LIMIT} signed-in requests per minute`,
-    `Alert grouping: one per device per ${DEVICE_BURST_ALERT_WINDOW_MS / 60_000} minutes`,
-    "This device is temporarily throttled. No session or account was changed.",
-  ].join("\n");
+  return burstAlertMessage(
+    reference,
+    DEVICE_BURST_LIMIT,
+    DEVICE_BURST_ALERT_WINDOW_MS / 60_000,
+  );
 }
 
 /**
@@ -61,7 +61,7 @@ export async function alertDeviceBurst(
   env: Env,
   deviceId: string,
   now = Date.now(),
-  send: OwnerMessageSender = sendPrivateGroupMessage,
+  send: GroupMessageSender = sendGroupMessage,
 ): Promise<boolean> {
   if (
     !consumeFastBudget(
@@ -73,7 +73,7 @@ export async function alertDeviceBurst(
   )
     return false;
   try {
-    return await send(env, burstAlertText(deviceId));
+    return await send(env, burstAlert(deviceId));
   } catch {
     return false;
   }

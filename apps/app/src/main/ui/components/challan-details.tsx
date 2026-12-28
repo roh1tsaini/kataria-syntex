@@ -22,6 +22,7 @@ import {
   groupChallanRows,
 } from "./challan-delivery-groups";
 import { KgValue, MutedValue } from "./detail-values";
+import { useAccess } from "@/ui/hooks/use-access";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { SavedBoxTable } from "./saved-box-table";
 import { TareBreakdownTrigger } from "./tare-controls";
@@ -59,6 +60,9 @@ export function ChallanDetailsPage({
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
   const phone = useFormFactor();
+  const access = useAccess("challans");
+  // Order numbers come from the order records, which need the Orders page.
+  const ordersView = useAccess("orders").view;
   const financialYear = record.financialYear || financialYearLabel(record.date);
   useWorkTabLabel(
     record.challanType === "custom" ? "Custom challan" : "Delivery challan",
@@ -81,7 +85,7 @@ export function ChallanDetailsPage({
   const orderQueries = useQueries({
     queries: orderIds.map((orderId) => ({
       ...orderDetailQuery(account, record.companyId, orderId),
-      enabled: Boolean(account && record.companyId && orderId),
+      enabled: Boolean(ordersView && account && record.companyId && orderId),
       staleTime: 60_000,
     })),
   });
@@ -95,7 +99,7 @@ export function ChallanDetailsPage({
   }, [orderIds, orderQueries]);
 
   const facts: { label: string; value: ReactNode }[] = [
-    ...(record.challanType !== "custom" && orderIds.length > 0
+    ...(ordersView && record.challanType !== "custom" && orderIds.length > 0
       ? [
           {
             label: orderIds.length === 1 ? "Order" : "Orders",
@@ -152,7 +156,7 @@ export function ChallanDetailsPage({
   const actions = (
     <>
       <MoreMenu items={moreItems} label="More challan actions" />
-      {primary}
+      {access.edit && primary}
     </>
   );
 
@@ -233,17 +237,18 @@ export function ChallanDetailsPage({
                 lotNo: group.lotNo,
                 denier: group.denier,
                 color: group.colorLabel,
-                note: group.orderId ? (
-                  <span className="flex flex-wrap items-center gap-(--space-2)">
-                    <Link
-                      className="record-link"
-                      to={`/orders?task=detail:${encodeURIComponent(group.orderId)}`}
-                    >
-                      {orderNoById.get(group.orderId) ?? "Order"}
-                    </Link>
-                    {isFinished && badgeForFinishedByChallan()}
-                  </span>
-                ) : undefined,
+                note:
+                  ordersView && group.orderId ? (
+                    <span className="flex flex-wrap items-center gap-(--space-2)">
+                      <Link
+                        className="record-link"
+                        to={`/orders?task=detail:${encodeURIComponent(group.orderId)}`}
+                      >
+                        {orderNoById.get(group.orderId) ?? "Order"}
+                      </Link>
+                      {isFinished && badgeForFinishedByChallan()}
+                    </span>
+                  ) : undefined,
                 boxes: group.rows.map((row) => {
                   const weights = challanRowWeights(row, record.tareItems);
                   return {
@@ -291,7 +296,7 @@ export function ChallanDetailsPage({
                     {group.lotNo && (
                       <Badge variant="secondary">Lot {group.lotNo}</Badge>
                     )}
-                    {group.orderId && (
+                    {ordersView && group.orderId && (
                       <Link
                         className="record-link text-(length:--text-dense)"
                         to={`/orders?task=detail:${encodeURIComponent(group.orderId)}`}
@@ -375,12 +380,17 @@ export function ChallanDetailsPage({
         )}
       </section>
 
-      <div className="job-detail-danger">
-        <Button variant="destructive-outline" onClick={() => onDelete(record)}>
-          <Trash aria-hidden="true" />
-          Delete challan
-        </Button>
-      </div>
+      {access.remove && (
+        <div className="job-detail-danger">
+          <Button
+            variant="destructive-outline"
+            onClick={() => onDelete(record)}
+          >
+            <Trash aria-hidden="true" />
+            Delete challan
+          </Button>
+        </div>
+      )}
     </WorkPage>
   );
 }

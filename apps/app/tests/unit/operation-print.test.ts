@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { challanRecordSchema } from "@kataria-syntex/shared";
+import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import type { ChallanRecord, MasterRecord } from "@kataria-syntex/shared";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { masterListQuery } from "../../src/main/lib/masters-api";
@@ -432,6 +433,8 @@ describe("printing with soft-deleted masters", () => {
       name: "Print test",
       phone: "+919000000000",
       email: null,
+      role: "developer" as const,
+      access: NO_ACCESS,
       status: "active" as const,
       authVersion: 1,
       createdAt: "2026-01-01T00:00:00.000Z",

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import {
   ORDER_CREATE_OPERATION_SCOPE,
@@ -16,7 +16,7 @@ import type {
   OrderUpdateInput,
 } from "@kataria-syntex/shared/orders";
 import { businessTransaction } from "../auth/permissions";
-import type { AuthContext } from "../auth/session";
+import type { Actor } from "../auth/session";
 import {
   qualities,
   companies,
@@ -28,10 +28,19 @@ import {
   orderSequences,
 } from "../db/schema";
 import type { Database, Transaction } from "../lib/db";
+import { toIso } from "../lib/datetime";
 import { executeStockOperation } from "../lib/stock-operation";
 import { generateId } from "../lib/token";
+import { historyActor, recordHistory } from "./history";
 import { recalculateOrderLineProgress } from "./job-work-flow";
+import {
+  orderChanges,
+  orderHistory,
+  orderStatusChanges,
+} from "./order-history";
 import { hydrateOrders, OrderError } from "./orders";
+
+const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 type Input = OrderCreateInput | OrderUpdateInput;
 async function validateColors(
@@ -227,7 +236,7 @@ async function current(
 }
 export async function createOrder(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   input: OrderCreateInput,
   operation: StockOperationReference,
 ): Promise<OrderSaveResult> {
@@ -293,6 +302,7 @@ export async function createOrder(
         now,
       );
       const saved = await hydrated(tx, row);
+      await recordHistory(tx, historyActor(auth), [orderHistory("added", row)]);
       return { order: saved };
     };
     return executeStockOperation(
@@ -311,17 +321,15 @@ export async function createOrder(
 }
 export async function updateOrder(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   company: string,
   id: string,
   input: OrderUpdateInput,
 ): Promise<{ order: OrderRecord }> {
   return businessTransaction(db, auth, async (tx) => {
     const row = await lockedOrder(tx, company, id, input.revision);
-    const existing = await tx
-      .select()
-      .from(orderLines)
-      .where(eq(orderLines.orderId, id));
+    const before = await hydrated(tx, row);
+    const existing = before.lines;
     // A closed line records work already promised or refused. Dropping it would
     // move a completed order back to open with no status change and no reason,
     // so only a status action may reopen a line.
@@ -375,7 +383,7 @@ export async function updateOrder(
         status: orderStatusSchema.parse(old?.status ?? "open"),
         statusReason: old?.statusReason ?? null,
         statusChangedAt: old?.statusChangedAt ?? null,
-        createdAt: old?.createdAt ?? now,
+        createdAt: now,
         updatedAt: now,
       };
     });
@@ -443,12 +451,15 @@ export async function updateOrder(
       await recalculateOrderLineProgress(tx, company, touchedLineIds, now);
     }
     const after = await current(tx, company, id);
+    await recordHistory(tx, historyActor(auth), [
+      orderHistory("edited", row, orderChanges(before, after)),
+    ]);
     return { order: after };
   });
 }
 export async function changeOrderStatus(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   company: string,
   id: string,
   action: OrderStatusAction,
@@ -552,12 +563,19 @@ export async function changeOrderStatus(
       );
     await recalculateOrderLineProgress(tx, company, [...changed], now);
     const after = await current(tx, company, id);
+    await recordHistory(tx, historyActor(auth), [
+      orderHistory(
+        "edited",
+        row,
+        orderStatusChanges(row, after, existing, after.lines),
+      ),
+    ]);
     return { order: after };
   });
 }
 export async function deleteOrder(
   db: Database,
-  auth: AuthContext,
+  auth: Actor,
   company: string,
   id: string,
   revision: number,
@@ -569,5 +587,43 @@ export async function deleteOrder(
       .update(orders)
       .set({ deletedAt: now, updatedAt: now, revision: row.revision + 1 })
       .where(eq(orders.id, id));
+    await recordHistory(tx, historyActor(auth), [orderHistory("deleted", row)]);
+  });
+}
+
+/** Restores an order deleted within the Recycle bin window. */
+export async function restoreOrder(
+  db: Database,
+  auth: Actor,
+  company: string,
+  id: string,
+): Promise<void> {
+  await businessTransaction(db, auth, async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.id, id),
+          eq(orders.companyId, company),
+          isNotNull(orders.deletedAt),
+          gt(orders.deletedAt, toIso(new Date(Date.now() - RETENTION_MS))),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (
+      !row?.deletedAt ||
+      new Date(row.deletedAt).getTime() + RETENTION_MS <= Date.now()
+    )
+      throw new OrderError("not_found", 404);
+    const now = toIso(new Date());
+    await tx
+      .update(orders)
+      .set({ deletedAt: null, updatedAt: now, revision: row.revision + 1 })
+      .where(eq(orders.id, id));
+    await recordHistory(tx, historyActor(auth), [
+      orderHistory("restored", row),
+    ]);
   });
 }

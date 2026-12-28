@@ -50,6 +50,7 @@ import { LoadingButton } from "@/ui/components/loading-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { toast } from "@/ui/components/toast";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import {
@@ -450,6 +451,7 @@ const OrdersTableList = memo(function OrdersTableList({
   rows,
   windowKey,
   link,
+  showActions,
   actionsFor,
   overdue,
   footer,
@@ -460,6 +462,7 @@ const OrdersTableList = memo(function OrdersTableList({
   sort: RegisterSort<SortKey>;
   onSortChange: (next: RegisterSort<SortKey>) => void;
   link: (row: OrderRecord) => ReactNode;
+  showActions: boolean;
   actionsFor: (row: OrderRecord) => readonly RegisterAction[];
   overdue: (row: OrderRecord) => boolean;
   footer: ReactNode;
@@ -473,7 +476,12 @@ const OrdersTableList = memo(function OrdersTableList({
   const items = listWindow.getVirtualItems();
   const totalHeight = listWindow.getTotalSize();
   return (
-    <div className="order-rows-list-frame" role="table" aria-label="Orders">
+    <div
+      className="order-rows-list-frame"
+      role="table"
+      aria-label="Orders"
+      data-actionless={showActions ? undefined : ""}
+    >
       <div className="orders-full-header-row" role="row">
         <span role="columnheader">Party / order</span>
         <span role="columnheader" className="order-rows-header-num">
@@ -490,9 +498,11 @@ const OrdersTableList = memo(function OrdersTableList({
         </span>
         <span role="columnheader">Dates</span>
         <span role="columnheader">Status</span>
-        <span role="columnheader" className="order-rows-header-actions">
-          Actions
-        </span>
+        {showActions && (
+          <span role="columnheader" className="order-rows-header-actions">
+            Actions
+          </span>
+        )}
       </div>
       <ul
         ref={listRef}
@@ -562,16 +572,18 @@ const OrdersTableList = memo(function OrdersTableList({
                 <div className="register-badges" role="cell">
                   <OrderStatusBadge status={row.status} />
                 </div>
-                <div
-                  className="order-row-line-actions"
-                  data-actions=""
-                  role="cell"
-                >
-                  <RegisterActions
-                    record={orderName(row)}
-                    actions={actionsFor(row)}
-                  />
-                </div>
+                {showActions && (
+                  <div
+                    className="order-row-line-actions"
+                    data-actions=""
+                    role="cell"
+                  >
+                    <RegisterActions
+                      record={orderName(row)}
+                      actions={actionsFor(row)}
+                    />
+                  </div>
+                )}
               </div>
             </li>
           );
@@ -619,6 +631,8 @@ export function OrdersPage() {
   );
   const { mode, setMode } = useOrdersMode();
   useIdlePreload(ORDER_LAYERS);
+  const canEdit = useAccess("orders").edit;
+  const manager = useIsManager();
   const phone = useFormFactor();
   const compactDesktop = useCompactDesktopList();
   const wide = useWideLayout();
@@ -1075,6 +1089,7 @@ export function OrdersPage() {
     (row: OrderRecord): RegisterAction[] => {
       const num = formatOrderNumber(row.number);
       const list: RegisterAction[] = [];
+      if (!canEdit) return list;
       if (row.status === "completed" || row.status === "cancelled") {
         if (canTransitionOrder(row, "open")) {
           list.push({
@@ -1102,7 +1117,7 @@ export function OrdersPage() {
       }
       return list;
     },
-    [requestStatusChange],
+    [requestStatusChange, canEdit],
   );
 
   const pickerTransitions = useMemo(() => {
@@ -1190,14 +1205,16 @@ export function OrdersPage() {
           <PageHeader
             title="Orders"
             action={
-              <PagePrimaryAction
-                disabled={!companyId}
-                onClick={startNewOrder}
-                onPointerEnter={preloadOrderForm}
-                onFocus={preloadOrderForm}
-                icon={<Plus aria-hidden />}
-                label="New order"
-              />
+              canEdit && (
+                <PagePrimaryAction
+                  disabled={!companyId}
+                  onClick={startNewOrder}
+                  onPointerEnter={preloadOrderForm}
+                  onFocus={preloadOrderForm}
+                  icon={<Plus aria-hidden />}
+                  label="New order"
+                />
+              )
             }
           />
           {loaded && companies.length === 0 ? (
@@ -1209,17 +1226,21 @@ export function OrdersPage() {
                   </EmptyMedia>
                   <EmptyTitle>Add a company first</EmptyTitle>
                   <EmptyDescription>
-                    Orders belong to a company.
+                    {manager
+                      ? "Orders belong to a company."
+                      : "An admin needs to add a company."}
                   </EmptyDescription>
                 </EmptyHeader>
-                <EmptyContent>
-                  <Button
-                    nativeButton={false}
-                    render={<Link to="/masters?list=company" />}
-                  >
-                    Add company
-                  </Button>
-                </EmptyContent>
+                {manager && (
+                  <EmptyContent>
+                    <Button
+                      nativeButton={false}
+                      render={<Link to="/masters?list=company" />}
+                    >
+                      Add company
+                    </Button>
+                  </EmptyContent>
+                )}
               </Empty>
             </RegisterCard>
           ) : !companyId ? (
@@ -1383,12 +1404,14 @@ export function OrdersPage() {
                                 deliveries row by row.
                               </EmptyDescription>
                             </EmptyHeader>
-                            <EmptyContent>
-                              <Button onClick={startNewOrder}>
-                                <Plus aria-hidden />
-                                New order
-                              </Button>
-                            </EmptyContent>
+                            {canEdit && (
+                              <EmptyContent>
+                                <Button onClick={startNewOrder}>
+                                  <Plus aria-hidden />
+                                  New order
+                                </Button>
+                              </EmptyContent>
+                            )}
                           </Empty>
                         )}
                       </RegisterCard>
@@ -1412,6 +1435,7 @@ export function OrdersPage() {
                             sort={sort}
                             onSortChange={setSort}
                             link={link}
+                            showActions={canEdit}
                             actionsFor={actionsFor}
                             overdue={overdue}
                             footer={footer}

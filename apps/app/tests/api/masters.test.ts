@@ -216,11 +216,11 @@ describe("master delete route", () => {
   test("DELETE blocks removing the last active company with 409", async () => {
     const bodies = mockApi((query) => {
       if (
-        /^select `id` from `companies`.*`id` = 'comp-1'.*for update$/.test(
+        /^select `id`, `name` from `companies`.*`id` = 'comp-1'.*for update$/.test(
           query,
         )
       )
-        return rowReply({ id: "comp-1" });
+        return rowReply({ id: "comp-1", name: "Kataria Syntex" });
       if (/^select `id` from `companies`.*for update$/.test(query))
         return rowReply({ id: "comp-1" });
       return null;

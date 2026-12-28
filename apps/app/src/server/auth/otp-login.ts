@@ -1,92 +1,113 @@
-import { and, asc, desc, eq, gt, isNull, lt } from "drizzle-orm";
+/**
+ * Unified code login: one start and one claim flow for every account.
+ *
+ * The server alone decides what an identifier is: an active account, the
+ * developer still waiting for /setup, or an unknown or blocked identifier.
+ * All three get the same generic challenge and do the same work. Challenges
+ * live in login_codes. A requested code is delivered by the route; a created
+ * code (sign-in-code.ts) is accepted on any challenge of the same person.
+ */
+import { and, asc, desc, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import type {
   LoginClaimRequest,
   LoginStartRequest,
 } from "@kataria-syntex/shared/auth";
+import { parseUserRole, type UserRole } from "@kataria-syntex/shared/access";
 import { devices, loginCodes, users } from "../db/schema";
 import {
   changedRows,
   isDuplicateKey,
   type Database,
+  type Db,
   type Transaction,
 } from "../lib/db";
-import { generateStaffOtpCode, sha256Hex, timingSafeEqual } from "../lib/token";
+import type { Notice, NoticePerson } from "../lib/delivery/index";
+import { generateLoginCode, sha256Hex, timingSafeEqual } from "../lib/token";
 import { detectIdentifier } from "../lib/identifier";
-import { configuredOwnerId, lockUsers, type LockedUser } from "./authority";
+import { lockUsers } from "./authority";
 import { createSessionForUser, type DeviceMeta } from "./session";
 import { AuthFlowError } from "./errors";
 import {
-  managementRead,
-  recordManagementEvent,
-  type ManagementActor,
-} from "./management";
-import { ownerSetupBudgetKey, ownerSetupCodeHash } from "./owner-setup";
-import { requireUserId } from "./staff-inputs";
-
-/**
- * Unified code login: one start and one claim flow for every active user.
- *
- * The server alone decides what an identifier is: a real active account, a
- * pending configured owner completing /setup, or an unknown/disabled
- * identifier that gets an indistinguishable generic challenge. Challenges
- * live in login_codes; eligible accounts get an 8-digit code stored only as a
- * hash. Delivery routing happens in the route: the configured owner's code
- * goes only to the owner's private chat, every other user's code goes to the
- * configured group when one is set, otherwise to the owner's private chat.
- */
+  CREATED_CODE_ATTEMPTS,
+  createdCodeBudgetKey,
+  createdCodeHash,
+} from "./sign-in-code";
 
 const LOGIN_CODE_TTL_MS = 5 * 60_000;
 const LOGIN_CODE_ATTEMPTS = 5;
 const START_WINDOW_MS = 15 * 60_000;
+/** Code messages per person in one window. Later requests are accepted but send nothing. */
 const START_MAX_PER_WINDOW = 5;
 
-type LoginKind = "owner" | "user" | "unknown";
 type LoginProof = { requestId: string; claimSecret: string };
-
-type LoginDelivery =
-  | { kind: "owner"; otp: string; expiresAt: string }
-  | {
-      kind: "user";
-      name: string;
-      otp: string;
-      deviceLabel: string;
-      expiresAt: string;
-    };
 
 type StartLoginResult = {
   requestId: string;
   expiresAt: string;
-  /** Set only when a code was minted for a real account; null for unknown identifiers. */
-  notification: LoginDelivery | null;
+  /** What to deliver; null for anyone who gets no message. */
+  notice: Notice | null;
 };
 
 type ClaimLoginResult = {
   userId: string;
-  name: string;
+  person: NoticePerson;
+  deviceLabel: string;
   newDevice: boolean;
   session: { token: string };
 };
 
-type ActiveLoginCode = {
+type SignInRequest = {
   requestId: string;
   userId: string;
   name: string;
-  phone: string;
+  role: UserRole;
+  phone: string | null;
   deviceLabel: string;
   createdAt: string;
   expiresAt: string;
 };
 
-type LoginCodesPage = {
-  codes: ActiveLoginCode[];
-  nextCursor: string | null;
-};
-
 /** The high-entropy claim secret is never stored, preventing offline guesses from SQL alone. */
-function loginCodeHash(proof: LoginProof, otp: string): Promise<string> {
+function loginCodeHash(proof: LoginProof, code: string): Promise<string> {
   return sha256Hex(
-    JSON.stringify(["login-code", proof.requestId, proof.claimSecret, otp]),
+    JSON.stringify(["login-code", proof.requestId, proof.claimSecret, code]),
   );
+}
+
+/** A lookup key for someone who is not there, so both paths read one row. */
+const missingId = (identifierHash: string) =>
+  `missing:${identifierHash.slice(0, 28)}`;
+
+/** Sign-in works for active accounts and for the developer finishing /setup. */
+function mayStart(status: string, role: UserRole | null): boolean {
+  return (
+    !!role &&
+    (status === "active" || (status === "pending" && role === "developer"))
+  );
+}
+
+async function sentRecently(
+  tx: Transaction,
+  budgetKey: string,
+  now: number,
+  max: number,
+) {
+  return (
+    await tx
+      .select({ id: loginCodes.id })
+      .from(loginCodes)
+      .where(
+        and(
+          eq(loginCodes.budgetKey, budgetKey),
+          gt(
+            loginCodes.createdAt,
+            new Date(now - START_WINDOW_MS).toISOString(),
+          ),
+        ),
+      )
+      .limit(max)
+      .for("update")
+  ).length;
 }
 
 export async function startLogin(
@@ -105,7 +126,7 @@ export async function startLogin(
   const column = identifier.type === "email" ? users.email : users.phone;
   // The plain read outside the transaction only discovers which row to lock;
   // the locking read inside decides eligibility, so known, unknown and
-  // disabled identifiers all cost one indexed lookup.
+  // blocked identifiers all cost one indexed lookup.
   const candidate = (
     await db
       .select({ id: users.id })
@@ -113,45 +134,32 @@ export async function startLogin(
       .where(eq(column, identifier.value))
       .limit(1)
   )[0];
-  const ownerId = await configuredOwnerId(db);
-  if (!ownerId) throw new AuthFlowError("auth_not_ready", 503);
   const installationId = meta.installationId;
   return db.transaction(async (tx) => {
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
-    // Keep a matching lookup for unknown identities without locking a real account.
-    const lockedId = candidate?.id ?? `missing:${identifierHash.slice(0, 28)}`;
     const target = (
       await tx
         .select({
           id: users.id,
           name: users.name,
+          phone: users.phone,
+          role: users.role,
           status: users.status,
           authVersion: users.authVersion,
         })
         .from(users)
-        .where(and(eq(users.id, lockedId), eq(column, identifier.value)))
+        .where(
+          and(
+            eq(users.id, candidate?.id ?? missingId(identifierHash)),
+            eq(column, identifier.value),
+          ),
+        )
         .limit(1)
         .for("update")
     )[0];
-    // The server alone decides the kind. The configured owner is the only
-    // account whose codes stay in the private chat; every other active account
-    // uses the normal user route. Unknown, pending (other than the owner's
-    // setup) and disabled identifiers get the generic path.
-    const eligible = !!target && target.status === "active";
-    const kind: LoginKind =
-      eligible && target
-        ? target.id === ownerId
-          ? "owner"
-          : "user"
-        : "unknown";
-    const setupOwner =
-      !eligible &&
-      !!target &&
-      target.id === ownerId &&
-      target.status === "pending"
-        ? target
-        : null;
+    const role = parseUserRole(target?.role);
+    const account = target && mayStart(target.status, role) ? target : null;
     const existing = (
       await tx
         .select()
@@ -166,10 +174,7 @@ export async function startLogin(
       if (
         !timingSafeEqual(existing.claimSecretHash, claimSecretHash) ||
         !timingSafeEqual(existing.identifierHash, identifierHash) ||
-        existing.installationId !== installationId
-      )
-        throw new AuthFlowError("invalid_code");
-      if (
+        existing.installationId !== installationId ||
         existing.consumedAt ||
         existing.expiresAt <= nowIso ||
         existing.attempts >= LOGIN_CODE_ATTEMPTS
@@ -178,49 +183,35 @@ export async function startLogin(
       return {
         requestId: existing.id,
         expiresAt: existing.expiresAt,
-        notification: null,
+        notice: null,
       };
     }
     const budgetKey = await sha256Hex(
-      eligible && target
-        ? `user:${target.id}`
-        : setupOwner
-          ? `owner-setup:${setupOwner.id}`
-          : `unknown:${identifierHash}`,
+      account ? `user:${account.id}` : `unknown:${identifierHash}`,
     );
-    const recent = await tx
-      .select({ id: loginCodes.id })
-      .from(loginCodes)
-      .where(
-        and(
-          eq(loginCodes.budgetKey, budgetKey),
-          gt(
-            loginCodes.createdAt,
-            new Date(now - START_WINDOW_MS).toISOString(),
-          ),
-        ),
-      )
-      .limit(START_MAX_PER_WINDOW)
-      .for("update");
-    if (recent.length >= START_MAX_PER_WINDOW)
-      throw new AuthFlowError("rate_limited", 429);
-    // A code is minted and hashed for every kind, so the cryptographic work
-    // is identical for known and unknown identifiers; only eligible active
-    // accounts get a delivery notification.
-    const otp = generateStaffOtpCode();
+    // Over the limit the request is still accepted, so the person can reach
+    // the code box and type a created code. It only sends nothing, and it is
+    // counted apart so that one alert goes out rather than one per request.
+    const held =
+      (await sentRecently(tx, budgetKey, now, START_MAX_PER_WINDOW)) >=
+      START_MAX_PER_WINDOW;
+    const heldKey = held ? await sha256Hex(`held:${budgetKey}`) : null;
+    const firstHeld =
+      !!heldKey && (await sentRecently(tx, heldKey, now, 1)) === 0;
+    // A code is made and hashed for every request, so the work is identical.
+    const code = generateLoginCode();
     const expiresAt = new Date(now + LOGIN_CODE_TTL_MS).toISOString();
-    const bound = eligible || !!setupOwner;
     try {
       await tx.insert(loginCodes).values({
         id: input.requestId,
-        userId: bound && target ? target.id : null,
-        authVersion: bound && target ? target.authVersion : null,
+        userId: account?.id ?? null,
+        authVersion: account?.authVersion ?? null,
         identifierHash,
-        budgetKey,
+        budgetKey: heldKey ?? budgetKey,
         claimSecretHash,
         installationId,
         deviceLabel: meta.label.slice(0, 100),
-        otpHash: await loginCodeHash(input, otp),
+        otpHash: await loginCodeHash(input, code),
         attempts: 0,
         createdAt: nowIso,
         expiresAt,
@@ -231,37 +222,34 @@ export async function startLogin(
       if (isDuplicateKey(error)) throw new AuthFlowError("invalid_code");
       throw error;
     }
-    if (kind === "owner" && target) {
-      await recordManagementEvent(tx, {
-        actorId: target.id,
-        action: "owner.otp.issue",
-        subjectId: target.id,
-        at: nowIso,
-      });
+    let notice: Notice | null = null;
+    // The waiting developer's code came from /setup, so nothing is sent.
+    if (account && role && account.status === "active") {
+      const person = { name: account.name, role, phone: account.phone };
+      if (!held)
+        notice = {
+          kind: "sign-in-code",
+          person,
+          code,
+          expiresAt,
+          deviceLabel: meta.label,
+        };
+      else if (firstHeld) notice = { kind: "code-limit", person };
     }
-    return {
-      requestId: input.requestId,
-      expiresAt,
-      notification:
-        eligible && target
-          ? kind === "owner"
-            ? { kind: "owner", otp, expiresAt }
-            : {
-                kind: "user",
-                name: target.name,
-                otp,
-                deviceLabel: meta.label,
-                expiresAt,
-              }
-          : null,
-    };
+    return { requestId: input.requestId, expiresAt, notice };
   });
 }
 
+/**
+ * The request's own code is checked first, then the live created code of the
+ * same person. A wrong guess counts against both. Consumption, activation of a
+ * waiting developer and the new session commit or roll back together.
+ */
 export async function claimLogin(
   db: Database,
   input: LoginClaimRequest,
   meta: DeviceMeta,
+  secret: string | undefined,
 ): Promise<ClaimLoginResult | null> {
   const initial = (
     await db
@@ -271,14 +259,14 @@ export async function claimLogin(
       .limit(1)
   )[0];
   if (!initial) return null;
-  const [claimSecretHash, otpHash] = await Promise.all([
+  const [claimSecretHash, codeHash] = await Promise.all([
     sha256Hex(input.claimSecret),
     loginCodeHash(input, input.code),
   ]);
+  // Unknown identifiers take the same steps as known ones, against no one.
+  const holder = initial.userId ?? missingId(initial.identifierHash);
   return db.transaction(async (tx) => {
-    const target = initial.userId
-      ? (await lockUsers(tx, [initial.userId])).get(initial.userId)
-      : undefined;
+    const target = (await lockUsers(tx, [holder])).get(holder);
     const row = (
       await tx
         .select()
@@ -294,34 +282,69 @@ export async function claimLogin(
       row.installationId !== meta.installationId ||
       row.consumedAt ||
       row.expiresAt <= at ||
-      row.attempts >= LOGIN_CODE_ATTEMPTS ||
-      !row.userId ||
-      row.authVersion === null ||
-      !target ||
-      target.id !== row.userId ||
-      target.authVersion !== row.authVersion
+      row.attempts >= LOGIN_CODE_ATTEMPTS
     )
       return null;
-    // First-owner setup completion: the challenge is bound to the configured
-    // owner while the account is still pending, and the claim verifies the
-    // private /setup code instead of the challenge code.
-    if (target.status === "pending") {
-      if ((await configuredOwnerId(tx)) !== target.id) return null;
-      return claimOwnerSetupChallenge(tx, input, meta, row, target, at);
-    }
-    if (target.status !== "active") return null;
-    if (!timingSafeEqual(row.otpHash, otpHash)) {
+    const role = parseUserRole(target?.role);
+    const account =
+      target &&
+      role &&
+      target.id === row.userId &&
+      target.authVersion === row.authVersion &&
+      mayStart(target.status, role)
+        ? target
+        : null;
+    const created = (
       await tx
-        .update(loginCodes)
-        .set({ attempts: row.attempts + 1 })
+        .select()
+        .from(loginCodes)
         .where(
           and(
-            eq(loginCodes.id, row.id),
-            eq(loginCodes.attempts, row.attempts),
+            eq(loginCodes.userId, holder),
+            eq(loginCodes.budgetKey, createdCodeBudgetKey(holder)),
             isNull(loginCodes.consumedAt),
           ),
-        );
+        )
+        .orderBy(desc(loginCodes.createdAt))
+        .limit(1)
+        .for("update")
+    )[0];
+    const live =
+      account &&
+      created &&
+      created.expiresAt > at &&
+      created.attempts < CREATED_CODE_ATTEMPTS &&
+      created.authVersion === account.authVersion
+        ? created
+        : null;
+    // A waiting developer has no requested code, only the /setup one.
+    const ownCode =
+      account?.status === "active" && timingSafeEqual(row.otpHash, codeHash);
+    const createdCode =
+      !ownCode &&
+      !!live &&
+      timingSafeEqual(
+        live.otpHash,
+        await createdCodeHash(secret, live.id, holder, input.code),
+      );
+    if (!account || !role || (!ownCode && !createdCode)) {
+      await countWrongGuess(tx, row);
+      if (live) await countWrongGuess(tx, live);
       return null;
+    }
+    if (createdCode && live) {
+      const spent = await tx
+        .update(loginCodes)
+        .set({ consumedAt: at })
+        .where(
+          and(
+            eq(loginCodes.id, live.id),
+            isNull(loginCodes.consumedAt),
+            gt(loginCodes.expiresAt, at),
+            lt(loginCodes.attempts, CREATED_CODE_ATTEMPTS),
+          ),
+        );
+      if (changedRows(spent) !== 1) return null;
     }
     const consumed = await tx
       .update(loginCodes)
@@ -335,6 +358,19 @@ export async function claimLogin(
         ),
       );
     if (changedRows(consumed) !== 1) return null;
+    if (account.status === "pending") {
+      const activated = await tx
+        .update(users)
+        .set({ status: "active", updatedAt: at })
+        .where(
+          and(
+            eq(users.id, account.id),
+            eq(users.status, "pending"),
+            eq(users.authVersion, account.authVersion),
+          ),
+        );
+      if (changedRows(activated) !== 1) return null;
+    }
     // Locking read: a concurrent claim for the same user and installation
     // serializes behind the users lock above and must see the winner's device
     // row instead of inserting a second one.
@@ -344,7 +380,7 @@ export async function claimLogin(
         .from(devices)
         .where(
           and(
-            eq(devices.userId, target.id),
+            eq(devices.userId, account.id),
             eq(devices.installationId, row.installationId),
           ),
         )
@@ -355,11 +391,11 @@ export async function claimLogin(
     try {
       session = await createSessionForUser(
         tx,
-        target.id,
+        account.id,
         meta,
         { approvedAt: at },
         {
-          userId: target.id,
+          userId: account.id,
           installationId: row.installationId,
           device: existingDevice,
         },
@@ -371,195 +407,80 @@ export async function claimLogin(
       throw error;
     }
     return {
-      userId: target.id,
-      name: target.name,
+      userId: account.id,
+      person: { name: account.name, role, phone: account.phone },
+      deviceLabel: meta.label,
       newDevice: !existingDevice || !!existingDevice.revokedAt,
       session,
     };
   });
 }
 
-/**
- * First-owner setup completion. The invariant: a login_codes challenge bound
- * to the still-pending configured owner is claimable only with the 8-digit
- * code the private /setup command delivered, verified against the one live
- * setup row (`setup-code:<ownerId>`) via ownerSetupCodeHash. The code check,
- * the guess counter, the consumption compare-and-sets, the account activation
- * and the new session commit or roll back in one transaction that holds the
- * user, challenge and setup-row locks. Guesses count on the setup row, so
- * every challenge bound to the owner shares one 5-guess, 5-minute budget per
- * setup code; a repeated /setup retires the old row and mints a fresh budget.
- */
-async function claimOwnerSetupChallenge(
+async function countWrongGuess(
   tx: Transaction,
-  input: LoginClaimRequest,
-  meta: DeviceMeta,
-  row: typeof loginCodes.$inferSelect,
-  target: LockedUser,
-  at: string,
-): Promise<ClaimLoginResult | null> {
-  const setup = (
-    await tx
-      .select()
-      .from(loginCodes)
-      .where(
-        and(
-          eq(loginCodes.userId, target.id),
-          eq(loginCodes.budgetKey, ownerSetupBudgetKey(target.id)),
-          isNull(loginCodes.consumedAt),
-        ),
-      )
-      .orderBy(desc(loginCodes.createdAt))
-      .limit(1)
-      .for("update")
-  )[0];
-  if (
-    !setup ||
-    setup.expiresAt <= at ||
-    setup.attempts >= LOGIN_CODE_ATTEMPTS ||
-    !setup.otpHash
-  )
-    return null;
-  if (
-    !timingSafeEqual(
-      setup.otpHash,
-      await ownerSetupCodeHash(setup.id, target.id, input.code),
-    )
-  ) {
-    await tx
-      .update(loginCodes)
-      .set({ attempts: setup.attempts + 1 })
-      .where(
-        and(
-          eq(loginCodes.id, setup.id),
-          eq(loginCodes.attempts, setup.attempts),
-          isNull(loginCodes.consumedAt),
-        ),
-      );
-    return null;
-  }
-  const consumedSetup = await tx
+  row: { id: string; attempts: number },
+) {
+  await tx
     .update(loginCodes)
-    .set({ consumedAt: at })
+    .set({ attempts: row.attempts + 1 })
     .where(
       and(
-        eq(loginCodes.id, setup.id),
+        eq(loginCodes.id, row.id),
+        eq(loginCodes.attempts, row.attempts),
         isNull(loginCodes.consumedAt),
-        gt(loginCodes.expiresAt, at),
-        lt(loginCodes.attempts, LOGIN_CODE_ATTEMPTS),
       ),
     );
-  if (changedRows(consumedSetup) !== 1) return null;
-  const consumedChallenge = await tx
-    .update(loginCodes)
-    .set({ consumedAt: at })
-    .where(and(eq(loginCodes.id, row.id), isNull(loginCodes.consumedAt)));
-  if (changedRows(consumedChallenge) !== 1) return null;
-  const activated = await tx
-    .update(users)
-    .set({ status: "active", updatedAt: at })
-    .where(
-      and(
-        eq(users.id, target.id),
-        eq(users.status, "pending"),
-        eq(users.authVersion, target.authVersion),
-      ),
-    );
-  if (changedRows(activated) !== 1) return null;
-  const existingDevice = (
-    await tx
-      .select()
-      .from(devices)
-      .where(
-        and(
-          eq(devices.userId, target.id),
-          eq(devices.installationId, row.installationId),
-        ),
-      )
-      .limit(1)
-      .for("update")
-  )[0];
-  let session: Awaited<ReturnType<typeof createSessionForUser>>;
-  try {
-    session = await createSessionForUser(
-      tx,
-      target.id,
-      meta,
-      { approvedAt: at },
-      {
-        userId: target.id,
-        installationId: row.installationId,
-        device: existingDevice,
-      },
-    );
-  } catch (error) {
-    if (isDuplicateKey(error)) return null;
-    throw error;
-  }
-  return {
-    userId: target.id,
-    name: target.name,
-    newDevice: !existingDevice || !!existingDevice.revokedAt,
-    session,
-  };
 }
 
 /**
- * The owner-only list of live sign-in requests. Only rows still live and
- * matching the account's current authVersion are listed; the view carries
- * request metadata only, never a plaintext code.
+ * Who is waiting for a code right now: request details only, never a code.
+ * Only the developer's private chat may include the developer.
  */
-export async function listLoginCodes(
-  db: Database,
-  actor: ManagementActor,
-  cursor?: string,
-  options: { userId?: string; limit?: number } = {},
-): Promise<LoginCodesPage> {
-  const pageSize = options.limit ?? 50;
-  if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50)
-    throw new AuthFlowError("invalid_request");
-  const userId =
-    options.userId === undefined ? undefined : requireUserId(options.userId);
-  return managementRead(db, actor, async (tx) => {
-    const nowIso = new Date().toISOString();
-    const rows = await tx
-      .select({
-        login: loginCodes,
-        name: users.name,
-        phone: users.phone,
-      })
-      .from(loginCodes)
-      .innerJoin(users, eq(loginCodes.userId, users.id))
-      .where(
-        and(
-          isNull(loginCodes.consumedAt),
-          gt(loginCodes.expiresAt, nowIso),
-          lt(loginCodes.attempts, LOGIN_CODE_ATTEMPTS),
-          eq(users.status, "active"),
-          eq(users.authVersion, loginCodes.authVersion),
-          cursor ? gt(loginCodes.id, cursor) : undefined,
-          userId ? eq(loginCodes.userId, userId) : undefined,
-        ),
-      )
-      .orderBy(asc(loginCodes.id))
-      .limit(pageSize + 1);
-    const codes: ActiveLoginCode[] = [];
-    for (const row of rows.slice(0, pageSize)) {
-      if (!row.login.userId || row.login.expiresAt <= nowIso) continue;
-      codes.push({
-        requestId: row.login.id,
-        userId: row.login.userId,
-        name: row.name,
-        phone: row.phone,
-        deviceLabel: row.login.deviceLabel,
-        createdAt: row.login.createdAt,
-        expiresAt: row.login.expiresAt,
-      });
-    }
-    return {
-      codes,
-      nextCursor:
-        rows.length > pageSize ? (rows[pageSize - 1]?.login.id ?? null) : null,
-    };
-  });
+export async function listSignInRequests(
+  db: Db,
+  options: {
+    includeDeveloper: boolean;
+    userId?: string;
+    cursor?: string;
+    limit?: number;
+  },
+): Promise<{ requests: SignInRequest[]; nextCursor: string | null }> {
+  const pageSize = options.limit ?? 10;
+  const nowIso = new Date().toISOString();
+  const rows = await db
+    .select({
+      requestId: loginCodes.id,
+      userId: users.id,
+      name: users.name,
+      role: users.role,
+      phone: users.phone,
+      deviceLabel: loginCodes.deviceLabel,
+      createdAt: loginCodes.createdAt,
+      expiresAt: loginCodes.expiresAt,
+    })
+    .from(loginCodes)
+    .innerJoin(users, eq(loginCodes.userId, users.id))
+    .where(
+      and(
+        isNull(loginCodes.consumedAt),
+        gt(loginCodes.expiresAt, nowIso),
+        lt(loginCodes.attempts, LOGIN_CODE_ATTEMPTS),
+        // Created codes have no claim secret; only real requests are listed.
+        ne(loginCodes.claimSecretHash, ""),
+        eq(users.status, "active"),
+        eq(users.authVersion, loginCodes.authVersion),
+        options.includeDeveloper ? undefined : ne(users.role, "developer"),
+        options.cursor ? gt(loginCodes.id, options.cursor) : undefined,
+        options.userId ? eq(loginCodes.userId, options.userId) : undefined,
+      ),
+    )
+    .orderBy(asc(loginCodes.id))
+    .limit(pageSize + 1);
+  return {
+    requests: rows
+      .slice(0, pageSize)
+      .map((row) => ({ ...row, role: parseUserRole(row.role) ?? "staff" })),
+    nextCursor:
+      rows.length > pageSize ? (rows[pageSize - 1]?.requestId ?? null) : null,
+  };
 }

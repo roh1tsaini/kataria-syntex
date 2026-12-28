@@ -8,6 +8,7 @@ import { create } from "zustand";
 
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { ACCESS_AREAS, canView } from "@kataria-syntex/shared/access";
 import type { Company, Party, Quality } from "@kataria-syntex/shared/business";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
@@ -89,6 +90,15 @@ function clearStored(): void {
   }
 }
 
+/** The areas whose screens name parties (the server's picker rule). */
+const PARTY_AREAS = [
+  "orders",
+  "job_work",
+  "challans",
+  "tracker",
+  "masters",
+] as const;
+
 const byName = <T extends { name: string }>(a: T, b: T) =>
   a.name.localeCompare(b.name);
 
@@ -156,6 +166,11 @@ export const useMasters = create<MastersState>()((set, get) => ({
   load: (refresh = false) => {
     if (flight) return flight;
     if (get().loaded && !refresh) return Promise.resolve();
+    // With no area open there is nothing these lists could fill, and the
+    // server would only refuse them.
+    const user = useAuth.getState().user;
+    if (user && !ACCESS_AREAS.some((area) => canView(user, area)))
+      return Promise.resolve();
     const started = generation;
     const uid = accountId();
     flight = (async () => {
@@ -180,7 +195,10 @@ export const useMasters = create<MastersState>()((set, get) => ({
       });
       const [, parties, qualities] = await Promise.all([
         companyFlight,
-        listParties(),
+        // The party list is closed to someone whose areas never show a party.
+        !user || PARTY_AREAS.some((area) => canView(user, area))
+          ? listParties()
+          : { parties: [] },
         listQualities(),
       ]);
       if (started !== generation || accountId() !== uid) return;

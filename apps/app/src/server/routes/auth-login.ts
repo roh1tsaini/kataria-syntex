@@ -1,5 +1,9 @@
 import { Hono } from "hono";
 import { object, string, uuid } from "zod";
+import {
+  isLoginCode,
+  normalizeLoginCode,
+} from "@kataria-syntex/shared/auth-core";
 import { claimLogin, startLogin } from "../auth/otp-login";
 import {
   assertLoginConfiguration,
@@ -10,9 +14,10 @@ import {
 import { getDb } from "../lib/db";
 import { sha256Hex } from "../lib/token";
 import { consumeBudgetsStrict } from "../lib/rate-limit";
-import { sendLoginCodeMessage } from "../lib/telegram";
+import { deliver } from "../lib/delivery/index";
 import { apiError } from "../lib/api-error";
 import {
+  afterResponse,
   authPayload,
   badRequest,
   buildDeviceMeta,
@@ -38,7 +43,10 @@ const startBody = proof
   })
   .strict();
 const claimBody = proof
-  .extend({ ticket: string().max(1400), code: string().regex(/^\d{8}$/) })
+  .extend({
+    ticket: string().max(1400),
+    code: string().max(24).transform(normalizeLoginCode).refine(isLoginCode),
+  })
   .strict();
 
 export const authLoginRoute = new Hono<AuthEnv>();
@@ -71,21 +79,9 @@ authLoginRoute.post("/login/start", async (c) => {
   )
     return apiError(c, "rate_limited", 429);
   const result = await startLogin(db, body.data, meta);
-  // Delivery is fire-and-forget for every identifier kind, so response
-  // timing never reveals whether a code was sent, or where it went.
-  if (result.notification) {
-    const note = result.notification;
-    const text =
-      note.kind === "owner"
-        ? `threads. sign-in\nCode: ${note.otp}\nExpires in 5 minutes. Use it only on the device where you requested it. Never share this code.`
-        : `Sign-in code: ${note.name}\nDevice: ${note.deviceLabel}\nRequest: ${result.requestId.slice(0, 8)}\nCode: ${note.otp}\nExpires in 5 minutes. Use it only on the device where it was requested.`;
-    const delivery = sendLoginCodeMessage(c.env, note.kind, text);
-    try {
-      c.executionCtx.waitUntil(delivery);
-    } catch {
-      void delivery;
-    }
-  }
+  // Delivery runs after the response for every identifier kind, so response
+  // timing never reveals whether anything was sent, or where it went.
+  if (result.notice) afterResponse(c, deliver(c.env, result.notice));
   const ticket = await issueLoginTicket(
     result.requestId,
     body.data.claimSecret,
@@ -135,8 +131,23 @@ authLoginRoute.post("/login/claim", async (c) => {
     ]))
   )
     return apiError(c, "rate_limited", 429);
-  const result = await claimLogin(db, body.data, meta);
+  const result = await claimLogin(
+    db,
+    body.data,
+    meta,
+    c.env.TOTP_ENCRYPTION_KEY,
+  );
   if (!result) return badRequest(c, "invalid_code");
+  if (result.newDevice)
+    afterResponse(
+      c,
+      deliver(c.env, {
+        kind: "new-device",
+        person: result.person,
+        deviceLabel: result.deviceLabel,
+        method: "code",
+      }),
+    );
   const payload = await authPayload(db, result.userId);
   if (!payload) return apiError(c, "unauthorized", 401);
   setSessionCookie(c, result.session.token);

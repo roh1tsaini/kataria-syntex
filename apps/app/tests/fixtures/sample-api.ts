@@ -2,20 +2,30 @@ import {
   createDevInstance,
   type DevInstance,
 } from "../../scripts/dev-mode/api";
+import { NO_ACCESS, type StaffAccess } from "@kataria-syntex/shared/access";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders";
 import { createSampleRecords } from "./sample-records";
 
 const DAY = 86_400_000;
 
+/** Turns the sample session into staff with this access. */
+export type SampleStaff = Partial<StaffAccess>;
+
 /** The Dev mode API filled with made-up records, for tests only. */
-export function createSampleInstance() {
-  const instance = createDevInstance(createSampleRecords());
+export function createSampleInstance(staff?: SampleStaff) {
+  const records = createSampleRecords();
+  if (staff)
+    Object.assign(records.user, {
+      role: "staff",
+      access: { ...NO_ACCESS, ...staff },
+    });
+  const instance = createDevInstance(records);
   seedSampleFlow(instance);
   return instance;
 }
 
-export function createSampleApi() {
-  return createSampleInstance().app;
+export function createSampleApi(staff?: SampleStaff) {
+  return createSampleInstance(staff).app;
 }
 
 /** Lots, returns and deliveries in every state, on top of the sample orders. */

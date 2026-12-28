@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { readBoundedJson } from "./http-json";
+import type { Markup } from "./telegram-html";
 import { isRecord } from "./validate";
 
 const API = "https://api.telegram.org";
@@ -96,6 +97,7 @@ function makeMessagePayload(
   return {
     chat_id: chatId,
     text,
+    parse_mode: "HTML",
     link_preview_options: { is_disabled: true },
     ...(keyboard === undefined
       ? {}
@@ -162,29 +164,15 @@ async function postTelegramMethod(
   return result.result;
 }
 
-async function postMessage(
-  token: string,
-  chatId: number | string,
-  text: string,
-): Promise<void> {
-  if (!isValidChatId(chatId) || !isValidMessageText(text)) {
-    throw new TelegramSendError("telegram_invalid_request");
-  }
-  await postTelegramMethod(
-    token,
-    "sendMessage",
-    makeMessagePayload(chatId, text),
-  );
-}
-
-/** Sends plain text and returns the provider-assigned message identifier. */
+/** Sends a message and returns the provider-assigned message identifier. */
 export async function sendTelegramMessage(
   env: { TELEGRAM_BOT_TOKEN?: string },
   chatId: number | string,
-  text: string,
+  message: Markup,
   keyboard?: TelegramInlineButton[][],
 ): Promise<{ messageId: number } | null> {
   const token = env.TELEGRAM_BOT_TOKEN;
+  const text = message.html;
   if (
     !isValidBotToken(token) ||
     !isValidChatId(chatId) ||
@@ -206,15 +194,16 @@ export async function sendTelegramMessage(
   }
 }
 
-/** Edits plain text and an optional inline keyboard on an existing message. */
+/** Edits a message and its optional inline keyboard. */
 export async function editTelegramMessage(
   env: { TELEGRAM_BOT_TOKEN?: string },
   chatId: number | string,
   messageId: number,
-  text: string,
+  message: Markup,
   keyboard?: TelegramInlineButton[][],
 ): Promise<boolean> {
   const token = env.TELEGRAM_BOT_TOKEN;
+  const text = message.html;
   if (
     !isValidBotToken(token) ||
     !isValidChatId(chatId) ||
@@ -267,32 +256,30 @@ export async function answerTelegramCallback(
 }
 
 /**
- * Owner sign-in codes and owner setup codes go ONLY to the owner's personal
- * chat: TELEGRAM_ADMIN_ID must be a private user id (positive digits), so this
- * function can never target a group. There is no other recipient. Returns a
- * real delivery result; never logs the bot URL, message text, codes or
- * credentials.
+ * A message to one configured chat. Returns a real delivery result; never logs
+ * the bot URL, message text, codes or credentials.
  */
-export async function sendOwnerPrivateMessage(
-  env: Pick<Env, "TELEGRAM_ADMIN_ID" | "TELEGRAM_BOT_TOKEN">,
-  text: string,
+async function sendToChat(
+  env: { TELEGRAM_BOT_TOKEN?: string },
+  chatId: string,
+  message: Markup,
+  failure: string,
 ): Promise<boolean> {
-  if (
-    !env.TELEGRAM_ADMIN_ID ||
-    !/^\d{1,16}$/.test(env.TELEGRAM_ADMIN_ID) ||
-    !env.TELEGRAM_BOT_TOKEN ||
-    text.length === 0 ||
-    text.length > MAX_MESSAGE_LENGTH
-  ) {
-    console.error("telegram_owner_delivery_failed", "invalid_configuration");
+  const token = env.TELEGRAM_BOT_TOKEN;
+  if (!token || !isValidMessageText(message.html)) {
+    console.error(failure, "invalid_configuration");
     return false;
   }
   try {
-    await postMessage(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ADMIN_ID, text);
+    await postTelegramMethod(
+      token,
+      "sendMessage",
+      makeMessagePayload(chatId, message.html),
+    );
     return true;
   } catch (error) {
     console.error(
-      "telegram_owner_delivery_failed",
+      failure,
       error instanceof TelegramSendError
         ? error.message
         : "telegram_send_failed",
@@ -302,56 +289,35 @@ export async function sendOwnerPrivateMessage(
 }
 
 /**
- * Non-owner sign-in codes and operational notices go only to the explicitly
- * configured private group (TELEGRAM_GROUP_ID must be a negative group id),
- * never to an inferred recipient. Owner sign-in codes must never be delivered
- * here; they go only through sendOwnerPrivateMessage. A delivery failure must
- * neither expose the code nor invalidate the central copy.
+ * The developer's private chat. TELEGRAM_ADMIN_ID must be a private user id
+ * (positive digits), so this can never reach a group.
  */
-export async function sendPrivateGroupMessage(
-  env: Pick<Env, "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN">,
-  text: string,
+export async function sendDeveloperMessage(
+  env: Pick<Env, "TELEGRAM_ADMIN_ID" | "TELEGRAM_BOT_TOKEN">,
+  message: Markup,
 ): Promise<boolean> {
-  if (
-    !env.TELEGRAM_GROUP_ID ||
-    !/^-\d{1,16}$/.test(env.TELEGRAM_GROUP_ID) ||
-    !env.TELEGRAM_BOT_TOKEN ||
-    !text ||
-    text.length > MAX_MESSAGE_LENGTH
-  )
-    return false;
-  try {
-    await postMessage(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_GROUP_ID, text);
-    return true;
-  } catch {
-    // A delivery failure must neither expose the code nor invalidate the central copy.
-    console.error("telegram_staff_delivery_failed");
+  const failure = "telegram_developer_delivery_failed";
+  if (!env.TELEGRAM_ADMIN_ID || !/^\d{1,16}$/.test(env.TELEGRAM_ADMIN_ID)) {
+    console.error(failure, "invalid_configuration");
     return false;
   }
+  return sendToChat(env, env.TELEGRAM_ADMIN_ID, message, failure);
 }
 
-type LoginCodeAudience = "owner" | "user";
+/** A configured trusted group is a negative chat id; anything else is none. */
+export function telegramGroupId(
+  env: Pick<Env, "TELEGRAM_GROUP_ID">,
+): string | null {
+  const id = env.TELEGRAM_GROUP_ID;
+  return id && /^-\d{1,16}$/.test(id) ? id : null;
+}
 
-/**
- * The one delivery router for sign-in codes. The configured owner's code goes
- * only to TELEGRAM_ADMIN_ID's private chat. Every other user's code goes to
- * the configured private group when one is set, and otherwise to
- * TELEGRAM_ADMIN_ID's private chat. No other recipient is ever tried.
- */
-export async function sendLoginCodeMessage(
-  env: Pick<
-    Env,
-    "TELEGRAM_ADMIN_ID" | "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN"
-  >,
-  audience: LoginCodeAudience,
-  text: string,
+/** The trusted group. No recipient is ever inferred. */
+export async function sendGroupMessage(
+  env: Pick<Env, "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN">,
+  message: Markup,
 ): Promise<boolean> {
-  if (
-    audience === "user" &&
-    env.TELEGRAM_GROUP_ID &&
-    /^-\d{1,16}$/.test(env.TELEGRAM_GROUP_ID)
-  ) {
-    return sendPrivateGroupMessage(env, text);
-  }
-  return sendOwnerPrivateMessage(env, text);
+  const id = telegramGroupId(env);
+  if (!id) return false;
+  return sendToChat(env, id, message, "telegram_group_delivery_failed");
 }

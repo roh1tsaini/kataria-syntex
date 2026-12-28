@@ -2,43 +2,50 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
   answerTelegramCallback,
   editTelegramMessage,
-  sendLoginCodeMessage,
-  sendOwnerPrivateMessage,
-  sendPrivateGroupMessage,
+  sendDeveloperMessage,
+  sendGroupMessage,
   sendTelegramMessage,
 } from "./telegram";
+import { tg, tgChunks, tgJoin } from "./telegram-html";
+import { deliver, type Notice } from "./delivery/index";
+import type { Env } from "../env";
 
 afterEach(() => mock.restore());
+
+const sentBody = (send: ReturnType<typeof spyOn>, index = 0) =>
+  JSON.parse(String((send.mock.calls[index]?.[1] as RequestInit).body)) as {
+    chat_id: string;
+    text: string;
+  };
+
 describe("private Telegram group delivery", () => {
   test("uses only the configured group; does not infer a user recipient", async () => {
     const send = spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({ ok: true }),
     );
     expect(
-      await sendPrivateGroupMessage(
+      await sendGroupMessage(
         { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_GROUP_ID: "-10012345678" },
-        "Staff sign-in: test message",
+        tg`Staff sign-in: test message`,
       ),
     ).toBe(true);
-    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({
+    expect(sentBody(send)).toEqual({
       chat_id: "-10012345678",
       text: "Staff sign-in: test message",
+      parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
-    });
+    } as never);
     expect(send.mock.calls[0]?.[1]?.redirect).toBe("error");
   });
   test("missing or invalid group configuration never sends", async () => {
     const send = spyOn(globalThis, "fetch");
     expect(
-      await sendPrivateGroupMessage(
-        { TELEGRAM_BOT_TOKEN: "test-token" },
-        "test",
-      ),
+      await sendGroupMessage({ TELEGRAM_BOT_TOKEN: "test-token" }, tg`test`),
     ).toBe(false);
     expect(
-      await sendPrivateGroupMessage(
+      await sendGroupMessage(
         { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_GROUP_ID: "123" },
-        "test",
+        tg`test`,
       ),
     ).toBe(false);
     expect(send).not.toHaveBeenCalled();
@@ -49,73 +56,126 @@ describe("private Telegram group delivery", () => {
     );
     const logs = spyOn(console, "error").mockImplementation(() => undefined);
     expect(
-      await sendPrivateGroupMessage(
+      await sendGroupMessage(
         { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_GROUP_ID: "-100123" },
-        "private-message",
+        tg`private-message`,
       ),
     ).toBe(false);
-    expect(logs.mock.calls).toEqual([["telegram_staff_delivery_failed"]]);
+    expect(logs.mock.calls).toEqual([
+      ["telegram_group_delivery_failed", "telegram_network_error"],
+    ]);
   });
 });
 
-describe("sign-in code delivery routing", () => {
-  test("the configured owner's code goes only to the owner's private chat", async () => {
-    const send = spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({ ok: true }),
-    );
-    expect(
-      await sendLoginCodeMessage(
-        {
-          TELEGRAM_BOT_TOKEN: "test-token",
-          TELEGRAM_ADMIN_ID: "12345",
-          TELEGRAM_GROUP_ID: "-10012345678",
-        },
-        "owner",
-        "Owner code",
-      ),
-    ).toBe(true);
-    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject({
-      chat_id: "12345",
-      text: "Owner code",
-    });
+describe("sign-in notice routing", () => {
+  const env = {
+    TELEGRAM_BOT_TOKEN: "test-token",
+    TELEGRAM_ADMIN_ID: "12345",
+    TELEGRAM_GROUP_ID: "-10012345678",
+  } as Env;
+  const notice = (role: "developer" | "admin" | "staff"): Notice => ({
+    kind: "sign-in-code",
+    person: { name: "Ravi", role, phone: "+919876543210" },
+    code: "K7MP4XRT",
+    expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    deviceLabel: "Office <browser>\nCode: 0000",
   });
-  test("another user's code goes to the configured group, else the owner's private chat", async () => {
+
+  test.each(["admin", "staff"] as const)(
+    "sends a %s code to the group, tap to copy",
+    async (role) => {
+      const send = spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({ ok: true }),
+      );
+      expect(await deliver(env, notice(role))).toBe(true);
+      expect(sentBody(send).chat_id).toBe("-10012345678");
+      const { text } = sentBody(send);
+      expect(text).toContain("<code>K7MP-4XRT</code>");
+      expect(text).toContain("Person: Ravi");
+      expect(text).toContain("Expires:");
+      expect(text).toContain("IST");
+      expect(text).toContain("saved number:</i> +919876543210");
+      // A device label cannot add markup or lines of its own.
+      expect(text).toContain(
+        "Device: <code>Office &lt;browser&gt; Code: 0000</code>",
+      );
+    },
+  );
+
+  test("uses the private chat while no group is set", async () => {
     const send = spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(Response.json({ ok: true }))
       .mockResolvedValueOnce(Response.json({ ok: true }));
-    expect(
-      await sendLoginCodeMessage(
-        {
-          TELEGRAM_BOT_TOKEN: "test-token",
-          TELEGRAM_ADMIN_ID: "12345",
-          TELEGRAM_GROUP_ID: "-10012345678",
-        },
-        "user",
-        "User code",
-      ),
-    ).toBe(true);
-    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject({
-      chat_id: "-10012345678",
-      text: "User code",
-    });
-    expect(
-      await sendLoginCodeMessage(
-        { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_ADMIN_ID: "12345" },
-        "user",
-        "User code fallback",
-      ),
-    ).toBe(true);
-    expect(JSON.parse(String(send.mock.calls[1]?.[1]?.body))).toMatchObject({
-      chat_id: "12345",
-      text: "User code fallback",
-    });
+    for (const group of [undefined, "not-a-group"])
+      expect(
+        await deliver({ ...env, TELEGRAM_GROUP_ID: group }, notice("staff")),
+      ).toBe(true);
+    expect(sentBody(send, 0).chat_id).toBe("12345");
+    expect(sentBody(send, 1).chat_id).toBe("12345");
+  });
+
+  test("never lets developer codes or alerts reach the group, even on failure", async () => {
+    const send = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("down", { status: 503 }),
+    );
+    spyOn(console, "error").mockImplementation(() => undefined);
+    const person = notice("developer").person;
+    for (const item of [
+      notice("developer"),
+      { kind: "code-limit", person } as const,
+      {
+        kind: "new-device",
+        person,
+        deviceLabel: "PC",
+        method: "QR",
+      } as const,
+      {
+        kind: "setup-code",
+        person,
+        code: "K7MP4XRT",
+        expiresAt: new Date().toISOString(),
+      } as const,
+    ])
+      expect(await deliver(env, item)).toBe(false);
+    expect(send).toHaveBeenCalledTimes(4);
+    for (let index = 0; index < 4; index++)
+      expect(sentBody(send, index).chat_id).toBe("12345");
+  });
+
+  test("a delivery problem never throws", async () => {
+    spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(deliver(env, notice("staff"))).resolves.toBe(false);
+    await expect(deliver({} as Env, notice("staff"))).resolves.toBe(false);
+  });
+});
+
+describe("Telegram HTML", () => {
+  test("escapes inserted values and keeps nested markup", () => {
+    const inner = tg`<b>${"a<b>&c"}</b>`;
+    expect(tg`${inner} ${"\u202eevil\r\nx"}`.html).toBe(
+      "<b>a&lt;b&gt;&amp;c</b>  evil x",
+    );
+  });
+  test("splits long messages between lines only", () => {
+    const line = tg`<b>${"x".repeat(100)}</b>`;
+    const chunks = tgChunks(
+      tgJoin(Array.from({ length: 80 }, () => line)),
+      3500,
+    );
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      expect(chunk.html.length).toBeLessThanOrEqual(3500);
+      expect(chunk.html.startsWith("<b>")).toBe(true);
+      expect(chunk.html.endsWith("</b>")).toBe(true);
+    }
   });
 });
 
 describe("Telegram inline-button transport", () => {
   const env = { TELEGRAM_BOT_TOKEN: "test-token" };
 
-  test("sends a plain-text message with an inline keyboard and returns its ID", async () => {
+  test("sends an HTML message with an inline keyboard and returns its ID", async () => {
     const send = spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({ ok: true, result: { message_id: 42 } }),
     );
@@ -123,7 +183,12 @@ describe("Telegram inline-button transport", () => {
     const keyboard = [[{ text: "Confirm", callback_data: "confirm:42" }]];
 
     expect(
-      await sendTelegramMessage(env, -100123, "Confirm this request", keyboard),
+      await sendTelegramMessage(
+        env,
+        -100123,
+        tg`Confirm this request`,
+        keyboard,
+      ),
     ).toEqual({ messageId: 42 });
 
     const [url, init] = send.mock.calls[0] ?? [];
@@ -136,21 +201,21 @@ describe("Telegram inline-button transport", () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       chat_id: -100123,
       text: "Confirm this request",
+      parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
       reply_markup: { inline_keyboard: keyboard },
     });
-    expect(String(init?.body)).not.toContain("parse_mode");
   });
 
-  test("sends a message only to the configured owner's private chat", async () => {
+  test("sends a message only to the developer's private chat", async () => {
     const send = spyOn(globalThis, "fetch").mockResolvedValueOnce(
       Response.json({ ok: true }),
     );
 
     expect(
-      await sendOwnerPrivateMessage(
+      await sendDeveloperMessage(
         { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_ADMIN_ID: "12345" },
-        "Owner notice",
+        tg`Developer notice`,
       ),
     ).toBe(true);
     expect(send).toHaveBeenCalledTimes(1);
@@ -159,25 +224,25 @@ describe("Telegram inline-button transport", () => {
     );
     expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject({
       chat_id: "12345",
-      text: "Owner notice",
+      text: "Developer notice",
       link_preview_options: { is_disabled: true },
     });
   });
 
-  test("owner private delivery refuses a group-shaped admin id and invalid configuration", async () => {
+  test("developer delivery refuses a group-shaped admin id and invalid configuration", async () => {
     const send = spyOn(globalThis, "fetch");
     const logs = spyOn(console, "error").mockImplementation(() => undefined);
-    // A negative (group) id can never receive owner codes.
+    // A negative (group) id can never receive developer codes.
     expect(
-      await sendOwnerPrivateMessage(
+      await sendDeveloperMessage(
         { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_ADMIN_ID: "-100123" },
-        "Owner notice",
+        tg`Developer notice`,
       ),
     ).toBe(false);
     expect(
-      await sendOwnerPrivateMessage(
+      await sendDeveloperMessage(
         { TELEGRAM_BOT_TOKEN: "test-token" },
-        "Owner notice",
+        tg`Developer notice`,
       ),
     ).toBe(false);
     expect(send).not.toHaveBeenCalled();
@@ -190,7 +255,7 @@ describe("Telegram inline-button transport", () => {
     );
 
     expect(
-      await editTelegramMessage(env, -100123, 42, "Request confirmed", []),
+      await editTelegramMessage(env, -100123, 42, tg`Request confirmed`, []),
     ).toBe(true);
 
     const [url, init] = send.mock.calls[0] ?? [];
@@ -201,6 +266,7 @@ describe("Telegram inline-button transport", () => {
       chat_id: -100123,
       message_id: 42,
       text: "Request confirmed",
+      parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
       reply_markup: { inline_keyboard: [] },
     });
@@ -211,7 +277,9 @@ describe("Telegram inline-button transport", () => {
       .mockResolvedValueOnce(Response.json({ ok: true, result: true }))
       .mockResolvedValueOnce(Response.json({ ok: true, result: true }));
 
-    expect(await editTelegramMessage(env, "@owner_chat", 7, "Done")).toBe(true);
+    expect(await editTelegramMessage(env, "@owner_chat", 7, tg`Done`)).toBe(
+      true,
+    );
     expect(await answerTelegramCallback(env, "callback-1", "Done")).toBe(true);
 
     const [callbackUrl, callbackInit] = send.mock.calls[1] ?? [];
@@ -234,19 +302,23 @@ describe("Telegram inline-button transport", () => {
     );
     const callbackOver64Utf8Bytes = "😀".repeat(17);
 
-    expect(await sendTelegramMessage(env, 0, "text")).toBeNull();
-    expect(await sendTelegramMessage(env, 1, "x".repeat(4097))).toBeNull();
-    expect(await sendTelegramMessage(env, 1, "text", tooManyRows)).toBeNull();
-    expect(await sendTelegramMessage(env, 1, "text", tooManyInRow)).toBeNull();
+    expect(await sendTelegramMessage(env, 0, tg`text`)).toBeNull();
     expect(
-      await sendTelegramMessage(env, 1, "text", tooManyButtons),
+      await sendTelegramMessage(env, 1, tg`${"x".repeat(4097)}`),
+    ).toBeNull();
+    expect(await sendTelegramMessage(env, 1, tg`text`, tooManyRows)).toBeNull();
+    expect(
+      await sendTelegramMessage(env, 1, tg`text`, tooManyInRow),
     ).toBeNull();
     expect(
-      await sendTelegramMessage(env, 1, "text", [
+      await sendTelegramMessage(env, 1, tg`text`, tooManyButtons),
+    ).toBeNull();
+    expect(
+      await sendTelegramMessage(env, 1, tg`text`, [
         [{ text: "OK", callback_data: callbackOver64Utf8Bytes }],
       ]),
     ).toBeNull();
-    expect(await editTelegramMessage(env, 1, 2_147_483_648, "x")).toBe(false);
+    expect(await editTelegramMessage(env, 1, 2_147_483_648, tg`x`)).toBe(false);
     expect(await answerTelegramCallback(env, "", "x")).toBe(false);
     expect(await answerTelegramCallback(env, "callback", "x".repeat(201))).toBe(
       false,
@@ -266,7 +338,7 @@ describe("Telegram inline-button transport", () => {
       })),
     );
 
-    expect(await sendTelegramMessage(env, 1, "text", keyboard)).toEqual({
+    expect(await sendTelegramMessage(env, 1, tg`text`, keyboard)).toEqual({
       messageId: 1,
     });
     expect(send).toHaveBeenCalledTimes(1);
@@ -282,8 +354,10 @@ describe("Telegram inline-button transport", () => {
       )
       .mockResolvedValueOnce(Response.json({ ok: true, result: "not-true" }));
 
-    expect(await sendTelegramMessage(env, 1, "secret message")).toBeNull();
-    expect(await editTelegramMessage(env, 1, 1, "secret message")).toBe(false);
+    expect(await sendTelegramMessage(env, 1, tg`secret message`)).toBeNull();
+    expect(await editTelegramMessage(env, 1, 1, tg`secret message`)).toBe(
+      false,
+    );
     expect(await answerTelegramCallback(env, "private-callback")).toBe(false);
   });
 
@@ -300,8 +374,8 @@ describe("Telegram inline-button transport", () => {
       )
       .mockRejectedValueOnce(new Error(`test-token ${secretText}`));
 
-    expect(await sendTelegramMessage(env, 1, secretText)).toBeNull();
-    expect(await editTelegramMessage(env, 1, 1, secretText)).toBe(false);
+    expect(await sendTelegramMessage(env, 1, tg`${secretText}`)).toBeNull();
+    expect(await editTelegramMessage(env, 1, 1, tg`${secretText}`)).toBe(false);
     expect(await answerTelegramCallback(env, secretText)).toBe(false);
     expect(logs).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledTimes(3);

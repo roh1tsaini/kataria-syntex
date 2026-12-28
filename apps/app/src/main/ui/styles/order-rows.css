@@ -98,6 +98,16 @@
     48px;
 }
 
+/* View-only access has no row actions, so their track goes with them. */
+.order-rows-list-frame[data-actionless]
+  :is(.orders-full-header-row, .orders-full-line) {
+  grid-template-columns:
+    minmax(160px, 1.35fr)
+    repeat(4, 72px)
+    minmax(96px, 0.7fr)
+    minmax(92px, 0.7fr);
+}
+
 .order-rows-header-row,
 .orders-full-header-row {
   position: sticky;

@@ -328,6 +328,7 @@ describe("saveMaster no-change guard", () => {
         name: "Kataria Syntex",
       }),
       { query: /^update `companies`/, changed: 1 },
+      { query: /^insert into `change_history`/ },
       commit,
     ]);
     const submitted = masterInputSchema.parse({
@@ -1171,11 +1172,11 @@ describe("master duplicate names, delete and restore", () => {
       const write = writeSteps().find((step) => step.query.test(query));
       if (write) return write;
       if (
-        /^select `id` from `companies`.*`id` = 'comp-1'.*for update$/.test(
+        /^select `id`, `name` from `companies`.*`id` = 'comp-1'.*for update$/.test(
           query,
         )
       )
-        return rowStep(/./, { id: "comp-1" });
+        return rowStep(/./, { id: "comp-1", name: "Kataria Syntex" });
       if (/^select `id` from `companies`.*for update$/.test(query))
         return rowStep(/./, { id: "comp-1" });
       return undefined;
@@ -1190,7 +1191,9 @@ describe("master duplicate names, delete and restore", () => {
       /^select `key` from `app_settings`.*for update$/.test(query),
     );
     const target = queries.findIndex((query) =>
-      /^select `id` from `companies`.*`id` = 'comp-1'.*for update$/.test(query),
+      /^select `id`, `name` from `companies`.*`id` = 'comp-1'.*for update$/.test(
+        query,
+      ),
     );
     const scan = queries.findIndex(
       (query) =>

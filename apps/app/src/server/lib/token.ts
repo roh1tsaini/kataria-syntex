@@ -2,6 +2,10 @@
  * Opaque session tokens + SHA-256 hashing.
  * Only the hash is stored in SQL; the raw token is shown to the client once.
  */
+import {
+  LOGIN_CODE_ALPHABET,
+  LOGIN_CODE_LENGTH,
+} from "@kataria-syntex/shared/auth-core";
 
 /** One encoder per isolate: `Buffer` would drag `nodejs_compat` into the Worker. */
 const TEXT_ENCODER = new TextEncoder();
@@ -37,28 +41,25 @@ export function timingSafeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Unified 8-digit sign-in code for every active account and owner setup
- * (see LOGIN_OTP_LENGTH in packages/shared). Stored only as a hash.
+ * Uniform characters from the look-alike-free sign-in alphabet. Bytes above the
+ * last full multiple of its length are redrawn, so no character is favoured.
  */
-export function generateStaffOtpCode(): string {
-  return randomNumericCode(8);
-}
-
-function randomNumericCode(digits: 8): string {
-  // Reject the incomplete range above the largest multiple to avoid modulo bias.
-  const possibilities = 10 ** digits;
-  const max = Math.floor(0x100000000 / possibilities) * possibilities;
-  const buf = new Uint32Array(1);
-  while (true) {
+function randomCode(length: number): string {
+  const size = LOGIN_CODE_ALPHABET.length;
+  const max = Math.floor(256 / size) * size;
+  const chars: string[] = [];
+  const buf = new Uint8Array(1);
+  while (chars.length < length) {
     crypto.getRandomValues(buf);
-    if (buf[0] < max) {
-      return String(buf[0] % possibilities).padStart(digits, "0");
-    }
+    if (buf[0] < max) chars.push(LOGIN_CODE_ALPHABET[buf[0] % size]);
   }
+  return chars.join("");
 }
 
-// Unambiguous uppercase alphabet (no 0/O/1/I/L), 31 characters.
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+/** A sign-in code, requested or created. Stored only as a hash. */
+export function generateLoginCode(): string {
+  return randomCode(LOGIN_CODE_LENGTH);
+}
 
 /**
  * QR login codes: 16 chars from a 31-char alphabet ≈ 2^79 search space,
@@ -66,20 +67,9 @@ const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
  * The QR payload URL never carries the code (it carries the row id), so
  * only someone looking at the waiting device's screen can read the code: the
  * approver types its last 4 characters (or all 16 in the in-app entry form).
- * Rejection sampling over Uint8 eliminates modulo bias (248 is largest multiple of 31 below 256).
  */
 export function generateQrLoginCode(): string {
-  const max = Math.floor(256 / CODE_ALPHABET.length) * CODE_ALPHABET.length;
-  const chars: string[] = [];
-  const buf = new Uint8Array(1);
-  while (chars.length < 16) {
-    crypto.getRandomValues(buf);
-    if (buf[0] < max) {
-      chars.push(CODE_ALPHABET[buf[0] % CODE_ALPHABET.length]);
-    }
-  }
-  const raw = chars.join("");
-  const parts = raw.match(/.{4}/g);
+  const parts = randomCode(16).match(/.{4}/g);
   if (!parts) throw new Error("qr_code_match_failed");
   return parts.join("-");
 }

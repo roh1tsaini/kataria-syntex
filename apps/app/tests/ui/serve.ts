@@ -189,6 +189,8 @@ async function apiResponse(request: Request, path: string): Promise<Response> {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
   });
+  const authVersion = result.headers.get("X-Auth-Version");
+  if (authVersion) responseHeaders.set("X-Auth-Version", authVersion);
   for (const value of result.headers.getSetCookie()) {
     responseHeaders.append("Set-Cookie", value);
   }

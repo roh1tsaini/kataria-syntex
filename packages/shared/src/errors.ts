@@ -34,6 +34,10 @@ const API_CODES = [
   "auth_not_ready",
   "turnstile_required",
   "turnstile_failed",
+  // users
+  "user_identifier_taken",
+  "user_blocked",
+  "last_admin",
   // qr login
   "qr_code_invalid",
   "qr_code_expired",

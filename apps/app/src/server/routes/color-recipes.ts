@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { object, string } from "zod";
 import { colorRecipeInputSchema } from "@kataria-syntex/shared/color-recipes";
+import { requireDelete, requireEdit, requireView } from "../auth/access";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
@@ -25,11 +26,11 @@ colorRecipesRoute.onError((error, c) => {
 });
 
 /** Recipes sort by live Denier, then Color, then id. */
-colorRecipesRoute.get("/", async (c) => {
+colorRecipesRoute.get("/", requireView("color_recipes"), async (c) => {
   return c.json({ items: await listColorRecipes(getDb(c.env)) });
 });
 
-colorRecipesRoute.post("/", async (c) => {
+colorRecipesRoute.post("/", requireEdit("color_recipes"), async (c) => {
   const body = await readJson(c.req, colorRecipeInputSchema);
   if (!body) return apiError(c, "invalid_request", 400);
   return c.json(
@@ -38,7 +39,7 @@ colorRecipesRoute.post("/", async (c) => {
   );
 });
 
-colorRecipesRoute.put("/:id", async (c) => {
+colorRecipesRoute.put("/:id", requireEdit("color_recipes"), async (c) => {
   const params = idParamsSchema.safeParse(c.req.param());
   const body = await readJson(c.req, colorRecipeInputSchema);
   if (!params.success || !body) return apiError(c, "invalid_request", 400);
@@ -52,7 +53,7 @@ colorRecipesRoute.put("/:id", async (c) => {
   });
 });
 
-colorRecipesRoute.delete("/:id", async (c) => {
+colorRecipesRoute.delete("/:id", requireDelete("color_recipes"), async (c) => {
   const params = idParamsSchema.safeParse(c.req.param());
   if (!params.success) return apiError(c, "invalid_request", 400);
   await deleteColorRecipe(getDb(c.env), c.get("auth"), params.data.id);

@@ -11,7 +11,22 @@ import {
   operationRequestResultSchema,
 } from "@kataria-syntex/shared/challan";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
-import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/challan-core";
+import {
+  JOB_WORK_SERIES,
+  type ChallanRegisterCriteria,
+} from "@kataria-syntex/shared/challan-core";
+import {
+  canDelete,
+  canEdit,
+  canView,
+  type AccessArea,
+} from "@kataria-syntex/shared/access";
+import {
+  requireAccess,
+  requireDelete,
+  requireEdit,
+  requireView,
+} from "../auth/access";
 import { businessTransaction } from "../auth/permissions";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
@@ -69,8 +84,12 @@ export function registerRoute() {
   return route;
 }
 
-export function registerSaveLookup(route: Hono<AuthEnv>, scope: string) {
-  route.get("/operations/:id", async (c) => {
+export function registerSaveLookup(
+  route: Hono<AuthEnv>,
+  scope: string,
+  area: AccessArea,
+) {
+  route.get("/operations/:id", requireView(area), async (c) => {
     const parsed = stockOperationReferenceSchema.safeParse({
       id: c.req.param("id"),
       createdAt: c.req.query("createdAt"),
@@ -99,8 +118,17 @@ export function registerSaveLookup(route: Hono<AuthEnv>, scope: string) {
 
 export function operationRegisterRoute(kind: "challan") {
   const route = registerRoute();
-  registerSaveLookup(route, `${kind}.save`);
-  route.get("/", async (c) => {
+  // A draft belongs to the area of the record it will become, so these routes
+  // admit either area and the draft's own kind decides inside.
+  const draftViewer = requireView("challans", "job_work");
+  const draftEditor = requireAccess(
+    (user) => canEdit(user, "challans") || canEdit(user, "job_work"),
+  );
+  const draftRemover = requireAccess(
+    (user) => canDelete(user, "challans") || canDelete(user, "job_work"),
+  );
+  registerSaveLookup(route, `${kind}.save`, "challans");
+  route.get("/", requireView("challans"), async (c) => {
     const query = challanRegisterCriteriaSchema.safeParse(c.req.query());
     if (!query.success) return apiError(c, "invalid_request", 400);
     const scope = await registerScope(
@@ -124,18 +152,26 @@ export function operationRegisterRoute(kind: "challan") {
       ),
     );
   });
-  route.get("/series-settings", async (c) => {
-    const query = datedCompanyQuery.safeParse(c.req.query());
-    if (!query.success) return apiError(c, "invalid_request", 400);
-    return c.json({
-      settings: await listChallanSeriesSettings(
+  // Job Work Challans print the terms of their own series.
+  route.get(
+    "/series-settings",
+    requireView("challans", "job_work"),
+    async (c) => {
+      const query = datedCompanyQuery.safeParse(c.req.query());
+      if (!query.success) return apiError(c, "invalid_request", 400);
+      const settings = await listChallanSeriesSettings(
         getDb(c.env),
         query.data.company,
         query.data.date,
-      ),
-    });
-  });
-  route.put("/series-settings", async (c) => {
+      );
+      return c.json({
+        settings: canView(c.get("auth"), "challans")
+          ? settings
+          : settings.filter((item) => item.series === JOB_WORK_SERIES.send),
+      });
+    },
+  );
+  route.put("/series-settings", requireEdit("challans"), async (c) => {
     const body = await readJson(c.req, challanSeriesSettingsSaveSchema);
     if (!body) return apiError(c, "invalid_request", 400);
     return c.json({
@@ -146,7 +182,7 @@ export function operationRegisterRoute(kind: "challan") {
       ),
     });
   });
-  route.get("/drafts", async (c) => {
+  route.get("/drafts", draftViewer, async (c) => {
     const query = companyQuery.safeParse(c.req.query());
     const kindQuery = c.req.query("kind");
     if (
@@ -160,22 +196,28 @@ export function operationRegisterRoute(kind: "challan") {
     return c.json({
       drafts: await listChallanDrafts(
         getDb(c.env),
+        c.get("auth"),
         query.data.company,
         kindQuery,
       ),
     });
   });
-  route.get("/drafts/:id", async (c) => {
+  route.get("/drafts/:id", draftViewer, async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));
     const query = companyQuery.safeParse(c.req.query());
     if (!id.success || !query.success) {
       return apiError(c, "invalid_request", 400);
     }
     return c.json({
-      draft: await getChallanDraft(getDb(c.env), query.data.company, id.data),
+      draft: await getChallanDraft(
+        getDb(c.env),
+        c.get("auth"),
+        query.data.company,
+        id.data,
+      ),
     });
   });
-  route.post("/drafts", async (c) => {
+  route.post("/drafts", draftEditor, async (c) => {
     const body = await readJson(c.req, challanDraftSaveSchema);
     if (!body) return apiError(c, "invalid_request", 400);
     const draft = await createChallanDraft(
@@ -186,7 +228,7 @@ export function operationRegisterRoute(kind: "challan") {
     );
     return c.json({ id: draft.id, draft }, 201);
   });
-  route.put("/drafts/:id", async (c) => {
+  route.put("/drafts/:id", draftEditor, async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));
     const body = await readJson(c.req, challanDraftSaveSchema);
     if (!id.success || !body) return apiError(c, "invalid_request", 400);
@@ -199,7 +241,7 @@ export function operationRegisterRoute(kind: "challan") {
     );
     return c.json({ id: draft.id, draft });
   });
-  route.delete("/drafts/:id", async (c) => {
+  route.delete("/drafts/:id", draftRemover, async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));
     const query = companyQuery.safeParse(c.req.query());
     if (!id.success || !query.success) {
@@ -213,7 +255,7 @@ export function operationRegisterRoute(kind: "challan") {
     );
     return c.body(null, 204);
   });
-  route.get("/:id", async (c) => {
+  route.get("/:id", requireView("challans"), async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));
     const query = companyQuery.safeParse(c.req.query());
     if (!id.success || !query.success) {
@@ -228,28 +270,33 @@ export function operationRegisterRoute(kind: "challan") {
       ),
     );
   });
-  route.on(["POST", "PUT"], ["/", "/:id"], async (c) => {
-    const id = operationIdSchema
-      .nullable()
-      .safeParse(c.req.param("id") ?? null);
-    if (!id.success || (c.req.method === "POST") !== (id.data === null)) {
-      return apiError(c, "invalid_request", 400);
-    }
-    const reference = readStockOperationReference(c.req.raw.headers);
-    const input = await readJson(c.req, challanSaveSchema);
-    if (!input) return apiError(c, "invalid_request", 400);
-    return c.json(
-      await saveOperationRecord(
-        getDb(c.env),
-        c.get("auth"),
-        { kind, input },
-        id.data,
-        reference,
-      ),
-      id.data ? 200 : 201,
-    );
-  });
-  route.delete("/:id", async (c) => {
+  route.on(
+    ["POST", "PUT"],
+    ["/", "/:id"],
+    requireEdit("challans"),
+    async (c) => {
+      const id = operationIdSchema
+        .nullable()
+        .safeParse(c.req.param("id") ?? null);
+      if (!id.success || (c.req.method === "POST") !== (id.data === null)) {
+        return apiError(c, "invalid_request", 400);
+      }
+      const reference = readStockOperationReference(c.req.raw.headers);
+      const input = await readJson(c.req, challanSaveSchema);
+      if (!input) return apiError(c, "invalid_request", 400);
+      return c.json(
+        await saveOperationRecord(
+          getDb(c.env),
+          c.get("auth"),
+          { kind, input },
+          id.data,
+          reference,
+        ),
+        id.data ? 200 : 201,
+      );
+    },
+  );
+  route.delete("/:id", requireDelete("challans"), async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));
     const query = companyQuery.safeParse(c.req.query());
     const input = await readJson(c.req, operationDeleteSchema);

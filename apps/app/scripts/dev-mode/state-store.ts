@@ -1,5 +1,5 @@
 /**
- * Persistence helpers for blank Dev mode (`scripts/dev/plugin.ts`, `seed: false`).
+ * Persistence helpers for blank Dev mode (`scripts/dev-mode/plugin.ts`).
  *
  * - Writes atomically via temp file + rename in the same directory.
  * - Coalesces rapid writes so bursts flush once; never races two writes.
@@ -14,6 +14,10 @@ import { writeFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { parseAuthUser } from "@kataria-syntex/shared/auth-core";
+import { HISTORY_ACTIONS, HISTORY_AREAS } from "@kataria-syntex/shared/history";
+import type { ManagedUser } from "@kataria-syntex/shared/users";
+import type { DevHistoryEntry } from "./history.ts";
 import {
   challanDraftRecordSchema,
   challanRecordSchema,
@@ -37,7 +41,9 @@ import {
   type OrderRecord,
 } from "@kataria-syntex/shared/orders";
 
-export const DEV_STATE_VERSION = 1;
+/** Version 2 added users and History. An older file loads with both empty and
+ *  every saved record kept. */
+export const DEV_STATE_VERSION = 2;
 
 const defaultRepoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -128,6 +134,32 @@ const devDeliveryLineSchema = z.object({
   deletedAt: nullableIso,
 });
 
+const managedUserSchema = z
+  .record(z.string(), z.unknown())
+  .transform((raw, ctx) => {
+    const { lastSeenAt, ...profile } = raw;
+    const user = parseAuthUser(profile);
+    if (!user || (lastSeenAt !== null && typeof lastSeenAt !== "string")) {
+      ctx.addIssue({ code: "custom", message: "invalid user" });
+      return z.NEVER;
+    }
+    return { ...user, lastSeenAt: lastSeenAt as string | null };
+  });
+
+const historyEntrySchema = z.object({
+  id: z.string().min(1).max(36),
+  at: z.string(),
+  actorName: z.string(),
+  area: z.enum(HISTORY_AREAS),
+  action: z.enum(HISTORY_ACTIONS),
+  title: z.string(),
+  companyId: nullableIso,
+  companyName: nullableIso,
+  changes: z.array(
+    z.object({ field: z.string(), before: nullableIso, after: nullableIso }),
+  ),
+});
+
 const seriesSettingSchema = z.object({
   resetOnFinancialYear: z.boolean(),
   label: z.string(),
@@ -157,6 +189,8 @@ export type DevStateSnapshot = {
   flowReturns: z.infer<typeof devReturnSchema>[];
   flowDeliveryLines: z.infer<typeof devDeliveryLineSchema>[];
   flowCounters: Record<string, number>;
+  users: ManagedUser[];
+  history: DevHistoryEntry[];
 };
 
 export type ValidationReport = {
@@ -483,6 +517,20 @@ export function validateStateSnapshot(
     }
   }
 
+  // 11. Users and History (absent before version 2).
+  const users: ManagedUser[] = [];
+  for (const item of Array.isArray(raw.users) ? raw.users : []) {
+    const parsed = managedUserSchema.safeParse(item);
+    if (parsed.success) users.push(parsed.data);
+    else bumpSkip("users");
+  }
+  const history: DevHistoryEntry[] = [];
+  for (const item of Array.isArray(raw.history) ? raw.history : []) {
+    const parsed = historyEntrySchema.safeParse(item);
+    if (parsed.success) history.push(parsed.data);
+    else bumpSkip("history");
+  }
+
   const totalSkipped = Object.values(skipped).reduce((a, b) => a + b, 0);
   if (totalSkipped > 0) {
     const detail = Object.entries(skipped)
@@ -509,6 +557,8 @@ export function validateStateSnapshot(
       flowReturns,
       flowDeliveryLines,
       flowCounters,
+      users,
+      history,
     },
     skipped,
     totalSkipped,

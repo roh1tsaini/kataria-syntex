@@ -274,6 +274,8 @@ const MANAGE_NAV = [
   ["Masters", "/masters"],
   ["Color recipes", "/color-recipes"],
   ["Recycle bin", "/recycle-bin"],
+  ["History", "/history"],
+  ["Users", "/users"],
 ] as const;
 
 /** Asserts one navigation surface lists both groups in order. */

@@ -261,6 +261,7 @@ export function CountSkeleton() {
 export function PendingRegisterToolbar({
   viewControl,
   showFilters = true,
+  showSort = true,
   description,
   title,
   srOnlyTitle = false,
@@ -273,6 +274,8 @@ export function PendingRegisterToolbar({
   /** A screen-specific disabled view choice, such as List and Grid. */
   viewControl?: ReactNode;
   showFilters?: boolean;
+  /** False for a register with one fixed order, which draws no sort control. */
+  showSort?: boolean;
   description?: string;
   /** The route's real heading, rendered as the loaded toolbar's real h2. */
   title: string;
@@ -309,7 +312,9 @@ export function PendingRegisterToolbar({
       size="icon"
       shape="circle"
       className="mobile-shell-circle mobile-filter-circle"
-      aria-label={showFilters ? "Filter and sort" : "Sort"}
+      aria-label={
+        !showSort ? "Filters" : showFilters ? "Filter and sort" : "Sort"
+      }
       aria-haspopup="dialog"
       aria-expanded={false}
       disabled
@@ -345,7 +350,7 @@ export function PendingRegisterToolbar({
             aria-hidden="true"
             hidden
           />
-          {filterHost && filterVisible
+          {filterHost && filterVisible && (showFilters || showSort)
             ? createPortal(phoneFilterCircle, filterHost)
             : null}
         </>
@@ -381,30 +386,32 @@ export function PendingRegisterToolbar({
               Filters
             </Button>
           )}
-          <button
-            type="button"
-            data-slot="select-trigger"
-            data-size="default"
-            data-layout="content"
-            className={cn(SELECT_TRIGGER_CLASS, "register-sort-picker")}
-            aria-label="Sort records"
-            disabled
-          >
-            <ArrowDownUp
-              className="size-(--icon-size) text-muted-foreground"
-              aria-hidden
-            />
-            <span
-              data-slot="select-value"
-              className="ui-select-value flex flex-1 text-left"
+          {showSort && (
+            <button
+              type="button"
+              data-slot="select-trigger"
+              data-size="default"
+              data-layout="content"
+              className={cn(SELECT_TRIGGER_CLASS, "register-sort-picker")}
+              aria-label="Sort records"
+              disabled
             >
-              {sortLabel}
-            </span>
-            <ChevronDown
-              className="ui-trigger-chevron text-muted-foreground size-(--icon-size)"
-              aria-hidden
-            />
-          </button>
+              <ArrowDownUp
+                className="size-(--icon-size) text-muted-foreground"
+                aria-hidden
+              />
+              <span
+                data-slot="select-value"
+                className="ui-select-value flex flex-1 text-left"
+              >
+                {sortLabel}
+              </span>
+              <ChevronDown
+                className="ui-trigger-chevron text-muted-foreground size-(--icon-size)"
+                aria-hidden
+              />
+            </button>
+          )}
           {viewControl}
         </div>
       )}

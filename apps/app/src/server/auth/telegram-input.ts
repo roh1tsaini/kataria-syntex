@@ -2,7 +2,11 @@ import { boolean, number, object, string, unknown } from "zod";
 import type { z } from "zod";
 
 const numericId = number().int().positive().safe();
-const sender = object({ id: numericId, is_bot: boolean().optional() });
+const sender = object({
+  id: numericId,
+  is_bot: boolean().optional(),
+  first_name: string().max(256).optional(),
+});
 const chat = object({
   id: number().int().safe(),
   type: string().max(32),
@@ -45,15 +49,15 @@ const commandNames = [
   "users",
   "add_user",
   "edit_user",
-  "disable_user",
-  "enable_user",
+  "block_user",
+  "unblock_user",
   "reset_user",
   "devices",
   "revoke_device",
   "codes",
   "code",
   "logs",
-  "events",
+  "history",
 ] as const;
 export type TelegramCommandName = (typeof commandNames)[number];
 export function parseTelegramCommand(

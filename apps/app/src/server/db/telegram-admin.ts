@@ -8,7 +8,7 @@ import {
 } from "drizzle-orm/mysql-core";
 import {
   assertVerifiedTelegramActor,
-  authorizeTelegramAdmin,
+  telegramTrust,
   type TelegramActor,
   type TelegramAuthorityEnvironment,
 } from "../auth/telegram-authority";
@@ -23,7 +23,7 @@ export const telegramPendingActions = mysqlTable(
     // Telegram update IDs are globally unique for this bot and prevent replayed proposals.
     sourceUpdateId: varchar("source_update_id", { length: 20 }).notNull(),
     actorId: varchar("actor_id", { length: 16 }).notNull(),
-    // Commands run in private chats, so the chat id always equals the actor id.
+    // The developer's private chat or the trusted group the command came from.
     chatId: varchar("chat_id", { length: 17 }).notNull(),
     actionKind: varchar("action_kind", { length: 32 }).notNull(),
     payloadJson: text("payload_json").notNull(),
@@ -40,10 +40,13 @@ export const telegramPendingActions = mysqlTable(
 );
 
 const TELEGRAM_ACTION_KINDS = [
+  "developer.setup",
   "user.create",
   "user.update",
+  "user.block",
+  "user.unblock",
   "user.reset",
-  "owner.otp.issue",
+  "user.code",
   "device.revoke",
 ] as const;
 
@@ -235,15 +238,14 @@ async function findExpectedPendingAction(
   };
 }
 
-/** Creates a single-use confirmation proposal for the configured Telegram admin. */
+/** Creates a single-use confirmation proposal for a trusted person. */
 export async function createTelegramPendingAction(
   db: Transaction,
   env: TelegramAuthorityEnvironment,
   actor: TelegramActor,
   action: TelegramActionInput,
 ): Promise<TelegramPendingAction | null> {
-  assertVerifiedTelegramActor(actor);
-  await authorizeTelegramAdmin(db, env, actor, { lock: true });
+  telegramTrust(env, actor);
   const prepared = prepareAction(action);
   const now = Date.now();
   const createdAt = isoTime(now);
@@ -278,7 +280,7 @@ export async function consumeTelegramPendingAction(
   expected: TelegramPendingActionExpectation,
 ): Promise<TelegramPendingAction> {
   const now = Date.now();
-  await authorizeTelegramAdmin(tx, env, actor, { lock: true });
+  telegramTrust(env, actor);
   const pending = await findExpectedPendingAction(tx, actor, expected, now);
   const prepared = assertExpectation(expected);
   const at = isoTime(now);
@@ -308,7 +310,7 @@ export async function cancelTelegramPendingAction(
   expected: TelegramPendingActionExpectation,
 ): Promise<void> {
   const now = Date.now();
-  await authorizeTelegramAdmin(tx, env, actor, { lock: true });
+  telegramTrust(env, actor);
   await findExpectedPendingAction(tx, actor, expected, now);
   const prepared = assertExpectation(expected);
   const at = isoTime(now);

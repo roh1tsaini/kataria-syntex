@@ -10,6 +10,7 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { fmtDay } from "@kataria-syntex/shared/format";
+import { canView, type AccessHolder } from "@kataria-syntex/shared/access";
 import { searchResponseSchema } from "@kataria-syntex/shared/search";
 import type {
   SearchHit,
@@ -49,7 +50,12 @@ const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
   custom: "Custom",
 };
 
-export async function searchWorkspaceData(db: Database, query: Query) {
+/** Only the areas the person can view are searched, so nothing else leaks. */
+export async function searchWorkspaceData(
+  db: Database,
+  auth: AccessHolder,
+  query: Query,
+) {
   const pattern = likePattern(query.q);
   const like = (column: SQLWrapper) =>
     asciiOnly(query.q)
@@ -61,7 +67,7 @@ export async function searchWorkspaceData(db: Database, query: Query) {
       : sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;
   const queryWords = query.q.trim().split(/\s+/).filter(Boolean);
   const allowed = (category: ServerSearchCategory) =>
-    !query.category || query.category === category;
+    (!query.category || query.category === category) && canView(auth, category);
   const orderNumber = query.q.match(/^(?:ord[\s-]*)?(\d+)$/i)?.[1];
   const compact = query.q.replace(/[\s-]/g, "");
   const sendNumber = sql`CONCAT('ORD-', ${orders.number})`;

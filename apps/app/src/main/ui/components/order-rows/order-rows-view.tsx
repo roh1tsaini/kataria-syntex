@@ -82,7 +82,8 @@ import {
   type OrderRowNeedFilter,
   type WorkerSendGroup,
 } from "./order-row-helpers";
-import { buildOrderRowActions } from "./order-row-menu";
+import { buildOrderRowActions, type OrderRowAllowed } from "./order-row-menu";
+import { useAccess } from "@/ui/hooks/use-access";
 import "@/ui/styles/order-rows.css";
 
 const ROW_SORT_OPTIONS: RegisterSortOption<OrderRowSortKey>[] = [
@@ -110,6 +111,8 @@ const OrderRowsLineList = memo(function OrderRowsLineList({
   today,
   selectedIds,
   selectionActive,
+  allowed,
+  selectable,
   actionsFor,
   onToggleSelect,
   onOpenOrder,
@@ -122,6 +125,8 @@ const OrderRowsLineList = memo(function OrderRowsLineList({
   today: string;
   selectedIds: ReadonlySet<string>;
   selectionActive: boolean;
+  allowed: OrderRowAllowed;
+  selectable: boolean;
   actionsFor: (row: OrderRowItem) => ReturnType<typeof buildOrderRowActions>;
   onToggleSelect: (row: OrderRowItem, index: number, shiftKey: boolean) => void;
   onOpenOrder: (orderId: string) => void;
@@ -157,6 +162,8 @@ const OrderRowsLineList = memo(function OrderRowsLineList({
               today={today}
               selected={selectedIds.has(row.id)}
               selectionActive={selectionActive}
+              allowed={allowed}
+              selectable={selectable}
               isLast={virtualRow.index === rows.length - 1}
               start={virtualRow.start}
               measure={windowState.measureElement}
@@ -180,6 +187,8 @@ const OrderRowsVirtualList = memo(function OrderRowsVirtualList({
   today,
   selectedIds,
   selectionActive,
+  allowed,
+  selectable,
   phone,
   actionsFor,
   onToggleSelect,
@@ -194,6 +203,8 @@ const OrderRowsVirtualList = memo(function OrderRowsVirtualList({
   today: string;
   selectedIds: ReadonlySet<string>;
   selectionActive: boolean;
+  allowed: OrderRowAllowed;
+  selectable: boolean;
   phone: boolean;
   actionsFor: (row: OrderRowItem) => ReturnType<typeof buildOrderRowActions>;
   onToggleSelect: (row: OrderRowItem, index: number, shiftKey: boolean) => void;
@@ -231,6 +242,8 @@ const OrderRowsVirtualList = memo(function OrderRowsVirtualList({
               today={today}
               selected={selectedIds.has(row.id)}
               selectionActive={selectionActive}
+              allowed={allowed}
+              selectable={selectable}
               phone={phone}
               isLast={virtualRow.index === rows.length - 1}
               start={virtualRow.start}
@@ -564,6 +577,19 @@ export function OrderRowsView({
   );
 
   const quickReturn = useMarkReturned(companyId);
+  const orders = useAccess("orders");
+  const jobWork = useAccess("job_work");
+  const challans = useAccess("challans");
+  const allowed = useMemo<OrderRowAllowed>(
+    () => ({
+      send: jobWork.edit,
+      returns: jobWork.edit,
+      deliver: challans.edit,
+      edit: orders.edit,
+    }),
+    [jobWork.edit, challans.edit, orders.edit],
+  );
+  const selectable = allowed.send || allowed.returns || allowed.deliver;
 
   const handleMarkReturnedLineIds = useCallback(
     async (lineIds: readonly string[], label?: string) => {
@@ -668,8 +694,8 @@ export function OrderRowsView({
   );
 
   const actionsFor = useCallback(
-    (row: OrderRowItem) => buildOrderRowActions(row, actionHandlers),
-    [actionHandlers],
+    (row: OrderRowItem) => buildOrderRowActions(row, actionHandlers, allowed),
+    [actionHandlers, allowed],
   );
 
   const handlePrimaryAction = useCallback(
@@ -753,7 +779,7 @@ export function OrderRowsView({
       {phone && viewControl && (
         <div className="orders-phone-top-row">
           {viewControl}
-          {rows.length > 0 && (
+          {selectable && rows.length > 0 && (
             <Button
               type="button"
               size="sm"
@@ -903,12 +929,14 @@ export function OrderRowsView({
                   by row.
                 </EmptyDescription>
               </EmptyHeader>
-              <EmptyContent>
-                <Button onClick={onNewOrder}>
-                  <Plus aria-hidden />
-                  New order
-                </Button>
-              </EmptyContent>
+              {allowed.edit && (
+                <EmptyContent>
+                  <Button onClick={onNewOrder}>
+                    <Plus aria-hidden />
+                    New order
+                  </Button>
+                </EmptyContent>
+              )}
             </Empty>
           )}
         </RegisterCard>
@@ -919,6 +947,8 @@ export function OrderRowsView({
           today={today}
           selectedIds={selectedIds}
           selectionActive={selectionActive}
+          allowed={allowed}
+          selectable={selectable}
           actionsFor={actionsFor}
           onToggleSelect={handleToggleSelect}
           onOpenOrder={onOpenOrder}
@@ -933,6 +963,8 @@ export function OrderRowsView({
           today={today}
           selectedIds={selectedIds}
           selectionActive={selectionActive}
+          allowed={allowed}
+          selectable={selectable}
           phone={phone}
           actionsFor={actionsFor}
           onToggleSelect={handleToggleSelect}
@@ -950,6 +982,7 @@ export function OrderRowsView({
 
       <OrderRowsSelectionBar
         selectedRows={selectedRows}
+        allowed={allowed}
         onSend={() => handleSendRows(selectedRows)}
         onMarkReturned={() => handleMarkReturnedRows(selectedRows)}
         onDeliver={() => handleDeliverRows(selectedRows)}
@@ -996,7 +1029,9 @@ export function OrderRowsView({
             </DialogTitle>
             <DialogDescription>
               {workerQueue?.missingWorker.length
-                ? "Some ticked rows do not have a job worker yet. Edit those orders to pick a job worker, then send them together."
+                ? allowed.edit
+                  ? "Some ticked rows do not have a job worker yet. Edit those orders to pick a job worker, then send them together."
+                  : "Some ticked rows do not have a job worker yet. Someone who can edit orders needs to pick one first."
                 : "One Job Work Challan opens per job worker."}
             </DialogDescription>
           </DialogHeader>
@@ -1014,16 +1049,18 @@ export function OrderRowsView({
                     {row.partyName} · {row.orderNo}
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setWorkerQueue(null);
-                    onEditOrder(row.orderId);
-                  }}
-                >
-                  Edit order
-                </Button>
+                {allowed.edit && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setWorkerQueue(null);
+                      onEditOrder(row.orderId);
+                    }}
+                  >
+                    Edit order
+                  </Button>
+                )}
               </div>
             ))}
             {workerQueue?.groups.map((group, idx) => (

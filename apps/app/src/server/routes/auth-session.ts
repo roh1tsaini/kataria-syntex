@@ -8,7 +8,7 @@ import { requireAuth } from "../auth/session";
 import { toIso } from "../lib/datetime";
 import { clearSessionCookie, type AuthEnv } from "./auth-shared";
 import { apiError } from "../lib/api-error";
-import { revokeOwnDevice } from "../auth/staff";
+import { revokeOwnDevice } from "../auth/users";
 
 export const authSessionRoute = new Hono<AuthEnv>();
 

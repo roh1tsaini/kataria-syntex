@@ -9,6 +9,12 @@ import {
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Info, RotateCcw, Trash } from "lucide-react";
+import {
+  canDelete,
+  isManager,
+  type AccessArea,
+  type AccessHolder,
+} from "@kataria-syntex/shared/access";
 import { fmtDay, fmtRelative } from "@kataria-syntex/shared/format";
 import type { RecycleBinCriteria } from "@kataria-syntex/shared/recycle-bin";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
@@ -88,6 +94,27 @@ const entityLabels: Record<RecycleItem["entity"], string> = {
   color: "Color",
   tare_item: "Tare item",
 };
+/** Restoring needs the delete access of the record's area; firms are for
+ *  managers only. */
+const ENTITY_AREA: Record<RecycleItem["entity"], AccessArea | "firms"> = {
+  order: "orders",
+  challan: "challans",
+  job_work: "job_work",
+  color_recipe: "color_recipes",
+  company: "firms",
+  party: "masters",
+  quality: "masters",
+  color: "masters",
+  tare_item: "masters",
+};
+function mayRestore(
+  user: AccessHolder | null,
+  entity: RecycleItem["entity"],
+): boolean {
+  if (!user) return false;
+  const area = ENTITY_AREA[entity];
+  return area === "firms" ? isManager(user) : canDelete(user, area);
+}
 /** Masters and color recipes are shared across firms, so they carry no firm. */
 const SHARED_ENTITIES: ReadonlySet<RecycleItem["entity"]> = new Set([
   "color_recipe",
@@ -152,6 +179,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
   start,
   measure,
   restoreBusy,
+  restorable,
   deletedLabel,
   onRestore,
 }: {
@@ -162,20 +190,23 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
   measure: (element: HTMLElement | null) => void;
   /** Whether any restore is in flight, so a second tap never double-fires. */
   restoreBusy: boolean;
+  restorable: boolean;
   deletedLabel: string;
   onRestore: (item: RecycleItem) => Promise<void>;
 }) {
-  const actions: RegisterAction[] = [
-    {
-      label: "Restore",
-      name: `Restore ${item.title}`,
-      icon: RotateCcw,
-      onSelect: () => {
-        if (restoreBusy) return;
-        void onRestore(item);
-      },
-    },
-  ];
+  const actions: RegisterAction[] = restorable
+    ? [
+        {
+          label: "Restore",
+          name: `Restore ${item.title}`,
+          icon: RotateCcw,
+          onSelect: () => {
+            if (restoreBusy) return;
+            void onRestore(item);
+          },
+        },
+      ]
+    : [];
   const purgeAt = item.purgeAt;
   if (start !== undefined) {
     return (
@@ -243,6 +274,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
 type RecycleListProps = {
   rows: readonly RecycleItem[];
   windowKey: string;
+  user: AccessHolder | null;
   restoringId: string | null;
   onRestore: (item: RecycleItem) => Promise<void>;
 };
@@ -251,6 +283,7 @@ type RecycleListProps = {
 const RecycleCardList = memo(function RecycleCardList({
   rows,
   windowKey,
+  user,
   restoringId,
   onRestore,
 }: RecycleListProps) {
@@ -280,6 +313,7 @@ const RecycleCardList = memo(function RecycleCardList({
             start={virtualRow.start}
             measure={cardsWindow.measureElement}
             restoreBusy={restoringId !== null}
+            restorable={mayRestore(user, item.entity)}
             deletedLabel={fmtRelative(item.deletedAt, relativeTimeOptions)}
             onRestore={onRestore}
           />
@@ -293,6 +327,7 @@ const RecycleCardList = memo(function RecycleCardList({
 const RecycleTableList = memo(function RecycleTableList({
   rows,
   windowKey,
+  user,
   sort,
   onSortChange,
   restoringId,
@@ -364,6 +399,7 @@ const RecycleTableList = memo(function RecycleTableList({
                   index={virtualRow.index}
                   measure={tableWindow.measureElement}
                   restoreBusy={restoringId !== null}
+                  restorable={mayRestore(user, item.entity)}
                   deletedLabel={fmtRelative(
                     item.deletedAt,
                     relativeTimeOptions,
@@ -699,6 +735,7 @@ export function RecycleBinPage() {
                   {revealStart}
                   {!phone ? (
                     <RecycleTableList
+                      user={user}
                       rows={rows}
                       windowKey={viewKey}
                       sort={sort}
@@ -709,6 +746,7 @@ export function RecycleBinPage() {
                     />
                   ) : (
                     <RecycleCardList
+                      user={user}
                       rows={rows}
                       windowKey={viewKey}
                       restoringId={restoringId}

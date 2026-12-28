@@ -1,0 +1,85 @@
+/* The on/off switch, shared by Settings and the user form. */
+/* The button is the touch target; the visible track sits inside it. */
+.ui-switch {
+  position: relative;
+  display: inline-flex;
+  width: 52px;
+  height: max(32px, var(--touch-min));
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+}
+.ui-switch:focus-visible {
+  outline: none;
+}
+.ui-switch::before {
+  box-sizing: border-box;
+  width: 44px;
+  height: 26px;
+  border: var(--border-w) solid var(--input);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--input) 60%, var(--card));
+  content: "";
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+.ui-switch:focus-visible::before {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+.ui-switch[aria-checked="true"]::before {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.ui-switch-thumb {
+  box-sizing: border-box;
+  position: absolute;
+  top: 50%;
+  left: calc(50% - 22px + 3px);
+  width: 20px;
+  height: 20px;
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--card);
+  background-clip: padding-box;
+  translate: 0 -50%;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.ui-switch[aria-checked="true"] .ui-switch-thumb {
+  transform: translateX(18px);
+}
+.ui-switch:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+@media (forced-colors: active) {
+  .ui-switch {
+    forced-color-adjust: none;
+  }
+  .ui-switch::before {
+    border: 2px solid CanvasText;
+    background: Canvas;
+  }
+  .ui-switch[aria-checked="true"]::before {
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .ui-switch-thumb {
+    border: 2px solid CanvasText;
+    background: CanvasText;
+  }
+  .ui-switch[aria-checked="true"] .ui-switch-thumb {
+    border-color: HighlightText;
+    background: HighlightText;
+  }
+  .ui-switch:focus-visible::before {
+    outline: var(--focus-outline-w) solid Highlight;
+    outline-offset: var(--focus-outline-offset);
+  }
+}
