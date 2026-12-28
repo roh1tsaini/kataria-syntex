@@ -1,4 +1,4 @@
-package com.katariasyntex.bizapp
+package com.katariasyntex.threads
 
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -29,7 +29,7 @@ class PermissionsPlugin : Plugin() {
     private companion object {
         const val CAMERA = "camera"
         const val INSTALL_PACKAGES = "install_packages"
-        const val PREFS_NAME = "ks_permissions_prefs"
+        const val PREFS_NAME = "threads_permissions_prefs"
         const val INSTALL_PACKAGES_ASKED = "install_packages_asked"
 
         const val GRANTED = "granted"

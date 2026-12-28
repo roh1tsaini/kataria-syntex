@@ -1,10 +1,10 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 const KEYS = {
-  textSize: "kataria-text-size.v1",
-  contrast: "kataria-contrast.v1",
-  borderContrast: "kataria-border-contrast.v1",
-  contrastColor: "kataria-contrast-color.v1",
+  textSize: "threads-text-size.v1",
+  contrast: "threads-contrast.v1",
+  borderContrast: "threads-border-contrast.v1",
+  contrastColor: "threads-contrast-color.v1",
 } as const;
 const MODES = ["light", "dark"] as const;
 type Rgb = [number, number, number];
@@ -310,8 +310,8 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
   }[] = [
     {
       saved: {
-        "kataria-theme": null,
-        "kataria-skin.v1": null,
+        "threads-theme": null,
+        "threads-skin.v1": null,
         [KEYS.contrast]: "max",
         [KEYS.borderContrast]: "bold",
         [KEYS.contrastColor]: "primary",
@@ -325,8 +325,8 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
     },
     {
       saved: {
-        "kataria-theme": null,
-        "kataria-skin.v1": null,
+        "threads-theme": null,
+        "threads-skin.v1": null,
         [KEYS.contrast]: "standard",
         [KEYS.borderContrast]: "thick",
         [KEYS.contrastColor]: "purple",
@@ -340,8 +340,8 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
     },
     {
       saved: {
-        "kataria-theme": null,
-        "kataria-skin.v1": null,
+        "threads-theme": null,
+        "threads-skin.v1": null,
         [KEYS.contrast]: "HIGH",
         [KEYS.borderContrast]: "subtle",
         [KEYS.contrastColor]: "default",
@@ -355,8 +355,8 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
     },
     {
       saved: {
-        "kataria-theme": "dark",
-        "kataria-skin.v1": "matcha",
+        "threads-theme": "dark",
+        "threads-skin.v1": "matcha",
         [KEYS.contrast]: "high",
         [KEYS.borderContrast]: null,
         [KEYS.contrastColor]: null,
@@ -704,9 +704,9 @@ test("every dark status ink clears 6:1 on its soft fill at Maximum contrast on a
   for (const skin of SKINS) {
     await page.goto("/settings?section=appearance");
     await page.evaluate((name) => {
-      localStorage.setItem("kataria-skin.v1", name);
-      localStorage.setItem("kataria-contrast.v1", "max");
-      localStorage.removeItem("kataria-theme");
+      localStorage.setItem("threads-skin.v1", name);
+      localStorage.setItem("threads-contrast.v1", "max");
+      localStorage.removeItem("threads-theme");
     }, skin);
     await page.reload();
     await expect(textSizeTrigger(page)).toBeVisible();

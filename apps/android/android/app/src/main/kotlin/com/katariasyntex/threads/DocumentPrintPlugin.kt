@@ -1,4 +1,4 @@
-package com.katariasyntex.bizapp
+package com.katariasyntex.threads
 
 import android.annotation.TargetApi
 import android.content.Context

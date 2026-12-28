@@ -9,12 +9,12 @@
 
 # Our plugins are resolved by name from the bridge (MainActivity registers the
 # classes, the bridge invokes the methods reflectively).
--keep class com.katariasyntex.bizapp.*Plugin { *; }
--keepclassmembers class com.katariasyntex.bizapp.** {
+-keep class com.katariasyntex.threads.*Plugin { *; }
+-keepclassmembers class com.katariasyntex.threads.** {
     @com.getcapacitor.PluginMethod <methods>;
     @com.getcapacitor.annotation.PermissionCallback <methods>;
     @com.getcapacitor.annotation.ActivityCallback <methods>;
 }
 
 # Android instantiates the activity from the manifest.
--keep class com.katariasyntex.bizapp.MainActivity { *; }
+-keep class com.katariasyntex.threads.MainActivity { *; }

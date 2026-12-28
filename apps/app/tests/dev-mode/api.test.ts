@@ -371,7 +371,7 @@ describe("local UI test", () => {
             plugin &&
             typeof plugin === "object" &&
             "name" in plugin &&
-            plugin.name === "kataria-local-test",
+            plugin.name === "threads-local-test",
         ),
     ).toBe(false);
     expect(production.define?.["import.meta.env.VITE_API_URL"]).toBeUndefined();

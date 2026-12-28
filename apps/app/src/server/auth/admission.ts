@@ -51,7 +51,7 @@ async function derivedKey(value: string | undefined, purpose: string) {
       {
         name: "HKDF",
         hash: "SHA-256",
-        salt: encoder.encode("kataria-syntex:auth:v1"),
+        salt: encoder.encode("threads:auth:v1"),
         info: encoder.encode(purpose),
       },
       source,

@@ -159,7 +159,7 @@ describe("qr login ids", () => {
       // A login-shaped link on a foreign host is not this app's login code.
       "https://evil.test/login/scan/AbCdEf1234",
       "http://app.kataria.test/login/scan/AbCdEf1234",
-      "kataria://login/scan/AbCdEf1234",
+      "threads://login/scan/AbCdEf1234",
       "AbCdEf1234",
       "not a url",
       "",

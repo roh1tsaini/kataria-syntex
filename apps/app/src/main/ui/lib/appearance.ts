@@ -40,13 +40,13 @@ export const DEFAULT_CONTRAST_COLOR: ContrastColor = "default";
 export const DEFAULT_HAPTICS_ENABLED = true;
 
 export const APPEARANCE_KEYS = {
-  theme: "kataria-theme",
-  skin: "kataria-skin.v1",
-  textSize: "kataria-text-size.v1",
-  contrast: "kataria-contrast.v1",
-  borderContrast: "kataria-border-contrast.v1",
-  contrastColor: "kataria-contrast-color.v1",
-  haptics: "kataria-haptics.v1",
+  theme: "threads-theme",
+  skin: "threads-skin.v1",
+  textSize: "threads-text-size.v1",
+  contrast: "threads-contrast.v1",
+  borderContrast: "threads-border-contrast.v1",
+  contrastColor: "threads-contrast-color.v1",
+  haptics: "threads-haptics.v1",
 } as const;
 
 type Option<T extends string> = {

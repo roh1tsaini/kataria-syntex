@@ -37,7 +37,7 @@ export const SHARE_LIMITS = {
  *  read it while the upload runs after Send. */
 export const ATTACHED_FILE_TTL_MS = 10 * 60 * 1000;
 
-const SHARE_ROOT_NAME = "kataria-syntex-share";
+const SHARE_ROOT_NAME = "threads-share";
 
 export type ShareDocument = {
   kind: ShareFileKind;

@@ -1,4 +1,4 @@
-package com.katariasyntex.bizapp
+package com.katariasyntex.threads
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -39,7 +39,7 @@ import java.util.concurrent.RejectedExecutionException
 class UpdateSecurityPlugin : Plugin() {
 
     private companion object {
-        const val PREFS_NAME = "ks_update_security"
+        const val PREFS_NAME = "threads_update_security"
         const val PREFS_HIGHEST_READY = "highest_ready_web_version"
         const val BUNDLE_PREFIX = "/releases/app/android/bundles/Threads-"
         const val MAX_ENVELOPE_CHARS = 16 * 1024

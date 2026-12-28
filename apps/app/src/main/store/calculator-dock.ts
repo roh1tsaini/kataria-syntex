@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-const KEY = "ks-calculator-docked.v1";
+const KEY = "threads-calculator-docked.v1";
 /** Below this the page beside a joined calculator would be too narrow. */
 const ROOM_QUERY = "(min-width: 1100px)";
 

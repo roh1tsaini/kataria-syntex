@@ -67,7 +67,7 @@ test("the dropdown lists 12 px to 20 px and applies and persists the chosen size
   expect(larger.label / original.label).toBeCloseTo(1.25, 2);
   expect(larger.tailwind / original.tailwind).toBeCloseTo(1.25, 2);
   expect(
-    await page.evaluate(() => localStorage.getItem("kataria-text-size.v1")),
+    await page.evaluate(() => localStorage.getItem("threads-text-size.v1")),
   ).toBe("20");
 
   await page.reload();
@@ -94,12 +94,12 @@ test("the dropdown lists 12 px to 20 px and applies and persists the chosen size
   await page.goto("/settings?section=appearance");
   await chooseSize(page, 12);
   expect(
-    await page.evaluate(() => localStorage.getItem("kataria-text-size.v1")),
+    await page.evaluate(() => localStorage.getItem("threads-text-size.v1")),
   ).toBe("12");
   await chooseSize(page, 16);
   expect(await measure(page)).toEqual(original);
   expect(
-    await page.evaluate(() => localStorage.getItem("kataria-text-size.v1")),
+    await page.evaluate(() => localStorage.getItem("threads-text-size.v1")),
   ).toBeNull();
 });
 
@@ -157,7 +157,7 @@ test("saved text sizes agree before paint and after the theme store starts", asy
     ["20", 20],
   ] as const) {
     await page.evaluate((value) => {
-      localStorage.setItem("kataria-text-size.v1", value);
+      localStorage.setItem("threads-text-size.v1", value);
     }, stored);
     await page.reload();
     const size = String(expected);
@@ -213,7 +213,7 @@ test("phone floating controls keep a 44px target and grow with the text size", a
   const heights: number[][] = [];
   for (const size of [12, 20]) {
     await page.evaluate((value) => {
-      localStorage.setItem("kataria-text-size.v1", String(value));
+      localStorage.setItem("threads-text-size.v1", String(value));
     }, size);
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute(
@@ -241,5 +241,5 @@ test("phone floating controls keep a 44px target and grow with the text size", a
   const [small, large] = heights;
   for (const [index, height] of (large ?? []).entries())
     expect(height, selectors[index]).toBeGreaterThan(small?.[index] ?? 0);
-  await page.evaluate(() => localStorage.removeItem("kataria-text-size.v1"));
+  await page.evaluate(() => localStorage.removeItem("threads-text-size.v1"));
 });

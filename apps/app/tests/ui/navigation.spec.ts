@@ -834,7 +834,7 @@ test("phone menu scrolls cleanly on a 320px phone at 20px text", async ({
   test.skip(!isMobile, "Phone navigation");
   await page.setViewportSize({ width: 320, height: 640 });
   await page.addInitScript(() =>
-    localStorage.setItem("kataria-text-size.v1", "20"),
+    localStorage.setItem("threads-text-size.v1", "20"),
   );
   await page.goto("/orders");
   await expect(page.locator("html")).toHaveAttribute("data-text-size", "20");

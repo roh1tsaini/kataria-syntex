@@ -1,5 +1,5 @@
 /**
- * Ensures the ks-releases R2 bucket exists before CI publishes a release or
+ * Ensures the threads-releases R2 bucket exists before CI publishes a release or
  * deploys the app Worker (its /releases/* route binds the bucket). Requires
  * Workers R2 Storage Edit; a token without it fails here with Cloudflare's 403.
  */
@@ -7,7 +7,7 @@ import { errorMessage, fail } from "./script-utils";
 
 const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
 const TOKEN = process.env.CLOUDFLARE_API_TOKEN ?? "";
-const BUCKET = "ks-releases";
+const BUCKET = "threads-releases";
 
 if (!ACCOUNT || !TOKEN) {
   console.error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required.");

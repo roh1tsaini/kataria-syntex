@@ -1364,7 +1364,7 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
   await page.setViewportSize({ width: 320, height: 740 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.addInitScript(() => {
-    localStorage.setItem("kataria-text-size.v1", "20");
+    localStorage.setItem("threads-text-size.v1", "20");
   });
 
   // Direct load Colors: active tab is visible and Maroon's card keeps its

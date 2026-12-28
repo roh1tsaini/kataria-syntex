@@ -68,10 +68,10 @@ if (UPDATE_PUBLIC_KEY_VALUE.isEmpty() != UPDATE_KEY_ID_VALUE.isEmpty()) {
 }
 
 android {
-    namespace = "com.katariasyntex.bizapp"
+    namespace = "com.katariasyntex.threads"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId demoBuild ? "com.katariasyntex.bizapp.demo" : "com.katariasyntex.bizapp"
+        applicationId demoBuild ? "com.katariasyntex.threads.demo" : "com.katariasyntex.threads"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode APP_VERSION_CODE

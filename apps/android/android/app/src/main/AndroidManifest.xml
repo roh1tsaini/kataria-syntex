@@ -32,12 +32,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Custom-scheme deep links (kataria://) -->
+            <!-- Custom-scheme deep links (threads://) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="kataria" />
+                <data android:scheme="threads" />
             </intent-filter>
 
             <!-- The QR-login payload is an https URL on the release origin:

@@ -1078,8 +1078,9 @@ const androidPermissions: DevicePermissionsBridge = {
   watchResume: watchAndroidResume,
 };
 
-const PREVIEW_PERMISSIONS_FLAG = "ks-preview-android-permissions";
-const PREVIEW_PERMISSIONS_STATUSES = "ks-preview-android-permissions-statuses";
+const PREVIEW_PERMISSIONS_FLAG = "threads-preview-android-permissions";
+const PREVIEW_PERMISSIONS_STATUSES =
+  "threads-preview-android-permissions-statuses";
 const previewPermissionBridges = new WeakMap<Window, DevicePermissionsBridge>();
 
 /** Dev-mode-only: local Dev mode serves this branch and a production bundle
@@ -1488,7 +1489,7 @@ let deepLinksWired = false;
 /**
  * Subscribes to native URL-open events and routes them. Android delivers
  * appUrlOpen when the app was launched (or resumed) by an intent filter the
- * manifest claims: the kataria:// scheme and the release origin's
+ * manifest claims: the threads:// scheme and the release origin's
  * /login/scan/<id> path (see AndroidManifest.xml). Wired once at boot by
  * main.tsx; returns the unsubscribe, which the app never calls, because the
  * subscription lives as long as the process.

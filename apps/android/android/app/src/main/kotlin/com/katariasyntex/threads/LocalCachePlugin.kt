@@ -1,4 +1,4 @@
-package com.katariasyntex.bizapp
+package com.katariasyntex.threads
 
 import android.content.Context
 import com.getcapacitor.JSObject

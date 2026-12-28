@@ -49,7 +49,7 @@ const UI_TEST_MODULES: Record<string, { source: string; output: string }> = {
 // with neither set drop the placeholder and stay same-origin only.
 function appOrigin(): Plugin {
   return {
-    name: "kataria-app-origin",
+    name: "threads-app-origin",
     transformIndexHtml(html) {
       const raw = process.env.APP_URL ?? process.env.VITE_API_URL ?? "";
       if (!raw) {
@@ -75,7 +75,7 @@ function devWsSource(): Plugin {
   let serving = false;
   let port = 1420;
   return {
-    name: "kataria-dev-ws-source",
+    name: "threads-dev-ws-source",
     configResolved(config) {
       serving = config.command === "serve";
       port = config.server.port;
@@ -99,7 +99,7 @@ const INTER_LATIN_ASSET = /^assets\/inter-latin-opsz-normal-[\w-]+\.woff2$/;
 
 function fontPreload(): Plugin {
   return {
-    name: "kataria-font-preload",
+    name: "threads-font-preload",
     apply: "build",
     transformIndexHtml: {
       order: "post",
@@ -155,7 +155,7 @@ function themeInitOutput(): { fileName: string; source: string } {
 function themeInitAsset(keepPublicCopy: boolean): Plugin {
   let outDir = "";
   return {
-    name: "kataria-theme-init-asset",
+    name: "threads-theme-init-asset",
     apply: "build",
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);

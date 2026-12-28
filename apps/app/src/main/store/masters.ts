@@ -38,8 +38,8 @@ type MastersState = {
   setActiveCompany: (id: string) => void;
 };
 
-const ACTIVE_KEY = "ks-active-company";
-const OWNED_KEY = "ks-active-company.owned";
+const ACTIVE_KEY = "threads-active-company";
+const OWNED_KEY = "threads-active-company.owned";
 
 function accountId(): string | null {
   return useAuth.getState().user?.id ?? null;

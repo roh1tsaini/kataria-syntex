@@ -1,4 +1,4 @@
-package com.katariasyntex.bizapp
+package com.katariasyntex.threads
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -42,8 +42,8 @@ import javax.crypto.spec.GCMParameterSpec
 class SecureTokenPlugin : Plugin() {
 
     private companion object {
-        const val KEY_ALIAS = "ks_biz_app_session_key"
-        const val PREFS_NAME = "ks_secure_token"
+        const val KEY_ALIAS = "threads_session_key"
+        const val PREFS_NAME = "threads_secure_token"
         const val PREFS_KEY = "session"
         const val GCM_TAG_BITS = 128
     }

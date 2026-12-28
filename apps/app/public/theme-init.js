@@ -51,12 +51,12 @@
     var borderContrast = null;
     var contrastColor = null;
     try {
-      stored = localStorage.getItem("kataria-theme");
-      skin = localStorage.getItem("kataria-skin.v1");
-      textSize = localStorage.getItem("kataria-text-size.v1");
-      contrast = localStorage.getItem("kataria-contrast.v1");
-      borderContrast = localStorage.getItem("kataria-border-contrast.v1");
-      contrastColor = localStorage.getItem("kataria-contrast-color.v1");
+      stored = localStorage.getItem("threads-theme");
+      skin = localStorage.getItem("threads-skin.v1");
+      textSize = localStorage.getItem("threads-text-size.v1");
+      contrast = localStorage.getItem("threads-contrast.v1");
+      borderContrast = localStorage.getItem("threads-border-contrast.v1");
+      contrastColor = localStorage.getItem("threads-contrast-color.v1");
     } catch {}
     var dark =
       stored === "light" || stored === "dark"

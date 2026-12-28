@@ -79,7 +79,7 @@ test("a short window keeps every filter row and Clear filters reachable", async 
   // Enlarged text in a short window makes the filter panel taller than the
   // space under its trigger, which is the cut this viewport exists for.
   await page.addInitScript(() => {
-    window.localStorage.setItem("kataria-text-size.v1", "20");
+    window.localStorage.setItem("threads-text-size.v1", "20");
   });
   await page.setViewportSize({ width: 1440, height: 240 });
   await page.goto("/orders");
@@ -117,7 +117,7 @@ test("the calendar popover scrolls when the window is short", async ({
   // Enlarged text in a short window is the case where the calendar and its
   // shortcuts run past the popover's cap.
   await page.addInitScript(() => {
-    window.localStorage.setItem("kataria-text-size.v1", "20");
+    window.localStorage.setItem("threads-text-size.v1", "20");
   });
   await page.setViewportSize({ width: 1440, height: 430 });
   await page.goto("/challans");

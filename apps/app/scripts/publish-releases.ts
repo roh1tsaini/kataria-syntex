@@ -1,5 +1,5 @@
 /**
- * CI release publisher: uploads built artifacts to the ks-releases R2
+ * CI release publisher: uploads built artifacts to the threads-releases R2
  * bucket via the Cloudflare REST API, writes the update manifests and signed
  * Android web-bundle envelope, and verifies every published URL before
  * declaring success.
@@ -31,7 +31,7 @@
  *
  * Env:
  *   CF_ACCOUNT_ID, CF_API_TOKEN: R2 edit token (Workers R2 Storage Edit)
- *   R2_BUCKET: bucket name (ks-releases)
+ *   R2_BUCKET: bucket name (threads-releases)
  *   VERSION: app/web version being published (two parts)
  *   DIST_DIR: directory with downloaded installers, APK and android-meta.json
  *   RENDERER_DIR: built apps/app/dist renderer directory to zip
@@ -235,10 +235,11 @@ function readConfig(
       `VERSION must be the two-part release version (0.43). Got: "${version}"`,
     );
   }
-  const bucket = (env.R2_BUCKET ?? "ks-releases").trim() || "ks-releases";
+  const bucket =
+    (env.R2_BUCKET ?? "threads-releases").trim() || "threads-releases";
   const dist = env.DIST_DIR ?? "dist";
   const renderer = env.RENDERER_DIR ?? "dist";
-  const rawOrigin = env.RELEASES_ORIGIN ?? "app.katariasyntex.workers.dev";
+  const rawOrigin = env.RELEASES_ORIGIN ?? "threads.katariasyntex.workers.dev";
   const releasesOrigin = `https://${rawOrigin
     .trim()
     .replace(/^https?:\/\//, "")}`.replace(/\/$/, "");

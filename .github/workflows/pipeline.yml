@@ -154,7 +154,7 @@ jobs:
           done < "$RUN_IDS_FILE"
 
           ARTIFACTS_FILE="$RUNNER_TEMP/existing-artifacts.tsv"
-          gh api --paginate "repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("ks-app-test-results") | not) | [.id, (.workflow_run.id // "")] | @tsv' > "$ARTIFACTS_FILE"
+          gh api --paginate "repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("threads-test-results") | not) | [.id, (.workflow_run.id // "")] | @tsv' > "$ARTIFACTS_FILE"
           while IFS=$'\t' read -r artifact_id run_id; do
             [ -n "$artifact_id" ] || continue
             if [ -n "$run_id" ] && [ -n "${completed_run_ids[$run_id]+x}" ]; then
@@ -296,7 +296,7 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
         with:
-          workspace: "@kataria-syntex/biz-app"
+          workspace: "@kataria-syntex/threads"
 
       - name: Tests with coverage
         run: bun run test:coverage
@@ -305,7 +305,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ks-app-test-results-unit
+          name: threads-test-results-unit
           path: |
             apps/app/test-results
             apps/app/coverage
@@ -324,7 +324,7 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
         with:
-          workspace: "@kataria-syntex/biz-app"
+          workspace: "@kataria-syntex/threads"
 
       # One renderer, built with the normalized API origin, serves the web,
       # Electron and Android shells. This runs the workspace's own Vite build
@@ -347,7 +347,7 @@ jobs:
         if: ${{ needs.plan.outputs.upload_app_renderer == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ks-app-renderer
+          name: threads-renderer
           path: apps/app/dist
           if-no-files-found: error
           retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
@@ -356,7 +356,7 @@ jobs:
         if: ${{ needs.plan.outputs.upload_app_electron == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ks-app-electron
+          name: threads-electron
           path: apps/app/dist-electron
           if-no-files-found: error
           retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
@@ -377,7 +377,7 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
         with:
-          workspace: "@kataria-syntex/biz-app"
+          workspace: "@kataria-syntex/threads"
 
       - name: Install Chromium for UI checks
         uses: ./.github/actions/setup-playwright
@@ -414,7 +414,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ks-app-test-results-browser-${{ matrix.shard }}
+          name: threads-test-results-browser-${{ matrix.shard }}
           path: |
             apps/app/test-results/e2e.xml
             apps/app/test-results/e2e.json
@@ -611,18 +611,18 @@ jobs:
       - name: Download shared app renderer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: ks-app-renderer
+          name: threads-renderer
           path: apps/app/dist
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
         with:
-          workspace: "@kataria-syntex/biz-app"
+          workspace: "@kataria-syntex/threads"
 
       - name: Download shared Electron bundles
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: ks-app-electron
+          name: threads-electron
           path: apps/app/dist-electron
 
       - name: Package installer
@@ -635,7 +635,7 @@ jobs:
       - name: Upload installers
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ks-biz-app-${{ matrix.name }}
+          name: threads-installer-${{ matrix.name }}
           path: ${{ matrix.bundle_path }}
           if-no-files-found: error
           retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
@@ -654,7 +654,7 @@ jobs:
       - name: Download shared app renderer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: ks-app-renderer
+          name: threads-renderer
           path: apps/app/dist
 
       # Fast fail: validate signing secrets immediately before heavy tool installs.
@@ -804,7 +804,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ks-biz-app-android
+          name: threads-installer-android
           path: |
             apps/android/android/app/build/outputs/apk/release/*.apk
             apps/android/android/app/build/outputs/apk/release/android-meta.json
@@ -836,7 +836,7 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
         with:
-          workspace: "@kataria-syntex/biz-app"
+          workspace: "@kataria-syntex/threads"
 
       # The publisher PUTs into this bucket. deploy-app ensures it too, but
       # only after this job completes, so the two ensures never overlap.
@@ -850,7 +850,7 @@ jobs:
         if: ${{ needs.plan.outputs.run_desktop == 'true' || needs.plan.outputs.run_android == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: ks-biz-app-*
+          pattern: threads-installer-*
           path: dist
           merge-multiple: true
 
@@ -859,7 +859,7 @@ jobs:
       - name: Download shared app renderer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: ks-app-renderer
+          name: threads-renderer
           path: renderer
 
       # latest.json is written last inside the script: a failed artifact,
@@ -871,7 +871,7 @@ jobs:
         env:
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          R2_BUCKET: ks-releases
+          R2_BUCKET: threads-releases
           VERSION: ${{ needs.plan.outputs.app_version }}
           DIST_DIR: ${{ github.workspace }}/dist
           RENDERER_DIR: ${{ github.workspace }}/renderer
@@ -906,14 +906,14 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
         with:
-          workspace: "@kataria-syntex/biz-app"
+          workspace: "@kataria-syntex/threads"
 
       # The app-build lane produced one renderer for every shell; this job
       # ships that exact bundle.
       - name: Download shared app renderer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: ks-app-renderer
+          name: threads-renderer
           path: apps/app/dist
 
       # Every fallible check runs before the irreversible steps below: the TiDB
@@ -980,9 +980,22 @@ jobs:
           fi
           APP_ORIGIN="https://${APP_URL#https://}"
           MANIFEST="${APP_ORIGIN%/}/releases/app/android/latest.json"
-          LIVE=$(curl -fsS --retry 2 --retry-delay 3 --retry-all-errors --max-time 10 \
-            -H "Cache-Control: no-cache" "$MANIFEST?check=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-            | jq -er '.version')
+          MANIFEST_FILE="$RUNNER_TEMP/live-release.json"
+          # Without --fail, curl still retries 5xx answers and reports the status.
+          STATUS=$(curl -sS --retry 2 --retry-delay 3 --max-time 10 \
+            -o "$MANIFEST_FILE" -w '%{http_code}' \
+            -H "Cache-Control: no-cache" "$MANIFEST?check=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
+          # A new address has no release until its first Worker serves the
+          # bucket, so there is no installed app for the floor to lock out.
+          if [ "$STATUS" = "404" ]; then
+            echo "::notice::No live release yet; this deploys the first app Worker."
+            exit 0
+          fi
+          if [ "$STATUS" != "200" ]; then
+            echo "::error::The live release manifest answered HTTP $STATUS"
+            exit 1
+          fi
+          LIVE=$(jq -er '.version' "$MANIFEST_FILE")
           if [[ ! "$LIVE" =~ ^[0-9]+\.[0-9]+$ ]]; then
             echo "::error::The live release manifest has an invalid version"
             exit 1
@@ -1134,7 +1147,7 @@ jobs:
           source "$GITHUB_WORKSPACE/scripts/ci/delete-github-path.sh"
 
           ARTIFACT_IDS_FILE="$RUNNER_TEMP/current-run-artifact-ids.txt"
-          gh api --paginate "repos/$GH_REPO/actions/runs/$CURRENT_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("ks-app-test-results") | not) | .id' > "$ARTIFACT_IDS_FILE"
+          gh api --paginate "repos/$GH_REPO/actions/runs/$CURRENT_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("threads-test-results") | not) | .id' > "$ARTIFACT_IDS_FILE"
           while IFS= read -r artifact_id; do
             [ -n "$artifact_id" ] || continue
             delete_github_path "/actions/artifacts/$artifact_id" "Artifact $artifact_id"

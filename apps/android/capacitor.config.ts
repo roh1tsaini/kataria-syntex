@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: "com.katariasyntex.bizapp",
+  appId: "com.katariasyntex.threads",
   appName: "threads.",
   webDir: "../app/dist",
   server: {

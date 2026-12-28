@@ -24,9 +24,9 @@
     <!--
       CSP for the SPA. connect-src allows the deployed backend origin (the
       CHANGE_ME_APP_ORIGIN placeholder is injected at build time by the
-      kataria-app-origin Vite plugin) + the Vite dev server's hot-reload
+      threads-app-origin Vite plugin) + the Vite dev server's hot-reload
       socket while serving: the dev-socket placeholder below is filled in
-      there and dropped from every build by the kataria-dev-ws-source plugin,
+      there and dropped from every build by the threads-dev-ws-source plugin,
       so no shipped bundle grants a cleartext socket to a local port.
       style-src 'unsafe-inline' is required by Tailwind v4's injected styles.
     -->

@@ -24,7 +24,7 @@ import { CalculatorSurface } from "./calculator-surface";
 import "./calculator-page.css";
 
 /** The location-state marker this page writes on the entry Back returns from. */
-const CALCULATOR_MARK = "katariaCalculator";
+const CALCULATOR_MARK = "threadsCalculator";
 
 /**
  * The `usr` record React Router keeps inside a history entry, or null. Both the

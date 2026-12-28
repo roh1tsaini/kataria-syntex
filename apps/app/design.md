@@ -360,11 +360,11 @@ Three setting groups and one switch drive contrast and touch feedback, all owned
 
 OS preferences win last. `prefers-contrast: more` keeps a foreground edge floor across all five skins in both modes and skips the animated mode switch. Reduced motion drops the travel it owns. Forced colors repaints every surface, divider, badge and focus outline with system colors; a focused field's border and outline both use system `Highlight`.
 
-Saved keys, shared by [appearance.ts](src/main/ui/lib/appearance.ts), with a default removing its key rather than storing it: `kataria-theme` for the mode, `kataria-skin.v1`, `kataria-text-size.v1`, `kataria-contrast.v1`, `kataria-border-contrast.v1`, `kataria-contrast-color.v1` and `kataria-haptics.v1`. Changes apply at once and sync across tabs, and blocked storage still works for the current window.
+Saved keys, shared by [appearance.ts](src/main/ui/lib/appearance.ts), with a default removing its key rather than storing it: `threads-theme` for the mode, `threads-skin.v1`, `threads-text-size.v1`, `threads-contrast.v1`, `threads-border-contrast.v1`, `threads-contrast-color.v1` and `threads-haptics.v1`. Changes apply at once and sync across tabs, and blocked storage still works for the current window.
 
 [theme-init.js](public/theme-init.js) applies the saved mode and skin before the first paint, so no window paints a pale flash before its own palette, and [use-theme.ts](src/main/ui/hooks/use-theme.ts) then updates the browser theme color and reports the resolved background and card to the platform.
 
-Android paints the stored skin before the WebView mounts. [LaunchAppearance.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/LaunchAppearance.kt) keeps the last resolved background and lightness pair in a private preference file, and [MainActivity.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/MainActivity.kt) applies it before the window is created, so the window, the decor and the WebView all start on the saved canvas and the bar icons match its lightness. The bundled launch color is the first-run fallback.
+Android paints the stored skin before the WebView mounts. [LaunchAppearance.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/LaunchAppearance.kt) keeps the last resolved background and lightness pair in a private preference file, and [MainActivity.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/MainActivity.kt) applies it before the window is created, so the window, the decor and the WebView all start on the saved canvas and the bar icons match its lightness. The bundled launch color is the first-run fallback.
 
 ### 3.2 Focus, keyboard and motion
 

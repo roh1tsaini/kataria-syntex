@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 /** Wide sidebar choice; null follows the viewport default. */
 type SidebarPreference = "open" | "closed" | null;
-const SIDEBAR_KEY = "ks-sidebar.v1";
+const SIDEBAR_KEY = "threads-sidebar.v1";
 
 function readSidebar(): SidebarPreference {
   try {

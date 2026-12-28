@@ -1,4 +1,4 @@
-package com.katariasyntex.bizapp
+package com.katariasyntex.threads
 
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall

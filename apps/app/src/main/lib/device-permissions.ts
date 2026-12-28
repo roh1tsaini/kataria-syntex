@@ -59,7 +59,7 @@ export const DEVICE_PERMISSIONS: readonly (DevicePermission & {
 /** Where Settings opens the guided setup on demand. */
 export const PERMISSIONS_SETUP_PATH = "/permissions/setup";
 
-const SETUP_KEY = "ks-permissions-setup.v1";
+const SETUP_KEY = "threads-permissions-setup.v1";
 let inMemoryCompletion: boolean | undefined;
 
 export function hasCompletedPermissionsSetup(): boolean {

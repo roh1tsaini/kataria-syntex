@@ -16,7 +16,7 @@ import { expect, newOrder, test } from "./fixtures/app";
  * `calculator-flows.spec.ts`.
  */
 
-const DOCK_KEY = "ks-calculator-docked.v1";
+const DOCK_KEY = "threads-calculator-docked.v1";
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 
 function calculatorPage(page: Page) {
@@ -129,9 +129,9 @@ async function entryState(page: Page) {
     marked:
       (
         window.history.state as {
-          usr?: { katariaCalculator?: boolean };
+          usr?: { threadsCalculator?: boolean };
         } | null
-      )?.usr?.katariaCalculator === true,
+      )?.usr?.threadsCalculator === true,
   }));
 }
 
@@ -353,8 +353,8 @@ async function applyAppearance(
   await page.evaluate(
     ({ scheme, skin }) => {
       for (const [key, newValue] of [
-        ["kataria-skin.v1", skin],
-        ["kataria-theme", scheme],
+        ["threads-skin.v1", skin],
+        ["threads-theme", scheme],
       ]) {
         localStorage.setItem(key, newValue);
         window.dispatchEvent(new StorageEvent("storage", { key, newValue }));
@@ -371,7 +371,7 @@ async function applyContrast(
   contrast: "standard" | "high" | "max",
 ) {
   await page.evaluate((value) => {
-    const key = "kataria-contrast.v1";
+    const key = "threads-contrast.v1";
     if (value === "standard") localStorage.removeItem(key);
     else localStorage.setItem(key, value);
     window.dispatchEvent(
@@ -723,7 +723,7 @@ test("phone: short screen and 320px phone at 20px text fit without scrolling or 
   // Narrowest phone at 20px text size.
   await page.setViewportSize({ width: 320, height: 740 });
   await page.addInitScript(() =>
-    localStorage.setItem("kataria-text-size.v1", "20"),
+    localStorage.setItem("threads-text-size.v1", "20"),
   );
   await page.goto("/orders");
   await expect(page.locator("html")).toHaveAttribute("data-text-size", "20");

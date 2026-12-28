@@ -140,16 +140,16 @@ describe("device permission registry and setup", () => {
   test("marks and resets local setup completion", () => {
     expect(hasCompletedPermissionsSetup()).toBe(false);
     markPermissionsSetupCompleted();
-    expect(globalThis.localStorage.getItem("ks-permissions-setup.v1")).toBe(
-      "1",
-    );
+    expect(
+      globalThis.localStorage.getItem("threads-permissions-setup.v1"),
+    ).toBe("1");
     expect(hasCompletedPermissionsSetup()).toBe(true);
     expect(createDevicePermissionsStore(null).getState().setupCompleted).toBe(
       true,
     );
     resetPermissionsSetup();
     expect(
-      globalThis.localStorage.getItem("ks-permissions-setup.v1"),
+      globalThis.localStorage.getItem("threads-permissions-setup.v1"),
     ).toBeNull();
     expect(hasCompletedPermissionsSetup()).toBe(false);
   });
@@ -422,7 +422,7 @@ describe("device permission state", () => {
 describe("device permissions adapter preview", () => {
   test("production web and Electron ignore Dev mode URL and session flags", () => {
     const sessionStorage = memoryStorage();
-    sessionStorage.setItem("ks-preview-android-permissions", "1");
+    sessionStorage.setItem("threads-preview-android-permissions", "1");
     process.env.MODE = "production";
     configureWindow("?androidPermissions=1", sessionStorage);
     expect(devicePermissions()).toBeNull();
@@ -458,7 +458,7 @@ describe("device permissions adapter preview", () => {
   test("session-only opt-in listens to visible returns and cleans up", async () => {
     process.env.MODE = "dev-mode";
     const sessionStorage = memoryStorage();
-    sessionStorage.setItem("ks-preview-android-permissions", "1");
+    sessionStorage.setItem("threads-preview-android-permissions", "1");
     const { window, document } = configureWindow("", sessionStorage);
     const bridge = devicePermissions();
     if (!bridge) throw new Error("Expected the Dev mode permission bridge");

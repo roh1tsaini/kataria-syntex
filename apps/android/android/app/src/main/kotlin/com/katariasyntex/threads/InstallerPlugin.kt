@@ -1,4 +1,4 @@
-package com.katariasyntex.bizapp
+package com.katariasyntex.threads
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -69,7 +69,7 @@ class InstallerPlugin : Plugin() {
     private companion object {
         const val BUFFER_SIZE = 64 * 1024
         const val PROGRESS_THROTTLE_MS = 200L
-        const val DEFAULT_FILENAME = "ks-biz-app.apk"
+        const val DEFAULT_FILENAME = "threads.apk"
         const val UPDATES_DIR = "updates"
         const val STAGED_VERSION_SUFFIX = ".version"
         const val RELEASE_PATH_PREFIX = "/releases/"
@@ -80,7 +80,7 @@ class InstallerPlugin : Plugin() {
         // asynchronous; the action is app-private and the receiver is
         // registered not-exported.
         const val SESSION_APK_NAME = "base.apk"
-        const val ACTION_INSTALL_STATUS = "com.katariasyntex.bizapp.INSTALL_STATUS"
+        const val ACTION_INSTALL_STATUS = "com.katariasyntex.threads.INSTALL_STATUS"
         const val EXTRA_INSTALL_SESSION = "install_session_id"
         const val TAG = "InstallerPlugin"
 

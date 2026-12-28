@@ -24,7 +24,7 @@ import {
 } from "../../scripts/publish-releases";
 
 const ACCOUNT = "acc";
-const BUCKET = "ks-releases";
+const BUCKET = "threads-releases";
 const ORIGIN = "https://releases.example.invalid";
 const OBJECTS_URL = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/r2/buckets/${BUCKET}/objects`;
 

@@ -1,6 +1,6 @@
 /**
  * Release-object serving for /releases/*: installers, APK, Android web
- * bundles and update manifests read straight out of the `ks-releases` R2
+ * bundles and update manifests read straight out of the `threads-releases` R2
  * bucket. The URL path after /releases/ IS the object key (CI owns the
  * layout: app/desktop/…, app/android/…, app/android/bundles/…). This route
  * is public: the artifacts are not secrets and the /downloads page plus

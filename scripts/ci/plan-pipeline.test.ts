@@ -47,7 +47,7 @@ const CACHE_KEYS = {
 };
 
 const WEB_FILTER = "@kataria-syntex/web...";
-const APP_FILTER = "@kataria-syntex/biz-app...";
+const APP_FILTER = "@kataria-syntex/threads...";
 const ANDROID_FILTER = "@kataria-syntex/android...";
 
 const LIVE_071: VersionedRelease = { kind: "live", version: "0.71" };

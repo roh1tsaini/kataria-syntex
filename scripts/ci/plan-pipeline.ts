@@ -137,7 +137,7 @@ export class PlanError extends Error {
 }
 
 const WEB_FILTER = "@kataria-syntex/web...";
-const APP_FILTER = "@kataria-syntex/biz-app...";
+const APP_FILTER = "@kataria-syntex/threads...";
 const ANDROID_FILTER = "@kataria-syntex/android...";
 
 /** Past this many files the per-file Prettier list costs more than a full run. */

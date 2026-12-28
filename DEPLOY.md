@@ -20,7 +20,7 @@
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier                  |
 
 - CI creates the website inquiry D1 database and injects its ID on the runner; no dashboard ID needs to be copied into tracked config.
-- CI creates the R2 release bucket (`ks-releases`) when required.
+- CI creates the R2 release bucket (`threads-releases`) when required.
 - The owner provisions the business TiDB database (see Database setup below); CI applies its Drizzle migrations.
 
 ### Website inquiry security
@@ -50,6 +50,8 @@ Quick setup:
 ## 2. Origins
 
 - Set repository variable `APP_URL` to the deployed app HTTPS origin or bare hostname.
+- The app Worker is `threads`, served at `threads.katariasyntex.workers.dev`; the website Worker is `web`.
+- First deployment on a new address: its manifest path must answer HTTP 404, so delete any placeholder Worker of that name. Run the Pipeline manually with `targets: app`, so the Worker can serve `/releases/*`, then with `targets: native`. Release smoke checks read through that Worker, so a native release cannot publish before it.
 - CI normalizes `APP_URL` to HTTPS and passes its bare host to Android Gradle as `APP_HOST`. A malformed `APP_HOST` fails the build.
 - Native builds bake the API origin into the shared renderer as `VITE_API_URL`; Electron main/preload builds also bake `APP_URL` into `KC_API_ORIGIN`.
 - Android deep links and installer downloads use that host.
@@ -111,14 +113,14 @@ Quick setup:
 - `.github/actions/setup-workspace/action.yml` centralizes pinned Bun setup, frozen installs (`HUSKY=0`) and one content-addressed package cache keyed by platform and lockfile; `node_modules` is never cached.
 - `.github/actions/setup-playwright/action.yml` caches `~/.cache/ms-playwright` by the pinned `@playwright/test` version and installs only the shared libraries the runner image lacks.
 - Caches follow what each lane actually writes. `checks` restores a `.turbo` cache whose key is a tree hash of every workspace from the plan. `web-ci` caches `apps/web/.next/cache`. `setup-playwright` caches `~/.cache/ms-playwright`. `desktop` caches the Electron toolchains and `android` caches Gradle and the Android SDK components. `app-build` runs the workspace Vite build directly and caches nothing.
-- `web-ci` and `app-build` build once and upload `ks-web-out`, `ks-app-renderer` and `ks-app-electron`; the deploy jobs download those artifacts and never rebuild.
-- `ks-app-renderer` is built once with the normalized API origin and reused by the desktop matrix, the Android APK and the deployed app Worker. `ks-app-electron` is compiled once and reused across the desktop matrix.
+- `web-ci` and `app-build` build once and upload `ks-web-out`, `threads-renderer` and `threads-electron`; the deploy jobs download those artifacts and never rebuild.
+- `threads-renderer` is built once with the normalized API origin and reused by the desktop matrix, the Android APK and the deployed app Worker. `threads-electron` is compiled once and reused across the desktop matrix.
 - `deploy-web` runs alongside native packaging after `gate`, applies D1 migrations and deploys the Worker with `bunx wrangler deploy` from the downloaded export.
 - Each browser shard uses two workers and the built Dev mode bundle that `apps/app/tests/ui/serve.ts` serves. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation.
-- Test artifacts retain for 1 day, including failed PRs. `ks-app-test-results-unit` contains coverage and JUnit results. Each `ks-app-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `ks-app-test-results` prefix until expiry or run-history cleanup, and tolerates artifacts or runs a concurrent job already deleted.
-- Desktop packaging runs on a planned release and matching manual dispatch targets, not routine pushes or PRs. Android packaging runs only for a release that changes `apps/android/`, the initial release (live manifest returns 404) or explicit `native` and `all` targets; an ordinary app/UI version release publishes its web bundle and desktop installers without forcing an APK. Publication downloads `ks-biz-app-*` installers when desktop or Android ran and `ks-app-renderer` for the web bundle.
+- Test artifacts retain for 1 day, including failed PRs. `threads-test-results-unit` contains coverage and JUnit results. Each `threads-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `threads-test-results` prefix until expiry or run-history cleanup, and tolerates artifacts or runs a concurrent job already deleted.
+- Desktop packaging runs on a planned release and matching manual dispatch targets, not routine pushes or PRs. Android packaging runs only for a release that changes `apps/android/`, the initial release (live manifest returns 404) or explicit `native` and `all` targets; an ordinary app/UI version release publishes its web bundle and desktop installers without forcing an APK. Publication downloads `threads-installer-*` installers when desktop or Android ran and `threads-renderer` for the web bundle.
 - A planned release deploys the app Worker only after successful `publish-releases`. A routine push deploys it with publication skipped. A failed release or publication never deploys a newer app Worker.
-- Before app migration and deployment, `deploy-app` checks that the live manifest satisfies `minAppVersion` (cache bypassed, two transient-error retries, fails on invalid or insufficient version).
+- Before app migration and deployment, `deploy-app` checks that the live manifest satisfies `minAppVersion` (cache bypassed, two transient-error retries, passes when no release exists yet, fails on invalid or insufficient version).
 - `deploy-app` writes the four Worker secrets in one `wrangler secret bulk` call built by `jq` in the pipeline, so no secret reaches a log line or a file on disk.
 - Only `publish-releases` writes R2 release state. Order: upload versioned immutable artifacts (web bundle zip, APK and desktop installers), run artifact smoke checks (stored sizes and GET SHA-256 for the zip and APK), upload Electron feeds and run feed smoke checks, upload the signed web-bundle envelope and verify its signature and payload with `UPDATE_PUBLIC_KEY`, write `latest.json` (activates release), prune old objects (best effort). A failed check leaves the previous manifest live; failures during activation restore the previous feeds, signed envelope and manifest. Retention keeps the active signed envelope, its referenced bundle, and every artifact referenced by the active manifest (including a carried-forward APK or desktop build) and their blockmaps.
 - `release-publish-*` serializes web-only and native publication so one release cannot overwrite another's metadata or retention; `deploy-app-*` holds a separate fixed group ordered after publication by `needs`.
@@ -129,10 +131,15 @@ Quick setup:
 
 ## 5. Android signing
 
-1. Create one release keystore using JDK `keytool` and store it with its password outside GitHub. Every update must use the same signing key and application ID; losing the key prevents in-place APK updates.
+1. Create one release keystore with OpenSSL (Git Bash on Windows) and store it with its password outside GitHub. Every update must use the same signing key and application ID (`com.katariasyntex.threads`); losing the key prevents in-place APK updates.
 
-```powershell
-keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias kataria
+```bash
+export MSYS_NO_PATHCONV=1
+openssl rand -hex 24 | tr -d '\r\n' > ANDROID_KEY_PASSWORD.txt
+openssl req -x509 -newkey rsa:2048 -sha256 -days 10000 -nodes -subj "/CN=Threads" -keyout tmp.key -out tmp.crt
+openssl pkcs12 -export -name threads -inkey tmp.key -in tmp.crt -passout file:ANDROID_KEY_PASSWORD.txt -out threads-release.p12
+rm tmp.key tmp.crt
+base64 -w0 threads-release.p12 > ANDROID_KEY_BASE64.txt
 ```
 
 2. Base64-encode the keystore privately and add these GitHub repository secrets:
@@ -140,7 +147,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 | Secret                 | Value                 |
 | ---------------------- | --------------------- |
 | `ANDROID_KEY_BASE64`   | Base64 keystore bytes |
-| `ANDROID_KEY_ALIAS`    | Key alias             |
+| `ANDROID_KEY_ALIAS`    | `threads`             |
 | `ANDROID_KEY_PASSWORD` | Keystore/key password |
 
 - CI decodes the key into `apps/android/android/keystore.properties` on the runner, builds the release APK with Gradle and verifies its signature with `apksigner`. Missing signing secrets fail the job.
@@ -170,7 +177,7 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 ## Database setup
 
 1. Provision a **TiDB Cloud Starter Free** MySQL-compatible instance with zero spending and no payment method.
-2. In the TiDB console, create an empty `kataria_syntex` database with character set `utf8mb4` and collation `utf8mb4_bin`. Create a separate `kataria_syntex_dev` database for local API development. Each is one complete business database, never a shard.
+2. In the TiDB console, create an empty `threads` database with character set `utf8mb4` and collation `utf8mb4_bin`. Create a separate `threads_dev` database for local API development. Each is one complete business database, never a shard.
 3. Copy the instance's MySQL connection URL, select the database, keep its explicit port (usually `4000`) and percent-encode special characters in the username or password. Keep the URL private.
 4. Add the deployment URL as GitHub Actions secret `TIDB_DATABASE_URL`. CI uses it for migrations and writes it to Worker secret `DATABASE_URL`.
 5. For local API work, set `DATABASE_URL` in `apps/app/.dev.vars`. For local migration commands, set the development URL privately in your shell's `DATABASE_URL` environment variable (`migrate-db.ts` does not read `.dev.vars`).
@@ -225,6 +232,6 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 
 ## Monitoring and upgrades
 
-- Worker observability: Cloudflare dashboard > **Workers & Pages** > **app** > **Observability**. Console logs are enabled; invocation logs are disabled in `apps/app/wrangler.jsonc`.
+- Worker observability: Cloudflare dashboard > **Workers & Pages** > **threads** > **Observability**. Console logs are enabled; invocation logs are disabled in `apps/app/wrangler.jsonc`.
 - Liveness: `GET /api/health`. Pipeline failures: GitHub Actions.
 - Dependency policy and update checks: [AGENTS.md](AGENTS.md) Section 4. Use Bun and required verification gates for authorized dependency changes, and check official release notes before claiming a version is current.

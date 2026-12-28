@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
  * sheet, menu and dialog family subscribes to it, and importing the launcher
  * module for ten lines pulled the whole search page into every form chunk.
  */
-export const CHOICE_OPEN_EVENT = "kataria:choice-open";
+export const CHOICE_OPEN_EVENT = "threads:choice-open";
 
 /** Lets field popups close when the page launcher opens. */
 export function useCloseOnChoiceOpen(close: () => void, enabled = true) {

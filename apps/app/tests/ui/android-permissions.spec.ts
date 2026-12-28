@@ -25,7 +25,7 @@ async function openScanner(page: Page) {
 
 async function skipGuidedSetup(page: Page) {
   await page.addInitScript(() =>
-    localStorage.setItem("ks-permissions-setup.v1", "1"),
+    localStorage.setItem("threads-permissions-setup.v1", "1"),
   );
 }
 
@@ -257,7 +257,7 @@ test("guided setup stays centred and inside the screen at large text", async ({
   page,
 }) => {
   await page.addInitScript(() =>
-    localStorage.setItem("kataria-text-size.v1", "20"),
+    localStorage.setItem("threads-text-size.v1", "20"),
   );
   await page.goto("/?androidPermissions=1");
   await expect(page.getByRole("button", { name: "Skip setup" })).toBeVisible();

@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "app",
+  "name": "threads",
   "main": "src/server/worker.ts",
   "compatibility_date": "2026-08-30",
   // The Worker imports no Node built-ins: auth hashing uses Web Crypto, the
@@ -40,7 +40,7 @@
       // /releases/* by the worker (src/server/lib/releases.ts). CI ensures
       // the bucket exists before deploying (.github/workflows/pipeline.yml),
       // local dev simulates it with the same name.
-      "bucket_name": "ks-releases",
+      "bucket_name": "threads-releases",
     },
   ],
   "vars": {

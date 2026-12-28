@@ -1,4 +1,4 @@
-package com.katariasyntex.bizapp
+package com.katariasyntex.threads
 
 import android.content.Context
 import android.graphics.Color
@@ -14,7 +14,7 @@ import android.graphics.Color
  * in onCreate, and has to finish before the window's first frame.
  */
 internal object LaunchAppearance {
-    private const val PREFS_NAME = "kataria_launch_appearance"
+    private const val PREFS_NAME = "threads_launch_appearance"
     private const val KEY_BACKGROUND = "background"
     private const val KEY_LIGHT = "light"
 

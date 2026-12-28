@@ -94,7 +94,7 @@ type InstallerPlugin = {
 
 /** Staged APK filename: one slot in app-private cache, shared by the native
  *  side (InstallerPlugin.DEFAULT_FILENAME) and every caller below. */
-const STAGED_APK_FILENAME = "ks-biz-app.apk";
+const STAGED_APK_FILENAME = "threads.apk";
 
 export async function fetchInstallerManifest(
   apiBase: string,

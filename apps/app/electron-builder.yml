@@ -1,9 +1,9 @@
-appId: com.katariasyntex.bizapp
+appId: com.katariasyntex.threads
 # Display name only. Executable, bundle and artifact filenames stay path-safe
 # without the trailing dot, and the live R2 keys keep their Threads- prefix.
 productName: "threads."
 # Derived binaries must be path-safe: the scoped package name
-# (@kataria-syntex/biz-app) breaks the AppImage target.
+# (@kataria-syntex/threads) breaks the AppImage target.
 executableName: threads
 copyright: Kataria Syntex
 
@@ -37,7 +37,7 @@ asar: true
 # package-electron.ts defaults to --publish never.
 publish:
   provider: generic
-  url: https://app.katariasyntex.workers.dev/releases/app/desktop
+  url: https://threads.katariasyntex.workers.dev/releases/app/desktop
 
 win:
   # CPU targets come from the CLI, one arch per CI job (--x64 / --arm64);

@@ -113,7 +113,7 @@ import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import "./choice-page.css";
 
 /** The location-state marker that keeps the launcher in history entries. */
-const CHOICE_MARK = "katariaChoice";
+const CHOICE_MARK = "threadsChoice";
 
 type RouteSearchChoice = {
   trigger?: HTMLElement | null;

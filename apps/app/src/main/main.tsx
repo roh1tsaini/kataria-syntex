@@ -92,7 +92,7 @@ if (isAndroid()) {
   // Finish the readiness signal before auth or business API requests start.
   if (androidWebReady) await androidWebReady;
   await hydrateAndroidStorage();
-  // Deep links (kataria:// and the release origin's /login/scan/<id>) hand
+  // Deep links (threads:// and the release origin's /login/scan/<id>) hand
   // the app a URL on launch or resume. Wired before the app renders so a
   // cold-start link routes the initial location instead of arriving after the
   // router already painted the default route.

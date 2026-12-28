@@ -19,7 +19,7 @@ const SKIP_SAVE_PATHS = new Set([
 
 export function devPlugin(): Plugin {
   return {
-    name: "kataria-local-dev",
+    name: "threads-local-dev",
     apply: "serve",
     configureServer(server) {
       const instance = createDevInstance();
