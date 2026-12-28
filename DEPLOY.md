@@ -63,16 +63,17 @@ Quick setup:
 2. Create the trusted group: a private group holding only people with full control, with the bot added. Only the developer should be able to add members (turn **Add members** off for members and keep no invite link).
 3. Add these GitHub settings privately under **Settings > Secrets and variables > Actions**:
 
-| GitHub setting            | Kind     | Value                                                                                                                                                                  |
-| ------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TELEGRAM_BOT_TOKEN`      | Secret   | BotFather token                                                                                                                                                        |
-| `TELEGRAM_WEBHOOK_SECRET` | Secret   | Cryptographically random, 32 to 256 characters: letters, digits, underscore or dash                                                                                    |
-| `TELEGRAM_ADMIN_ID`       | Variable | The developer's permanent numeric Telegram user ID: private-chat control, `/setup` and the developer's codes                                                           |
-| `TELEGRAM_GROUP_ID`       | Variable | The trusted group's negative numeric chat ID: control of admins and staff, and their codes and alerts. While unset, those go to the developer and no group has control |
-| `TOTP_ENCRYPTION_KEY`     | Secret   | Canonical base64url encoding of 32 random private bytes; signs login admission tickets and, through a derived key, hashes created and setup codes                      |
+| GitHub setting            | Kind   | Value                                                                                                                                                                  |
+| ------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TELEGRAM_BOT_TOKEN`      | Secret | BotFather token                                                                                                                                                        |
+| `TELEGRAM_WEBHOOK_SECRET` | Secret | Cryptographically random, 32 to 256 characters: letters, digits, underscore or dash                                                                                    |
+| `TELEGRAM_ADMIN_ID`       | Secret | The developer's permanent numeric Telegram user ID: private-chat control, `/setup` and the developer's codes                                                           |
+| `TELEGRAM_GROUP_ID`       | Secret | The trusted group's negative numeric chat ID: control of admins and staff, and their codes and alerts. While unset, those go to the developer and no group has control |
+| `TOTP_ENCRYPTION_KEY`     | Secret | Canonical base64url encoding of 32 random private bytes; signs login admission tickets and, through a derived key, hashes created and setup codes                      |
 
 4. Send `/start` privately to the bot from the developer's account.
 
+- The two Telegram IDs are GitHub secrets because this repository is public: Actions logs print variables in full and mask secrets.
 - CI validates `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID` when set, `TELEGRAM_WEBHOOK_SECRET` (length and character rules, no whitespace) and `TOTP_ENCRYPTION_KEY` before migration or deployment.
 - Deploy writes the secrets to the Worker and registers `<APP_URL>/api/telegram/webhook`. Any setup or registration error fails the deploy.
 - Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it invalidates active sign-in and QR admission tickets and waiting created codes; users request or are given a fresh code.
