@@ -20,10 +20,7 @@ import {
   reducedMotionList,
 } from "@/ui/lib/motion";
 import { Button } from "./ui/button";
-import {
-  CalculatorHistoryPanel,
-  CalculatorSurface,
-} from "./calculator-surface";
+import { CalculatorSurface } from "./calculator-surface";
 import "./calculator-page.css";
 
 /** The location-state marker this page writes on the entry Back returns from. */
@@ -118,9 +115,7 @@ export function CalculatorPage({
   const href = `${location.pathname}${location.search}${location.hash}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const historyToggleRef = useRef<HTMLButtonElement>(null);
   const [phase, setPhase] = useState<"closed" | "open">("closed");
-  const [historyOpen, setHistoryOpen] = useState(false);
   const pushedHrefRef = useRef("");
   const ignorePopRef = useRef(false);
   // Read through a ref so a shell render never re-attaches the key listener.
@@ -308,18 +303,13 @@ export function CalculatorPage({
       // answers this Escape itself.
       if (hasOpenDialog() || blockedRef.current?.()) return;
       event.preventDefault();
-      // The integrated History view is the nearer surface, so it leaves first.
-      if (historyOpen) {
-        setHistoryOpen(false);
-        return;
-      }
       close();
     };
     // Captured, so the page is what Escape closes even when focus is on one of
     // its own capsules.
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, historyOpen, close]);
+  }, [open, close]);
 
   // Opening the page moves reading and typing into it: the heading takes focus
   // once, so a screen reader announces the page and the keypad answers at once.
@@ -405,13 +395,7 @@ export function CalculatorPage({
         </header>
       )}
       <div className="calculator-page-stage">
-        <CalculatorSurface
-          variant="page"
-          historyOpen={historyOpen}
-          historyToggleRef={historyToggleRef}
-          onToggleHistory={() => setHistoryOpen((previous) => !previous)}
-        />
-        {!phone && <CalculatorHistoryPanel variant="column" />}
+        <CalculatorSurface />
       </div>
     </div>
   );

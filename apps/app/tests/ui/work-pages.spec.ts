@@ -760,19 +760,19 @@ test("phone bottom controls follow the page in keyboard order", async ({
       .first(),
   ).toBeVisible();
 
-  // The page column's own last stop, wherever the register scrolls to: the
-  // walk starts there so the three floating controls that follow are read as
-  // the next stops instead of being assumed.
+  // The page content's own last stop, wherever the register scrolls to: the
+  // floating controls sit after `.shell-scroll` inside `.app-shell-col`, so
+  // Tab from here must walk into Search, Filter / Sort and the primary action.
   const lastPageStop = await page.evaluate(() => {
     const focusable = [
       ...document.querySelectorAll<HTMLElement>(
         [
-          ".app-shell-col a[href]",
-          ".app-shell-col button:not([disabled])",
-          ".app-shell-col input:not([disabled])",
-          ".app-shell-col select:not([disabled])",
-          ".app-shell-col textarea:not([disabled])",
-          '.app-shell-col [tabindex]:not([tabindex="-1"])',
+          ".shell-scroll a[href]",
+          ".shell-scroll button:not([disabled])",
+          ".shell-scroll input:not([disabled])",
+          ".shell-scroll select:not([disabled])",
+          ".shell-scroll textarea:not([disabled])",
+          '.shell-scroll [tabindex]:not([tabindex="-1"])',
         ].join(", "),
       ),
     ].filter(
@@ -787,9 +787,9 @@ test("phone bottom controls follow the page in keyboard order", async ({
   expect(lastPageStop, "the page column owns at least one stop").not.toBeNull();
   expect(
     await page.evaluate(() =>
-      Boolean(document.activeElement?.closest(".app-shell-col")),
+      Boolean(document.activeElement?.closest(".shell-scroll")),
     ),
-    "the walk starts inside the page column",
+    "the walk starts inside the page content",
   ).toBe(true);
 
   // Section 2.0: the three hosts are siblings that follow the page column, so

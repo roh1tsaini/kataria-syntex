@@ -204,7 +204,7 @@ test("phone: the More circle never overlaps its neighbours on Job work and Chall
   }
 });
 
-test("phone: the More circle stays hidden over the drawer, Calculator page and Search", async ({
+test("phone: the More circle moves with the drawer card and hides over Calculator and Search", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
@@ -214,8 +214,17 @@ test("phone: the More circle stays hidden over the drawer, Calculator page and S
   await expect
     .poll(async () => (await moreVisibility(page))?.opacity)
     .toBe("1");
+  const restColX = await page
+    .locator(".app-shell-col")
+    .evaluate((el) => el.getBoundingClientRect().x);
+  const restMoreX = await page
+    .locator(
+      ".mobile-primary-action-host .more-action-trigger, .mobile-primary-action-host button",
+    )
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().x);
 
-  // Drawer open: More fades out with the capsule and stops taking taps.
+  // Drawer open: More stays inside the page card and travels sideways with it.
   await page
     .getByRole("button", { name: "Open navigation", exact: true })
     .click();
@@ -223,21 +232,32 @@ test("phone: the More circle stays hidden over the drawer, Calculator page and S
     "data-drawer-open",
     "true",
   );
+  const drawerWidth = await page
+    .locator(".shell-nav-drawer")
+    .evaluate((el) => el.clientWidth);
+  await expect
+    .poll(() =>
+      page
+        .locator(".app-shell-col")
+        .evaluate((el) => el.getBoundingClientRect().x),
+    )
+    .toBeCloseTo(drawerWidth, 0);
   await expect
     .poll(async () => (await moreVisibility(page))?.opacity)
-    .toBe("0");
-  let state = await moreVisibility(page);
-  expect(state?.pointerEvents, "More stops taking taps over the drawer").toBe(
-    "none",
-  );
+    .toBe("1");
+  const openColX = await page
+    .locator(".app-shell-col")
+    .evaluate((el) => el.getBoundingClientRect().x);
+  const openMoreX = await page
+    .locator(
+      ".mobile-primary-action-host .more-action-trigger, .mobile-primary-action-host button",
+    )
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().x);
   expect(
-    state?.hit,
-    "the drawer footer is reachable at the More spot",
-  ).not.toBe("More job work actions");
-  expect(state?.capsuleOpacity, "the capsule fades with More").toBe("0");
-  await page
-    .getByRole("button", { name: "Close navigation", exact: true })
-    .click();
+    Math.abs(openMoreX - restMoreX - (openColX - restColX)),
+  ).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
   await expect(page.locator(".app-shell-root")).not.toHaveAttribute(
     "data-drawer-open",
     "true",
@@ -255,7 +275,7 @@ test("phone: the More circle stays hidden over the drawer, Calculator page and S
   await expect
     .poll(async () => (await moreVisibility(page))?.opacity)
     .toBe("0");
-  state = await moreVisibility(page);
+  let state = await moreVisibility(page);
   expect(
     state?.pointerEvents,
     "More stops taking taps over the Calculator page",
@@ -437,9 +457,7 @@ test("wide to phone resize keeps the shell and page mounted and the drawer works
     "",
   );
   await expect(page.locator(".shell-nav-drawer")).toBeVisible();
-  await page
-    .getByRole("button", { name: "Close navigation", exact: true })
-    .click();
+  await page.keyboard.press("Escape");
   await expect(page.locator(".app-shell-root")).not.toHaveAttribute(
     "data-drawer-open",
     "true",

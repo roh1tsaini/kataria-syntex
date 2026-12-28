@@ -257,9 +257,8 @@
   --work-tab-bar-h: 48px;
   --sidebar-w: 252px;
   --sidebar-icon-size: var(--icon-size);
-  --shell-frame-inset: var(--space-1-5);
-  --phone-nav-max-w: 320px;
-  --phone-nav-peek: 56px;
+  --phone-nav-max-w: 380px;
+  --phone-nav-peek: 48px;
   --phone-nav-swipe-w: 20px;
   --phone-nav-w: min(
     var(--phone-nav-max-w),
@@ -343,21 +342,25 @@
   --check-border-w: 1.5px;
   --leading-body: 1.5;
   --leading-heading: 1.2;
-  --duration-fast: 100ms;
-  --duration-tab-reorder: 150ms;
-  --duration-morph-open: 180ms;
-  --duration-morph-exit: 100ms;
-  --duration-sheet-exit: 170ms;
-  --duration-navigation: 220ms;
-  --duration-navigation-exit: 150ms;
-  --duration-theme: 200ms;
+  --duration-fast: 80ms;
+  --duration-tab-reorder: 120ms;
+  /* A page is ready within a frame, so its arrival only marks the change. */
+  --duration-page: 90ms;
+  --duration-morph-open: 110ms;
+  --duration-morph-exit: 70ms;
+  --duration-sheet-exit: 120ms;
+  --duration-navigation: 160ms;
+  --duration-navigation-exit: 110ms;
+  /* The phone menu: the page card starts fast and lands softly. */
+  --duration-drawer: 260ms;
+  --duration-drawer-exit: 200ms;
+  --duration-theme: 120ms;
   --duration-settings-anchor-flash: 1600ms;
-  --delay-brand-char-open: 12ms;
   /* A centered dialog settles a touch slower than a small popup: the card is
      large enough that the extra travel needs one more beat to read as motion
      instead of a jump, and it leaves faster than it arrived. */
-  --duration-dialog: 200ms;
-  --duration-dialog-exit: 130ms;
+  --duration-dialog: 130ms;
+  --duration-dialog-exit: 80ms;
   --duration-loading: 1000ms;
   --delay-loading-skeleton: 180ms;
   --duration-skeleton: 2000ms;
@@ -371,7 +374,7 @@
   --ease-exit: cubic-bezier(0.32, 0, 0.67, 0);
   --ease-spring: cubic-bezier(0.34, 1.22, 0.64, 1);
   --ease-out: var(--ease-feedback);
-  --ease-drawer: var(--ease-surface);
+  --ease-drawer: cubic-bezier(0.2, 0.8, 0.25, 1);
   --ease-morph: var(--ease-surface);
   --ease-theme: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-linear: linear;

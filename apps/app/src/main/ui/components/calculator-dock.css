@@ -1,0 +1,130 @@
+/* Calculator joined to the wide sidebar, and the bar both wide hosts share. The
+   sidebar grows by one column in the sidebar's own tone and the page moves
+   across, so nothing is covered. */
+
+.calculator-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.calculator-bar-title {
+  overflow: hidden;
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calculator-bar-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-0-5);
+}
+
+.calculator-dock {
+  --calculator-dock-w: 288px;
+  display: flex;
+  flex: 0 0 auto;
+  width: var(--calculator-dock-w);
+  min-height: 0;
+  overflow: clip;
+  color: var(--foreground);
+  transition:
+    width var(--duration-navigation) var(--ease-surface),
+    margin-left var(--duration-navigation) var(--ease-surface),
+    visibility 0s;
+}
+
+@starting-style {
+  .calculator-dock {
+    width: 0;
+  }
+}
+
+.calculator-dock[inert] {
+  width: 0;
+  visibility: hidden;
+  transition:
+    width var(--duration-navigation-exit) var(--ease-surface),
+    margin-left var(--duration-navigation-exit) var(--ease-surface),
+    visibility 0s var(--duration-navigation-exit);
+}
+
+.calculator-dock:focus {
+  outline: none;
+}
+
+/* A fixed width, so the keys never reflow while the column opens. */
+.calculator-dock-body {
+  display: flex;
+  width: var(--calculator-dock-w);
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  padding: max(var(--tl-inset), var(--safe-area-inset-top)) var(--space-3)
+    max(var(--space-3), var(--safe-area-inset-bottom));
+  border-right: var(--border-w) solid var(--sidebar-border);
+  background: var(--sidebar);
+}
+
+.calculator-dock .calculator-bar {
+  min-block-size: var(--shell-brand-row-h);
+  padding-inline-start: var(--space-3);
+}
+
+/* With the sidebar closed the wordmark and its buttons keep the top row, so the
+   column starts under them and meets the icon rail. Only while it is open: a
+   closed column must leave the page exactly where the rail puts it. */
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+  .calculator-dock {
+  margin-left: calc(var(--sidebar-collapsed-w) - var(--sidebar-closed-w));
+  padding-top: calc(
+    max(var(--tl-inset), var(--safe-area-inset-top)) + var(--shell-brand-row-h)
+  );
+}
+
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+  .calculator-dock-body {
+  padding-top: var(--space-1);
+  border-top: var(--border-w) solid var(--sidebar-border);
+}
+
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+  .app-shell-col
+  > :is(.shell-workspace, .shell-scroll) {
+  margin-left: 0;
+}
+
+/* Every pointer finer than a thumb gets compact keys; a short window trims
+   them before the page ever scrolls the column. */
+@media (height < 620px) {
+  .calculator-dock .calculator-surface {
+    --calc-key-h: 36px;
+    --calc-gap: var(--space-1-5);
+    gap: var(--space-2);
+  }
+}
+
+@media (pointer: coarse) {
+  .calculator-dock .calculator-surface {
+    --calc-key-h: var(--touch-min);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calculator-dock,
+  .calculator-dock[inert] {
+    transition: none;
+  }
+}
+
+@media print {
+  .calculator-dock {
+    display: none;
+  }
+}

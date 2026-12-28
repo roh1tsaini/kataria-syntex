@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
+import { skipWarmWorkspace } from "./fixtures/hold";
 
 /** One measured element box: its offset from the viewport top and height. */
 type Box = { top: number; height: number };
@@ -388,6 +389,7 @@ test(`${TABLE_REGISTER.path} keeps the column widths its rows painted`, async ({
   // so its loading frame can only return once the cached rows have expired.
   // The clock steps past that retention window inside one session instead of
   // waiting for it, which is what leaves the stored widths in place.
+  await skipWarmWorkspace(page);
   await page.clock.install();
   await page.goto(TABLE_REGISTER.path);
   await expect(page.locator(".ui-register table thead")).toBeVisible();
@@ -412,7 +414,7 @@ test(`${TABLE_REGISTER.path} keeps the column widths its rows painted`, async ({
   ).toBeVisible();
   await expect(page.locator(".register-loading")).toHaveCount(0);
   await expect(page.locator(".register-loading-reserve")).toHaveCount(0);
-  await page.clock.fastForward(6 * 60 * 1000);
+  await page.clock.fastForward(61 * 60 * 1000);
 
   const release = await requestGate(page, TABLE_REGISTER.request);
   let skeleton: TableColumns | null = null;

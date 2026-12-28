@@ -6,10 +6,9 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
-import { Check, Copy, Delete, History } from "lucide-react";
+import { Check, Copy, Delete } from "lucide-react";
 import {
   calculatorCopyValue,
   calculatorOperators,
@@ -77,11 +76,6 @@ const keyShortcuts: Partial<Record<CalculatorKey, string>> = {
 
 type KeyRole = "digit" | "operator" | "utility" | "equals";
 
-/** The two places the one instrument is painted: the full-screen page of the
- *  phone and the Android shell, and the movable panel of the wide web and
- *  desktop layouts. Anatomy and keys never differ; only the sizing does. */
-type CalculatorSurfaceVariant = "page" | "panel";
-
 function keyRole(key: CalculatorKey): KeyRole {
   if (key === "=") return "equals";
   if (key === "+" || key === "-" || key === "*" || key === "/")
@@ -136,29 +130,16 @@ function readoutWidth(value: string): number {
 }
 
 /**
- * The calculator's one instrument: the live display, its utility strip and the
- * 4 by 5 pill keypad, shared by the page and the panel so both carry the same
- * keys, aria names, paste and keyboard hooks. The host around it owns the shell
- * integration; this component owns everything that touches the calculator's
- * own state.
+ * The calculator's one instrument, the same in every host: past sums on top,
+ * the screen under them and the keypad at the bottom, so a finished sum moves
+ * up one step and nothing ever covers the keys. The host around it owns the
+ * shell integration; this component owns everything that touches the
+ * calculator's own state.
  */
-export function CalculatorSurface({
-  variant,
-  historyOpen,
-  historyToggleRef,
-  onToggleHistory,
-}: {
-  variant: CalculatorSurfaceVariant;
-  /** The single-column History view covers the keypad; the tape peek steps in. */
-  historyOpen: boolean;
-  /** The capsule that opens that view, so closing it hands focus back. */
-  historyToggleRef: RefObject<HTMLButtonElement | null>;
-  onToggleHistory: () => void;
-}): ReactNode {
+export function CalculatorSurface(): ReactNode {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const expressionRef = useRef<HTMLSpanElement>(null);
   const readoutRef = useRef<HTMLOutputElement>(null);
-  const historyViewRef = useRef<HTMLDivElement>(null);
   const state = useSyncExternalStore(subscribeCalculator, getCalculatorState);
   const [copyFeedback, setCopyFeedback] = useState<{
     source: CalculatorState;
@@ -265,16 +246,6 @@ export function CalculatorSurface({
     if (readout) readout.scrollLeft = readout.scrollWidth;
   }, [display, state.error]);
 
-  // Moving into the History view and back keeps the keyboard on the calculator
-  // and never leaves focus on an element that has just left the screen.
-  const historyWasOpen = useRef(false);
-  useLayoutEffect(() => {
-    if (historyOpen) historyViewRef.current?.focus({ preventScroll: true });
-    else if (historyWasOpen.current)
-      historyToggleRef.current?.focus({ preventScroll: true });
-    historyWasOpen.current = historyOpen;
-  }, [historyOpen, historyToggleRef]);
-
   const glyphs: Partial<Record<CalculatorKey, string>> = {
     ...calculatorOperators,
     clear: state.phase === "typing" ? "C" : "AC",
@@ -284,21 +255,18 @@ export function CalculatorSurface({
     ...keyLabels,
     clear: state.phase === "typing" ? "C, clear entry" : "AC, clear all",
   };
-  const hasHistory = state.history.length > 0;
   const previewLine =
     preview === null ? "" : `= ${formatCalculatorValue(preview)}`;
 
   return (
-    <div ref={surfaceRef} className="calculator-surface" data-variant={variant}>
-      <CalculatorTape
+    <div ref={surfaceRef} className="calculator-surface">
+      <CalculatorHistory
         history={state.history}
-        hidden={historyOpen}
-        // The panel never changes its own height, so its tape band keeps one
-        // size whether it is empty or full and the keys never move.
-        stable={variant === "panel"}
+        // The last line is gone, so typing continues on the result.
+        onCleared={() => readoutRef.current?.focus({ preventScroll: true })}
       />
 
-      <div className="calculator-display">
+      <div className="calculator-screen">
         <span
           ref={expressionRef}
           className="calculator-expression"
@@ -310,8 +278,8 @@ export function CalculatorSurface({
           ref={readoutRef}
           aria-label="Result"
           className="calculator-readout"
-          // Programmatic focus only, so clearing the tape lands the person back
-          // on the result without drawing a box around a figure.
+          // Programmatic focus only, so clearing the history lands the person
+          // back on the result without drawing a box around a figure.
           tabIndex={-1}
           data-error={state.error ? "" : undefined}
           style={
@@ -326,274 +294,134 @@ export function CalculatorSurface({
         >
           {state.error ?? display}
         </output>
-        {/* The live preview takes its own line under the result on the page,
-            where the display has the width to give it one: the utility strip
-            then holds nothing but its two quiet capsules, so Copy and History
-            keep their own width at 320 pixels and at 150% text. The panel keeps
-            the preview at the end of that strip, because its own column is
-            narrow and its height is the one that cannot spare a line. */}
-        {variant === "page" && (
+        <div className="calculator-screen-foot">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="calculator-copy"
+            data-copied={feedback?.copied ? "" : undefined}
+            disabled={Boolean(state.error)}
+            focusableWhenDisabled
+            aria-keyshortcuts="Control+C Meta+C"
+            onClick={() => void copyResult()}
+          >
+            {feedback?.copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+            {feedback?.copied ? "Copied" : "Copy"}
+          </Button>
           <span className="calculator-preview" data-calculator-preview>
             {previewLine}
           </span>
-        )}
-        <div className="calculator-utility">
-          <div className="calculator-utility-actions">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="calculator-copy"
-              data-copied={feedback?.copied ? "" : undefined}
-              disabled={Boolean(state.error)}
-              focusableWhenDisabled
-              aria-keyshortcuts="Control+C Meta+C"
-              onClick={() => void copyResult()}
-            >
-              {feedback?.copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-              <span
-                // A new label node replays the settle motion on each change, so
-                // the confirmation is noticed where the result already is.
-                key={feedback?.copied ? "copied" : "copy"}
-                className="calculator-copy-label"
-              >
-                {feedback?.copied ? "Copied" : "Copy"}
-              </span>
-            </Button>
-            {hasHistory && (
-              <Button
-                ref={historyToggleRef}
-                variant="ghost"
-                size="sm"
-                className="calculator-history-toggle"
-                aria-expanded={historyOpen}
-                aria-controls="calculator-history-view"
-                onClick={onToggleHistory}
-              >
-                <History aria-hidden />
-                <span>History</span>
-                <span className="calculator-history-count">
-                  {state.history.length}
-                </span>
-              </Button>
-            )}
-          </div>
-          {variant === "panel" && (
-            <span className="calculator-preview" data-calculator-preview>
-              {previewLine}
-            </span>
-          )}
         </div>
         <div
           className={feedback?.copied ? "sr-only" : "calculator-copy-status"}
           role="status"
         >
-          {feedback?.copied ? (
-            <span className="sr-only">Copied</span>
-          ) : feedback ? (
-            "Couldn’t copy the result"
-          ) : (
-            ""
-          )}
+          {feedback
+            ? feedback.copied
+              ? "Copied"
+              : "Couldn’t copy the result"
+            : ""}
         </div>
       </div>
 
-      <div className="calculator-keypad-area">
-        <div className="calculator-keypad" role="group" aria-label="Keypad">
-          {keypad.map((key) => {
-            const role = keyRole(key);
-            return (
-              <button
-                key={key}
-                type="button"
-                className="calculator-key"
-                data-calculator-key
-                data-key-value={key}
-                data-key-role={role}
-                data-flash={
-                  flash?.key === key
-                    ? flash.count % 2
-                      ? "odd"
-                      : "even"
-                    : undefined
-                }
-                aria-label={labels[key]}
-                aria-keyshortcuts={
-                  key === "sign" ? undefined : (keyShortcuts[key] ?? key)
-                }
-                aria-pressed={
-                  role === "operator"
-                    ? key === state.pending?.operator
-                    : undefined
-                }
-                onClick={() => {
-                  if (key === "=" || key === "clear") hapticImpact();
-                  else hapticTap();
-                  dispatchCalculator({ type: "key", key });
-                  // A tap is over in a moment, so the key echoes its press the
-                  // same way a typed key does instead of relying on `:active`.
-                  setFlash((previous) => ({
-                    key,
-                    count: (previous?.count ?? 0) + 1,
-                  }));
-                }}
-              >
-                {key === "backspace" ? (
-                  <Delete aria-hidden />
-                ) : (
-                  (glyphs[key] ?? key)
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <div
-          ref={historyViewRef}
-          id="calculator-history-view"
-          className="calculator-history-view"
-          data-open={historyOpen ? "true" : undefined}
-          tabIndex={-1}
-          inert={!historyOpen || undefined}
-        >
-          <CalculatorHistoryPanel
-            variant="overlay"
-            onClose={onToggleHistory}
-            onCleared={() => {
-              // The last entry is gone, so the view has nothing left to show:
-              // it steps aside and typing continues on the result.
-              onToggleHistory();
-              readoutRef.current?.focus({ preventScroll: true });
-            }}
-          />
-        </div>
+      <div className="calculator-keypad" role="group" aria-label="Keypad">
+        {keypad.map((key) => {
+          const role = keyRole(key);
+          return (
+            <button
+              key={key}
+              type="button"
+              className="calculator-key"
+              data-calculator-key
+              data-key-value={key}
+              data-key-role={role}
+              data-flash={
+                flash?.key === key
+                  ? flash.count % 2
+                    ? "odd"
+                    : "even"
+                  : undefined
+              }
+              aria-label={labels[key]}
+              aria-keyshortcuts={
+                key === "sign" ? undefined : (keyShortcuts[key] ?? key)
+              }
+              aria-pressed={
+                role === "operator"
+                  ? key === state.pending?.operator
+                  : undefined
+              }
+              onClick={() => {
+                if (key === "=" || key === "clear") hapticImpact();
+                else hapticTap();
+                dispatchCalculator({ type: "key", key });
+                // A tap is over in a moment, so the key echoes its press the
+                // same way a typed key does instead of relying on `:active`.
+                setFlash((previous) => ({
+                  key,
+                  count: (previous?.count ?? 0) + 1,
+                }));
+              }}
+            >
+              {key === "backspace" ? (
+                <Delete aria-hidden />
+              ) : (
+                (glyphs[key] ?? key)
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
 }
 
 /**
- * The recent tape in the single-column layout: the last finished lines, bottom
- * anchored beside the display they feed. On the page it only exists while there
- * is something to read, so an untouched calculator keeps open breathing space
- * instead of an empty box; on the panel the band keeps one height, because a
- * panel that resized under the thumb would move the keys.
+ * Past sums, oldest at the top and the newest beside the screen it came from.
+ * Tapping one puts its result back on the screen.
  */
-function CalculatorTape({
+function CalculatorHistory({
   history,
-  hidden,
-  stable,
+  onCleared,
 }: {
   history: CalculatorState["history"];
-  hidden: boolean;
-  stable: boolean;
+  onCleared: () => void;
 }): ReactNode {
-  const tape = useRef<HTMLOListElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const newest = history[0]?.id;
 
-  // Keep the newest entry, at the bottom beside the display, in view.
   useLayoutEffect(() => {
-    const list = tape.current;
+    const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
   }, [newest]);
 
-  if (history.length === 0 && !stable) return null;
   return (
-    <div
-      className="calculator-tape-peek"
-      data-hidden={hidden ? "true" : undefined}
-      data-empty={history.length === 0 ? "" : undefined}
-      inert={hidden || undefined}
-    >
-      {history.length > 0 && (
-        <ol
-          ref={tape}
-          className="calculator-tape"
-          aria-label="Recent calculations"
-        >
-          {[...history].reverse().map(({ id, expression, result }) => {
-            const value = formatCalculatorValue(result);
-            return (
-              <li key={id}>
-                <button
-                  type="button"
-                  className="calculator-tape-line"
-                  // Name what tapping does, not just what the row holds; a
-                  // tooltip alone never reaches a screen reader.
-                  aria-label={`${expression} ${value}. Use this result`}
-                  title="Use this result"
-                  onClick={() => dispatchCalculator({ type: "recall", id })}
-                >
-                  <span className="calculator-tape-expression">
-                    {expression}
-                  </span>
-                  <span className="calculator-tape-result">{value}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </div>
-  );
-}
-
-/**
- * One history card for both presentations: the wide page's side column and the
- * integrated view over the keypad. Entries read newest first, and each one
- * recalls its result, so the card is the tape's fast way back into the keypad.
- */
-export function CalculatorHistoryPanel({
-  variant,
-  onClose,
-  onCleared,
-}: {
-  variant: "column" | "overlay";
-  /** Leaves the integrated view; the wide column never closes itself. */
-  onClose?: () => void;
-  /** The last entry just left, so the host can return to the keypad. */
-  onCleared?: () => void;
-}): ReactNode {
-  const state = useSyncExternalStore(subscribeCalculator, getCalculatorState);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const history = state.history;
-  const count = history.length;
-  const overlay = variant === "overlay";
-
-  return (
-    <div
-      ref={panelRef}
-      className="calculator-history-panel ui-surface"
-      data-variant={variant}
-      // Programmatic focus only: clearing the tape removes the button that
-      // held focus, so the card takes it and typing keeps reaching the keypad.
-      tabIndex={-1}
-    >
+    <div className="calculator-history">
       <div className="calculator-history-head">
         <p className="calculator-history-title">History</p>
-        {count > 0 && <span className="calculator-history-count">{count}</span>}
-        {count > 0 && (
+        {history.length > 0 && (
           <Button
             variant="ghost"
             size="sm"
             className="calculator-history-clear"
             onClick={() => {
               dispatchCalculator({ type: "clear-history" });
-              if (count > 1) panelRef.current?.focus({ preventScroll: true });
-              else onCleared?.();
+              onCleared();
             }}
           >
             Clear
           </Button>
         )}
       </div>
-      {count === 0 ? (
-        <div className="calculator-history-empty">
-          <span className="calculator-history-empty-mark" aria-hidden="true">
-            <History />
-          </span>
-        </div>
+      {history.length === 0 ? (
+        <p className="calculator-history-empty">Finished sums appear here</p>
       ) : (
-        <ol className="calculator-history-list" aria-label="Past calculations">
-          {history.map(({ id, expression, result }) => {
+        <ol
+          ref={listRef}
+          className="calculator-history-list"
+          aria-label="Past calculations"
+        >
+          {[...history].reverse().map(({ id, expression, result }) => {
             const value = formatCalculatorValue(result);
             return (
               <li key={id}>
@@ -602,12 +430,7 @@ export function CalculatorHistoryPanel({
                   className="calculator-history-row"
                   aria-label={`${expression} ${value}. Use this result`}
                   title="Use this result"
-                  onClick={() => {
-                    dispatchCalculator({ type: "recall", id });
-                    // A recalled line is what the keypad is for, so the
-                    // integrated view steps aside and typing continues.
-                    onClose?.();
-                  }}
+                  onClick={() => dispatchCalculator({ type: "recall", id })}
                 >
                   <span className="calculator-history-expression">
                     {expression}
@@ -618,13 +441,6 @@ export function CalculatorHistoryPanel({
             );
           })}
         </ol>
-      )}
-      {overlay && (
-        <div className="calculator-history-foot">
-          <Button variant="outline" onClick={onClose}>
-            Back to keypad
-          </Button>
-        </div>
       )}
     </div>
   );

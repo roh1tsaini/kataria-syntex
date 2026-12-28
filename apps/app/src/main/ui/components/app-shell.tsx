@@ -61,6 +61,7 @@ import {
   useWorkTabs,
   type WorkTab,
 } from "@/store/work-tabs";
+import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
 import { ThreadsWordmark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
@@ -83,6 +84,11 @@ import {
 } from "@/ui/components/nav-config";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { canOpenPath } from "@/ui/lib/route-access";
+import {
+  hasDockRoom,
+  subscribeDockRoom,
+  useCalculatorDock,
+} from "@/store/calculator-dock";
 import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
@@ -157,12 +163,18 @@ const loadCalculatorPanel = () =>
   import("@/ui/components/calculator-panel").then((module) => ({
     default: module.CalculatorPanel,
   }));
+const loadCalculatorDock = () =>
+  import("@/ui/components/calculator-dock").then((module) => ({
+    default: module.CalculatorDock,
+  }));
 const CalculatorPage = lazyRoute(loadCalculatorPage);
+const CalculatorDock = lazyRoute(loadCalculatorDock);
 const CalculatorPanel = lazyRoute(loadCalculatorPanel);
 const prefetchCalculatorPage = () => {
   void CalculatorPage.preload().catch(() => {});
 };
 const prefetchCalculatorPanel = () => {
+  void CalculatorDock.preload().catch(() => {});
   void CalculatorPanel.preload().catch(() => {});
 };
 /** The key each forwarded WhatsApp shortcut stands for, with Ctrl held. */
@@ -377,6 +389,18 @@ function CalculatorSidebarButton({
       <Calculator aria-hidden />
       <span>Calculator</span>
     </button>
+  );
+}
+
+/** Who is signed in, under the company name in the phone menu. */
+function DrawerAccount() {
+  const name = useAuth((state) => state.user?.name);
+  const role = useAuth((state) => state.user?.role);
+  if (!name || !role) return null;
+  return (
+    <span className="company-switcher-note">
+      {name} · {USER_ROLE_LABELS[role]}
+    </span>
   );
 }
 
@@ -674,12 +698,9 @@ function ShellNetwork() {
 }
 
 /**
- * The phone's top-left navigation circle, pinned in the shell layer beside the
- * sliding page. It lives outside `.app-shell-col`, so the page's own slide
- * travels under it instead of over it, and it keeps that spot through an open,
- * a close and an edge swipe: `shell.css` hands the spot to the drawer's own
- * Close circle on one boolean flip at both ends, so exactly one circle is
- * painted on every frame.
+ * The phone's top-left navigation circle. It is fixed inside the page column:
+ * at rest that is the window's corner, and while the drawer opens the column's
+ * own transform carries it away with the rest of the page.
  */
 function PhoneNavigationTriggerHost({
   phone,
@@ -994,41 +1015,9 @@ function setBoolAttr(element: HTMLElement | null, name: string, on: boolean) {
   }
 }
 
-/** The two decorative caps that carry the phone sheet's rounded left corners. */
-const CORNER_CAP_SELECTOR = ".app-shell-corner";
-/** Swipe mirror each corner cap reads while a finger owns the slide. */
-const CORNER_SCALE_VAR = "--drawer-corner-scale";
-
-/** The caps under `page`, read once per swipe instead of once per frame. */
-function cornerCaps(page: HTMLElement): HTMLElement[] {
-  return Array.from(page.querySelectorAll<HTMLElement>(CORNER_CAP_SELECTOR));
-}
-
-/**
- * Hands one swipe distance to every corner cap. A custom property inherits, so
- * a value written on the shell root or on the page column would restyle every
- * element under it on each frame of a drag; each cap only listens to its own
- * inline copy, which restyles that one square and nothing else.
- */
-function writeCornerScale(caps: HTMLElement[], value: string) {
-  for (const cap of caps) {
-    if (cap.style.getPropertyValue(CORNER_SCALE_VAR) !== value)
-      cap.style.setProperty(CORNER_SCALE_VAR, value);
-  }
-}
-
-/**
- * Drops the swipe mirror, which hands the caps back to their settled tap
- * states on the same frame.
- */
-function clearCornerScale(page: HTMLElement | null) {
-  if (!page) return;
-  for (const cap of cornerCaps(page)) {
-    if (cap.style.getPropertyValue(CORNER_SCALE_VAR))
-      cap.style.removeProperty(CORNER_SCALE_VAR);
-  }
-}
-
+/** The menu under the page, which comes forward with the finger. */
+const DRAWER_BODY_SELECTOR = ".shell-drawer-body";
+const DRAWER_REVEAL_VAR = "--drawer-reveal";
 type DrawerPopupSyncSnapshot = {
   open: boolean;
   transitionStatus: DrawerPopupState["transitionStatus"];
@@ -1565,6 +1554,119 @@ function PhoneMoreActionSync({
   return null;
 }
 
+/** How far a finger travels before the page decides which way it is going. */
+const PAGE_SWIPE_SLOP = 8;
+/** The side a swipe has to start from. It reaches past the strip that Android's
+ *  own Back gesture takes, so a thumb always finds it. */
+const PAGE_SWIPE_SIDE = 44;
+
+/** True where a sideways drag already has a job of its own. */
+function ownsSidewaysDrag(target: EventTarget | null, page: HTMLElement) {
+  if (!(target instanceof Element)) return true;
+  if (target.closest('input, textarea, [contenteditable="true"]')) return true;
+  for (
+    let node: Element | null = target;
+    node && node !== page;
+    node = node.parentElement
+  ) {
+    // A strip that is already scrolled takes the drag back to its start first.
+    if (node.scrollLeft > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Opens the menu from a right swipe that starts at the left side of the page.
+ * The page watches the finger and, once the drag is clearly sideways, replays it
+ * on the drawer's own swipe area. Taps on whatever sits at that side still work.
+ */
+function PageSwipe({
+  pageRef,
+  areaRef,
+}: {
+  pageRef: RefObject<HTMLDivElement | null>;
+  areaRef: RefObject<HTMLDivElement | null>;
+}) {
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+    let start: Touch | null = null;
+    let handedOver = false;
+    const replay = (type: string, touch: Touch) => {
+      const area = areaRef.current;
+      if (!area) return;
+      const copy = new Touch({
+        identifier: touch.identifier,
+        target: area,
+        clientX: touch.clientX,
+        clientY: touch.clientY,
+      });
+      const live = type === "touchend" || type === "touchcancel" ? [] : [copy];
+      area.dispatchEvent(
+        new TouchEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          touches: live,
+          targetTouches: live,
+          changedTouches: [copy],
+        }),
+      );
+    };
+    const onStart = (event: TouchEvent) => {
+      handedOver = false;
+      start =
+        event.touches.length === 1 &&
+        (event.touches[0]?.clientX ?? Infinity) <= PAGE_SWIPE_SIDE &&
+        !page.hasAttribute("data-active") &&
+        !event.defaultPrevented &&
+        !ownsSidewaysDrag(event.target, page)
+          ? (event.touches[0] ?? null)
+          : null;
+    };
+    const onMove = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!start || !touch) return;
+      if (!handedOver) {
+        const dx = touch.clientX - start.clientX;
+        const dy = Math.abs(touch.clientY - start.clientY);
+        if (Math.max(Math.abs(dx), dy) < PAGE_SWIPE_SLOP) return;
+        // Up, down or left belongs to the page; the browser may also have
+        // started scrolling already, and then the move cannot be taken over.
+        if (dx < dy * 1.5 || !event.cancelable) {
+          start = null;
+          return;
+        }
+        handedOver = true;
+        // From here, not from the first touch, so the card never jumps.
+        replay("touchstart", touch);
+      }
+      event.preventDefault();
+      replay("touchmove", touch);
+    };
+    const onEnd = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      if (handedOver && touch) {
+        // The finger moved the page, so its release is not a tap.
+        if (event.cancelable) event.preventDefault();
+        replay(event.type, touch);
+      }
+      start = null;
+      handedOver = false;
+    };
+    page.addEventListener("touchstart", onStart, { passive: true });
+    page.addEventListener("touchmove", onMove, { passive: false });
+    page.addEventListener("touchend", onEnd);
+    page.addEventListener("touchcancel", onEnd);
+    return () => {
+      page.removeEventListener("touchstart", onStart);
+      page.removeEventListener("touchmove", onMove);
+      page.removeEventListener("touchend", onEnd);
+      page.removeEventListener("touchcancel", onEnd);
+    };
+  }, [pageRef, areaRef]);
+  return null;
+}
+
 function NavigationSwipeArea({
   drawer,
   modal,
@@ -1645,6 +1747,18 @@ function Shell({
   // and the Android shell give it the whole screen, because a dragged panel
   // inside a WebView is not wanted there.
   const floatingCalculator = !phone && supportsFloatingCalculator();
+  // Joined to the sidebar it covers nothing and stays through page changes;
+  // detached it is the movable window. A narrow window has room only for that.
+  const dockChosen = useCalculatorDock((state) => state.docked);
+  const setDocked = useCalculatorDock((state) => state.setDocked);
+  const dockRoom = useSyncExternalStore(subscribeDockRoom, hasDockRoom);
+  const calculatorDocked = floatingCalculator && dockChosen && dockRoom;
+  const calculatorJoined = calculatorOpen && calculatorDocked;
+  const setJoined = useCalculatorDock((state) => state.setJoined);
+  useLayoutEffect(() => {
+    setJoined(calculatorJoined);
+    return () => setJoined(false);
+  }, [calculatorJoined, setJoined]);
   /** The full-screen presentation, which is every open that does not float. */
   const calculatorPageOpen = calculatorOpen && !floatingCalculator;
   // Warm the wide Search dialog and the Calculator presentation this shell
@@ -1776,7 +1890,6 @@ function Shell({
   const calculatorTooltip = useTooltip(
     calculatorPageOpen ? "Close calculator" : "Calculator",
   );
-  const drawerCloseTooltip = useTooltip("Close navigation");
   const navigationActionsRef = useRef<DrawerRootActions>(null);
   const closeNavigation = useCallback(
     () => navigationActionsRef.current?.close(),
@@ -1927,6 +2040,8 @@ function Shell({
   const drawerWidthRef = useRef(0);
   /** True while `.app-shell-col`'s GPU transform transition is actively running. */
   const transformRunningRef = useRef(false);
+  /** True while the menu's last close came from a swipe. */
+  const closedBySwipeRef = useRef(false);
   /** Live phone drawer flags mirrored onto `.app-shell-root` and `.shell-nav-drawer` data attributes. */
   const drawerSyncRef = useRef<DrawerSyncState>({
     popupOpen: false,
@@ -1940,20 +2055,12 @@ function Shell({
     const root = rootRef.current;
     const drawer = drawerRef.current;
     const s = drawerSyncRef.current;
-    const bandOpen =
-      s.popupOpen &&
-      s.transitionStatus !== "starting" &&
-      s.transitionStatus !== "ending";
-    const swiping = s.popupSwiping || s.swipeAreaSwiping;
-    const settledOpen = bandOpen && !swiping && s.indentActive && !s.moving;
     const swipeMode = s.swipeAreaSwiping
       ? "opening"
       : s.popupSwiping
         ? "dismissing"
         : null;
     setBoolAttr(root, "data-drawer-open", s.popupOpen);
-    setBoolAttr(root, "data-drawer-band", bandOpen);
-    setBoolAttr(root, "data-drawer-settled", settledOpen);
     setBoolAttr(root, "data-drawer-moving", s.moving);
     if (root) {
       if (swipeMode) {
@@ -1962,12 +2069,12 @@ function Shell({
         }
       } else if (root.hasAttribute("data-drawer-swiping")) {
         root.removeAttribute("data-drawer-swiping");
-        // The corner mirror ends with the swipe: clearing it here hands the
-        // caps back to their tap states on the same frame.
-        clearCornerScale(pageRef.current);
+        // The menu goes back to its tap states on the same frame.
+        drawer
+          ?.querySelector<HTMLElement>(DRAWER_BODY_SELECTOR)
+          ?.style.removeProperty(DRAWER_REVEAL_VAR);
       }
     }
-    setBoolAttr(drawer, "data-settled", settledOpen);
     const page = pageRef.current;
     page?.classList.toggle("drawer-moving", s.moving);
   }, []);
@@ -2344,8 +2451,10 @@ function Shell({
 
   /** Leaving for another page never pulls focus back to a trigger. */
   const closeCalculatorForNavigation = useCallback(() => {
+    // Only the full-screen page is in the way of the page being opened.
+    if (floatingCalculator) return;
     closeCalculator({ restoreFocus: false });
-  }, [closeCalculator]);
+  }, [closeCalculator, floatingCalculator]);
 
   // Any move to another place leaves the calculator behind, because the
   // destination is what the person asked for. The page's own history entry
@@ -2475,21 +2584,13 @@ function Shell({
       cancelAnimationFrame(frame);
     };
   }, [phone, getDrawerWidth, setDrawerMoving]);
-  // The corner caps cannot read Base UI's swipe progress (registered without
-  // inheritance), so mirror it as `--drawer-corner-scale` while a finger owns
-  // the slide: opening reports distance revealed, dismissing reports distance
-  // still open. Each cap takes the value on itself, because a custom property
-  // written on the shell root or on the page column restyles every element
-  // below it, which was most of the frame during a drag, and the column no
-  // longer carries a shadow layer that would need its own copy. The observer
-  // listens on the column itself, so an accepted step costs one further
-  // callback that finds its own value and writes nothing; `syncDrawerDom`
-  // clears the mirror when the swipe flag drops.
+  // The menu under the page comes forward with the finger. Base UI registers its
+  // swipe progress without inheritance, so it is mirrored onto the menu's own
+  // body; `syncDrawerDom` clears it when the swipe flag drops.
   useEffect(() => {
     const page = pageRef.current;
     const root = rootRef.current;
     if (!phone || !page || !root) return;
-    const caps = cornerCaps(page);
     const mirror = () => {
       const swiping = root.getAttribute("data-drawer-swiping");
       if (!swiping) return;
@@ -2499,13 +2600,14 @@ function Shell({
       if (!Number.isFinite(progress)) return;
       const scale = swiping === "opening" ? progress : 1 - progress;
       const value = `${Math.min(1, Math.max(0, scale))}`;
-      writeCornerScale(caps, value);
+      drawerRef.current
+        ?.querySelector<HTMLElement>(DRAWER_BODY_SELECTOR)
+        ?.style.setProperty(DRAWER_REVEAL_VAR, value);
     };
     const observer = new MutationObserver(mirror);
     observer.observe(page, { attributes: true, attributeFilter: ["style"] });
     return () => {
       observer.disconnect();
-      clearCornerScale(page);
     };
   }, [phone]);
   // Base UI's hidden indent probe carries the drawer's swipe progress on its
@@ -2607,6 +2709,7 @@ function Shell({
           <div
             ref={rootRef}
             data-sidebar={sidebarOpen ? "open" : "closed"}
+            data-calculator-docked={calculatorJoined || undefined}
             className="app-shell-root"
           >
             <a href="#main-content" className="shell-skip-link">
@@ -2696,7 +2799,11 @@ function Shell({
                           open={calculatorOpen}
                           floating={floatingCalculator}
                           collapsed={!sidebarOpen}
-                          onOpen={openCalculator}
+                          onOpen={(trigger) =>
+                            floatingCalculator && calculatorOpen
+                              ? closeCalculator()
+                              : openCalculator(trigger)
+                          }
                         />
                         <RouteLinks
                           routes={settingsLinks}
@@ -2708,17 +2815,21 @@ function Shell({
                   </div>
                 )}
               </aside>
-              {/* Before the page column, which is the keyboard Tab order too:
-                  the navigation circle stays the first stop in the shell. */}
-              <PhoneNavigationTriggerHost
-                phone={phone}
-                drawer={drawerModule}
-                handle={navigationHandle}
-                menuRef={menuRef}
-                searchOpen={phone && Boolean(choice.current)}
-                forceMenu={calculatorPageOpen}
-                onOpen={openDrawer}
-              />
+              {calculatorMounted && calculatorDocked && (
+                <LazyLoadBoundary
+                  fallback={null}
+                  onError={calculatorLoadFailed}
+                >
+                  <Suspense fallback={null}>
+                    <CalculatorDock
+                      ref={calculatorPanelRef}
+                      open={calculatorOpen}
+                      onDetach={() => setDocked(false)}
+                      onClose={() => closeCalculator()}
+                    />
+                  </Suspense>
+                </LazyLoadBoundary>
+              )}
               {/* Outside the page column so its slide never carries the copy:
                   it paints the glyph that just left the corner under the one
                   that arrived, so no frame of the swap shows an empty circle. */}
@@ -2746,17 +2857,16 @@ function Shell({
                   navigationActionsRef.current?.close();
                 }}
               >
-                {/* The drawer's rounded corners: two caps that scale with the
-                    slide so the sheet itself never animates its radius (see
-                    shell.css). Decorative and pointer-transparent; wide
-                    layouts never show them. */}
-                <span
-                  className="app-shell-corner app-shell-corner-top"
-                  aria-hidden="true"
-                />
-                <span
-                  className="app-shell-corner app-shell-corner-bottom"
-                  aria-hidden="true"
+                {/* First in the page column, so it is the first Tab stop and
+                    lifts away with the page as one card. */}
+                <PhoneNavigationTriggerHost
+                  phone={phone}
+                  drawer={drawerModule}
+                  handle={navigationHandle}
+                  menuRef={menuRef}
+                  searchOpen={phone && Boolean(choice.current)}
+                  forceMenu={calculatorPageOpen}
+                  onOpen={openDrawer}
                 />
                 <PhoneWorkActionsSync
                   phone={phone}
@@ -3010,56 +3120,48 @@ function Shell({
                     </Suspense>
                   </LazyLoadBoundary>
                 )}
+                {/* The floating controls are fixed inside the page column, so
+                    they lift away with the card. Their order is the keyboard's:
+                    Search, Filter / Sort, then the primary action. */}
+                <PhoneBottomSearch
+                  openSearch={openSearch}
+                  occluded={
+                    phone && (Boolean(choice.current) || calculatorPageOpen)
+                  }
+                />
+                <div
+                  ref={filterActionHostRef}
+                  className="mobile-filter-action-host"
+                  data-occluded={
+                    phone && (Boolean(choice.current) || calculatorPageOpen)
+                      ? "true"
+                      : undefined
+                  }
+                  inert={
+                    phone && (Boolean(choice.current) || calculatorPageOpen)
+                  }
+                  aria-hidden={
+                    phone && (Boolean(choice.current) || calculatorPageOpen)
+                      ? "true"
+                      : undefined
+                  }
+                />
+                <div
+                  ref={primaryActionHostRef}
+                  className="mobile-primary-action-host"
+                  data-search-open={
+                    phone && Boolean(choice.current) ? "true" : undefined
+                  }
+                  inert={
+                    phone && (Boolean(choice.current) || calculatorPageOpen)
+                  }
+                  aria-hidden={
+                    phone && (Boolean(choice.current) || calculatorPageOpen)
+                      ? "true"
+                      : undefined
+                  }
+                />
               </div>
-              {/* Bottom Search sits after `.app-shell-col` as a sibling in `.shell-body`,
-                  so column transforms never drag it and keyboard Tab order follows the
-                  visual top-to-bottom layout: header circles -> page -> bottom Search. */}
-              <PhoneBottomSearch
-                openSearch={openSearch}
-                occluded={
-                  phone && (Boolean(choice.current) || calculatorPageOpen)
-                }
-              />
-              {/* The Filter / Sort circle sits between the Search circle and
-                  the primary action in that same Tab walk: header circles ->
-                  page -> Search circle -> Filter / Sort circle -> primary
-                  action. It is a sibling of the column for the same
-                  `transform` reason, and hands its slot over to the Search
-                  page and the Calculator page exactly like the Search circle
-                  does. */}
-              <div
-                ref={filterActionHostRef}
-                className="mobile-filter-action-host"
-                data-occluded={
-                  phone && (Boolean(choice.current) || calculatorPageOpen)
-                    ? "true"
-                    : undefined
-                }
-                inert={phone && (Boolean(choice.current) || calculatorPageOpen)}
-                aria-hidden={
-                  phone && (Boolean(choice.current) || calculatorPageOpen)
-                    ? "true"
-                    : undefined
-                }
-              />
-              {/* The floating action is the last stop of that walk: it sits at the
-                  bottom-right corner, so it comes after the page column and after the
-                  bottom Search circle instead of jumping ahead of both. It stays a
-                  sibling of the column for the same `transform` reason: the drawer
-                  slide makes the column a containing block for `position: fixed`. */}
-              <div
-                ref={primaryActionHostRef}
-                className="mobile-primary-action-host"
-                data-search-open={
-                  phone && Boolean(choice.current) ? "true" : undefined
-                }
-                inert={phone && (Boolean(choice.current) || calculatorPageOpen)}
-                aria-hidden={
-                  phone && (Boolean(choice.current) || calculatorPageOpen)
-                    ? "true"
-                    : undefined
-                }
-              />
               {/* Outside the page column, whose `z-index: 31` would trap the
                   phone Search page inside its stacking context and paint it
                   under the pinned circle (33) while the two morph past each
@@ -3069,7 +3171,7 @@ function Shell({
               {/* The floating panel portals itself to the document, so it
                   stands beside the workspace as a popup instead of inheriting
                   the page column's stacking context or its clip. */}
-              {calculatorMounted && floatingCalculator && (
+              {calculatorMounted && floatingCalculator && !calculatorDocked && (
                 <LazyLoadBoundary
                   fallback={null}
                   onError={calculatorLoadFailed}
@@ -3078,6 +3180,7 @@ function Shell({
                     <CalculatorPanel
                       ref={calculatorPanelRef}
                       open={calculatorOpen}
+                      onAttach={dockRoom ? () => setDocked(true) : undefined}
                       onClose={() => closeCalculator()}
                     />
                   </Suspense>
@@ -3112,7 +3215,9 @@ function Shell({
                       setDrawerMoving(false);
                     }
                   }}
-                  onOpenChange={(open) => {
+                  onOpenChange={(open, details) => {
+                    closedBySwipeRef.current =
+                      !open && details.reason === "swipe";
                     const wasOpen = drawerOpenRef.current;
                     drawerOpenRef.current = open;
                     if (wasOpen !== open) hapticTap();
@@ -3141,6 +3246,7 @@ function Shell({
                     areaRef={swipeAreaRef}
                     onSwipingChange={syncSwipeAreaState}
                   />
+                  <PageSwipe pageRef={pageRef} areaRef={swipeAreaRef} />
                   <drawerModule.Drawer.Portal keepMounted>
                     <drawerModule.Drawer.Viewport className="shell-nav-viewport">
                       <drawerModule.Drawer.Backdrop className="shell-drawer-scrim" />
@@ -3150,6 +3256,9 @@ function Shell({
                         className="shell-nav-drawer"
                         render={renderDrawerPopup}
                         finalFocus={() => {
+                          // A finger never asked for focus, so no ring appears
+                          // on the Menu circle after a swipe.
+                          if (closedBySwipeRef.current) return false;
                           if (choiceOpeningRef.current) {
                             choiceOpeningRef.current = false;
                             return false;
@@ -3177,66 +3286,40 @@ function Shell({
                         style={noDragStyle}
                       >
                         <DrawerBackFlagSync drawerRef={drawerRef} />
-                        {/* The header sits on the popup, above the scroll body,
-                          so the edge fade that runs on the body can never
-                          wash the company pill or the Close circle. The page
-                          slides right over the whole column, and the popup
-                          itself stays free of transforms so its own width is
-                          always the closed offset the swipe area measures. */}
-                        {/* The Close circle leads the header at the page's own
-                          top-left corner, so the circle that opened the drawer
-                          is the one that closes it: the page trigger steps
-                          aside while the drawer owns that spot. */}
-                        <div className="shell-drawer-header">
-                          <drawerModule.Drawer.Close
-                            render={
-                              <Button
-                                variant="outline"
-                                size="icon"
-                                shape="circle"
-                                className="shell-drawer-close"
-                                {...drawerCloseTooltip}
-                                aria-label="Close navigation"
-                              >
-                                <SidebarIcon open />
-                              </Button>
-                            }
-                          />
-                          <div className="shell-drawer-brand">
-                            <ThreadsWordmark />
-                          </div>
-                        </div>
                         <drawerModule.Drawer.Title className="sr-only">
                           Main navigation
                         </drawerModule.Drawer.Title>
-                        {/* The drawer body is the phone's one scroll container:
-                          the navigation groups and the Settings footer scroll
-                          together under the header that stays on the popup.
-                          Search is the phone's bottom-left circle, not a row
-                          here, so the list starts on the first group. The
-                          Settings footer link is the drawer's own floating
-                          circle, aligned with the Menu and Search circles on
-                          the same left rail and bottom baseline. */}
-                        <div className="shell-drawer-scroll">
-                          <div className="shell-drawer-content">
+                        {/* The menu lies under the page and comes forward as the
+                          page lifts away. The popup itself stays free of
+                          transforms, because its width is the offset the swipe
+                          area measures. */}
+                        <div className="shell-drawer-body">
+                          <div className="shell-drawer-header">
+                            <ThreadsWordmark />
+                            <RouteLinks
+                              routes={settingsLinks}
+                              circle
+                              onNavigate={closeNavigation}
+                            />
+                          </div>
+                          <div className="shell-drawer-scroll">
+                            <div className="shell-drawer-company">
+                              <CompanySwitcher
+                                variant="drawer"
+                                note={<DrawerAccount />}
+                                onNavigate={closeNavigation}
+                              />
+                            </div>
                             <Navigation
                               id="phone-navigation"
                               onNavigate={closeNavigation}
                             />
-                            <div className="shell-sidebar-footer">
-                              <RouteLinks
-                                routes={settingsLinks}
-                                circle
-                                onNavigate={closeNavigation}
-                              />
-                              <div className="shell-company-control">
-                                <CompanySwitcher
-                                  variant="drawer"
-                                  onNavigate={closeNavigation}
-                                />
-                              </div>
-                            </div>
                           </div>
+                          {/* Tapping the page, swiping or Back closes the menu;
+                            this is the same way out for a screen reader. */}
+                          <drawerModule.Drawer.Close className="sr-only">
+                            Close navigation
+                          </drawerModule.Drawer.Close>
                         </div>
                       </drawerModule.Drawer.Popup>
                     </drawerModule.Drawer.Viewport>

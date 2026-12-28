@@ -1,4 +1,11 @@
-import { memo, Suspense, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  Suspense,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Building2, ChevronDown } from "lucide-react";
 
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
@@ -32,9 +39,12 @@ const prefetchCompanySelect = () => {
  */
 export const CompanySwitcher = memo(function CompanySwitcher({
   variant,
+  note,
   onNavigate,
 }: {
   variant: "sidebar" | "rail" | "drawer";
+  /** A quiet second line under the company name. */
+  note?: ReactNode;
   /**
    * Runs once a pick moves on, so the surface holding the switcher (the phone
    * drawer) closes itself before the next screen takes over, the same way the
@@ -73,7 +83,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
     <Button
       ref={triggerRef}
       variant={drawer ? "outline" : "ghost"}
-      shape={drawer ? "capsule" : "control"}
+      shape="control"
       {...tooltip}
       aria-label={`Company: ${label}`}
       // Until the select chunk lands this pill is the trigger, so it carries
@@ -123,6 +133,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
         <>
           <span className="company-switcher-text">
             <span className="company-switcher-label">{label}</span>
+            {note}
           </span>
           <ChevronDown className="company-switcher-chevron" aria-hidden />
         </>

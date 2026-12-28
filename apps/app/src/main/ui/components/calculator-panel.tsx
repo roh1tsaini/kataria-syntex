@@ -10,8 +10,8 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { CalculatorBarActions } from "./calculator-dock";
 import { CalculatorSurface } from "./calculator-surface";
-import { CloseButton } from "./icon-button";
 import { noDragStyle } from "./title-bar";
 import "./calculator-panel.css";
 
@@ -122,7 +122,7 @@ function measureSizeLimits(panel: HTMLElement): SizeLimits {
   const maxAvailW = Math.max(240, window.innerWidth - side * 2);
   const maxAvailH = Math.max(320, window.innerHeight - appBar - bottom);
   return {
-    minW: Math.min(300, maxAvailW),
+    minW: Math.min(280, maxAvailW),
     minH: Math.min(isCoarsePointer() ? 452 : 440, maxAvailH),
     maxW: Math.min(640, maxAvailW),
     maxH: Math.min(760, maxAvailH),
@@ -160,10 +160,13 @@ export function CalculatorPanel({
   ref,
   open,
   onClose,
+  onAttach,
 }: {
   ref: RefObject<HTMLElement | null>;
   open: boolean;
   onClose: () => void;
+  /** Joins the calculator to the sidebar; absent where there is no room. */
+  onAttach?: () => void;
 }) {
   const title = useId();
   const moveHint = useId();
@@ -183,11 +186,6 @@ export function CalculatorPanel({
   const pendingResize = useRef<ResizeBox | null>(null);
   const [dragging, setDragging] = useState(false);
   const [resizing, setResizing] = useState(false);
-  const historyToggleRef = useRef<HTMLButtonElement>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  // Read inside the Escape listener without re-attaching it on every toggle.
-  const historyOpenRef = useRef(false);
-  historyOpenRef.current = historyOpen;
   const close = useEffectEvent(onClose);
 
   useLayoutEffect(() => {
@@ -219,12 +217,6 @@ export function CalculatorPanel({
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
-      // The integrated History view is the nearer surface, so it leaves first
-      // and the panel stays where the person is working.
-      if (historyOpenRef.current) {
-        setHistoryOpen(false);
-        return;
-      }
       close();
     };
     fit();
@@ -246,12 +238,6 @@ export function CalculatorPanel({
       window.removeEventListener("resize", fit);
     };
   }, [open, ref]);
-
-  // A closed panel always comes back on its keypad, never on a history view
-  // nobody asked for.
-  useLayoutEffect(() => {
-    if (!open) setHistoryOpen(false);
-  }, [open]);
 
   function move(next: Position) {
     const panel = ref.current;
@@ -473,7 +459,7 @@ export function CalculatorPanel({
       onClick={keepFocus}
     >
       <header
-        className="calculator-panel-header"
+        className="calculator-bar calculator-panel-header"
         data-dragging={dragging || undefined}
         onPointerDown={startDrag}
         onPointerMove={drag}
@@ -481,7 +467,6 @@ export function CalculatorPanel({
         onPointerCancel={dragPhaseEnd}
         onLostPointerCapture={dragPhaseEnd}
       >
-        <span className="calculator-panel-header-spacer" aria-hidden="true" />
         <h2 className="calculator-panel-heading">
           <button
             type="button"
@@ -490,21 +475,18 @@ export function CalculatorPanel({
             aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
             onKeyDown={moveOrResizeByKey}
           >
-            <span id={title}>Calculator</span>
+            <span id={title} className="calculator-bar-title">
+              Calculator
+            </span>
           </button>
         </h2>
         <span id={moveHint} className="sr-only">
           Use arrow keys to move Calculator, and Shift with an arrow key to
           resize it.
         </span>
-        <CloseButton label="Close Calculator" onClick={onClose} />
+        <CalculatorBarActions onClose={onClose} onAttach={onAttach} />
       </header>
-      <CalculatorSurface
-        variant="panel"
-        historyOpen={historyOpen}
-        historyToggleRef={historyToggleRef}
-        onToggleHistory={() => setHistoryOpen((previous) => !previous)}
-      />
+      <CalculatorSurface />
       {resizeEdges.map((edge) => (
         <div
           key={edge}

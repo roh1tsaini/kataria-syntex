@@ -2,24 +2,19 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
 /**
- * How the calculator's one instrument behaves, in both presentations: the
- * phone's full-screen page and the wide layouts' floating panel share every
- * rule this file checks.
+ * How the calculator's one instrument behaves in every host: the phone
+ * full-screen page, the wide sidebar-joined column and the detached window
+ * share the same History list, screen card and keypad.
  *
- * Frame questions (where it opens, which chrome stands around it, what closes
- * it, key geometry and tier colours) belong to `calculator.spec.ts`. Here the
- * subject is the arithmetic, the keys, the clipboard, recall and the tape.
+ * Frame and layout rules (docking, dragging, resizing, Orders reflow, key
+ * sizing and contrast) live in `calculator.spec.ts`.
  */
 
-/**
- * The instrument's scope. On the phone it is the page's root element, which is
- * also what `data-calculator-scope` marks for the keyboard and paste hooks; on
- * wide layouts it is the movable panel, the one presentation that is a dialog.
- */
+/** Wide opens joined to the sidebar by default; phone opens its own page. */
 function calculator(page: Page, phone: boolean) {
   return phone
     ? page.locator(".calculator-page")
-    : page.getByRole("dialog", { name: "Calculator", exact: true });
+    : page.locator('[data-calculator-scope="docked"]');
 }
 
 function result(scope: Locator) {
@@ -27,7 +22,7 @@ function result(scope: Locator) {
 }
 
 function expression(scope: Locator) {
-  return scope.locator(".calculator-display .calculator-expression");
+  return scope.locator(".calculator-screen .calculator-expression");
 }
 
 function preview(scope: Locator) {
@@ -45,24 +40,24 @@ function clearKey(scope: Locator) {
     .getByRole("button", { name: /clear/i });
 }
 
-function tapeLine(scope: Locator, label: string) {
-  return scope.locator(`.calculator-tape-line[aria-label="${label}"]`);
+function historyList(scope: Locator) {
+  return scope.locator(".calculator-history-list");
 }
 
-function historyToggle(scope: Locator) {
-  return scope.locator(".calculator-history-toggle");
-}
-
-function historyView(scope: Locator) {
-  return scope.locator(".calculator-history-view");
-}
-
-function historyCard(scope: Locator) {
-  return scope.locator(".calculator-history-view .calculator-history-panel");
+function historyRows(scope: Locator) {
+  return scope.locator(".calculator-history-row");
 }
 
 function historyRow(scope: Locator, label: string) {
   return scope.locator(`.calculator-history-row[aria-label="${label}"]`);
+}
+
+function historyEmpty(scope: Locator) {
+  return scope.locator(".calculator-history-empty");
+}
+
+function clearHistoryButton(scope: Locator) {
+  return scope.locator(".calculator-history-clear");
 }
 
 /** The header circle on phone, the sidebar row above Settings on wide. */
@@ -75,8 +70,6 @@ async function openCalculator(page: Page, phone: boolean) {
     );
     const scope = calculator(page, phone);
     await expect(result(scope)).toBeVisible();
-    // A tap on the display moves reading and typing into the instrument; the
-    // heading takes that focus on open, and this keeps it there for the keys.
     await result(scope).click();
     return scope;
   }
@@ -89,9 +82,6 @@ async function openCalculator(page: Page, phone: boolean) {
     name: "Open sidebar",
     exact: true,
   });
-  // The row is in the DOM from the first frame, hidden until the sidebar is
-  // open, so the shell has to be up before this decides which of the two it
-  // clicks.
   await expect
     .poll(
       async () => (await row.isVisible()) || (await openSidebar.isVisible()),
@@ -117,9 +107,9 @@ async function closeCalculator(page: Page, phone: boolean) {
     return;
   }
   await calculator(page, phone)
-    .getByRole("button", { name: "Close Calculator", exact: true })
+    .getByRole("button", { name: "Close calculator", exact: true })
     .click();
-  await expect(calculator(page, phone)).toBeHidden();
+  await expect(calculator(page, phone)).toHaveAttribute("inert", "");
 }
 
 test("exact arithmetic, Indian grouping and a live preview that clears on equals", async ({
@@ -129,6 +119,9 @@ test("exact arithmetic, Indian grouping and a live preview that clears on equals
   await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
+
+  await expect(historyEmpty(scope)).toHaveText("Finished sums appear here");
+  await expect(clearHistoryButton(scope)).toHaveCount(0);
 
   await page.keyboard.type("1200000+1=");
   await expect(readout).toHaveText("12,00,001");
@@ -165,8 +158,6 @@ test("percent stays contextual and AC, C, Backspace and sign each do one job", a
   await page.keyboard.type("200+10");
   await key(scope, "Percent").click();
   await expect(readout).toHaveText("20");
-  // The percentage leaves the transformed figure on the display and the
-  // running total under it, so equals is never a guess.
   await expect(preview(scope)).toHaveText("= 220");
   await page.keyboard.press("Enter");
   await expect(readout).toHaveText("220");
@@ -178,8 +169,8 @@ test("percent stays contextual and AC, C, Backspace and sign each do one job", a
   await key(scope, "Percent").click();
   await expect(readout).toHaveText("0.5");
   await expect(
-    tapeLine(scope, "50% = 0.5. Use this result"),
-    "a lone percentage is a finished line",
+    historyRow(scope, "50% = 0.5. Use this result"),
+    "a lone percentage joins History",
   ).toBeVisible();
 
   // C drops the mistyped operand and keeps the operator waiting for a new one.
@@ -235,10 +226,8 @@ test("a divide by zero and an overflow report in place and typing recovers", asy
   await page.keyboard.type("8/0=");
   await expect(readout).toHaveText("Can't divide by zero");
   await expect(key(scope, "Copy")).toHaveAttribute("aria-disabled", "true");
-  // A failed calculation is not a finished one, so the tape stays empty.
-  await expect(
-    scope.locator(".calculator-history-view .calculator-history-row"),
-  ).toHaveCount(0);
+  await expect(historyRows(scope)).toHaveCount(0);
+  await expect(historyEmpty(scope)).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(readout).toHaveText("Can't divide by zero");
 
@@ -246,7 +235,7 @@ test("a divide by zero and an overflow report in place and typing recovers", asy
   await page.keyboard.type("7");
   await expect(readout).toHaveText("7");
   await expect(key(scope, "Copy")).toHaveAttribute("aria-disabled", "false");
-  await expect(historyToggle(scope)).toHaveCount(0);
+  await expect(clearHistoryButton(scope)).toHaveCount(0);
 
   // Ten-digit operands multiply past the exact-number limit.
   await page.keyboard.press("Delete");
@@ -255,7 +244,7 @@ test("a divide by zero and an overflow report in place and typing recovers", asy
   await expect(key(scope, "Copy")).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.type("2");
   await expect(readout).toHaveText("2");
-  await expect(historyToggle(scope)).toHaveCount(0);
+  await expect(historyRows(scope)).toHaveCount(0);
 });
 
 test("typing reaches the keypad, echoes the key and leaves a focused button alone", async ({
@@ -268,12 +257,10 @@ test("typing reaches the keypad, echoes the key and leaves a focused button alon
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
 
-  // Keys typed while a capsule holds focus still reach the keypad.
+  // Keys typed while a button holds focus still reach the keypad.
   await key(scope, "Copy").focus();
   await page.keyboard.type("7*6=");
   await expect(readout).toHaveText("42");
-  // A typed key echoes its press on the button, and the echo follows the key
-  // that was typed last.
   await expect(key(scope, "Equals")).toHaveAttribute(
     "data-flash",
     /^(odd|even)$/,
@@ -316,12 +303,9 @@ test("Copy hands over a plain decimal, and Ctrl or Cmd + C does the same", async
   await expect(readout).toHaveText("1,250.5");
   await key(scope, "Copy").click();
   await expect(key(scope, "Copied")).toBeVisible();
-  // A screen reader hears the confirmation from the instrument's own status
-  // line, not from a label change it never reaches.
   await expect(
     scope.getByRole("status").filter({ hasText: "Copied" }),
   ).toHaveText("Copied");
-  // Copy hands over the exact value, never the grouped readout.
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     "1250.5",
   );
@@ -334,7 +318,6 @@ test("Copy hands over a plain decimal, and Ctrl or Cmd + C does the same", async
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     "0.3333333333",
   );
-  // The readout never wraps its ten-place exact result.
   const lines = await readout.evaluate((element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
@@ -360,14 +343,10 @@ test("a blocked clipboard says so and keeps the result", async ({
   await page.keyboard.type("42");
   await key(scope, "Copy").click();
   await expect(key(scope, "Copied")).toHaveCount(0);
-  // The failure is announced inside the calculator, never a silent no-op.
   await expect(
     scope.getByRole("status").filter({ hasText: /copy/i }),
   ).toBeVisible();
   await expect(result(scope)).toHaveText("42");
-  // The selection copy took the focus for a moment, so it is handed back: the
-  // next key reaches the keypad with no tap on the display first, and the
-  // result is still the working figure that key carries on from.
   await expect(key(scope, "Copy")).toBeFocused();
   await page.keyboard.type("7");
   await expect(result(scope)).toHaveText("427");
@@ -383,17 +362,12 @@ test("a pasted figure becomes the entry, or the second operand of the sum on scr
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
 
-  // A figure copied from a challan, a receipt or a spreadsheet lands on the
-  // display with its currency mark and Indian grouping stripped.
   await page.evaluate(async () => {
     await navigator.clipboard.writeText("₹ 1,23,456.50");
   });
   await page.keyboard.press("ControlOrMeta+V");
   await expect(readout).toHaveText("1,23,456.50");
 
-  // With a sum already on screen the pasted figure is its second operand, so
-  // equals works on what was just pasted. The display drops the trailing zero
-  // the pasted text carried, because the figure is a number again from here.
   await page.keyboard.type("+");
   await expect(expression(scope)).toHaveText("1,23,456.5 +");
   await page.evaluate(async () => {
@@ -406,7 +380,6 @@ test("a pasted figure becomes the entry, or the second operand of the sum on scr
   await expect(readout).toHaveText("1,24,456.5");
   await expect(expression(scope)).toHaveText("1,23,456.5 + 1,000 =");
 
-  // An Indian amount ends with `/-`, and that suffix is not part of it.
   await page.keyboard.press("Delete");
   await page.evaluate(async () => {
     await navigator.clipboard.writeText("Rs. 1,25,000/-");
@@ -415,7 +388,7 @@ test("a pasted figure becomes the entry, or the second operand of the sum on scr
   await expect(readout).toHaveText("1,25,000");
 });
 
-test("a recalled line fills the second operand while a sum is waiting", async ({
+test("History lists newest beside the screen, tapping a row recalls it, and Clear empties it", async ({
   page,
   isMobile,
 }) => {
@@ -424,35 +397,57 @@ test("a recalled line fills the second operand while a sum is waiting", async ({
   const readout = result(scope);
 
   await page.keyboard.type("100+25=");
-  await expect(readout).toHaveText("125");
-  const line = tapeLine(scope, "100 + 25 = 125. Use this result");
-  await expect(line).toBeVisible();
+  await page.keyboard.type("2+2=");
+  const first = historyRow(scope, "100 + 25 = 125. Use this result");
+  const latest = historyRow(scope, "2 + 2 = 4. Use this result");
+  await expect(historyList(scope)).toBeVisible();
+  await expect(first).toBeVisible();
+  await expect(latest).toBeVisible();
 
-  // A tap on a past line mid-sum fills the operand instead of throwing away
-  // the operator that was just pressed: 500 + then 125 is ready for equals.
+  // Oldest sits above newest, so the newest sum rests closest to the screen.
+  const firstBox = await first.boundingBox();
+  const latestBox = await latest.boundingBox();
+  const screenBox = await scope.locator(".calculator-screen").boundingBox();
+  expect((firstBox?.y ?? 0) < (latestBox?.y ?? 0)).toBe(true);
+  expect((latestBox?.y ?? 0) < (screenBox?.y ?? 0)).toBe(true);
+
+  // Tapping a past row mid-sum fills the second operand instead of clearing it.
   await page.keyboard.press("Delete");
   await page.keyboard.type("500+");
-  await expect(expression(scope)).toHaveText("500 +");
-  await line.click();
+  await first.click();
   await expect(readout).toHaveText("125");
   await expect(expression(scope)).toHaveText("500 +");
   await readout.click();
   await page.keyboard.press("Enter");
   await expect(readout).toHaveText("625");
 
-  // With nothing waiting, recall brings the whole line back with its result.
+  // With nothing waiting, tapping a row recalls its whole line and result.
   await page.keyboard.press("Delete");
-  await line.click();
+  await first.click();
   await expect(readout).toHaveText("125");
   await expect(expression(scope)).toHaveText("100 + 25 =");
+
+  // Clear removes all rows, hides itself, shows the empty message and hands
+  // focus back to Result so typing continues at once.
+  const clear = clearHistoryButton(scope);
+  await expect(clear).toHaveText("Clear");
+  await clear.click();
+  await expect(historyRows(scope)).toHaveCount(0);
+  await expect(clear).toHaveCount(0);
+  await expect(historyEmpty(scope)).toHaveText("Finished sums appear here");
+  await expect(readout).toBeFocused();
+  await expect(readout).toHaveText("125");
+  await page.keyboard.type("9");
+  await expect(readout).toHaveText("9");
 });
 
-test("closing and reopening continues the same sum", async ({
+test("closing and reopening continues the same sum and keeps History", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
+  await page.keyboard.type("10+5=");
   await page.keyboard.type("12+");
   await expect(expression(scope)).toHaveText("12 +");
 
@@ -460,77 +455,12 @@ test("closing and reopening continues the same sum", async ({
   const reopened = await openCalculator(page, isMobile);
   await expect(result(reopened)).toHaveText("12");
   await expect(expression(reopened)).toHaveText("12 +");
+  await expect(
+    historyRow(reopened, "10 + 5 = 15. Use this result"),
+  ).toBeVisible();
   await page.keyboard.type("3=");
   await expect(result(reopened)).toHaveText("15");
   await expect(
-    tapeLine(reopened, "12 + 3 = 15. Use this result"),
-    "the finished sum joins the tape",
+    historyRow(reopened, "12 + 3 = 15. Use this result"),
   ).toBeVisible();
-});
-
-test("the History pill opens the view, and Clear empties the tape", async ({
-  page,
-  isMobile,
-}) => {
-  await page.goto("/orders");
-  const scope = await openCalculator(page, isMobile);
-
-  await page.keyboard.type("1+1=");
-  await page.keyboard.type("2+2=");
-  const toggle = historyToggle(scope);
-  await expect(toggle).toBeVisible();
-  await toggle.click();
-  await expect(historyView(scope)).toHaveAttribute("data-open", "true");
-  await expect(historyRow(scope, "2 + 2 = 4. Use this result")).toBeVisible();
-  await expect(historyRow(scope, "1 + 1 = 2. Use this result")).toBeVisible();
-
-  await historyCard(scope)
-    .getByRole("button", { name: "Clear", exact: true })
-    .click();
-  await expect(historyRow(scope, "2 + 2 = 4. Use this result")).toHaveCount(0);
-  await expect(historyRow(scope, "1 + 1 = 2. Use this result")).toHaveCount(0);
-  await expect(
-    historyCard(scope).locator(".calculator-history-empty"),
-  ).toBeVisible();
-  await expect(toggle, "an empty tape offers no way in").toHaveCount(0);
-
-  // The card keeps the focus it was handed, and its own way back is the keypad.
-  await expect(
-    historyCard(scope).getByRole("button", {
-      name: "Back to keypad",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await historyCard(scope)
-    .getByRole("button", { name: "Back to keypad", exact: true })
-    .click();
-  await expect(historyView(scope)).not.toHaveAttribute("data-open", "true");
-  await expect(result(scope)).toHaveText("4");
-});
-
-test("clearing the only entry closes History and hands focus back to the result", async ({
-  page,
-  isMobile,
-}) => {
-  await page.goto("/orders");
-  const scope = await openCalculator(page, isMobile);
-
-  await page.keyboard.type("12+3=");
-  await expect(result(scope)).toHaveText("15");
-  await historyToggle(scope).click();
-  await expect(historyView(scope)).toHaveAttribute("data-open", "true");
-  await historyCard(scope)
-    .getByRole("button", { name: "Clear", exact: true })
-    .click();
-
-  // Nothing is left to read, so the view steps aside and typing continues on
-  // the result instead of on an element that just left the screen.
-  await expect(historyView(scope)).not.toHaveAttribute("data-open", "true");
-  await expect(result(scope)).toBeFocused();
-  await expect(result(scope)).toHaveText("15");
-  await page.keyboard.type("9");
-  await expect(
-    result(scope),
-    "typing continues where focus was handed back",
-  ).toHaveText("9");
 });

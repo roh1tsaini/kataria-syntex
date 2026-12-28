@@ -592,9 +592,7 @@ test("company switching clears criteria and restores the default order", async (
     .getByRole("option", { name: "Second test company", exact: true })
     .click();
   if (phone && (await page.locator(".shell-nav-drawer").isVisible())) {
-    await page
-      .getByRole("button", { name: "Close navigation", exact: true })
-      .click();
+    await page.keyboard.press("Escape");
     await expect(page.locator(".shell-nav-drawer")).toBeHidden();
   }
   // The second company holds no orders, so its register shows its empty state.

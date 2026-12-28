@@ -179,17 +179,31 @@ function seedRouteQuery(key: string, account: string) {
       return;
     case "/orders":
       if (!company) return;
-      void import("@/lib/orders-queries")
-        .then(({ ordersPageQuery }) => {
-          if (!companyCurrent()) return;
-          return appQueryClient.prefetchInfiniteQuery(
-            ordersPageQuery(account, {
-              companyId: company,
-              sort: "date",
-              direction: "desc",
-            }),
-          );
-        })
+      void Promise.all([
+        import("@/lib/job-work-flow-queries"),
+        import("@/lib/orders-queries"),
+        import("@/ui/components/order-rows/use-orders-mode"),
+      ])
+        .then(
+          ([{ orderRowsQuery }, { ordersPageQuery }, { readSavedMode }]) => {
+            if (!companyCurrent()) return;
+            return readSavedMode() === "orders"
+              ? appQueryClient.prefetchInfiniteQuery(
+                  ordersPageQuery(account, {
+                    companyId: company,
+                    sort: "date",
+                    direction: "desc",
+                  }),
+                )
+              : appQueryClient.prefetchInfiniteQuery(
+                  orderRowsQuery(account, {
+                    company,
+                    sort: "date",
+                    direction: "desc",
+                  }),
+                );
+          },
+        )
         .catch(() => {});
       return;
     case "/challans":
@@ -345,7 +359,7 @@ export function prefetchRoute(pathname: string): void {
 }
 
 /** How long a hover or focus must rest on a route before its data seeds. */
-const ROUTE_DATA_DWELL_MS = 250;
+const ROUTE_DATA_DWELL_MS = 80;
 const routeDataTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** Starts the chunk preload now, and the data seed after a short dwell. */
@@ -383,6 +397,38 @@ export function prefetchRouteData(pathname: string): void {
   // A read the server would refuse is never worth sending.
   if (!canOpenPath(user, workTabPath(key))) return;
   seedRouteQuery(key, account);
+}
+
+const WARM_START_MS = 600;
+const WARM_STEP_MS = 120;
+
+/**
+ * Loads every page this person may open, one at a time, once the page on
+ * screen has settled, with its first rows. It is one read per page for each app
+ * start or company switch, and a person saving mobile data gets none of it.
+ */
+function useWarmWorkspace() {
+  const status = useAuth((state) => state.status);
+  const user = useAuth((state) => state.user);
+  const company = useMasters((state) => state.activeCompanyId);
+  useEffect(() => {
+    if (status !== "authed" || !company) return;
+    const connection = (
+      navigator as Navigator & { connection?: { saveData?: boolean } }
+    ).connection;
+    if (connection?.saveData) return;
+    const paths = [...NAV_ITEMS_BY_PATH.keys()].filter((path) =>
+      canOpenPath(user, path),
+    );
+    let timer = window.setTimeout(function step() {
+      const path = paths.shift();
+      if (!path) return;
+      prefetchRoute(path);
+      prefetchRouteData(path);
+      timer = window.setTimeout(step, WARM_STEP_MS);
+    }, WARM_START_MS);
+    return () => window.clearTimeout(timer);
+  }, [status, user, company]);
 }
 
 /** The shell's screens, keyed by the same union as the skeleton map
@@ -589,6 +635,7 @@ export function App() {
   // workspace shell can mount. Start its chunk and the landing route's data
   // here, so the shell's own suspense does not wait for a download that could
   // have started one render earlier.
+  useWarmWorkspace();
   const signedInPrefetch = useRef(false);
   useEffect(() => {
     if (status !== "authed" || signedInPrefetch.current) return;

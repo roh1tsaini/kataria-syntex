@@ -87,8 +87,7 @@
   padding: 0 max(var(--gutter), var(--safe-area-inset-right))
     max(var(--space-3), var(--safe-area-inset-bottom))
     max(var(--gutter), var(--safe-area-inset-left));
-  /* A last-resort fallback for a window too short to hold the instrument at
-     all; the tape gives up its room before this ever scrolls. */
+  /* Only a window too short for the screen and the keys ever scrolls. */
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -97,6 +96,15 @@
 
 .calculator-page-stage::-webkit-scrollbar {
   display: none;
+}
+
+/* Thumb-sized keys that give up height on a short screen, never width. */
+.calculator-page .calculator-surface {
+  --calc-key-h: clamp(48px, 8.4dvh, 72px);
+  --calc-gap: clamp(var(--space-1-5), 1.2dvh, var(--space-3));
+  --calc-key-font: clamp(22px, calc(var(--text-title) * 1.25), 32px);
+  --calc-key-operator-font: clamp(24px, calc(var(--text-title) * 1.4), 34px);
+  --calc-readout-max: min(7dvh, calc(var(--text-page) * 1.7));
 }
 
 /* The phone page keeps its full-window mount, while its canvas wears the same
@@ -155,50 +163,6 @@
     inset-inline-start: calc(
       var(--sidebar-collapsed-w) - var(--sidebar-closed-w)
     );
-  }
-
-  .calculator-page-stage {
-    max-inline-size: 54rem;
-    padding-inline: var(--gutter);
-    padding-block-start: var(--space-4);
-  }
-
-  /* A workspace narrowed by the open sidebar falls back to the single column,
-     and it keeps that column's own measure: keys that stretched to the window
-     would read as flat strips instead of the dial pad they are. */
-  @container calculator-page (inline-size < 680px) {
-    .calculator-page-stage {
-      max-inline-size: 26rem;
-    }
-  }
-
-  /* The History column belongs to the two column layout only; a narrow wide
-     window keeps the single column and its integrated History view instead. */
-  .calculator-history-panel[data-variant="column"] {
-    display: none;
-  }
-}
-
-@media (width >= 768px) {
-  @container calculator-page (inline-size >= 680px) {
-    .calculator-page-stage {
-      display: grid;
-      grid-template-columns: minmax(0, 24.5rem) minmax(15.5rem, 19.5rem);
-      align-items: stretch;
-      justify-content: center;
-      gap: var(--space-6);
-    }
-
-    .calculator-history-panel[data-variant="column"] {
-      display: flex;
-    }
-
-    /* Beside a full-height History card the instrument sits on its own centre
-       line instead of the page's bottom one, so the two columns read as one
-       balanced stage rather than a card and a leftover corner. */
-    .calculator-page-stage > .calculator-surface {
-      justify-content: center;
-    }
   }
 }
 

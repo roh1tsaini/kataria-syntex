@@ -10,7 +10,8 @@ function parseMode(value: string | null): OrdersViewMode | null {
   return value === "rows" || value === "orders" ? value : null;
 }
 
-function readSavedMode(): OrdersViewMode | null {
+/** The view Orders opens in on this device; `null` means the default, Rows. */
+export function readSavedMode(): OrdersViewMode | null {
   try {
     if (typeof localStorage === "undefined") return null;
     return parseMode(localStorage.getItem(STORAGE_KEY));

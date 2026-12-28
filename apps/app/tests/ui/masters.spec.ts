@@ -999,9 +999,7 @@ async function expectCompanySwitcher(page: Page, name: string) {
     }),
   ).toBeVisible();
   if (phone) {
-    await page
-      .getByRole("button", { name: "Close navigation", exact: true })
-      .click();
+    await page.keyboard.press("Escape");
     await expect(page.locator(".shell-nav-drawer")).toBeHidden();
   }
 }

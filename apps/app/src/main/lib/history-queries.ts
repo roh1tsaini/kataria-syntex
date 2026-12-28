@@ -26,7 +26,8 @@ export function historyPageQuery(
       readHistory(criteria, pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    // Other people change records, so a visit reads again.
-    staleTime: 0,
+    // Other people change records, so a visit reads again. The short window
+    // lets the read a hover started serve the page it opens.
+    staleTime: 2_000,
   });
 }

@@ -87,15 +87,15 @@ type PageTransitionStageProps = {
   children: ReactNode;
 };
 
-/** How far an arriving page rises, as the app's `--space-2` step. */
-const PAGE_ENTER_RISE = "8px";
+/** How far an arriving page rises, as the app's `--space-1` step. */
+const PAGE_ENTER_RISE = "4px";
 
 /**
  * Coordinates page transitions without unmounting retained route state. The
  * outgoing page never overlaps the incoming one:
  * - `enter` (every route change, and a task opening or closing on wide): the
  *   outgoing page leaves in the same frame and the incoming page settles in
- *   with a small rise on the shared enter step. It starts readable, at the
+ *   with a small rise on the page step. It starts readable, at the
  *   same strength a loaded register settles from, so no frame is ever blank. Nothing is copied or measured, so a
  *   large page costs the same as a small one.
  * - `push` / `pop` (phone task or Settings section depth change): iOS slide
@@ -139,6 +139,16 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     }
   }
 
+  private drawerIsMoving(): boolean {
+    const shell = this.stageRef.current?.closest(".app-shell-root");
+    return (
+      this.props.phone &&
+      !!shell?.matches(
+        '[data-drawer-open="true"], [data-drawer-moving="true"], [data-drawer-swiping]',
+      )
+    );
+  }
+
   override getSnapshotBeforeUpdate(
     prevProps: PageTransitionStageProps,
   ): PageTransitionSnapshot | null {
@@ -148,7 +158,10 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     });
     if (!plan) return null;
     if (plan.kind === "instant" || plan.kind === "enter") {
-      return { kind: plan.kind, resetScroll: plan.resetScroll };
+      // The closing phone drawer already slides the new page into view, so a
+      // second motion on the page itself would only cost frames.
+      const kind = this.drawerIsMoving() ? "instant" : plan.kind;
+      return { kind, resetScroll: plan.resetScroll };
     }
 
     const frame = this.frameRef.current;
@@ -191,11 +204,11 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     if (!frame || !stage || typeof frame.animate !== "function") return;
 
     if (snapshot.kind === "enter") {
-      const timing = getMotionTiming("enter");
+      const timing = getMotionTiming("page");
       if (timing.duration <= 0) return;
       const animation = frame.animate(
         [
-          { opacity: 0.72, transform: `translate3d(0, ${PAGE_ENTER_RISE}, 0)` },
+          { opacity: 0.8, transform: `translate3d(0, ${PAGE_ENTER_RISE}, 0)` },
           { opacity: 1, transform: "none" },
         ],
         timing,

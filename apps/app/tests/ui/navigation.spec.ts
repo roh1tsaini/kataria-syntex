@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { createSampleApi } from "../fixtures/sample-api";
 import { serveSampleApi } from "./fixtures/serve-api";
+import { skipWarmWorkspace } from "./fixtures/hold";
 import { openTab } from "./fixtures/work-tab";
 
 test.use({ reducedMotion: "no-preference" });
@@ -43,22 +44,19 @@ async function nextFrames(page: Page) {
   );
 }
 
-/** One sampled frame of a close: the navigation circles on screen, whether the
- *  one on screen is really on top, and the page's resting shape. */
+/** One sampled frame of a close: the page column's shape and its single
+ *  navigation circle, which travels on the card at full opacity. */
 type NavFrame = {
   circles: number;
   triggerOpacity: number;
-  topmost: boolean;
   moving: boolean;
-  // Top corner cap width in pixels (40 at settled open, 0 closed).
-  capWidth: number;
+  radiusLeft: number;
+  overflow: string;
   shadow: string;
   transform: string;
 };
 
-/** Starts a per-frame recorder of the navigation circles and the page's
- *  shape. It samples every frame until `stopNavLog`, so a close is logged from
- *  the action itself instead of from after it has already settled. */
+/** Starts a per-frame recorder of the page column and its navigation circle. */
 async function startNavLog(page: Page) {
   await page.evaluate(() => {
     const host = window as unknown as {
@@ -67,8 +65,6 @@ async function startNavLog(page: Page) {
     };
     const frames: NavFrame[] = [];
     let running = true;
-    /** A circle counts only while it paints: an unrendered or transparent one
-     *  is the missing icon this log exists to catch. */
     const painted = (element: Element | null) => {
       if (!element) return false;
       const style = getComputedStyle(element);
@@ -80,33 +76,15 @@ async function startNavLog(page: Page) {
     };
     const sample = () => {
       const trigger = document.querySelector(".mobile-nav-trigger");
-      const close = document.querySelector(".shell-drawer-close");
       const column = document.querySelector(".app-shell-col");
       if (!trigger || !column) throw new Error("Missing shell");
       const style = getComputedStyle(column);
-      const shown = [trigger, close].filter(painted);
-      const circle = shown[0] ?? trigger;
-      const box = circle.getBoundingClientRect();
-      // The circle a person sees has to be the topmost thing at its own centre:
-      // one painted under the sliding page reads as a missing icon. Only a
-      // hit-testable circle can speak for the frame - while a finger owns the
-      // gesture the circle is deliberately transparent to the pointer.
-      const reachable = getComputedStyle(circle).pointerEvents !== "none";
-      const hit = document.elementFromPoint(
-        box.x + box.width / 2,
-        box.y + box.height / 2,
-      );
       frames.push({
-        circles: shown.length,
+        circles: painted(trigger) ? 1 : 0,
         triggerOpacity: Number(getComputedStyle(trigger).opacity),
-        topmost: !reachable || (hit !== null && circle.contains(hit)),
         moving: column.classList.contains("drawer-moving"),
-        // The rounded corners ride on the corner caps now, so the logged
-        // capWidth is the top cap's scaled width in pixels.
-        capWidth:
-          document
-            .querySelector(".app-shell-corner-top")
-            ?.getBoundingClientRect().width ?? 0,
+        radiusLeft: Number.parseFloat(style.borderTopLeftRadius) || 0,
+        overflow: style.overflow,
         shadow: style.boxShadow,
         transform: style.transform,
       });
@@ -156,28 +134,25 @@ async function waitNavFrames(page: Page, count: number) {
   );
 }
 
-/** One close route, asserted on every frame it was logged for: exactly one
- *  navigation circle in the corner, never none and never two, sitting on top of
- *  the sliding page, then a plain landed page that keeps the pinned trigger at
- *  full strength for the 60+ frames it was held for. */
+/** One close route, asserted on every frame it was logged for: the one Menu
+ *  circle stays at full strength on the page card, and the landed page drops
+ *  its transform, rounded left corners, clip and shadow. */
 function expectSettledClose(frames: NavFrame[]) {
   expect(frames.length, "the log holds the whole close").toBeGreaterThan(65);
-  expect(frames[0].circles, "the open drawer owns the one circle").toBe(1);
   for (const [index, frame] of frames.entries()) {
-    // One circle on every single frame: the corner is never empty, so the icon
-    // never disappears and pops back in once the slide is over.
     expect(
       frame.circles,
-      `frame ${index} paints ${frame.circles} navigation circles`,
+      `frame ${index} keeps the one navigation circle painted`,
     ).toBe(1);
     expect(
-      frame.topmost,
-      `frame ${index} paints its circle under the sliding page`,
-    ).toBe(true);
+      frame.triggerOpacity,
+      `frame ${index} keeps the Menu circle opaque on the card`,
+    ).toBe(1);
   }
   const atRest = (frame: NavFrame) =>
     !frame.moving &&
-    frame.capWidth === 0 &&
+    frame.radiusLeft === 0 &&
+    frame.overflow !== "clip" &&
     frame.shadow === "none" &&
     frame.transform === "none";
   let landed = -1;
@@ -190,37 +165,23 @@ function expectSettledClose(frames: NavFrame[]) {
     settled.length,
     "the landed page holds its shape across 60+ frames",
   ).toBeGreaterThanOrEqual(60);
-  // The handoff back to the page's own circle has no fade to ride: it is at full
-  // strength on the landing frame itself.
-  expect(
-    settled[0].triggerOpacity,
-    "the trigger is back the moment the page lands",
-  ).toBe(1);
-  const shown = frames.findIndex((frame) => frame.triggerOpacity === 1);
-  expect(shown, "the close hands the corner back").toBeGreaterThan(-1);
-  // The trigger only ever steps aside once, for the drawer that owns the corner
-  // at the start of the log: a phantom `drawer-moving` that hid it again, or a
-  // second fade out of the drawer's exit, shows up here as a dip.
-  for (const [index, frame] of frames.slice(shown).entries()) {
-    expect(
-      frame.triggerOpacity,
-      `frame ${shown + index} fades the pinned trigger`,
-    ).toBe(1);
-  }
-  expect(
-    settled.length,
-    "the trigger stays back across 60+ frames",
-  ).toBeGreaterThanOrEqual(60);
   for (const frame of settled) {
     expect(frame.triggerOpacity).toBe(1);
     expect(frame.moving).toBe(false);
-    expect(frame.capWidth).toBe(0);
+    expect(frame.radiusLeft).toBe(0);
+    expect(frame.overflow).not.toBe("clip");
     expect(frame.shadow).toBe("none");
     expect(frame.transform).toBe("none");
   }
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
+  if (
+    testInfo.title ===
+    "a delayed destination keeps the shell visible while loading"
+  ) {
+    await skipWarmWorkspace(page);
+  }
   const api = createSampleApi();
   await serveSampleApi(page, api);
   await page.goto("/orders");
@@ -438,35 +399,66 @@ test("a delayed destination keeps the shell visible while loading", async ({
   ).toBeVisible();
 });
 
-test("phone drawer traps focus and hands it back on every way out", async ({
+test("phone drawer traps focus, sits straight on canvas and hands focus back on non-swipe exits", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone navigation");
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   const menu = page.getByRole("button", menuName).filter({ visible: true });
-  const closed = await menu.boundingBox();
-  if (!closed) throw new Error("Missing navigation circle");
 
   await menu.click();
   await expect(drawer).toBeVisible();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
   const width = await drawer.evaluate((element) => element.clientWidth);
+  expect(width).toBe(Math.min(380, (page.viewportSize()?.width ?? 390) - 48));
   await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
-  // Close sits where the menu button was, so the same spot opens and closes.
-  const close = drawer.getByRole("button", { name: "Close navigation" });
-  await expect
-    .poll(async () => {
-      const box = await close.boundingBox();
-      return box
-        ? Math.max(Math.abs(box.x - closed.x), Math.abs(box.y - closed.y))
-        : null;
-    })
-    .toBeLessThanOrEqual(1);
+
+  // Top row: wordmark and Settings circle. Below: full-capsule company pill
+  // with account note, then Workspace and Manage rows straight on canvas.
+  const header = drawer.locator(".shell-drawer-header");
+  await expect(header.locator(".threads-wordmark")).toBeVisible();
+  const settingsLink = header.getByRole("link", {
+    name: "Settings",
+    exact: true,
+  });
+  await expect(settingsLink).toBeVisible();
+  const companyPill = drawer
+    .locator(".shell-drawer-company")
+    .getByRole("combobox", { name: /^Company: / });
+  await expect(companyPill).toBeVisible();
+  await expect(companyPill.locator(".company-switcher-note")).toContainText(
+    " · ",
+  );
+  const pillShape = await companyPill.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      radius: Number.parseFloat(s.borderTopLeftRadius) || 0,
+      height: el.getBoundingClientRect().height,
+    };
+  });
+  expect(pillShape.radius).toBeGreaterThanOrEqual(pillShape.height / 2 - 1);
+  // Rows sit straight on the canvas with no white boxes/cards around groups.
+  const listBgs = await drawer
+    .locator(".shell-nav-list")
+    .evaluateAll((els) =>
+      els.map((el) => getComputedStyle(el).backgroundColor),
+    );
+  for (const bg of listBgs) {
+    expect(bg).toBe("rgba(0, 0, 0, 0)");
+  }
+  await expect(
+    drawer.locator(".shell-section-label", { hasText: "Workspace" }),
+  ).toBeVisible();
+  await expect(
+    drawer.locator(".shell-section-label", { hasText: "Manage" }),
+  ).toBeVisible();
+  await expect(
+    drawer.getByRole("button", { name: "Close navigation", exact: true }),
+  ).toHaveClass(/sr-only/);
+
   for (let index = 0; index < 12; index++) {
     await page.keyboard.press(index % 2 ? "Tab" : "Shift+Tab");
-    // Base UI briefly focuses an inert boundary guard before redirecting
-    // into the drawer. Each keypress must settle on a drawer control.
     await expect
       .poll(() =>
         drawer.evaluate((element) => element.contains(document.activeElement)),
@@ -483,11 +475,7 @@ test("phone drawer traps focus and hands it back on every way out", async ({
   await page.mouse.click((page.viewportSize()?.width ?? 390) - 10, 350);
   await expect(drawer).toBeHidden();
   await expect(menu).toBeFocused();
-
-  await menu.click();
-  await close.click();
-  await expect(drawer).toBeHidden();
-  await expect(menu).toBeFocused();
+  await expect(page).toHaveURL(/\/orders$/);
 
   await menu.click();
   await page.keyboard.press("Control+k");
@@ -500,10 +488,7 @@ test("phone drawer traps focus and hands it back on every way out", async ({
   await expect(searchBox).toBeHidden();
 
   await menu.click();
-  await drawer
-    .locator(".shell-sidebar-footer")
-    .getByRole("link", { name: "Settings", exact: true })
-    .click();
+  await settingsLink.click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(drawer).toBeHidden();
   await expect(
@@ -511,7 +496,7 @@ test("phone drawer traps focus and hands it back on every way out", async ({
   ).toHaveText("Settings");
 });
 
-test("every phone close keeps one navigation circle and lands on the plain page", async ({
+test("every phone close keeps the one circle, uses cheap card styling and skips focus after swipe", async ({
   page,
   isMobile,
 }) => {
@@ -526,14 +511,35 @@ test("every phone close keeps one navigation circle and lands on the plain page"
     await expect(drawer).toBeVisible();
     const width = await drawer.evaluate((element) => element.clientWidth);
     await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
-    // The settled drawer owns the corner: the pinned trigger steps aside on the
-    // handoff frame, and the page drops the mid-slide flag as it lands.
-    await expect(menu).toHaveCSS("opacity", "0");
-    await expect(pageColumn).not.toHaveClass(/drawer-moving/);
+    await expect(menu).toHaveCSS("opacity", "1");
+    const openStyle = await pageColumn.evaluate((el) => {
+      const s = getComputedStyle(el);
+      const before = getComputedStyle(el, "::before");
+      const scroller = el.querySelector(":scope > .shell-scroll");
+      const scrollerStyle = scroller ? getComputedStyle(scroller) : null;
+      return {
+        overflow: s.overflow,
+        willChange: s.willChange,
+        shadow: s.boxShadow,
+        topLeft: Number.parseFloat(s.borderTopLeftRadius) || 0,
+        bottomLeft: Number.parseFloat(s.borderBottomLeftRadius) || 0,
+        topRight: Number.parseFloat(s.borderTopRightRadius) || 0,
+        scrollerRadius: scrollerStyle?.borderTopLeftRadius ?? "",
+        beforeContent: before.content,
+      };
+    });
+    expect(openStyle.overflow).not.toBe("clip");
+    expect(openStyle.overflow).not.toBe("hidden");
+    expect(openStyle.willChange).toBe("transform");
+    expect(openStyle.topLeft).toBeGreaterThan(0);
+    expect(openStyle.bottomLeft).toBeGreaterThan(0);
+    expect(openStyle.topRight).toBe(0);
+    // Hairline ring only, no blurred shadow.
+    expect(openStyle.shadow).toMatch(/0px 0px 0px 1px/);
+    expect(openStyle.scrollerRadius).toBe("0px");
+    expect(openStyle.beforeContent).not.toBe("none");
     return width;
   };
-  // The close is over only once the page has landed and the trigger is back;
-  // the recorder then keeps sampling that settled page.
   const settle = async () => {
     await expect(drawer).toBeHidden();
     await expect(pageColumn).toHaveCSS("transform", "none");
@@ -546,35 +552,27 @@ test("every phone close keeps one navigation circle and lands on the plain page"
   await page.keyboard.press("Escape");
   await settle();
   expectSettledClose(await stopNavLog(page));
+  await expect(pageColumn).toHaveCSS("will-change", "transform");
 
   await open();
   await startNavLog(page);
-  await drawer.getByRole("button", { name: "Close navigation" }).click();
+  await page.mouse.click(380, 350);
   await settle();
   expectSettledClose(await stopNavLog(page));
 
-  // A dismiss swipe dragged the whole way home: the page reaches its closed edge
-  // while the drawer's own Close is still on screen for its exit, so the trigger
-  // has to stay aside until the drawer itself is gone.
   const width = await open();
   await startNavLog(page);
   await touch(cdp, width - 2, "touchStart");
-  // A real finger reports many small moves. Chrome holds the first touchmove
-  // until the touch slop passes, and Base UI resets its drag origin at that
-  // first delivered move (absorbing the slop travel so the page does not
-  // jump), so coarse synthetic jumps would strand the page short of its
-  // closed edge by the whole jump. Walk in 8px steps, as a finger does, and
-  // carry the finger past the edge by more than the slop it absorbs.
   for (let x = width - 10; x >= -32; x -= 8) {
     await touch(cdp, x);
     await nextFrames(page);
   }
-  // The page is home before the finger lifts, so this route is the swipe-dismiss
-  // branch rather than a drag released short of the closed edge.
   expect(await pageOffset(page)).toBeLessThanOrEqual(1);
   await touch(cdp, -10, "touchEnd");
   await settle();
   expectSettledClose(await stopNavLog(page));
+  // After a swipe close, focus is not forced back to the Menu circle.
+  await expect(menu).not.toBeFocused();
   await cdp.detach();
 });
 
@@ -727,29 +725,25 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
       .locator(".app-shell-col")
       .evaluate((element) => element.getAnimations().length),
   ).toBe(0);
-  // The whole phone sidebar body is one scroll container: the groups and the
-  // Settings footer scroll with it, never with the list inside it, so Settings
-  // reaches the viewport instead of being pinned. The drawer's header sits on
-  // the popup above that body, so no row ever slides behind the Close circle or
-  // wordmark. The company pill scrolls with the footer, and Calculator is not
-  // in the drawer at all: it left for the phone header's own top-right circle.
+  // One scroller under the top row holds the company card and both groups.
   const body = drawer.locator(".shell-drawer-scroll");
-  const footer = drawer.locator(".shell-sidebar-footer");
-  const settingsLink = footer.getByRole("link", {
-    name: "Settings",
-    exact: true,
-  });
-  await settingsLink.scrollIntoViewIfNeeded();
-  await expect(settingsLink).toBeInViewport();
+  const manageLink = drawer
+    .locator(".shell-navigation")
+    .getByRole("link", { name: "Users", exact: true });
+  await manageLink.scrollIntoViewIfNeeded();
+  await expect(manageLink).toBeInViewport();
   await expect
     .poll(() => body.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
-  // Close stays on screen while the rows scroll under the header.
+  // The top row stays pinned while the rows scroll underneath.
   await expect(
-    drawer.getByRole("button", { name: "Close navigation", exact: true }),
+    drawer.locator(".shell-drawer-header .threads-wordmark"),
   ).toBeInViewport();
   await expect(
-    footer.getByRole("combobox", { name: /^Company: / }),
+    drawer.locator(".shell-drawer-header").getByRole("link", {
+      name: "Settings",
+      exact: true,
+    }),
   ).toBeInViewport();
   await page.setViewportSize({ width: 1024, height: 768 });
   await expect(drawer).toBeHidden();
@@ -833,28 +827,235 @@ test("wide navigation opens and closes the sidebar and remembers it", async ({
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
 
-test("a drawer opening under a still pointer never pops a tooltip", async ({
+test("phone menu scrolls cleanly on a 320px phone at 20px text", async ({
   page,
   isMobile,
 }) => {
-  // A hovering window at phone width: a touch phone has no hover label at all,
-  // so only this context can catch the layout-induced one.
-  test.skip(isMobile, "A hovering pointer at phone width");
-  await page.setViewportSize({ width: 390, height: 844 });
+  test.skip(!isMobile, "Phone navigation");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() =>
+    localStorage.setItem("kataria-text-size.v1", "20"),
+  );
   await page.goto("/orders");
-  const menu = page.locator(".mobile-nav-host .mobile-nav-trigger");
-  await expect(menu).toBeVisible();
-  await menu.click();
+  await expect(page.locator("html")).toHaveAttribute("data-text-size", "20");
+  await page.getByRole("button", menuName).filter({ visible: true }).click();
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   await expect(drawer).toBeVisible();
-  // The Close circle lands on the Menu circle's exact pixels under a pointer
-  // that never moved: that layout-induced enter may not arm a hover label.
-  await page.waitForTimeout(700);
-  await expect(page.locator(".ui-tooltip")).toHaveCount(0);
-  // A real pointer move over the same circle still opens its label.
-  await page.mouse.move(10, 300);
-  await drawer.locator(".shell-drawer-close").hover();
-  await expect(page.locator(".ui-tooltip")).toHaveText("Close navigation");
+  const width = await drawer.evaluate((element) => element.clientWidth);
+  expect(width).toBe(320 - 48);
+
+  const scroller = drawer.locator(".shell-drawer-scroll");
+  expect(
+    await scroller.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(
+    drawer.locator(".shell-drawer-header .threads-wordmark"),
+  ).toBeInViewport();
+  await expect(
+    drawer
+      .locator(".shell-drawer-header")
+      .getByRole("link", { name: "Settings", exact: true }),
+  ).toBeInViewport();
+  await expect(
+    drawer
+      .locator(".shell-drawer-company")
+      .getByRole("combobox", { name: /^Company: / }),
+  ).toBeVisible();
+  const lastLink = drawer.locator(".shell-navigation .shell-nav-link").last();
+  await lastLink.scrollIntoViewIfNeeded();
+  await expect(lastLink).toBeInViewport();
+});
+
+test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 and still closes on left swipe", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Touch navigation");
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/orders");
+  await page.getByRole("button", menuName).filter({ visible: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(drawer).toBeVisible();
+  const width = await drawer.evaluate((element) => element.clientWidth);
+  await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+
+  const scroller = drawer.locator(".shell-drawer-scroll");
+  const navOverflow = await scroller.evaluate(
+    (el) => el.scrollHeight - el.clientHeight,
+  );
+  expect(
+    navOverflow,
+    "the menu overflows vertically at 360x640",
+  ).toBeGreaterThan(0);
+
+  const cdp = await page.context().newCDPSession(page);
+  const dragUpFromRow = async (rowName: string) => {
+    const row = drawer
+      .locator(".shell-navigation")
+      .getByRole("link", { name: rowName, exact: true });
+    const box = await row.boundingBox();
+    if (!box) throw new Error(`Missing navigation row ${rowName}`);
+    const x = box.x + box.width / 2;
+    const startY = Math.min(box.y + box.height / 2, 580);
+    const endY = 60;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y: startY }],
+    });
+    for (let y = startY - 16; y >= endY; y -= 16) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y }],
+      });
+      await nextFrames(page);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await nextFrames(page);
+  };
+
+  // Drag up starting directly on navigation rows until the scroller hits its end.
+  await dragUpFromRow("Tracker");
+  let remaining = await scroller.evaluate(
+    (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+  );
+  if (remaining > 1) {
+    await dragUpFromRow("History");
+    remaining = await scroller.evaluate(
+      (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+    );
+  }
+  expect(
+    remaining,
+    "the menu scroller reached its bottom end",
+  ).toBeLessThanOrEqual(1);
+
+  const usersRow = drawer
+    .locator(".shell-navigation")
+    .getByRole("link", { name: "Users", exact: true });
+  const usersBox = await usersRow.boundingBox();
+  if (!usersBox) throw new Error("Missing Users row");
+  expect(
+    usersBox.y,
+    "Users row top stays inside the window",
+  ).toBeGreaterThanOrEqual(0);
+  expect(
+    usersBox.y + usersBox.height,
+    "Users row bottom stays inside the window",
+  ).toBeLessThanOrEqual(640);
+
+  // A left swipe still dismisses the menu cleanly after scrolling.
+  await touch(cdp, width - 8, "touchStart");
+  for (let x = width - 16; x >= -32; x -= 12) {
+    await touch(cdp, x);
+    await nextFrames(page);
+  }
+  await touch(cdp, -16, "touchEnd");
+  await expect(drawer).toBeHidden();
+  await expect.poll(() => pageOffset(page)).toBe(0);
+  await cdp.detach();
+});
+
+test("phone swipe opens only within 44px of the left edge, preserves scroll/strip drags and taps", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Touch navigation");
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  const cdp = await page.context().newCDPSession(page);
+  const swipeRight = async (startX: number, y = 420) => {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: startX, y }],
+    });
+    for (const dx of [24, 56, 96, 144, 196, 250]) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: startX + dx, y }],
+      });
+      await nextFrames(page);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  };
+
+  // Starting past 44px from the left edge never opens the menu.
+  for (const startX of [60, 200]) {
+    await swipeRight(startX);
+    await expect(drawer).toBeHidden();
+    expect(await pageOffset(page), `swipe from x=${startX} stays closed`).toBe(
+      0,
+    );
+  }
+
+  // Starting within 44px of the left edge opens the menu.
+  for (const startX of [6, 20, 40]) {
+    await swipeRight(startX);
+    await expect(drawer, `swipe from x=${startX} opens the menu`).toBeVisible();
+    const width = await drawer.evaluate((element) => element.clientWidth);
+    await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect.poll(() => pageOffset(page)).toBe(0);
+  }
+
+  // Vertical drag near the edge scrolls instead of opening the menu.
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: 20, y: 420 }],
+  });
+  for (const y of [360, 300, 220, 140]) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: 20, y }],
+    });
+    await nextFrames(page);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(drawer).toBeHidden();
+  expect(await pageOffset(page)).toBe(0);
+
+  // A scrolled sideways filter strip keeps its own horizontal drag.
+  const strip = page.locator(".order-rows-need-strip, .chip-scroll").first();
+  if (await strip.isVisible()) {
+    const stripBox = await strip.boundingBox();
+    if (stripBox) {
+      await strip.evaluate((el) => {
+        el.scrollLeft = 40;
+      });
+      const beforeLeft = await strip.evaluate((el) => el.scrollLeft);
+      if (beforeLeft > 0) {
+        const y = stripBox.y + stripBox.height / 2;
+        await swipeRight(20, y);
+        await expect(drawer).toBeHidden();
+        expect(await pageOffset(page)).toBe(0);
+      }
+    }
+  }
+
+  // A tap on a control near the left edge still taps.
+  const menu = page.getByRole("button", menuName).filter({ visible: true });
+  await menu.tap();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("link", { name: "Masters", exact: true }).click();
+  await expect(page).toHaveURL(/\/masters$/);
+  await expect(drawer).toBeHidden();
+  await expect(
+    page.getByRole("heading", { name: "Masters", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Parties", exact: true }).tap();
+  await expect(
+    page.getByRole("link", { name: "Parties", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(drawer).toBeHidden();
+  await cdp.detach();
 });
 
 test("leaving a hovered control keeps another control's visible tooltip", async ({
@@ -1014,36 +1215,51 @@ async function centre(locator: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-test("phone bottom controls fade in place while the drawer is open", async ({
+test("phone floating controls move with the page card while the drawer is open", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone chrome");
-  const circle = page.locator(".mobile-search-circle");
+  const menu = page.locator(".mobile-nav-trigger");
+  const search = page.locator(".mobile-search-circle");
+  const filter = page.locator(
+    ".mobile-filter-action-host .mobile-filter-circle",
+  );
   const action = page.locator(".page-primary-action").filter({ visible: true });
   await expect(action).toHaveCount(1);
   await waitForRestingAction(page);
-  const closed = await centre(circle);
+  const closedCol =
+    (await page.locator(".app-shell-col").boundingBox())?.x ?? 0;
+  const closedMenu = await centre(menu);
+  const closedSearch = await centre(search);
+  const closedFilter = await centre(filter);
+  const closedAction = await centre(action);
 
-  // The page column takes a transform while the drawer slides, and a fixed
-  // control inside it would ride sideways onto the dimmed strip.
   await page.getByRole("button", menuName).click();
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   await expect(drawer).toBeVisible();
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-drawer-settled",
-    "true",
-  );
-  await expect(circle).toHaveCSS("opacity", "0");
-  await expect(action).toHaveCSS("opacity", "0");
-  await expect
-    .poll(async () => Math.abs((await centre(circle)).x - closed.x))
-    .toBeLessThanOrEqual(1);
+  const width = await drawer.evaluate((element) => element.clientWidth);
+  await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+
+  const openCol = (await page.locator(".app-shell-col").boundingBox())?.x ?? 0;
+  const dx = openCol - closedCol;
+  for (const [control, before] of [
+    [menu, closedMenu],
+    [search, closedSearch],
+    [filter, closedFilter],
+    [action, closedAction],
+  ] as const) {
+    await expect(control).toHaveCSS("opacity", "1");
+    const after = await centre(control);
+    expect(Math.abs(after.x - before.x - dx)).toBeLessThanOrEqual(1);
+  }
 
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
-  await expect(circle).toHaveCSS("opacity", "1");
-  await expect(action).toHaveCSS("opacity", "1");
+  await expect.poll(() => pageOffset(page)).toBe(0);
+  for (const control of [menu, search, filter, action]) {
+    await expect(control).toHaveCSS("opacity", "1");
+  }
 });
 
 test("the current navigation row restates itself with the system highlight under forced colors", async ({

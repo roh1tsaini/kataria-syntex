@@ -31,7 +31,9 @@ export const appQueryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 60_000,
-      gcTime: 5 * 60_000,
+      // A page opened earlier in the day shows its last rows at once and
+      // refreshes them behind the scenes.
+      gcTime: 60 * 60_000,
       // A dropped packet is not a dead server: one silent retry keeps a
       // read from failing on a factory Wi-Fi edge. A timeout is excluded:
       // the read already waited its full budget once, so an automatic retry

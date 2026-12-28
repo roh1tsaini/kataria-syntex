@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 type MotionKind =
   | "feedback"
   | "enter"
+  | "page"
   | "exit"
   | "navigation"
   | "theme"
@@ -20,6 +21,7 @@ const MOTION_TOKENS: Record<
 > = {
   feedback: { duration: "--duration-fast", easing: "--ease-out" },
   enter: { duration: "--duration-morph-open", easing: "--ease-morph" },
+  page: { duration: "--duration-page", easing: "--ease-out" },
   // Leaving is not arriving backwards: every exit takes the exit curve, so a
   // closing layer accelerates away instead of easing in like an entrance.
   exit: { duration: "--duration-morph-exit", easing: "--ease-exit" },

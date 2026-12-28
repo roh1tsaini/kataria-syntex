@@ -12,6 +12,9 @@
    layout keeps its tabs clickable while it is open, so it is the one dialog
    shape the work-tab guard steps around. The full-screen Calculator page is a
    page, so it answers every guard like the page it replaces. */
+/* The calculator joined to the sidebar covers nothing, so it is no overlay. */
+const CALCULATOR_OVER_WORK_SELECTOR =
+  '[data-calculator-scope]:not([inert], [data-calculator-scope="docked"])';
 const CALCULATOR_FLOATING_SELECTOR = '[data-calculator-scope="floating"]';
 const WORK_DIALOG_SELECTOR = `[role="dialog"]:not(${CALCULATOR_FLOATING_SELECTOR}), [role="alertdialog"]`;
 
@@ -23,7 +26,7 @@ const WORK_DIALOG_SELECTOR = `[role="dialog"]:not(${CALCULATOR_FLOATING_SELECTOR
 // presentations count here: a native canvas must never paint over either.
 export const APP_OVERLAY_SELECTOR = [
   WORK_DIALOG_SELECTOR,
-  "[data-calculator-scope]:not([inert])",
+  CALCULATOR_OVER_WORK_SELECTOR,
   '[role="menu"]',
   '[role="listbox"]',
   '[data-slot="menu-content"]',
@@ -36,7 +39,7 @@ export const APP_OVERLAY_SELECTOR = [
 
 /** Dialogs carry a full-window scrim and the calculator panel can be dragged
  *  anywhere over the canvas, so both hide WhatsApp wherever their own box is. */
-const FULL_COVER_SELECTOR = `${WORK_DIALOG_SELECTOR}, [data-calculator-scope]:not([inert])`;
+const FULL_COVER_SELECTOR = `${WORK_DIALOG_SELECTOR}, ${CALCULATOR_OVER_WORK_SELECTOR}`;
 
 function isVisible(element: HTMLElement) {
   if (element.hidden || element.hasAttribute("inert")) return false;

@@ -469,9 +469,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     .click();
   await expectCompanyName(page, "Second test company");
   if (await page.locator(".shell-nav-drawer").isVisible())
-    await page
-      .getByRole("button", { name: "Close navigation", exact: true })
-      .click();
+    await page.keyboard.press("Escape");
   await expect(
     page.locator(".mobile-shell-header .shell-page-topic"),
   ).toHaveText("Orders");

@@ -25,8 +25,9 @@ export function usersQuery(account: string | null) {
     queryKey: userKeys.list(account),
     queryFn: async ({ signal }) =>
       (await api<{ users: ManagedUser[] }>("/users", { signal })).users,
-    // Last seen and status move while the page is away.
-    staleTime: 0,
+    // Last seen and status move while the page is away. The short window lets
+    // the read a hover started serve the page it opens.
+    staleTime: 2_000,
   });
 }
 
