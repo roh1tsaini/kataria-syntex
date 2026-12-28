@@ -199,7 +199,7 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 ## Backups
 
 - Published TiDB Starter Free MySQL behavior (checked 29 October 2026): automatic daily snapshots, one-day retention and a provider-fixed backup time. Snapshots stay with TiDB and restore to a new instance; they are not an independent portable copy. Account behavior and a restore have not been verified. [TiDB backup policy](https://docs.pingcap.com/tidbcloud/backup-and-restore-serverless/).
-- Owner-selected policy: rely on TiDB's built-in snapshots for business data. Custom backup jobs, Drive integration, scheduled SQL exports and external backup storage are out of scope. Website D1 also uses no custom backup pipeline.
+- Business data relies on TiDB's built-in snapshots until the independent daily backup is designed ([backlog.md](apps/app/backlog.md#open-owner-questions)). Website D1 uses no custom backup pipeline.
 - Limitation: no independent copy outside the provider, no history beyond provider retention and no guarantee against losing recent work between snapshots.
 - Portable SQL export remains available on explicit owner request ([TiDB SQL export](https://docs.pingcap.com/tidbcloud/serverless-export/)).
 - Provider recovery verification is tracked in [backlog.md](apps/app/backlog.md).

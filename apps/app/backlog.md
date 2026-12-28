@@ -15,7 +15,8 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **User identifiers and Telegram views** ([People, access and Telegram control](spec.md#people-access-and-telegram-control), [Sign-in, OTP and anti-abuse security](spec.md#sign-in-otp-and-anti-abuse-security))
 
-- **Changed or reassigned user identifiers:** decide what happens when a user's phone number or email changes or is reassigned.
+- **Admin and developer codes:** decide which of these codes also go to the trusted group. Rohit chose a group with the same control as his own, and also chose admin codes only for himself; these conflict.
+- **Create code button:** decide whether a trusted person or an admin can create a sign-in code for someone who cannot request one.
 - **Code and log views:** decide exact visibility and delivery-outcome rules for the Telegram `/codes`, `/code` and `/logs` views.
 
 **Companies, stock and workflows** ([Firms and money](spec.md#firms-and-money))
@@ -45,7 +46,8 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Challan non-tare deduction note (unreviewed):** confirm its business meaning, document or row scope, effect on weights, and whether and where it prints before adding it. No calculation or display rule is approved.
 - **Orders, board and dashboard:** decide the start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
 - **Reports:** decide party report remarks meaning and relation to delivery address.
-- **Recycle bin purge:** deleted records are listed for 30 days and can be restored during that time; older records are hidden from the list but stay stored until deleted (the scheduled purge is a no-op). Decide whether a real automatic purge is wanted.
+- **Deleting without restore:** decide whether a master or firm that is already used in records can be deleted, and who can see [History](spec.md#history).
+- **Independent backup:** Rohit wants a daily encrypted copy of the business data kept outside the database provider, on a free service. Decide where it is stored, how long copies are kept and how a restore works.
 - **Product vocabulary evidence (unreviewed):** existing business material lists textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`). Confirm which names belong in the quality master; do not treat the inventory examples as required seed records.
 - **Scan extraction and images:** decide the on-device extraction tool and any permitted free provider fallback (verify allowance before building); decide retention policy for scanned challan photos.
 - **Money features and records outside the app:** zero money, price, rate, GST amount or invoicing appears anywhere in the app ([spec.md](spec.md#firms-and-money)). Real business records outside the app show rates in these places:
@@ -65,6 +67,11 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Attach reliability:** attaching depends on WhatsApp Web's page structure, which WhatsApp changes without notice; when it breaks, users use **Show file** and drag the file in by hand until the probes in `apps/app/electron/whatsapp/whatsapp-dom.ts` are updated.
 
 ## Planned implementation
+
+**People, access and History**
+
+- **Access rebuild:** build the developer, trusted group, admin and staff rules in [spec.md](spec.md#people-access-and-telegram-control). In the code, every active user has full access, only `TELEGRAM_ADMIN_ID` has bot control, and a phone number is always required.
+- **History:** replace the Recycle bin and its restore actions with [History](spec.md#history).
 
 **Orders, job work and challans**
 
