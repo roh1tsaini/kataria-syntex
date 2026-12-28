@@ -1754,6 +1754,9 @@ export function useRegisterWindow<T extends { id: string }>(
     enabled: enabled && geometry.root !== null,
     count: windowRows.length,
     getScrollElement,
+    // The list starts from where the page already is: a person can scroll
+    // before the rows arrive, and a start at zero would throw them to the top.
+    initialOffset: () => geometry.root?.scrollTop ?? 0,
     scrollMargin: geometry.margin,
     estimateSize: getEstimateSize,
     overscan,

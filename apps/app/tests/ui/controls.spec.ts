@@ -327,6 +327,14 @@ test("company dropdown keeps every option after switching and keyboard selection
     menu.getByRole("button", { name: "Add company", exact: true }),
   ).toHaveCount(0);
   await expect(menu.locator(".ui-menu-add-row")).toHaveCount(0);
+  // Escape belongs to the menu only once the menu holds the focus.
+  await expect(
+    page
+      .locator(
+        '[data-slot="select-content"]:focus, [data-slot="select-content"] :focus',
+      )
+      .first(),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   // Adding a company stays on Masters > Companies; the new company joins the

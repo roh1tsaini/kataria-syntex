@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
+import { hold } from "./fixtures/hold";
 
 test.use({ reducedMotion: "no-preference" });
 
@@ -618,4 +619,46 @@ test("a phone page action floats beside the More circle on the content's right e
       ).toBe(true);
     }
   }
+});
+
+test("rows that arrive after the person scrolled keep the page where it is", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone page scrolls the register");
+  await page.setViewportSize({
+    width: page.viewportSize()?.width ?? 1440,
+    height: 600,
+  });
+  const orders = hold();
+  await page.route(/\/api\/orders(\/|\?|$)/, async (route) => {
+    await orders.promise;
+    await route.fallback();
+  });
+  await page.goto("/orders");
+  const scroll = page.locator(".shell-scroll:visible").first();
+  // The live page is up and still waits for its rows; the boot frame is gone.
+  await expect(scroll.locator(".register-loading").first()).toBeAttached();
+  await expect(pageSearchCircle(page)).toBeVisible();
+  await scroll.evaluate((element) => {
+    const spacer = document.createElement("div");
+    spacer.style.height = "1400px";
+    element.querySelector(".shell-main")?.append(spacer);
+    element.scrollTop = 200;
+  });
+  await expect(page.getByText(/Shah Textiles/)).toHaveCount(0);
+  orders.release();
+  await expect(page.getByText(/Shah Textiles/).first()).toBeAttached();
+  // Two frames cover the list's own measuring pass after its first rows.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  // The first rows' real heights may move the page a few pixels to keep what
+  // the person sees still, never back to the top.
+  const position = await scroll.evaluate((element) => element.scrollTop);
+  expect(position).toBeGreaterThanOrEqual(190);
+  expect(position).toBeLessThanOrEqual(260);
 });
