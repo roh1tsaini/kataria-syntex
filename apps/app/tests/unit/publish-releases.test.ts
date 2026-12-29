@@ -18,6 +18,7 @@ import {
   buildWebBundleZip,
   parseReleaseManifest,
   publishReleases,
+  pastBlockmapKeys,
   retentionKeepKeys,
   verifyAndroidBundleEnvelope,
   type FetchImpl,
@@ -711,4 +712,23 @@ describe("manifest and bundle schema validation", () => {
     ).rejects.toThrow("missing index.html");
     expect(cloud.requests.some((entry) => entry.startsWith("PUT"))).toBe(false);
   });
+});
+
+test("past Windows block maps stay for partial updates, newest 60 versions", () => {
+  const map = (version: string, arch = "x64") =>
+    `app/desktop/win/Threads-Setup-${version}-${arch}.exe.blockmap`;
+  expect(
+    pastBlockmapKeys([
+      map("2.4"),
+      map("2.4", "arm64"),
+      "app/desktop/win/Threads-Setup-2.3-x64.exe",
+      "app/desktop/mac/Threads-2.3-arm64.dmg.blockmap",
+    ]),
+  ).toEqual([map("2.4"), map("2.4", "arm64")]);
+  // Version order, not text order: 2.10 is newer than 2.9.
+  const many = Array.from({ length: 62 }, (_, index) => map(`2.${index}`));
+  const kept = pastBlockmapKeys(many);
+  expect(kept).toHaveLength(60);
+  expect(kept).toContain(map("2.10"));
+  expect(kept).not.toContain(map("2.1"));
 });

@@ -16,7 +16,8 @@
  * Latest-only retention: after the switch moves, stale objects under app/ are
  * pruned as best effort. The active signed envelope, its referenced bundle,
  * every artifact referenced by the active manifest and their blockmaps are
- * always kept. A prune failure is logged, never fatal.
+ * always kept, and so are the block maps of the latest 60 Windows versions,
+ * which partial updates need. A prune failure is logged, never fatal.
  *
  * Layout written (URL path = object key, served at /releases/<key>):
  *   app/desktop/win/<setup>-x64|-arm64.exe[.blockmap] + latest.yml
@@ -642,6 +643,27 @@ function manifestArtifactKeys(manifest: ReleaseManifest): string[] {
   add(manifest.desktop?.linux?.x64);
   add(manifest.desktop?.linux?.arm64);
   return keys;
+}
+
+/**
+ * Block maps of past Windows installers. An installed app compares its own map
+ * with the new one and downloads only what changed, so a map outlives its
+ * installer. Each is about 0.1 MB.
+ */
+const KEPT_BLOCKMAP_VERSIONS = 60;
+const PAST_BLOCKMAP =
+  /^app\/desktop\/win\/Threads-Setup-(\d+\.\d+)-(?:x64|arm64)\.exe\.blockmap$/;
+
+export function pastBlockmapKeys(keys: readonly string[]): string[] {
+  const versionOf = (key: string) => PAST_BLOCKMAP.exec(key)?.[1];
+  const versions = [
+    ...new Set(keys.flatMap((key) => versionOf(key) ?? [])),
+  ].sort((a, b) => compareSemver(b, a));
+  const kept = new Set(versions.slice(0, KEPT_BLOCKMAP_VERSIONS));
+  return keys.filter((key) => {
+    const version = versionOf(key);
+    return version !== undefined && kept.has(version);
+  });
 }
 
 export function retentionKeepKeys(input: {
@@ -1369,7 +1391,9 @@ export async function publishReleases(
       envelopePayload: activePayload,
       uploadedKeys,
     });
-    const stale = (await listKeys()).filter((key) => !keep.has(key));
+    const stored = await listKeys();
+    for (const key of pastBlockmapKeys(stored)) keep.add(key);
+    const stale = stored.filter((key) => !keep.has(key));
     await mapLimit(stale, 4, async (key) => {
       try {
         await deleteObject(key);

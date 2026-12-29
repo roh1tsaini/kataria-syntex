@@ -25,7 +25,8 @@ export async function bundleElectron(options: ElectronBundleOptions = {}) {
     outdir: "dist-electron",
     target: "node",
     format: "cjs",
-    external: ["electron", "electron-updater"],
+    // electron-updater is bundled too, so the installer carries no node_modules.
+    external: ["electron"],
     naming: "[dir]/[name].cjs",
     minify: options.minify ?? false,
     sourcemap: options.sourcemap ?? "none",

@@ -7,6 +7,11 @@ productName: "threads."
 executableName: threads
 copyright: Kataria Syntex
 
+# The app is in English and draws its own menus, so Chromium's other language
+# packs only add weight.
+electronLanguages:
+  - en-US
+
 directories:
   output: release
   buildResources: resources
@@ -19,6 +24,8 @@ files:
   - resources/**
   - "!dist-electron/**/*.map"
   - "!dist/_headers"
+  # Vite and Bun already bundled every dependency into dist and dist-electron.
+  - "!node_modules/**"
   - package.json
 
 # Main process entry is package.json's "main" (dist-electron/main.cjs). The

@@ -112,8 +112,11 @@ export function initUpdater(
   /** Guard for the one-time listener attachment (see getUpdater below). */
   let listenersAttached = false;
   const getUpdater = () => {
-    updaterPromise ??= import("electron-updater")
-      .then(({ default: updaterModule }) => {
+    updaterPromise ??= Promise.all([
+      import("electron-updater"),
+      import("./update-provider"),
+    ])
+      .then(([{ default: updaterModule }, { ReleaseFeedProvider }]) => {
         const { autoUpdater } = updaterModule;
         autoUpdater.autoDownload = true;
         autoUpdater.autoInstallOnAppQuit = true;
@@ -121,15 +124,12 @@ export function initUpdater(
         // asks for latest-linux.yml (x64) or latest-linux-arm64.yml (arm64);
         // both are published next to the AppImages.
         autoUpdater.setFeedURL({
-          provider: "generic",
+          provider: "custom",
+          updateProvider: ReleaseFeedProvider,
           url:
             process.platform === "win32"
               ? `${__KC_UPDATE_FEED__}/releases/app/desktop/win`
               : `${__KC_UPDATE_FEED__}/releases/app/desktop/linux`,
-          // The Worker serves single byte ranges (206 + Content-Range); multiple
-          // ranges per request aren't supported, and one slice at a time is all the
-          // blockmap diff needs.
-          useMultipleRangeRequest: false,
         });
 
         // The listener set is attached once: a retried import after a failure
