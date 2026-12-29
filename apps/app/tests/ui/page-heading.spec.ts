@@ -345,9 +345,15 @@ test("centered phone title fits 390px and 320px including 150% text", async ({
           element.scrollHeight <= element.clientHeight + 1,
       ),
     ).toBe(true);
-    await scroll.evaluate((element) => {
-      element.scrollTop = 450;
-    });
+    // The page scrolls only once the rows make it taller than the screen.
+    await expect
+      .poll(() =>
+        scroll.evaluate((element) => {
+          element.scrollTop = 450;
+          return element.scrollTop;
+        }),
+      )
+      .toBeGreaterThan(0);
     await expect(bar).toHaveAttribute("data-scrolled", "true");
     expect(
       await page.evaluate(

@@ -26,7 +26,9 @@ for (const kind of Object.keys(SURFACE) as (keyof typeof SURFACE)[]) {
     const toggle = page.getByTestId("toggle");
     await toggle.click();
     await expect(surface).toBeVisible();
-    if (MODAL.has(kind)) expect(await bodyOverflow(page)).toContain("hidden");
+    // The scroll lock lands just after the surface paints.
+    if (MODAL.has(kind))
+      await expect.poll(() => bodyOverflow(page)).toContain("hidden");
     await page.keyboard.press("Escape");
     await expect(surface).toBeHidden();
     await expect(toggle).toBeFocused();
