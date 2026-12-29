@@ -2859,15 +2859,12 @@ button.receipt-title {
   .page-primary-action {
     --fab-icon-size: calc(var(--icon-size) + 2px);
     contain: layout style;
-    /* The bottom-left search circle owns the start corner of the same bottom
-       line, so the capsule's widest state stops short of it: the round trip of
-       both gutters, the circle and one inline gap. Both controls are one
-       `--control-h` box on one baseline, so the circle's own height is the
-       number this stops short by. */
+    /* A page with only the primary action keeps the full width between the
+       gutters; Filter / Sort and More each subtract one circle and one gap
+       below. */
     --fab-max-w: calc(
       100vw - max(var(--gutter), var(--safe-area-inset-left)) -
-        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) -
-        var(--space-inline)
+        max(var(--gutter), var(--safe-area-inset-right))
     );
     /* The folded capsule is an exact `--control-h` square, so one inline pad of
        half the leftover inside the border centres the glyph on both axes. */
@@ -2898,42 +2895,37 @@ button.receipt-title {
     padding-inline: var(--space-grid);
     border-radius: var(--radius-full);
   }
-  /* A register's Filter / Sort circle takes the slot right beside the Search
-     circle, so the capsule's widest state stops short of BOTH left circles
-     plus their shared gap. The shell states the circle's presence as
-     `data-filter-action` on the root (`PhoneFilterActionSync` watches the
-     host's child list); screens with no register, Home included, never mount
-     a circle and keep the one-circle formula above. */
+  /* A register's Filter / Sort circle occupies the bottom-left rail, so the
+     capsule's widest state stops short of that circle plus one inline gap. The
+     shell states the circle's presence as `data-filter-action` on the root
+     (`PhoneFilterActionSync` watches the host's child list). */
   .app-shell-root[data-filter-action="true"] .page-primary-action {
     --fab-max-w: calc(
       100vw - max(var(--gutter), var(--safe-area-inset-left)) -
-        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) *
-        2 - var(--space-2-5) - var(--space-inline)
+        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) -
+        var(--space-inline)
     );
   }
   /* The phone More circle sits one `--space-inline` (8px) left of the
      capsule's live edge (`useMoreFabOffset`), so the capsule's widest state
      also stops short of that circle and its gap. The shell states the circle's
      presence as `data-more-action` on the root (`PhoneMoreActionSync` watches
-     the host's child list); a page with no More circle keeps the formulas
-     above. */
+     the host's child list). */
   .app-shell-root[data-more-action="true"] .page-primary-action {
     --fab-max-w: calc(
       100vw - max(var(--gutter), var(--safe-area-inset-left)) -
-        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) *
-        2 - var(--space-inline) * 2
+        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) -
+        var(--space-inline)
     );
   }
-  /* With both left circles and the More circle on the bottom line, the capsule
-     stops short of all three circles and every gap between them: Search to
-     Filter is `--space-2-5`, Filter to More and More to the capsule are each
-     `--space-inline`. */
+  /* With both Filter / Sort and More on the bottom line, the capsule stops
+     short of both circles and their two `--space-inline` gaps. */
   .app-shell-root[data-filter-action="true"][data-more-action="true"]
     .page-primary-action {
     --fab-max-w: calc(
       100vw - max(var(--gutter), var(--safe-area-inset-left)) -
         max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) *
-        3 - var(--space-2-5) - var(--space-inline) * 2
+        2 - var(--space-inline) * 2
     );
   }
   .page-primary-action[data-fab-measured="true"] {

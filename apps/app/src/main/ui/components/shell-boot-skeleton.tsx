@@ -282,20 +282,6 @@ export function ShellBootSkeleton() {
                     </Button>
                   </div>
                 </header>
-                {/* The bottom-left search circle holds its place from the first
-                  frame, so boot and the loaded shell share one bottom edge. */}
-                <div className="mobile-search-host" aria-hidden>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    shape="circle"
-                    className="mobile-shell-circle mobile-search-circle"
-                    aria-label="Search"
-                    disabled
-                  >
-                    <Search aria-hidden />
-                  </Button>
-                </div>
               </>
             ) : topbar ? (
               <header

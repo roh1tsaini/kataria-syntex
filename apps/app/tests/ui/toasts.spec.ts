@@ -13,14 +13,11 @@ type Win = {
 /** The store is a Vite module, so the page imports it from the dev server. */
 async function openApp(page: Page) {
   await page.goto("/orders");
-  // The boot skeleton's disabled copy of the circle is visible before the
-  // shell mounts, so wait for the real, enabled circle: focusing the
-  // skeleton copy would be lost when it unmounts.
+  // Wait for the live shell's Filter / Sort circle (phone) or inline search
+  // (wide) so focus never lands on a boot skeleton element.
   await expect(
     phoneLayout(page)
-      ? page.locator(
-          '.mobile-search-circle[aria-label="Search"]:not(:disabled)',
-        )
+      ? page.locator(".mobile-filter-circle:not(:disabled)")
       : page.getByRole("searchbox", { name: "Search order rows" }),
   ).toBeVisible();
   await page.evaluate(async () => {
@@ -349,10 +346,10 @@ test.describe("notification stack", () => {
     page,
   }) => {
     await openApp(page);
-    // Phone has no inline register field, so the bottom-left circle holds the
-    // page's focus instead of the search box.
+    // Phone has no inline register field, so the bottom-left Filter circle
+    // holds the page's focus instead of the search box.
     const search = phoneLayout(page)
-      ? page.locator(".mobile-search-circle")
+      ? page.locator(".mobile-filter-circle")
       : page.getByRole("searchbox", {
           name: "Search order rows",
         });
@@ -542,7 +539,6 @@ test.describe("notification stack", () => {
         return {
           menu: rect(".mobile-nav-host .mobile-nav-trigger"),
           calculator: rect(".mobile-calculator-trigger"),
-          search: rect(".mobile-search-circle"),
           filter: rect(".mobile-filter-action-host .mobile-filter-circle"),
           action: rect(".mobile-primary-action-host .page-primary-action"),
         };
@@ -550,7 +546,6 @@ test.describe("notification stack", () => {
       if (
         !geometry.menu ||
         !geometry.calculator ||
-        !geometry.search ||
         !geometry.filter ||
         !geometry.action
       )
@@ -560,7 +555,7 @@ test.describe("notification stack", () => {
         Math.max(geometry.menu.bottom, geometry.calculator.bottom),
       );
       expect(box.y + box.height).toBeLessThan(
-        Math.min(geometry.search.top, geometry.filter.top, geometry.action.top),
+        Math.min(geometry.filter.top, geometry.action.top),
       );
     } else {
       const bar = await page.locator(".shell-topbar").boundingBox();

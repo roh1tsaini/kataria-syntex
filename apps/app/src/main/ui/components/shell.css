@@ -658,10 +658,19 @@
 .ui-button.company-switcher-drawer[data-slot="button"] {
   width: 100%;
   height: auto;
-  min-height: 60px;
+  min-height: max(
+    52px,
+    calc(var(--drawer-mark-size) + 2 * var(--space-2) + 2 * var(--border-w))
+  );
   justify-content: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-5) var(--space-2) var(--space-2);
+  gap: calc(
+    var(--drawer-text-x) - var(--drawer-icon-center) - var(--drawer-mark-size) /
+      2
+  );
+  padding: var(--space-2) var(--space-3) var(--space-2)
+    calc(
+      var(--drawer-icon-center) - var(--drawer-mark-size) / 2 - var(--border-w)
+    );
   border: var(--border-w) solid var(--navigation-control-border);
   border-radius: var(--radius-full);
   background: var(--navigation-control-surface);
@@ -671,13 +680,13 @@
   background: var(--navigation-control-hover);
 }
 .company-switcher-drawer .company-switcher-mark {
-  width: 42px;
-  height: 42px;
+  width: var(--drawer-mark-size);
+  height: var(--drawer-mark-size);
   border-radius: var(--radius-full);
 }
 .company-switcher-drawer .company-switcher-mark svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 .company-switcher-note {
   overflow: hidden;
@@ -707,12 +716,22 @@
   inset: 0 0 0 var(--phone-nav-w);
   z-index: var(--z-swipe);
 }
-/* The drawer is one column holding the header and the scroll body. The header
-   stays put on the popup, so the body below it is the phone's single scroll
-   container: Search, the navigation groups and the Settings footer scroll
-   together, and the header never scrolls away from the Close circle or the
-   company pill. */
+/* The drawer is one column holding the top wordmark row, the scroll body and
+   the fixed bottom bar (Search capsule + Settings circle). Shared alignment
+   tokens keep the outer rails, icon center axis and text start axis exact. */
 .shell-nav-drawer {
+  --drawer-pad-start: max(var(--gutter), var(--safe-area-inset-left));
+  --drawer-pad-end: var(--gutter);
+  --drawer-row-pad-x: var(--space-3);
+  --drawer-icon-size: 22px;
+  --drawer-row-gap: var(--space-3);
+  --drawer-mark-size: 32px;
+  --drawer-icon-center: calc(
+    var(--drawer-row-pad-x) + var(--drawer-icon-size) / 2
+  );
+  --drawer-text-x: calc(
+    var(--drawer-row-pad-x) + var(--drawer-icon-size) + var(--drawer-row-gap)
+  );
   position: fixed;
   z-index: var(--z-drawer);
   inset-block: 0;
@@ -782,7 +801,7 @@
     transition: none !important;
   }
 }
-/* One scroller under the top row. */
+/* One scroller between the top wordmark row and the fixed bottom bar. */
 .shell-drawer-scroll {
   display: flex;
   flex: 1 1 auto;
@@ -792,8 +811,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  padding: 0 var(--gutter) calc(var(--space-6) + var(--safe-area-inset-bottom))
-    max(var(--gutter), var(--safe-area-inset-left));
+  padding: 0 var(--drawer-pad-end) var(--space-4) var(--drawer-pad-start);
   scrollbar-width: none;
 }
 .shell-drawer-scroll::-webkit-scrollbar {
@@ -817,7 +835,8 @@
 .app-shell-root[data-drawer-swiping] .app-shell-col {
   transition: none;
 }
-/* The menu's top row sits on the page header's own line. */
+/* The menu's top row holds the wordmark level with the page header's circles,
+   aligned to the row icons' leading edge. */
 .shell-drawer-header {
   display: flex;
   min-height: calc(
@@ -825,9 +844,8 @@
   );
   flex: none;
   align-items: flex-start;
-  justify-content: space-between;
-  padding: var(--shell-header-padding-top) var(--gutter) var(--space-2)
-    max(calc(var(--gutter) + var(--space-4)), var(--safe-area-inset-left));
+  padding: var(--shell-header-padding-top) var(--drawer-pad-end) var(--space-2)
+    calc(var(--drawer-pad-start) + var(--drawer-row-pad-x));
 }
 .shell-drawer-header > .threads-wordmark {
   display: flex;
@@ -837,6 +855,18 @@
 .shell-drawer-company {
   flex: none;
   padding-bottom: var(--space-5);
+}
+/* Fixed bottom bar outside the scroller, level with the page's floating
+   bottom controls on the opaque sidebar canvas with no divider or shadow. */
+.shell-drawer-bottom {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2-5);
+  background: var(--sidebar);
+  padding: var(--space-3) var(--drawer-pad-end)
+    calc(var(--space-group) + var(--safe-area-inset-bottom))
+    var(--drawer-pad-start);
 }
 .work-page-topline {
   display: flex;
@@ -2606,7 +2636,19 @@
     padding-top: 0;
     scrollbar-gutter: auto;
     scroll-padding-top: var(--space-inline);
+    scroll-padding-bottom: calc(
+      max(var(--space-7), var(--safe-area-inset-bottom)) +
+        var(--keyboard-inset, 0px)
+    );
+  }
+  /* Raise scroll padding only when a floating bottom control is present on
+     this page, so pages with none keep their normal bottom room. */
+  .app-shell-col[data-filter-action="true"] > .shell-scroll {
     scroll-padding-bottom: var(--shell-float-clearance);
+  }
+  .app-shell-col:is([data-page-action="true"], [data-register="true"])
+    > .shell-scroll {
+    scroll-padding-bottom: var(--shell-fab-clearance);
   }
   /* Closing the drawer is a dismissal, not an arrival: the page, its dim, the
      header all return on the shorter
@@ -2643,10 +2685,17 @@
   }
   .shell-main {
     min-height: 0;
-    /* The bottom-left search circle sits on every phone page, so the page always
-       reserves its own clearance, floored by the scaled text. */
+    /* Pages with no floating control keep only their normal bottom padding;
+       pages mounting Filter / Sort or a floating action raise it below. */
     padding: var(--page-top-gap) var(--shell-header-padding-inline-end)
-      var(--shell-float-clearance) var(--shell-header-padding-inline-start);
+      calc(
+        max(var(--space-7), var(--safe-area-inset-bottom)) +
+          var(--keyboard-inset, 0px)
+      )
+      var(--shell-header-padding-inline-start);
+  }
+  .app-shell-col[data-filter-action="true"] > .shell-scroll > .shell-main {
+    padding-bottom: var(--shell-float-clearance);
   }
   /* Keep the last row clear of the floating action. The action portals into a
      slot that follows the page column, so no sibling selector can reach the
@@ -2667,10 +2716,8 @@
         var(--keyboard-inset, 0px)
     );
   }
-  /* A phone Settings sub-page hides the floating Search circle (see the
-     `data-settings-detail` rule beside `.mobile-search-host` below), so the
-     page drops the circle's clearance and keeps a comfortable bottom padding
-     that still clears the safe area and the soft keyboard. */
+  /* A phone Settings sub-page keeps normal bottom padding that still clears
+     the safe area and the soft keyboard. */
   :root[data-settings-detail="true"]
     .app-shell-col
     > .shell-scroll
@@ -2745,7 +2792,7 @@
     padding: 0;
   }
   .shell-nav-drawer .shell-section-label {
-    margin: 0 var(--space-4) var(--space-1);
+    margin: 0 var(--drawer-row-pad-x) var(--space-1);
     font-size: var(--text-meta);
     font-weight: 500;
   }
@@ -2754,15 +2801,15 @@
   }
   .shell-nav-drawer .shell-nav-link {
     min-height: max(48px, var(--control-h));
-    padding: var(--space-2) var(--space-4);
-    gap: var(--space-4);
+    padding: var(--space-2) var(--drawer-row-pad-x);
+    gap: var(--drawer-row-gap);
     border-radius: var(--radius-full);
     font-size: var(--text-section);
     font-weight: 500;
   }
   .shell-nav-drawer .shell-nav-link svg {
-    width: 22px;
-    height: 22px;
+    width: var(--drawer-icon-size);
+    height: var(--drawer-icon-size);
   }
   .shell-nav-drawer .shell-nav-link:not(.shell-nav-link-active):active {
     background: var(--sidebar-pressed);
@@ -2774,8 +2821,40 @@
     text-overflow: clip;
     white-space: normal;
   }
-  /* Settings is a circle at the end of the menu's top row, level with the
-     page header's own circles. */
+  /* Search capsule and Settings circle share one surface, hairline and height
+     in the drawer's fixed bottom bar, aligned to the drawer's axes. */
+  .shell-nav-drawer .shell-drawer-search[data-slot="button"] {
+    height: var(--control-h);
+    min-height: var(--control-h);
+    min-width: 0;
+    flex: 1 1 0;
+    justify-content: flex-start;
+    gap: calc(
+      var(--drawer-text-x) - var(--drawer-icon-center) - var(--icon-size) / 2
+    );
+    padding-block: 0;
+    padding-inline-start: calc(
+      var(--drawer-icon-center) - var(--icon-size) / 2 - var(--border-w)
+    );
+    padding-inline-end: var(--space-2);
+    border: var(--border-w) solid var(--sidebar-border);
+    border-radius: var(--radius-full);
+    background: var(--card);
+    background-clip: padding-box;
+    color: var(--foreground);
+    font-size: var(--text-body);
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+  .shell-nav-drawer .shell-drawer-search[data-slot="button"] > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .shell-nav-drawer .mobile-drawer-settings {
     display: inline-flex;
     width: var(--control-h);
@@ -2794,21 +2873,25 @@
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out);
   }
+  .shell-nav-drawer .shell-drawer-search svg,
   .shell-nav-drawer .mobile-drawer-settings svg {
     width: var(--icon-size);
     height: var(--icon-size);
   }
   @media (hover: hover) {
+    .shell-nav-drawer .shell-drawer-search[data-slot="button"]:hover,
     .shell-nav-drawer .mobile-drawer-settings:hover {
       border-color: var(--sidebar-border);
       background: var(--surface-hover);
     }
   }
+  .shell-nav-drawer .shell-drawer-search[data-slot="button"]:active,
   .shell-nav-drawer .mobile-drawer-settings:active {
     border-color: var(--input-hover);
     background: var(--surface-active);
     color: var(--foreground);
   }
+  .shell-nav-drawer .shell-drawer-search[data-slot="button"]:focus-visible,
   .shell-nav-drawer .mobile-drawer-settings:focus-visible {
     outline: var(--focus-outline-w) solid var(--ring);
     outline-offset: var(--focus-outline-offset);
@@ -3285,44 +3368,19 @@
       var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-surface),
       var(--ease-surface);
   }
-  /* The bottom-left search circle is the top-left navigation circle's twin:
-     the same 44px circle fixed at the bottom edge, level with the
-     bottom-right primary action to the pixel, so the two sit on one line. */
-  .mobile-search-host {
-    display: contents;
-  }
   .mobile-filter-action-host {
     display: contents;
   }
-  /* A work page's own save bar owns the bottom-left corner: while a visible bar
-     is on screen (`PhoneWorkActionsSync` sets `data-work-actions="true"`), the
-     circle steps out so Save and Cancel are never covered. The flag is mirrored
-     on the shell root. */
-  .app-shell-root[data-work-actions="true"] .mobile-search-host {
-    display: none;
-  }
-  /* A phone Settings sub-page (?section=...) fills the screen with its pane,
-     and the floating Search circle would sit over the pane's first lines of
-     text. The Settings page writes `data-settings-detail` on the document
-     root while a sub-page is open (the circle is a sibling of the page
-     column, so the flag lives on the root, not an ancestor `:has()` scan),
-     and the circle steps out for the same reason a work page's save bar
-     steps it out. */
-  :root[data-settings-detail="true"] .mobile-search-host {
-    display: none;
-  }
-  /* The Filter / Sort circle shares that corner with the Search circle, so
-     the same visible save bar steps it out too. */
+  /* A work page's own save bar owns the bottom edge: while a visible bar is on
+     screen (`PhoneWorkActionsSync` sets `data-work-actions="true"`), Filter /
+     Sort steps out so Save and Cancel are never covered. */
   .app-shell-root[data-work-actions="true"] .mobile-filter-action-host {
     display: none;
   }
   /* The Calculator page owns the whole screen, so the floating action steps out
-     while it is up and comes back with the page it belongs to (the bottom-left
-     search circle already fades through `.mobile-search-host[data-occluded]` so
-     the two never stack a second scale or overwrite its transition list). The
-     shell writes this one attribute on the root it already owns, and the
-     floating panel never writes it: there the workspace, its form and its own
-     corner controls stay exactly as they were. */
+     while it is up and comes back with the page it belongs to. The shell
+     writes this one attribute on the root it already owns, and the attached
+     column never writes it. */
   .app-shell-root[data-calculator-page-open="true"]
     .mobile-primary-action-host
     > :is(.page-primary-action, .more-menu-fab) {
@@ -3334,62 +3392,12 @@
       opacity var(--duration-morph-exit) var(--ease-exit),
       scale var(--duration-morph-exit) var(--ease-exit);
   }
-  /* One baseline for every bottom floating control: the same 44px box, the same
-     gutter inset and the same `--space-group` lift off the safe area. Nothing
-     here compensates for a taller primary action any more, because that action
-     is this same `--control-h` tall. */
-  .mobile-search-circle[data-slot="button"] {
-    position: fixed;
-    left: max(var(--gutter), var(--safe-area-inset-left));
-    bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
-    /* A sibling of the page column now, not a child of it, so the circle names
-       its own rung above that column's 31 instead of inheriting the column's
-       stacking context: the pair sits with the floating action at 35, under
-       the Search page at 45 and under every overlay. */
-    z-index: var(--z-fab);
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out),
-      opacity var(--duration-morph-open) var(--ease-surface),
-      transform var(--duration-morph-open) var(--ease-surface),
-      scale var(--duration-morph-open) var(--ease-surface);
-  }
-  /* A work page's sticky action bar docks on the bottom edge, exactly where this
-     circle sits, so the circle steps back while that bar is really pinned there.
-     The shell states that on its root, because the bar lives inside the page
-     column and an ancestor `:has()` would re-check the whole page. */
-  .app-shell-root[data-work-actions-pinned="true"]
-    .mobile-search-circle[data-slot="button"] {
-    opacity: 0;
-    transform: scale(0.96);
-    pointer-events: none;
-  }
-  /* The circle hands its slot to the Search page's own pill and fades back
-     only as that page folds away, so the two are never painted side by side. */
-  .mobile-search-host[data-occluded="true"]
-    .mobile-search-circle[data-slot="button"] {
-    opacity: 0;
-    transform: scale(0.96);
-    pointer-events: none;
-    transition-duration:
-      var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-morph-exit), var(--duration-morph-exit),
-      var(--duration-morph-exit);
-    transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
-      var(--ease-exit), var(--ease-exit);
-  }
-  /* The Filter / Sort circle is the Search circle's neighbour on the same
-     bottom line: the same `--mobile-shell-circle` recipe, the same
-     baseline, one circle width plus the shared 10px gap further along the
-     left rail, so the pair reads as one bottom-left cluster. */
+  /* The Filter / Sort circle sits at the bottom-left rail on the same baseline
+     as the primary action: the same `--control-h` box, gutter inset and
+     `--space-group` lift off the safe area. */
   .mobile-filter-action-host > .mobile-filter-circle[data-slot="button"] {
     position: fixed;
-    left: calc(
-      max(var(--gutter), var(--safe-area-inset-left)) + var(--control-h) +
-        var(--space-2-5)
-    );
+    left: max(var(--gutter), var(--safe-area-inset-left));
     bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
     z-index: var(--z-fab);
     transition:
@@ -3401,7 +3409,7 @@
       scale var(--duration-morph-open) var(--ease-surface);
   }
   /* A pinned save bar owns the bottom edge under this circle too, so it steps
-     back on the same root flag the Search circle answers to. */
+     back on the same root flag. */
   .app-shell-root[data-work-actions-pinned="true"]
     .mobile-filter-action-host
     > .mobile-filter-circle[data-slot="button"] {
@@ -3410,7 +3418,7 @@
     pointer-events: none;
   }
   /* The Search page and the Calculator page own the screen, so the circle
-     hands its slot over on the same exit curve the Search circle uses. */
+     hands its slot over on the same exit curve. */
   .mobile-filter-action-host[data-occluded="true"]
     > .mobile-filter-circle[data-slot="button"] {
     opacity: 0;
@@ -3720,8 +3728,7 @@
     transform-origin: center center;
   }
   /* Open and closed share one motion contract with the Calculator page: fade
-     and a small drop from the centre, never a sideways slide out of the
-     circle's slot. */
+     and a small drop from the centre with no morph target. */
   [data-phase="open"]
     > :is(
       .phone-search-pill,
@@ -3742,8 +3749,8 @@
     opacity: 0;
     transform: translate3d(0, var(--space-3), 0) scale(0.96);
   }
-  /* The first frame is the closed circle: the page underneath keeps its taps
-     until the surface has faded in. */
+  /* The first frame is closed: the page underneath keeps its taps until the
+     surface has faded in. */
   [data-phase="closed"]
     > :is(.phone-search-bar, .phone-search-surface, .phone-search-results) {
     pointer-events: none;
@@ -3777,7 +3784,6 @@
     .phone-search-surface,
     .phone-search-results,
     .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
-    .mobile-search-circle[data-slot="button"],
     .mobile-filter-action-host > .mobile-filter-circle[data-slot="button"],
     .mobile-primary-action-host .page-primary-action,
     .mobile-primary-action-host .more-menu-fab,

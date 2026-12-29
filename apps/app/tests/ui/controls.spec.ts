@@ -123,7 +123,6 @@ test("the order toolbar lines up on wide and phone floating controls never overl
     return;
   }
   const floating = [
-    page.locator(".mobile-search-circle"),
     page.getByRole("button", { name: "Filter and sort", exact: true }),
     create,
   ];
@@ -146,7 +145,7 @@ test("the order toolbar lines up on wide and phone floating controls never overl
     expect(right).toBeLessThanOrEqual(viewport.width);
   }).toPass({ timeout: 10_000 });
 
-  await floating[1].click();
+  await floating[0].click();
   const filterSheet = page.getByRole("dialog", {
     name: "Filter and sort",
     exact: true,

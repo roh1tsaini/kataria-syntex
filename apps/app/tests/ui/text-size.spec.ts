@@ -206,7 +206,6 @@ test("phone floating controls keep a 44px target and grow with the text size", a
   const selectors = [
     ".mobile-nav-host .mobile-nav-trigger",
     ".mobile-shell-header .mobile-calculator-trigger",
-    ".mobile-search-host .mobile-search-circle:not(:disabled)",
     ".mobile-filter-action-host .mobile-filter-circle",
     ".mobile-primary-action-host .page-primary-action",
   ];

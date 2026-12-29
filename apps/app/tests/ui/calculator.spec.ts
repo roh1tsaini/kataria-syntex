@@ -473,7 +473,6 @@ test("phone: header keeps Menu, Calculator title and Close calculator, and corne
   await expect(topicPill(page)).toHaveText("Orders");
 
   const actionHost = page.locator(".mobile-primary-action-host");
-  const searchHost = page.locator(".mobile-search-host");
   const filterHost = page.locator(".mobile-filter-action-host");
   await expect(actionHost).not.toHaveAttribute("inert");
 
@@ -497,13 +496,12 @@ test("phone: header keeps Menu, Calculator title and Close calculator, and corne
   expect(closeBox?.width).toBeGreaterThanOrEqual(44);
   expect(closeBox?.height).toBeGreaterThanOrEqual(44);
 
-  for (const host of [actionHost, searchHost, filterHost]) {
+  for (const host of [actionHost, filterHost]) {
     await expect(host).toHaveAttribute("inert", "");
     await expect(host).toHaveAttribute("aria-hidden", "true");
   }
   for (const selector of [
     ".page-primary-action",
-    ".mobile-search-circle",
     ".mobile-filter-action-host .mobile-filter-circle",
   ]) {
     await expect(page.locator(selector)).toHaveCSS("opacity", "0");
@@ -513,7 +511,7 @@ test("phone: header keeps Menu, Calculator title and Close calculator, and corne
   await close.click();
   await expect(calculatorPage(page)).toHaveCount(0);
   await expect(topicPill(page)).toHaveText("Orders");
-  for (const host of [actionHost, searchHost, filterHost]) {
+  for (const host of [actionHost, filterHost]) {
     await expect(host).not.toHaveAttribute("inert");
   }
 

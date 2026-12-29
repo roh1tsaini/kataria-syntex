@@ -417,14 +417,26 @@ test("phone drawer traps focus, sits straight on canvas and hands focus back on 
   await expect(drawer).toBeVisible();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
   const width = await drawer.evaluate((element) => element.clientWidth);
-  expect(width).toBe(Math.min(380, (page.viewportSize()?.width ?? 390) - 48));
+  const viewportWidth = page.viewportSize()?.width ?? 390;
+  expect(
+    Math.abs(width - Math.min(380, viewportWidth * 0.72)),
+  ).toBeLessThanOrEqual(1);
+  expect(viewportWidth - width).toBeGreaterThanOrEqual(
+    viewportWidth * 0.28 - 1,
+  );
   await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
 
-  // Top row: wordmark and Settings circle. Below: full-capsule company pill
-  // with account note, then Workspace and Manage rows straight on canvas.
+  // Top row: wordmark only. Below: scrollable company pill (with account note),
+  // Workspace and Manage rows straight on canvas. Fixed bottom bar: Search
+  // capsule and Settings circle.
   const header = drawer.locator(".shell-drawer-header");
   await expect(header.locator(".threads-wordmark")).toBeVisible();
-  const settingsLink = header.getByRole("link", {
+  await expect(header.locator("a, button")).toHaveCount(0);
+  const bottomBar = drawer.locator(".shell-drawer-bottom");
+  await expect(
+    bottomBar.getByRole("button", { name: "Search", exact: true }),
+  ).toBeVisible();
+  const settingsLink = bottomBar.getByRole("link", {
     name: "Settings",
     exact: true,
   });
@@ -741,12 +753,17 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   await expect
     .poll(() => body.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
-  // The top row stays pinned while the rows scroll underneath.
+  // The top row and bottom bar stay pinned while the rows scroll between them.
   await expect(
     drawer.locator(".shell-drawer-header .threads-wordmark"),
   ).toBeInViewport();
   await expect(
-    drawer.locator(".shell-drawer-header").getByRole("link", {
+    drawer
+      .locator(".shell-drawer-bottom")
+      .getByRole("button", { name: "Search", exact: true }),
+  ).toBeInViewport();
+  await expect(
+    drawer.locator(".shell-drawer-bottom").getByRole("link", {
       name: "Settings",
       exact: true,
     }),
@@ -848,19 +865,24 @@ test("phone menu scrolls cleanly on a 320px phone at 20px text", async ({
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   await expect(drawer).toBeVisible();
   const width = await drawer.evaluate((element) => element.clientWidth);
-  expect(width).toBe(320 - 48);
+  expect(Math.abs(width - 320 * 0.72)).toBeLessThanOrEqual(1);
 
   const scroller = drawer.locator(".shell-drawer-scroll");
   expect(
     await scroller.evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
+  const bottomBar = drawer.locator(".shell-drawer-bottom");
+  expect(
+    await bottomBar.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
   await expect(
     drawer.locator(".shell-drawer-header .threads-wordmark"),
   ).toBeInViewport();
   await expect(
-    drawer
-      .locator(".shell-drawer-header")
-      .getByRole("link", { name: "Settings", exact: true }),
+    bottomBar.getByRole("button", { name: "Search", exact: true }),
+  ).toBeInViewport();
+  await expect(
+    bottomBar.getByRole("link", { name: "Settings", exact: true }),
   ).toBeInViewport();
   await expect(
     drawer
@@ -1225,7 +1247,7 @@ test("phone floating controls move with the page card while the drawer is open",
 }) => {
   test.skip(!isMobile, "Phone chrome");
   const menu = page.locator(".mobile-nav-trigger");
-  const search = page.locator(".mobile-search-circle");
+  await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
   const filter = page.locator(
     ".mobile-filter-action-host .mobile-filter-circle",
   );
@@ -1235,7 +1257,6 @@ test("phone floating controls move with the page card while the drawer is open",
   const closedCol =
     (await page.locator(".app-shell-col").boundingBox())?.x ?? 0;
   const closedMenu = await centre(menu);
-  const closedSearch = await centre(search);
   const closedFilter = await centre(filter);
   const closedAction = await centre(action);
 
@@ -1249,7 +1270,6 @@ test("phone floating controls move with the page card while the drawer is open",
   const dx = openCol - closedCol;
   for (const [control, before] of [
     [menu, closedMenu],
-    [search, closedSearch],
     [filter, closedFilter],
     [action, closedAction],
   ] as const) {
@@ -1261,7 +1281,7 @@ test("phone floating controls move with the page card while the drawer is open",
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect.poll(() => pageOffset(page)).toBe(0);
-  for (const control of [menu, search, filter, action]) {
+  for (const control of [menu, filter, action]) {
     await expect(control).toHaveCSS("opacity", "1");
   }
 });
@@ -1342,4 +1362,195 @@ test("the current navigation row restates itself with the system highlight under
   expect(state.idle?.color).not.toBe(state.highlightText);
   expect(state.active?.background).not.toBe(state.idle?.background);
   expect(state.active?.color).not.toBe(state.idle?.color);
+});
+
+test("phone menu keeps aligned rails, icon axis, text axis, 28% strip and bottom line at 320, 360 and 390", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone menu layout");
+  const spread = (values: number[]) =>
+    Math.max(...values) - Math.min(...values);
+
+  for (const [width, height] of [
+    [320, 740],
+    [360, 740],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/orders");
+    await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
+    const pageFilter = page.locator(".mobile-filter-circle");
+    await expect(pageFilter).toBeVisible();
+    const closedBottomLine = await pageFilter.evaluate(
+      (el) => el.getBoundingClientRect().bottom,
+    );
+    expect(
+      await pageFilter.evaluate((el) => el.getBoundingClientRect().left),
+    ).toBeCloseTo(18, 0);
+
+    await page.getByRole("button", menuName).filter({ visible: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Main navigation" });
+    await expect(drawer).toBeVisible();
+    await expect
+      .poll(() => drawer.evaluate((el) => el.clientWidth))
+      .toBeCloseTo(width * 0.72, 0);
+    await expect
+      .poll(() => pageOffset(page))
+      .toBeCloseTo(await drawer.evaluate((el) => el.clientWidth), 0);
+
+    const metrics = await drawer.evaluate(() => {
+      const box = (selector: string) =>
+        document.querySelector(selector)?.getBoundingClientRect();
+      const drawerRect = document
+        .querySelector(".shell-nav-drawer")
+        ?.getBoundingClientRect();
+      const wordmark = box(".shell-drawer-header .threads-wordmark");
+      const company = box(".shell-drawer-company .company-switcher-drawer");
+      const companyMark = box(".shell-drawer-company .company-switcher-mark");
+      const companyName = box(".shell-drawer-company .company-switcher-label");
+      const companyNote = box(".shell-drawer-company .company-switcher-note");
+      const searchBtn = box(".shell-drawer-bottom .shell-drawer-search");
+      const searchIcon = box(".shell-drawer-bottom .shell-drawer-search svg");
+      const searchText = box(".shell-drawer-bottom .shell-drawer-search span");
+      const settingsBtn = box(".shell-drawer-bottom .mobile-drawer-settings");
+      const sectionLabels = [
+        ...document.querySelectorAll(".shell-nav-drawer .shell-section-label"),
+      ].map((el) => el.getBoundingClientRect().left);
+      const rowIcons = [
+        ...document.querySelectorAll(".shell-nav-drawer .shell-nav-link svg"),
+      ].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, center: r.left + r.width / 2 };
+      });
+      const rowLabels = [
+        ...document.querySelectorAll(".shell-nav-drawer .shell-nav-link span"),
+      ].map((el) => el.getBoundingClientRect().left);
+      const searchSpan = document.querySelector<HTMLElement>(
+        ".shell-drawer-bottom .shell-drawer-search span",
+      );
+      return {
+        drawerLeft: drawerRect?.left ?? 0,
+        drawerRight: drawerRect?.right ?? 0,
+        drawerWidth: drawerRect?.width ?? 0,
+        wordmarkLeft: wordmark?.left ?? 0,
+        companyLeft: company?.left ?? 0,
+        companyRight: company?.right ?? 0,
+        companyMarkCenter: companyMark
+          ? companyMark.left + companyMark.width / 2
+          : 0,
+        companyNameLeft: companyName?.left ?? 0,
+        companyNoteLeft: companyNote?.left ?? 0,
+        searchLeft: searchBtn?.left ?? 0,
+        searchBottom: searchBtn?.bottom ?? 0,
+        searchIconCenter: searchIcon
+          ? searchIcon.left + searchIcon.width / 2
+          : 0,
+        searchTextLeft: searchText?.left ?? 0,
+        searchTextClipped: searchSpan
+          ? searchSpan.scrollWidth > searchSpan.clientWidth + 1
+          : true,
+        settingsRight: settingsBtn?.right ?? 0,
+        settingsBottom: settingsBtn?.bottom ?? 0,
+        sectionLabels,
+        rowIcons,
+        rowLabels,
+      };
+    });
+
+    expect(width - metrics.drawerWidth).toBeGreaterThanOrEqual(
+      width * 0.28 - 1,
+    );
+    expect(spread([metrics.companyLeft, metrics.searchLeft])).toBeLessThan(1);
+    expect(spread([metrics.companyRight, metrics.settingsRight])).toBeLessThan(
+      1,
+    );
+    expect(
+      Math.abs(metrics.companyLeft - (metrics.drawerLeft + 18)),
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(metrics.drawerRight - metrics.companyRight - 18),
+    ).toBeLessThan(1);
+    expect(
+      spread([
+        metrics.companyMarkCenter,
+        metrics.searchIconCenter,
+        ...metrics.rowIcons.map((icon) => icon.center),
+      ]),
+    ).toBeLessThan(1);
+    expect(
+      spread([
+        metrics.companyNameLeft,
+        metrics.companyNoteLeft,
+        metrics.searchTextLeft,
+        ...metrics.rowLabels,
+      ]),
+    ).toBeLessThan(1);
+    expect(
+      spread([
+        metrics.wordmarkLeft,
+        ...metrics.sectionLabels,
+        ...metrics.rowIcons.map((icon) => icon.left),
+      ]),
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(metrics.searchBottom - closedBottomLine),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(metrics.settingsBottom - closedBottomLine),
+    ).toBeLessThanOrEqual(1);
+    expect(metrics.searchTextClipped).toBe(false);
+
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  }
+});
+
+test("Search in the phone menu closes the menu, focuses the field and returns focus on close", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone menu flow");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/orders");
+  await page.getByRole("button", menuName).filter({ visible: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(drawer).toBeVisible();
+
+  await drawer
+    .locator(".shell-drawer-bottom")
+    .getByRole("button", { name: "Search", exact: true })
+    .click();
+  await expect(drawer).toBeHidden();
+
+  const searchDialog = page.getByRole("dialog", { name: "Search" });
+  await expect(searchDialog).toBeVisible();
+  await expect(
+    searchDialog.getByRole("combobox", { name: "Search" }),
+  ).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(searchDialog).toBeHidden();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        document.activeElement?.classList.contains("mobile-nav-trigger"),
+      ),
+    )
+    .toBe(true);
+});
+
+test("Home has no floating Search circle and keeps normal bottom padding", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone layout");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
+  await expect(page.locator(".mobile-filter-circle")).toHaveCount(0);
+  await expect(page.locator(".shell-scroll .shell-main")).toHaveCSS(
+    "padding-bottom",
+    "28px",
+  );
 });

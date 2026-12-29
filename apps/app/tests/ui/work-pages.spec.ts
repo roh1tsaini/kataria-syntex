@@ -101,10 +101,9 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     await expect(
       page.getByRole("button", { name: "Open navigation" }),
     ).toHaveCount(0);
-    // The form's own save bar owns the bottom edge, so the search circle steps
-    // out instead of painting over Cancel and Save. The register behind the
-    // form gives up its Filter / Sort circle entirely.
-    await expect(page.locator(".mobile-search-circle")).toBeHidden();
+    // The register behind the form gives up its Filter / Sort circle while the
+    // form's save bar owns the bottom edge.
+    await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
     await expect(page.locator(".mobile-filter-circle")).toHaveCount(0);
   }
   expect(
@@ -121,15 +120,9 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     ).toBeVisible();
   await expect(page).toHaveURL(/\/orders(?:\?view=orders)?$/);
   if (isMobile) {
-    // Search comes back as the shell's bottom-left circle; the register's own
-    // inline field only exists on wide layouts. It returns as soon as the
-    // form's save bar leaves the screen, and the register's Filter / Sort
-    // circle returns beside it.
-    await expect(page.locator(".mobile-search-circle")).toBeVisible();
-    await expect(page.locator(".mobile-search-circle")).toHaveAttribute(
-      "aria-label",
-      "Search",
-    );
+    // Returning to the register restores its Filter / Sort circle at the
+    // bottom-left rail; Search stays in the menu.
+    await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
     await expect(
       page.locator(".mobile-filter-action-host .mobile-filter-circle"),
     ).toBeVisible();
@@ -792,14 +785,8 @@ test("phone bottom controls follow the page in keyboard order", async ({
     "the walk starts inside the page content",
   ).toBe(true);
 
-  // Section 2.0: the three hosts are siblings that follow the page column, so
-  // Tab reaches the bottom Search circle, then the register's Filter / Sort
-  // circle, then the floating action at the corner, matching the top-to-bottom
-  // layout of the screen.
-  await page.keyboard.press("Tab");
-  await expect(
-    page.locator(".mobile-search-host .mobile-search-circle"),
-  ).toBeFocused();
+  // The two floating hosts follow the page column, so Tab reaches the
+  // register's Filter / Sort circle, then the floating action at the corner.
   await page.keyboard.press("Tab");
   await expect(
     page.locator(".mobile-filter-action-host .mobile-filter-circle"),

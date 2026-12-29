@@ -171,12 +171,9 @@ test("phone: the More circle never overlaps its neighbours on Job work and Chall
     await waitForFloatingFabs(page, { hasFilter: filter });
     const geometry = await fabGeometry(page);
     const { more, capsule, search } = geometry;
-    if (!more || !capsule || !search)
+    if (!more || !capsule)
       throw new Error(`${where}: missing floating controls`);
-    expect(
-      more.x,
-      `${where}: More sits clear of the Search circle`,
-    ).toBeGreaterThanOrEqual(search.right);
+    expect(search, `${where}: no floating Search circle`).toBeNull();
     expect(
       capsule.x,
       `${where}: More sits left of the capsule`,
@@ -295,7 +292,13 @@ test("phone: the More circle moves with the drawer card and hides over Calculato
     .toBe("1");
 
   // Search open: More hides with the capsule behind the Search page.
-  await page.locator(".mobile-search-circle").click();
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  await page
+    .locator(".shell-drawer-bottom")
+    .getByRole("button", { name: "Search", exact: true })
+    .click();
   await expect(page.locator(".mobile-primary-action-host")).toHaveAttribute(
     "data-search-open",
     "true",

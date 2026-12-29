@@ -381,7 +381,6 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
             element.closest("[hidden], [inert]") === null &&
             getComputedStyle(element).visibility !== "hidden";
           const fallback = [
-            document.querySelector<HTMLElement>(".mobile-search-circle"),
             document.querySelector<HTMLElement>(".shell-search-trigger"),
             document.querySelector<HTMLElement>(
               '.mobile-shell-circle[aria-label="Open navigation"]',

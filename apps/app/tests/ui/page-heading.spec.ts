@@ -65,11 +65,9 @@ async function expectPhoneHeaderRow(page: Page, topic: Locator) {
   ).toBeLessThanOrEqual(1);
 }
 
-/** The shell's live bottom-left search circle, never the disabled boot skeleton copy. */
-function pageSearchCircle(page: Page) {
-  return page.locator(
-    '.mobile-search-circle[aria-label="Search"]:not(:disabled)',
-  );
+/** The shell's live bottom-left Filter / Sort circle. */
+function pageFilterCircle(page: Page) {
+  return page.locator(".mobile-filter-circle:not(:disabled)");
 }
 
 test("phone header keeps its centred title and controls on scroll", async ({
@@ -82,7 +80,7 @@ test("phone header keeps its centred title and controls on scroll", async ({
     height: 600,
   });
   await page.goto("/orders");
-  await expect(pageSearchCircle(page)).toBeVisible();
+  await expect(pageFilterCircle(page)).toBeVisible();
   const title = page.locator(".shell-scroll h1.page-title");
   const bar = page.locator(".mobile-shell-header");
   const topic = bar.locator(".shell-page-topic");
@@ -169,7 +167,7 @@ test("phone header scroll state respects reduced motion and layout changes", asy
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/orders");
-  await expect(pageSearchCircle(page)).toBeVisible();
+  await expect(pageFilterCircle(page)).toBeVisible();
   const scroll = page.locator(".shell-scroll");
   await scroll.evaluate((element) => {
     const spacer = document.createElement("div");
@@ -322,7 +320,7 @@ test("centered phone title fits 390px and 320px including 150% text", async ({
 }) => {
   test.skip(!isMobile, "Phone header title");
   await page.goto("/orders");
-  await expect(pageSearchCircle(page)).toBeVisible();
+  await expect(pageFilterCircle(page)).toBeVisible();
   const bar = page.locator(".mobile-shell-header");
   const topic = bar.locator(".shell-page-topic");
   const scroll = page.locator(".shell-scroll");
@@ -395,7 +393,7 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   await expectPhoneHeaderRow(page, topic);
 
   // Bold borders reach the floating circles while the title stays pill-free.
-  const circle = page.locator(".mobile-search-circle");
+  const circle = bar.locator(".mobile-shell-circle").first();
   const before = await circle.evaluate(
     (node) => getComputedStyle(node).borderTopColor,
   );
@@ -421,7 +419,6 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   await expect(bar).toHaveAttribute("data-search-open", "true");
   for (const control of await headerCircles(page).all())
     await expect(control).toHaveCSS("opacity", "0");
-  await expect(circle).toHaveCSS("opacity", "0");
   await page.getByRole("button", { name: "Close search" }).click();
   await expect(bar).not.toHaveAttribute("data-search-open", "true");
 });
@@ -645,7 +642,9 @@ test("rows that arrive after the person scrolled keep the page where it is", asy
   const scroll = page.locator(".shell-scroll:visible").first();
   // The live page is up and still waits for its rows; the boot frame is gone.
   await expect(scroll.locator(".register-loading").first()).toBeAttached();
-  await expect(pageSearchCircle(page)).toBeVisible();
+  await expect(
+    page.locator(".mobile-nav-trigger:not(:disabled)"),
+  ).toBeVisible();
   await scroll.evaluate((element) => {
     const spacer = document.createElement("div");
     spacer.style.height = "1400px";

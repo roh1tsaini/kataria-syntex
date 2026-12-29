@@ -2,8 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
 /**
- * Opens the whole-app search. Wide keeps its sidebar trigger. Phone taps the
- * bottom-left circle, which opens the dedicated Search page.
+ * Opens the whole-app search. Wide keeps its sidebar trigger. Phone opens the
+ * navigation menu and taps its bottom-bar Search capsule.
  */
 async function openWholeAppSearch(page: Page, isMobile: boolean) {
   if (!isMobile) {
@@ -11,7 +11,16 @@ async function openWholeAppSearch(page: Page, isMobile: boolean) {
     await trigger.click();
     await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
   } else {
-    await page.locator(".mobile-search-circle").click();
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+    const drawer = page.getByRole("dialog", { name: "Main navigation" });
+    await expect(drawer).toBeVisible();
+    await drawer
+      .locator(".shell-drawer-bottom")
+      .getByRole("button", { name: "Search", exact: true })
+      .click();
+    await expect(drawer).toBeHidden();
     const searchPage = page.getByRole("dialog", { name: "Search" });
     await expect(
       searchPage.getByRole("combobox", { name: "Search" }),
@@ -151,9 +160,9 @@ test("the phone Search page bar rides above the keyboard", async ({
       document.documentElement.style.removeProperty("--keyboard-inset"),
     );
 
-  // The Search page's bar keeps the circle's resting bottom line and rides the
-  // keyboard up with one small gap above it.
-  await page.locator(".mobile-search-circle").click();
+  // The Search page's bar keeps the floating controls' resting bottom line and
+  // rides the keyboard up with one small gap above it.
+  await openWholeAppSearch(page, true);
   const bar = page.locator(".phone-search-bar");
   await expect(bar).toBeVisible();
   expect(Math.abs((await bottomInset(bar)) - resting)).toBeLessThanOrEqual(1);
@@ -184,7 +193,7 @@ test("the phone Search page keeps one 12px gap above a keyboard that resized the
   // for the wrong reason if the two were equal.
   expect(resting).toBeGreaterThan(gap);
 
-  await page.locator(".mobile-search-circle").click();
+  await openWholeAppSearch(page, true);
   const bar = page.locator(".phone-search-bar");
   const results = page.locator(".phone-search-results");
   await expect(bar).toBeVisible();
@@ -236,7 +245,7 @@ test("phone search fits 320px with its field and Close side by side", async ({
   test.skip(!isMobile, "Phone controls only");
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/orders");
-  await page.locator(".mobile-search-circle").click();
+  await openWholeAppSearch(page, true);
   const searchPage = page.getByRole("dialog", { name: "Search" });
   const input = searchPage.getByRole("combobox", { name: "Search" });
   await expect(input).toBeFocused();
@@ -317,12 +326,12 @@ test("phone search clears its words without leaving the page", async ({
   await expect(input).toBeFocused();
   await expect(searchPage).toBeVisible();
   await expect(clear).toHaveCount(0);
-  // Escape leaves the page and hands focus back to the bottom-left circle.
+  // Escape leaves the page and hands focus back to the Menu circle.
   await page.keyboard.press("Escape");
   await expect(searchPage).toBeHidden();
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.className ?? ""))
-    .toContain("mobile-search-circle");
+    .toContain("mobile-nav-trigger");
 });
 
 test("Escape closes search from a focused control", async ({
@@ -384,10 +393,10 @@ test("phone search takes the screen, traps Tab and hands focus back", async ({
 }) => {
   test.skip(!isMobile, "Phone controls only");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  // Every phone page opens search from the same bottom-left circle.
+  // Phone opens Search from the menu's bottom bar; there is no floating Search circle.
   await page.goto("/recycle-bin");
-  const circle = page.locator(".mobile-search-circle");
-  await circle.click();
+  await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
+  await openWholeAppSearch(page, true);
   const searchPage = page.getByRole("dialog", { name: "Search" });
   const input = searchPage.getByRole("combobox", { name: "Search" });
   await expect(input).toBeFocused();
@@ -426,14 +435,14 @@ test("phone search takes the screen, traps Tab and hands focus back", async ({
   }
   await exit.click();
   await expect(searchPage).toBeHidden();
-  // Focus lands back on the bottom-left search circle, never on the page body,
+  // Focus lands back on the Menu circle, never on the page body,
   // once the page has finished handing it back.
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.className ?? ""))
-    .toContain("mobile-search-circle");
+    .toContain("mobile-nav-trigger");
 
   // A result opens its record and leaves search behind.
-  await circle.click();
+  await openWholeAppSearch(page, true);
   await searchPage.getByRole("combobox", { name: "Search" }).fill("Text size");
   await searchPage.getByRole("option", { name: /Text size/ }).click();
   await expect(page).toHaveURL(/\/settings\?section=appearance/);

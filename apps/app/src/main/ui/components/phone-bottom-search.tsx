@@ -5,17 +5,13 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { Search } from "lucide-react";
-import { Button } from "@/ui/components/ui/button";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 
 /**
- * The shell slot a phone register's Filter / Sort circle portals into, beside
- * the bottom-left Search circle. Mirrors `PhonePrimaryActionHostContext`: the
- * host lives outside the animated page frame, so a route transform can never
- * become the containing block of the fixed circle, and a background work
- * layer's own register never hijacks the floating circle the visible page
- * owns.
+ * The shell slot a phone register's Filter / Sort circle portals into at the
+ * bottom-left rail. Mirrors `PhonePrimaryActionHostContext`: the host lives
+ * outside the animated page frame, so a route transform can never become the
+ * containing block of the fixed circle, and a background work layer's own
+ * register never hijacks the floating circle the visible page owns.
  */
 export const PhoneFilterActionHostContext =
   createContext<HTMLDivElement | null>(null);
@@ -89,48 +85,4 @@ export function useAnchorVisible<T extends HTMLElement>(
     };
   }, [anchorRef, enabled]);
   return visible;
-}
-
-/**
- * The one phone search on the shell's bottom edge.
- *
- * Below 768px it renders a solid circle with a crisp hairline border at the
- * bottom left, level with the bottom-right primary action. Tapping it opens the
- * dedicated Search page. It lives outside `.shell-scroll` and outside
- * `PageTransitionStage`, so a route transform can never become its containing
- * block.
- */
-export function PhoneBottomSearch({
-  openSearch,
-  occluded = false,
-}: {
-  /** Opens the Search page and returns focus to this circle on close. */
-  openSearch: (trigger: HTMLElement | null) => void;
-  /** The Search page owns the screen, so the circle hands over its slot. */
-  occluded?: boolean;
-}) {
-  const phone = useFormFactor();
-  const circleRef = useRef<HTMLButtonElement | null>(null);
-  if (!phone) return null;
-  return (
-    <div
-      className="mobile-search-host"
-      data-occluded={occluded ? "true" : undefined}
-      inert={occluded}
-      aria-hidden={occluded ? "true" : undefined}
-    >
-      <Button
-        ref={circleRef}
-        variant="outline"
-        size="icon"
-        shape="circle"
-        className="mobile-shell-circle mobile-search-circle"
-        aria-label="Search"
-        inert={occluded}
-        onClick={() => openSearch(circleRef.current)}
-      >
-        <Search aria-hidden />
-      </Button>
-    </div>
-  );
 }

@@ -370,11 +370,35 @@ function useLayerScrollMemory(
 ) {
   const scrollMemory = useRef<number[]>([]);
   const previousDepth = useRef(0);
+  const depthRef = useRef(depth);
+  depthRef.current = depth;
   const liveRef = useRef(false);
+  const restoreRef = useRef<{
+    cancel: () => void;
+    active: boolean;
+    restoredTop: number | null;
+  }>({
+    cancel: () => {},
+    active: false,
+    restoredTop: null,
+  });
+  useLayoutEffect(
+    () => () => {
+      restoreRef.current.cancel();
+      restoreRef.current.cancel = () => {};
+      restoreRef.current.active = false;
+      restoreRef.current.restoredTop = null;
+    },
+    [],
+  );
   useLayoutEffect(() => {
     const previous = previousDepth.current;
     previousDepth.current = depth;
     if (depth === previous) return;
+    restoreRef.current.cancel();
+    restoreRef.current.cancel = () => {};
+    restoreRef.current.active = false;
+    restoreRef.current.restoredTop = null;
     const container = nearestScrollContainer(rootRef.current);
     if (depth > previous) {
       for (let slot = previous; slot < depth; slot += 1) {
@@ -384,8 +408,33 @@ function useLayerScrollMemory(
       return;
     }
     const restore = scrollMemory.current[depth] ?? 0;
-    if (container) container.scrollTop = restore;
     scrollMemory.current.length = depth + 1;
+    if (!container) return;
+    if (restore <= 0) {
+      container.scrollTop = 0;
+      return;
+    }
+    // Retry for a few frames when returning to a register: the shell's bottom
+    // clearance attributes follow `deferredHref` and host observers, so the
+    // first synchronous write can temporarily clamp to a shorter padding.
+    restoreRef.current.active = true;
+    restoreRef.current.cancel = restoreLayerScroll(
+      container,
+      restore,
+      () => String(depthRef.current),
+      {
+        onPosition: (top) => {
+          restoreRef.current.restoredTop = top;
+        },
+        onInteraction: () => {
+          restoreRef.current.restoredTop = null;
+          restoreRef.current.active = false;
+        },
+        onSettled: () => {
+          restoreRef.current.active = false;
+        },
+      },
+    );
   }, [rootRef, depth]);
 
   useLayoutEffect(() => {
@@ -435,17 +484,26 @@ function useLayerScrollMemory(
       return Boolean(page && !page.hidden);
     };
     const rememberOnScroll = () => {
-      if (!isSurfaceLive()) return;
+      if (!isSurfaceLive() || restoreRef.current.active) return;
+      if (restoreRef.current.restoredTop === container.scrollTop) return;
+      restoreRef.current.restoredTop = null;
       scrollMemory.current[depth] = container.scrollTop;
     };
     const rememberOnPopstate = () => {
-      if (!isSurfaceLive() || container.closest("[hidden]") !== null) return;
+      if (
+        !isSurfaceLive() ||
+        restoreRef.current.active ||
+        container.closest("[hidden]") !== null
+      ) {
+        return;
+      }
       scrollMemory.current[depth] = container.scrollTop;
     };
     // Capture before a task hides the register: a shorter page can clamp
     // native scrollTop to zero before the next layout effect runs.
     if (
       isSurfaceLive() &&
+      !restoreRef.current.active &&
       container.closest("[hidden]") === null &&
       (visiblePage?.getClientRects().length ?? 0) > 0
     ) {

@@ -614,7 +614,7 @@ test.describe("phone floating primary action", () => {
     });
   });
 
-  test("the bottom-left circle pair and the action share one line at 390px and 320px", async ({
+  test("the bottom-left Filter circle and the action share one line at 390px and 320px", async ({
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
@@ -623,25 +623,20 @@ test.describe("phone floating primary action", () => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/orders");
       await settledFloatingState(page);
+      await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
       const filterCircle = page.locator(
         ".mobile-filter-action-host .mobile-filter-circle",
       );
       await expect(filterCircle).toBeVisible();
-      const circle = await page.locator(".mobile-search-circle").boundingBox();
       const filter = await filterCircle.boundingBox();
       const action = await visiblePrimaryAction(page).boundingBox();
-      if (!circle || !filter || !action)
-        throw new Error("Missing bottom-line controls");
-      // One centre line for the whole bottom cluster, and no overlap: the two
-      // left circles own the start corner side by side and the action keeps
-      // the end one.
+      if (!filter || !action) throw new Error("Missing bottom-line controls");
+      // One centre line across the bottom edge, Filter at the left rail and
+      // the action at the right rail with no overlap.
       expect(
-        Math.abs(circle.y + circle.height / 2 - (action.y + action.height / 2)),
+        Math.abs(filter.y + filter.height / 2 - (action.y + action.height / 2)),
       ).toBeLessThanOrEqual(2);
-      expect(
-        Math.abs(filter.y + filter.height / 2 - (circle.y + circle.height / 2)),
-      ).toBeLessThanOrEqual(2);
-      expect(circle.x + circle.width).toBeLessThanOrEqual(filter.x);
+      expect(filter.x).toBeCloseTo(18, 0);
       expect(filter.x + filter.width).toBeLessThanOrEqual(action.x);
       expect(action.x + action.width).toBeLessThanOrEqual(width);
       expect(
@@ -692,30 +687,30 @@ test.describe("phone floating primary action", () => {
     expect(Math.abs(restored.bottom - resting.bottom)).toBeLessThanOrEqual(4);
     expect(Math.abs(restored.right - resting.right)).toBeLessThanOrEqual(4);
 
-    // Search takes over the phone's bottom edge and the floating action steps
-    // back: whole-app search owns the bottom-left circle's own slot, and the
-    // register's Filter / Sort circle hands over its slot the same way. The
-    // empty register's circle rests disabled, so only the occlusion is read
-    // here, never its resting opacity.
-    const circle = page.locator(".mobile-search-circle");
+    // Search takes over the screen (opened from the menu) and both the
+    // floating action and Filter / Sort circle step aside.
     const filterCircle = page.locator(
       ".mobile-filter-action-host .mobile-filter-circle",
     );
-    await expect(circle).toHaveAttribute("aria-label", "Search");
+    await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
     await expect(filterCircle).toBeVisible();
-    await circle.click();
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+    await page
+      .locator(".shell-drawer-bottom")
+      .getByRole("button", { name: "Search", exact: true })
+      .click();
     await expect(page.getByRole("combobox", { name: "Search" })).toBeVisible();
     await expect
       .poll(async () => (await floatingState(page)).blocked)
       .toBe(true);
-    await expect(circle).toHaveCSS("opacity", "0");
     await expect(filterCircle).toHaveCSS("opacity", "0");
     await page.getByRole("button", { name: "Close search" }).click();
     await expect(page.getByRole("combobox", { name: "Search" })).toBeHidden();
     await expect
       .poll(async () => (await floatingState(page)).visible)
       .toBe(true);
-    await expect(circle).toHaveCSS("opacity", "1");
     await expect(filterCircle).not.toHaveCSS("opacity", "0");
     expect(await placement(page)).toMatchObject({
       insideScroll: false,

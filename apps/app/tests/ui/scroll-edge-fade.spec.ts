@@ -90,8 +90,8 @@ test("keyboard focus in a scrollable column keeps its whole ring", async ({
   // A keyboard ring reaches outside its control. The column clips plainly now,
   // and these checks keep the ring's geometry intact at a cut edge.
   if (isMobile) {
-    // The phone drawer body holds the navigation groups and Settings, so Tab
-    // walks from the header into the scrolling rows.
+    // The phone drawer scroller holds the company pill and navigation groups,
+    // so Tab walks from the company pill into the scrolling rows.
     await page.setViewportSize({ width: 360, height: 360 });
     await page.goto("/");
     await page

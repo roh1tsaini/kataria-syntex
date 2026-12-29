@@ -166,12 +166,11 @@ test("Download app appears in wide sidebar and wide Search only, never in the ph
     await expect(
       drawer.getByRole("link", { name: "Download app", exact: true }),
     ).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(drawer).toBeHidden();
+    await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
 
-    await page
+    await drawer
+      .locator(".shell-drawer-bottom")
       .getByRole("button", { name: "Search", exact: true })
-      .filter({ visible: true })
       .click();
     const search = page.getByRole("dialog", { name: "Search", exact: true });
     await expect(search).toBeVisible();

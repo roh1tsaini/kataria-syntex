@@ -152,7 +152,7 @@ test("order detail loading fallback matches the destination frame", async ({
     await expect(skeleton).toBeVisible();
     await expect(skeleton.locator(".page-title")).toHaveText(party);
     await expect(page.locator(".shell-page-topic")).toHaveText(party);
-    await expect(page.locator(".mobile-search-host")).toBeHidden();
+    await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
     await expect(page.locator(".work-page-actions")).toBeVisible();
   } else {
     const dialog = page.locator(".settings-dialog");

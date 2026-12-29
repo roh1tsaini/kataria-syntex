@@ -72,10 +72,7 @@ import {
   ScrolledPageTitle,
 } from "@/ui/components/page-heading";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
-import {
-  PhoneBottomSearch,
-  PhoneFilterActionHostContext,
-} from "@/ui/components/phone-bottom-search";
+import { PhoneFilterActionHostContext } from "@/ui/components/phone-bottom-search";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
@@ -1429,10 +1426,10 @@ function PhonePageActionSync({
  * the column so the drawer's transform never carries it, which also means no
  * rule below the column can select the circle and its page together. The shell
  * states the fact as `data-filter-action` on both the root and the column, and
- * `screens.css` reads it to reserve room for TWO left circles in the floating
- * action's `--fab-max-w` instead of one, so the expanded capsule never slides
- * under the Filter / Sort circle. Screens with no register (Home) never mount
- * a circle, so they keep the one-circle formula. The slot gains and loses its
+ * `screens.css` reads it to reserve room for the bottom-left Filter / Sort
+ * circle in the floating action's `--fab-max-w`, so the expanded capsule never
+ * slides under it. Screens with no register (Home) never mount a circle and
+ * keep the full-width capsule formula. The slot gains and loses its
  * child in its own commit, so the attribute follows a child-list observer on
  * that one node rather than a render dependency.
  */
@@ -1862,11 +1859,8 @@ function Shell({
     }
     const fallbackTrigger = () => {
       if (trigger) return trigger;
-      // The phone's own bottom-left circle sits at the bottom edge, where a
-      // thumb already is; the wide sidebar and navigation triggers keep the
-      // wide and no-circle cases covered.
+      // Phone returns focus to the Menu circle; wide keeps its sidebar trigger.
       const candidates = [
-        document.querySelector<HTMLElement>(".mobile-search-circle"),
         document.querySelector<HTMLElement>(".shell-search-trigger"),
         document.querySelector<HTMLElement>(
           '.mobile-shell-circle[aria-label="Open navigation"]',
@@ -3203,13 +3197,7 @@ function Shell({
                 )}
                 {/* The floating controls are fixed inside the page column, so
                     they lift away with the card. Their order is the keyboard's:
-                    Search, Filter / Sort, then the primary action. */}
-                <PhoneBottomSearch
-                  openSearch={openSearch}
-                  occluded={
-                    phone && (Boolean(choice.current) || calculatorPageOpen)
-                  }
-                />
+                    Filter / Sort, then the primary action host. */}
                 <div
                   ref={filterActionHostRef}
                   className="mobile-filter-action-host"
@@ -3379,11 +3367,6 @@ function Shell({
                         <div className="shell-drawer-body">
                           <div className="shell-drawer-header">
                             <ThreadsWordmark />
-                            <RouteLinks
-                              routes={settingsLinks}
-                              circle
-                              onNavigate={closeNavigation}
-                            />
                           </div>
                           <div className="shell-drawer-scroll">
                             <div className="shell-drawer-company">
@@ -3395,6 +3378,27 @@ function Shell({
                             </div>
                             <Navigation
                               id="phone-navigation"
+                              onNavigate={closeNavigation}
+                            />
+                          </div>
+                          <div className="shell-drawer-bottom">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              shape="capsule"
+                              className="shell-drawer-search"
+                              onClick={() => {
+                                choiceOpeningRef.current = true;
+                                closeNavigation();
+                                openSearch();
+                              }}
+                            >
+                              <Search aria-hidden />
+                              <span>Search</span>
+                            </Button>
+                            <RouteLinks
+                              routes={settingsLinks}
+                              circle
                               onNavigate={closeNavigation}
                             />
                           </div>
