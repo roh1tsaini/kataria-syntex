@@ -1442,25 +1442,31 @@
   [data-ending-style],
   [data-closed]
 ) {
-  transform: translateY(8px) scale(0.98);
+  transform: translateY(8px);
 }
 
-:is(
-  [data-slot="popover-content"],
-  [data-slot="menu-content"],
-  [data-slot="select-content"],
-  [data-slot="combobox-content"]
-) {
-  transform-origin: var(--transform-origin);
-}
-
-:is(
-  [data-slot="popover-content"],
-  [data-slot="menu-content"],
-  [data-slot="select-content"],
-  [data-slot="combobox-content"]
-):is([data-starting-style], [data-ending-style], [data-closed]) {
-  transform: scale(0.96);
+/* A popup that mounts already open never gets Base UI's starting frame, and its
+   scrim would then paint at full strength while the popup is still invisible:
+   the page flashes dark and empty before the popup lands. The browser's own
+   starting style covers every mount, so a scrim and its popup always leave from
+   nothing in the same frame. No popup scales: scaled text is drawn blurred and
+   snaps sharp on the last frame, which reads as a flicker. */
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    :is(
+      [data-slot="dialog-overlay"],
+      [data-slot="alert-dialog-overlay"],
+      [data-slot="field-action-sheet-overlay"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"],
+      [data-slot="popover-content"],
+      [data-slot="menu-content"],
+      [data-slot="select-content"],
+      [data-slot="combobox-content"]
+    ) {
+      opacity: 0;
+    }
+  }
 }
 
 @media (width < 768px) {

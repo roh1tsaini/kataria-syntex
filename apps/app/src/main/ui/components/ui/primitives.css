@@ -581,10 +581,8 @@
 }
 
 /* Closing popups retract toward the control they came from: four pixels on the
-   axis the popup is anchored on, on the crisp exit curve. `translate` is a
-   separate property from the shared `transform` scale, so the retraction adds
-   to that motion instead of replacing it, and the direction comes from the
-   side Base UI already publishes on the popup. */
+   axis the popup is anchored on, on the crisp exit curve. The direction comes
+   from the side Base UI already publishes on the popup. */
 :is(
   [data-slot="popover-content"],
   [data-slot="menu-content"],
@@ -640,7 +638,6 @@
   translate: var(--popup-exit-x) var(--popup-exit-y);
   transition:
     opacity var(--duration-morph-exit) var(--ease-exit),
-    transform var(--duration-morph-exit) var(--ease-exit),
     translate var(--duration-morph-exit) var(--ease-exit);
 }
 
@@ -877,8 +874,9 @@
   );
 }
 
-/* A centered dialog settles on one step: a short lift and a 0.96 scale resolve
-   into place over the surface curve, and it leaves on the faster exit curve
+/* A centered dialog settles on one step: a short lift resolves into place over
+   the surface curve while the card turns solid sooner, so the page never reads
+   through it, and it leaves on the faster exit curve
    instead of lingering under the scrim. A plain dialog, a wide form dialog and
    a wide alert dialog are all centered cards, so all three read this one step;
    the alert marker states its own slot so it ranks beside the presentation
@@ -892,7 +890,7 @@
     .ui-alert-dialog[data-slot]
   ) {
     transition:
-      opacity var(--duration-dialog) var(--ease-surface),
+      opacity var(--duration-fast) var(--ease-out),
       transform var(--duration-dialog) var(--ease-surface);
   }
 
@@ -901,7 +899,7 @@
     .ui-alert-dialog[data-slot]
   ):is([data-starting-style], [data-ending-style], [data-closed]) {
     opacity: 0;
-    transform: translateY(6px) scale(0.96);
+    transform: translateY(6px);
   }
 
   :is(

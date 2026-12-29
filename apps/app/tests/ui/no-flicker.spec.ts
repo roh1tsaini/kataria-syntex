@@ -140,3 +140,79 @@ test("Masters swaps lists without replacing the header, toolbar or register", as
   ).toBeVisible();
   expectSteadyNavigation(await monitor.evaluate((watch) => watch.stop()));
 });
+
+/** Samples every scrim and dialog on each frame while `open` runs. */
+async function popupFrames(page: Page, open: () => Promise<void>) {
+  await page.evaluate(() => {
+    const log: { scrim: number; popup: number; height: number }[] = [];
+    const state = { log, stop: false };
+    Object.assign(window, { __popupFrames: state });
+    const sample = () => {
+      const scrim = document.querySelector('[data-slot="dialog-overlay"]');
+      const popup = document.querySelector('[data-slot="dialog-content"]');
+      if (scrim && popup && popup.getClientRects().length > 0)
+        log.push({
+          scrim: Number(getComputedStyle(scrim).opacity),
+          popup: Number(getComputedStyle(popup).opacity),
+          height: popup.getBoundingClientRect().height,
+        });
+      if (!state.stop) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await open();
+  await expect(page.locator('[data-slot="dialog-content"]')).toBeVisible();
+  // Past the whole enter, so the last sample is the popup at rest.
+  await page.waitForTimeout(500);
+  return page.evaluate(() => {
+    const state = (
+      window as unknown as {
+        __popupFrames: {
+          log: { scrim: number; popup: number; height: number }[];
+          stop: boolean;
+        };
+      }
+    ).__popupFrames;
+    state.stop = true;
+    return state.log;
+  });
+}
+
+test("a popup and its scrim arrive together, without a dark flash or a resize", async ({
+  page,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 768, "Centered dialogs only");
+  await page.goto("/orders");
+  const search = page.locator(".shell-search-trigger");
+  await expect(search).toBeVisible();
+  const settings = page
+    .locator(".shell-sidebar-footer")
+    .getByRole("link", { name: "Settings", exact: true });
+  for (const [name, trigger] of [
+    ["Search", search],
+    ["Search again", search],
+    ["Settings", settings],
+  ] as const) {
+    const frames = await popupFrames(page, () => trigger.click());
+    expect(frames.length, name).toBeGreaterThan(1);
+    let last = { scrim: 0, popup: 0 };
+    for (const frame of frames) {
+      // The scrim never runs ahead of its popup, and neither ever dips back.
+      expect(frame.scrim, `${name} scrim leads`).toBeLessThanOrEqual(
+        frame.popup + 0.05,
+      );
+      expect(frame.scrim, `${name} scrim dips`).toBeGreaterThanOrEqual(
+        last.scrim - 0.01,
+      );
+      expect(frame.popup, `${name} popup dips`).toBeGreaterThanOrEqual(
+        last.popup - 0.01,
+      );
+      // A scaled card would redraw its text sharp on the last frame.
+      expect(Math.abs(frame.height - frames[0].height), name).toBeLessThan(1);
+      last = frame;
+    }
+    expect(last, name).toMatchObject({ scrim: 1, popup: 1 });
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(0);
+  }
+});

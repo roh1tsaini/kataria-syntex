@@ -389,23 +389,6 @@
   }
 }
 
-/* The launcher arrives with the wide dialog step. Its content is a lazy chunk,
-   so the popup can mount after Base UI has already dropped the start marker and
-   the entrance then lands in its final state and never plays. A starting style
-   is the same step read from the other end: the first frame is the lifted,
-   scaled one and the 200ms surface transition carries it in on every open,
-   warm chunk or cold. Reduced motion states no starting values here, so the
-   palette appears at once in its final state, and the 130ms exit keeps its own
-   rule in primitives.css. */
-@media (width >= 768px) and (prefers-reduced-motion: no-preference) {
-  @starting-style {
-    .page-launcher {
-      opacity: 0;
-      transform: translateY(6px) scale(0.96);
-    }
-  }
-}
-
 /* The results pane owns vertical scrolling with no scrollbar rail and never
    scrolls sideways. A partially exposed end row is clipped as one complete
    box by the layout effect in choice-page.tsx, so the footer never cuts

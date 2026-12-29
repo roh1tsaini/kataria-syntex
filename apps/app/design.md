@@ -422,11 +422,11 @@ Five curves, one job each, and every duration is a token so no screen invents it
 - **Pages load ahead.** Once the first page has settled, the app loads every other page this person may open with its first rows, one at a time. A page opened earlier shows its last rows at once and refreshes them behind the scenes. A person saving mobile data skips the loading ahead.
 - **Forms open ready.** Each register loads its own form and detail pages once it is idle, so the first open plays the page change straight into its content.
 
-- **A wide dialog settles on one step.** Plain, form and alert dialogs are centered cards: lift 6px from 0.96 scale over 130ms on the surface curve, and leave in 80ms on the exit curve. A phone island keeps sheet motion. Give the search launcher the same `@starting-style` step so a lazy palette still enters after its chunk loads; reduced motion lands it immediately.
+- **A wide dialog settles on one step.** Plain, form and alert dialogs are centered cards: lift 6px over 130ms on the surface curve while the card turns solid in 80ms, and leave in 80ms on the exit curve. A phone island keeps sheet motion. A scrim and its popup always start from nothing in the same frame: the shared `@starting-style` in [globals.css](src/main/ui/globals.css) covers a popup that mounts already open, so the page never dims before its popup shows. No dialog, menu, select or popover scales, because scaled text snaps sharp on the last frame and reads as a flicker.
 - **The attached calculator slides on the navigation step.** Opening on either side runs over 160ms on the surface curve, mirrored on the right, and closing runs over 160ms when the sidebar reopens with it or 110ms when the sidebar stays closed. Swapping sides cuts directly with no slide or page bounce.
 - **Sheet height morphs glide on the navigation step.** When an open phone sheet or action sheet changes height by at least 4px, keep its bottom edge anchored and glide its real height over `--duration-navigation` (160ms) with `--ease-surface`. Top bar, rounded corners and border stay intact in both directions, and mid-flight changes reverse from the live height.
 - **Nested choice views.** Switching between primary and nested choice views softly fades the incoming view over `--duration-morph-open` (110ms) with `--ease-surface`. A phone picker or choice sheet inside a form island fills that same island through its choice slot, with the shared top bar and a **Back to form** step, instead of opening a second sheet over it. Selected options in a phone sheet keep a clear row with a right-aligned primary check; only the row under the pointer or keyboard takes the accent fill.
-- **Anchored popups retract toward their trigger.** A closing menu, select or popover moves 4px away from its anchor side, scales to 0.96 and leaves on its anchored origin, so the exit reads as returning to the control that opened it.
+- **Anchored popups retract toward their trigger.** A menu, select or popover fades in at its final place and size. Closing, it moves 4px away from its anchor side, so the exit reads as returning to the control that opened it.
 - **Phone utility views emerge from and recede to their own centre.** Calculator and Search are full-screen opaque phone views, and wide Android Calculator shares the step. Emerge from `opacity: 0` with a 12px (`--space-3`) vertical lift and 0.96 scale over `--duration-morph-open` (110ms) with `--ease-surface`; recede over `--duration-morph-exit` (70ms) with `--ease-exit`. Use no horizontal slide and no scrim.
 - **Utility-view controls.** The Search pill, Close circle, surface and results share that exact step. Shell header and bottom floating controls fade in place at 0.96 scale on the same enter and exit tokens. Closing phone search keeps its 50ms settle before unmounting.
 - **Phone corner circles cross-fade.** Directional Menu and Back glyphs shift 4px along the navigation direction as they swap. Calculator and Close glyphs cross-fade in place from 0.76 to 1 scale with no horizontal shift; the leaving glyph fades to 0.72 scale over 110ms. Reduced motion draws only the arriving glyph.
@@ -441,15 +441,15 @@ Reduced motion removes every animation and transition, with only these informati
 ```mermaid
 flowchart LR
   subgraph Enter["Arriving, on the surface curve"]
-    E1["Wide dialog lifts 6px from a 0.96 scale over 130ms"]
-    E2["Phone dialog rises 8px from a 0.98 scale over 110ms"]
+    E1["Wide dialog lifts 6px over 130ms"]
+    E2["Phone dialog rises 8px over 110ms"]
     E3["Phone island slides from one full height below over 160ms"]
     E4["Phone island glides height smoothly over 160ms"]
     E5["Phone Calculator and Search emerge 12px up from a 0.96 scale over 110ms"]
   end
   subgraph Exit["Leaving, on the exit curve"]
     X1["Wide dialog leaves in 80ms"]
-    X2["Menu, popover and scrim leave in 70ms, a popup scaling to 0.96 and retracting 4px"]
+    X2["Menu, popover and scrim leave in 70ms, a popup retracting 4px"]
     X3["Phone island returns to the place it came from in 120ms"]
     X4["Phone Calculator and Search recede over 70ms, Search unmounting after a 50ms settle"]
   end
