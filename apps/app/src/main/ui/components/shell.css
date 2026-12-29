@@ -177,7 +177,7 @@
     [aria-expanded="true"],
     [aria-current="page"]
   ) {
-  background: var(--sidebar-hover);
+  background: var(--sidebar-pressed);
   color: var(--foreground);
 }
 /* The `panel-left` toggle fills its left band while the sidebar is open. The
@@ -641,7 +641,7 @@
   .company-switcher-sidebar[data-slot="button"][aria-expanded="true"],
 .shell-sidebar
   .company-switcher-rail[data-slot="button"][aria-expanded="true"] {
-  background: var(--sidebar-hover);
+  background: var(--sidebar-pressed);
 }
 @media (hover: hover) {
   .shell-sidebar .company-switcher-sidebar[data-slot="button"]:hover,
@@ -677,7 +677,7 @@
   font-size: var(--text-section);
 }
 .company-switcher-drawer[data-slot="button"]:active {
-  background: var(--navigation-control-hover);
+  background: var(--surface-active);
 }
 .company-switcher-drawer .company-switcher-mark {
   width: var(--drawer-mark-size);
@@ -1101,6 +1101,9 @@
   overflow: clip;
   margin: auto;
   padding: 0;
+  /* A page in a window: the page tone, so its cards lift off it as they do on
+     any other page. */
+  background: var(--background);
   translate: none;
 }
 /* The dialog's body wrapper holds the header above the rail and the pane, and
@@ -1516,7 +1519,7 @@
 }
 @media (hover: hover) {
   .settings-nav-item:hover {
-    background: var(--muted);
+    background: var(--surface-hover);
     color: var(--foreground);
   }
 }
@@ -2002,7 +2005,7 @@
     }
   }
   .mobile-shell-circle[data-slot="button"]:active {
-    background: var(--navigation-control-hover);
+    background: var(--surface-active);
   }
   .mobile-shell-circle[data-slot="button"]:focus-visible {
     outline: var(--focus-outline-w) solid var(--ring);
@@ -2334,13 +2337,13 @@
   @media (hover: hover) {
     .shell-nav-drawer .shell-drawer-search[data-slot="button"]:hover,
     .shell-nav-drawer .mobile-drawer-settings:hover {
-      border-color: var(--sidebar-border);
+      border-color: var(--control-border-hover);
       background: var(--surface-hover);
     }
   }
   .shell-nav-drawer .shell-drawer-search[data-slot="button"]:active,
   .shell-nav-drawer .mobile-drawer-settings:active {
-    border-color: var(--input-hover);
+    border-color: var(--control-border-hover);
     background: var(--surface-active);
     color: var(--foreground);
   }
@@ -2744,11 +2747,7 @@
     > .mobile-filter-circle[data-slot="button"][data-active="true"] {
     border-color: var(--primary);
     color: var(--foreground);
-    background: color-mix(
-      in srgb,
-      var(--accent) 60%,
-      var(--navigation-control-surface)
-    );
+    background: var(--accent);
   }
   /* The badge rides the circle's top-right corner, outside its edge so the
      glyph stays centred, and takes no pointer of its own. */

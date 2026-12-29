@@ -564,7 +564,6 @@
   .entry-table {
     /* One faint tint marks the header band apart from the rows below it. The
      * value is opaque, so the band still paints over rows beneath it. */
-    --table-head-surface: color-mix(in srgb, var(--muted) 42%, var(--card));
     width: 100%;
     /* Separate borders, like the .data-table registers: collapsed borders
      * paint through the table grid instead of the cell, so a pinned cell's
@@ -574,12 +573,6 @@
     font-size: var(--text-body);
     line-height: var(--leading-body);
     text-align: left;
-  }
-
-  /* Dark mode: --muted sits too close to --card to separate the header band,
-   * so the surface steps cleanly toward --foreground, same as the registers. */
-  .dark .entry-table {
-    --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
   }
 
   /* The shared base layer sticks every thead at z-index var(--z-sticky), the

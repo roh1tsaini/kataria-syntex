@@ -51,7 +51,7 @@
 }
 
 .tracker-mode-switch [aria-pressed="true"] .tracker-tab-count {
-  background: color-mix(in srgb, var(--foreground) 16%, var(--primary));
+  background: var(--primary-active);
   color: var(--primary-foreground);
 }
 
@@ -197,18 +197,12 @@
 }
 
 .tracker-table {
-  --table-head-surface: color-mix(in srgb, var(--muted) 42%, var(--card));
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-variant-numeric: tabular-nums;
   table-layout: fixed;
 }
-
-.dark .tracker-table {
-  --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
-}
-
 .tracker-table thead th {
   position: sticky;
   top: 0;
@@ -272,7 +266,7 @@
   }
 
   .tracker-table tbody tr[data-selected="true"]:hover td {
-    background: var(--accent);
+    background: var(--accent-hover);
   }
 }
 
@@ -308,11 +302,11 @@
 
 @media (hover: hover) {
   .tracker-table tbody tr:hover td[data-tone="reject"] {
-    background: color-mix(in srgb, var(--destructive) 12%, var(--card));
+    background: var(--destructive-soft);
   }
 
   .tracker-table tbody tr:hover td[data-tone="lost"] {
-    background: color-mix(in srgb, var(--warning) 13%, var(--card));
+    background: var(--warning-soft);
   }
 }
 
@@ -759,8 +753,8 @@
 
 @media (hover: hover) {
   .tracker-story-link:hover {
-    border-color: var(--primary);
-    background: var(--accent);
+    border-color: var(--button-border-hover);
+    background: var(--surface-hover);
   }
 }
 

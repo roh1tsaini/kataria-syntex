@@ -86,41 +86,10 @@
 .color-disc-option:has(input:focus-visible) {
   outline: var(--focus-outline-w) solid var(--ring);
 }
-.color-disc[data-color] {
-  --disc-tick: var(--card);
-}
-/* Default is the theme's own edge, so its disc is an empty one. */
-.color-disc[data-color="default"] {
-  --disc: var(--input);
-  --disc-tick: var(--foreground);
-  border: 2px solid var(--input);
-  background: var(--card);
-}
-.color-disc[data-color="neutral"] {
-  --disc: var(--contrast-swatch-neutral);
-}
-.color-disc[data-color="blue"] {
-  --disc: var(--contrast-swatch-blue);
-}
-.color-disc[data-color="green"] {
-  --disc: var(--contrast-swatch-green);
-}
-.color-disc[data-color="amber"] {
-  --disc: var(--contrast-swatch-amber);
-}
-.color-disc[data-color="rose"] {
-  --disc: var(--contrast-swatch-rose);
-}
-
 @container settings-pane (inline-size < 34rem) {
   .mode-options {
     display: flex;
     width: 100%;
-  }
-  /* A stacked disc row spreads across the card. */
-  .settings-row[data-stack] .color-discs {
-    width: 100%;
-    grid-template-columns: repeat(var(--disc-count), minmax(0, 1fr));
   }
 }
 

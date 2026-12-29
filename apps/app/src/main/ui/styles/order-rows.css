@@ -53,17 +53,11 @@
 /* ── Compact bordered list for PC (>= 1280px) ───────────────────────────── */
 
 .order-rows-list-frame {
-  --table-head-surface: color-mix(in srgb, var(--muted) 42%, var(--card));
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--card);
   overflow: clip;
 }
-
-.dark .order-rows-list-frame {
-  --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
-}
-
 .order-rows-header-row,
 .order-row-line {
   display: grid;
@@ -158,7 +152,7 @@
 }
 
 .order-row-line[data-selected="true"] {
-  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  background: var(--accent);
 }
 
 .order-row-line[data-cancelled="true"],
@@ -169,11 +163,11 @@
 @media (hover: hover) {
   .order-row-line:hover,
   .orders-full-line:hover {
-    background: color-mix(in srgb, var(--muted) 42%, var(--card));
+    background: var(--surface-hover);
   }
 
   .order-row-line[data-selected="true"]:hover {
-    background: color-mix(in srgb, var(--primary) 9%, var(--card));
+    background: var(--accent-hover);
   }
 }
 
@@ -318,7 +312,7 @@
 
 .order-row-card[data-selected="true"] {
   border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+  background: var(--accent);
 }
 
 .order-row-card[data-cancelled="true"] {
@@ -327,7 +321,7 @@
 
 @media (hover: hover) {
   .order-row-card:hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
   }
 
   .order-row-card[data-selected="true"]:hover {
@@ -667,7 +661,7 @@
 
 .order-row-context-item:hover,
 .order-row-context-item:focus-visible {
-  background: var(--muted);
+  background: var(--quiet-hover);
   outline: none;
 }
 

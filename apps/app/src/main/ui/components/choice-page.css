@@ -28,8 +28,8 @@
   outline: none;
 }
 .choice-option:active:not([aria-disabled="true"]) {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--quiet-active);
+  color: var(--foreground);
 }
 .choice-option:focus-visible {
   background: var(--accent);
@@ -38,8 +38,8 @@
   outline-offset: calc(-1 * var(--focus-outline-w));
 }
 .choice-option[data-highlighted="true"] {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--quiet-hover);
+  color: var(--foreground);
 }
 /* Forced colors repaint every fill with the system canvas, so the row the
    keyboard or the pointer is on would read like every other row in the list.
@@ -93,7 +93,7 @@
 }
 
 .choice-option[data-highlighted="true"] .choice-row-icon {
-  color: var(--accent-foreground);
+  color: var(--foreground);
 }
 
 @media (pointer: coarse) {
@@ -201,8 +201,8 @@
   --palette-w: 640px;
   --palette-max-h: 560px;
   --palette-inline: var(--space-4);
-  --palette-row-active: var(--accent);
-  --palette-row-active-fg: var(--accent-foreground);
+  --palette-row-active: var(--quiet-hover);
+  --palette-row-active-fg: var(--foreground);
   --radius-menu-item: var(--radius-control);
   display: flex;
   flex-direction: column;
@@ -238,13 +238,6 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
   transform-origin: center;
-}
-
-/* Dark mode popovers sit above the canvas, so step the active row cleanly
-   forward from the popover fill instead of merging into it. */
-.dark .page-launcher.ui-dialog {
-  --palette-row-active: color-mix(in srgb, var(--primary) 18%, var(--popover));
-  --palette-row-active-fg: var(--foreground);
 }
 
 /* The shared Dialog primitive wraps its children in `.ui-dialog-body` with a
@@ -365,14 +358,14 @@
 @media (hover: hover) {
   .command-palette-close-btn:hover,
   .command-palette-clear:hover {
-    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    background: var(--quiet-hover);
     color: var(--foreground);
   }
 }
 
 .command-palette-close-btn:active,
 .command-palette-clear:active {
-  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  background: var(--quiet-active);
   color: var(--foreground);
 }
 
@@ -587,7 +580,7 @@
   .choice-option:is([data-highlighted="true"], :focus-visible, :active)
   .choice-row-icon {
   border-color: var(--chip-active-border);
-  color: var(--primary);
+  color: var(--foreground);
 }
 
 /* A fixed trailing slot holds the active row's Enter keycap so moving the
@@ -666,8 +659,8 @@
 
 .phone-search-results
   .choice-option:is(:active, :focus-visible, [data-highlighted="true"]) {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--quiet-hover);
+  color: var(--foreground);
 }
 
 .phone-search-results .search-group-heading + .choice-option {
@@ -691,15 +684,15 @@
   }
   .phone-search-results
     .choice-option:is(:active, :focus-visible, [data-highlighted="true"]) {
-    background: Highlight;
-    color: HighlightText;
+    background: var(--quiet-hover);
+    color: var(--foreground);
     forced-color-adjust: none;
   }
   .phone-search-results
     .choice-option:is(:active, :focus-visible, [data-highlighted="true"])
     .choice-row-icon {
     border-color: HighlightText;
-    background: Highlight;
+    background: var(--quiet-hover);
   }
 }
 

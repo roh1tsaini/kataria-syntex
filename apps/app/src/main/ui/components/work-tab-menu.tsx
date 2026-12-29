@@ -56,7 +56,7 @@ export function WorkTabMenu({
                   {section.items.map((item) => (
                     <Menu.Item
                       key={item.to}
-                      className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                      className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-(--quiet-hover) data-highlighted:text-foreground [&_svg]:size-(--icon-size)"
                       onMouseEnter={() => {
                         prefetchRoute(item.to);
                         prefetchRouteDataSoon(item.to);
@@ -85,7 +85,7 @@ export function WorkTabMenu({
                   Desktop
                 </Menu.GroupLabel>
                 <Menu.Item
-                  className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                  className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-(--quiet-hover) data-highlighted:text-foreground [&_svg]:size-(--icon-size)"
                   onClick={() => {
                     onOpenChange(false);
                     onOpenWhatsApp();

@@ -19,9 +19,7 @@ import type {
 import {
   APPEARANCE_KEYS,
   applyAppearance,
-  parseBorderContrast,
   parseContrast,
-  parseContrastColor,
   parseSkin,
   parseTextSize,
   parseThemePreference,
@@ -63,12 +61,6 @@ function syncAppearance() {
     skin: parseSkin(readStorage(APPEARANCE_KEYS.skin)),
     textSize: parseTextSize(readStorage(APPEARANCE_KEYS.textSize)),
     contrast: parseContrast(readStorage(APPEARANCE_KEYS.contrast)),
-    borderContrast: parseBorderContrast(
-      readStorage(APPEARANCE_KEYS.borderContrast),
-    ),
-    contrastColor: parseContrastColor(
-      readStorage(APPEARANCE_KEYS.contrastColor),
-    ),
   });
   // The view must stay see-through around the menu.
   root.style.backgroundColor = "transparent";

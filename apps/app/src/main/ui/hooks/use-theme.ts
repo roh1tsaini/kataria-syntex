@@ -3,24 +3,18 @@ import { syncNativeAppearance, normalizeColorHex } from "@/lib/platform";
 import { getMotionTiming } from "@/ui/lib/motion";
 import {
   APPEARANCE_KEYS,
-  DEFAULT_CONTRAST,
-  DEFAULT_CONTRAST_COLOR,
   DEFAULT_HAPTICS_ENABLED,
   applyAppearance,
   isHapticsEnabled,
-  parseBorderContrast,
   parseContrast,
-  parseContrastColor,
   parseSkin,
   parseTextSize,
   parseThemePreference,
   resolveTheme,
   snapTextSize,
-  storedChoice,
   storedContrast,
   storedTextSize,
   subscribeHaptics,
-  type ContrastColor,
   type Skin,
   type Theme,
   type ThemePreference,
@@ -33,8 +27,6 @@ const THEME_KEY = APPEARANCE_KEYS.theme;
 const SKIN_KEY = APPEARANCE_KEYS.skin;
 const TEXT_SIZE_KEY = APPEARANCE_KEYS.textSize;
 const CONTRAST_KEY = APPEARANCE_KEYS.contrast;
-const BORDER_CONTRAST_KEY = APPEARANCE_KEYS.borderContrast;
-const CONTRAST_COLOR_KEY = APPEARANCE_KEYS.contrastColor;
 // Foreground tokens switch at the visual midpoint of the shared --ease-theme
 // curve, not at half of the elapsed time (the curve is front-loaded).
 const MODE_TEXT_SWITCH_FRACTION = 0.35;
@@ -87,8 +79,6 @@ let preference = parseThemePreference(read(THEME_KEY));
 let skin = parseSkin(read(SKIN_KEY));
 let textSize = parseTextSize(read(TEXT_SIZE_KEY));
 let contrast = parseContrast(read(CONTRAST_KEY));
-let borderContrast = parseBorderContrast(read(BORDER_CONTRAST_KEY));
-let contrastColor = parseContrastColor(read(CONTRAST_COLOR_KEY));
 let theme: Theme = resolveTheme(preference, systemMode.matches);
 let modeTransitionTimeout: ReturnType<typeof setTimeout> | undefined;
 let activeModeAnimations: Animation[] = [];
@@ -157,8 +147,6 @@ function apply() {
     skin,
     textSize,
     contrast,
-    borderContrast,
-    contrastColor,
   });
 
   // Report the destination token; an interpolating body color can still be
@@ -375,8 +363,6 @@ window.addEventListener("storage", (event) => {
     skin = parseSkin(read(SKIN_KEY));
     textSize = parseTextSize(read(TEXT_SIZE_KEY));
     contrast = parseContrast(read(CONTRAST_KEY));
-    borderContrast = parseBorderContrast(read(BORDER_CONTRAST_KEY));
-    contrastColor = parseContrastColor(read(CONTRAST_COLOR_KEY));
   } else if (event.key === THEME_KEY) {
     preference = parseThemePreference(event.newValue);
   } else if (event.key === SKIN_KEY) {
@@ -385,10 +371,6 @@ window.addEventListener("storage", (event) => {
     textSize = parseTextSize(event.newValue);
   } else if (event.key === CONTRAST_KEY) {
     contrast = parseContrast(event.newValue);
-  } else if (event.key === BORDER_CONTRAST_KEY) {
-    borderContrast = parseBorderContrast(event.newValue);
-  } else if (event.key === CONTRAST_COLOR_KEY) {
-    contrastColor = parseContrastColor(event.newValue);
   } else return;
   if (event.key === THEME_KEY || event.key === null) applyThemeWithMotion();
   else if (event.key === TEXT_SIZE_KEY) apply();
@@ -428,33 +410,6 @@ function setContrast(next: number) {
   emit();
 }
 
-function setBorderContrast(next: number) {
-  borderContrast = parseBorderContrast(String(next));
-  persist(BORDER_CONTRAST_KEY, storedContrast(borderContrast));
-  applyPalette();
-  emit();
-}
-
-function setContrastColor(next: ContrastColor) {
-  contrastColor = parseContrastColor(next);
-  persist(
-    CONTRAST_COLOR_KEY,
-    storedChoice(contrastColor, DEFAULT_CONTRAST_COLOR),
-  );
-  applyPalette();
-  emit();
-}
-
-function resetContrast() {
-  contrast = DEFAULT_CONTRAST;
-  borderContrast = DEFAULT_CONTRAST;
-  contrastColor = DEFAULT_CONTRAST_COLOR;
-  for (const key of [CONTRAST_KEY, BORDER_CONTRAST_KEY, CONTRAST_COLOR_KEY])
-    persist(key, null);
-  applyPalette();
-  emit();
-}
-
 /**
  * Appearance actions. They are module functions, so their identity is
  * stable across renders and they also work outside React.
@@ -465,9 +420,6 @@ export const appearanceActions = {
   toggleTheme,
   setTextSize,
   setContrast,
-  setBorderContrast,
-  setContrastColor,
-  resetContrast,
 } as const;
 
 /** The saved appearance as one snapshot, for code outside React. */
@@ -478,8 +430,6 @@ export function getAppearance() {
     skin,
     textSize,
     contrast,
-    borderContrast,
-    contrastColor,
   };
 }
 
@@ -501,8 +451,6 @@ export function useTheme() {
   const currentSkin = useStoreValue(() => skin);
   const currentTextSize = useStoreValue(() => textSize);
   const currentContrast = useStoreValue(() => contrast);
-  const currentBorderContrast = useStoreValue(() => borderContrast);
-  const currentContrastColor = useStoreValue(() => contrastColor);
   // One value per appearance change: a fresh object literal on every render
   // re-ran every consumer effect that lists the theme it reads.
   return useMemo(
@@ -512,8 +460,6 @@ export function useTheme() {
       skin: currentSkin,
       textSize: currentTextSize,
       contrast: currentContrast,
-      borderContrast: currentBorderContrast,
-      contrastColor: currentContrastColor,
       ...appearanceActions,
     }),
     [
@@ -522,8 +468,6 @@ export function useTheme() {
       currentSkin,
       currentTextSize,
       currentContrast,
-      currentBorderContrast,
-      currentContrastColor,
     ],
   );
 }

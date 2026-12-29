@@ -196,14 +196,14 @@
 
 @media (hover: hover) {
   .draft-pick-row:hover {
-    border-color: var(--ring);
+    border-color: var(--control-border-hover);
   }
 }
 
 /* A draft row opens like any other tappable row: it fills while pressed. The
    box's own input takes the press too, so follow both. */
 .draft-pick-row:is(:active, :has(input:active)) {
-  border-color: var(--ring);
+  border-color: var(--control-border-hover);
   background: var(--surface-active);
 }
 

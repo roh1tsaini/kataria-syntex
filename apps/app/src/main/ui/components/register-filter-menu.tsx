@@ -30,7 +30,7 @@ const MENU_SURFACE_CLASS =
   "ui-menu isolate z-(--z-popover) flex max-h-(--available-height) origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none";
 
 const MENU_ITEM_CLASS =
-  "register-filter-option ui-menu-item flex min-h-(--row-h-menu) w-full cursor-default items-center gap-3 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground";
+  "register-filter-option ui-menu-item flex min-h-(--row-h-menu) w-full cursor-default items-center gap-3 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-45 data-highlighted:bg-(--quiet-hover) data-highlighted:text-foreground";
 
 /** Parses a typed Indian day-month-year date into the stored ISO day. */
 function parseIndianDate(text: string): string | null {

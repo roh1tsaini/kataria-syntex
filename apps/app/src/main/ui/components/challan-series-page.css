@@ -229,7 +229,7 @@
   gap: var(--space-2);
   padding: var(--space-3) var(--overlay-padding);
   border-top: var(--border-w) solid var(--border);
-  background: var(--popover);
+  background: var(--background);
 }
 
 @media (min-width: 768px) {

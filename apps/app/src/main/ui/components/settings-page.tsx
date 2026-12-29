@@ -591,9 +591,9 @@ const SETTING_CATALOG: SettingEntry[] = [
   },
   {
     id: "setting-theme",
-    title: "Theme",
+    title: "Accent",
     section: "appearance",
-    keywords: "skin palette colors",
+    keywords: "theme skin palette tokyo solar blue matcha nord graphite",
   },
   {
     id: "setting-text-size",
@@ -605,7 +605,7 @@ const SETTING_CATALOG: SettingEntry[] = [
     id: "setting-contrast",
     title: "Contrast",
     section: "appearance",
-    keywords: "app border color display percent",
+    keywords: "text border edges display percent",
   },
   {
     id: "setting-haptics",

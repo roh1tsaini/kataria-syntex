@@ -120,7 +120,7 @@
 
 @media (hover: hover) {
   .tick-choice-row:hover {
-    border-color: var(--ring);
+    border-color: var(--control-border-hover);
   }
   .tick-choice-row:has(input:checked):hover {
     border-color: var(--primary-hover);
@@ -128,7 +128,7 @@
 }
 
 .tick-choice-row:is(:active, :has(input:active)) {
-  border-color: var(--ring);
+  border-color: var(--control-border-hover);
   background: var(--surface-active);
 }
 

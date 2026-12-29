@@ -6,9 +6,7 @@ import {
   MIN_TEXT_SIZE,
   TEXT_SIZE_STEP,
   applyAppearance,
-  parseBorderContrast,
   parseContrast,
-  parseContrastColor,
   parseSkin,
   parseTextSize,
   parseThemePreference,
@@ -130,8 +128,6 @@ Object.assign(globalThis, {
 // Values saved before boot, some valid and some not.
 stored.set(APPEARANCE_KEYS.textSize, "18");
 stored.set(APPEARANCE_KEYS.contrast, "200");
-stored.set(APPEARANCE_KEYS.borderContrast, "loud");
-stored.set(APPEARANCE_KEYS.contrastColor, "rose");
 
 const theme = await import("./use-theme");
 const { normalizeColorHex } = await import("@/lib/platform");
@@ -170,16 +166,12 @@ describe("appearance values", () => {
     expect(snapTextSize(Number.NaN)).toBe(16);
   });
 
-  test("contrast choices fall back to their defaults", () => {
+  test("contrast and modes fall back to their defaults", () => {
     expect(parseContrast("150")).toBe(150);
     expect(parseContrast("200")).toBe(200);
-    for (const value of [null, "", "max", "75", "110", "225"])
+    expect(parseContrast("50")).toBe(50);
+    for (const value of [null, "", "max", "25", "110", "225", "Infinity"])
       expect(parseContrast(value)).toBe(100);
-    expect(parseBorderContrast("50")).toBe(50);
-    for (const value of ["25", "thick", "Infinity"])
-      expect(parseBorderContrast(value)).toBe(100);
-    expect(parseContrastColor("primary")).toBe("primary");
-    expect(parseContrastColor("purple")).toBe("default");
     expect(parseThemePreference("dark")).toBe("dark");
     expect(parseThemePreference("light")).toBe("light");
     expect(parseThemePreference("auto")).toBe("system");
@@ -220,17 +212,12 @@ describe("appearance values", () => {
       skin: "nord",
       textSize: 18,
       contrast: 150,
-      borderContrast: 200,
-      contrastColor: "amber",
     });
     expect(target.dataset).toEqual({ skin: "nord", textSize: "18" });
     expect(vars.get("--text-scale")).toBe("1.125");
     expect(attrs.has("data-text-large")).toBe(true);
     expect(vars.get("--contrast-level")).toBe("0.5");
-    expect(vars.get("--border-level")).toBe("1");
     expect(attrs.get("data-contrast")).toBe("high");
-    expect(attrs.get("data-border-contrast")).toBe("bold");
-    expect(attrs.get("data-contrast-color")).toBe("amber");
     expect(cls.has("dark")).toBe(true);
     expect(target.style.colorScheme).toBe("dark");
 
@@ -239,8 +226,6 @@ describe("appearance values", () => {
       skin: "tokyo",
       textSize: 16,
       contrast: 100,
-      borderContrast: 100,
-      contrastColor: "default",
     });
     expect(attrs.size).toBe(0);
     expect(cls.has("dark")).toBe(false);
@@ -251,7 +236,7 @@ describe("appearance values", () => {
 
 describe("theme store", () => {
   beforeEach(() => {
-    actions.resetContrast();
+    actions.setContrast(100);
     actions.setTextSize(DEFAULT_TEXT_SIZE);
   });
 
@@ -260,56 +245,25 @@ describe("theme store", () => {
     expect(bootAttributes.has("data-text-large")).toBe(true);
     expect(bootScale).toBe("1.125");
     expect(bootAttributes.get("data-contrast")).toBe("max");
-    expect(bootAttributes.has("data-border-contrast")).toBe(false);
-    expect(bootAttributes.get("data-contrast-color")).toBe("rose");
   });
 
-  test("each contrast choice persists and its default removes the key", () => {
+  test("contrast persists and its default removes the key", () => {
     actions.setContrast(150);
-    actions.setBorderContrast(175);
-    actions.setContrastColor("blue");
     expect(stored.get(APPEARANCE_KEYS.contrast)).toBe("150");
-    expect(stored.get(APPEARANCE_KEYS.borderContrast)).toBe("175");
-    expect(stored.get(APPEARANCE_KEYS.contrastColor)).toBe("blue");
     expect(attributes.get("data-contrast")).toBe("high");
-    expect(attributes.get("data-border-contrast")).toBe("strong");
-    expect(attributes.get("data-contrast-color")).toBe("blue");
     expect(theme.getAppearance()).toMatchObject({
       contrast: 150,
-      borderContrast: 175,
-      contrastColor: "blue",
     });
 
     actions.setContrast(100);
-    actions.setBorderContrast(100);
-    actions.setContrastColor("default");
-    for (const key of [
-      APPEARANCE_KEYS.contrast,
-      APPEARANCE_KEYS.borderContrast,
-      APPEARANCE_KEYS.contrastColor,
-    ])
-      expect(stored.has(key)).toBe(false);
-    for (const name of [
-      "data-contrast",
-      "data-border-contrast",
-      "data-contrast-color",
-    ])
-      expect(attributes.has(name)).toBe(false);
+    expect(stored.has(APPEARANCE_KEYS.contrast)).toBe(false);
+    expect(attributes.has("data-contrast")).toBe(false);
   });
 
-  test("Reset contrast clears every contrast choice at once", () => {
-    actions.setContrast(200);
-    actions.setBorderContrast(50);
-    actions.setContrastColor("neutral");
-    actions.resetContrast();
-    expect(theme.getAppearance()).toMatchObject({
-      contrast: 100,
-      borderContrast: 100,
-      contrastColor: "default",
-    });
-    expect(
-      [...stored.keys()].filter((key) => key.includes("contrast")),
-    ).toEqual([]);
+  test("a soft contrast keeps its level without a raised attribute", () => {
+    actions.setContrast(50);
+    expect(styles.get("--contrast-level")).toBe("-0.5");
+    expect(attributes.has("data-contrast")).toBe(false);
   });
 
   test("text size snaps, persists and resets to 16 px by removing the key", () => {
@@ -328,14 +282,7 @@ describe("theme store", () => {
 
   test("another tab's changes apply here and invalid values fall back", () => {
     fireStorage(APPEARANCE_KEYS.contrast, "125");
-    fireStorage(APPEARANCE_KEYS.borderContrast, "200");
-    fireStorage(APPEARANCE_KEYS.contrastColor, "green");
     expect(attributes.get("data-contrast")).toBe("high");
-    expect(attributes.get("data-border-contrast")).toBe("bold");
-    expect(attributes.get("data-contrast-color")).toBe("green");
-
-    fireStorage(APPEARANCE_KEYS.contrastColor, "purple");
-    expect(attributes.has("data-contrast-color")).toBe(false);
 
     // A cleared storage area (key null) re-reads every value.
     stored.clear();
@@ -343,8 +290,6 @@ describe("theme store", () => {
     expect(theme.getAppearance()).toMatchObject({
       textSize: 16,
       contrast: 100,
-      borderContrast: 100,
-      contrastColor: "default",
     });
     expect(attributes.has("data-contrast")).toBe(false);
   });

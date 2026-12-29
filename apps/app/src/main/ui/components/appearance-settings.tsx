@@ -2,7 +2,6 @@ import { useId, type CSSProperties } from "react";
 import { Check } from "lucide-react";
 import { hapticTap, supportsHaptics } from "@/lib/platform";
 import { SettingsGroup, SettingsRow } from "@/ui/components/settings-group";
-import { Button } from "@/ui/components/ui/button";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -12,18 +11,13 @@ import { Switch } from "@/ui/components/ui/switch";
 import { THEME_OPTIONS } from "@/ui/components/ui/theme-select";
 import { SKINS, useHapticsEnabled, useTheme } from "@/ui/hooks/use-theme";
 import {
-  CONTRAST_COLORS,
   CONTRAST_STEP,
-  DEFAULT_CONTRAST,
-  DEFAULT_CONTRAST_COLOR,
   MAX_CONTRAST,
   MAX_TEXT_SIZE,
-  MIN_BORDER_CONTRAST,
   MIN_CONTRAST,
   MIN_TEXT_SIZE,
   TEXT_SIZE_STEP,
   setHapticsEnabled,
-  type ContrastColor,
 } from "@/ui/lib/appearance";
 import { useLiveReducedMotion } from "@/ui/lib/motion";
 import "./appearance-settings.css";
@@ -58,30 +52,17 @@ function ModeChoice({ labelledBy }: { labelledBy: string }) {
   );
 }
 
-/** A row of color discs; the chosen one carries a ring and a tick. */
-function ColorDiscs<T extends string>({
-  labelledBy,
-  name,
-  options,
-  value,
-  onChange,
-  discProps,
-}: {
-  labelledBy: string;
-  name: string;
-  options: readonly { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-  discProps: (value: T) => { "data-skin"?: string; "data-color"?: string };
-}) {
+/** The accent colors; the chosen one carries a ring and a tick. */
+function AccentChoice({ labelledBy }: { labelledBy: string }) {
+  const { skin, setSkin } = useTheme();
   return (
     <div
       role="radiogroup"
       aria-labelledby={labelledBy}
       className="color-discs"
-      style={{ "--disc-count": options.length } as CSSProperties}
+      style={{ "--disc-count": SKINS.length } as CSSProperties}
     >
-      {options.map((option) => (
+      {SKINS.map((option) => (
         <label
           key={option.value}
           className="color-disc-option"
@@ -89,19 +70,19 @@ function ColorDiscs<T extends string>({
         >
           <input
             type="radio"
-            name={name}
+            name="appearance-skin"
             value={option.value}
             aria-label={option.label}
-            checked={value === option.value}
-            onChange={() => onChange(option.value)}
+            checked={skin === option.value}
+            onChange={() => setSkin(option.value)}
             className="sr-only"
           />
           <span
             className="color-disc"
             aria-hidden="true"
-            {...discProps(option.value)}
+            data-skin={option.value}
           >
-            {value === option.value && <Check />}
+            {skin === option.value && <Check />}
           </span>
         </label>
       ))}
@@ -109,45 +90,34 @@ function ColorDiscs<T extends string>({
   );
 }
 
-const labelOf = <T extends string>(
-  options: readonly { value: T; label: string }[],
-  value: T,
-) => options.find((option) => option.value === value)?.label;
-
-function ContrastSettings() {
-  const {
-    contrast,
-    setContrast,
-    borderContrast,
-    setBorderContrast,
-    contrastColor,
-    setContrastColor,
-    resetContrast,
-  } = useTheme();
-  const colorId = useId();
-  const changed =
-    contrast !== DEFAULT_CONTRAST ||
-    borderContrast !== DEFAULT_CONTRAST ||
-    contrastColor !== DEFAULT_CONTRAST_COLOR;
+/** Settings, Appearance: one card holds the whole look. The accent and the
+ *  contrast feed the same color layer in globals.css, so every combination
+ *  stays one family. */
+export function AppearanceSettings() {
+  const { skin, textSize, setTextSize, contrast, setContrast } = useTheme();
+  const modeId = useId();
+  const accentId = useId();
   return (
-    <SettingsGroup
-      id="setting-contrast"
-      title="Contrast"
-      action={
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!changed}
-          onClick={resetContrast}
-        >
-          Reset
-        </Button>
-      }
-    >
-      <SettingsRow label="App contrast">
+    <SettingsGroup title="Theme">
+      <SettingsRow
+        id="setting-color-mode"
+        label="Color mode"
+        labelId={modeId}
+        stack
+      >
+        <ModeChoice labelledBy={modeId} />
+      </SettingsRow>
+      <SettingsRow
+        id="setting-theme"
+        label="Accent"
+        labelId={accentId}
+        hint={SKINS.find((option) => option.value === skin)?.label}
+      >
+        <AccentChoice labelledBy={accentId} />
+      </SettingsRow>
+      <SettingsRow id="setting-contrast" label="Contrast">
         <Stepper
-          label="App contrast"
+          label="Contrast"
           value={contrast}
           min={MIN_CONTRAST}
           max={MAX_CONTRAST}
@@ -156,80 +126,17 @@ function ContrastSettings() {
           onChange={setContrast}
         />
       </SettingsRow>
-      <SettingsRow label="Border contrast">
+      <SettingsRow id="setting-text-size" label="Text size">
         <Stepper
-          label="Border contrast"
-          value={borderContrast}
-          min={MIN_BORDER_CONTRAST}
-          max={MAX_CONTRAST}
-          step={CONTRAST_STEP}
-          format={formatPercent}
-          onChange={setBorderContrast}
-        />
-      </SettingsRow>
-      <SettingsRow
-        label="Contrast color"
-        labelId={colorId}
-        hint={labelOf(CONTRAST_COLORS, contrastColor)}
-        stack
-      >
-        <ColorDiscs<ContrastColor>
-          labelledBy={colorId}
-          name="appearance-contrast-color"
-          options={CONTRAST_COLORS}
-          value={contrastColor}
-          onChange={setContrastColor}
-          discProps={(color) => ({ "data-color": color })}
+          label="Text size"
+          value={textSize}
+          min={MIN_TEXT_SIZE}
+          max={MAX_TEXT_SIZE}
+          step={TEXT_SIZE_STEP}
+          onChange={setTextSize}
         />
       </SettingsRow>
     </SettingsGroup>
-  );
-}
-
-/** Settings, Appearance: the design, the text size and the contrast. */
-export function AppearanceSettings() {
-  const { skin, setSkin, textSize, setTextSize } = useTheme();
-  const modeId = useId();
-  const themeId = useId();
-  return (
-    <div className="settings-stack">
-      <SettingsGroup title="Design">
-        <SettingsRow
-          id="setting-color-mode"
-          label="Color mode"
-          labelId={modeId}
-          stack
-        >
-          <ModeChoice labelledBy={modeId} />
-        </SettingsRow>
-        <SettingsRow
-          id="setting-theme"
-          label="Theme"
-          labelId={themeId}
-          hint={labelOf(SKINS, skin)}
-        >
-          <ColorDiscs
-            labelledBy={themeId}
-            name="appearance-skin"
-            options={SKINS}
-            value={skin}
-            onChange={setSkin}
-            discProps={(value) => ({ "data-skin": value })}
-          />
-        </SettingsRow>
-        <SettingsRow id="setting-text-size" label="Text size">
-          <Stepper
-            label="Text size"
-            value={textSize}
-            min={MIN_TEXT_SIZE}
-            max={MAX_TEXT_SIZE}
-            step={TEXT_SIZE_STEP}
-            onChange={setTextSize}
-          />
-        </SettingsRow>
-      </SettingsGroup>
-      <ContrastSettings />
-    </div>
   );
 }
 

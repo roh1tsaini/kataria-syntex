@@ -307,12 +307,12 @@
 
 @media (hover: hover) {
   .ui-button[data-shape="circle"][aria-pressed="true"]:hover {
-    background: color-mix(in srgb, var(--accent), var(--foreground) 6%);
+    background: var(--accent-hover);
   }
 }
 
 .ui-button[data-shape="circle"][aria-pressed="true"]:active {
-  background: color-mix(in srgb, var(--accent), var(--foreground) 12%);
+  background: var(--accent-active);
 }
 
 /* Hover and press never replace the system highlight of an on toggle. */
@@ -669,8 +669,8 @@
 
 @media (hover: hover) {
   .ui-menu-add-row:hover:not([data-disabled]):not(:disabled) {
-    background: var(--accent);
-    color: var(--accent-foreground);
+    background: var(--quiet-hover);
+    color: var(--foreground);
   }
 }
 
@@ -679,8 +679,8 @@
     :focus-visible,
     [data-highlighted]
   ) {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--quiet-hover);
+  color: var(--foreground);
 }
 
 /* Forced colors repaint every fill with the system canvas, so the row the
@@ -736,15 +736,15 @@
 
 :is(.ui-field-sheet, .ui-form-sheet-choice)
   .ui-menu-item[aria-selected="true"]:focus-visible {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--quiet-hover);
+  color: var(--foreground);
 }
 
 @media (hover: hover) {
   :is(.ui-field-sheet, .ui-form-sheet-choice)
     .ui-menu-item[aria-selected="true"]:hover {
-    background: var(--accent);
-    color: var(--accent-foreground);
+    background: var(--quiet-hover);
+    color: var(--foreground);
   }
 }
 
@@ -761,8 +761,8 @@
 :is(.ui-field-sheet, .ui-form-sheet-choice)
   .picker-sheet[data-user-highlight]
   .ui-menu-item[aria-selected="true"][data-highlighted] {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--quiet-hover);
+  color: var(--foreground);
 }
 
 .ui-field-sheet {

@@ -159,7 +159,7 @@ function whatsAppHost() {
     // Until the renderer reports its `--card`, the Tokyo card colors.
     cardColor: () =>
       lastCardBackground ??
-      (nativeTheme.shouldUseDarkColors ? "#181a1f" : "#ffffff"),
+      (nativeTheme.shouldUseDarkColors ? "#1b1b1d" : "#ffffff"),
     isTrustedAppSender: isTrustedSender,
   };
 }
@@ -966,7 +966,7 @@ function createWindow(startMinimized = false): void {
     // window constructor in a form Electron rejects.
     backgroundColor:
       strictHexColor(initialState.backgroundColor) ??
-      (nativeTheme.shouldUseDarkColors ? "#101115" : "#f3f4f8"),
+      (nativeTheme.shouldUseDarkColors ? "#0a0a0b" : "#f5f5f7"),
     // macOS keeps native traffic lights over the app surface; Windows/Linux
     // hide the system bar entirely: the renderer draws the chrome.
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",

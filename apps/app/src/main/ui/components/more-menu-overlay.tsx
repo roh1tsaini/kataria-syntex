@@ -71,7 +71,7 @@ function WideMoreMenuOverlay({
                   <menu.Item
                     key={item.id}
                     disabled={item.disabled}
-                    className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[destructive]:text-destructive [&_svg]:size-(--icon-size)"
+                    className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-(--quiet-hover) data-highlighted:text-foreground data-[destructive]:text-destructive [&_svg]:size-(--icon-size)"
                     data-destructive={item.destructive || undefined}
                     onClick={() => {
                       if (item.disabled) return;

@@ -9,13 +9,13 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-(--primary-hover) active:bg-(--primary-active)",
+          "bg-primary text-primary-foreground hover:bg-(--primary-hover) active:bg-(--primary-active) aria-expanded:bg-(--primary-active)",
         outline:
-          "border-input bg-card text-foreground hover:border-(--input-hover) hover:bg-(--surface-hover) active:border-(--input-hover) active:bg-(--surface-active) aria-expanded:bg-(--surface-active)",
+          "border-(--button-border) bg-card text-foreground hover:border-(--button-border-hover) hover:bg-(--surface-hover) active:border-(--button-border-hover) active:bg-(--surface-active) aria-expanded:border-(--button-border-hover) aria-expanded:bg-(--surface-active)",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-(--secondary-hover) active:bg-(--secondary-active) aria-expanded:bg-(--secondary-hover)",
+          "bg-secondary text-secondary-foreground hover:bg-(--secondary-hover) active:bg-(--secondary-active) aria-expanded:bg-(--secondary-active)",
         ghost:
-          "text-muted-foreground hover:bg-muted hover:text-foreground active:bg-(--secondary-hover) active:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+          "text-muted-foreground hover:bg-(--quiet-hover) hover:text-foreground active:bg-(--quiet-active) active:text-foreground aria-expanded:bg-(--quiet-active) aria-expanded:text-foreground",
         destructive:
           "bg-(--destructive-soft) text-destructive hover:bg-(--destructive-hover) active:bg-(--destructive-active)",
         "destructive-outline":

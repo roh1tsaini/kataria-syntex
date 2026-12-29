@@ -11,9 +11,7 @@ import type { OverlayState } from "../../../electron/whatsapp/types";
 import {
   APPEARANCE_KEYS,
   applyAppearance,
-  parseBorderContrast,
   parseContrast,
-  parseContrastColor,
   parseSkin,
   parseTextSize,
   parseThemePreference,
@@ -56,12 +54,6 @@ function syncAppearance() {
     skin: parseSkin(readStorage(APPEARANCE_KEYS.skin)),
     textSize: parseTextSize(readStorage(APPEARANCE_KEYS.textSize)),
     contrast: parseContrast(readStorage(APPEARANCE_KEYS.contrast)),
-    borderContrast: parseBorderContrast(
-      readStorage(APPEARANCE_KEYS.borderContrast),
-    ),
-    contrastColor: parseContrastColor(
-      readStorage(APPEARANCE_KEYS.contrastColor),
-    ),
   });
   // The card's view must stay see-through around the card.
   root.style.backgroundColor = "transparent";

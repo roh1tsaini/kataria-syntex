@@ -339,17 +339,17 @@
     color: var(--foreground);
   }
   .work-tab-close:hover {
-    background: var(--secondary-hover);
+    background: var(--quiet-hover);
     color: var(--foreground);
   }
 }
 .work-tab-add[aria-expanded="true"] {
-  border-color: var(--ring);
-  color: var(--primary);
+  background: var(--quiet-active);
+  color: var(--foreground);
 }
 .work-tab-close:active,
 .work-tab-add:active {
-  background: var(--surface-active);
+  background: var(--quiet-active);
   color: var(--foreground);
 }
 .work-tab-select:focus-visible,
@@ -737,7 +737,7 @@
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 .wa-account-row[data-active="true"] {
-  background: var(--muted);
+  background: var(--accent);
 }
 .wa-account-row[data-editing="true"] {
   background: var(--muted);
@@ -765,7 +765,7 @@
   }
   .wa-account-row[data-active="true"]
     .wa-account-row-main:not(:disabled):hover {
-    background: var(--secondary-hover);
+    background: var(--accent-hover);
   }
 }
 .wa-account-row-main:not(:disabled):active {

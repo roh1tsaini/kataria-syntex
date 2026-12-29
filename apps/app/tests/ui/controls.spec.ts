@@ -816,7 +816,8 @@ test("fields use one focus edge in every skin and retain error feedback", async 
     }, contrast);
     const { ring, foreground } = await tokens();
     if (contrast === "max") expect(ring).toBe(foreground);
-    for (const field of fields) await checkField(field, "1px", ring);
+    const width = contrast === "max" ? "1.5px" : "1px";
+    for (const field of fields) await checkField(field, width, ring);
     await expect(weight).toHaveCSS("outline-style", "none");
     await expect(weight).toHaveCSS("box-shadow", "none");
     await page.screenshot({
@@ -826,17 +827,6 @@ test("fields use one focus edge in every skin and retain error feedback", async 
   }
   await page.evaluate(() => {
     delete document.documentElement.dataset.contrast;
-    document.documentElement.dataset.borderContrast = "bold";
-  });
-  const { ring: boldRing } = await tokens();
-  for (const field of fields) await checkField(field, "1.5px", boldRing);
-  await page.screenshot({
-    path: testInfo.outputPath("field-focus-bold.png"),
-    fullPage: true,
-  });
-
-  await page.evaluate(() => {
-    delete document.documentElement.dataset.borderContrast;
   });
   await page.emulateMedia({ forcedColors: "active" });
   const highlight = await page.evaluate(() => {

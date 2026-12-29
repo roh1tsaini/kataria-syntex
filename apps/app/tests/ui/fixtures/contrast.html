@@ -8,18 +8,13 @@
       // Record what theme-init.js applied before paint, then clear it so the
       // runtime store shows its own result independently.
       const root = document.documentElement;
-      const names = [
-        "data-contrast",
-        "data-border-contrast",
-        "data-contrast-color",
-      ];
-      root.dataset.boot = JSON.stringify(
-        Object.fromEntries(
-          names.map((name) => [name, root.getAttribute(name)]),
-        ),
-      );
+      root.dataset.boot = JSON.stringify({
+        contrast: root.getAttribute("data-contrast"),
+        level: root.style.getPropertyValue("--contrast-level"),
+      });
       root.dataset.bootBackground = root.style.backgroundColor;
-      for (const name of names) root.removeAttribute(name);
+      root.removeAttribute("data-contrast");
+      root.style.removeProperty("--contrast-level");
     </script>
     <script type="module">
       import { initTheme } from "@/ui/hooks/use-theme";

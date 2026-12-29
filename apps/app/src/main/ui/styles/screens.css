@@ -457,8 +457,8 @@
 }
 
 .register-menu-item[data-highlighted] {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--quiet-hover);
+  color: var(--foreground);
 }
 
 .register-menu-item[data-destructive] {
@@ -539,7 +539,7 @@
   /* Pressing matches Button variant="ghost". */
   .register-row-actions > .ui-button:active {
     border-color: var(--control-border-hover);
-    background: var(--secondary-hover);
+    background: var(--surface-active);
     color: var(--foreground);
   }
 
@@ -960,7 +960,7 @@
   /* The count rides the filled capsule on a darker step of the selected ink
      over the primary fill, so the figure keeps at least 6.45:1 in every light
      skin and 7.93:1 in every dark one instead of dissolving into the wash. */
-  background: color-mix(in srgb, var(--foreground) 16%, var(--primary));
+  background: var(--primary-active);
   color: var(--primary-foreground);
 }
 
@@ -1153,7 +1153,7 @@
 }
 
 .register-filter-parent[data-popup-open] {
-  background: var(--muted);
+  background: var(--quiet-active);
   color: var(--foreground);
 }
 
@@ -1228,14 +1228,14 @@
     [data-highlighted],
     :focus-visible
   ) {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--quiet-hover);
+  color: var(--foreground);
 }
 
 @media (hover: hover) {
   .register-filter-option[aria-checked="true"]:hover {
-    background: var(--accent);
-    color: var(--accent-foreground);
+    background: var(--quiet-hover);
+    color: var(--foreground);
   }
 }
 
@@ -1420,20 +1420,12 @@
   /* One faint tint marks the header band apart from the rows below it. The
    * value is opaque, so the sticky header and the sticky identity column
    * still paint over rows that scroll beneath them. */
-  --table-head-surface: color-mix(in srgb, var(--muted) 42%, var(--card));
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;
   font-size: var(--text-body);
   line-height: var(--leading-body);
-}
-
-/* Dark mode: --muted sits too close to --card to separate the header band, so
- * step the header surface cleanly toward --foreground while keeping >= 4.5:1
- * contrast for --muted-foreground across all five dark skins and contrast levels. */
-.dark .data-table {
-  --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
 }
 
 /* The pinned identity column's measured width, written by RegisterTable onto
@@ -1773,31 +1765,15 @@
  * instead of the card-based surface hover, which would read as no change. */
 @media (hover: hover) {
   .table-sort-button:hover {
-    background: var(--muted);
+    background: var(--table-head-hover);
     color: var(--foreground);
-  }
-
-  .dark .data-table .table-sort-button:hover {
-    background: color-mix(
-      in srgb,
-      var(--table-head-surface),
-      var(--foreground) 6%
-    );
   }
 }
 
 /* The header has no press state of its own, so a press on it fills one step
    deeper than its hover and the click registers before the rows reorder. */
 .table-sort-button:active {
-  background: color-mix(in srgb, var(--muted), var(--foreground) 6%);
-}
-
-.dark .data-table .table-sort-button:active {
-  background: color-mix(
-    in srgb,
-    var(--table-head-surface),
-    var(--foreground) 11%
-  );
+  background: var(--table-head-active);
 }
 
 /* Only the sorted column shows its chevron. The others reveal a faint one on

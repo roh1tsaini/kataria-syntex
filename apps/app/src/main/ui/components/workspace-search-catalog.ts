@@ -33,9 +33,9 @@ const entries: CatalogEntry[] = [
   {
     id: "themes",
     category: "settings",
-    title: "Themes",
+    title: "Accent",
     href: "/settings?section=appearance",
-    keywords: "theme tokyo solar blue matcha nord graphite",
+    keywords: "theme color accent tokyo solar blue matcha nord graphite",
   },
   {
     id: "text-size",
@@ -47,23 +47,10 @@ const entries: CatalogEntry[] = [
   {
     id: "contrast",
     category: "settings",
-    title: "App contrast",
+    title: "Contrast",
     href: "/settings?section=appearance",
-    keywords: "contrast high percent readability legibility darker text",
-  },
-  {
-    id: "border-contrast",
-    category: "settings",
-    title: "Border contrast",
-    href: "/settings?section=appearance",
-    keywords: "border borders lines outline edges dividers bold strong subtle",
-  },
-  {
-    id: "contrast-color",
-    category: "settings",
-    title: "Contrast color",
-    href: "/settings?section=appearance",
-    keywords: "contrast color edge border focus ring blue green amber rose",
+    keywords:
+      "contrast percent readability legibility darker text border borders edges lines",
   },
   {
     id: "updates",

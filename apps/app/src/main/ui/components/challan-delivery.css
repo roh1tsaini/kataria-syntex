@@ -284,7 +284,7 @@ section.dc-group-card {
 
 @media (hover: hover) {
   .dc-ready-item:hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
   }
 }
 

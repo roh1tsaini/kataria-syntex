@@ -65,11 +65,11 @@ describe("workspaceSearchCatalog", () => {
     const hits = workspaceSearchCatalog("company-1", "");
     const hrefFor = (title: string) =>
       hits.find((hit) => hit.title === title)?.href;
-    for (const title of ["App contrast", "Border contrast", "Contrast color"]) {
+    for (const title of ["Contrast"]) {
       expect(hrefFor(title), title).toBe("/settings?section=appearance");
     }
     // Color mode, themes, text size and the appearance entry itself stay.
-    for (const title of ["Appearance", "Color mode", "Themes", "Text size"]) {
+    for (const title of ["Appearance", "Color mode", "Accent", "Text size"]) {
       expect(hrefFor(title), title).toBe("/settings?section=appearance");
     }
   });
@@ -95,16 +95,16 @@ describe("workspaceSearchCatalog", () => {
     const titles = titlesFor("Orders");
     // The "orders" inside "borders" is a mid-word read, not a match, so
     // Border contrast stays out and the Orders destination leads.
-    expect(titles).not.toContain("Border contrast");
+    expect(titles).not.toContain("Contrast");
     expect(titles[0]).toBe("Open Orders");
   });
 
   test("a typed word matches from a word start, never mid-word", () => {
-    // Border contrast still answers to its own name, whole or plural.
-    expect(titlesFor("border")).toContain("Border contrast");
-    expect(titlesFor("borders")).toContain("Border contrast");
+    // Contrast answers to the borders it moves, whole or plural.
+    expect(titlesFor("border")).toContain("Contrast");
+    expect(titlesFor("borders")).toContain("Contrast");
     // But "order" no longer reads the "order" inside "border"…
-    expect(titlesFor("order")).not.toContain("Border contrast");
+    expect(titlesFor("order")).not.toContain("Contrast");
     // …while a word start still reaches the longer word it begins.
     expect(titlesFor("order")).toContain("Open Orders");
   });

@@ -349,11 +349,11 @@
     }
   }
 
-  /* Settings, Order details and Challan series panes sit on `--popover` with
+  /* Settings, Order details and Challan series panes sit on `--background` with
      inner padding, so the sticky strips pull out to the pane edges with zero
      added height or scroll range. */
   .settings-dialog-pane {
-    --scroll-fade-surface: var(--popover);
+    --scroll-fade-surface: var(--background);
     --scroll-fade-pane-pb: calc(var(--overlay-padding) + var(--space-8));
     scroll-padding-top: var(--scroll-fade-y);
     scroll-padding-bottom: max(var(--scroll-fade-y), var(--overlay-padding));
@@ -483,29 +483,12 @@
     .order-details-table-frame,
     .tracker-table-frame
   )::after {
-    --table-head-surface: color-mix(in srgb, var(--muted) 42%, var(--card));
     background: linear-gradient(
       to bottom,
       var(--table-head-surface) 0 var(--table-head-h),
       var(--card) var(--table-head-h)
     );
   }
-
-  :is(
-    .dark .register-table-frame,
-    .dark .entry-table-frame,
-    .dark .order-details-table-frame,
-    .dark .tracker-table-frame
-  )::before,
-  :is(
-    .dark .register-table-frame,
-    .dark .entry-table-frame,
-    .dark .order-details-table-frame,
-    .dark .tracker-table-frame
-  )::after {
-    --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
-  }
-
   :is(
     .register-table-frame,
     .entry-table-frame,

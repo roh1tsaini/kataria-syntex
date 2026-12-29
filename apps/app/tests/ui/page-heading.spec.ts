@@ -284,7 +284,7 @@ test("phone settings use the open section title and clear it on Back", async ({
   test.skip(!isMobile, "Phone settings sections");
   await page.setViewportSize({
     width: page.viewportSize()?.width ?? 390,
-    height: 600,
+    height: 340,
   });
   await page.goto("/settings");
   const bar = page.locator(".mobile-shell-header");
@@ -392,13 +392,14 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   ).toBe(true);
   await expectPhoneHeaderRow(page, topic);
 
-  // Bold borders reach the floating circles while the title stays pill-free.
+  // Full contrast reaches the floating circles while the title stays pill-free.
   const circle = bar.locator(".mobile-shell-circle").first();
   const before = await circle.evaluate(
     (node) => getComputedStyle(node).borderTopColor,
   );
   await page.evaluate(() => {
-    document.documentElement.dataset.borderContrast = "bold";
+    document.documentElement.dataset.contrast = "max";
+    document.documentElement.style.setProperty("--contrast-level", "1");
   });
   await expect
     .poll(() =>
@@ -406,7 +407,8 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
     )
     .not.toBe(before);
   await page.evaluate(() => {
-    delete document.documentElement.dataset.borderContrast;
+    delete document.documentElement.dataset.contrast;
+    document.documentElement.style.setProperty("--contrast-level", "0");
   });
 
   // Open work pages block Search; back on the register it covers the header

@@ -7,7 +7,7 @@
 @property --background {
   syntax: "<color>";
   inherits: true;
-  initial-value: #f5f6fa;
+  initial-value: #f5f5f7;
 }
 @property --card {
   syntax: "<color>";
@@ -22,27 +22,27 @@
 @property --sidebar {
   syntax: "<color>";
   inherits: true;
-  initial-value: #eef0f5;
+  initial-value: #ededf0;
 }
 @property --muted {
   syntax: "<color>";
   inherits: true;
-  initial-value: #edeff4;
+  initial-value: #eeeff1;
 }
 @property --accent {
   syntax: "<color>";
   inherits: true;
-  initial-value: #e4ebff;
+  initial-value: #ebedf7;
 }
 @property --border {
   syntax: "<color>";
   inherits: true;
-  initial-value: #e1e3ea;
+  initial-value: #e3e3e5;
 }
 @property --input {
   syntax: "<color>";
   inherits: true;
-  initial-value: #81838b;
+  initial-value: #838487;
 }
 @property --primary {
   syntax: "<color>";
@@ -52,17 +52,17 @@
 @property --foreground {
   syntax: "<color>";
   inherits: true;
-  initial-value: #171920;
+  initial-value: #18191c;
 }
 @property --secondary-foreground {
   syntax: "<color>";
   inherits: true;
-  initial-value: #434650;
+  initial-value: #45464a;
 }
 @property --muted-foreground {
   syntax: "<color>";
   inherits: true;
-  initial-value: #60636c;
+  initial-value: #626366;
 }
 @property --primary-foreground {
   syntax: "<color>";
@@ -514,28 +514,137 @@
   }
 }
 
-/* Semantic aliases are also resolved inside skin previews. Small phone header
-   controls may be translucent; other surfaces stay opaque. */
-:root,
-[data-skin] {
+/* ── Color ───────────────────────────────────────────────────────────────
+   Two layers, never mixed. The neutral base below is one set of greys for
+   light and one set of blacks for dark, the same under every theme. A theme
+   only names its accent pair, `--primary` and `--primary-foreground`, further
+   down. Every other color derives from those two layers here, so a new theme,
+   the mode or the Contrast setting moves all of them together. */
+:root {
+  --background: #f5f5f7;
+  --sidebar: #ededf0;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --foreground: #18191c;
+
+  /* --contrast-level is set by appearance.ts: 0 at 100 percent, 1 at 200 and
+     -0.5 at 50. Raising it strengthens text, edges, fields and fills together;
+     lowering it only quiets the edges, so text always stays readable. */
+  --raise: max(0, var(--contrast-level, 0));
+  --ease-off: min(0, var(--contrast-level, 0));
+  --edge-mix: calc(12% + 40% * var(--raise) + 9% * var(--ease-off));
+  --field-mix: calc(54% + 34% * var(--raise) + 14% * var(--ease-off));
+  --fill-mix: calc(7% + 6% * var(--raise));
+  --text-2-mix: calc(80% + 15% * var(--raise));
+  --text-3-mix: calc(66% + 22% * var(--raise));
+  /* How much accent a tinted fill carries, and how much ink one state adds. */
+  --tint: 10%;
+  --hover-step: 6%;
+  --press-step: 11%;
+
+  --border: color-mix(in srgb, var(--foreground) var(--edge-mix), var(--card));
+  --input: color-mix(in srgb, var(--foreground) var(--field-mix), var(--card));
+  --muted: color-mix(in srgb, var(--foreground) var(--fill-mix), var(--card));
+  --secondary-foreground: color-mix(
+    in srgb,
+    var(--foreground) var(--text-2-mix),
+    var(--background)
+  );
+  --muted-foreground: color-mix(
+    in srgb,
+    var(--foreground) var(--text-3-mix),
+    var(--background)
+  );
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
   --secondary: var(--muted);
-  --ring: var(--primary);
-  --primary-hover: color-mix(in srgb, var(--primary), var(--foreground) 12%);
-  --primary-active: color-mix(in srgb, var(--primary), var(--foreground) 20%);
-  --secondary-hover: color-mix(in srgb, var(--muted), var(--foreground) 7%);
-  --secondary-active: color-mix(in srgb, var(--muted), var(--foreground) 13%);
-  --surface-hover: color-mix(in srgb, var(--card), var(--foreground) 4%);
-  --surface-active: color-mix(in srgb, var(--card), var(--foreground) 9%);
+
+  /* The accent family: a tinted fill, its two states and its ink. */
+  --accent: color-mix(in srgb, var(--primary) var(--tint), var(--card));
+  --accent-hover: color-mix(
+    in srgb,
+    var(--primary) calc(var(--tint) + var(--hover-step)),
+    var(--card)
+  );
+  --accent-active: color-mix(
+    in srgb,
+    var(--primary) calc(var(--tint) + var(--press-step)),
+    var(--card)
+  );
+  --accent-foreground: color-mix(
+    in srgb,
+    var(--primary) 82%,
+    var(--foreground)
+  );
+  --ring: color-mix(
+    in srgb,
+    var(--foreground) calc(30% * var(--raise)),
+    var(--primary)
+  );
+
+  /* One state ladder: the same surface with one step of ink on hover and two
+     while pressed or open, whatever the surface is. */
+  --primary-hover: color-mix(in srgb, var(--primary), var(--foreground) 10%);
+  --primary-active: color-mix(in srgb, var(--primary), var(--foreground) 18%);
+  --secondary-hover: color-mix(
+    in srgb,
+    var(--muted),
+    var(--foreground) var(--hover-step)
+  );
+  --secondary-active: color-mix(
+    in srgb,
+    var(--muted),
+    var(--foreground) var(--press-step)
+  );
+  --surface-hover: color-mix(
+    in srgb,
+    var(--card),
+    var(--foreground) var(--hover-step)
+  );
+  --surface-active: color-mix(
+    in srgb,
+    var(--card),
+    var(--foreground) var(--press-step)
+  );
+  /* The same steps for a control that sits on any surface. */
+  --quiet-hover: color-mix(
+    in srgb,
+    var(--foreground) var(--hover-step),
+    transparent
+  );
+  --quiet-active: color-mix(
+    in srgb,
+    var(--foreground) var(--press-step),
+    transparent
+  );
   --input-hover: color-mix(in srgb, var(--input), var(--foreground) 18%);
+  /* An outlined button is quieter than a field: its label names it, so its edge
+     only has to hold the shape. */
+  --button-border: color-mix(in srgb, var(--input) 30%, var(--border));
+  --button-border-hover: color-mix(in srgb, var(--input) 60%, var(--border));
+  /* Table heads and column bands: half a fill step over the card. */
+  --table-head-surface: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--fill-mix) / 2),
+    var(--card)
+  );
+  --table-head-hover: color-mix(
+    in srgb,
+    var(--table-head-surface),
+    var(--foreground) var(--hover-step)
+  );
+  --table-head-active: color-mix(
+    in srgb,
+    var(--table-head-surface),
+    var(--foreground) var(--press-step)
+  );
   /* A crisp hairline for rounded chrome (pills, chips, work tabs, the
      segmented choice indicator and the floating navigation circles): the
      shared --border edge, so one recipe reads the same on every skin in both
      modes. Form fields keep their own opaque --input and --input-hover, and
      the contrast settings below still restate these edges stronger. */
   --control-border: var(--border);
-  --control-border-hover: var(--input-hover);
+  --control-border-hover: var(--button-border-hover);
   --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
   /* Keycap face: a foreground tint over the card lifts the key off both the
      card and popover surfaces in light and dark modes, and the edge mixes the
@@ -566,9 +675,8 @@
   --yarn-sheen-edge: rgb(255 255 255 / 20%);
   --yarn-shadow-edge: rgb(10 25 40 / 28%);
   --yarn-side-shadow: rgb(0 0 0 / 24%);
-  /* Floating navigation chrome paints an opaque surface with a crisp
-     hairline, the card in light mode and the popover in dark (below), so
-     content scrolling under a circle or pill never bleeds through. */
+  /* Floating navigation chrome is a card with a crisp hairline, so content
+     scrolling under a circle or pill never bleeds through. */
   --navigation-control-surface: var(--card);
   --navigation-control-border: var(--border);
   --navigation-control-hover: var(--surface-hover);
@@ -614,30 +722,55 @@
   --sidebar-border: var(--border);
   /* Sidebar and phone navigation rows sit on the sidebar color, where the
      generic muted fill is too close to show hover or selection. */
-  --sidebar-hover: color-mix(in srgb, var(--sidebar), var(--foreground) 6%);
-  --sidebar-pressed: color-mix(in srgb, var(--sidebar), var(--foreground) 10%);
-  --sidebar-active: color-mix(in srgb, var(--sidebar), var(--primary) 14%);
+  --sidebar-hover: color-mix(
+    in srgb,
+    var(--sidebar),
+    var(--foreground) var(--hover-step)
+  );
+  --sidebar-pressed: color-mix(
+    in srgb,
+    var(--sidebar),
+    var(--foreground) var(--press-step)
+  );
+  --sidebar-active: color-mix(
+    in srgb,
+    var(--primary) calc(var(--tint) + 6%),
+    var(--sidebar)
+  );
   --sidebar-active-foreground: var(--accent-foreground);
   --qr-canvas: #ffffff;
   --qr-ink: #1b1d27;
   --sliding-thumb: var(--card);
   --phone-bar-surface: var(--background);
-  --scrim: rgb(15 17 28 / 42%);
+  --scrim: rgb(16 16 18 / 42%);
   /* A dialog dims the page enough to pull the eye into the card in both
      modes; the phone drawer keeps its lighter band. Overlays paint this flat
      dim, with no blur behind it. */
   --overlay-scrim: var(--overlay-scrim-solid);
-  --overlay-scrim-solid: rgb(15 17 28 / 46%);
+  --overlay-scrim-solid: rgb(16 16 18 / 46%);
   --wc-icon: var(--muted-foreground);
-  --wc-hover: color-mix(in srgb, var(--sidebar), var(--foreground) 10%);
-  --wc-active: color-mix(in srgb, var(--sidebar), var(--foreground) 16%);
+  --wc-hover: var(--sidebar-hover);
+  --wc-active: var(--sidebar-pressed);
 }
 
+/* Dark is black and shades of black: a black sidebar and header, a page one
+   step above it, then cards and menus that lift by lightness alone. */
 .dark {
   color-scheme: dark;
-}
-.dark,
-.dark [data-skin] {
+  --background: #0a0a0b;
+  --sidebar: #000000;
+  --card: #1b1b1d;
+  --popover: #232325;
+  --foreground: #f2f2f4;
+  --edge-mix: calc(9% + 37% * var(--raise) + 7% * var(--ease-off));
+  --field-mix: calc(42% + 40% * var(--raise) + 10% * var(--ease-off));
+  --fill-mix: calc(6% + 9% * var(--raise));
+  --text-2-mix: calc(86% + 10% * var(--raise));
+  --text-3-mix: calc(72% + 17% * var(--raise));
+  --tint: 18%;
+  --hover-step: 8%;
+  --press-step: 14%;
+  --accent-foreground: color-mix(in srgb, var(--primary) 62%, #ffffff);
   --destructive: #ff9a9f;
   --destructive-foreground: #230a0d;
   --success: #8ed9b0;
@@ -656,188 +789,57 @@
   --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
   /* A dark dialog needs a deeper dim than the light one: the canvas is already
      quiet, so only a strong scrim pulls the eye into the raised card. */
-  --scrim: rgb(2 3 8 / 68%);
-  --overlay-scrim-solid: rgb(2 3 8 / 72%);
-  /* Dark floating chrome lifts on the popover step, one shade above the card,
-     with the same crisp hairline and hover step the light mode wears. */
-  --navigation-control-surface: var(--popover);
+  --scrim: rgb(0 0 0 / 68%);
+  --overlay-scrim-solid: rgb(0 0 0 / 72%);
 }
 
+/* The themes. Each one is an accent pair and nothing else. */
 :root,
 [data-skin="tokyo"] {
-  --background: #f5f6fa;
-  --foreground: #171920;
-  --card: #ffffff;
-  --popover: #ffffff;
   --primary: #3c4baf;
   --primary-foreground: #ffffff;
-  --muted: #edeff4;
-  --secondary-foreground: #434650;
-  --muted-foreground: #60636c;
-  --accent: #e4ebff;
-  --accent-foreground: #354396;
-  --border: #e1e3ea;
-  --input: #81838b;
-  --sidebar: #eef0f5;
 }
-
 .dark:not([data-skin]),
 .dark[data-skin="tokyo"],
 .dark [data-skin="tokyo"] {
-  --background: #0e1015;
-  --foreground: #eeeff3;
-  --card: #1d1f26;
-  --popover: #292c35;
   --primary: #889ef6;
   --primary-foreground: #0f153e;
-  --muted: #20232c;
-  --secondary-foreground: #d0d2d9;
-  --muted-foreground: #adb2bf;
-  --accent: #282f4d;
-  --accent-foreground: #baceff;
-  --border: #2c303c;
-  --input: #717276;
-  --sidebar: #0b0c10;
 }
-
 [data-skin="solar-blue"] {
-  --background: #f3f6fa;
-  --foreground: #141a20;
-  --card: #ffffff;
-  --popover: #ffffff;
   --primary: #006ebe;
   --primary-foreground: #ffffff;
-  --muted: #ecf0f3;
-  --secondary-foreground: #3f4750;
-  --muted-foreground: #5d646c;
-  --accent: #dbeeff;
-  --accent-foreground: #004e8f;
-  --border: #dde4eb;
-  --input: #7d848b;
-  --sidebar: #ebf0f5;
 }
-
 .dark[data-skin="solar-blue"],
 .dark [data-skin="solar-blue"] {
-  --background: #0d1116;
-  --foreground: #eceff3;
-  --card: #1b2027;
-  --popover: #262d36;
   --primary: #6db0f4;
   --primary-foreground: #001b3a;
-  --muted: #1e252e;
-  --secondary-foreground: #ced3d9;
-  --muted-foreground: #aab4c0;
-  --accent: #1d364d;
-  --accent-foreground: #a4d6ff;
-  --border: #2a333e;
-  --input: #6f7275;
-  --sidebar: #0a0d12;
 }
-
 [data-skin="matcha"] {
-  --background: #f3f6f3;
-  --foreground: #151b16;
-  --card: #ffffff;
-  --popover: #ffffff;
   --primary: #396b41;
   --primary-foreground: #ffffff;
-  --muted: #ecf0ed;
-  --secondary-foreground: #404941;
-  --muted-foreground: #5e665e;
-  --accent: #dff2e1;
-  --accent-foreground: #2f5836;
-  --border: #dde4de;
-  --input: #7f867f;
-  --sidebar: #ebf0ec;
 }
-
 .dark[data-skin="matcha"],
 .dark [data-skin="matcha"] {
-  --background: #0d120e;
-  --foreground: #edf0ed;
-  --card: #1b211c;
-  --popover: #272f28;
   --primary: #84c38d;
   --primary-foreground: #022209;
-  --muted: #1e261f;
-  --secondary-foreground: #cfd4cf;
-  --muted-foreground: #adb6ae;
-  --accent: #233b26;
-  --accent-foreground: #b0dfb6;
-  --border: #2a342b;
-  --input: #6f736f;
-  --sidebar: #0a0e0b;
 }
-
 [data-skin="nord"] {
-  --background: #f1f6fa;
-  --foreground: #111b21;
-  --card: #ffffff;
-  --popover: #ffffff;
   --primary: #3d667e;
   --primary-foreground: #ffffff;
-  --muted: #eaf0f4;
-  --secondary-foreground: #3a4952;
-  --muted-foreground: #58656e;
-  --accent: #ddeffa;
-  --accent-foreground: #305265;
-  --border: #dbe3ea;
-  --input: #7a868c;
-  --sidebar: #e9f0f5;
 }
-
 .dark[data-skin="nord"],
 .dark [data-skin="nord"] {
-  --background: #0c1116;
-  --foreground: #ebf0f3;
-  --card: #1a2026;
-  --popover: #252d35;
   --primary: #8db8d3;
   --primary-foreground: #081d29;
-  --muted: #1d252d;
-  --secondary-foreground: #cbd4da;
-  --muted-foreground: #a9b5bf;
-  --accent: #203743;
-  --accent-foreground: #b6d6eb;
-  --border: #28333d;
-  --input: #6e7376;
-  --sidebar: #090d11;
 }
-
 [data-skin="graphite"] {
-  --background: #f5f5f7;
-  --foreground: #18191c;
-  --card: #ffffff;
-  --popover: #ffffff;
   --primary: #2a2b2e;
   --primary-foreground: #ffffff;
-  --muted: #eeeff1;
-  --secondary-foreground: #45464a;
-  --muted-foreground: #626366;
-  --accent: #dfe2e7;
-  --accent-foreground: #202124;
-  --border: #e2e3e6;
-  --input: #838487;
-  --sidebar: #ededf0;
 }
-
 .dark[data-skin="graphite"],
 .dark [data-skin="graphite"] {
-  --background: #0f1011;
-  --foreground: #eeeff0;
-  --card: #1e1f21;
-  --popover: #2b2c2f;
   --primary: #dddee1;
   --primary-foreground: #1e1f21;
-  --muted: #212225;
-  --secondary-foreground: #d1d2d5;
-  --muted-foreground: #b0b2b6;
-  --accent: #393b3f;
-  --accent-foreground: #f0f1f3;
-  --border: #2e3034;
-  --input: #717273;
-  --sidebar: #0b0c0d;
 }
 
 @media (width < 768px) {
@@ -1535,72 +1537,27 @@
   }
 }
 
-/* ── Contrast settings (Settings, Appearance) ───────────────────────────────
-   theme-init.js writes these root attributes before first paint and
-   use-theme.ts keeps them in step; each default carries no attribute, so the
-   skins' own palette and the device preferences above apply unchanged.
-   Every level derives from the active skin's tokens, so all skins and both
-   modes follow, and the light and dark switch interpolates the resolved
-   colors. Live skin previews resolve the same rules against their own
-   palette; mode previews keep their fixed palettes. */
-
-/* Inputs: calibrated edge colors, and how much foreground each edge mixes
-   into the card. Light values reproduce the skins' own lightness ladder. */
-:root {
-  --contrast-swatch-neutral: #2b303a;
-  --contrast-swatch-blue: #1f5fcf;
-  --contrast-swatch-green: #1d7647;
-  --contrast-swatch-amber: #955c05;
-  --contrast-swatch-rose: #bb2d59;
-  /* --contrast-level (App contrast) and --border-level (Border contrast) are
-     set on the root by appearance.ts: 0 at 100 percent, 1 at 200 percent. Each
-     mix is its standard value plus what each level adds, so the two settings
-     always add up instead of one replacing the other. */
-  --edge-base: 22%;
-  --edge-per-contrast: 28%;
-  --edge-per-border: 32%;
-  --field-base: 54%;
-  --field-per-contrast: 24%;
-  --field-per-border: 26%;
-  --contrast-border-mix: calc(
-    var(--edge-base) + var(--edge-per-contrast) * var(--contrast-level, 0) +
-      var(--edge-per-border) * var(--border-level, 0)
-  );
-  --contrast-input-mix: min(
-    96%,
-    var(--field-base) + var(--field-per-contrast) * var(--contrast-level, 0) +
-      var(--field-per-border) * var(--border-level, 0)
-  );
-  --contrast-muted-mix: calc(8% + 6% * var(--contrast-level, 0));
-  --contrast-tint: 0%;
-  --contrast-input-tint: 0%;
-}
-.dark {
-  --contrast-swatch-neutral: #dfe3ea;
-  --contrast-swatch-blue: #82b1fb;
-  --contrast-swatch-green: #79d3a0;
-  --contrast-swatch-amber: #efb55a;
-  --contrast-swatch-rose: #f491ad;
-  --edge-base: 18%;
-  --field-base: 38%;
-  --field-per-contrast: 32%;
-  --field-per-border: 36%;
-}
-
+/* ── Contrast setting (Settings, Appearance) ────────────────────────────────
+   theme-init.js writes --contrast-level and these root attributes before first
+   paint and use-theme.ts keeps them in step. The level itself drives the color
+   layer above; an attribute only marks what has to switch on or off. */
 :root[data-contrast] {
+  --background: var(--sidebar);
   --divider-mix: 100%;
-  --status-edge-mix: calc(55% + 30% * var(--contrast-level, 0));
+  --status-edge-mix: calc(55% + 30% * var(--raise));
+  --scanner-scrim: rgb(0 0 0 / 78%);
 }
 :root[data-contrast="max"] {
+  --card: var(--popover);
+  --ring: var(--foreground);
+  --chip-active-border: var(--primary);
   --focus-outline-w: 2.5px;
+  --border-w: 1.5px;
 }
-/* Full app contrast sits a dark card on the lighter popover surface, and the
-   ink tint inside each soft fill is what closes the gap to the ink itself. This
-   one step therefore thins every dark soft fill to a 6 percent tint and lifts
-   the two lowest inks, destructive and update, toward white, so all five
-   status pairs measure 6.3:1 or more. Each ink still reads at 7:1 or more on
-   the card. Every lower step keeps the 14 and 15 percent fills and the standard
-   inks. */
+/* Full contrast sits a dark card on the lighter popover surface, and the ink
+   tint inside each soft fill is what closes the gap to the ink itself. This one
+   step therefore thins every dark soft fill to a 6 percent tint and lifts the
+   two lowest inks, destructive and update, toward white. */
 :root.dark[data-contrast="max"] {
   --destructive: #ffa0a4;
   --destructive-soft: color-mix(in srgb, var(--card), var(--destructive) 6%);
@@ -1610,131 +1567,11 @@
   --update: #c8aff6;
   --update-soft: color-mix(in srgb, var(--card), var(--update) 6%);
 }
-/* The scanner brackets are theme-invariant, so the scrim behind them is too;
-   a stronger contrast setting still deepens it, because the brackets are the
-   only shape naming the reading frame. */
-:root[data-contrast] {
-  --scanner-scrim: rgb(0 0 0 / 78%);
-}
-/* Below 100 percent the edges fade a little faster per step in light mode, and
-   fields fade faster in both, so 50 percent reads clearly quieter. */
-:root[data-border-contrast="subtle"] {
-  --edge-per-border: 26%;
-  --field-per-border: 48%;
-}
-:root.dark[data-border-contrast="subtle"] {
-  --edge-per-border: 24%;
-  --field-per-border: 40%;
-}
-:root:is([data-border-contrast="strong"], [data-border-contrast="bold"]) {
-  --divider-mix: 100%;
-}
-:root[data-border-contrast="bold"] {
-  --border-w: 1.5px;
-}
-
-/* A contrast color tints edges at every border level and grows with it. */
-:root[data-contrast-color] {
-  --contrast-tint: calc(34% + 20% * var(--border-level, 0));
-  --contrast-input-tint: calc(46% + 22% * var(--border-level, 0));
-}
-:root[data-contrast-color="neutral"] {
-  --contrast-ink: var(--contrast-swatch-neutral);
-}
-:root[data-contrast-color="blue"] {
-  --contrast-ink: var(--contrast-swatch-blue);
-}
-:root[data-contrast-color="green"] {
-  --contrast-ink: var(--contrast-swatch-green);
-}
-:root[data-contrast-color="amber"] {
-  --contrast-ink: var(--contrast-swatch-amber);
-}
-:root[data-contrast-color="rose"] {
-  --contrast-ink: var(--contrast-swatch-rose);
-}
-:root[data-contrast-color="primary"],
-:root[data-contrast-color="primary"] [data-skin] {
-  --contrast-ink: var(--primary);
-}
-
-/* Outputs: edges are the card mixed with foreground, then tinted. */
-:root:is([data-contrast], [data-border-contrast], [data-contrast-color]),
-:root:is([data-contrast], [data-border-contrast], [data-contrast-color])
-  [data-skin] {
-  --border: color-mix(
-    in srgb,
-    var(--contrast-ink, var(--foreground)) var(--contrast-tint),
-    color-mix(
-      in srgb,
-      var(--foreground) var(--contrast-border-mix),
-      var(--card)
-    )
-  );
-  --input: color-mix(
-    in srgb,
-    var(--contrast-ink, var(--foreground)) var(--contrast-input-tint),
-    color-mix(in srgb, var(--foreground) var(--contrast-input-mix), var(--card))
-  );
-}
-/* Every hairline token derives from --border and --input-hover, so both
-   contrast settings and the contrast color move the edges through the output
-   mixes above, with no per-step restatement left to drift. */
-/* Raised app contrast separates canvas, cards and muted fills, and keeps
-   secondary and muted text close to the main foreground. */
-:root[data-contrast],
-:root[data-contrast] [data-skin] {
-  --background: var(--sidebar);
-  --muted: color-mix(
-    in srgb,
-    var(--foreground) var(--contrast-muted-mix),
-    var(--card)
-  );
-  --secondary-foreground: color-mix(
-    in srgb,
-    var(--foreground) calc(88% + 7% * var(--contrast-level, 0)),
-    var(--background)
-  );
-  --muted-foreground: color-mix(
-    in srgb,
-    var(--foreground) calc(77% + 11% * var(--contrast-level, 0)),
-    var(--background)
-  );
-  --ring: color-mix(in srgb, var(--primary), var(--foreground) 30%);
-}
-:root[data-contrast="max"],
-:root[data-contrast="max"] [data-skin] {
-  --card: var(--popover);
-  --ring: var(--foreground);
-  --chip-active-border: var(--primary);
-}
-/* A chosen contrast color also draws the keyboard focus ring. */
-:root[data-contrast-color],
-:root[data-contrast-color] [data-skin] {
-  --ring: var(--contrast-ink, var(--primary));
-}
-/* OS high contrast is a floor above every skin palette and app contrast
-   setting, in both light and dark modes. Doubling :root lifts the floor to
-   (0,2,0) and above, so it outranks the (0,2,0) Maximum step instead of losing
-   --chip-active-border to it on the light root, which alone carries no class
-   or attribute. */
+/* OS high contrast is a floor above every theme and the Contrast setting, in
+   both modes. Doubling :root lifts it above the (0,2,0) full contrast step. */
 @media (prefers-contrast: more) {
   :root:root,
-  :root:root.dark,
-  :root:root[data-skin],
-  :root:root.dark[data-skin],
-  :root:root:is([data-contrast], [data-border-contrast], [data-contrast-color]),
-  :root:root.dark:is(
-      [data-contrast],
-      [data-border-contrast],
-      [data-contrast-color]
-    ),
-  [data-skin],
-  .dark [data-skin],
-  :root:is([data-contrast], [data-border-contrast], [data-contrast-color])
-    [data-skin],
-  :root.dark:is([data-contrast], [data-border-contrast], [data-contrast-color])
-    [data-skin] {
+  :root:root.dark {
     --border: var(--foreground);
     --input: var(--foreground);
     --control-border: var(--foreground);
@@ -1742,8 +1579,7 @@
     --chip-active-border: var(--foreground);
     --navigation-control-border: var(--foreground);
   }
-  :root,
-  :root:is([data-contrast], [data-border-contrast], [data-contrast-color]) {
+  :root {
     --divider-mix: 100%;
   }
   :root:not([data-contrast="max"]) {

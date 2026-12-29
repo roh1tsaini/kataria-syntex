@@ -5,14 +5,11 @@
    standard through Maximum contrast, solid surfaces and forced colors. */
 
 .calculator-surface {
-  /* The operator tier's tint and ink, mixed from the skin's own primary. Each
-     pair keeps the operator figure at least 5.59:1 at rest and the tint clearly
-     apart from the utility fill, Graphite's near-black primary included. The
-     armed pair marks the waiting operator. */
-  --calc-operator-tint: 36%;
-  --calc-operator-ink-mix: 36%;
-  --calc-operator-armed-tint: 48%;
-  --calc-operator-armed-ink-mix: 30%;
+  /* Keys sit on the grey sidebar as well as on the page, so the utility and
+     operator fills start one step deeper than the shared ones and then climb
+     the same hover and press ladder. */
+  --calc-utility: 14%;
+  --calc-operator: calc(var(--tint) + 14%);
   --calc-key-h: 44px;
   --calc-gap: var(--space-2);
   --calc-key-font: calc(var(--text-title) * 0.95);
@@ -25,48 +22,6 @@
   flex-direction: column;
   gap: var(--space-3);
   font-variant-numeric: tabular-nums lining-nums;
-}
-
-/* Dark skins read the same hue at a lighter touch: the tint comes down and the
-   ink comes up, so the operator keeps its 5.59:1 on a near-black card. */
-.dark .calculator-surface {
-  --calc-operator-tint: 26%;
-  --calc-operator-ink-mix: 36%;
-  --calc-operator-armed-tint: 36%;
-  --calc-operator-armed-ink-mix: 15%;
-}
-
-:root[data-contrast="high"] .calculator-surface {
-  --calc-operator-tint: 40%;
-  --calc-operator-ink-mix: 32%;
-  --calc-operator-armed-tint: 51%;
-  --calc-operator-armed-ink-mix: 28%;
-}
-
-/* Dark High and Maximum already sit at the ceiling a tint can reach on a
-   near-black card, so the waiting pair there steps the tint only slightly and
-   takes the plain foreground: a deeper armed tint would trade the waiting
-   figure's contrast away, and the armed edge and the full-strength ink carry
-   that state at 5.7:1 instead. */
-:root.dark[data-contrast="high"] .calculator-surface {
-  --calc-operator-tint: 28%;
-  --calc-operator-ink-mix: 42%;
-  --calc-operator-armed-tint: 34%;
-  --calc-operator-armed-ink-mix: 0%;
-}
-
-:root[data-contrast="max"] .calculator-surface {
-  --calc-operator-tint: 44%;
-  --calc-operator-ink-mix: 28%;
-  --calc-operator-armed-tint: 54%;
-  --calc-operator-armed-ink-mix: 26%;
-}
-
-:root.dark[data-contrast="max"] .calculator-surface {
-  --calc-operator-tint: 30%;
-  --calc-operator-ink-mix: 48%;
-  --calc-operator-armed-tint: 32%;
-  --calc-operator-armed-ink-mix: 0%;
 }
 
 /* Past sums take the room the screen and the keys leave, and give it up first. */
@@ -147,12 +102,12 @@
 
 @media (hover: hover) {
   .calculator-history-row:hover {
-    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    background: var(--quiet-hover);
   }
 }
 
 .calculator-history-row:active {
-  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  background: var(--quiet-active);
 }
 
 .calculator-history-row:focus-visible {
@@ -296,7 +251,7 @@
   -webkit-tap-highlight-color: transparent;
   /* Each tier names the fill a typed key flashes with, so the echo matches the
      press a finger or a mouse would show on the same key. */
-  --calc-key-pressed: color-mix(in srgb, var(--foreground) 10%, var(--card));
+  --calc-key-pressed: var(--surface-active);
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
@@ -309,13 +264,7 @@
    contrast step raises the border mix. It is declared before the waiting
    operator's edge below, so that armed key keeps the primary edge at the same
    specificity. */
-:root:is(
-    [data-contrast="high"],
-    [data-contrast="max"],
-    [data-border-contrast="strong"],
-    [data-border-contrast="bold"]
-  )
-  .calculator-key {
+:root[data-contrast] .calculator-key {
   border-color: var(--border);
 }
 
@@ -344,20 +293,27 @@
 
 @media (hover: hover) {
   .calculator-key[data-key-role="digit"]:hover {
-    background: color-mix(in srgb, var(--foreground) 4%, var(--card));
+    background: var(--surface-hover);
   }
 }
 
 .calculator-key[data-key-role="digit"]:active {
-  background: color-mix(in srgb, var(--foreground) 10%, var(--card));
+  background: var(--surface-active);
 }
 
 /* Utility tier: a calm recessed neutral, clearly apart from the elevated digits
-   in every skin. */
+   in every theme. */
 .calculator-key[data-key-role="utility"] {
-  --calc-key-pressed: color-mix(in srgb, var(--foreground) 19%, var(--card));
-  background: color-mix(in srgb, var(--foreground) 9%, var(--card));
-  color: var(--foreground);
+  --calc-key-pressed: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--calc-utility) + var(--press-step)),
+    var(--card)
+  );
+  background: color-mix(
+    in srgb,
+    var(--foreground) var(--calc-utility),
+    var(--card)
+  );
 }
 
 .calculator-key[data-key-value="clear"] {
@@ -378,36 +334,31 @@
 
 @media (hover: hover) {
   .calculator-key[data-key-role="utility"]:hover {
-    background: color-mix(in srgb, var(--foreground) 13%, var(--card));
+    background: color-mix(
+      in srgb,
+      var(--foreground) calc(var(--calc-utility) + var(--hover-step)),
+      var(--card)
+    );
   }
 }
 
 .calculator-key[data-key-role="utility"]:active {
-  background: color-mix(in srgb, var(--foreground) 19%, var(--card));
+  background: var(--calc-key-pressed);
 }
 
-/* Operator tier: the skin's own primary hue, tinted into the key surface so it
-   stays crisp in every skin. Graphite's near-black primary needs the stronger
-   light tint this strength gives it, otherwise it would read as the muted
-   utility fill beside it; the ink is the primary pulled toward the text colour,
-   at the strength that keeps at least 5.59:1 on the tint in all five skins,
-   light and dark. */
+/* Operator tier: the theme's own accent fill and ink, with its two states. */
 .calculator-key[data-key-role="operator"] {
   --calc-key-pressed: color-mix(
     in srgb,
-    var(--primary) calc(var(--calc-operator-tint) + 10%),
+    var(--primary) calc(var(--calc-operator) + var(--press-step)),
     var(--card)
   );
   background: color-mix(
     in srgb,
-    var(--primary) var(--calc-operator-tint),
+    var(--primary) var(--calc-operator),
     var(--card)
   );
-  color: color-mix(
-    in srgb,
-    var(--primary) var(--calc-operator-ink-mix),
-    var(--foreground)
-  );
+  color: color-mix(in srgb, var(--accent-foreground) 60%, var(--foreground));
   font-size: var(--calc-key-operator-font);
   font-weight: 600;
 }
@@ -416,40 +367,27 @@
   .calculator-key[data-key-role="operator"]:hover {
     background: color-mix(
       in srgb,
-      var(--primary) calc(var(--calc-operator-tint) + 4%),
+      var(--primary) calc(var(--calc-operator) + var(--hover-step)),
       var(--card)
     );
   }
 }
 
 .calculator-key[data-key-role="operator"]:active {
-  background: color-mix(
-    in srgb,
-    var(--primary) calc(var(--calc-operator-tint) + 8%),
-    var(--card)
-  );
+  background: var(--calc-key-pressed);
 }
 
-/* The waiting operator is unmistakable: the deeper armed tint and the app's
+/* The waiting operator is unmistakable: the pressed accent fill and the app's
    own pressed-toggle edge, with no ring inside the key that would read as a
    keyboard focus outline. Weight stays steady from the base operator rule. */
 .calculator-key[data-key-role="operator"][aria-pressed="true"] {
-  border-color: var(--chip-active-border);
-  background: color-mix(
-    in srgb,
-    var(--primary) var(--calc-operator-armed-tint),
-    var(--card)
-  );
-  color: color-mix(
-    in srgb,
-    var(--primary) var(--calc-operator-armed-ink-mix),
-    var(--foreground)
-  );
+  border-color: var(--primary);
+  background: var(--calc-key-pressed);
 }
 
 /* Equals is the one solid primary action in the instrument. */
 .calculator-key[data-key-role="equals"] {
-  --calc-key-pressed: color-mix(in srgb, var(--primary) 90%, var(--foreground));
+  --calc-key-pressed: var(--primary-active);
   background: var(--primary);
   color: var(--primary-foreground);
   font-size: var(--calc-key-operator-font);
@@ -458,12 +396,12 @@
 
 @media (hover: hover) {
   .calculator-key[data-key-role="equals"]:hover {
-    background: color-mix(in srgb, var(--primary) 90%, var(--foreground));
+    background: var(--primary-hover);
   }
 }
 
 .calculator-key[data-key-role="equals"]:active {
-  background: color-mix(in srgb, var(--primary) 90%, var(--foreground));
+  background: var(--primary-active);
 }
 
 /* A typed key echoes its press on the button. Two names restart the animation

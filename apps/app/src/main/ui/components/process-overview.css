@@ -65,11 +65,11 @@
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border-bottom: var(--border-w) solid var(--border);
-  background: color-mix(in srgb, var(--muted) 42%, var(--card));
+  background: var(--table-head-surface);
 }
 
 .dark .home-lane-head {
-  background: color-mix(in srgb, var(--foreground) 6%, var(--card));
+  background: var(--table-head-surface);
 }
 
 .home-lane-title-group {

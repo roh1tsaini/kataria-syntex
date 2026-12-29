@@ -35,14 +35,14 @@ Every screen, control and change meets these measures, so a review is yes or no 
 - **Dark muted text**: 7.75:1 or more on the card at 100% app contrast, rising with every step.
 - **APCA readability target**: design intent alongside those measured floors, Lc -68 or darker for muted text on a dark card.
 - **Dark card step over the canvas**: 1.15:1 or more.
-- **Dark popover step over the canvas**: 1.35:1 or more.
+- **Dark popover step over the canvas**: 1.25:1 or more.
 - **Scanner scrim against white brackets**: 6.7:1 or more in both modes.
 - **Selection cue**: Always a shape, fill or check plus color, never color alone, and always a system highlight under forced colors.
 - **Press feedback**: Fill and border color only. A pressed control never changes its layout or size.
 
-- **Selection is never color-only.** Active chips, filter pills, tabs, segmented controls and the appearance tiles use a filled primary capsule or an explicit outline, check mark or raised thumb beside the color change, and each restates its state with system highlight colors under forced colors. An active chip also counts in a darker pill, `color-mix(in srgb, var(--foreground) 16%, var(--primary))`, at least 6.45:1 in light mode and 7.93:1 in dark mode across all five skins.
-- **Light mode stays flat.** An airy canvas such as `#f5f6fa` on Tokyo pairs with a quiet cool hairline such as `#e1e3ea`. A resting surface keeps that border and no shadow at all: surfaces and controls separate by their tonal fill, their hairline border and, over the page, a scrim. any raised app contrast step the edges up sharply instead.
-- **Dark mode builds depth from surface steps.** A deep obsidian canvas such as `#0e1015` on Tokyo carries lifted slate cards such as `#1d1f26`, 1.15:1 or more over the canvas, and raised popovers such as `#292c35` at 1.35:1 or more. Each keeps a subtle border such as `#2c303c`, and the lighter fill alone makes a raised layer read as lifted. The dialog scrim is the strong 72 percent step.
+- **Selection is never color-only.** Active chips, filter pills, tabs, segmented controls and the appearance tiles use a filled primary capsule or an explicit outline, check mark or raised thumb beside the color change, and each restates its state with system highlight colors under forced colors. An active chip also counts in a darker pill, `--primary-active`.
+- **Light mode stays flat.** A neutral grey canvas (`#f5f5f7`) pairs with white cards and a quiet hairline. A resting surface keeps that border and no shadow at all: surfaces and controls separate by their tonal fill, their hairline border and, over the page, a scrim. Raised contrast steps the edges up sharply instead.
+- **Dark mode is black and shades of black.** The sidebar and phone header are pure black, the page is `#0a0a0b`, cards lift to `#1b1b1d` (1.15:1 or more over the page) and menus and sheets to `#232325` (1.25:1 or more). No surface carries a hue: the accent appears only on actions, selection, links and focus. The lighter fill alone makes a raised layer read as lifted, and the dialog scrim is the strong 72 percent step.
 - **Surfaces are always solid and opaque.** Every surface paints an opaque fill (`--sidebar`, `--background`, `--card` or `--popover`) with a crisp `--border` hairline where its edge needs one. No surface uses translucency or backdrop blur, so menus, popovers and sticky bars never let page text smear through a label. Scroll-edge fades belong strictly to scrolling containers ([Scroll edges](#scroll-edges)). The phone header sits on opaque `--sidebar` chrome above a `--background` page sheet with a `--border` top hairline and rounded top corners (placement in Section 2.0). Both fills stay unchanged at every scroll offset.
 - **Data stays selectable.** Page, card and table text can be selected and copied. A notice is the exception: its text cannot be selected, because the notice lets a tap through to the control beneath it, and only its own action buttons take the pointer. Only chrome refuses a selection: `button`, `[role="button"]`, `[role="tab"]`, `[role="menuitem"]`, `[role="option"]`, `summary`, `.ui-button` and `kbd`. A field accepts a selection only where it is readable.
 - **Feedback is tactile, never structural.** Interactive controls (buttons, sidebar items, calculator keys, slider thumbs) communicate a press through state fill and border colors only: no shrink or scale press animation.
@@ -340,7 +340,12 @@ Glyphs come from `lucide-react` under their current names, never a legacy alias.
 
 ### 3.1 Named skins and color modes
 
-Five skins, each with a light and a dark palette, selected by a skin attribute; a dark class selects the dark palette.
+Color has two layers that never mix, both in [globals.css](src/main/ui/globals.css):
+
+- **Neutral base**: one set of greys for light and one set of blacks for dark, the same under every theme. Text, borders, fields and fills are all mixed from the foreground and the card.
+- **Accent**: a theme names only `--primary` and `--primary-foreground`. The tinted fill, its states, its ink, the selected sidebar row and the focus ring derive from that pair.
+
+Five themes, selected by a skin attribute; a dark class selects the dark values.
 
 | Value        | Label      |
 | ------------ | ---------- |
@@ -352,16 +357,24 @@ Five skins, each with a light and a dark palette, selected by a skin attribute; 
 
 Status inks are deepened so each reads on its own soft fill: destructive, success, warning, info and update. Each soft fill mixes its own ink into the card. In light mode all five mix 8 percent of their ink, and warning mixes 9. In dark mode below 200% app contrast, destructive and warning mix 15 percent and success 14, while info and update keep the light mix of 8 percent. A badge therefore reads as tinted rather than as a pale smudge, and a soft badge keeps a 28 percent hairline of its own ink. Dark mode at 200% uses a 6 percent soft fill for all five statuses and lifts destructive and update toward white, so each ink stays readable on its fill.
 
-Contrast and touch feedback are owned by [globals.css](src/main/ui/globals.css) and [appearance.ts](src/main/ui/lib/appearance.ts), and every change shows at once:
+Contrast and touch feedback are owned by [globals.css](src/main/ui/globals.css) and [appearance.ts](src/main/ui/lib/appearance.ts), and every change shows at once. One **state ladder** serves every control:
 
-- **App contrast**: 100% to 200% in 25% steps, where 100% is the skin as designed. Every step strengthens text, dividers, fields and status edges through `--contrast-level`. Any step above 100% also takes the deeper canvas and drops the edge fades; 200% aligns card and popover, sets the focus ring to the foreground ink and draws a 2.5px outline on non-field controls, while fields keep their shared plain focus edge.
-- **Border contrast**: 50% to 200% in 25% steps through `--border-level`; 200% also thickens the border to 1.5px. App and Border contrast add up, so raising one never weakens an edge the other raised.
-- **Contrast color**: default, neutral, theme, blue, green, amber and rose. It tints the border and input inks and sets the focus ring.
+| State              | Color                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Hover, highlighted | The same surface plus one step of ink (`--hover-step`): `--surface-hover`, `--sidebar-hover`, or `--quiet-hover` on any surface |
+| Pressed, open      | The same surface plus two steps (`--press-step`): `--surface-active`, `--sidebar-pressed`, `--quiet-active`                     |
+| Selected           | The accent family: `--accent` with `--accent-foreground`, then `--accent-hover` and `--accent-active`                           |
+| Primary action     | `--primary`, `--primary-hover`, `--primary-active`                                                                              |
+| Destructive        | The same three steps on the destructive ink                                                                                     |
+
+A screen picks a token from this table and never mixes its own state color. Outlined buttons use `--button-border`, quieter than a field edge because the label already names them.
+
+- **Contrast**: one setting, 50% to 200% in 25% steps, where 100% is the design as drawn. `--contrast-level` moves text, borders, fields and fills together, under any theme. Above 100% the page also takes the sidebar tone and drops the edge fades; 200% aligns card and popover, sets the focus ring to the foreground ink and thickens borders to 1.5px and non-field outlines to 2.5px. Below 100% only the edges go quieter: text keeps its contrast and a field edge keeps 3:1.
 - **Haptic feedback**: one switch in Controls, on by default. It turns vibration for taps, scans, copies and notices on or off. Hosts without vibration support show a disabled switch with the hint "Not available in this browser or device." When supported and reduced motion is active, the hint explains that light taps pause while alerts still vibrate.
 
 OS preferences win last. `prefers-contrast: more` keeps a foreground edge floor across all five skins in both modes and skips the animated mode switch. Reduced motion drops the travel it owns. Forced colors repaints every surface, divider, badge and focus outline with system colors; a focused field's border and outline both use system `Highlight`.
 
-Saved keys, shared by [appearance.ts](src/main/ui/lib/appearance.ts), with a default removing its key rather than storing it: `threads-theme` for the mode, `threads-skin.v1`, `threads-text-size.v1`, `threads-contrast.v1` and `threads-border-contrast.v1` as a percentage, `threads-contrast-color.v1` and `threads-haptics.v1`. Changes apply at once and sync across tabs, and blocked storage still works for the current window.
+Saved keys, shared by [appearance.ts](src/main/ui/lib/appearance.ts), with a default removing its key rather than storing it: `threads-theme` for the mode, `threads-skin.v1`, `threads-text-size.v1`, `threads-contrast.v1` as a percentage and `threads-haptics.v1`. Changes apply at once and sync across tabs, and blocked storage still works for the current window.
 
 [theme-init.js](public/theme-init.js) applies the saved mode and skin before the first paint, so no window paints a pale flash before its own palette, and [use-theme.ts](src/main/ui/hooks/use-theme.ts) then updates the browser theme color and reports the resolved background and card to the platform.
 
@@ -708,7 +721,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 
 ### Settings
 
-- **Wide** is a floating window at most 960px wide and 720px tall with at least 24px of viewport clearance, on the overlay radius over a quiet scrim, with the shared circular close. Its left rail stretches the full height of the dialog (`min-block-size: 100%`) beside the scrolling pane.
+- **Wide** is a floating window at most 960px wide and 720px tall with at least 24px of viewport clearance, painted in the page tone so its cards lift off it, on the overlay radius over a quiet scrim, with the shared circular close. Its left rail stretches the full height of the dialog (`min-block-size: 100%`) beside the scrolling pane.
 - Its rail is the main sidebar seen inside Settings, so it uses the sidebar's own row tokens, and selection is kept on hover and press so every skin shows it. The rail groups the sections into two categories: **Account** (Account and Connected devices) and **App** (Appearance, Controls, Updates, and Permissions on Android).
 - A **Search** field sits at the top of the rail, with the shared `/` keycap hint at its end. The `/` shortcut focuses it, it matches individual setting parts across every category, and choosing a result jumps straight to that part.
 - The right column tops the scrolling pane with a header holding the `Settings / <Section>` breadcrumb, the single visible section heading and the circular Close button, separated from the pane below by a hairline `--border`. Any in-pane heading that repeats the section stays visually clipped.
@@ -721,7 +734,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - **Phone** is a full-screen page whose index files the sections as separate rounded cards, one per category under a visible category heading (**Account** and **App**, matching the wide rail categories and hiding **Permissions** off Android), each card at the surface radius with hairline row dividers inside it and inset focus rings, with no search field. It scrolls with the page rather than in a pane of its own.
 - Every section is named once by the header (the centered phone header title or the wide section heading), with a back-to-settings action. Index rows are single-line: a 3-track grid center-aligns the leading 32px icon tile, the section label and the trailing chevron on one row 12px taller than `--touch-min`, with no description line below the label. Rows carry no current-value summary on the right side.
 - Both layouts share the controls, the saved values and the section query.
-- **Appearance** fits one screen: a **Design** group (Color mode, Theme, Text size) and a **Contrast** group (App contrast, Border contrast, Contrast color) with a **Reset** action that wakes once something differs.
+- **Appearance** is one **Theme** card: Color mode, Accent, Contrast and Text size.
 - **Account** shows the signed-in user's name, their phone number and email when set, and their role as one row each.
 - Settings holds no user, code or History panel: managers have the [Users](#users) and [History](#history) pages in the sidebar.
 - **Sign out** is a destructive action row in its own card at the end of **Account**. Connected devices opens as its own section inside Settings; the recycle bin, History and Users open from the sidebar's Manage group, not from Settings.
@@ -793,7 +806,7 @@ Read this list against the change and report each answer.
 - **Bar**: every measure in Section 1 holds for the changed screen, and anything new reuses the surrounding tokens, shapes and families.
 - **Widths**: phone at 320, 360 and 767 pixels, the 768 boundary, an intermediate wide width and the widest page, each with a long company name and a safe-area inset.
 - **Presentations**: the same page keeps its drafts, its scroll position and its open calculator when the window crosses 768 pixels.
-- **Skins**: all five in light and dark, a live System switch, a saved appearance after reload, and raised app and border contrast on the changed surface.
+- **Skins**: all five in light and dark, a live System switch, a saved appearance after reload, and soft and raised contrast on the changed surface.
 - **States**: populated, empty, loading, error, disabled, focused, hovered, selected, dragging and pressed.
 - **Text fit**: labels, units, suffixes and action labels inside their bounds at 100 percent and at 125 percent, then recheck a dropdown selection and reopening and the phone-to-wide transition.
 - **Shapes**: circular controls equal in both dimensions, with shared radii and accurate concentric insets, no pinched or flared corner, and no off-centre glyph.
