@@ -409,10 +409,18 @@ export function RegisterTable({
         if (identity !== cache.identity) {
           cache.identity = identity;
           element.style.setProperty("--register-identity-w", identity);
+          element.parentElement?.style.setProperty(
+            "--register-identity-w",
+            identity,
+          );
         }
         if (actions !== cache.actions) {
           cache.actions = actions;
           element.style.setProperty("--register-actions-w", actions);
+          element.parentElement?.style.setProperty(
+            "--register-actions-w",
+            actions,
+          );
         }
       },
       onScroll: (element: HTMLElement) => {
@@ -439,24 +447,24 @@ export function RegisterTable({
   useHorizontalScrollRestore(viewport, scrollRestoreOptions);
 
   return (
-    // The row click only extends the record name's own button, which stays
-    // the keyboard and screen-reader way in; the region keeps tab focus for
-    // sideways scrolling.
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Pointer shortcut for the focusable record name button.
-    <div
-      ref={viewport}
-      // The two pinned columns own both cut edges, so the table paints no
-      // band of its own over either one.
-      className="register-table-scroll"
-      role="region"
-      aria-label={label}
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll the table.
-      tabIndex={0}
-      onClick={openClickedRow}
-      onFocus={clearPinnedActionColumn}
-    >
-      {children}
-      {footer}
+    <div className="register-table-frame">
+      {/* The row click only extends the record name's own button, which stays
+          the keyboard and screen-reader way in; the region keeps tab focus for
+          sideways scrolling. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Pointer shortcut for the focusable record name button. */}
+      <div
+        ref={viewport}
+        className="register-table-scroll"
+        role="region"
+        aria-label={label}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll the table.
+        tabIndex={0}
+        onClick={openClickedRow}
+        onFocus={clearPinnedActionColumn}
+      >
+        {children}
+        {footer}
+      </div>
     </div>
   );
 }

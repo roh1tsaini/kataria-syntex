@@ -258,7 +258,7 @@ function packageStylesheet(id: string, base: string): string {
  * a utility; it is a custom class that must be defined in the eager CSS. */
 function tailwindUtilities(candidates: string[]): Promise<Set<string>> {
   return compile(readSource("..", "globals.css"), {
-    base: APP_DIR,
+    base: resolve(MAIN_DIR, "ui"),
     loadStylesheet: async (id, base) => {
       const path =
         id.startsWith(".") || id.startsWith("/")

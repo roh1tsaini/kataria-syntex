@@ -1457,8 +1457,8 @@
  * A table that fits is clipped rather than scrolled, so sticking works; a
  * wider one scrolls sideways and its header follows the page through a
  * scroll-linked timeline. RegisterTable sets data-overflow and the travel.
- * A register table paints no edge fade of its own: its pinned identity and
- * action columns mark both cut edges with crisp hairlines. */
+ * Sideways edge fades live on `.register-table-frame` in scroll-fade.css,
+ * starting beside the pinned columns without fading their hairlines. */
 .register-table-scroll {
   container: register-table / inline-size;
   contain: layout style;

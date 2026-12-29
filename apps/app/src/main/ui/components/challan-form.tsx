@@ -2521,87 +2521,91 @@ export function ChallanForm({
                 })
               ) : (
                 <>
-                  <div className="entry-table-wrap">
-                    <table
-                      className="entry-table challan-entry-table"
-                      aria-label="Challan items"
-                      data-actions={customRows.length > 1 ? undefined : "none"}
-                    >
-                      <thead>
-                        <tr>
-                          <th scope="col">#</th>
-                          <th scope="col" className="entry-col-code">
-                            Box #
-                          </th>
-                          <th scope="col" className="entry-col-code">
-                            Lot #
-                          </th>
-                          <th scope="col" className="entry-col-picker">
-                            Denier / quality
-                          </th>
-                          <th scope="col" className="entry-col-picker">
-                            Color
-                          </th>
-                          <th
-                            scope="col"
-                            className="entry-th-num entry-col-num"
-                          >
-                            Gross (kg)
-                          </th>
-                          <th
-                            scope="col"
-                            className="entry-th-num entry-col-num entry-col-base-tare"
-                          >
-                            Base tare (kg)
-                          </th>
-                          <th
-                            scope="col"
-                            className="entry-th-num entry-col-num"
-                          >
-                            Tare (kg)
-                          </th>
-                          <th
-                            scope="col"
-                            className="entry-th-num entry-col-num"
-                          >
-                            Net (kg)
-                          </th>
-                          <th
-                            scope="col"
-                            className="entry-th-num entry-col-count"
-                          >
-                            Bags
-                          </th>
-                          <th
-                            scope="col"
-                            className="entry-th-num entry-col-count"
-                          >
-                            Cones
-                          </th>
-                          <th scope="col" className="entry-th-actions">
-                            <span className="sr-only">Actions</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {customRows.map((row, index) => (
-                          <CustomEntryRow
-                            key={row.key}
-                            row={row}
-                            index={index}
-                            canRemove={customRows.length > 1}
-                            qualityOptions={qualityOptions}
-                            colorOptions={colorOptions}
-                            errors={
-                              customRowErrors[row.key] ?? EMPTY_ROW_ERRORS
-                            }
-                            tareItems={tareItems}
-                            onPatch={patchCustomRow}
-                            onRemove={removeCustomRow}
-                          />
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="entry-table-frame">
+                    <div className="entry-table-wrap">
+                      <table
+                        className="entry-table challan-entry-table"
+                        aria-label="Challan items"
+                        data-actions={
+                          customRows.length > 1 ? undefined : "none"
+                        }
+                      >
+                        <thead>
+                          <tr>
+                            <th scope="col">#</th>
+                            <th scope="col" className="entry-col-code">
+                              Box #
+                            </th>
+                            <th scope="col" className="entry-col-code">
+                              Lot #
+                            </th>
+                            <th scope="col" className="entry-col-picker">
+                              Denier / quality
+                            </th>
+                            <th scope="col" className="entry-col-picker">
+                              Color
+                            </th>
+                            <th
+                              scope="col"
+                              className="entry-th-num entry-col-num"
+                            >
+                              Gross (kg)
+                            </th>
+                            <th
+                              scope="col"
+                              className="entry-th-num entry-col-num entry-col-base-tare"
+                            >
+                              Base tare (kg)
+                            </th>
+                            <th
+                              scope="col"
+                              className="entry-th-num entry-col-num"
+                            >
+                              Tare (kg)
+                            </th>
+                            <th
+                              scope="col"
+                              className="entry-th-num entry-col-num"
+                            >
+                              Net (kg)
+                            </th>
+                            <th
+                              scope="col"
+                              className="entry-th-num entry-col-count"
+                            >
+                              Bags
+                            </th>
+                            <th
+                              scope="col"
+                              className="entry-th-num entry-col-count"
+                            >
+                              Cones
+                            </th>
+                            <th scope="col" className="entry-th-actions">
+                              <span className="sr-only">Actions</span>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {customRows.map((row, index) => (
+                            <CustomEntryRow
+                              key={row.key}
+                              row={row}
+                              index={index}
+                              canRemove={customRows.length > 1}
+                              qualityOptions={qualityOptions}
+                              colorOptions={colorOptions}
+                              errors={
+                                customRowErrors[row.key] ?? EMPTY_ROW_ERRORS
+                              }
+                              tareItems={tareItems}
+                              onPatch={patchCustomRow}
+                              onRemove={removeCustomRow}
+                            />
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                   <div className="entry-table-toolbar">
                     <Button

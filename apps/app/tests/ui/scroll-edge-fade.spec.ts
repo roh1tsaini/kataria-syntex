@@ -321,16 +321,14 @@ test("a sheet keeps room for the phone keyboard", async ({
       `${name} lands scrollIntoView clear of the keyboard`,
     ).toBeGreaterThanOrEqual(KEYBOARD_PAD - 1);
 
-    // With the keyboard closed no band stands in for it, so the end scroll
-    // padding is the sheet's own room again and the fix never takes normal
-    // focus or scrolling with it.
+    // With the keyboard closed the keyboard pad drops away; only the shared
+    // fade floor remains as scroll padding while content padding resets.
     await padSheet(scroller, 0);
     const resting = await sheetPadding(scroller);
-    // The row sheet keeps its own grid inset under the pad; the islands hold
-    // nothing else once the keyboard closes.
-    expect(resting.end, `${name} drops the keyboard padding`).toBe(
-      selector === ".row-sheet-body" ? 16 : 0,
-    );
+    expect(
+      resting.end,
+      `${name} drops the keyboard padding to fade floor`,
+    ).toBe(28);
     expect(resting.contentEnd, `${name} drops the keyboard's content pad`).toBe(
       selector === ".row-sheet-body" ? 16 : 0,
     );
@@ -380,4 +378,287 @@ test("a sheet keeps room for the phone keyboard", async ({
   await page.goto("/tests/ui/fixtures/overlays.html?kind=scan&rows=2");
   await page.locator('[data-testid="toggle"]').click();
   await checkSheet("the row sheet", ".row-sheet-body");
+});
+
+test("scroll-edge fades follow scroll position, stay on under reduced motion, turn off in high contrast, and add no scroll height", async ({
+  page,
+  isMobile,
+}) => {
+  await page.route("**/api/orders/rows*", async (route) => {
+    const resp = await route.fetch();
+    const body = (await resp.json()) as {
+      rows: Record<string, unknown>[];
+      next: string | null;
+      summary: Record<string, unknown>;
+    };
+    const seeds = body.rows;
+    const rows = Array.from({ length: 40 }, (_, i) => ({
+      ...seeds[i % seeds.length],
+      id: `fade-row-${i + 1}`,
+      orderId: `fade-ord-${i + 1}`,
+      orderNumber: `ORD-${String(i + 1).padStart(3, "0")}`,
+    }));
+    await route.fulfill({
+      response: resp,
+      json: {
+        ...body,
+        rows,
+        next: null,
+        summary: {
+          ...body.summary,
+          total: rows.length,
+          count: rows.length,
+          openTotal: rows.length,
+          activeCount: rows.length,
+        },
+      },
+    });
+  });
+
+  // 1. Main page overlay (vertical): top=0, middle=both, bottom=0, reduced motion active, zero added height
+  await page.goto("/orders");
+  await expect(
+    page.locator(".orders-full-line, .order-row-line, .order-row-card").first(),
+  ).toBeVisible();
+  const scroller = page
+    .locator(".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible")
+    .first();
+  await expect.poll(() => overflowOf(scroller, "y")).toBeGreaterThan(200);
+
+  const readOverlay = () =>
+    scroller.evaluate((el) => {
+      const before = getComputedStyle(el, "::before");
+      const after = getComputedStyle(el, "::after");
+      const child = el.firstElementChild as HTMLElement | null;
+      return {
+        beforeOpacity: Number.parseFloat(before.opacity),
+        afterOpacity: Number.parseFloat(after.opacity),
+        beforeAnim: before.animationName,
+        beforeDisplay: before.display,
+        afterDisplay: after.display,
+        scrollPadTop: Number.parseFloat(getComputedStyle(el).scrollPaddingTop),
+        scrollPadBottom: Number.parseFloat(
+          getComputedStyle(el).scrollPaddingBottom,
+        ),
+        scrollHeight: el.scrollHeight,
+        childHeight: child
+          ? Math.ceil(child.getBoundingClientRect().height)
+          : 0,
+      };
+    });
+
+  // Top: no top fade, bottom fade visible, reduced-motion keeps animation active, zero added height.
+  await scroller.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await settle(page);
+  const topState = await readOverlay();
+  expect(topState.beforeAnim).toBe("scroll-fade-in");
+  expect(topState.beforeOpacity).toBeLessThan(0.05);
+  expect(topState.afterOpacity).toBeGreaterThan(0.95);
+  expect(topState.scrollPadTop).toBeGreaterThanOrEqual(28);
+  expect(topState.scrollPadBottom).toBeGreaterThanOrEqual(28);
+  expect(topState.scrollHeight).toBeLessThanOrEqual(topState.childHeight + 1);
+
+  // Middle: both fades visible.
+  await scroller.evaluate((el) => {
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2);
+  });
+  await settle(page);
+  const midState = await readOverlay();
+  expect(midState.beforeOpacity).toBeGreaterThan(0.95);
+  expect(midState.afterOpacity).toBeGreaterThan(0.95);
+
+  // End: top fade visible, no bottom fade (virtualized lists grow once rows
+  // at the bottom measure, so settle at the true scroll end first).
+  await expect
+    .poll(async () => {
+      await scroller.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await settle(page);
+      return scroller.evaluate(
+        (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+      );
+    })
+    .toBeLessThanOrEqual(1);
+  const endState = await readOverlay();
+  expect(endState.beforeOpacity).toBeGreaterThan(0.95);
+  expect(endState.afterOpacity).toBeLessThan(0.05);
+
+  // High and Maximum contrast disable overlay fades.
+  for (const level of ["high", "max"]) {
+    await page.evaluate((contrast) => {
+      document.documentElement.dataset.contrast = contrast;
+    }, level);
+    await settle(page);
+    const contrastState = await readOverlay();
+    expect(contrastState.beforeDisplay, `contrast=${level} before off`).toBe(
+      "none",
+    );
+    expect(contrastState.afterDisplay, `contrast=${level} after off`).toBe(
+      "none",
+    );
+  }
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.contrast;
+  });
+
+  // 2. Masked horizontal & vertical scrollers + fitted content shows no fade.
+  if (isMobile) {
+    const chips = page.locator(".orders-stage-chips");
+    await expect(chips).toBeVisible();
+    await expect.poll(() => overflowOf(chips, "x")).toBeGreaterThan(60);
+    const readMask = (loc: Locator) =>
+      loc.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return {
+          start: Number.parseFloat(s.getPropertyValue("--scroll-fade-start")),
+          end: Number.parseFloat(s.getPropertyValue("--scroll-fade-end")),
+          anim: s.animationName,
+          mask: s.maskImage,
+          padInlineStart: Number.parseFloat(s.scrollPaddingInlineStart),
+        };
+      });
+    await chips.evaluate((el) => {
+      el.scrollLeft = 0;
+    });
+    await settle(page);
+    const chipStart = await readMask(chips);
+    expect(chipStart.anim).toContain("scroll-fade-x-start");
+    expect(chipStart.start).toBeLessThan(1);
+    expect(chipStart.end).toBeGreaterThan(10);
+    expect(chipStart.padInlineStart).toBeGreaterThanOrEqual(24);
+    await chips.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    await settle(page);
+    const chipEnd = await readMask(chips);
+    expect(chipEnd.start).toBeGreaterThan(10);
+    expect(chipEnd.end).toBeLessThan(1);
+
+    // High contrast disables masks too.
+    await page.evaluate(() => {
+      document.documentElement.dataset.contrast = "high";
+    });
+    await settle(page);
+    const chipContrast = await readMask(chips);
+    expect(chipContrast.mask).toBe("none");
+    await page.evaluate(() => {
+      delete document.documentElement.dataset.contrast;
+    });
+
+    // Fitted content on short page shows neither fade.
+    await page.goto("/downloads");
+    await page.locator(".mobile-nav-trigger").waitFor();
+    await settle(page);
+    const fitState = await page
+      .locator(".shell-scroll:visible")
+      .first()
+      .evaluate((el) => ({
+        overflow: el.scrollHeight - el.clientHeight,
+        beforeOpacity: Number.parseFloat(
+          getComputedStyle(el, "::before").opacity,
+        ),
+        afterOpacity: Number.parseFloat(
+          getComputedStyle(el, "::after").opacity,
+        ),
+      }));
+    if (fitState.overflow <= 0) {
+      expect(fitState.beforeOpacity).toBe(0);
+      expect(fitState.afterOpacity).toBe(0);
+    }
+    return;
+  }
+
+  // Wide: check short sidebar mask (both ends) and overflowing table frame overlay.
+  await page.setViewportSize({ width: 1440, height: 360 });
+  await openWideSidebar(page);
+  const nav = page.locator(".shell-navigation");
+  await expect.poll(() => overflowOf(nav, "y")).toBeGreaterThan(80);
+  await nav.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await settle(page);
+  const navStart = await nav.evaluate((el) => ({
+    start: Number.parseFloat(
+      getComputedStyle(el).getPropertyValue("--scroll-fade-start"),
+    ),
+    end: Number.parseFloat(
+      getComputedStyle(el).getPropertyValue("--scroll-fade-end"),
+    ),
+    padTop: Number.parseFloat(getComputedStyle(el).scrollPaddingTop),
+  }));
+  expect(navStart.start).toBeLessThan(1);
+  expect(navStart.end).toBeGreaterThan(20);
+  expect(navStart.padTop).toBeGreaterThanOrEqual(28);
+  await nav.evaluate((el) => {
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2);
+  });
+  await settle(page);
+  const navMid = await nav.evaluate((el) => ({
+    start: Number.parseFloat(
+      getComputedStyle(el).getPropertyValue("--scroll-fade-start"),
+    ),
+    end: Number.parseFloat(
+      getComputedStyle(el).getPropertyValue("--scroll-fade-end"),
+    ),
+  }));
+  expect(navMid.start).toBeGreaterThan(20);
+  expect(navMid.end).toBeGreaterThan(20);
+
+  // Sideways register table frame overlay starts beside pinned identity column.
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.goto("/job-work");
+  await openWideSidebar(page);
+  const frame = page.locator(".register-table-frame:visible").first();
+  const table = frame.locator(".register-table-scroll");
+  await expect(table).toHaveAttribute("data-overflow", "scroll");
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  await table.evaluate((el) => {
+    el.scrollLeft = 0;
+  });
+  await settle(page);
+  const tblStart = await frame.evaluate((el) => ({
+    beforeOpacity: Number.parseFloat(getComputedStyle(el, "::before").opacity),
+    afterOpacity: Number.parseFloat(getComputedStyle(el, "::after").opacity),
+    afterRight: Number.parseFloat(getComputedStyle(el, "::after").right),
+    actionsW: Number.parseFloat(
+      getComputedStyle(el).getPropertyValue("--register-actions-w"),
+    ),
+  }));
+  expect(tblStart.beforeOpacity).toBeLessThan(0.05);
+  expect(tblStart.afterOpacity).toBeGreaterThan(0.95);
+  expect(Math.abs(tblStart.afterRight - tblStart.actionsW)).toBeLessThanOrEqual(
+    1,
+  );
+  await table.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await settle(page);
+  const tblEnd = await frame.evaluate((el) => ({
+    beforeOpacity: Number.parseFloat(getComputedStyle(el, "::before").opacity),
+    afterOpacity: Number.parseFloat(getComputedStyle(el, "::after").opacity),
+  }));
+  expect(tblEnd.beforeOpacity).toBeGreaterThan(0.95);
+  expect(tblEnd.afterOpacity).toBeLessThan(0.05);
+
+  // Fitted content shows neither fade.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/users");
+  await settle(page);
+  const wideFit = await page
+    .locator(".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible")
+    .first()
+    .evaluate((el) => ({
+      overflow: el.scrollHeight - el.clientHeight,
+      beforeOpacity: Number.parseFloat(
+        getComputedStyle(el, "::before").opacity,
+      ),
+      afterOpacity: Number.parseFloat(getComputedStyle(el, "::after").opacity),
+    }));
+  if (wideFit.overflow <= 0) {
+    expect(wideFit.beforeOpacity).toBe(0);
+    expect(wideFit.afterOpacity).toBe(0);
+  }
 });

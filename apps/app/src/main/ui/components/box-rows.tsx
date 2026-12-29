@@ -108,41 +108,43 @@ export function BoxTable({
   children: ReactNode;
 }) {
   return (
-    <div className="entry-table-wrap">
-      <table className="entry-table br-table" aria-label={label}>
-        <thead>
-          <tr>
-            <th scope="col" className="br-col-lot">
-              Lot
-            </th>
-            <th scope="col" className="br-col-yarn">
-              Denier
-            </th>
-            <th scope="col" className="br-col-yarn">
-              Color
-            </th>
-            <th scope="col" className="br-col-box">
-              Box
-            </th>
-            <th scope="col" className="entry-th-num br-col-count">
-              Cones
-            </th>
-            <th scope="col" className="entry-th-num br-col-weight">
-              Gross kg
-            </th>
-            <th scope="col" className="entry-th-num br-col-weight">
-              Tare kg
-            </th>
-            <th scope="col" className="entry-th-num br-col-weight">
-              Net kg
-            </th>
-            <th scope="col" className="entry-th-actions">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        {children}
-      </table>
+    <div className="entry-table-frame">
+      <div className="entry-table-wrap">
+        <table className="entry-table br-table" aria-label={label}>
+          <thead>
+            <tr>
+              <th scope="col" className="br-col-lot">
+                Lot
+              </th>
+              <th scope="col" className="br-col-yarn">
+                Denier
+              </th>
+              <th scope="col" className="br-col-yarn">
+                Color
+              </th>
+              <th scope="col" className="br-col-box">
+                Box
+              </th>
+              <th scope="col" className="entry-th-num br-col-count">
+                Cones
+              </th>
+              <th scope="col" className="entry-th-num br-col-weight">
+                Gross kg
+              </th>
+              <th scope="col" className="entry-th-num br-col-weight">
+                Tare kg
+              </th>
+              <th scope="col" className="entry-th-num br-col-weight">
+                Net kg
+              </th>
+              <th scope="col" className="entry-th-actions">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          {children}
+        </table>
+      </div>
     </div>
   );
 }

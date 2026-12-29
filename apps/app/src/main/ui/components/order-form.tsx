@@ -1065,58 +1065,63 @@ export function OrderForm({
                   );
                 })
               ) : (
-                <div className="entry-table-wrap">
-                  <table
-                    className="entry-table order-entry-table"
-                    aria-label="Items"
-                    data-actions={lines.length > 1 ? undefined : "none"}
-                  >
-                    <thead>
-                      <tr>
-                        <th scope="col">#</th>
-                        <th scope="col" className="entry-col-picker">
-                          Denier / quality
-                        </th>
-                        <th scope="col" className="entry-col-picker">
-                          Color
-                        </th>
-                        <th
-                          scope="col"
-                          className="entry-th-num entry-col-count"
-                        >
-                          Cones
-                        </th>
-                        <th scope="col" className="entry-th-num entry-col-num">
-                          Rough weight (kg)
-                        </th>
-                        <th scope="col" className="entry-col-picker">
-                          Job worker
-                        </th>
-                        <th scope="col" className="entry-th-actions">
-                          <span className="sr-only">Actions</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lines.map((line, index) => (
-                        <OrderLineRow
-                          key={line.key}
-                          line={line}
-                          index={index}
-                          canRemove={lines.length > 1}
-                          qualityOptions={qualityOptions}
-                          colorOptions={colorOptions}
-                          jobWorkerOptions={jobWorkerOptions}
-                          jobWorkerNameFor={jobWorkerNameFor}
-                          patch={patch}
-                          remove={removeLine}
-                          denierError={errors[`lines.${index}.denier`]}
-                          kgError={errors[`lines.${index}.targetKg`]}
-                          conesError={errors[`lines.${index}.targetCones`]}
-                        />
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="entry-table-frame">
+                  <div className="entry-table-wrap">
+                    <table
+                      className="entry-table order-entry-table"
+                      aria-label="Items"
+                      data-actions={lines.length > 1 ? undefined : "none"}
+                    >
+                      <thead>
+                        <tr>
+                          <th scope="col">#</th>
+                          <th scope="col" className="entry-col-picker">
+                            Denier / quality
+                          </th>
+                          <th scope="col" className="entry-col-picker">
+                            Color
+                          </th>
+                          <th
+                            scope="col"
+                            className="entry-th-num entry-col-count"
+                          >
+                            Cones
+                          </th>
+                          <th
+                            scope="col"
+                            className="entry-th-num entry-col-num"
+                          >
+                            Rough weight (kg)
+                          </th>
+                          <th scope="col" className="entry-col-picker">
+                            Job worker
+                          </th>
+                          <th scope="col" className="entry-th-actions">
+                            <span className="sr-only">Actions</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {lines.map((line, index) => (
+                          <OrderLineRow
+                            key={line.key}
+                            line={line}
+                            index={index}
+                            canRemove={lines.length > 1}
+                            qualityOptions={qualityOptions}
+                            colorOptions={colorOptions}
+                            jobWorkerOptions={jobWorkerOptions}
+                            jobWorkerNameFor={jobWorkerNameFor}
+                            patch={patch}
+                            remove={removeLine}
+                            denierError={errors[`lines.${index}.denier`]}
+                            kgError={errors[`lines.${index}.targetKg`]}
+                            conesError={errors[`lines.${index}.targetCones`]}
+                          />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
               {phone ? (

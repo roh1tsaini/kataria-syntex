@@ -444,13 +444,21 @@ for (const theme of ["light", "dark"] as const) {
     });
     const lifted = strip.locator('.work-tab[data-dragging="true"]');
     // A new tab grows into the strip, so its resting place is read afterwards.
+    // Ignore the permanent scroll-edge fade animations attached to the list.
     await expect
       .poll(() =>
         strip.evaluate(
           (element) =>
             !element
               .getAnimations({ subtree: true })
-              .some((animation) => animation.playState === "running"),
+              .some(
+                (animation) =>
+                  animation.playState === "running" &&
+                  !(
+                    animation instanceof CSSAnimation &&
+                    animation.animationName.startsWith("scroll-fade-")
+                  ),
+              ),
         ),
       )
       .toBe(true);

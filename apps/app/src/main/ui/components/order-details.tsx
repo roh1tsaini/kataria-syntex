@@ -1161,65 +1161,67 @@ export function OrderDetailsPage({
                     No linked job work lots or challans yet.
                   </p>
                 ) : (
-                  <div className="order-details-table-wrap">
-                    <table className="order-details-table order-details-linked-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Record</th>
-                          <th scope="col">Type</th>
-                          <th scope="col">Status</th>
-                          <th scope="col">Date</th>
-                          <th scope="col">Party</th>
-                          <th scope="col" className="order-details-num">
-                            Net weight (kg)
-                          </th>
-                          <th scope="col" className="order-details-num">
-                            Cones
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {linkedRecords.map((item) => (
-                          <tr key={`${item.kind}-${item.id}`}>
-                            <td>
-                              {canViewRecord(item.kind) ? (
-                                <Link
-                                  className="record-link"
-                                  to={orderLinkedRecordHref(item)}
-                                  aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
-                                >
-                                  {item.number}
-                                </Link>
-                              ) : (
-                                item.number
-                              )}
-                            </td>
-                            <td>{linkedRecordLabels[item.kind]}</td>
-                            <td>
-                              {item.status ? (
-                                <Badge variant="secondary">
-                                  {linkedRecordStatusLabel(item.status)}
-                                </Badge>
-                              ) : (
-                                <MutedValue>-</MutedValue>
-                              )}
-                            </td>
-                            <td>{fmtDay(item.date)}</td>
-                            <td>
-                              {item.partyName || <MutedValue>-</MutedValue>}
-                            </td>
-                            <td className="order-details-num tabular-nums">
-                              {fmtKg(item.netKg)}
-                            </td>
-                            <td className="order-details-num tabular-nums">
-                              {item.cones !== null && item.cones > 0
-                                ? fmtInt(item.cones)
-                                : "-"}
-                            </td>
+                  <div className="order-details-table-frame">
+                    <div className="order-details-table-wrap">
+                      <table className="order-details-table order-details-linked-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Record</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Date</th>
+                            <th scope="col">Party</th>
+                            <th scope="col" className="order-details-num">
+                              Net weight (kg)
+                            </th>
+                            <th scope="col" className="order-details-num">
+                              Cones
+                            </th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {linkedRecords.map((item) => (
+                            <tr key={`${item.kind}-${item.id}`}>
+                              <td>
+                                {canViewRecord(item.kind) ? (
+                                  <Link
+                                    className="record-link"
+                                    to={orderLinkedRecordHref(item)}
+                                    aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
+                                  >
+                                    {item.number}
+                                  </Link>
+                                ) : (
+                                  item.number
+                                )}
+                              </td>
+                              <td>{linkedRecordLabels[item.kind]}</td>
+                              <td>
+                                {item.status ? (
+                                  <Badge variant="secondary">
+                                    {linkedRecordStatusLabel(item.status)}
+                                  </Badge>
+                                ) : (
+                                  <MutedValue>-</MutedValue>
+                                )}
+                              </td>
+                              <td>{fmtDay(item.date)}</td>
+                              <td>
+                                {item.partyName || <MutedValue>-</MutedValue>}
+                              </td>
+                              <td className="order-details-num tabular-nums">
+                                {fmtKg(item.netKg)}
+                              </td>
+                              <td className="order-details-num tabular-nums">
+                                {item.cones !== null && item.cones > 0
+                                  ? fmtInt(item.cones)
+                                  : "-"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </section>

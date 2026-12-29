@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
+@import "./styles/scroll-fade.css";
 
 /* Native palette interpolation keeps each surface and glyph as live UI.
    Unlike a full-page image dissolve, it never overlays duplicate text. */
@@ -314,6 +315,11 @@
   --table-row-padding: 8px;
   --table-head-h: 40px;
   --focus-room: 6px;
+  /* Scroll-edge fade sizes and travel ramp (CSS-only scroll-driven fades in
+     src/main/ui/styles/scroll-fade.css). */
+  --scroll-fade-y: 28px;
+  --scroll-fade-x: 24px;
+  --scroll-fade-travel: 40px;
   /* Tailwind v4 reads these to build its `.text-xs` and `.text-sm`
      utilities, so they carry the same `--text-scale` step as the app's own
      type tokens. Without them the utility family would fall back to fixed

@@ -113,8 +113,6 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
   list-style: none;
-  /* Older sums leave softly under the heading instead of being cut in half. */
-  mask-image: linear-gradient(transparent, black var(--space-4));
 }
 
 .calculator-history-list::-webkit-scrollbar {
