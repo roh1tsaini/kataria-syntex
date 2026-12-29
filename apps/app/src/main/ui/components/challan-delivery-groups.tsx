@@ -30,6 +30,7 @@ import { BoxRows, type BoxRowItem } from "./box-rows";
 import { TareBreakdownTrigger } from "./tare-controls";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Switch } from "@/ui/components/ui/switch";
 import { Checkbox } from "./ui/checkbox";
 import { Dialog, DialogContent } from "./ui/dialog";
 import { Field, FieldLabel } from "./ui/field";
@@ -678,18 +679,13 @@ function FinishRowSwitch({
             {askText}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          className="dc-switch"
-          aria-checked={checked}
+        <Switch
           aria-labelledby={labelId}
           aria-describedby={questionId}
+          checked={checked}
           disabled={disabled}
-          onClick={() => onToggle(!checked)}
-        >
-          <span className="dc-switch-thumb" aria-hidden="true" />
-        </button>
+          onCheckedChange={onToggle}
+        />
       </div>
     );
   }
@@ -698,17 +694,12 @@ function FinishRowSwitch({
       <span id={labelId} className="dc-finish-label">
         Row finished
       </span>
-      <button
-        type="button"
-        role="switch"
-        className="dc-switch"
-        aria-checked={checked}
+      <Switch
         aria-labelledby={labelId}
+        checked={checked}
         disabled={disabled}
-        onClick={() => onToggle(!checked)}
-      >
-        <span className="dc-switch-thumb" aria-hidden="true" />
-      </button>
+        onCheckedChange={onToggle}
+      />
     </div>
   );
 }

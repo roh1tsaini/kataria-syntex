@@ -9,7 +9,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import {
   Link,
@@ -18,17 +17,16 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import {
-  Check,
   ChevronRight,
-  Contrast,
+  CircleArrowUp,
+  CircleUserRound,
   LogOut,
   MonitorSmartphone,
+  Paintbrush,
   RefreshCw,
   Search,
   ShieldCheck,
-  SlidersHorizontal,
-  SunMoon,
-  UserRound,
+  ToggleRight,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -57,10 +55,15 @@ import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import {
-  ContrastSettings,
+  AppearanceSettings,
   HapticSettings,
-  TextSizeControl,
 } from "@/ui/components/appearance-settings";
+import {
+  SettingsActionRow,
+  SettingsGroup,
+  SettingsRow,
+  SettingsTile,
+} from "@/ui/components/settings-group";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { anyTabHasUnsavedWork } from "@/ui/lib/tab-work-state";
 import {
@@ -75,16 +78,8 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { SettingsReturnContext } from "@/ui/hooks/use-settings-navigation";
 import { hasPendingSave } from "@/ui/lib/save-guard";
-import { THEME_OPTIONS } from "@/ui/components/ui/theme-select";
-import {
-  SKINS,
-  useTheme,
-  type Skin,
-  type ThemePreference,
-} from "@/ui/hooks/use-theme";
-import { cn } from "@/ui/lib/cn";
+import { Switch } from "@/ui/components/ui/switch";
 import "./shell.css";
-import "./ui/switch.css";
 
 const PermissionsPane = lazyRoute(() =>
   import("@/ui/components/android-permissions").then((m) => ({
@@ -113,17 +108,10 @@ const QrApproveDialog = lazyRoute(() =>
   })),
 );
 type SectionId =
-  | "appearance"
-  | "contrast"
-  | "controls"
-  | "updates"
-  | "permissions"
-  | "devices"
-  | "account";
+  "appearance" | "controls" | "updates" | "permissions" | "devices" | "account";
 
 const SECTION_ORDER: SectionId[] = [
   "appearance",
-  "contrast",
   "controls",
   "updates",
   "devices",
@@ -131,7 +119,6 @@ const SECTION_ORDER: SectionId[] = [
 ];
 const ANDROID_SECTION_ORDER: SectionId[] = [
   "appearance",
-  "contrast",
   "controls",
   "updates",
   "permissions",
@@ -151,19 +138,15 @@ function useSectionOrder(): SectionId[] {
 const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
   appearance: {
     label: "Appearance",
-    icon: SunMoon,
-  },
-  contrast: {
-    label: "Contrast",
-    icon: Contrast,
+    icon: Paintbrush,
   },
   controls: {
     label: "Controls",
-    icon: SlidersHorizontal,
+    icon: ToggleRight,
   },
   updates: {
     label: "Updates",
-    icon: RefreshCw,
+    icon: CircleArrowUp,
   },
   permissions: {
     label: "Permissions",
@@ -175,201 +158,13 @@ const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
   },
   account: {
     label: "Account",
-    icon: UserRound,
+    icon: CircleUserRound,
   },
 };
 
-function Row({
-  id,
-  label,
-  hint,
-  tone,
-  wide = false,
-  children,
-}: {
-  id?: string;
-  label: string;
-  hint?: string;
-  tone?: "default" | "error";
-  wide?: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <div id={id} className={cn("settings-row", wide && "settings-row-wide")}>
-      <div className="min-w-0 flex-1">
-        <p className="settings-row-title">{label}</p>
-        {hint && (
-          <p
-            className={cn(
-              "settings-row-hint",
-              tone === "error" && "text-destructive font-medium",
-            )}
-            role={tone === "error" ? "alert" : undefined}
-          >
-            {hint}
-          </p>
-        )}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function ModePreview({ mode, skin }: { mode: ThemePreference; skin: Skin }) {
-  return (
-    <span className="mode-preview" data-mode={mode} aria-hidden="true">
-      {(["light", "dark"] as const).map((previewMode) => (
-        <span
-          key={previewMode}
-          className="mode-preview-scene"
-          data-skin={skin}
-          data-mode-preview={previewMode}
-        >
-          <span className="mode-preview-sidebar">
-            <span className="mode-preview-nav-logo" />
-            <span className="mode-preview-nav-line" />
-            <span className="mode-preview-nav-line" />
-            <span className="mode-preview-nav-line" />
-          </span>
-          <span className="mode-preview-main">
-            <span className="mode-preview-topbar">
-              <span className="mode-preview-page-title" />
-              <span className="mode-preview-topbar-action" />
-            </span>
-            <span className="mode-preview-lines">
-              <span />
-              <span />
-            </span>
-            <span className="mode-preview-data-row">
-              <span />
-              <span />
-            </span>
-            <span className="mode-preview-popup">
-              <span />
-              <span />
-              <span />
-            </span>
-          </span>
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function SkinOption({
-  option,
-  checked,
-  onSelect,
-}: {
-  option: (typeof SKINS)[number];
-  checked: boolean;
-  onSelect: (value: Skin) => void;
-}) {
-  return (
-    <label className="skin-option">
-      <input
-        type="radio"
-        name="appearance-skin"
-        value={option.value}
-        checked={checked}
-        onChange={() => onSelect(option.value)}
-        className="sr-only"
-      />
-      <span className="skin-preview" data-skin={option.value} aria-hidden>
-        <span className="skin-preview-sidebar">
-          <span className="skin-preview-logo" />
-          <span className="skin-preview-nav skin-preview-nav-active" />
-          <span className="skin-preview-nav" />
-          <span className="skin-preview-nav" />
-        </span>
-        <span className="skin-preview-content">
-          <span className="skin-preview-title" />
-          <span className="skin-preview-metrics">
-            <span />
-            <span />
-          </span>
-          <span className="skin-preview-table">
-            <span />
-            <span />
-            <span />
-          </span>
-        </span>
-        <span className="skin-preview-action" />
-      </span>
-      <span className="skin-option-copy">
-        <span>{option.label}</span>
-      </span>
-      {checked && (
-        <span className="appearance-check" aria-hidden="true">
-          <Check />
-        </span>
-      )}
-    </label>
-  );
-}
-
-function AppearancePane() {
-  const { preference, setTheme, skin, setSkin } = useTheme();
-  return (
-    <div className="settings-appearance">
-      <fieldset id="setting-color-mode" className="appearance-section">
-        <legend className="appearance-legend">Color mode</legend>
-        <div className="mode-options">
-          {THEME_OPTIONS.map((option) => (
-            <label key={option.value} className="mode-option">
-              <input
-                type="radio"
-                name="appearance-mode"
-                value={option.value}
-                checked={preference === option.value}
-                onChange={() => setTheme(option.value)}
-                className="sr-only"
-              />
-              <ModePreview mode={option.value} skin={skin} />
-              <span className="mode-option-caption">
-                <span>{option.label}</span>
-              </span>
-              {/* A tick beside the fill, so the chosen tile also reads as
-                  chosen in High contrast, in forced colors and to anyone who
-                  cannot separate the two fills. */}
-              {preference === option.value && (
-                <span className="appearance-check" aria-hidden="true">
-                  <Check />
-                </span>
-              )}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset id="setting-theme" className="appearance-section">
-        <legend className="appearance-legend">Theme</legend>
-        <div className="skin-options">
-          {SKINS.map((option) => (
-            <SkinOption
-              key={option.value}
-              option={option}
-              checked={skin === option.value}
-              onSelect={setSkin}
-            />
-          ))}
-        </div>
-      </fieldset>
-      <TextSizeControl />
-    </div>
-  );
-}
-
-function ContrastPane() {
-  return (
-    <div className="settings-appearance">
-      <ContrastSettings />
-    </div>
-  );
-}
-
 function DesktopStartupSettings() {
   const bridge = desktopBridge();
-  const id = useId();
+  const labelId = useId();
   const [settings, setSettings] = useState<DesktopStartupSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -406,52 +201,37 @@ function DesktopStartupSettings() {
   };
 
   return (
-    <Row
+    <SettingsRow
       id="setting-startup"
       label="Start with system"
+      labelId={labelId}
       tone={error ? "error" : undefined}
       hint={
         error ??
-        (supported
-          ? "Opens minimized when you sign in to this computer."
-          : "Start with system is available on Windows and macOS.")
+        (settings === null
+          ? "Checking…"
+          : supported
+            ? "Opens minimized when you sign in to this computer."
+            : "Start with system is available on Windows and macOS.")
       }
     >
-      {settings === null ? (
-        <span className="text-(length:--text-body) text-muted-foreground">
-          {error ? "Unavailable" : "Checking…"}
-        </span>
-      ) : (
-        <div className="flex items-center gap-2">
-          <span
-            id={`${id}-state`}
-            className="text-(length:--text-body) text-muted-foreground"
-          >
-            {settings.openAtLogin ? "On" : "Off"}
-          </span>
-          <button
-            type="button"
-            role="switch"
-            className="ui-switch"
-            aria-label="Start with system"
-            aria-checked={settings.openAtLogin}
-            aria-describedby={`${id}-state`}
-            disabled={!supported || busy}
-            onClick={() => void toggle()}
-          >
-            <span className="ui-switch-thumb" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-    </Row>
+      <Switch
+        aria-labelledby={labelId}
+        checked={settings?.openAtLogin ?? false}
+        disabled={!supported || busy}
+        onCheckedChange={() => void toggle()}
+      />
+    </SettingsRow>
   );
 }
 
 function ControlsPane() {
   return (
-    <div className="settings-appearance">
-      <DesktopStartupSettings />
-      <HapticSettings />
+    <div className="settings-stack">
+      <SettingsGroup title="This device">
+        <DesktopStartupSettings />
+        <HapticSettings />
+      </SettingsGroup>
       <KeyboardShortcuts />
     </div>
   );
@@ -468,46 +248,36 @@ const KEYBOARD_SHORTCUTS = [
 ] as const;
 
 function KeyboardShortcuts() {
-  const titleId = useId();
   return (
-    <section
+    <SettingsGroup
       id="setting-shortcuts"
-      className="appearance-section appearance-shortcuts"
-      aria-labelledby={titleId}
+      title="Keyboard shortcuts"
+      hint="Ctrl is Cmd on an Apple keyboard. N opens the New action of the page you are on."
+      className="settings-shortcuts"
     >
-      <h3 id={titleId} className="appearance-legend">
-        Keyboard shortcuts
-      </h3>
-      <p className="appearance-hint">
-        Ctrl is Cmd on an Apple keyboard. N opens the New action of the page you
-        are on.
-      </p>
-      <ul className="appearance-shortcut-list">
-        {KEYBOARD_SHORTCUTS.map((shortcut) => (
-          <li key={shortcut.label}>
-            <span className="appearance-shortcut-label">{shortcut.label}</span>
-            <span className="appearance-shortcut-keys">
-              {shortcut.keys.map((key) => (
-                <Kbd key={key}>{key}</Kbd>
-              ))}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+      {KEYBOARD_SHORTCUTS.map((shortcut) => (
+        <SettingsRow key={shortcut.label} label={shortcut.label}>
+          <span className="settings-shortcut-keys">
+            {shortcut.keys.map((key) => (
+              <Kbd key={key}>{key}</Kbd>
+            ))}
+          </span>
+        </SettingsRow>
+      ))}
+    </SettingsGroup>
   );
 }
 
 function UpdatesPane() {
   return (
-    <div className="settings-list">
-      <Row id="setting-version" label="Installed version">
-        <span className="text-(length:--text-body) tabular-nums text-muted-foreground">
+    <SettingsGroup title="App version">
+      <SettingsRow id="setting-version" label="Installed version">
+        <span className="settings-row-value tabular-nums">
           v{__APP_VERSION__}
         </span>
-      </Row>
+      </SettingsRow>
       <UpdateRow />
-    </div>
+    </SettingsGroup>
   );
 }
 
@@ -582,9 +352,8 @@ function UpdateRow() {
 
   return (
     <>
-      <Row
+      <SettingsRow
         id="setting-updates"
-        wide
         label="Update status"
         tone={failure && !staleInstallBlock ? "error" : undefined}
         hint={
@@ -596,15 +365,15 @@ function UpdateRow() {
                 : undefined))
         }
       >
-        <div className="flex w-full flex-col items-start gap-2 md:w-auto md:flex-row md:items-center md:gap-3">
+        <div className="settings-list-actions">
           {downloading && progress ? (
             <ProgressBar
               percent={progress.percent}
               totalBytes={progress.totalBytes}
-              className="w-full min-w-36 md:w-40"
+              className="min-w-36"
             />
           ) : installable ? (
-            <span className="text-(length:--text-meta) tabular-nums text-muted-foreground">
+            <span className="settings-row-hint tabular-nums">
               v{latestVersion} {androidKind === "web" ? "ready" : "available"}
             </span>
           ) : null}
@@ -630,7 +399,7 @@ function UpdateRow() {
             </LoadingButton>
           )}
         </div>
-      </Row>
+      </SettingsRow>
       {needsInstallAccess && (installable || failure === "install_blocked") && (
         <InstallAccessRow status={installAccess} />
       )}
@@ -658,8 +427,7 @@ function InstallAccessRow({ status }: { status: "prompt" | "denied" }) {
   if (!entry) return null;
   const error = permissions.errors.install_packages;
   return (
-    <Row
-      wide
+    <SettingsRow
       label="Allow app updates"
       tone={error ? "error" : undefined}
       hint={error ? `${error} ${entry.settingsHint}` : entry.settingsHint}
@@ -674,7 +442,7 @@ function InstallAccessRow({ status }: { status: "prompt" | "denied" }) {
       >
         {status === "denied" ? "Open Android settings" : entry.allowLabel}
       </LoadingButton>
-    </Row>
+    </SettingsRow>
   );
 }
 
@@ -685,7 +453,12 @@ function AccountPane() {
   const [signingOut, setSigningOut] = useState(false);
   const { confirm, dialog } = useConfirm();
   if (!user) return null;
-  const contact = [user.phone, user.email].filter(Boolean).join(" · ");
+  const details = [
+    ["Name", user.name],
+    ["Phone", user.phone],
+    ["Email", user.email],
+    ["Role", USER_ROLE_LABELS[user.role]],
+  ].filter((detail): detail is [string, string] => Boolean(detail[1]));
   async function signOut() {
     if (signingOut) return;
     if (anyTabHasUnsavedWork()) {
@@ -709,27 +482,24 @@ function AccountPane() {
     }
   }
   return (
-    <div className="flex flex-col gap-(--space-section)">
-      <div className="settings-list">
-        <div id="setting-account" className="settings-list-row">
-          <div className="settings-list-main">
-            <p className="settings-list-title">{user.name}</p>
-            {contact && <p className="settings-list-meta">{contact}</p>}
-            <p className="settings-list-meta">{USER_ROLE_LABELS[user.role]}</p>
-          </div>
-        </div>
-      </div>
-      <div id="setting-sign-out" className="settings-sign-out">
-        <LoadingButton
-          variant="outline"
-          loading={signingOut}
-          disabled={signingOut}
+    <div className="settings-stack">
+      <SettingsGroup id="setting-account" title="Your details">
+        {details.map(([label, value]) => (
+          <SettingsRow key={label} label={label}>
+            <span className="settings-row-value">{value}</span>
+          </SettingsRow>
+        ))}
+      </SettingsGroup>
+      <SettingsGroup>
+        <SettingsActionRow
+          id="setting-sign-out"
+          icon={<LogOut />}
+          label="Sign out"
+          destructive
+          busy={signingOut}
           onClick={() => void signOut()}
-        >
-          <LogOut aria-hidden />
-          Sign out
-        </LoadingButton>
-      </div>
+        />
+      </SettingsGroup>
       {dialog}
     </div>
   );
@@ -769,9 +539,7 @@ function DevicesPane() {
 function PaneBody({ id }: { id: SectionId }) {
   switch (id) {
     case "appearance":
-      return <AppearancePane />;
-    case "contrast":
-      return <ContrastPane />;
+      return <AppearanceSettings />;
     case "controls":
       return <ControlsPane />;
     case "updates":
@@ -836,8 +604,8 @@ const SETTING_CATALOG: SettingEntry[] = [
   {
     id: "setting-contrast",
     title: "Contrast",
-    section: "contrast",
-    keywords: "border color display",
+    section: "appearance",
+    keywords: "app border color display percent",
   },
   {
     id: "setting-haptics",
@@ -893,8 +661,10 @@ const SETTING_CATALOG: SettingEntry[] = [
 /** The quiet category headings the rail groups its section links under. */
 const SECTION_CATEGORIES: { label: string; sections: SectionId[] }[] = [
   { label: "Account", sections: ["account", "devices"] },
-  { label: "General", sections: ["appearance", "contrast"] },
-  { label: "App & Device", sections: ["controls", "updates", "permissions"] },
+  {
+    label: "App",
+    sections: ["appearance", "controls", "updates", "permissions"],
+  },
 ];
 
 /** True when a key press is meant as text, so a "/" shortcut must not steal it. */
@@ -1349,10 +1119,12 @@ function SettingsPage() {
                         state={{ settingsIndex: true }}
                         className="settings-nav-item"
                       >
-                        <Icon aria-hidden />
+                        <SettingsTile>
+                          <Icon />
+                        </SettingsTile>
                         <span>{SECTION_META[id].label}</span>
                         <ChevronRight
-                          className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
+                          className="settings-row-chevron"
                           aria-hidden
                         />
                       </Link>

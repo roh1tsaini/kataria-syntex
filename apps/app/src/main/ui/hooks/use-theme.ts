@@ -3,7 +3,6 @@ import { syncNativeAppearance, normalizeColorHex } from "@/lib/platform";
 import { getMotionTiming } from "@/ui/lib/motion";
 import {
   APPEARANCE_KEYS,
-  DEFAULT_BORDER_CONTRAST,
   DEFAULT_CONTRAST,
   DEFAULT_CONTRAST_COLOR,
   DEFAULT_HAPTICS_ENABLED,
@@ -18,10 +17,9 @@ import {
   resolveTheme,
   snapTextSize,
   storedChoice,
+  storedContrast,
   storedTextSize,
   subscribeHaptics,
-  type BorderContrast,
-  type Contrast,
   type ContrastColor,
   type Skin,
   type Theme,
@@ -244,16 +242,8 @@ function applyThemeWithMotion() {
 
   // Capture live colors before cancelling the old motion: this lets a quick
   // reverse start at exactly the color already visible on screen.
-  // Mode preview scenes keep their own fixed light/dark palette. Animating
-  // those extra color properties on every switch adds work without changing
-  // their appearance.
   const elements = canAnimate
-    ? [
-        root,
-        ...root.querySelectorAll<HTMLElement>(
-          "[data-skin]:not([data-mode-preview])",
-        ),
-      ]
+    ? [root, ...root.querySelectorAll<HTMLElement>("[data-skin]")]
     : [];
   const current = elements.map((element) => ({
     surfaces: paletteColors(element, MODE_SURFACE_COLORS),
@@ -272,7 +262,7 @@ function applyThemeWithMotion() {
     const animations: Animation[] = [];
     activeModeAnimations = animations;
     // Read every destination surface and text token before starting any
-    // animation: High and Maximum contrast mix secondary and muted text with
+    // animation: raised app contrast mixes secondary and muted text with
     // --background, so starting the surface animation first would capture the
     // outgoing canvas instead of the settled destination.
     const destination = elements.map((element) => ({
@@ -431,19 +421,16 @@ function setTextSize(next: number) {
   emit();
 }
 
-function setContrast(next: Contrast) {
-  contrast = parseContrast(next);
-  persist(CONTRAST_KEY, storedChoice(contrast, DEFAULT_CONTRAST));
+function setContrast(next: number) {
+  contrast = parseContrast(String(next));
+  persist(CONTRAST_KEY, storedContrast(contrast));
   applyPalette();
   emit();
 }
 
-function setBorderContrast(next: BorderContrast) {
-  borderContrast = parseBorderContrast(next);
-  persist(
-    BORDER_CONTRAST_KEY,
-    storedChoice(borderContrast, DEFAULT_BORDER_CONTRAST),
-  );
+function setBorderContrast(next: number) {
+  borderContrast = parseBorderContrast(String(next));
+  persist(BORDER_CONTRAST_KEY, storedContrast(borderContrast));
   applyPalette();
   emit();
 }
@@ -460,7 +447,7 @@ function setContrastColor(next: ContrastColor) {
 
 function resetContrast() {
   contrast = DEFAULT_CONTRAST;
-  borderContrast = DEFAULT_BORDER_CONTRAST;
+  borderContrast = DEFAULT_CONTRAST;
   contrastColor = DEFAULT_CONTRAST_COLOR;
   for (const key of [CONTRAST_KEY, BORDER_CONTRAST_KEY, CONTRAST_COLOR_KEY])
     persist(key, null);

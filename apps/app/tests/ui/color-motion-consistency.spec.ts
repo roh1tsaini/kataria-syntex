@@ -83,9 +83,8 @@ function appearance(page: Page) {
   const root = page.locator('.mode-options:has(input[name="appearance-mode"])');
   return {
     modes: root,
-    skins: page.locator(".skin-options"),
     skin: (name: string) =>
-      page.locator(`.skin-option:has(input[value="${name}"])`),
+      page.locator(`.color-disc-option:has(input[value="${name}"])`),
     mode: (name: string) => root.locator(`label:has(input[value="${name}"])`),
   };
 }
@@ -197,21 +196,16 @@ test("selected appearance choices are distinct from unselected ones and keyboard
   const view = appearance(page);
 
   await view.mode("light").click();
-  const selectedBorder = await view
-    .mode("light")
-    .evaluate((element) => getComputedStyle(element).borderColor);
-  const unselectedBorder = await view
-    .mode("dark")
-    .evaluate((element) => getComputedStyle(element).borderColor);
-  expect(selectedBorder).not.toBe(unselectedBorder);
+  const ink = (name: string) =>
+    view.mode(name).evaluate((element) => getComputedStyle(element).color);
+  expect(await ink("light")).not.toBe(await ink("dark"));
 
-  const selectedSkinBorder = await view
-    .skin("tokyo")
-    .evaluate((element) => getComputedStyle(element).borderColor);
-  const unselectedSkinBorder = await view
-    .skin("matcha")
-    .evaluate((element) => getComputedStyle(element).borderColor);
-  expect(selectedSkinBorder).not.toBe(unselectedSkinBorder);
+  // The chosen color carries a ring and a tick, never a tint alone.
+  const disc = (name: string) => view.skin(name).locator(".color-disc");
+  await expect(disc("tokyo").locator("svg")).toHaveCount(1);
+  await expect(disc("tokyo")).not.toHaveCSS("box-shadow", "none");
+  await expect(disc("matcha").locator("svg")).toHaveCount(0);
+  await expect(disc("matcha")).toHaveCSS("box-shadow", "none");
 
   // The focus ring (the skin's primary action color) must be discernible on
   // the card surface it sits on.
@@ -221,8 +215,8 @@ test("selected appearance choices are distinct from unselected ones and keyboard
   expect(ringContrast).toBeGreaterThanOrEqual(NON_TEXT_MIN);
 
   // Tab establishes keyboard modality; modifier keys alone do not.
-  const textSize = page.getByRole("combobox", {
-    name: "Text size",
+  const textSize = page.getByRole("button", {
+    name: "Increase Text size",
     exact: true,
   });
   await page.keyboard.press("Tab");
@@ -238,11 +232,11 @@ test("selected appearance choices are distinct from unselected ones and keyboard
   expect(outline.width).toBeGreaterThanOrEqual(2);
 
   const skinInput = page
-    .locator('.skin-option:has(input[value="matcha"]) input')
+    .locator('.color-disc-option:has(input[value="matcha"]) input')
     .first();
   await skinInput.focus();
   const skinOutline = await skinInput.evaluate((element) => {
-    const label = element.closest(".skin-option");
+    const label = element.closest(".color-disc-option");
     if (!label) throw new Error("Skin option label missing");
     const style = getComputedStyle(label);
     return {

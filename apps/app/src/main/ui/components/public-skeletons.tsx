@@ -60,25 +60,31 @@ function PublicHeaderSkeleton() {
 export function AuthSkeleton() {
   const devMode = import.meta.env.MODE === "dev-mode";
   const wide = useWideLayout();
-  const signInFields = (
-    <div className="flex flex-col gap-4">
-      <div className="auth-step">
-        {/* The page's own waiting block. The frame's `main` already
-         * announces the load, so this copy holds no second live region that
-         * would re-announce it. */}
-        <div className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground">
+  const signIn = (
+    <>
+      <header className="auth-pane-head">
+        <h1 className="auth-title">Sign in</h1>
+        <p className="auth-subtitle">
+          Enter your email or phone to get a sign-in code.
+        </p>
+      </header>
+      <div className="auth-form">
+        {/* The page's own waiting block. The frame's `main` already announces
+         * the load, so this copy holds no second live region that would
+         * re-announce it. */}
+        <div className="auth-loading">
           <Spinner aria-hidden />
-          <p className="text-(length:--text-body)">Loading sign-in settings…</p>
+          <p>Loading sign-in settings…</p>
+        </div>
+        <div className="auth-actions">
+          {devMode && (
+            <Button variant="outline" size="lg" disabled>
+              Open dev mode
+            </Button>
+          )}
         </div>
       </div>
-      {devMode && (
-        <div className="flex flex-col gap-2 border-t border-border pt-4">
-          <Button variant="outline" disabled>
-            Open dev mode
-          </Button>
-        </div>
-      )}
-    </div>
+    </>
   );
   return (
     <main
@@ -93,15 +99,7 @@ export function AuthSkeleton() {
           <Card className="auth-card auth-card-wide">
             <div className="auth-split">
               <section className="auth-split-form auth-pane">
-                <div className="auth-pane-inner">
-                  <header className="auth-pane-head">
-                    <h1 className="auth-title">Sign in</h1>
-                    <p className="auth-subtitle">
-                      Enter your email or phone to get a sign-in code.
-                    </p>
-                  </header>
-                  {signInFields}
-                </div>
+                <div className="auth-pane-inner">{signIn}</div>
               </section>
               <aside className="auth-split-qr auth-pane">
                 <div className="auth-pane-inner">
@@ -113,28 +111,16 @@ export function AuthSkeleton() {
                       Scan with a device that is already signed in.
                     </p>
                   </header>
-                  <div className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground">
+                  <div className="auth-loading">
                     <Spinner aria-hidden />
-                    <p className="text-(length:--text-body)">Starting…</p>
+                    <p>Starting…</p>
                   </div>
                 </div>
               </aside>
             </div>
           </Card>
         ) : (
-          <div className="auth-frame">
-            <Card className="auth-card">
-              <CardHeader>
-                <CardTitle className="auth-title" role="heading" aria-level={1}>
-                  Sign in
-                </CardTitle>
-                <CardDescription>
-                  Enter your email or phone to get a sign-in code.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>{signInFields}</CardContent>
-            </Card>
-          </div>
+          <section className="auth-single">{signIn}</section>
         )}
       </div>
     </main>

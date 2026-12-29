@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { Check, FileText, LogOut, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, FileText, LogOut, PencilLine, Plus, Trash } from "lucide-react";
 import type { WhatsAppPaneState, WhatsAppState } from "@/lib/platform-whatsapp";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
@@ -373,7 +373,7 @@ function AccountRow({
           disabled={busy}
           onClick={onStartEdit}
         >
-          <Pencil aria-hidden="true" />
+          <PencilLine aria-hidden="true" />
         </Button>
         {isActive && (
           <Button
@@ -390,7 +390,7 @@ function AccountRow({
             {primary ? (
               <LogOut aria-hidden="true" />
             ) : (
-              <Trash2 aria-hidden="true" />
+              <Trash aria-hidden="true" />
             )}
           </Button>
         )}

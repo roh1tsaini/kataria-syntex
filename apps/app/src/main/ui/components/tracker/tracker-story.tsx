@@ -6,11 +6,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
-  AlertTriangle,
+  TriangleAlert,
   ArrowUpRight,
   ClipboardList,
-  FileSpreadsheet,
-  Repeat,
+  ReceiptText,
+  Factory,
   RotateCcw,
   Send,
 } from "lucide-react";
@@ -58,11 +58,11 @@ function eventIcon(kind: StoryEventKind) {
     case "return":
       return <RotateCcw className="size-3.5" aria-hidden />;
     case "redye":
-      return <Repeat className="size-3.5" aria-hidden />;
+      return <Factory className="size-3.5" aria-hidden />;
     case "reject":
-      return <AlertTriangle className="size-3.5" aria-hidden />;
+      return <TriangleAlert className="size-3.5" aria-hidden />;
     case "delivery":
-      return <FileSpreadsheet className="size-3.5" aria-hidden />;
+      return <ReceiptText className="size-3.5" aria-hidden />;
   }
 }
 

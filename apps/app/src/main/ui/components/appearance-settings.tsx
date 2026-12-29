@@ -1,169 +1,120 @@
-import { useId } from "react";
-import { RotateCcw } from "lucide-react";
+import { useId, type CSSProperties } from "react";
+import { Check } from "lucide-react";
+import { hapticTap, supportsHaptics } from "@/lib/platform";
+import { SettingsGroup, SettingsRow } from "@/ui/components/settings-group";
 import { Button } from "@/ui/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/ui/components/ui/select";
-import { hapticTap, supportsHaptics } from "@/lib/platform";
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
+import { Stepper } from "@/ui/components/ui/stepper";
+import { Switch } from "@/ui/components/ui/switch";
+import { THEME_OPTIONS } from "@/ui/components/ui/theme-select";
+import { SKINS, useHapticsEnabled, useTheme } from "@/ui/hooks/use-theme";
 import {
-  BORDER_CONTRASTS,
   CONTRAST_COLORS,
-  CONTRASTS,
-  DEFAULT_BORDER_CONTRAST,
+  CONTRAST_STEP,
   DEFAULT_CONTRAST,
   DEFAULT_CONTRAST_COLOR,
-  TEXT_SIZE_OPTIONS,
+  MAX_CONTRAST,
+  MAX_TEXT_SIZE,
+  MIN_BORDER_CONTRAST,
+  MIN_CONTRAST,
+  MIN_TEXT_SIZE,
+  TEXT_SIZE_STEP,
   setHapticsEnabled,
+  type ContrastColor,
 } from "@/ui/lib/appearance";
 import { useLiveReducedMotion } from "@/ui/lib/motion";
-import { useHapticsEnabled, useTheme } from "@/ui/hooks/use-theme";
 import "./appearance-settings.css";
-import "./ui/switch.css";
 
-const TEXT_SIZE_ITEMS = TEXT_SIZE_OPTIONS.map((size) => ({
-  value: String(size),
-  label: `${size} px`,
-}));
+const formatPercent = (value: number) => `${value}%`;
 
-/** Text size: one compact dropdown of pixel sizes. */
-export function TextSizeControl() {
-  const { textSize, setTextSize } = useTheme();
-  const id = useId();
-  const titleId = `${id}-title`;
+/** Color mode as one segmented choice. */
+function ModeChoice({ labelledBy }: { labelledBy: string }) {
+  const { preference, setTheme } = useTheme();
   return (
-    <section
-      id="setting-text-size"
-      className="appearance-section"
-      aria-labelledby={titleId}
+    <SlidingChoiceGroup
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      className="segmented-choice mode-options"
     >
-      <div className="text-size-row">
-        <h3 id={titleId} className="appearance-legend">
-          Text size
-        </h3>
-        <Select
-          items={TEXT_SIZE_ITEMS}
-          value={String(textSize)}
-          onValueChange={(value) => {
-            if (value !== null) setTextSize(Number(value));
-          }}
-          sheetTitle="Text size"
-          searchable={false}
-        >
-          <SelectTrigger
-            className="text-size-select"
-            aria-labelledby={titleId}
-            layout="content"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {TEXT_SIZE_ITEMS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    </section>
+      {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
+        <label key={value} className="mode-option" data-choice-item="">
+          <input
+            type="radio"
+            name="appearance-mode"
+            value={value}
+            checked={preference === value}
+            onChange={() => setTheme(value)}
+            className="sr-only"
+          />
+          <SlidingChoiceIndicator active={preference === value} />
+          <Icon aria-hidden />
+          <span>{label}</span>
+        </label>
+      ))}
+    </SlidingChoiceGroup>
   );
 }
 
-type ChoiceOption<T extends string> = {
-  value: T;
-  label: string;
-};
-
-function ContrastChoices<T extends string>({
-  title,
+/** A row of color discs; the chosen one carries a ring and a tick. */
+function ColorDiscs<T extends string>({
+  labelledBy,
   name,
   options,
   value,
   onChange,
-  sample,
+  discProps,
 }: {
-  title: string;
+  labelledBy: string;
   name: string;
-  options: readonly ChoiceOption<T>[];
+  options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
-  sample: "text" | "border";
+  discProps: (value: T) => { "data-skin"?: string; "data-color"?: string };
 }) {
   return (
-    <fieldset className="contrast-group">
-      <legend className="contrast-group-title">{title}</legend>
-      <div className="contrast-choices" data-count={options.length}>
-        {options.map((option) => (
-          <label key={option.value} className="contrast-choice">
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={value === option.value}
-              onChange={() => onChange(option.value)}
-              className="sr-only"
-            />
-            <span
-              className="contrast-sample"
-              data-sample={sample}
-              data-level={option.value}
-              aria-hidden="true"
-            >
-              {sample === "text" ? (
-                <>
-                  <span className="contrast-sample-glyph">Aa</span>
-                  <span className="contrast-sample-lines">
-                    <span />
-                    <span />
-                  </span>
-                </>
-              ) : (
-                <span className="contrast-sample-box" />
-              )}
-            </span>
-            <span className="contrast-choice-label">{option.label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <div
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      className="color-discs"
+      style={{ "--disc-count": options.length } as CSSProperties}
+    >
+      {options.map((option) => (
+        <label
+          key={option.value}
+          className="color-disc-option"
+          title={option.label}
+        >
+          <input
+            type="radio"
+            name={name}
+            value={option.value}
+            aria-label={option.label}
+            checked={value === option.value}
+            onChange={() => onChange(option.value)}
+            className="sr-only"
+          />
+          <span
+            className="color-disc"
+            aria-hidden="true"
+            {...discProps(option.value)}
+          >
+            {value === option.value && <Check />}
+          </span>
+        </label>
+      ))}
+    </div>
   );
 }
 
-function ContrastColorOption({
-  option,
-  checked,
-  onSelect,
-}: {
-  option: (typeof CONTRAST_COLORS)[number];
-  checked: boolean;
-  onSelect: (value: (typeof CONTRAST_COLORS)[number]["value"]) => void;
-}) {
-  return (
-    <label className="contrast-color-option">
-      <input
-        type="radio"
-        name="appearance-contrast-color"
-        value={option.value}
-        checked={checked}
-        onChange={() => onSelect(option.value)}
-        className="sr-only"
-      />
-      <span
-        className="contrast-swatch"
-        data-color={option.value}
-        aria-hidden="true"
-      />
-      <span>{option.label}</span>
-    </label>
-  );
-}
+const labelOf = <T extends string>(
+  options: readonly { value: T; label: string }[],
+  value: T,
+) => options.find((option) => option.value === value)?.label;
 
-/** App contrast, border contrast and contrast color. */
-export function ContrastSettings() {
+function ContrastSettings() {
   const {
     contrast,
     setContrast,
@@ -173,123 +124,145 @@ export function ContrastSettings() {
     setContrastColor,
     resetContrast,
   } = useTheme();
-  const id = useId();
+  const colorId = useId();
   const changed =
     contrast !== DEFAULT_CONTRAST ||
-    borderContrast !== DEFAULT_BORDER_CONTRAST ||
+    borderContrast !== DEFAULT_CONTRAST ||
     contrastColor !== DEFAULT_CONTRAST_COLOR;
   return (
-    <section
+    <SettingsGroup
       id="setting-contrast"
-      className="appearance-section"
-      aria-labelledby={`${id}-title`}
-    >
-      <div className="appearance-section-head">
-        <h3 id={`${id}-title`} className="appearance-legend sr-only">
-          Contrast
-        </h3>
+      title="Contrast"
+      action={
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="appearance-reset ml-auto"
           disabled={!changed}
           onClick={resetContrast}
         >
-          <RotateCcw aria-hidden="true" />
-          Reset contrast
+          Reset
         </Button>
-      </div>
-      <p className="appearance-hint">Saved on this device.</p>
-      <div className="contrast-panel">
-        <ContrastChoices
-          title="App contrast"
-          name="appearance-contrast"
-          options={CONTRASTS}
+      }
+    >
+      <SettingsRow label="App contrast">
+        <Stepper
+          label="App contrast"
           value={contrast}
+          min={MIN_CONTRAST}
+          max={MAX_CONTRAST}
+          step={CONTRAST_STEP}
+          format={formatPercent}
           onChange={setContrast}
-          sample="text"
         />
-        <ContrastChoices
-          title="Border contrast"
-          name="appearance-border-contrast"
-          options={BORDER_CONTRASTS}
+      </SettingsRow>
+      <SettingsRow label="Border contrast">
+        <Stepper
+          label="Border contrast"
           value={borderContrast}
+          min={MIN_BORDER_CONTRAST}
+          max={MAX_CONTRAST}
+          step={CONTRAST_STEP}
+          format={formatPercent}
           onChange={setBorderContrast}
-          sample="border"
         />
-        <fieldset className="contrast-group">
-          <legend className="contrast-group-title">Contrast color</legend>
-          <div className="contrast-colors">
-            {CONTRAST_COLORS.map((option) => (
-              <ContrastColorOption
-                key={option.value}
-                option={option}
-                checked={contrastColor === option.value}
-                onSelect={setContrastColor}
-              />
-            ))}
-          </div>
-        </fieldset>
-      </div>
-    </section>
+      </SettingsRow>
+      <SettingsRow
+        label="Contrast color"
+        labelId={colorId}
+        hint={labelOf(CONTRAST_COLORS, contrastColor)}
+        stack
+      >
+        <ColorDiscs<ContrastColor>
+          labelledBy={colorId}
+          name="appearance-contrast-color"
+          options={CONTRAST_COLORS}
+          value={contrastColor}
+          onChange={setContrastColor}
+          discProps={(color) => ({ "data-color": color })}
+        />
+      </SettingsRow>
+    </SettingsGroup>
   );
 }
 
-/** Haptic feedback: light vibration on taps, scans and alerts when this
- *  device supports it. One heading, one card: the switch row states the
- *  current value so the heading never repeats inside the card. A host
- *  without vibration gets a disabled switch and a plain note, so the
- *  setting never advertises feedback that cannot fire. */
+/** Settings, Appearance: the design, the text size and the contrast. */
+export function AppearanceSettings() {
+  const { skin, setSkin, textSize, setTextSize } = useTheme();
+  const modeId = useId();
+  const themeId = useId();
+  return (
+    <div className="settings-stack">
+      <SettingsGroup title="Design">
+        <SettingsRow
+          id="setting-color-mode"
+          label="Color mode"
+          labelId={modeId}
+          stack
+        >
+          <ModeChoice labelledBy={modeId} />
+        </SettingsRow>
+        <SettingsRow
+          id="setting-theme"
+          label="Theme"
+          labelId={themeId}
+          hint={labelOf(SKINS, skin)}
+        >
+          <ColorDiscs
+            labelledBy={themeId}
+            name="appearance-skin"
+            options={SKINS}
+            value={skin}
+            onChange={setSkin}
+            discProps={(value) => ({ "data-skin": value })}
+          />
+        </SettingsRow>
+        <SettingsRow id="setting-text-size" label="Text size">
+          <Stepper
+            label="Text size"
+            value={textSize}
+            min={MIN_TEXT_SIZE}
+            max={MAX_TEXT_SIZE}
+            step={TEXT_SIZE_STEP}
+            onChange={setTextSize}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      <ContrastSettings />
+    </div>
+  );
+}
+
+/** Light vibration on taps, scans and alerts. A host without vibration gets a
+ *  disabled switch and a plain note, so the setting never advertises feedback
+ *  that cannot fire. */
 export function HapticSettings() {
   const hapticsEnabled = useHapticsEnabled();
   const reducedMotion = useLiveReducedMotion();
   const supported = supportsHaptics();
-  const id = useId();
+  const labelId = useId();
   return (
-    <section
+    <SettingsRow
       id="setting-haptics"
-      className="appearance-section"
-      aria-labelledby={`${id}-title`}
+      label="Haptic feedback"
+      labelId={labelId}
+      hint={
+        !supported
+          ? "Not available in this browser or device."
+          : reducedMotion
+            ? "Light taps pause while the device asks for reduced motion; alerts still vibrate."
+            : "Vibrates on taps, scans and alerts."
+      }
     >
-      <h3 id={`${id}-title`} className="appearance-legend">
-        Haptic feedback
-      </h3>
-      {supported ? (
-        reducedMotion ? (
-          <p className="appearance-hint">
-            Light taps pause while the device asks for reduced motion; alerts
-            still vibrate.
-          </p>
-        ) : null
-      ) : (
-        <p className="appearance-hint">
-          Not available in this browser or device.
-        </p>
-      )}
-      <div className="contrast-panel">
-        <div className="contrast-group contrast-switch-row">
-          <p id={`${id}-state`} className="contrast-group-title min-w-0 flex-1">
-            {supported ? (hapticsEnabled ? "On" : "Off") : "Unavailable"}
-          </p>
-          <button
-            type="button"
-            role="switch"
-            className="ui-switch"
-            aria-checked={supported && hapticsEnabled}
-            aria-labelledby={`${id}-title`}
-            aria-describedby={`${id}-state`}
-            disabled={!supported}
-            onClick={() => {
-              const next = !hapticsEnabled;
-              setHapticsEnabled(next);
-              if (next) hapticTap();
-            }}
-          >
-            <span className="ui-switch-thumb" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-    </section>
+      <Switch
+        aria-labelledby={labelId}
+        checked={supported && hapticsEnabled}
+        disabled={!supported}
+        onCheckedChange={(next) => {
+          setHapticsEnabled(next);
+          if (next) hapticTap();
+        }}
+      />
+    </SettingsRow>
   );
 }

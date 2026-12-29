@@ -16,7 +16,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRightLeft,
+  ArrowLeftRight,
   Building2,
   Check,
   ClipboardList,
@@ -1111,7 +1111,7 @@ export function OrdersPage() {
         list.push({
           label: "Change status",
           name: `Change status for ${num}`,
-          icon: ArrowRightLeft,
+          icon: ArrowLeftRight,
           onSelect: () => setStatusPickerOrder(row),
         });
       }

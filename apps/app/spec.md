@@ -97,9 +97,11 @@ flowchart LR
 
 ## Settings
 
-- Settings sections are `Account`, `Connected devices`, `Appearance`, `Contrast`, `Controls`, `Updates` and device `Permissions` (camera and install on Android).
+- Settings sections are `Account`, `Connected devices`, `Appearance`, `Controls`, `Updates` and device `Permissions` (camera and install on Android).
 - `Account` shows name, phone, optional email and `Sign out`.
 - `Connected devices` lists the user's own devices and offers `Sign in device`.
+- `Appearance` holds the color mode, theme, text size and contrast. Text size, app contrast and border contrast change with minus and plus; both contrasts are percentages, and 100% is the normal look.
+- Every on/off setting is a toggle switch on phone and PC.
 - `Controls` on Electron includes **Start with system** on Windows and macOS. An app started by the computer stays minimized until someone opens it; opening it by hand always shows the window. Closing the window hides it and leaves the app ready in the background tray; the tray offers Open and Quit. Linux keeps the setting disabled because Electron login items are unavailable there.
 - Admins can manage staff inside the app ([Users and staff access](#users-and-staff-access)).
 
@@ -107,7 +109,7 @@ flowchart LR
 flowchart LR
   Settings["Settings"] --> Account["Account: name, phone, optional email, Sign out"]
   Settings --> Devices["Connected devices: own devices, Sign in device"]
-  Settings --> Appearance["Appearance and Contrast"]
+  Settings --> Appearance["Appearance: color mode, theme, text size, contrast"]
   Settings --> Controls["Controls and Updates"]
   Settings --> Permissions["Permissions on Android: camera and install"]
 ```

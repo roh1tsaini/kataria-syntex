@@ -4,7 +4,7 @@ import {
   Ban,
   Check,
   FileQuestionMark,
-  FileSpreadsheet,
+  ReceiptText,
   PencilLine,
   RotateCcw,
   Send,
@@ -815,7 +815,7 @@ export function OrderDetailsPage({
       items.push({
         id: "deliver",
         label: "Make delivery challan",
-        icon: FileSpreadsheet,
+        icon: ReceiptText,
         disabled,
         onSelect: () => navigate(orderRowsHandoffHref("/challans", [line.id])),
       });

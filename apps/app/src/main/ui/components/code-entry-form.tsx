@@ -6,7 +6,7 @@ import {
   Keyboard,
   MonitorSmartphone,
   RefreshCw,
-  ScanLine,
+  ScanQrCode,
   ShieldCheck,
 } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -239,7 +239,7 @@ export function CodeEntryForm({
               onFocus={prefetchQrScannerDialog}
             >
               <span className="device-approval-choice-icon">
-                <ScanLine aria-hidden />
+                <ScanQrCode aria-hidden />
               </span>
               <span>
                 <strong>Scan QR code</strong>
@@ -313,7 +313,7 @@ export function CodeEntryForm({
                       onPointerEnter={prefetchQrScannerDialog}
                       onFocus={prefetchQrScannerDialog}
                     >
-                      <ScanLine aria-hidden />
+                      <ScanQrCode aria-hidden />
                       Scan again
                     </Button>
                   )}
@@ -460,7 +460,7 @@ export function CodeEntryForm({
                 onPointerEnter={prefetchQrScannerDialog}
                 onFocus={prefetchQrScannerDialog}
               >
-                <ScanLine aria-hidden />
+                <ScanQrCode aria-hidden />
                 Scan QR code instead
               </Button>
             )

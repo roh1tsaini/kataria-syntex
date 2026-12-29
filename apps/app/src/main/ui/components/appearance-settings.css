@@ -1,457 +1,148 @@
-/* Settings, Appearance: text size, preview and contrast controls. Every
+/* Settings, Appearance: the segmented color mode and the color discs. Every
    color comes from globals.css tokens, so skins, modes and the contrast
    settings themselves restyle these controls live. */
 
-/* The open pane, not the window, decides how wide a choice row can be: the
-   wide Settings dialog keeps a pane of about 30rem while a phone page has the
-   same width at 360px. Phone Settings is its own pane, so it registers the
-   container name here; the wide dialog names its own pane in shell.css. */
-.settings-pane {
-  container-name: settings-pane;
-  container-type: inline-size;
-}
-
-/* One rhythm for every Appearance section: the legend, its hint and the
-   control below sit a single step apart, with no browser heading margin in
-   between. The pane then keeps Color mode, Theme and Text size inside the wide
-   Settings window instead of pushing the last card under the fold. The two
-   values are matched to the section's own children rather than stated on the
-   legend alone, so the rhythm does not depend on which stylesheet loads last. */
-.appearance-section {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.appearance-section .appearance-legend,
-.appearance-section .appearance-hint {
-  margin: 0;
-}
-
-/* A chosen tile also carries a tick, so the choice never rests on a fill
-   difference alone: High contrast, forced colors and a reader who cannot
-   separate the two tints all still see which tile is on. The badge sits inset
-   from the tile edge with a ring of the tile's own surface around it, so the
-   tick cuts cleanly out of the preview frame's border instead of colliding
-   with it. */
-.appearance-check {
-  position: absolute;
-  top: var(--space-2);
-  inset-inline-end: var(--space-2);
-  z-index: var(--z-base);
-  display: grid;
-  width: calc(20px * var(--text-scale));
-  height: calc(20px * var(--text-scale));
-  place-items: center;
-  border-radius: var(--radius-full);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  box-shadow: 0 0 0 2px var(--card);
-}
-.appearance-check svg {
-  width: calc(12px * var(--text-scale));
-  height: calc(12px * var(--text-scale));
-  stroke-width: 3;
-}
-
-/* A keyboard shortcut card only helps where a keyboard is likely. The
-   two-class selector outranks the .appearance-section flex the card now
-   shares, wherever the two stylesheets land in the bundle. */
-.appearance-section.appearance-shortcuts {
-  display: none;
-}
-.appearance-shortcut-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0 var(--space-4);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--card);
-  list-style: none;
-}
-.appearance-shortcut-list li {
-  display: flex;
-  min-height: var(--row-h-data);
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  font-size: var(--text-body);
-}
-.appearance-shortcut-list li + li {
-  border-top: var(--border-w) solid var(--border);
-}
-.appearance-shortcut-label {
-  min-width: 0;
-}
-.appearance-shortcut-keys {
-  display: inline-flex;
+.mode-options {
   flex: none;
-  align-items: center;
-  gap: var(--space-1);
 }
-
-.appearance-section-head {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-unit) var(--space-3);
-}
-.appearance-reset[data-slot="button"] {
-  flex-shrink: 0;
-}
-
-/* ── Text size ──────────────────────────────────────────────────────────── */
-
-.text-size-row {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-}
-.text-size-select[data-slot="select-trigger"] {
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── Contrast ───────────────────────────────────────────────────────────── */
-
-.contrast-panel {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  padding-inline: var(--space-4);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--card);
-}
-.contrast-group {
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-4) 0;
-  border: 0;
-}
-.contrast-group + .contrast-group {
-  border-top: var(--border-w) solid var(--border);
-}
-.contrast-group-title {
-  margin-bottom: var(--space-2-5);
-  padding: 0;
-  color: var(--foreground);
-  font-size: var(--text-body);
-  font-weight: 500;
-}
-/* A floated legend still names its group but no longer sits in the
-   fieldset's top edge, so the divider above stays one clean line. */
-legend.contrast-group-title {
-  float: left;
-  width: 100%;
-}
-legend.contrast-group-title + * {
-  clear: both;
-}
-.contrast-choices {
-  display: grid;
-  grid-template-columns: repeat(var(--contrast-columns, 3), minmax(0, 1fr));
-  gap: var(--space-inline);
-}
-.contrast-choices[data-count="4"] {
-  --contrast-columns: 4;
-}
-/* Like .mode-option and .skin-option, the label wraps a .sr-only radio, so it
-   is the positioned containing block that focus scrolls inside, never an
-   ancestor dialog shell. */
-.contrast-choice {
+/* The label wraps a .sr-only radio, so it is the positioned box that focus
+   scrolls inside, never an ancestor dialog shell. It also isolates the sliding
+   pill, which sits behind the label's own text. */
+.mode-option {
   position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-1-5) var(--space-1-5) var(--space-2);
-  border: var(--border-w) solid var(--control-border);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  background-clip: padding-box;
-  color: var(--secondary-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  text-align: center;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
-}
-@media (hover: hover) {
-  .contrast-choice:hover {
-    border-color: var(--control-border-hover);
-    color: var(--foreground);
-  }
-}
-.contrast-choice:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--accent);
-  color: var(--foreground);
-}
-.contrast-choice:has(input:focus-visible),
-.contrast-color-option:has(input:focus-visible) {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-.contrast-choice-label {
-  min-width: 0;
-}
-.contrast-sample {
-  display: flex;
-  width: 100%;
-  min-height: calc(30px * var(--text-scale));
+  z-index: 0;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-1-5);
-  padding: var(--space-1) var(--space-2);
-  border-radius: calc(var(--radius-control) - var(--space-1-5));
-  background: var(--card);
+  padding-inline: var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-control-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.contrast-sample[data-sample="text"] {
-  --sample-ink: 70%;
-  --sample-line: 30%;
-  --sample-weight: 500;
+.mode-option svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
 }
-.contrast-sample[data-sample="text"][data-level="high"] {
-  --sample-ink: 88%;
-  --sample-line: 55%;
-  --sample-weight: 600;
+.mode-option:has(input:checked) {
+  color: var(--foreground);
 }
-.contrast-sample[data-sample="text"][data-level="max"] {
-  --sample-ink: 100%;
-  --sample-line: 80%;
-  --sample-weight: 600;
+.mode-option:has(input:focus-visible) {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: calc(-1 * var(--focus-outline-w));
 }
-.contrast-sample-glyph {
-  color: color-mix(in srgb, var(--foreground) var(--sample-ink), var(--card));
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: var(--sample-weight);
-  line-height: 1;
-}
-/* A miniature of the sample text, so its 3px lines and gaps sit below the
-   smallest spacing token, as the mini workspace previews do. */
-.contrast-sample-lines {
-  display: flex;
-  width: 36%;
-  flex-direction: column;
-  gap: 3px;
-}
-.contrast-sample-lines > span {
-  height: 3px;
-  border-radius: var(--radius-full);
-  background: color-mix(
-    in srgb,
-    var(--foreground) var(--sample-line),
-    var(--card)
+
+.color-discs {
+  --disc-size: calc(24px * var(--text-scale));
+  display: grid;
+  max-width: 100%;
+  flex: none;
+  grid-template-columns: repeat(
+    var(--disc-count),
+    minmax(0, max(var(--touch-min), var(--disc-size) + var(--space-2)))
   );
 }
-.contrast-sample-lines > span:last-child {
-  width: 70%;
-}
-.contrast-sample[data-sample="border"] {
-  --sample-edge: 18%;
-  --sample-edge-w: 1px;
-}
-.contrast-sample[data-sample="border"][data-level="subtle"] {
-  --sample-edge: 10%;
-}
-.contrast-sample[data-sample="border"][data-level="strong"] {
-  --sample-edge: 36%;
-}
-.contrast-sample[data-sample="border"][data-level="bold"] {
-  --sample-edge: 55%;
-  --sample-edge-w: 2px;
-}
-.contrast-sample-box {
-  display: block;
-  width: min(70%, 64px);
-  height: calc(18px * var(--text-scale));
-  border: var(--sample-edge-w) solid
-    color-mix(
-      in srgb,
-      var(--contrast-ink, var(--foreground)) var(--sample-edge),
-      var(--card)
-    );
-  border-radius: var(--shape-xs);
-  background: var(--card);
-}
-.contrast-colors {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: var(--space-inline);
-}
-/* Like .contrast-choice, the label wraps a .sr-only radio, so it is the
-   positioned containing block that focus scrolls inside. */
-.contrast-color-option {
+.color-disc-option {
   position: relative;
-  display: inline-flex;
-  min-width: 0;
-  min-height: max(var(--control-h-sm), var(--touch-min));
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1-5);
-  border: var(--border-w) solid var(--control-border);
+  display: grid;
+  height: var(--touch-min);
+  place-items: center;
   border-radius: var(--radius-full);
-  background: var(--card);
-  background-clip: padding-box;
-  color: var(--secondary-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
   cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+}
+.color-disc {
+  --disc: var(--primary);
+  --disc-tick: var(--primary-foreground);
+  display: grid;
+  width: var(--disc-size);
+  height: var(--disc-size);
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--disc);
+  color: var(--disc-tick);
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+.color-disc svg {
+  width: 60%;
+  height: 60%;
+  stroke-width: 3;
+}
+/* The ring takes the disc's own color, with a gap of card between them. */
+.color-disc-option:has(input:checked) .color-disc {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--disc);
 }
 @media (hover: hover) {
-  .contrast-color-option:hover {
-    border-color: var(--control-border-hover);
-    color: var(--foreground);
+  .color-disc-option:hover:not(:has(input:checked)) .color-disc {
+    box-shadow:
+      0 0 0 2px var(--card),
+      0 0 0 3px var(--control-border-hover);
   }
 }
-/* A swatch chip is pressed like every other chip in the app: the edge
-   strengthens and the fill darkens while the radio is held. The radio takes the
-   press, so follow it as well as the label. */
-.contrast-color-option:is(:active, :has(input:active)) {
-  border-color: var(--control-border-hover);
-  background: var(--surface-active);
-  color: var(--foreground);
+.color-disc-option:has(input:focus-visible) {
+  outline: var(--focus-outline-w) solid var(--ring);
 }
-.contrast-color-option:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--accent);
-  color: var(--foreground);
+.color-disc[data-color] {
+  --disc-tick: var(--card);
 }
-/* A chosen chip keeps its accent fill while pressed and deepens its edge. */
-.contrast-color-option:has(input:checked):is(:active, :has(input:active)) {
-  border-color: var(--primary-active);
+/* Default is the theme's own edge, so its disc is an empty one. */
+.color-disc[data-color="default"] {
+  --disc: var(--input);
+  --disc-tick: var(--foreground);
+  border: 2px solid var(--input);
+  background: var(--card);
 }
-.contrast-swatch {
-  --swatch: var(--input);
-  box-sizing: border-box;
-  width: calc(18px * var(--text-scale));
-  height: calc(18px * var(--text-scale));
-  flex: none;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--swatch);
+.color-disc[data-color="neutral"] {
+  --disc: var(--contrast-swatch-neutral);
 }
-/* Default is the theme's own edge: half card, half edge color. */
-.contrast-swatch[data-color="default"] {
-  background: linear-gradient(135deg, var(--card) 0 50%, var(--input) 50% 100%);
+.color-disc[data-color="blue"] {
+  --disc: var(--contrast-swatch-blue);
 }
-.contrast-swatch[data-color="neutral"] {
-  --swatch: var(--contrast-swatch-neutral);
+.color-disc[data-color="green"] {
+  --disc: var(--contrast-swatch-green);
 }
-.contrast-swatch[data-color="primary"] {
-  --swatch: var(--primary);
+.color-disc[data-color="amber"] {
+  --disc: var(--contrast-swatch-amber);
 }
-.contrast-swatch[data-color="blue"] {
-  --swatch: var(--contrast-swatch-blue);
-}
-.contrast-swatch[data-color="green"] {
-  --swatch: var(--contrast-swatch-green);
-}
-.contrast-swatch[data-color="amber"] {
-  --swatch: var(--contrast-swatch-amber);
-}
-.contrast-swatch[data-color="rose"] {
-  --swatch: var(--contrast-swatch-rose);
-}
-.contrast-switch-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-grid);
-}
-.contrast-switch-row .contrast-group-title {
-  margin-bottom: 0;
-}
-@media (forced-colors: active) {
-  .contrast-choice,
-  .contrast-color-option {
-    border: var(--border-w) solid ButtonText;
-    background: Canvas;
-    color: CanvasText;
-  }
-  .contrast-choice:has(input:checked),
-  .contrast-color-option:has(input:checked) {
-    forced-color-adjust: none;
-    border: 2px solid Highlight;
-    background: Highlight;
-    color: HighlightText;
-    outline: var(--focus-outline-w) solid Highlight;
-    outline-offset: calc(-1 * var(--focus-outline-w));
-  }
-  .contrast-choice:has(input:checked) .contrast-sample {
-    border: var(--border-w) solid HighlightText;
-    background: Canvas;
-  }
-  .contrast-choice:has(input:focus-visible),
-  .contrast-color-option:has(input:focus-visible) {
-    outline: var(--focus-outline-w) solid Highlight;
-    outline-offset: var(--focus-outline-offset);
-  }
-  .contrast-sample-lines > span {
-    background: CanvasText;
-  }
-  .contrast-sample-box {
-    border-color: CanvasText;
-  }
-  .contrast-swatch {
-    border: var(--border-w) solid CanvasText;
-  }
-  .appearance-check {
-    forced-color-adjust: none;
-    background: Highlight;
-    color: HighlightText;
-  }
-  .appearance-shortcut-list {
-    border-color: CanvasText;
-  }
+.color-disc[data-color="rose"] {
+  --disc: var(--contrast-swatch-rose);
 }
 
-/* The pane's own width is the measure, so a cramped wide pane and a phone
-   page answer the same way. The fallback when no pane container is registered
-   is the roomier base layout, never a broken one. The 34rem step is shared
-   with `shell.css` `.skin-options`, so the Theme tiles and the contrast
-   choices tighten on the same pane width instead of two neighbouring ones. */
 @container settings-pane (inline-size < 34rem) {
-  .contrast-panel {
-    padding-inline: var(--space-3);
+  .mode-options {
+    display: flex;
+    width: 100%;
   }
-  .contrast-choices[data-count="4"] {
-    --contrast-columns: 2;
-  }
-  /* Enlarged text needs the full width for each choice name. */
-  :root[data-text-large] .contrast-choices {
-    --contrast-columns: 1;
-  }
-  :root[data-text-large] .contrast-choice {
-    flex-direction: row;
-    gap: var(--space-3);
-    padding: var(--space-1-5);
-    text-align: start;
-  }
-  :root[data-text-large] .contrast-sample {
-    width: calc(76px * var(--text-scale));
-    flex: none;
+  /* A stacked disc row spreads across the card. */
+  .settings-row[data-stack] .color-discs {
+    width: 100%;
+    grid-template-columns: repeat(var(--disc-count), minmax(0, 1fr));
   }
 }
 
-@media (width >= 768px) and (pointer: fine) {
-  .appearance-section.appearance-shortcuts {
-    display: flex;
+/* Enlarged text on the narrowest phone keeps the words and drops the icons. */
+@container settings-pane (inline-size < 20rem) {
+  :root[data-text-large] .mode-option svg {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .mode-option:has(input:checked) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .color-disc {
+    border: var(--border-w) solid CanvasText;
+    forced-color-adjust: none;
+  }
+  .color-disc-option:has(input:checked) .color-disc {
+    outline: var(--focus-outline-w) solid Highlight;
+    outline-offset: 2px;
   }
 }

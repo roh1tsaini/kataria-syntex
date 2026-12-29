@@ -3,16 +3,15 @@ import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import {
   ChevronRight,
-  Contrast,
+  CircleArrowUp,
+  CircleUserRound,
   Ellipsis,
   Info,
   MonitorSmartphone,
+  Paintbrush,
   Plus,
-  RefreshCw,
   ShieldCheck,
-  SlidersHorizontal,
-  SunMoon,
-  UserRound,
+  ToggleRight,
   type LucideIcon,
 } from "lucide-react";
 
@@ -45,6 +44,7 @@ import {
   masterListRowLayout,
 } from "@/ui/components/register-loading";
 import { ColorRecipeViewControl } from "@/ui/components/color-recipe-view-control";
+import { SettingsTile } from "@/ui/components/settings-group";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Button } from "@/ui/components/ui/button";
 import { Card } from "@/ui/components/ui/card";
@@ -73,7 +73,6 @@ export { ScanApproveSkeleton } from "@/ui/components/public-skeletons";
  *  permission bridges. */
 const SETTINGS_SECTION_IDS = [
   "appearance",
-  "contrast",
   "controls",
   "updates",
   "permissions",
@@ -193,19 +192,15 @@ const SETTINGS_SECTION_META: Record<
 > = {
   appearance: {
     label: "Appearance",
-    icon: SunMoon,
-  },
-  contrast: {
-    label: "Contrast",
-    icon: Contrast,
+    icon: Paintbrush,
   },
   controls: {
     label: "Controls",
-    icon: SlidersHorizontal,
+    icon: ToggleRight,
   },
   updates: {
     label: "Updates",
-    icon: RefreshCw,
+    icon: CircleArrowUp,
   },
   permissions: {
     label: "Permissions",
@@ -217,7 +212,7 @@ const SETTINGS_SECTION_META: Record<
   },
   account: {
     label: "Account",
-    icon: UserRound,
+    icon: CircleUserRound,
   },
 };
 
@@ -228,8 +223,10 @@ const SETTINGS_CATEGORIES: {
   sections: SettingsSectionId[];
 }[] = [
   { label: "Account", sections: ["account", "devices"] },
-  { label: "General", sections: ["appearance", "contrast"] },
-  { label: "App & Device", sections: ["controls", "updates", "permissions"] },
+  {
+    label: "App",
+    sections: ["appearance", "controls", "updates", "permissions"],
+  },
 ];
 
 /** Masters' per-list search copy, mirroring the loaded page's own map. */
@@ -491,10 +488,12 @@ function SettingsSkeleton() {
                   const { icon: Icon, label } = SETTINGS_SECTION_META[id];
                   return (
                     <div key={id} className="settings-nav-item">
-                      <Icon aria-hidden />
+                      <SettingsTile>
+                        <Icon />
+                      </SettingsTile>
                       <span>{label}</span>
                       <ChevronRight
-                        className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
+                        className="settings-row-chevron"
                         aria-hidden
                       />
                     </div>

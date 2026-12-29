@@ -300,24 +300,6 @@
 }
 
 /* Row tiles sit inside 20px lists with 16px side padding, so corners stay concentric. */
-.perm-row-tile {
-  display: flex;
-  width: var(--space-10);
-  height: var(--space-10);
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--shape-md);
-  background: var(--muted);
-  color: var(--foreground);
-}
-
-.perm-row-tile svg {
-  width: min(calc(var(--icon-size) * 1.25), 22px);
-  height: min(calc(var(--icon-size) * 1.25), 22px);
-  stroke-width: var(--icon-stroke);
-}
-
 /* ── Completion summary ──────────────────────────────────────────────────── */
 
 .perm-summary {
@@ -602,8 +584,7 @@
     forced-color-adjust: none;
   }
 
-  .perm-medallion,
-  .perm-row-tile {
+  .perm-medallion {
     border: var(--border-w) solid CanvasText;
   }
 

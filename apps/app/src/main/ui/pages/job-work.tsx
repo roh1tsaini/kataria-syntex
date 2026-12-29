@@ -20,7 +20,7 @@ import {
   Eye,
   PencilLine,
   Plus,
-  Repeat,
+  Factory,
   RotateCcw,
   Search,
   Settings,
@@ -800,7 +800,7 @@ function RejectedListSection({
       <Empty className="register-empty">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <Repeat aria-hidden />
+            <Factory aria-hidden />
           </EmptyMedia>
           <EmptyTitle>No rejected cones</EmptyTitle>
           <EmptyDescription>
@@ -821,7 +821,7 @@ function RejectedListSection({
           </span>
           <div className="jw-bulk-actions">
             <Button type="button" size="sm" onClick={onSendRedye}>
-              <Repeat aria-hidden />
+              <Factory aria-hidden />
               Send for re-dyeing
             </Button>
           </div>
@@ -1673,7 +1673,7 @@ export function JobWorkPage() {
                   <Empty className="register-empty">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
-                        <Repeat aria-hidden />
+                        <Factory aria-hidden />
                       </EmptyMedia>
                       <EmptyTitle>
                         {selectedWorkerId || debouncedSearch

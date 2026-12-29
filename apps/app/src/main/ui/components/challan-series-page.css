@@ -206,18 +206,13 @@
 
 .challan-series-reset {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+  min-height: var(--touch-min);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   color: var(--foreground);
   cursor: pointer;
   font-size: var(--text-body);
-}
-
-.challan-series-reset-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-0-5);
 }
 
 .challan-series-add-actions {
@@ -279,9 +274,5 @@
   .challan-series-phone .challan-series-preview > span {
     overflow-wrap: anywhere;
     text-align: end;
-  }
-
-  .challan-series-phone .challan-series-reset {
-    min-height: var(--touch-min);
   }
 }

@@ -17,16 +17,16 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
   ArrowRight,
-  BarChart3,
+  ChartColumn,
   CircleX,
   Search,
   SearchX,
   X,
   ClipboardList,
-  Repeat,
-  FileSpreadsheet,
-  FlaskConical,
-  BookOpen,
+  Factory,
+  ReceiptText,
+  Palette,
+  NotebookTabs,
   House,
   Settings,
   Plus,
@@ -470,9 +470,9 @@ function formatSearchBadge(badge: string): string {
 const GROUP_META: Record<SearchCategory, { label: string; icon: LucideIcon }> =
   {
     orders: { label: "Orders", icon: ClipboardList },
-    job_work: { label: "Job work", icon: Repeat },
-    challans: { label: "Challans", icon: FileSpreadsheet },
-    masters: { label: "Masters", icon: BookOpen },
+    job_work: { label: "Job work", icon: Factory },
+    challans: { label: "Challans", icon: ReceiptText },
+    masters: { label: "Masters", icon: NotebookTabs },
     settings: { label: "Settings", icon: Settings },
     actions: { label: "Quick actions", icon: Plus },
   };
@@ -494,16 +494,16 @@ const groups: ReadonlyArray<{
     without an entry fall back to the group icon. */
 const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-order": ClipboardList,
-  "new-job-work-send": Repeat,
+  "new-job-work-send": Factory,
   "receive-job-work": ArrowLeftRight,
-  "new-challan": FileSpreadsheet,
+  "new-challan": ReceiptText,
   "open-home": House,
   "open-orders": ClipboardList,
-  "open-job-work": Repeat,
-  "open-challans": FileSpreadsheet,
-  "open-tracker": BarChart3,
-  "open-color-recipes": FlaskConical,
-  "open-masters": BookOpen,
+  "open-job-work": Factory,
+  "open-challans": ReceiptText,
+  "open-tracker": ChartColumn,
+  "open-color-recipes": Palette,
+  "open-masters": NotebookTabs,
 };
 
 export function PageLauncher() {

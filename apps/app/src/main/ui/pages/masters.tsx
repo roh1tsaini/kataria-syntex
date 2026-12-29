@@ -13,7 +13,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { BookOpen, PencilLine, Plus, Trash } from "lucide-react";
+import { NotebookTabs, PencilLine, Plus, Trash } from "lucide-react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
@@ -987,7 +987,7 @@ export function MastersPage() {
                 <Empty className="register-empty">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
-                      <BookOpen aria-hidden />
+                      <NotebookTabs aria-hidden />
                     </EmptyMedia>
                     <EmptyTitle>{list.emptyTitle}</EmptyTitle>
                   </EmptyHeader>

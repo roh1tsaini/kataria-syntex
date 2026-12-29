@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
-import { ScanLine } from "lucide-react";
+import { QrCode } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth, type Device } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
@@ -8,16 +8,20 @@ import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
 import { lazyRoute } from "@/lib/lazy-route";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
+import {
+  SettingsActionRow,
+  SettingsGroup,
+  SettingsTile,
+} from "@/ui/components/settings-group";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Badge } from "@/ui/components/ui/badge";
-import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
-import { lastActive } from "./device-session-shared";
+import { lastActive, platformIcon } from "./device-session-shared";
 
 const loadDeviceInfoDialog = () =>
   import("@/ui/components/device-info-dialog").then((module) => ({
@@ -122,6 +126,7 @@ function DeviceRow({
       data-index={index}
       data-device-open={device.id}
     >
+      <SettingsTile>{platformIcon(device.platform)}</SettingsTile>
       <div className="settings-list-main">
         <p className="settings-list-title flex flex-wrap items-center gap-x-(--space-inline) gap-y-(--space-unit)">
           <span className="min-w-0">{device.label}</span>
@@ -132,7 +137,8 @@ function DeviceRow({
           )}
         </p>
         <p className="settings-list-meta">
-          {devicePlatformLabel(device.platform)} · Last active{" "}
+          {devicePlatformLabel(device.platform)} ·{" "}
+          {lastSeen.active ? "" : "Last active "}
           <time dateTime={device.lastSeenAt} {...lastSeenTooltip}>
             {lastSeen.text}
           </time>
@@ -147,6 +153,7 @@ function DeviceRow({
             items={menuItems}
             label={`Actions for ${device.label}`}
             disabled={revoking}
+            quiet
           />
         </span>
       </div>
@@ -230,76 +237,74 @@ export function DevicesPanel({
 
   return (
     <>
-      <section
-        id="setting-devices"
-        className="settings-section"
-        aria-labelledby="devices-heading"
-        ref={sectionRef}
-      >
-        <div className="settings-section-header items-start">
-          <div className="settings-section-heading">
+      <div className="settings-stack">
+        {onSignInDevice && (
+          <SettingsGroup>
+            <SettingsActionRow
+              id="setting-sign-in-device"
+              icon={<QrCode />}
+              label="Sign in device"
+              hint="Scan its QR code or type its code."
+              onClick={onSignInDevice}
+            />
+          </SettingsGroup>
+        )}
+        <section
+          id="setting-devices"
+          className="settings-group"
+          aria-labelledby="devices-heading"
+          ref={sectionRef}
+        >
+          <div className="settings-group-head">
             <h2
               id="devices-heading"
               tabIndex={-1}
-              className="settings-section-title sr-only"
+              className="settings-group-title outline-none"
             >
               Signed-in devices
             </h2>
           </div>
-          {onSignInDevice && (
-            <span id="setting-sign-in-device">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onSignInDevice}
-              >
-                <ScanLine aria-hidden="true" />
-                Sign in device
-              </Button>
-            </span>
+          {pendingFirstLoad && !loadError && (
+            <DelayedSkeleton>
+              <SettingsRowsSkeleton label="Loading devices…" action twoLine />
+            </DelayedSkeleton>
           )}
-        </div>
-        {pendingFirstLoad && !loadError && (
-          <DelayedSkeleton>
-            <SettingsRowsSkeleton label="Loading devices…" action twoLine />
-          </DelayedSkeleton>
-        )}
-        {loadError && (
-          <LoadErrorNotice
-            message={loadError}
-            busy={loading}
-            onRetry={() => void load()}
-          />
-        )}
-        {!pendingFirstLoad && !loadError && ordered.length === 0 && (
-          <div className="settings-list">
-            <p className="settings-list-empty">No devices yet</p>
-          </div>
-        )}
-        {ordered.length > 0 && (
-          <ul className="settings-list" aria-label="Signed-in devices">
-            {ordered.map((device, index) => (
-              <DeviceRow
-                key={device.id}
-                device={device}
-                index={index}
-                revoking={revokingId === device.id}
-                revokeLocked={revokingId !== null}
-                onDelete={() => {
-                  void revoke(device).then((revoked) => {
-                    if (revoked) recoverRowFocus(device.id);
-                  });
-                }}
-                onInspect={() => {
-                  setSelectedId(device.id);
-                  setInfoOpen(true);
-                }}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+          {loadError && (
+            <LoadErrorNotice
+              message={loadError}
+              busy={loading}
+              onRetry={() => void load()}
+            />
+          )}
+          {!pendingFirstLoad && !loadError && ordered.length === 0 && (
+            <div className="settings-list">
+              <p className="settings-list-empty">No devices yet</p>
+            </div>
+          )}
+          {ordered.length > 0 && (
+            <ul className="settings-list" aria-label="Signed-in devices">
+              {ordered.map((device, index) => (
+                <DeviceRow
+                  key={device.id}
+                  device={device}
+                  index={index}
+                  revoking={revokingId === device.id}
+                  revokeLocked={revokingId !== null}
+                  onDelete={() => {
+                    void revoke(device).then((revoked) => {
+                      if (revoked) recoverRowFocus(device.id);
+                    });
+                  }}
+                  onInspect={() => {
+                    setSelectedId(device.id);
+                    setInfoOpen(true);
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
       {(infoOpen || selectedId !== null) && (
         <LazyLoadBoundary
           resetKey={infoRetry}

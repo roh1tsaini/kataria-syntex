@@ -16,7 +16,7 @@
  * Scroll fades follow the finger (position cues, not decoration), so they stay
  * on under `prefers-reduced-motion: reduce` using `!important` flags matching
  * `entry-actions-edge` in job-work.css. They turn off under forced colors,
- * `prefers-contrast: more`, High and Maximum contrast settings, and print.
+ * `prefers-contrast: more`, any raised app contrast, and print.
  */
 
 @property --scroll-fade-start {
@@ -668,7 +668,7 @@
   }
 }
 
-:root:is([data-contrast="high"], [data-contrast="max"])
+:root[data-contrast]
   :is(
     .shell-navigation,
     .shell-drawer-scroll,
@@ -704,7 +704,7 @@
   animation-name: none !important;
 }
 
-:root:is([data-contrast="high"], [data-contrast="max"])
+:root[data-contrast]
   :is(
     .shell-scroll:not(.shell-tab-pane-whatsapp),
     .settings-dialog-pane,
@@ -713,7 +713,7 @@
     .order-details-table-frame,
     .tracker-table-frame
   )::before,
-:root:is([data-contrast="high"], [data-contrast="max"])
+:root[data-contrast]
   :is(
     .shell-scroll:not(.shell-tab-pane-whatsapp),
     .settings-dialog-pane,

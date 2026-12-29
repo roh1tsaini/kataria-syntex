@@ -429,12 +429,12 @@
     border-color: var(--toast-accent);
   }
 }
-/* The app's own High and Maximum contrast settings match the device one. */
-:root:is([data-contrast="high"], [data-contrast="max"]) .toast-card {
+/* The app's own raised contrast matches the device one. */
+:root[data-contrast] .toast-card {
   border-color: var(--toast-accent);
   background: var(--popover);
 }
-:root:is([data-contrast="high"], [data-contrast="max"]) .toast-badge {
+:root[data-contrast] .toast-badge {
   border-color: var(--toast-accent);
 }
 

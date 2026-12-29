@@ -12,18 +12,13 @@ import { AuthSkeleton } from "@/ui/components/public-skeletons";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/ui/components/ui/card";
+import { Card } from "@/ui/components/ui/card";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import "@/ui/styles/auth.css";
 
 /**
- * One sign-in screen for everyone. Phone paints the single-box sign-in form;
+ * One sign-in screen for everyone. Phone paints the single-box sign-in form on
+ * the page itself, with its buttons at the bottom of the screen;
  * wide layouts paint one unified card pairing the form with the QR companion
  * panel, which starts automatically. No extra tabs, no setup links, no
  * delivery-channel copy.
@@ -39,6 +34,7 @@ export function AuthPage() {
   const [params] = useSearchParams();
   const isWide = useWideLayout();
   const [config, setConfig] = useState<AuthConfig | null>(null);
+  const [step, setStep] = useState<"identifier" | "code">("identifier");
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,66 +86,69 @@ export function AuthPage() {
   if (authLoading) return <AuthSkeleton />;
 
   const siteKey = config?.turnstileSiteKey ?? null;
-  const signInSubtitle = "Enter your email or phone to get a sign-in code.";
+  const signInSubtitle =
+    step === "code"
+      ? "Type your 8-character code to finish."
+      : "Enter your email or phone to get a sign-in code.";
+
+  // Dev mode has no accounts to sign in with, so its button stays on every
+  // layout, like the skeleton.
+  const devModeButton = devMode ? (
+    <Button
+      variant="outline"
+      size="lg"
+      disabled={devModeBusy}
+      onClick={() => void openDevMode()}
+    >
+      Open dev mode
+    </Button>
+  ) : null;
 
   const signInFields = (
-    <div className="flex flex-col gap-4">
+    <>
       {sessionEnded && (
         <p className="auth-session-notice" role="status">
           Your session ended. Sign in again. Anything you had not saved was not
           kept.
         </p>
       )}
-      {!config ? (
-        error ? (
-          <div className="flex flex-col gap-3">
-            <Button
-              variant="outline"
-              onClick={() => setAttempt((value) => value + 1)}
-            >
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <div
-            className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
-            role="status"
-          >
-            <Spinner aria-hidden />
-            <p className="text-(length:--text-body)">
-              Loading sign-in settings…
-            </p>
-          </div>
-        )
+      {config ? (
+        <LoginForm
+          siteKey={siteKey}
+          footer={devModeButton}
+          onStepChange={setStep}
+        />
       ) : (
-        <LoginForm siteKey={siteKey} />
-      )}
-      {/* Dev mode has no accounts to sign in with, so the Dev mode button
-          stays on every layout, like the skeleton. */}
-      {devMode && (
-        <div className="flex flex-col gap-2 border-t border-border pt-4">
-          <Button
-            variant="outline"
-            disabled={devModeBusy}
-            onClick={() => void openDevMode()}
-          >
-            Open dev mode
-          </Button>
+        <div className="auth-form">
+          {!error && (
+            <div className="auth-loading" role="status">
+              <Spinner aria-hidden />
+              <p>Loading sign-in settings…</p>
+            </div>
+          )}
+          <div className="auth-actions">
+            {error && (
+              <Button
+                size="lg"
+                onClick={() => setAttempt((value) => value + 1)}
+              >
+                Try again
+              </Button>
+            )}
+            {devModeButton}
+          </div>
         </div>
       )}
-    </div>
+    </>
   );
 
-  const loginCard = (
-    <Card className="auth-card">
-      <CardHeader>
-        <CardTitle className="auth-title" role="heading" aria-level={1}>
-          Sign in
-        </CardTitle>
-        <CardDescription>{signInSubtitle}</CardDescription>
-      </CardHeader>
-      <CardContent>{signInFields}</CardContent>
-    </Card>
+  const signInHead = (
+    <header className="auth-pane-head">
+      <h1 id="auth-signin-title" className="auth-title">
+        Sign in
+      </h1>
+      <p className="auth-subtitle">{signInSubtitle}</p>
+    </header>
   );
 
   const showSplit = isWide;
@@ -169,12 +168,7 @@ export function AuthPage() {
                 aria-labelledby="auth-signin-title"
               >
                 <div className="auth-pane-inner">
-                  <header className="auth-pane-head">
-                    <h1 id="auth-signin-title" className="auth-title">
-                      Sign in
-                    </h1>
-                    <p className="auth-subtitle">{signInSubtitle}</p>
-                  </header>
+                  {signInHead}
                   {signInFields}
                 </div>
               </section>
@@ -197,9 +191,9 @@ export function AuthPage() {
                   {config ? (
                     <QrLoginPanel siteKey={siteKey} />
                   ) : error ? null : (
-                    <div className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground">
+                    <div className="auth-loading">
                       <Spinner aria-hidden />
-                      <p className="text-(length:--text-body)">Starting…</p>
+                      <p>Starting…</p>
                     </div>
                   )}
                 </div>
@@ -207,7 +201,10 @@ export function AuthPage() {
             </div>
           </Card>
         ) : (
-          <div className="auth-frame">{loginCard}</div>
+          <section className="auth-single" aria-labelledby="auth-signin-title">
+            {signInHead}
+            {signInFields}
+          </section>
         )}
       </div>
     </main>

@@ -55,10 +55,10 @@ async function expectFits(page: Page) {
   const overflow = await page
     .locator(
       [
-        ".settings-section",
-        ".settings-section-header",
-        ".settings-section-heading",
-        ".settings-section-title",
+        ".settings-group",
+        ".settings-group-head",
+        ".settings-group-title",
+        ".settings-row",
         ".settings-list",
         ".settings-list-row",
         ".settings-list-main",

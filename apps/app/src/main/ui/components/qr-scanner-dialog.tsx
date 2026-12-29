@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { CameraOff, Keyboard, RefreshCw, ScanLine } from "lucide-react";
+import { CameraOff, Keyboard, RefreshCw, ScanQrCode } from "lucide-react";
 import { useCameraScanner } from "@/ui/hooks/use-camera-scanner";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import {
@@ -116,7 +116,7 @@ export function QrScannerDialog({
           )}
           {state.status === "ready" && (
             <p className="camera-scanner-feedback" role="status">
-              <ScanLine aria-hidden />
+              <ScanQrCode aria-hidden />
               {unrecognized
                 ? "This QR isn’t a device login. Scan the code on the other device."
                 : "Keep the QR code inside the frame"}

@@ -134,7 +134,7 @@ test("Settings lists permissions with live actions and reopens guided setup", as
     updates.getByRole("button", {
       name: "Actions for Install app updates",
     }),
-  ).toHaveAttribute("data-variant", "outline");
+  ).toHaveAttribute("data-variant", "ghost");
   await choosePermissionAction(
     page,
     "Actions for Camera",

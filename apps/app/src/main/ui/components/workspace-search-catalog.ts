@@ -47,22 +47,22 @@ const entries: CatalogEntry[] = [
   {
     id: "contrast",
     category: "settings",
-    title: "Contrast",
-    href: "/settings?section=contrast",
-    keywords: "contrast high maximum readability legibility darker text",
+    title: "App contrast",
+    href: "/settings?section=appearance",
+    keywords: "contrast high percent readability legibility darker text",
   },
   {
     id: "border-contrast",
     category: "settings",
     title: "Border contrast",
-    href: "/settings?section=contrast",
+    href: "/settings?section=appearance",
     keywords: "border borders lines outline edges dividers bold strong subtle",
   },
   {
     id: "contrast-color",
     category: "settings",
     title: "Contrast color",
-    href: "/settings?section=contrast",
+    href: "/settings?section=appearance",
     keywords: "contrast color edge border focus ring blue green amber rose",
   },
   {

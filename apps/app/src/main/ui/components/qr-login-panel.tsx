@@ -13,12 +13,9 @@ import { notifyFormErrors } from "@/ui/lib/form-errors";
 
 function QrStarting() {
   return (
-    <div
-      className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
-      role="status"
-    >
+    <div className="auth-loading" role="status">
       <Spinner aria-hidden />
-      <p className="text-(length:--text-body)">Starting…</p>
+      <p>Starting…</p>
     </div>
   );
 }

@@ -65,8 +65,8 @@ describe("workspaceSearchCatalog", () => {
     const hits = workspaceSearchCatalog("company-1", "");
     const hrefFor = (title: string) =>
       hits.find((hit) => hit.title === title)?.href;
-    for (const title of ["Contrast", "Border contrast", "Contrast color"]) {
-      expect(hrefFor(title), title).toBe("/settings?section=contrast");
+    for (const title of ["App contrast", "Border contrast", "Contrast color"]) {
+      expect(hrefFor(title), title).toBe("/settings?section=appearance");
     }
     // Color mode, themes, text size and the appearance entry itself stay.
     for (const title of ["Appearance", "Color mode", "Themes", "Text size"]) {

@@ -8,8 +8,6 @@
 export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
 export type Skin = "tokyo" | "solar-blue" | "matcha" | "nord" | "graphite";
-export type Contrast = "standard" | "high" | "max";
-export type BorderContrast = "subtle" | "standard" | "strong" | "bold";
 export type ContrastColor =
   "default" | "neutral" | "primary" | "blue" | "green" | "amber" | "rose";
 
@@ -31,11 +29,13 @@ export const MIN_TEXT_SIZE = 12;
 export const MAX_TEXT_SIZE = 20;
 export const TEXT_SIZE_STEP = 1;
 export const DEFAULT_TEXT_SIZE = BASE_TEXT_SIZE;
-/** Every size the Text size dropdown offers, in pixels. */
-export const TEXT_SIZE_OPTIONS = [12, 13, 14, 15, 16, 17, 18, 19, 20] as const;
 
-export const DEFAULT_CONTRAST: Contrast = "standard";
-export const DEFAULT_BORDER_CONTRAST: BorderContrast = "standard";
+/** Contrast settings are percentages of the standard look, in fixed steps. */
+export const DEFAULT_CONTRAST = 100;
+export const MIN_CONTRAST = 100;
+export const MIN_BORDER_CONTRAST = 50;
+export const MAX_CONTRAST = 200;
+export const CONTRAST_STEP = 25;
 export const DEFAULT_CONTRAST_COLOR: ContrastColor = "default";
 export const DEFAULT_HAPTICS_ENABLED = true;
 
@@ -53,19 +53,6 @@ type Option<T extends string> = {
   value: T;
   label: string;
 };
-
-export const CONTRASTS: readonly Option<Contrast>[] = [
-  { value: "standard", label: "Standard" },
-  { value: "high", label: "High" },
-  { value: "max", label: "Maximum" },
-];
-
-export const BORDER_CONTRASTS: readonly Option<BorderContrast>[] = [
-  { value: "subtle", label: "Subtle" },
-  { value: "standard", label: "Standard" },
-  { value: "strong", label: "Strong" },
-  { value: "bold", label: "Bold" },
-];
 
 export const CONTRAST_COLORS: readonly Option<ContrastColor>[] = [
   { value: "default", label: "Default" },
@@ -116,11 +103,26 @@ export function resolveTheme(
 export const parseSkin = (value: string | null): Skin =>
   pick(SKINS, value, DEFAULT_SKIN);
 
-export const parseContrast = (value: string | null): Contrast =>
-  pick(CONTRASTS, value, DEFAULT_CONTRAST);
+/** Accepts only a whole step inside the range; anything else is standard. */
+function parsePercent(value: string | null, min: number): number {
+  const parsed = Number(value);
+  return value !== null &&
+    parsed >= min &&
+    parsed <= MAX_CONTRAST &&
+    parsed % CONTRAST_STEP === 0
+    ? parsed
+    : DEFAULT_CONTRAST;
+}
 
-export const parseBorderContrast = (value: string | null): BorderContrast =>
-  pick(BORDER_CONTRASTS, value, DEFAULT_BORDER_CONTRAST);
+export const parseContrast = (value: string | null): number =>
+  parsePercent(value, MIN_CONTRAST);
+
+export const parseBorderContrast = (value: string | null): number =>
+  parsePercent(value, MIN_BORDER_CONTRAST);
+
+/** Distance from the standard look: 0 at 100 percent, 1 at 200 percent. */
+const contrastLevel = (percent: number) =>
+  String((percent - DEFAULT_CONTRAST) / 100);
 
 export const parseContrastColor = (value: string | null): ContrastColor =>
   pick(CONTRAST_COLORS, value, DEFAULT_CONTRAST_COLOR);
@@ -132,8 +134,8 @@ type AppearanceValues = {
   theme: Theme;
   skin: Skin;
   textSize: number;
-  contrast: Contrast;
-  borderContrast: BorderContrast;
+  contrast: number;
+  borderContrast: number;
   contrastColor: ContrastColor;
 };
 
@@ -165,16 +167,31 @@ export function applyAppearance(
     "--text-scale",
     String(values.textSize / BASE_TEXT_SIZE),
   );
-  // Defaults carry no attribute, so each skin's own palette applies as is.
+  // The levels scale every edge and text mix in globals.css. The attributes
+  // name the bands that also switch something on or off, and the defaults
+  // carry none, so each skin's own palette applies as is.
+  root.style.setProperty("--contrast-level", contrastLevel(values.contrast));
+  root.style.setProperty(
+    "--border-level",
+    contrastLevel(values.borderContrast),
+  );
   setOptional(
     "data-contrast",
-    values.contrast === DEFAULT_CONTRAST ? null : values.contrast,
+    values.contrast === DEFAULT_CONTRAST
+      ? null
+      : values.contrast === MAX_CONTRAST
+        ? "max"
+        : "high",
   );
   setOptional(
     "data-border-contrast",
-    values.borderContrast === DEFAULT_BORDER_CONTRAST
+    values.borderContrast === DEFAULT_CONTRAST
       ? null
-      : values.borderContrast,
+      : values.borderContrast < DEFAULT_CONTRAST
+        ? "subtle"
+        : values.borderContrast === MAX_CONTRAST
+          ? "bold"
+          : "strong",
   );
   setOptional(
     "data-contrast-color",
@@ -189,6 +206,10 @@ export function applyAppearance(
 /** Stored value for a preference; defaults are removed rather than saved. */
 export function storedTextSize(size: number): string | null {
   return size === DEFAULT_TEXT_SIZE ? null : String(size);
+}
+
+export function storedContrast(percent: number): string | null {
+  return percent === DEFAULT_CONTRAST ? null : String(percent);
 }
 
 export function storedChoice<T extends string>(

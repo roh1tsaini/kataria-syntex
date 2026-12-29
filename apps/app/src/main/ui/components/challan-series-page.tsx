@@ -28,11 +28,11 @@ import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Checkbox } from "./ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { todayIso } from "./ui/date-field";
 import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
+import { Switch } from "@/ui/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -536,21 +536,19 @@ export function ChallanSeriesPage({
                   htmlFor={`series-reset-${row.series}`}
                   className="challan-series-reset"
                 >
-                  <Checkbox
+                  <span>Reset on 1 April</span>
+                  <Switch
                     id={`series-reset-${row.series}`}
                     checked={checked}
                     disabled={saving}
                     aria-label={`Reset ${row.series} every 1 April`}
-                    onChange={(event) =>
+                    onCheckedChange={(next) =>
                       setResetOverrides((current) => ({
                         ...current,
-                        [row.series]: event.target.checked,
+                        [row.series]: next,
                       }))
                     }
                   />
-                  <span className="challan-series-reset-copy">
-                    <span>Reset on 1 April</span>
-                  </span>
                 </label>
               </div>
             </section>
@@ -694,20 +692,18 @@ export function ChallanSeriesPage({
             htmlFor={`series-reset-${selectedPending.code}`}
             className="challan-series-reset"
           >
-            <Checkbox
+            <span>Reset on 1 April</span>
+            <Switch
               id={`series-reset-${selectedPending.code}`}
               checked={selectedPending.resetOnFinancialYear}
               disabled={saving}
               aria-label={`Reset ${selectedPending.code} every 1 April`}
-              onChange={(event) =>
+              onCheckedChange={(next) =>
                 updatePending(selectedPending.code, {
-                  resetOnFinancialYear: event.target.checked,
+                  resetOnFinancialYear: next,
                 })
               }
             />
-            <span className="challan-series-reset-copy">
-              <span>Reset on 1 April</span>
-            </span>
           </label>
         </div>
       </section>
@@ -825,20 +821,18 @@ export function ChallanSeriesPage({
               htmlFor={`${addPanelId}-reset`}
               className="challan-series-reset"
             >
-              <Checkbox
+              <span>Reset on 1 April</span>
+              <Switch
                 id={`${addPanelId}-reset`}
                 checked={addDraft.resetOnFinancialYear}
                 disabled={saving}
-                onChange={(event) =>
+                onCheckedChange={(next) =>
                   setAddDraft((current) => ({
                     ...current,
-                    resetOnFinancialYear: event.target.checked,
+                    resetOnFinancialYear: next,
                   }))
                 }
               />
-              <span className="challan-series-reset-copy">
-                <span>Reset on 1 April</span>
-              </span>
             </label>
           </div>
         </div>

@@ -1,12 +1,12 @@
 import {
   House,
   ClipboardList,
-  BookOpen,
+  NotebookTabs,
   Download,
-  Repeat,
-  FileSpreadsheet,
-  BarChart3,
-  FlaskConical,
+  Factory,
+  ReceiptText,
+  ChartColumn,
+  Palette,
   History,
   Settings,
   Trash,
@@ -42,17 +42,17 @@ export const SECTIONS: NavSection[] = [
       {
         to: "/job-work",
         label: "Job work",
-        icon: Repeat,
+        icon: Factory,
       },
       {
         to: "/challans",
         label: "Challans",
-        icon: FileSpreadsheet,
+        icon: ReceiptText,
       },
       {
         to: "/tracker",
         label: "Tracker",
-        icon: BarChart3,
+        icon: ChartColumn,
       },
     ],
   },
@@ -62,12 +62,12 @@ export const SECTIONS: NavSection[] = [
       {
         to: "/masters",
         label: "Masters",
-        icon: BookOpen,
+        icon: NotebookTabs,
       },
       {
         to: "/color-recipes",
         label: "Color recipes",
-        icon: FlaskConical,
+        icon: Palette,
       },
       {
         to: "/recycle-bin",

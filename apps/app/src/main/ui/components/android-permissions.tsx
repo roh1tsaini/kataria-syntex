@@ -38,6 +38,11 @@ import { LoadingButton } from "@/ui/components/loading-button";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { SystemNoticeHeader } from "@/ui/components/system-notice-header";
+import {
+  SettingsActionRow,
+  SettingsGroup,
+  SettingsTile,
+} from "@/ui/components/settings-group";
 import { Skeleton } from "@/ui/components/motion";
 import "./android-permissions.css";
 
@@ -432,9 +437,9 @@ export function PermissionsSetupPage({ manual }: { manual: boolean }) {
                   const Icon = PERMISSION_ICON[item.key];
                   return (
                     <li key={item.key} className="perm-summary-row">
-                      <span className="perm-row-tile" aria-hidden>
+                      <SettingsTile>
                         <Icon />
-                      </span>
+                      </SettingsTile>
                       <span className="perm-summary-main">
                         <span className="perm-summary-title">{item.title}</span>
                         {itemStatus && SUMMARY_NOTE[itemStatus] && (
@@ -522,75 +527,72 @@ export function PermissionsPane() {
   const { retrying, retry } = useRetryCheck(permissions);
 
   return (
-    <section
-      id="setting-permissions"
-      className="settings-section"
-      aria-labelledby="permissions-access-heading"
-    >
-      <div className="settings-section-header">
-        <div className="settings-section-heading">
-          <h2
-            id="permissions-access-heading"
-            className="settings-section-title sr-only"
-          >
-            Access on this device
-          </h2>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
+    <div className="settings-stack">
+      <SettingsGroup>
+        <SettingsActionRow
+          icon={<ListChecks />}
+          label="Guided setup"
+          hint="Go through each permission step by step."
           onClick={() =>
             navigate(PERMISSIONS_SETUP_PATH, { state: { fromSettings: true } })
           }
-        >
-          <ListChecks aria-hidden />
-          Guided setup
-        </Button>
-      </div>
-      {refreshError && !statuses ? (
-        <ScreenNotice
-          tone="error"
-          action={
-            <LoadingButton
-              size="sm"
-              variant="outline"
-              loading={retrying}
-              onClick={() => void retry()}
-            >
-              Try again
-            </LoadingButton>
-          }
-        >
-          {refreshError}
-        </ScreenNotice>
-      ) : (
-        <div className="settings-list" data-permissions-list>
-          {DEVICE_PERMISSIONS.map((entry) => {
-            const status = statuses?.[entry.key] ?? null;
-            if (isLoading || !status)
-              return <PermissionRowSkeleton key={entry.key} entry={entry} />;
-            return (
-              <PermissionRow
-                key={entry.key}
-                entry={entry}
-                status={status}
-                busy={busy[entry.key] === true}
-                error={errors[entry.key]}
-                permissions={permissions}
-              />
-            );
-          })}
+        />
+      </SettingsGroup>
+      <section
+        id="setting-permissions"
+        className="settings-group"
+        aria-labelledby="permissions-access-heading"
+      >
+        <div className="settings-group-head">
+          <h2 id="permissions-access-heading" className="settings-group-title">
+            Access on this device
+          </h2>
         </div>
-      )}
-      <p className="perm-later-note">
-        <Info aria-hidden />
-        <span>
-          <strong>Later when needed.</strong> threads. asks right when you use a
-          feature that needs it, such as scanning a scale or installing an
-          update.
-        </span>
-      </p>
-    </section>
+        {refreshError && !statuses ? (
+          <ScreenNotice
+            tone="error"
+            action={
+              <LoadingButton
+                size="sm"
+                variant="outline"
+                loading={retrying}
+                onClick={() => void retry()}
+              >
+                Try again
+              </LoadingButton>
+            }
+          >
+            {refreshError}
+          </ScreenNotice>
+        ) : (
+          <div className="settings-list" data-permissions-list>
+            {DEVICE_PERMISSIONS.map((entry) => {
+              const status = statuses?.[entry.key] ?? null;
+              if (isLoading || !status)
+                return <PermissionRowSkeleton key={entry.key} entry={entry} />;
+              return (
+                <PermissionRow
+                  key={entry.key}
+                  entry={entry}
+                  status={status}
+                  busy={busy[entry.key] === true}
+                  error={errors[entry.key]}
+                  permissions={permissions}
+                />
+              );
+            })}
+          </div>
+        )}
+        <p className="perm-later-note">
+          <Info aria-hidden />
+          <span>
+            <strong>Later when needed.</strong> threads. asks right when you use
+            a feature that needs it, such as scanning a scale or installing an
+            update.
+          </span>
+        </p>
+      </section>
+    </div>
   );
 }
 
@@ -638,9 +640,9 @@ function PermissionRow({
       data-permission={entry.key}
       data-status={status}
     >
-      <span className="perm-row-tile" aria-hidden>
+      <SettingsTile>
         <Icon />
-      </span>
+      </SettingsTile>
       <div className="settings-list-main">
         <p className="perm-row-title">
           <span className="settings-list-title">{entry.title}</span>
@@ -671,6 +673,7 @@ function PermissionRow({
             items={menuItems}
             label={`Actions for ${entry.title}`}
             disabled={busy}
+            quiet
           />
         </div>
       )}
@@ -687,9 +690,9 @@ function PermissionRowSkeleton({ entry }: { entry: PermissionEntry }) {
   const Icon = PERMISSION_ICON[entry.key];
   return (
     <div className="settings-list-row perm-row" data-permission={entry.key}>
-      <span className="perm-row-tile" aria-hidden>
+      <SettingsTile>
         <Icon />
-      </span>
+      </SettingsTile>
       <div className="settings-list-main">
         <p className="perm-row-title">
           <span className="settings-list-title">{entry.title}</span>

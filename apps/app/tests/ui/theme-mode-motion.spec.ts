@@ -12,7 +12,9 @@ test("each skin keeps its own palette while smoothly switching appearance", asyn
   );
   const appSurface = page.locator(".app-shell-root");
   for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
-    await page.locator(`.skin-option:has(input[value="${skin}"])`).click();
+    await page
+      .locator(`.color-disc-option:has(input[value="${skin}"])`)
+      .click();
     await expect(page.locator("html")).toHaveAttribute("data-skin", skin);
     await modes.locator('label:has(input[value="light"])').click();
     await expect(page.locator("html")).not.toHaveAttribute(
@@ -126,35 +128,25 @@ test("reduced motion and initial appearance load skip color animation", async ({
   );
 });
 
-test("mode previews show both palettes of the chosen skin", async ({
+test("each theme disc shows its own color in light and dark", async ({
   page,
 }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
+  await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/settings?section=appearance");
-  const choices = page.locator(
-    '.mode-options:has(input[name="appearance-mode"])',
+  const discs = page.locator(".color-disc[data-skin]");
+  await expect(discs).toHaveCount(5);
+  const colors = () =>
+    discs.evaluateAll((elements) =>
+      elements.map((element) => getComputedStyle(element).backgroundColor),
+    );
+  const light = await colors();
+  expect(new Set(light).size).toBe(5);
+  await page.locator('.mode-option:has(input[value="dark"])').click();
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-mode-transition",
+    "",
   );
-  await expect(choices.locator(".mode-option")).toHaveCount(3);
-
-  const lightScene = choices.locator(
-    '.mode-preview[data-mode="system"] [data-mode-preview="light"]',
-  );
-  const darkScene = choices.locator(
-    '.mode-preview[data-mode="system"] [data-mode-preview="dark"]',
-  );
-  const background = async (scene: typeof lightScene) =>
-    scene.evaluate((element) => getComputedStyle(element).backgroundColor);
-  const originalLight = await background(lightScene);
-  const originalDark = await background(darkScene);
-  expect(originalLight).not.toBe(originalDark);
-
-  await choices.locator('label:has(input[value="light"])').click();
-  await expect(choices.locator('input[value="light"]')).toBeChecked();
-  await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-  await expect.poll(() => background(lightScene)).toBe(originalLight);
-  await expect.poll(() => background(darkScene)).toBe(originalDark);
-
-  await page.locator('.skin-option:has(input[value="matcha"])').click();
-  await expect.poll(() => background(lightScene)).not.toBe(originalLight);
-  await expect.poll(() => background(darkScene)).not.toBe(originalDark);
+  const dark = await colors();
+  expect(new Set(dark).size).toBe(5);
+  expect(dark).not.toEqual(light);
 });

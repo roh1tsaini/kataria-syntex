@@ -29,8 +29,7 @@
 
 /* Dark skins read the same hue at a lighter touch: the tint comes down and the
    ink comes up, so the operator keeps its 5.59:1 on a near-black card. */
-.dark .calculator-surface,
-[data-mode-preview="dark"] .calculator-surface {
+.dark .calculator-surface {
   --calc-operator-tint: 26%;
   --calc-operator-ink-mix: 36%;
   --calc-operator-armed-tint: 36%;

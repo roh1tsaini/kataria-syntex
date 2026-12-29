@@ -21,7 +21,7 @@ import {
 } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { BarChart3, ChevronRight, Repeat, SearchX } from "lucide-react";
+import { ChartColumn, ChevronRight, Factory, SearchX } from "lucide-react";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { roundKg } from "@kataria-syntex/shared/weight";
 import type {
@@ -1428,7 +1428,7 @@ export function TrackerPage() {
                   {hasCriteria ? (
                     <SearchX aria-hidden />
                   ) : (
-                    <Repeat aria-hidden />
+                    <Factory aria-hidden />
                   )}
                 </EmptyMedia>
                 <EmptyTitle>
@@ -1475,7 +1475,7 @@ export function TrackerPage() {
                 {hasCriteria ? (
                   <SearchX aria-hidden />
                 ) : (
-                  <BarChart3 aria-hidden />
+                  <ChartColumn aria-hidden />
                 )}
               </EmptyMedia>
               <EmptyTitle>

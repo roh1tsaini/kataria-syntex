@@ -354,17 +354,13 @@ async function applyContrast(
   page: Page,
   contrast: "standard" | "high" | "max",
 ) {
+  const percent = { standard: null, high: "150", max: "200" }[contrast];
   await page.evaluate((value) => {
     const key = "threads-contrast.v1";
-    if (value === "standard") localStorage.removeItem(key);
+    if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
-    window.dispatchEvent(
-      new StorageEvent("storage", {
-        key,
-        newValue: value === "standard" ? null : value,
-      }),
-    );
-  }, contrast);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
+  }, percent);
   if (contrast === "standard")
     await expect(page.locator("html")).not.toHaveAttribute(
       "data-contrast",

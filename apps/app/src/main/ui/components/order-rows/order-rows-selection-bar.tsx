@@ -1,4 +1,4 @@
-import { FileSpreadsheet, Send, Undo2, X } from "lucide-react";
+import { ReceiptText, Send, Undo2, X } from "lucide-react";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -122,7 +122,7 @@ export function OrderRowsSelectionBar({
               }
               onClick={onDeliver}
             >
-              <FileSpreadsheet aria-hidden />
+              <ReceiptText aria-hidden />
               Make delivery challan
             </Button>
             {!summary.deliver.enabled && (

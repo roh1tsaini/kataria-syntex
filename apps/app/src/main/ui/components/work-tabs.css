@@ -868,13 +868,12 @@
     opacity: 0.35;
   }
 }
-/* The app's High and Maximum contrast settings, like the device setting,
+/* The app's own raised contrast, like the device setting,
    give the waiting note a visible edge. */
-:root:is([data-contrast="high"], [data-contrast="max"]) .whatsapp-waiting-chip {
+:root[data-contrast] .whatsapp-waiting-chip {
   border-color: var(--accent-foreground);
 }
-:root:is([data-contrast="high"], [data-contrast="max"])
-  .wa-account-row[data-active="true"] {
+:root[data-contrast] .wa-account-row[data-active="true"] {
   outline: var(--border-w) solid var(--foreground);
   outline-offset: calc(-1 * var(--border-w));
 }

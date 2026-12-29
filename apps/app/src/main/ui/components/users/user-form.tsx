@@ -25,6 +25,8 @@ import { Button } from "@/ui/components/ui/button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
+import { Switch } from "@/ui/components/ui/switch";
+import "@/ui/components/settings-group.css";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -34,7 +36,6 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
-import "@/ui/components/ui/switch.css";
 
 /** The server's role choice; the developer is never edited here. */
 type Role = UserInput["role"];
@@ -322,16 +323,11 @@ export function UserFormPage({
                       Works in areas set to Edit.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    className="ui-switch"
+                  <Switch
                     aria-labelledby={`${id}-delete`}
-                    aria-checked={draft.access.delete}
-                    onClick={() => setAccess({ delete: !draft.access.delete })}
-                  >
-                    <span className="ui-switch-thumb" aria-hidden="true" />
-                  </button>
+                    checked={draft.access.delete}
+                    onCheckedChange={(next) => setAccess({ delete: next })}
+                  />
                 </div>
               </div>
             )}

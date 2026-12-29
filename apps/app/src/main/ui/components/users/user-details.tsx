@@ -14,6 +14,7 @@ import { WorkPage } from "@/ui/components/work-page";
 import type { useUserActions } from "./use-user-actions";
 import { UserDevices } from "./user-devices";
 import { lastSeenText, USER_STATUS } from "./user-text";
+import "@/ui/components/settings-group.css";
 
 export function UserDetailsPage({
   user,

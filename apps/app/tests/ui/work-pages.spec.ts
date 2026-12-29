@@ -305,13 +305,13 @@ test("Settings follows section history and keyboard access at each width", async
       }),
     ).toBeFocused();
     await expect(dialog).toBeInViewport({ ratio: 1 });
-    // Six section links: Appearance, Contrast, Controls, Updates, Connected
-    // devices, Account.
+    // Five section links: Account, Connected devices, Appearance, Controls,
+    // Updates.
     await expect(
       dialog
         .getByRole("navigation", { name: "Settings sections" })
         .getByRole("link"),
-    ).toHaveCount(6);
+    ).toHaveCount(5);
     // The wide rail now carries its own search field above the section links.
     await expect(
       dialog.getByRole("searchbox", { name: "Search settings" }),
@@ -340,20 +340,19 @@ test("Settings follows section history and keyboard access at each width", async
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // The phone index groups its links under three category headings, each in
-  // its own card: Account, General, App & Device.
+  // The phone index groups its links under two category headings, each in
+  // its own card: Account and App.
   const nav = page.locator(".settings-page-navigation");
   await expect(nav).toBeVisible();
   await expect(nav.locator(".settings-nav-category")).toHaveText([
     "Account",
-    "General",
-    "App & Device",
+    "App",
   ]);
-  await expect(nav.locator(".settings-nav-group")).toHaveCount(3);
-  await expect(nav.locator(".settings-nav-list")).toHaveCount(3);
+  await expect(nav.locator(".settings-nav-group")).toHaveCount(2);
+  await expect(nav.locator(".settings-nav-list")).toHaveCount(2);
 
-  // Account files Account and Connected devices, General files Appearance and
-  // Contrast, and App & Device files Controls and Updates. Phone rows are
+  // Account files Account and Connected devices, and App files Appearance,
+  // Controls and Updates. Phone rows are
   // single-line: icon, heading and chevron only, so each link's accessible
   // name is exactly its heading.
   const groups = nav.locator(".settings-nav-group");
@@ -367,13 +366,10 @@ test("Settings follows section history and keyboard access at each width", async
     groups.nth(1).getByRole("link", { name: "Appearance", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(1).getByRole("link", { name: "Contrast", exact: true }),
+    groups.nth(1).getByRole("link", { name: "Controls", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(2).getByRole("link", { name: "Controls", exact: true }),
-  ).toBeVisible();
-  await expect(
-    groups.nth(2).getByRole("link", { name: "Updates", exact: true }),
+    groups.nth(1).getByRole("link", { name: "Updates", exact: true }),
   ).toBeVisible();
 
   await expect(
@@ -459,26 +455,20 @@ test("wide Settings groups the rail into categories under a Settings / Section h
   ).toBeVisible();
   await expect(dialog.locator("h1")).toHaveCount(1);
 
-  // The rail groups its section links under three quiet category labels.
+  // The rail groups its section links under two quiet category labels.
   const rail = dialog.getByRole("navigation", { name: "Settings sections" });
   const groups = rail.locator(".settings-nav-group");
-  await expect(groups).toHaveCount(3);
+  await expect(groups).toHaveCount(2);
   await expect(rail.locator(".settings-nav-category")).toHaveText([
     "Account",
-    "General",
-    "App & Device",
+    "App",
   ]);
-  // Account files Account and Connected devices, General files Appearance and
-  // Contrast, and App & Device files Controls and Updates.
   await expect(groups.nth(0).getByRole("link")).toHaveText([
     "Account",
     "Connected devices",
   ]);
   await expect(groups.nth(1).getByRole("link")).toHaveText([
     "Appearance",
-    "Contrast",
-  ]);
-  await expect(groups.nth(2).getByRole("link")).toHaveText([
     "Controls",
     "Updates",
   ]);
@@ -564,7 +554,7 @@ test("wide Settings search filters parts with their section and jumps to the mat
   await page.keyboard.press("Escape");
   await expect(search).toHaveValue("");
   await expect(hits).toHaveCount(0);
-  await expect(dialog.locator(".settings-nav-group")).toHaveCount(3);
+  await expect(dialog.locator(".settings-nav-group")).toHaveCount(2);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });
@@ -574,24 +564,23 @@ test("wide Settings search jumps cleanly to the Contrast and Controls parts", as
   isMobile,
 }) => {
   test.skip(isMobile, "Settings search is wide only");
-  await page.goto("/settings?section=appearance");
+  await page.goto("/settings?section=updates");
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(dialog).toBeVisible();
   const search = dialog.getByRole("searchbox", { name: "Search settings" });
   const hits = dialog.locator(".settings-search-hit");
 
-  // "contrast" finds the Contrast part, now in its own section.
+  // "contrast" finds the Contrast part under Appearance.
   await search.fill("contrast");
   await expect(hits).toHaveCount(1);
   await expect(hits.locator(".settings-search-hit-title")).toHaveText(
     "Contrast",
   );
-  await expect(hits.locator(".settings-search-hit-category")).toHaveCount(0);
-  await hits.first().click();
-  await expect(page).toHaveURL(/section=contrast/);
-  await expect(dialog.locator(".settings-dialog-header h1")).toHaveText(
-    "Contrast",
+  await expect(hits.locator(".settings-search-hit-category")).toHaveText(
+    "Appearance",
   );
+  await hits.first().click();
+  await expect(page).toHaveURL(/section=appearance/);
   await expect(
     dialog.getByRole("group", { name: "App contrast", exact: true }),
   ).toBeVisible();

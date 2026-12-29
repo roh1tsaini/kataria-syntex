@@ -9,8 +9,12 @@ export function platformIcon(platform: string, className = "size-5") {
   return <Monitor className={className} aria-hidden />;
 }
 
+const ACTIVE_NOW = "Active now";
+
+/** `active` is true while the device is in use, so callers drop "Last active". */
 export function lastActive(device: Device) {
-  return fmtRelativeTime(device.lastSeenAt, { freshLabel: "Active now" });
+  const seen = fmtRelativeTime(device.lastSeenAt, { freshLabel: ACTIVE_NOW });
+  return { ...seen, active: seen.text === ACTIVE_NOW };
 }
 
 export type RevokeController = {

@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, queryOptions } from "@tanstack/react-query";
-import { FlaskConical, PencilLine, Plus, ScanLine, Trash } from "lucide-react";
+import { Palette, PencilLine, Plus, Pipette, Trash } from "lucide-react";
 import { api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
@@ -672,7 +672,7 @@ function ColorRecipeFormDialog({
                             onFocus={preloadScanner}
                             onClick={() => setScannerOpen(true)}
                           >
-                            <ScanLine aria-hidden />
+                            <Pipette aria-hidden />
                             Scan color
                           </Button>
                         )}
@@ -988,7 +988,7 @@ export function ColorRecipesPage() {
                 <Empty className="register-empty">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
-                      <FlaskConical aria-hidden />
+                      <Palette aria-hidden />
                     </EmptyMedia>
                     <EmptyTitle>No color recipes yet</EmptyTitle>
                   </EmptyHeader>

@@ -2,7 +2,7 @@ import {
   Ban,
   Check,
   ExternalLink,
-  FileSpreadsheet,
+  ReceiptText,
   PencilLine,
   RotateCcw,
   Send,
@@ -84,7 +84,7 @@ export function buildOrderRowActions(
     actions.push({
       label: "Make delivery challan",
       name: `Make delivery challan for ${rowName}`,
-      icon: FileSpreadsheet,
+      icon: ReceiptText,
       onSelect: () => handlers.onDeliver(row),
     });
   }

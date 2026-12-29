@@ -1,0 +1,221 @@
+/* The one Settings pattern: a quiet heading, then a card of rows, each naming
+   its setting on the left with its value or control on the right. */
+
+/* The open pane, not the window, decides how wide a row can be: the wide
+   Settings dialog keeps a pane of about 30rem while a phone page has the same
+   width at 360px. Phone Settings is its own pane, so it registers the container
+   name here; the wide dialog names its own pane in shell.css. */
+.settings-pane {
+  container-name: settings-pane;
+  container-type: inline-size;
+}
+
+.settings-stack {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-section);
+}
+.settings-group {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.settings-group-head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-unit) var(--space-3);
+  padding-inline-start: var(--space-1);
+}
+/* A heading's action keeps its full target without making the heading taller
+   than its neighbours. */
+.settings-group-head > [data-slot="button"] {
+  margin-block: calc(-1 * var(--space-3));
+}
+.settings-group-title {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.settings-group-hint {
+  padding-inline: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.settings-list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+}
+.settings-row,
+.settings-list-row {
+  display: flex;
+  min-width: 0;
+  min-height: calc(var(--touch-min) + var(--space-3));
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-grid);
+  overflow-wrap: anywhere;
+}
+/* The divider starts on the text, not the card's edge. */
+.settings-list > * + * {
+  background-image: linear-gradient(var(--border), var(--border));
+  background-position: right top;
+  background-repeat: no-repeat;
+  background-size: calc(100% - var(--space-grid)) var(--border-w);
+}
+.settings-row-main,
+.settings-list-main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+/* The control stays beside its label until the longest word no longer fits. */
+.settings-row-main {
+  min-width: min-content;
+  flex-basis: 0;
+  overflow-wrap: break-word;
+}
+.settings-row-title,
+.settings-list-title {
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+.settings-row-hint,
+.settings-list-meta {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: 1.5;
+}
+.settings-row-hint[role="alert"] {
+  color: var(--destructive);
+  font-weight: 500;
+}
+.settings-row-value {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  text-align: end;
+}
+.settings-list-actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-inline);
+}
+.settings-list-empty {
+  padding: var(--space-grid);
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.settings-tile {
+  display: grid;
+  width: calc(32px * var(--text-scale));
+  height: calc(32px * var(--text-scale));
+  flex: none;
+  place-items: center;
+  border-radius: var(--shape-sm);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.settings-tile svg {
+  width: calc(18px * var(--text-scale));
+  height: calc(18px * var(--text-scale));
+}
+/* Behind a tile the divider starts on the title beside it. */
+.settings-list > :has(> .settings-tile) + :has(> .settings-tile) {
+  background-size: calc(
+      100% - var(--space-grid) - var(--space-3) - 32px * var(--text-scale)
+    )
+    var(--border-w);
+}
+
+.settings-action-row {
+  width: 100%;
+  border: 0;
+  border-radius: calc(var(--radius-surface) - var(--border-w));
+  color: var(--foreground);
+  text-align: start;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .settings-action-row:hover {
+    background-color: var(--surface-hover);
+  }
+}
+.settings-action-row:active {
+  background-color: var(--surface-active);
+}
+.settings-action-row:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: calc(-1 * var(--focus-outline-w));
+}
+.settings-action-row[data-tone="destructive"] .settings-row-title {
+  color: var(--destructive);
+}
+.settings-action-row[data-tone="destructive"] .settings-tile {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+.settings-row-chevron {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.settings-shortcut-keys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* Shortcuts only help where a keyboard is likely. */
+.settings-group.settings-shortcuts {
+  display: none;
+}
+@media (width >= 768px) and (pointer: fine) {
+  .settings-group.settings-shortcuts {
+    display: flex;
+  }
+}
+
+/* A wide control takes the line below its label. */
+@container settings-pane (inline-size < 34rem) {
+  .settings-row[data-stack] {
+    padding-block: var(--space-3);
+  }
+  .settings-row[data-stack] > .settings-row-main {
+    flex-basis: 100%;
+  }
+}
+
+@media (forced-colors: active) {
+  .settings-list > * + * {
+    border-top: var(--border-w) solid CanvasText;
+    background-image: none;
+  }
+  .settings-tile {
+    border: var(--border-w) solid CanvasText;
+  }
+}

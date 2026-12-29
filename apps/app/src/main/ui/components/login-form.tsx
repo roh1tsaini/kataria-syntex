@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { randomId } from "@kataria-syntex/app-core/id";
@@ -33,9 +33,20 @@ function newProof() {
  * 8-character code entry. The start response is identical for known and unknown
  * identifiers, so the form never reveals whether an account exists. Copy stays
  * neutral: the delivery channel is a server-side detail the signed-out screen
- * never names.
+ * never names. The fields lead and the buttons close the pane, so they sit
+ * under the thumb on a phone.
  */
-export function LoginForm({ siteKey }: { siteKey: string | null }) {
+export function LoginForm({
+  siteKey,
+  footer,
+  onStepChange,
+}: {
+  siteKey: string | null;
+  /** Extra actions below the form's own, such as Open dev mode. */
+  footer?: ReactNode;
+  /** Tells the page which step its heading introduces. */
+  onStepChange?: (step: "identifier" | "code") => void;
+}) {
   const startLogin = useAuth((s) => s.startLogin);
   const claimLogin = useAuth((s) => s.claimLogin);
   const navigate = useNavigate();
@@ -72,6 +83,7 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
           ...(token ? { turnstileToken: token } : {}),
         });
         setChallenge(next);
+        onStepChange?.("code");
         setCode("");
       }
     } catch (err) {
@@ -92,6 +104,7 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
 
   function startOver() {
     setChallenge(null);
+    onStepChange?.("identifier");
     setCode("");
     setError(null);
     setToken(null);
@@ -101,10 +114,7 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
 
   if (challenge) {
     return (
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(event) => void submit(event)}
-      >
+      <form className="auth-form" onSubmit={(event) => void submit(event)}>
         <Field data-invalid={Boolean(error)} data-disabled={busy}>
           <FieldLabel htmlFor="login-code">Code</FieldLabel>
           <CodeInput
@@ -122,35 +132,35 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
             autoFocus
           />
         </Field>
-        <LoadingButton
-          type="submit"
-          size="lg"
-          className="auth-primary-action"
-          loading={busy}
-          disabled={busy || !isLoginCode(code)}
-        >
-          Sign in
-        </LoadingButton>
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy}
-          onClick={startOver}
-        >
-          Start over
-        </Button>
-        <p className="text-center text-(length:--text-meta) text-muted-foreground">
-          If no code arrives, a trusted person can give you one.
-        </p>
+        <div className="auth-actions">
+          <p className="auth-note">
+            If no code arrives, a trusted person can give you one.
+          </p>
+          <LoadingButton
+            type="submit"
+            size="lg"
+            className="auth-primary-action"
+            loading={busy}
+            disabled={busy || !isLoginCode(code)}
+          >
+            Sign in
+          </LoadingButton>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            disabled={busy}
+            onClick={startOver}
+          >
+            Start over
+          </Button>
+        </div>
       </form>
     );
   }
 
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(event) => void submit(event)}
-    >
+    <form className="auth-form" onSubmit={(event) => void submit(event)}>
       <Field data-invalid={Boolean(error)} data-disabled={busy}>
         <FieldLabel htmlFor="login-identifier">Email or phone</FieldLabel>
         <Input
@@ -177,15 +187,18 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
       {needsChallenge && (
         <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />
       )}
-      <LoadingButton
-        type="submit"
-        size="lg"
-        className="auth-primary-action"
-        loading={busy}
-        disabled={busy || !identifier.trim() || (needsChallenge && !token)}
-      >
-        Continue
-      </LoadingButton>
+      <div className="auth-actions">
+        <LoadingButton
+          type="submit"
+          size="lg"
+          className="auth-primary-action"
+          loading={busy}
+          disabled={busy || !identifier.trim() || (needsChallenge && !token)}
+        >
+          Continue
+        </LoadingButton>
+        {footer}
+      </div>
     </form>
   );
 }

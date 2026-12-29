@@ -8,6 +8,8 @@ import type { ManagedDevice, ManagedUser } from "@kataria-syntex/shared/users";
 import { registerAccountKey } from "@/lib/query";
 import { signOutUserDevice, userDevicesQuery } from "@/lib/users-queries";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import { platformIcon } from "@/ui/components/device-session-shared";
+import { SettingsTile } from "@/ui/components/settings-group";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Button } from "@/ui/components/ui/button";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
@@ -66,6 +68,7 @@ export function UserDevices({ user }: { user: ManagedUser }) {
         <ul className="settings-list" aria-label="Signed-in devices">
           {query.data.map((device) => (
             <li key={device.id} className="settings-list-row">
+              <SettingsTile>{platformIcon(device.platform)}</SettingsTile>
               <div className="settings-list-main">
                 <p className="settings-list-title">{device.label}</p>
                 <p className="settings-list-meta">

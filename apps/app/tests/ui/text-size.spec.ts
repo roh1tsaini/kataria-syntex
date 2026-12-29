@@ -1,20 +1,24 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const trigger = (page: Page) =>
-  page.getByRole("combobox", { name: "Text size", exact: true });
-const valueText = (page: Page) => trigger(page).locator(".ui-select-value");
+const stepper = (page: Page) =>
+  page.getByRole("group", { name: "Text size", exact: true });
+const button = (page: Page, change: "Decrease" | "Increase") =>
+  stepper(page).getByRole("button", { name: `${change} Text size` });
 const root = (page: Page) => page.locator("html");
 
 async function expectSize(page: Page, size: number) {
-  await expect(valueText(page)).toHaveText(`${size} px`);
+  await expect(stepper(page).getByRole("status")).toHaveText(String(size));
   await expect(root(page)).toHaveAttribute("data-text-size", String(size));
   await expect(root(page)).toHaveCSS("--text-scale", String(size / 16));
 }
 
 async function chooseSize(page: Page, value: number) {
-  await trigger(page).click();
-  await page.getByRole("option", { name: `${value} px`, exact: true }).click();
-  await expectSize(page, value);
+  const read = async () =>
+    Number(await stepper(page).getByRole("status").textContent());
+  for (let from = await read(); from !== value; from = await read()) {
+    await button(page, from < value ? "Increase" : "Decrease").click();
+    await expectSize(page, from < value ? from + 1 : from - 1);
+  }
 }
 
 async function measure(page: Page) {
@@ -27,7 +31,7 @@ async function measure(page: Page) {
     return {
       body: parseFloat(getComputedStyle(document.body).fontSize),
       label: parseFloat(
-        getComputedStyle(document.querySelector(".appearance-legend")!)
+        getComputedStyle(document.querySelector(".settings-row-title")!)
           .fontSize,
       ),
       tailwind,
@@ -35,33 +39,18 @@ async function measure(page: Page) {
   });
 }
 
-test("the dropdown lists 12 px to 20 px and applies and persists the chosen size", async ({
+test("plus and minus step from 12 px to 20 px, apply at once and persist", async ({
   page,
 }) => {
   await page.goto("/settings?section=appearance");
   await expectSize(page, 16);
   const original = await measure(page);
 
-  await trigger(page).click();
-  await expect(
-    page.getByRole("searchbox", { name: "Search options" }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("option")).toHaveText([
-    "12 px",
-    "13 px",
-    "14 px",
-    "15 px",
-    "16 px",
-    "17 px",
-    "18 px",
-    "19 px",
-    "20 px",
-  ]);
-  await expect(
-    page.getByRole("option", { name: "16 px", exact: true }),
-  ).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("option", { name: "20 px", exact: true }).click();
-  await expectSize(page, 20);
+  await chooseSize(page, 20);
+  await expect(button(page, "Increase")).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   const larger = await measure(page);
   expect(larger.body / original.body).toBeCloseTo(1.25, 2);
   expect(larger.label / original.label).toBeCloseTo(1.25, 2);
@@ -103,26 +92,17 @@ test("the dropdown lists 12 px to 20 px and applies and persists the chosen size
   ).toBeNull();
 });
 
-test("the dropdown opens and selects with the keyboard", async ({ page }) => {
+test("text size steps with the keyboard and keeps focus at the end", async ({
+  page,
+}) => {
   await page.goto("/settings?section=appearance");
   await expectSize(page, 16);
-  await trigger(page).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("listbox")).toBeVisible();
-  await page.keyboard.press("ArrowDown");
-  const highlighted = page.locator('[role="option"][data-highlighted]');
-  await expect(highlighted).toHaveCount(1);
-  const chosen = Number.parseInt((await highlighted.textContent()) ?? "", 10);
-  expect(chosen).toBeGreaterThanOrEqual(12);
-  expect(chosen).toBeLessThanOrEqual(20);
-  await page.keyboard.press("Enter");
-  await expectSize(page, chosen);
-  await trigger(page).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("listbox")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("listbox")).toBeHidden();
-  await chooseSize(page, 16);
+  await button(page, "Decrease").focus();
+  for (const size of [15, 14, 13, 12, 12]) {
+    await page.keyboard.press("Enter");
+    await expectSize(page, size);
+  }
+  await expect(button(page, "Decrease")).toBeFocused();
 });
 
 test("text-size changes sync in both directions between tabs", async ({
@@ -176,25 +156,6 @@ test("saved text sizes agree before paint and after the theme store starts", asy
       stored,
     ).toBe(expected > 16);
   }
-});
-
-test("the dropdown remains usable without horizontal overflow at 20 px", async ({
-  page,
-}) => {
-  await page.goto("/settings?section=appearance");
-  await chooseSize(page, 20);
-  const overflowing = await page
-    .locator(".text-size-row, .text-size-select, .appearance-section")
-    .evaluateAll((elements) =>
-      elements
-        .filter((element) => element.scrollWidth > element.clientWidth + 1)
-        .map((element) => element.className),
-    );
-  expect(overflowing).toEqual([]);
-  await expect(trigger(page)).toBeVisible();
-  const bounds = await trigger(page).boundingBox();
-  const width = page.viewportSize()?.width ?? 1280;
-  expect(bounds?.height).toBeGreaterThanOrEqual(width < 768 ? 44 : 36);
 });
 
 test("phone floating controls keep a 44px target and grow with the text size", async ({

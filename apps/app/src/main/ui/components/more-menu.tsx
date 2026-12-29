@@ -53,11 +53,14 @@ export function MoreMenu({
   items,
   label = "More actions",
   disabled = false,
+  quiet = false,
   onPreload,
 }: {
   items: readonly MoreMenuItem[];
   label?: string;
   disabled?: boolean;
+  /** No resting edge, for a menu inside a Settings row. */
+  quiet?: boolean;
   /** Warms a sibling chunk the menu can open, such as the series page. */
   onPreload?: () => void;
 }) {
@@ -132,7 +135,7 @@ export function MoreMenu({
       ref={triggerRef}
       id={triggerId}
       type="button"
-      variant="outline"
+      variant={quiet ? "ghost" : "outline"}
       size="icon"
       shape="circle"
       className={

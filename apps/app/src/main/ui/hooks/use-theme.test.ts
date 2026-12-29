@@ -4,7 +4,6 @@ import {
   DEFAULT_TEXT_SIZE,
   MAX_TEXT_SIZE,
   MIN_TEXT_SIZE,
-  TEXT_SIZE_OPTIONS,
   TEXT_SIZE_STEP,
   applyAppearance,
   parseBorderContrast,
@@ -130,7 +129,7 @@ Object.assign(globalThis, {
 
 // Values saved before boot, some valid and some not.
 stored.set(APPEARANCE_KEYS.textSize, "18");
-stored.set(APPEARANCE_KEYS.contrast, "max");
+stored.set(APPEARANCE_KEYS.contrast, "200");
 stored.set(APPEARANCE_KEYS.borderContrast, "loud");
 stored.set(APPEARANCE_KEYS.contrastColor, "rose");
 
@@ -169,17 +168,16 @@ describe("appearance values", () => {
     expect(snapTextSize(10)).toBe(12);
     expect(snapTextSize(400)).toBe(20);
     expect(snapTextSize(Number.NaN)).toBe(16);
-    for (const option of TEXT_SIZE_OPTIONS)
-      expect(parseTextSize(String(option))).toBe(option);
   });
 
   test("contrast choices fall back to their defaults", () => {
-    expect(parseContrast("high")).toBe("high");
-    expect(parseContrast("max")).toBe("max");
-    expect(parseContrast("maximum")).toBe("standard");
-    expect(parseContrast(null)).toBe("standard");
-    expect(parseBorderContrast("bold")).toBe("bold");
-    expect(parseBorderContrast("thick")).toBe("standard");
+    expect(parseContrast("150")).toBe(150);
+    expect(parseContrast("200")).toBe(200);
+    for (const value of [null, "", "max", "75", "110", "225"])
+      expect(parseContrast(value)).toBe(100);
+    expect(parseBorderContrast("50")).toBe(50);
+    for (const value of ["25", "thick", "Infinity"])
+      expect(parseBorderContrast(value)).toBe(100);
     expect(parseContrastColor("primary")).toBe("primary");
     expect(parseContrastColor("purple")).toBe("default");
     expect(parseThemePreference("dark")).toBe("dark");
@@ -221,13 +219,15 @@ describe("appearance values", () => {
       theme: "dark",
       skin: "nord",
       textSize: 18,
-      contrast: "high",
-      borderContrast: "bold",
+      contrast: 150,
+      borderContrast: 200,
       contrastColor: "amber",
     });
     expect(target.dataset).toEqual({ skin: "nord", textSize: "18" });
     expect(vars.get("--text-scale")).toBe("1.125");
     expect(attrs.has("data-text-large")).toBe(true);
+    expect(vars.get("--contrast-level")).toBe("0.5");
+    expect(vars.get("--border-level")).toBe("1");
     expect(attrs.get("data-contrast")).toBe("high");
     expect(attrs.get("data-border-contrast")).toBe("bold");
     expect(attrs.get("data-contrast-color")).toBe("amber");
@@ -238,8 +238,8 @@ describe("appearance values", () => {
       theme: "light",
       skin: "tokyo",
       textSize: 16,
-      contrast: "standard",
-      borderContrast: "standard",
+      contrast: 100,
+      borderContrast: 100,
       contrastColor: "default",
     });
     expect(attrs.size).toBe(0);
@@ -265,23 +265,23 @@ describe("theme store", () => {
   });
 
   test("each contrast choice persists and its default removes the key", () => {
-    actions.setContrast("high");
-    actions.setBorderContrast("strong");
+    actions.setContrast(150);
+    actions.setBorderContrast(175);
     actions.setContrastColor("blue");
-    expect(stored.get(APPEARANCE_KEYS.contrast)).toBe("high");
-    expect(stored.get(APPEARANCE_KEYS.borderContrast)).toBe("strong");
+    expect(stored.get(APPEARANCE_KEYS.contrast)).toBe("150");
+    expect(stored.get(APPEARANCE_KEYS.borderContrast)).toBe("175");
     expect(stored.get(APPEARANCE_KEYS.contrastColor)).toBe("blue");
     expect(attributes.get("data-contrast")).toBe("high");
     expect(attributes.get("data-border-contrast")).toBe("strong");
     expect(attributes.get("data-contrast-color")).toBe("blue");
     expect(theme.getAppearance()).toMatchObject({
-      contrast: "high",
-      borderContrast: "strong",
+      contrast: 150,
+      borderContrast: 175,
       contrastColor: "blue",
     });
 
-    actions.setContrast("standard");
-    actions.setBorderContrast("standard");
+    actions.setContrast(100);
+    actions.setBorderContrast(100);
     actions.setContrastColor("default");
     for (const key of [
       APPEARANCE_KEYS.contrast,
@@ -298,13 +298,13 @@ describe("theme store", () => {
   });
 
   test("Reset contrast clears every contrast choice at once", () => {
-    actions.setContrast("max");
-    actions.setBorderContrast("subtle");
+    actions.setContrast(200);
+    actions.setBorderContrast(50);
     actions.setContrastColor("neutral");
     actions.resetContrast();
     expect(theme.getAppearance()).toMatchObject({
-      contrast: "standard",
-      borderContrast: "standard",
+      contrast: 100,
+      borderContrast: 100,
       contrastColor: "default",
     });
     expect(
@@ -327,8 +327,8 @@ describe("theme store", () => {
   });
 
   test("another tab's changes apply here and invalid values fall back", () => {
-    fireStorage(APPEARANCE_KEYS.contrast, "high");
-    fireStorage(APPEARANCE_KEYS.borderContrast, "bold");
+    fireStorage(APPEARANCE_KEYS.contrast, "125");
+    fireStorage(APPEARANCE_KEYS.borderContrast, "200");
     fireStorage(APPEARANCE_KEYS.contrastColor, "green");
     expect(attributes.get("data-contrast")).toBe("high");
     expect(attributes.get("data-border-contrast")).toBe("bold");
@@ -342,8 +342,8 @@ describe("theme store", () => {
     fireStorage(null, null);
     expect(theme.getAppearance()).toMatchObject({
       textSize: 16,
-      contrast: "standard",
-      borderContrast: "standard",
+      contrast: 100,
+      borderContrast: 100,
       contrastColor: "default",
     });
     expect(attributes.has("data-contrast")).toBe(false);

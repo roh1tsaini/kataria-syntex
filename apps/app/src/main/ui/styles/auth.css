@@ -62,9 +62,50 @@
   padding: var(--space-12) 0;
 }
 
-.auth-frame {
+/* Phone: the form sits on the page itself. The heading and field lead, and the
+   actions close the screen, above the keyboard while it is open. */
+.auth-single {
+  display: flex;
   width: 100%;
   max-width: var(--content-max-auth);
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-5);
+}
+
+/* The fields lead and the actions take the pane's bottom edge. */
+.auth-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+.auth-note {
+  padding-bottom: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  text-align: center;
+}
+
+.auth-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding-block: var(--space-6);
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  text-align: center;
 }
 
 /* Wide unified sign-in card: the identifier form and QR companion share one
@@ -107,6 +148,10 @@
   border-inline-start: var(--border-w) solid var(--border);
   background: var(--muted);
   text-align: center;
+}
+
+.auth-split-form > .auth-pane-inner {
+  flex: 1;
 }
 
 .auth-pane-inner {
@@ -180,29 +225,10 @@
   letter-spacing: var(--tracking-section);
 }
 
-/* A step change fades and rises once, so the next form reads as the next
-   step instead of a fresh page. Focus lands here for screen readers, and a
-   heading is not a control. */
+/* Focus lands on the heading for screen readers, and a heading is not a
+   control. */
 .auth-title:focus-visible {
   outline: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .auth-step {
-    animation: auth-step-enter var(--duration-morph-open) var(--ease-morph) both;
-  }
-}
-
-@keyframes auth-step-enter {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-1-5));
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 /* The waiting page keeps polling while the other device approves, so the
@@ -341,17 +367,38 @@
 
 @media (width < 768px) {
   .auth-body {
-    padding: var(--space-8) 0;
+    padding: var(--space-8) 0 0;
   }
 
-  /* The unified card stays single-column on phone; the QR pane is not
-     rendered there, so only the sign-in form paints. */
-  .auth-split {
-    grid-template-columns: minmax(0, 1fr);
+  /* The approval page takes the same shape: no card, actions at the bottom. */
+  .approval-frame,
+  .approval-page .auth-card,
+  .approval-page .auth-card > [data-slot="card-content"],
+  .approval-page .auth-card form {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
   }
 
-  .auth-split-qr {
-    border-inline-start: 0;
-    border-block-start: var(--border-w) solid var(--border);
+  .approval-frame {
+    align-self: stretch;
+  }
+
+  .approval-page .auth-card {
+    --card-spacing: 0px;
+    gap: var(--space-5);
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .approval-page .auth-card > [data-slot="card-content"] > :last-child:not(dl),
+  .approval-page .auth-card form > :last-child {
+    margin-top: auto;
+  }
+
+  .approval-page .auth-card form {
+    margin-top: 0;
   }
 }

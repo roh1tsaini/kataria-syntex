@@ -6,7 +6,7 @@
 (function () {
   try {
     // Canvas tokens from globals.css, available before that stylesheet loads.
-    // High and Maximum contrast use the deeper sidebar tone as the canvas.
+    // Any raised app contrast uses the deeper sidebar tone as the canvas.
     var backgrounds = {
       tokyo: {
         light: "#f5f6fa",
@@ -39,10 +39,22 @@
         contrastDark: "#0b0c0d",
       },
     };
-    var choices = {
-      contrast: ["high", "max"],
-      borderContrast: ["subtle", "strong", "bold"],
-      contrastColor: ["neutral", "primary", "blue", "green", "amber", "rose"],
+    var contrastColors = [
+      "neutral",
+      "primary",
+      "blue",
+      "green",
+      "amber",
+      "rose",
+    ];
+    var percent = function (value, min) {
+      var parsed = Number(value);
+      return value !== null &&
+        parsed >= min &&
+        parsed <= 200 &&
+        parsed % 25 === 0
+        ? parsed
+        : 100;
     };
     var stored = null;
     var skin = null;
@@ -75,15 +87,31 @@
       savedSize <= 20
         ? savedSize
         : 16;
-    // Standard, Standard and Default carry no attribute.
-    var setChoice = function (name, value, allowed) {
-      if (allowed.indexOf(value) >= 0) root.setAttribute(name, value);
+    // 100 percent and Default carry no attribute.
+    var setChoice = function (name, value) {
+      if (value) root.setAttribute(name, value);
       else root.removeAttribute(name);
     };
-    setChoice("data-contrast", contrast, choices.contrast);
-    setChoice("data-border-contrast", borderContrast, choices.borderContrast);
-    setChoice("data-contrast-color", contrastColor, choices.contrastColor);
-    var strongCanvas = choices.contrast.indexOf(contrast) >= 0;
+    var app = percent(contrast, 100);
+    var border = percent(borderContrast, 50);
+    setChoice("data-contrast", app === 200 ? "max" : app > 100 ? "high" : null);
+    setChoice(
+      "data-border-contrast",
+      border === 200
+        ? "bold"
+        : border > 100
+          ? "strong"
+          : border < 100
+            ? "subtle"
+            : null,
+    );
+    setChoice(
+      "data-contrast-color",
+      contrastColors.indexOf(contrastColor) >= 0 ? contrastColor : null,
+    );
+    root.style.setProperty("--contrast-level", String((app - 100) / 100));
+    root.style.setProperty("--border-level", String((border - 100) / 100));
+    var strongCanvas = app > 100;
     var background =
       backgrounds[selectedSkin][
         strongCanvas ? (dark ? "contrastDark" : "contrastLight") : mode

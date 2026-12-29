@@ -14,7 +14,7 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import {
   Building2,
-  FileSpreadsheet,
+  ReceiptText,
   Plus,
   Printer,
   Settings,
@@ -1236,7 +1236,7 @@ export function ChallansPage() {
                       {noCompany ? (
                         <Building2 aria-hidden />
                       ) : (
-                        <FileSpreadsheet aria-hidden />
+                        <ReceiptText aria-hidden />
                       )}
                     </EmptyMedia>
                     <EmptyTitle>
