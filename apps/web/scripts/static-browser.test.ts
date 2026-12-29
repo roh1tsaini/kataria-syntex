@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chromium, type Browser } from "@playwright/test";
+import { chromium, type Browser, type Page } from "@playwright/test";
 import { resolve, extname } from "node:path";
 
 const root = resolve(import.meta.dir, "../out");
@@ -182,6 +182,23 @@ test("home shade wall: every swatch meets the 44 pixel touch target", async () =
   }
 }, 30000);
 
+/**
+ * Stands in for Cloudflare Turnstile, which the suite never reaches. A build
+ * with a site key needs a token before it sends; one without ignores this.
+ */
+async function passSecurityCheck(page: Page) {
+  await page.addInitScript(() => {
+    window.turnstile = {
+      render: (_target, options) => {
+        options.callback("test-token");
+        return "test-widget";
+      },
+      remove: () => {},
+      reset: () => {},
+    };
+  });
+}
+
 test("contact form: labels, inline errors and a failed send that keeps the data", async () => {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -190,6 +207,7 @@ test("contact form: labels, inline errors and a failed send that keeps the data"
   await page.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (route) =>
     route.abort(),
   );
+  await passSecurityCheck(page);
   await page.goto(`${server.url}contact`);
   const form = page.locator("form");
   const name = form.getByLabel("Your name");
@@ -305,6 +323,7 @@ test("contact form: a server field error moves focus into the form", async () =>
       }),
     });
   });
+  await passSecurityCheck(page);
   await page.goto(`${server.url}contact`);
   const form = page.locator("form");
   await form.getByLabel("Your name").fill("Test Buyer");
