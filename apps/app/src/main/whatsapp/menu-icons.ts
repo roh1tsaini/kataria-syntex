@@ -3,6 +3,7 @@
  * is plain DOM (no React), so it draws the same icons the app's menus use from
  * their path data instead of importing the React icon components.
  */
+import { WHATSAPP_MARK } from "../lib/whatsapp-mark";
 import type { WhatsAppMenuIconName } from "../../../electron/whatsapp/types";
 
 export type MenuIconNode = readonly [string, Record<string, string>];
@@ -132,12 +133,8 @@ export const MENU_ICONS: Record<WhatsAppMenuIconName, readonly MenuIconNode[]> =
       ["path", { d: "M3 6h18" }],
       ["path", { d: "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" }],
     ],
+    // Filled, unlike the outlined icons around it.
     whatsapp: [
-      [
-        "path",
-        {
-          d: "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
-        },
-      ],
+      ["path", { ...WHATSAPP_MARK, fill: "currentColor", stroke: "none" }],
     ],
   };

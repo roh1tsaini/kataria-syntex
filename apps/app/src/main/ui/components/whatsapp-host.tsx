@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
-import { MessageCircle } from "lucide-react";
 import {
   getWhatsAppState,
   onWhatsAppState,
   type WhatsAppState,
 } from "@/lib/platform-whatsapp";
+import { WHATSAPP_MARK } from "@/lib/whatsapp-mark";
 
 let hostState: WhatsAppState | null = null;
 const hostListeners = new Set<() => void>();
@@ -50,11 +50,22 @@ type WhatsAppIconProps = {
   "aria-hidden"?: boolean | "true" | "false";
 };
 
-/** The WhatsApp mark: the app's own chat icon in currentColor, so it matches
- *  sibling icons in every context, state and theme. */
+/** The WhatsApp logo in currentColor, so it matches sibling icons in every
+ *  context, state and theme. */
 export function WhatsAppIcon({
   className,
   "aria-hidden": ariaHidden,
 }: WhatsAppIconProps) {
-  return <MessageCircle className={className} aria-hidden={ariaHidden} />;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="currentColor"
+      className={className}
+      aria-hidden={ariaHidden}
+    >
+      <path {...WHATSAPP_MARK} />
+    </svg>
+  );
 }
