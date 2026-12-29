@@ -114,11 +114,6 @@ export type WhatsAppAccountResult =
 
 /** Icons the WhatsApp menu overlay can draw (menu-icons.ts). */
 export type WhatsAppMenuIconName =
-  | "check"
-  | "plus"
-  | "pencil"
-  | "logout"
-  | "trash"
   | "file"
   | "home"
   | "orders"
@@ -132,32 +127,21 @@ export type WhatsAppMenuIconName =
   | "users"
   | "whatsapp";
 
-/** One row of a menu drawn on the overlay view above WhatsApp. */
+/** One row of the "+" new work tab menu drawn above WhatsApp. */
 export type WhatsAppMenuEntry =
   | { type: "group-label"; label: string }
-  | { type: "separator" }
   | {
       type: "item";
       id: string;
       value?: string;
       label: string;
       icon?: WhatsAppMenuIconName;
-      checked?: boolean;
-      disabled?: boolean;
-      destructive?: boolean;
-      addRow?: boolean;
-      waiting?: boolean;
-      waitingLabel?: string;
-      role?: "menuitem" | "menuitemradio";
-    }
-  | { type: "empty"; label: string };
+    };
 
 export type WhatsAppMenuModel = {
-  kind: "account" | "new-tab";
+  kind: "new-tab";
   ariaLabel: string;
   entries: WhatsAppMenuEntry[];
-  searchable?: boolean;
-  searchPlaceholder?: string;
 };
 
 /** The business renderer asks for a menu anchored to a trigger in viewport

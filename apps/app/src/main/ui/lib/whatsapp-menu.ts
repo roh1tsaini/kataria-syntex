@@ -12,7 +12,6 @@ import {
   onWhatsAppMenuClosed,
   showWhatsAppMenu,
   type WhatsAppMenuAction,
-  type WhatsAppMenuCloseReason,
   type WhatsAppMenuRequest,
 } from "@/lib/platform-whatsapp";
 
@@ -26,21 +25,19 @@ type WhatsAppOverlayMenuOptions = {
   /** Builds the menu request from current state; null refuses to open. */
   buildRequest: () => Omit<WhatsAppMenuRequest, "menuId"> | null;
   onAction: (action: WhatsAppMenuAction) => void;
-  onClosed?: (reason: WhatsAppMenuCloseReason) => void;
 };
 
 /**
- * Opens a menu on the transparent view above the native WhatsApp view, so
- * WhatsApp stays visible behind it. The menu itself lives in its own renderer
- * (whatsapp-menu.html); this hook owns the trigger state, the outside-click
- * close and the action/close messages back from the host.
+ * Opens the "+" new work tab menu on the transparent view above the native
+ * WhatsApp view, so WhatsApp stays visible behind it. The menu itself lives in
+ * its own renderer (whatsapp-menu.html); this hook owns the trigger state, the
+ * outside-click close and the action/close messages back from the host.
  */
 export function useWhatsAppOverlayMenu({
   enabled,
   triggerRef,
   buildRequest,
   onAction,
-  onClosed,
 }: WhatsAppOverlayMenuOptions) {
   const [open, setOpen] = useState(false);
   const openRef = useRef(false);
@@ -50,8 +47,6 @@ export function useWhatsAppOverlayMenu({
   buildRef.current = buildRequest;
   const actionRef = useRef(onAction);
   actionRef.current = onAction;
-  const closedRef = useRef(onClosed);
-  closedRef.current = onClosed;
 
   const setMenuOpen = useCallback((next: boolean) => {
     openRef.current = next;
@@ -105,7 +100,6 @@ export function useWhatsAppOverlayMenu({
       if (reason === "escape" || reason === "tab") {
         triggerRef.current?.focus({ preventScroll: true });
       }
-      closedRef.current?.(reason);
     });
     return () => {
       offAction();

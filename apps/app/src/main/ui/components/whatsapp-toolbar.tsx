@@ -1,41 +1,26 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type Ref,
-} from "react";
+import { Suspense, useEffect, useRef, useState, type Ref } from "react";
 import { ChevronDown, FileText, RefreshCw } from "lucide-react";
 import {
   whatsAppAccounts,
   type WhatsAppAccountResult,
-  type WhatsAppMenuAction,
-  type WhatsAppMenuEntry,
-  type WhatsAppMenuRequest,
   type WhatsAppPaneState,
   type WhatsAppState,
 } from "@/lib/platform-whatsapp";
-import { useWhatsAppOverlayMenu } from "@/ui/lib/whatsapp-menu";
+import { lazyRoute } from "@/lib/lazy-route";
 import { toast } from "@/ui/components/toast";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { useTooltip } from "@/ui/components/ui/tooltip";
-import { Input } from "@/ui/components/ui/input";
-import { Field, FieldLabel } from "@/ui/components/ui/field";
-import { notifyFormErrors } from "@/ui/lib/form-errors";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
+
+const WhatsAppAccountsDialog = lazyRoute(() =>
+  import("./whatsapp-accounts-dialog").then((module) => ({
+    default: module.WhatsAppAccountsDialog,
+  })),
+);
 
 const PRIMARY_ACCOUNT_ID = "default";
-const LABEL_MAX = 40;
-const LABEL_ERROR = `Enter a name of 1 to ${LABEL_MAX} characters.`;
 
 // ── Copy ────────────────────────────────────────────────────────────────────
 
@@ -94,19 +79,22 @@ type ToolbarProps = {
   onTabOut: (direction: "forward" | "back") => void;
 };
 
-/** The WhatsApp tab's top bar: the account switcher on the left, a quiet
- *  note when files wait on another account, and Reload on the right. */
+/** The WhatsApp tab's top bar: the account button and reload directly beside
+ *  it on the left, the waiting-challan chip beside them when files wait on
+ *  another account, and docked notices at the right end. */
 export function WhatsAppToolbar({
   toolbarRef,
   tabId,
-  active,
   state,
   covered,
   onCover,
   focusWhatsApp,
   onTabOut,
 }: ToolbarProps) {
-  const [renaming, setRenaming] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
+  const [accountsMounted, setAccountsMounted] = useState(false);
+  const [accountsClosing, setAccountsClosing] = useState(false);
+  const [accountsRetry, setAccountsRetry] = useState(0);
   const [reloading, setReloading] = useState(false);
   const [switching, setSwitching] = useState(false);
   const { confirm, dialog } = useConfirm();
@@ -126,13 +114,12 @@ export function WhatsAppToolbar({
     waiting && waiting.accountId !== state?.activeAccountId
       ? accounts.find((account) => account.id === waiting.accountId)
       : undefined;
-  const atLimit = accounts.length >= (state?.maxAccounts ?? 1);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   // Every toolbar label rides the app's own tooltip on hover and keyboard
   // focus, never the browser's native bubble. Each control's aria-label
   // already names it, so the labels stay decorative.
   const accountTooltip = useTooltip(
-    `${activeLabel}: ${statusText}. Change WhatsApp account`,
+    `${activeLabel}: ${statusText}. Manage WhatsApp accounts`,
   );
   const waitingTooltip = useTooltip(
     waiting && waitingAccount
@@ -141,10 +128,9 @@ export function WhatsAppToolbar({
   );
   const reloadTooltip = useTooltip("Reload WhatsApp");
 
-  // Keep WhatsApp hidden while a dialog from this toolbar is open. The
-  // account menu draws on the overlay view above WhatsApp, so it never hides
-  // WhatsApp.
-  const held = renaming || confirming;
+  // Keep WhatsApp hidden from before the accounts popup paints until its exit
+  // completes, and continuously through any confirmation dialog it opens.
+  const held = accountsOpen || accountsClosing || confirming;
   useEffect(() => {
     onCover(held);
   }, [held, onCover]);
@@ -152,95 +138,26 @@ export function WhatsAppToolbar({
     if (!loading) setReloading(false);
   }, [loading]);
 
-  function accountMenuRequest(): Omit<WhatsAppMenuRequest, "menuId"> | null {
-    const trigger = triggerRef.current;
-    if (!state || !trigger) return null;
-    const rect = trigger.getBoundingClientRect();
-    const entries: WhatsAppMenuEntry[] = [
-      { type: "group-label", label: "WhatsApp accounts on this PC" },
-      ...accounts.map((account): WhatsAppMenuEntry => ({
-        type: "item",
-        id: "select",
-        value: account.id,
-        label: account.label,
-        checked: account.id === (state.activeAccountId ?? PRIMARY_ACCOUNT_ID),
-        disabled: busy !== null,
-        waiting: waiting?.accountId === account.id,
-        waitingLabel:
-          waiting?.accountId === account.id
-            ? waitingLabel(waiting.count, account.label)
-            : undefined,
-        role: "menuitemradio",
-      })),
-      { type: "separator" },
-      {
-        type: "item",
-        id: "add",
-        label: atLimit ? "Account limit reached" : "Add WhatsApp account",
-        icon: "plus",
-        disabled: atLimit || busy !== null,
-        addRow: !atLimit,
-      },
-      {
-        type: "item",
-        id: "rename",
-        label: `Rename ${activeLabel}`,
-        icon: "pencil",
-        disabled: !activeAccount || busy !== null,
-      },
-      {
-        type: "item",
-        id: activeAccount?.id === PRIMARY_ACCOUNT_ID ? "forget" : "remove",
-        label:
-          activeAccount?.id === PRIMARY_ACCOUNT_ID
-            ? "Forget sign-in"
-            : "Remove account",
-        icon: activeAccount?.id === PRIMARY_ACCOUNT_ID ? "logout" : "trash",
-        disabled: !activeAccount || busy !== null,
-        destructive: true,
-      },
-    ];
-    return {
-      model: { kind: "account", ariaLabel: "WhatsApp accounts", entries },
-      anchor: {
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height,
-      },
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-      side: "bottom",
-      align: "start",
-      sideOffset: 6,
-      collisionPadding: 12,
-    };
+  function openAccounts() {
+    if (!state) return;
+    onCover(true);
+    setAccountsMounted(true);
+    setAccountsClosing(false);
+    setAccountsOpen(true);
   }
 
-  function onAccountMenuAction(action: WhatsAppMenuAction) {
-    switch (action.id) {
-      case "select":
-        if (action.value) switchTo(action.value);
-        break;
-      case "add":
-        addAccount();
-        break;
-      case "rename":
-        onCover(true);
-        setRenaming(true);
-        break;
-      case "forget":
-      case "remove":
-        void signOutAccount();
-        break;
+  function onAccountsOpenChange(next: boolean) {
+    if (next) {
+      openAccounts();
+      return;
     }
+    setAccountsClosing(true);
+    setAccountsOpen(false);
   }
 
-  const accountMenu = useWhatsAppOverlayMenu({
-    enabled: active && Boolean(state),
-    triggerRef,
-    buildRequest: accountMenuRequest,
-    onAction: onAccountMenuAction,
-  });
+  function preloadAccounts() {
+    void WhatsAppAccountsDialog.preload().catch(() => {});
+  }
 
   async function run(
     action: () => Promise<WhatsAppAccountResult>,
@@ -284,27 +201,30 @@ export function WhatsAppToolbar({
     });
   }
 
-  async function signOutAccount() {
-    if (!activeAccount) return;
-    const primary = activeAccount.id === PRIMARY_ACCOUNT_ID;
+  async function signOutAccount(account: WhatsAppState["accounts"][number]) {
+    const primary = account.id === PRIMARY_ACCOUNT_ID;
+    // Keep WhatsApp covered seamlessly while the accounts dialog closes and
+    // the confirmation opens.
     onCover(true);
     setConfirming(true);
+    setAccountsClosing(true);
+    setAccountsOpen(false);
     try {
       await confirm({
         title: primary
-          ? `Forget the sign-in of ${activeAccount.label}?`
-          : `Remove ${activeAccount.label}?`,
+          ? `Forget the sign-in of ${account.label}?`
+          : `Remove ${account.label}?`,
         description: primary
-          ? `This PC signs out of WhatsApp for ${activeAccount.label} and shows a new QR code. Chats stay on the phone. To remove this PC from the phone too, open WhatsApp on the phone, then Linked devices.`
-          : `This PC signs out of WhatsApp for ${activeAccount.label} and removes it from the list. Files waiting for it are discarded. To remove this PC from the phone too, open WhatsApp on the phone, then Linked devices.`,
+          ? `This PC signs out of WhatsApp for ${account.label} and shows a new QR code. Chats stay on the phone. To remove this PC from the phone too, open WhatsApp on the phone, then Linked devices.`
+          : `This PC signs out of WhatsApp for ${account.label} and removes it from the list. Files waiting for it are discarded. To remove this PC from the phone too, open WhatsApp on the phone, then Linked devices.`,
         confirmLabel: primary ? "Forget sign-in" : "Remove account",
         destructive: true,
         onConfirm: async () => {
           const ok = await run(
             () =>
               primary
-                ? whatsAppAccounts.forget(tabId, activeAccount.id)
-                : whatsAppAccounts.remove(tabId, activeAccount.id),
+                ? whatsAppAccounts.forget(tabId, account.id)
+                : whatsAppAccounts.remove(tabId, account.id),
             primary
               ? "Could not forget the WhatsApp sign-in"
               : "Could not remove the WhatsApp account",
@@ -352,187 +272,113 @@ export function WhatsAppToolbar({
         }
       }}
     >
-      <button
-        ref={triggerRef}
-        type="button"
-        className="whatsapp-account-pill"
-        aria-label={`WhatsApp account: ${activeLabel}, ${statusText}. Change account`}
-        aria-haspopup="menu"
-        aria-expanded={accountMenu.open}
-        data-popup-open={accountMenu.open ? "" : undefined}
-        {...accountTooltip}
-        onPointerDown={(event) => {
-          accountTooltip.onPointerDown();
-          accountMenu.onPointerDown();
-          event.currentTarget.focus({ preventScroll: true });
-        }}
-        onKeyDown={(event) => {
-          accountTooltip.onKeyDown(event);
-          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-          event.preventDefault();
-          accountMenu.openMenu();
-        }}
-        onClick={accountMenu.onClick}
-        disabled={!state}
-      >
-        <span
-          className="whatsapp-account-status"
-          data-state={pane ?? "loading"}
-          aria-hidden="true"
-        />
-        <span className="whatsapp-account-label">{activeLabel}</span>
-        <ChevronDown aria-hidden="true" />
-      </button>
+      <div className="whatsapp-toolbar-lead">
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="ghost"
+          size="sm"
+          shape="control"
+          className="whatsapp-account-button"
+          aria-label={`WhatsApp account: ${activeLabel}, ${statusText}. Manage accounts`}
+          aria-haspopup="dialog"
+          aria-expanded={accountsOpen}
+          data-popup-open={accountsOpen ? "" : undefined}
+          {...accountTooltip}
+          onMouseEnter={preloadAccounts}
+          onFocus={preloadAccounts}
+          onClick={openAccounts}
+          disabled={!state}
+        >
+          <span
+            className="whatsapp-account-status"
+            data-state={pane ?? "loading"}
+            aria-hidden="true"
+          />
+          <span className="whatsapp-account-label">{activeLabel}</span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
 
-      <div className="whatsapp-toolbar-context">
-        {waiting && waitingAccount && (
-          <div className="whatsapp-waiting-chip">
-            <FileText aria-hidden="true" />
-            <span className="whatsapp-waiting-text" {...waitingTooltip}>
-              {waitingLabel(waiting.count, waitingAccount.label)}
-            </span>
-            <button
-              type="button"
-              className="whatsapp-waiting-switch"
-              disabled={busy !== null || switching}
-              onClick={() => switchTo(waitingAccount.id)}
-            >
-              Switch
-            </button>
-          </div>
-        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          shape="control"
+          className="whatsapp-toolbar-reload"
+          aria-label="Reload WhatsApp"
+          {...reloadTooltip}
+          disabled={!state || busy !== null}
+          data-spinning={(reloading && loading) || undefined}
+          onClick={reload}
+        >
+          <RefreshCw aria-hidden="true" />
+        </Button>
       </div>
 
-      <button
-        type="button"
-        className="whatsapp-toolbar-icon"
-        aria-label="Reload WhatsApp"
-        {...reloadTooltip}
-        disabled={!state || busy !== null}
-        data-spinning={(reloading && loading) || undefined}
-        onClick={reload}
-      >
-        <RefreshCw aria-hidden="true" />
-      </button>
+      {waiting && waitingAccount && (
+        <div className="whatsapp-waiting-chip">
+          <FileText aria-hidden="true" />
+          <span className="whatsapp-waiting-text" {...waitingTooltip}>
+            {waitingLabel(waiting.count, waitingAccount.label)}
+          </span>
+          <button
+            type="button"
+            className="whatsapp-waiting-switch"
+            disabled={busy !== null || switching}
+            onClick={() => switchTo(waitingAccount.id)}
+          >
+            Switch
+          </button>
+        </div>
+      )}
 
-      {activeAccount && (
-        <RenameAccountDialog
-          key={`${activeAccount.id}:${String(renaming)}`}
-          open={renaming}
-          label={activeAccount.label}
-          busy={busy !== null}
-          onOpenChange={setRenaming}
-          onSave={(label) =>
-            run(
-              () => whatsAppAccounts.rename(tabId, activeAccount.id, label),
-              "Could not rename the WhatsApp account",
-            )
+      {accountsMounted && state && (
+        <LazyLoadBoundary
+          resetKey={accountsRetry}
+          fallback={
+            <LazyOverlayError
+              open={accountsOpen}
+              onOpenChange={(next) => {
+                if (!next) {
+                  setAccountsOpen(false);
+                  setAccountsClosing(false);
+                }
+              }}
+              title="WhatsApp accounts"
+              onRetry={() => setAccountsRetry((value) => value + 1)}
+            />
           }
-        />
+        >
+          <Suspense fallback={null}>
+            <WhatsAppAccountsDialog
+              open={accountsOpen}
+              onOpenChange={onAccountsOpenChange}
+              onOpenChangeComplete={(next) => {
+                if (!next) setAccountsClosing(false);
+              }}
+              finalFocus={triggerRef}
+              accounts={accounts}
+              activeAccountId={state.activeAccountId ?? PRIMARY_ACCOUNT_ID}
+              maxAccounts={state.maxAccounts}
+              paneState={pane}
+              statusText={statusText}
+              busy={busy !== null}
+              waiting={waiting}
+              waitingLabel={waitingLabel}
+              onSelect={switchTo}
+              onAdd={addAccount}
+              onRename={(accountId, label) =>
+                run(
+                  () => whatsAppAccounts.rename(tabId, accountId, label),
+                  "Could not rename the WhatsApp account",
+                )
+              }
+              onRemoveOrForget={(account) => void signOutAccount(account)}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
       )}
       {dialog}
     </div>
-  );
-}
-
-function RenameAccountDialog({
-  open,
-  label,
-  busy,
-  onOpenChange,
-  onSave,
-}: {
-  open: boolean;
-  label: string;
-  /** Attaching or clearing a sign-in: renaming waits for it. */
-  busy: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSave: (label: string) => Promise<boolean>;
-}) {
-  const inputId = useId();
-  const [value, setValue] = useState(label);
-  const [saving, setSaving] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  // The dialog remounts for every open, so the name is selected once per
-  // open and typing replaces it.
-  const selected = useRef(false);
-  const trimmed = value.replace(/\s+/g, " ").trim();
-  const valid = trimmed.length > 0 && trimmed.length <= LABEL_MAX;
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (saving || busy) return;
-    if (!valid) {
-      notifyFormErrors(LABEL_ERROR);
-      return;
-    }
-    if (trimmed === label) {
-      onOpenChange(false);
-      return;
-    }
-    setSaving(true);
-    const ok = await onSave(trimmed);
-    setSaving(false);
-    if (ok) onOpenChange(false);
-  }
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!saving) onOpenChange(next);
-      }}
-    >
-      <DialogContent
-        presentation="form"
-        initialFocus={inputRef}
-        className="ui-compact-dialog ui-compact-dialog-sm"
-        aria-describedby={undefined}
-      >
-        <form
-          className="grid gap-(--overlay-padding)"
-          onSubmit={(event) => void submit(event)}
-        >
-          <DialogHeader>
-            <DialogTitle className="wrap-anywhere">Rename {label}</DialogTitle>
-          </DialogHeader>
-          <Field>
-            <FieldLabel htmlFor={inputId}>Account name</FieldLabel>
-            <Input
-              ref={inputRef}
-              id={inputId}
-              value={value}
-              maxLength={LABEL_MAX}
-              autoComplete="off"
-              spellCheck={false}
-              onFocus={(event) => {
-                if (selected.current) return;
-                selected.current = true;
-                event.currentTarget.select();
-              }}
-              onChange={(event) => setValue(event.target.value)}
-              aria-invalid={!valid || undefined}
-            />
-          </Field>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={saving}
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <LoadingButton
-              type="submit"
-              loading={saving}
-              disabled={!valid || busy}
-            >
-              Save
-            </LoadingButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

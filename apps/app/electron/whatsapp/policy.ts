@@ -252,13 +252,8 @@ export function fitTabBounds(
 
 // ── Menu overlay ────────────────────────────────────────────────────────────
 
-const MENU_KINDS = new Set<WhatsAppMenuModel["kind"]>(["account", "new-tab"]);
+const MENU_KINDS = new Set<WhatsAppMenuModel["kind"]>(["new-tab"]);
 const MENU_ICONS = new Set<WhatsAppMenuIconName>([
-  "check",
-  "plus",
-  "pencil",
-  "logout",
-  "trash",
   "file",
   "home",
   "orders",
@@ -272,7 +267,6 @@ const MENU_ICONS = new Set<WhatsAppMenuIconName>([
   "users",
   "whatsapp",
 ]);
-const MENU_ROLES = new Set(["menuitem", "menuitemradio"]);
 const MENU_MAX_ENTRIES = 200;
 const MENU_MAX_LABEL = 200;
 const MENU_MAX_ID = 80;
@@ -291,10 +285,9 @@ function boundedString(value: unknown, max: number): string | null {
 
 function parseMenuEntry(raw: unknown): WhatsAppMenuEntry | null {
   if (!isRecord(raw) || typeof raw.type !== "string") return null;
-  if (raw.type === "separator") return { type: "separator" };
-  if (raw.type === "group-label" || raw.type === "empty") {
+  if (raw.type === "group-label") {
     const label = boundedString(raw.label, MENU_MAX_LABEL);
-    return label === null ? null : { type: raw.type, label };
+    return label === null ? null : { type: "group-label", label };
   }
   if (raw.type !== "item") return null;
   const id = boundedString(raw.id, MENU_MAX_ID);
@@ -318,29 +311,6 @@ function parseMenuEntry(raw: unknown): WhatsAppMenuEntry | null {
       return null;
     entry.icon = raw.icon as WhatsAppMenuIconName;
   }
-  for (const key of [
-    "checked",
-    "disabled",
-    "destructive",
-    "addRow",
-    "waiting",
-  ] as const) {
-    if (raw[key] === undefined) continue;
-    if (typeof raw[key] !== "boolean") return null;
-    entry[key] = raw[key];
-  }
-  if (raw.waitingLabel !== undefined) {
-    if (
-      typeof raw.waitingLabel !== "string" ||
-      raw.waitingLabel.length > MENU_MAX_LABEL
-    )
-      return null;
-    entry.waitingLabel = raw.waitingLabel;
-  }
-  if (raw.role !== undefined) {
-    if (typeof raw.role !== "string" || !MENU_ROLES.has(raw.role)) return null;
-    entry.role = raw.role as NonNullable<typeof entry.role>;
-  }
   return entry;
 }
 
@@ -360,24 +330,11 @@ function parseMenuModel(raw: unknown): WhatsAppMenuModel | null {
     if (!entry) return null;
     entries.push(entry);
   }
-  const model: WhatsAppMenuModel = {
+  return {
     kind: raw.kind as WhatsAppMenuModel["kind"],
     ariaLabel,
     entries,
   };
-  if (raw.searchable !== undefined) {
-    if (typeof raw.searchable !== "boolean") return null;
-    model.searchable = raw.searchable;
-  }
-  if (raw.searchPlaceholder !== undefined) {
-    if (
-      typeof raw.searchPlaceholder !== "string" ||
-      raw.searchPlaceholder.length > 100
-    )
-      return null;
-    model.searchPlaceholder = raw.searchPlaceholder;
-  }
-  return model;
 }
 
 /** Validates a menu request from the trusted business renderer. */

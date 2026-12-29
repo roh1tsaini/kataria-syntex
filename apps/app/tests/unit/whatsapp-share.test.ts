@@ -1371,17 +1371,16 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
   const menuRequest = (menuId = "menu-1") => ({
     menuId,
     model: {
-      kind: "account",
-      ariaLabel: "WhatsApp accounts",
+      kind: "new-tab",
+      ariaLabel: "New work tab pages",
       entries: [
-        { type: "group-label", label: "WhatsApp accounts on this PC" },
+        { type: "group-label", label: "Workspace" },
         {
           type: "item",
-          id: "select",
-          value: "primary",
-          label: "Account 1",
-          checked: true,
-          role: "menuitemradio",
+          id: "open-tab",
+          value: "/",
+          label: "Home",
+          icon: "home",
         },
       ],
     },
@@ -1393,7 +1392,7 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     collisionPadding: 12,
   });
 
-  test("the account menu opens on the overlay view above WhatsApp without hiding it", async () => {
+  test("the new-tab menu opens on the overlay view above WhatsApp without hiding it", async () => {
     const visible = [...guests.values()].find((view) => view.visible);
     expect(visible).toBeDefined();
     expect(await invoke("kc:wa-menu:show", trusted, menuRequest())).toBe(true);
@@ -1437,15 +1436,15 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
       await invoke("kc:wa-menu:show", trusted, menuRequest("menu-2")),
     ).toBe(true);
     invoke("kc:wa-menu:size", menuEvent(), 1, 256, 255);
-    invoke("kc:wa-menu:pick", menuEvent(), 1, "select", "primary");
+    invoke("kc:wa-menu:pick", menuEvent(), 1, "open-tab", "/");
     expect(menu!.visible).toBe(false);
     const action = win.webContents.sent.find(
       (message) => message.channel === "kc:wa-menu:action",
     );
     expect(action?.args[0]).toEqual({
       menuId: "menu-2",
-      id: "select",
-      value: "primary",
+      id: "open-tab",
+      value: "/",
     });
   });
 
@@ -1474,7 +1473,7 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     expect(menu!.visible).toBe(false);
     invoke("kc:wa-menu:size", menuEvent(), 1, 256, 255);
     expect(menu!.visible).toBe(false);
-    invoke("kc:wa-menu:pick", menuEvent(), 1, "select", "primary");
+    invoke("kc:wa-menu:pick", menuEvent(), 1, "open-tab", "/");
     expect(
       win.webContents.sent.some(
         (message) => message.channel === "kc:wa-menu:action",
@@ -1502,7 +1501,27 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
         model: {
           kind: "account",
           ariaLabel: "WhatsApp accounts",
+          entries: [{ type: "item", id: "x", label: "x" }],
+        },
+      }),
+    ).toBe(false);
+    expect(
+      await invoke("kc:wa-menu:show", trusted, {
+        ...menuRequest(),
+        model: {
+          kind: "new-tab",
+          ariaLabel: "New work tab pages",
           entries: [{ type: "item", id: "x", label: "x", icon: "not-an-icon" }],
+        },
+      }),
+    ).toBe(false);
+    expect(
+      await invoke("kc:wa-menu:show", trusted, {
+        ...menuRequest(),
+        model: {
+          kind: "new-tab",
+          ariaLabel: "New work tab pages",
+          entries: [{ type: "item", id: "x", label: "x", icon: "pencil" }],
         },
       }),
     ).toBe(false);
@@ -1520,39 +1539,17 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
       await invoke("kc:wa-menu:show", trusted, {
         ...menuRequest(),
         model: {
-          kind: "account",
-          ariaLabel: "WhatsApp accounts",
-          entries: [{ type: "item", id: "x", label: "x", role: "option" }],
+          kind: "new-tab",
+          ariaLabel: "New work tab pages",
+          entries: [{ type: "separator" }],
         },
       }),
     ).toBe(false);
   });
 
-  test("the searchable account and new-tab menu models are accepted", async () => {
-    const searchable = {
-      ...menuRequest("menu-6"),
-      model: {
-        kind: "account",
-        ariaLabel: "WhatsApp accounts",
-        searchable: true,
-        searchPlaceholder: "Search options",
-        entries: [
-          {
-            type: "item",
-            id: "select",
-            value: "primary",
-            label: "Account 1",
-            checked: true,
-            role: "menuitemradio",
-          },
-        ],
-      },
-    };
-    expect(await invoke("kc:wa-menu:show", trusted, searchable)).toBe(true);
-    invoke("kc:wa-menu:size", menuEvent(), 1, 320, 180);
-    expect(menu!.visible).toBe(true);
+  test("a valid new-tab menu model is accepted and placed", async () => {
     const newTab = {
-      ...menuRequest("menu-7"),
+      ...menuRequest("menu-6"),
       model: {
         kind: "new-tab",
         ariaLabel: "New work tab pages",
@@ -1565,11 +1562,18 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
             label: "Home",
             icon: "home",
           },
+          { type: "group-label", label: "Desktop" },
+          {
+            type: "item",
+            id: "open-whatsapp",
+            label: "WhatsApp",
+            icon: "whatsapp",
+          },
         ],
       },
     };
     expect(await invoke("kc:wa-menu:show", trusted, newTab)).toBe(true);
-    invoke("kc:wa-menu:size", menuEvent(), 2, 180, 120);
+    invoke("kc:wa-menu:size", menuEvent(), 1, 180, 120);
     expect(menu!.visible).toBe(true);
   });
 });

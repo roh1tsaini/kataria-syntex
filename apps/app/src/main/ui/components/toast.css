@@ -321,14 +321,29 @@
   background: var(--destructive);
 }
 
-/* Desktop WhatsApp tab: the stack docks into the toolbar row, in the free
-   slot the pane measures beside Reload. WhatsApp draws above the app, so a
-   docked notice stays inside that row: one notice at a time at the row's
-   fixed height, a title line and a description line, each cut short with an
-   ellipsis. The folded deck peeks into the gap under the row. Nothing about
-   the notices ever changes the row's height or WhatsApp's size. */
+/* Desktop WhatsApp tab: the stack docks into the right end of the toolbar
+   row, in the free slot the pane measures beside the left controls and any
+   waiting note. WhatsApp draws above the app, so a docked notice stays inside
+   that row centered vertically: one notice at a time with tighter vertical
+   padding and heading line-height so it fits --work-tab-bar-h without changing
+   the bar's height. The folded deck peeks below the row. Nothing about the
+   notices ever changes the row's height or WhatsApp's size. */
 .toast-region[data-docked] {
-  --toast-top: var(--toast-dock-top);
+  --toast-dock-h: calc(
+    max(
+        var(--control-h-sm),
+        var(--text-body) * var(--leading-heading) + var(--text-meta) *
+          var(--leading-heading)
+      ) +
+      2 * var(--space-1) + 2 * var(--border-w)
+  );
+  --toast-top: calc(
+    var(--toast-dock-top) +
+      max(
+        0px,
+        (var(--toast-dock-row-h, var(--toast-dock-h)) - var(--toast-dock-h)) / 2
+      )
+  );
   --toast-peek: var(--space-1);
   right: var(--toast-dock-right);
   left: auto;
@@ -358,10 +373,11 @@
 .toast-region[data-docked] .toast-slot:not([data-tier="deck"]) .toast-card {
   height: var(--toast-dock-h);
   grid-template-columns: var(--toast-tile) minmax(0, 1fr) auto auto;
-  grid-template-rows: 1fr 1fr;
+  grid-template-rows: auto auto;
+  align-content: center;
   align-items: center;
   column-gap: var(--space-2-5);
-  padding: var(--space-1-5) var(--space-1-5) var(--space-1-5) var(--space-2);
+  padding: var(--space-1) var(--space-1-5) var(--space-1) var(--space-2);
   overflow-wrap: normal;
 }
 .toast-region[data-docked] .toast-badge {
@@ -376,6 +392,7 @@
   grid-column: 2;
   overflow: hidden;
   margin-top: 0;
+  line-height: var(--leading-heading);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

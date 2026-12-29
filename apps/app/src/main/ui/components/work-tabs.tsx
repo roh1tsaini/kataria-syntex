@@ -1451,6 +1451,7 @@ let presentationRevision = 0;
 const TOAST_REGION_SELECTOR = ".toast-region";
 const DOCK_VARS = [
   "--toast-dock-top",
+  "--toast-dock-row-h",
   "--toast-dock-right",
   "--toast-dock-width",
 ] as const;
@@ -1470,12 +1471,12 @@ function tokenPx(name: string) {
   );
 }
 
-/** Desktop: the WhatsApp tab. A rounded top bar (account switcher, Reload)
- *  sits on the workspace canvas, above a framed rounded canvas that the
- *  host fills with WhatsApp Web. The canvas shows a quiet opening cue or a
- *  Retry while WhatsApp is not on screen, and a calm muted surface while a
- *  dialog or panel covers it. Menus draw on their own overlay view above
- *  WhatsApp, so they never hide it. */
+/** Desktop: the WhatsApp tab. A compact top bar (account button, reload, and
+ *  waiting note when needed) sits above an edge-to-edge canvas that the host
+ *  fills with WhatsApp Web. The canvas shows a quiet opening cue or a Retry
+ *  while WhatsApp is not on screen, and a calm muted surface while a dialog
+ *  or panel covers it. The "+" new work tab menu draws on its own overlay
+ *  view above WhatsApp, so it never hides it. */
 const WhatsAppTabPane = memo(function WhatsAppTabPane({
   tab,
   visible,
@@ -1553,31 +1554,35 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     let shellLayout = shellLayoutState();
     const root = document.documentElement;
     const toolbar = pane.querySelector<HTMLElement>(".whatsapp-toolbar");
-    const pill = pane.querySelector(".whatsapp-account-pill");
-    const context = pane.querySelector(".whatsapp-toolbar-context");
-    const reload = pane.querySelector(".whatsapp-toolbar-icon");
+    const lead = pane.querySelector<HTMLElement>(".whatsapp-toolbar-lead");
+    const waitingChip = pane.querySelector<HTMLElement>(
+      ".whatsapp-waiting-chip",
+    );
     const setRootVar = (name: string, value: string) => {
       if (root.style.getPropertyValue(name) !== value)
         root.style.setProperty(name, value);
     };
-    // WhatsApp draws above the app, so notifications dock in the toolbar
-    // row: the free slot between the account pill (or the waiting note) and
-    // Reload, at the row's fixed height. The canvas never moves for them.
+    // WhatsApp draws above the app, so notifications dock at the right end of
+    // the toolbar row, in the free slot after the left controls and waiting
+    // note. The canvas never moves for them.
     const placeDock = () => {
-      if (!toolbar || !reload) return;
+      if (!toolbar) return;
       const bar = toolbar.getBoundingClientRect();
       const style = getComputedStyle(toolbar);
       const gap = Number.parseFloat(style.columnGap) || 0;
-      const end = reload.getBoundingClientRect().left - gap;
+      const borderBottom = Number.parseFloat(style.borderBottomWidth) || 0;
+      const end = bar.right - (Number.parseFloat(style.paddingRight) || 0);
+      const chip = pane.querySelector(".whatsapp-waiting-chip");
       const start =
         Math.max(
           bar.left + (Number.parseFloat(style.paddingLeft) || 0),
-          pill?.getBoundingClientRect().right ?? 0,
-          context?.firstElementChild?.getBoundingClientRect().right ?? 0,
+          lead?.getBoundingClientRect().right ?? 0,
+          chip?.getBoundingClientRect().right ?? 0,
         ) + gap;
+      setRootVar("--toast-dock-top", `${Math.round(bar.top)}px`);
       setRootVar(
-        "--toast-dock-top",
-        `${Math.round(bar.top + (Number.parseFloat(style.paddingTop) || 0))}px`,
+        "--toast-dock-row-h",
+        `${Math.max(0, Math.round(bar.height - borderBottom))}px`,
       );
       setRootVar(
         "--toast-dock-right",
@@ -1636,17 +1641,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
         present(null, false);
         return;
       }
-      const style = getComputedStyle(frame);
-      const radius = Math.max(
-        0,
-        (Number.parseFloat(style.borderTopLeftRadius) || 0) -
-          (Number.parseFloat(style.borderTopWidth) || 0),
-      );
-      present(
-        { x: left, y: rect.top, width, height: rect.height },
-        false,
-        radius,
-      );
+      present({ x: left, y: rect.top, width, height: rect.height }, false, 0);
     };
     measureRef.current = measure;
     measure();
@@ -1817,8 +1812,14 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     resize.observe(pane);
     resize.observe(canvas);
     // The dock slot follows the account name and the waiting note.
-    if (pill) resize.observe(pill);
-    if (context) resize.observe(context);
+    if (lead) resize.observe(lead);
+    if (waitingChip) resize.observe(waitingChip);
+    const toolbarMutations = new MutationObserver(() => {
+      const chip = pane.querySelector(".whatsapp-waiting-chip");
+      if (chip) resize.observe(chip);
+      schedule();
+    });
+    if (toolbar) toolbarMutations.observe(toolbar, { childList: true });
     // The sidebar flag lives on one root element, so watch that element
     // directly instead of waking the body-wide frame for every sidebar
     // toggle. `onSidebarChange` runs as a microtask either way; the body
@@ -1878,6 +1879,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       mutationFrame.cancel();
       window.clearTimeout(holdTimer);
       resize.disconnect();
+      toolbarMutations.disconnect();
       sidebarMutations.disconnect();
       mutations.disconnect();
       stopFocusReturn();

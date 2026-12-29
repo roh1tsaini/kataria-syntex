@@ -479,70 +479,61 @@
 .shell-tab-pane[hidden] *::after {
   animation-play-state: paused !important;
 }
-/* Desktop: the WhatsApp tab. A rounded top bar sits on the workspace canvas
-   (no second bar colour, no repeated title), above a framed rounded canvas
-   inset like a card. The host fills the canvas's inner box with WhatsApp
-   Web and rounds its corners to match the frame. */
+/* Desktop: the WhatsApp tab. A compact bar matches the work tab bar height,
+   separated by one hairline from an edge-to-edge WhatsApp canvas. */
 .shell-tab-pane-whatsapp {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   background: var(--background);
 }
-/* Three columns keep the waiting note centred on the pane whatever the
-   account name's width. The top padding leaves room for the outside focus
-   ring inside the clipped pane. The row is always tall enough for a docked
-   notification (toast.css), so a notice never changes its height. */
+/* One row matching --work-tab-bar-h at normal text size, growing cleanly for
+   coarse pointers or enlarged text. It matches the docked notice height from
+   toast.css so docking a notice never changes the bar height. */
 .whatsapp-toolbar {
-  display: grid;
+  --whatsapp-dock-h: calc(
+    max(
+        var(--control-h-sm),
+        var(--text-body) * var(--leading-heading) + var(--text-meta) *
+          var(--leading-heading)
+      ) +
+      2 * var(--space-1) + 2 * var(--border-w)
+  );
+  display: flex;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
-  grid-template-rows: max(
-    var(--toast-dock-h),
-    var(--control-h),
-    var(--touch-min)
+  min-height: max(
+    var(--work-tab-bar-h),
+    calc(var(--whatsapp-dock-h) + var(--border-w))
   );
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4) var(--space-3);
+  padding: var(--space-1) var(--space-4);
+  border-bottom: var(--border-w) solid var(--border);
+  background: var(--background);
 }
-.whatsapp-toolbar svg {
-  flex: none;
-  width: var(--icon-size);
-  height: var(--icon-size);
+.whatsapp-toolbar-lead {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-1);
 }
-.whatsapp-account-pill,
-.whatsapp-toolbar-icon {
-  border: var(--border-w) solid var(--control-border);
-  background: var(--card);
-  background-clip: padding-box;
-  color: var(--foreground);
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
-}
-.whatsapp-account-pill {
-  display: inline-flex;
+.whatsapp-account-button[data-slot="button"] {
   min-width: 0;
   max-width: min(320px, 100%);
-  /* Grows with enlarged text instead of clipping it. */
-  min-height: max(var(--control-h), var(--touch-min));
-  justify-self: start;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-3);
-  border-radius: var(--radius-capsule);
-  font-size: var(--text-body);
-  font-weight: 500;
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  padding-inline: var(--space-2-5) var(--space-2);
+  color: var(--foreground);
+  white-space: nowrap;
 }
-.whatsapp-account-pill > svg {
-  width: calc(var(--icon-size) * 0.875);
-  height: calc(var(--icon-size) * 0.875);
+.whatsapp-account-button[data-slot="button"] > svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   color: var(--muted-foreground);
   transition: rotate var(--duration-fast) var(--ease-out);
 }
-.whatsapp-account-pill[data-popup-open] > svg {
+.whatsapp-account-button[data-popup-open] > svg {
   rotate: 180deg;
 }
 .whatsapp-account-label {
@@ -569,39 +560,10 @@
 .whatsapp-account-status[data-state="failed"] {
   background: var(--destructive);
 }
-/* Reload stays a true circle at every pointer size. */
-.whatsapp-toolbar-icon {
-  display: grid;
-  width: max(var(--control-h), var(--touch-min));
-  height: max(var(--control-h), var(--touch-min));
-  flex: none;
-  justify-self: end;
-  place-items: center;
-  border-radius: var(--radius-full);
-  color: var(--muted-foreground);
+.whatsapp-toolbar-reload[data-slot="button"] {
+  border-radius: var(--radius-control);
 }
-@media (hover: hover) {
-  .whatsapp-account-pill:not(:disabled):hover,
-  .whatsapp-toolbar-icon:not(:disabled):hover {
-    border-color: var(--control-border-hover);
-    background: var(--surface-hover);
-    color: var(--foreground);
-  }
-}
-.whatsapp-account-pill:not(:disabled):active,
-.whatsapp-toolbar-icon:not(:disabled):active {
-  background: var(--surface-active);
-}
-.whatsapp-account-pill[data-popup-open] {
-  border-color: var(--ring);
-}
-/* Disabled controls sit flat: no resting lift. */
-.whatsapp-account-pill:disabled,
-.whatsapp-toolbar-icon:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.whatsapp-toolbar-icon[data-spinning] svg {
+.whatsapp-toolbar-reload[data-spinning] svg {
   animation: whatsapp-reload-spin var(--duration-loading) var(--ease-linear)
     infinite;
 }
@@ -611,23 +573,24 @@
   }
 }
 /* Only shows something when it matters: files waiting on another account. */
-.whatsapp-toolbar-context {
-  display: flex;
-  min-width: 0;
-  justify-content: center;
-}
 .whatsapp-waiting-chip {
   display: inline-flex;
   min-width: 0;
-  min-height: max(var(--control-h), var(--touch-min));
+  min-height: var(--control-h-sm);
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-0-5) var(--space-0-5) var(--space-0-5) var(--space-3);
+  padding: 0 0 0 var(--space-2-5);
   border: var(--border-w) solid transparent;
-  border-radius: var(--radius-capsule);
+  border-radius: var(--radius-control);
   background: var(--accent);
   color: var(--accent-foreground);
   font-size: var(--text-dense);
+}
+.whatsapp-waiting-chip > svg {
+  flex: none;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 .whatsapp-waiting-text {
   min-width: 0;
@@ -635,13 +598,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Concentric with the chip: the chip's padding is the only gap around it. */
 .whatsapp-waiting-switch {
-  min-height: var(--touch-min);
+  min-height: var(--control-h-sm);
   flex: none;
-  padding: var(--space-0-5) var(--space-3);
+  margin: calc(-1 * var(--border-w));
+  margin-inline-start: 0;
+  padding: 0 var(--space-2-5);
   border: var(--border-w) solid var(--control-border);
-  border-radius: var(--radius-capsule);
+  border-radius: var(--radius-control);
   background: var(--card);
   background-clip: padding-box;
   color: var(--foreground);
@@ -667,41 +631,21 @@
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: var(--focus-outline-offset);
 }
-/* "Waiting" next to an account in the account menu. */
-.whatsapp-menu-waiting {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-1);
-  padding-inline: var(--space-1-5);
-  border: var(--border-w) solid transparent;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  color: var(--accent-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  line-height: 1.5;
-}
-.whatsapp-menu-waiting svg {
-  width: calc(var(--icon-size) * 0.75);
-  height: calc(var(--icon-size) * 0.75);
-}
-/* The canvas sits on even side and bottom margins. Its size depends only on
-   the window, sidebar and tab layout; notifications dock in the toolbar row
-   instead of pushing it down. */
+/* Edge-to-edge canvas below the toolbar hairline. Its size depends only on
+   the window, sidebar, calculator and tab layout; notices never move it. */
 .whatsapp-stage {
   display: grid;
   min-width: 0;
   min-height: 0;
-  padding: 0 var(--space-4) var(--space-4);
+  padding: 0;
 }
 .whatsapp-canvas-frame {
   display: grid;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
+  border: 0;
+  border-radius: 0;
   background: var(--card);
 }
 /* Behind a dialog or the expanded notification stack WhatsApp is hidden. The
@@ -767,6 +711,153 @@
   font-size: var(--text-body);
   line-height: var(--leading-body);
 }
+/* ── WhatsApp accounts popup ───────────────────────────────────────────── */
+.wa-accounts-dialog {
+  gap: var(--space-3);
+}
+.wa-accounts-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.wa-accounts-list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.wa-account-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+.wa-account-row[data-active="true"] {
+  background: var(--muted);
+}
+.wa-account-row[data-editing="true"] {
+  background: var(--muted);
+  padding: var(--space-2);
+}
+.wa-account-row-main {
+  display: flex;
+  min-width: 0;
+  min-height: var(--row-h-menu);
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: max(0px, calc(var(--radius-control) - var(--space-1)));
+  color: var(--foreground);
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .wa-account-row-main:not(:disabled):hover {
+    background: var(--surface-hover);
+  }
+  .wa-account-row[data-active="true"]
+    .wa-account-row-main:not(:disabled):hover {
+    background: var(--secondary-hover);
+  }
+}
+.wa-account-row-main:not(:disabled):active {
+  background: var(--surface-active);
+}
+.wa-account-row-main:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.wa-account-row-main:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: calc(-1 * var(--focus-outline-w));
+}
+.wa-account-row-text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+.wa-account-row-name {
+  overflow-wrap: anywhere;
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: var(--leading-heading);
+}
+.wa-account-row-meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2-5);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-heading);
+}
+.wa-account-row-state,
+.wa-account-row-waiting {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+.wa-account-row-waiting {
+  color: var(--accent-foreground);
+  overflow-wrap: anywhere;
+}
+.wa-account-row-waiting svg {
+  flex: none;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+}
+.wa-account-row-check {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--primary);
+}
+.wa-account-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-0-5);
+}
+.wa-account-row-actions [data-slot="button"] {
+  border-radius: var(--radius-control);
+}
+.wa-account-edit {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.wa-account-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.wa-accounts-footer {
+  padding-top: var(--space-2);
+  border-top: var(--border-w) solid var(--border);
+}
+.wa-accounts-add[data-slot="button"] {
+  width: 100%;
+  min-height: var(--row-h-menu);
+  justify-content: flex-start;
+  padding-inline: var(--space-3);
+  color: var(--primary);
+}
+.wa-accounts-add[data-slot="button"]:disabled {
+  color: var(--muted-foreground);
+}
 @keyframes whatsapp-pane-cue-in {
   from {
     opacity: 0;
@@ -778,26 +869,33 @@
   }
 }
 /* The app's High and Maximum contrast settings, like the device setting,
-   give the waiting notes a visible edge. */
-:root:is([data-contrast="high"], [data-contrast="max"])
-  :is(.whatsapp-waiting-chip, .whatsapp-menu-waiting) {
+   give the waiting note a visible edge. */
+:root:is([data-contrast="high"], [data-contrast="max"]) .whatsapp-waiting-chip {
   border-color: var(--accent-foreground);
 }
+:root:is([data-contrast="high"], [data-contrast="max"])
+  .wa-account-row[data-active="true"] {
+  outline: var(--border-w) solid var(--foreground);
+  outline-offset: calc(-1 * var(--border-w));
+}
 @media (prefers-contrast: more) {
-  .whatsapp-waiting-chip,
-  .whatsapp-menu-waiting {
+  .whatsapp-waiting-chip {
     border-color: var(--accent-foreground);
+  }
+  .wa-account-row[data-active="true"] {
+    outline: var(--border-w) solid var(--foreground);
+    outline-offset: calc(-1 * var(--border-w));
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .whatsapp-account-pill,
-  .whatsapp-toolbar-icon,
+  .whatsapp-account-button[data-slot="button"] > svg,
   .whatsapp-waiting-switch,
-  .whatsapp-account-pill > svg {
+  .wa-account-row,
+  .wa-account-row-main {
     transition: none;
   }
   /* A slow fade replaces the spin, like every other spinner. */
-  .whatsapp-toolbar-icon[data-spinning] svg {
+  .whatsapp-toolbar-reload[data-spinning] svg {
     animation: reduced-spinner-pulse var(--duration-skeleton) var(--ease-pulse)
       infinite !important;
   }
@@ -812,6 +910,9 @@
    filled dot, sign-in required and failed are rings, opening is a faint
    ring. The accessible name and tooltip always say the state in words. */
 @media (forced-colors: active) {
+  .whatsapp-toolbar {
+    border-bottom-color: CanvasText;
+  }
   .whatsapp-account-status {
     border: var(--border-w) solid GrayText;
   }
@@ -824,18 +925,17 @@
   ) {
     border: calc(var(--border-w) * 2) solid CanvasText;
   }
-  .whatsapp-waiting-chip,
-  .whatsapp-menu-waiting {
+  .whatsapp-waiting-chip {
     border-color: CanvasText;
   }
-  .whatsapp-account-pill:disabled,
-  .whatsapp-toolbar-icon:disabled,
-  .whatsapp-waiting-switch:disabled {
+  .whatsapp-waiting-switch:disabled,
+  .wa-account-row-main:disabled {
     border-color: GrayText;
     color: GrayText;
     opacity: 1;
   }
-  .whatsapp-canvas-frame {
-    border-color: CanvasText;
+  .wa-account-row[data-active="true"] {
+    outline: var(--border-w) solid Highlight;
+    outline-offset: calc(-1 * var(--border-w));
   }
 }

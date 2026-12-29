@@ -1,7 +1,7 @@
 /**
- * The menu overlay of the desktop WhatsApp tab (whatsapp-menu.html): the
- * account menu and the "+" new work tab menu, drawn on a transparent view
- * above WhatsApp so the native WhatsApp view stays visible behind them.
+ * The menu overlay of the desktop WhatsApp tab (whatsapp-menu.html): the "+"
+ * new work tab menu, drawn on a transparent view above WhatsApp so the native
+ * WhatsApp view stays visible behind it.
  *
  * Plain DOM, no React, so the menu opens fast. It talks only to its own narrow
  * preload bridge (electron/whatsapp/menu-preload.ts). Rules live in
@@ -125,72 +125,48 @@ function icon(name: WhatsAppMenuIconName): SVGSVGElement {
 let seq = 0;
 let request: WhatsAppMenuRequest | null = null;
 let menuEl: HTMLElement | null = null;
-let searchInput: HTMLInputElement | null = null;
-let noMatchEl: HTMLElement | null = null;
 let items: ItemRecord[] = [];
 let activeIndex = -1;
 let closed = false;
 let typeahead = "";
 let typeaheadTimer = 0;
-let tooltipEl: HTMLElement | null = null;
 
 const itemId = (index: number) => `wa-menu-${seq}-${index}`;
 
-function isEnabled(item: ItemRecord) {
-  return !item.entry.disabled && !item.el.hidden;
+function firstIndex(): number {
+  return items.length > 0 ? 0 : -1;
 }
 
-function firstEnabled(): number {
-  return items.findIndex(isEnabled);
-}
-
-function lastEnabled(): number {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i];
-    if (item && isEnabled(item)) return i;
-  }
-  return -1;
-}
-
-function clearHighlight() {
-  for (const item of items) item.el.removeAttribute("data-highlighted");
+function lastIndex(): number {
+  return items.length - 1;
 }
 
 function setActive(index: number, highlight: boolean) {
   const item = items[index];
-  if (!item || !isEnabled(item)) return;
+  if (!item) return;
   activeIndex = index;
   for (const record of items) {
     if (record.index === index && highlight)
       record.el.setAttribute("data-highlighted", "");
     else record.el.removeAttribute("data-highlighted");
   }
-  const id = itemId(index);
-  menuEl?.setAttribute("aria-activedescendant", id);
-  searchInput?.setAttribute("aria-activedescendant", id);
+  menuEl?.setAttribute("aria-activedescendant", itemId(index));
   item.el.scrollIntoView({ block: "nearest" });
 }
 
 function moveActive(delta: number) {
   if (items.length === 0) return;
   const start = activeIndex >= 0 ? activeIndex : delta > 0 ? -1 : items.length;
-  for (let step = 1; step <= items.length; step++) {
-    const index =
-      (((start + delta * step) % items.length) + items.length) % items.length;
-    const item = items[index];
-    if (item && isEnabled(item)) {
-      setActive(index, true);
-      return;
-    }
-  }
+  const index =
+    (((start + delta) % items.length) + items.length) % items.length;
+  setActive(index, true);
 }
 
 function activate(index: number) {
   if (closed) return;
   const item = items[index];
-  if (!item || !isEnabled(item)) return;
+  if (!item) return;
   closed = true;
-  hideTooltip();
   void bridge?.pick(seq, item.entry.id, item.entry.value).catch(() => {
     closed = false;
   });
@@ -199,32 +175,14 @@ function activate(index: number) {
 function close(reason: WhatsAppMenuCloseReason) {
   if (closed) return;
   closed = true;
-  hideTooltip();
   void bridge?.close(seq, reason).catch(() => {
     closed = false;
   });
 }
 
-function filterItems() {
-  if (!searchInput) return;
-  const query = searchInput.value.trim().toLowerCase();
-  let visible = 0;
-  for (const item of items) {
-    const match = !query || item.entry.label.toLowerCase().includes(query);
-    item.el.hidden = !match;
-    if (match) visible++;
-  }
-  if (noMatchEl) noMatchEl.hidden = !query || visible > 0;
-  activeIndex = -1;
-  clearHighlight();
-  const first = firstEnabled();
-  if (first >= 0) setActive(first, false);
-}
-
 function onKeyDown(event: KeyboardEvent) {
   if (!menuEl || closed || event.defaultPrevented) return;
   if (event.altKey || event.ctrlKey || event.metaKey) return;
-  const inSearch = event.target === searchInput;
   switch (event.key) {
     case "Escape":
       event.preventDefault();
@@ -243,26 +201,19 @@ function onKeyDown(event: KeyboardEvent) {
       moveActive(-1);
       return;
     case "Home":
-      if (inSearch) return;
       event.preventDefault();
-      setActive(firstEnabled(), true);
+      setActive(firstIndex(), true);
       return;
     case "End":
-      if (inSearch) return;
       event.preventDefault();
-      setActive(lastEnabled(), true);
+      setActive(lastIndex(), true);
       return;
     case "Enter":
-      event.preventDefault();
-      activate(activeIndex >= 0 ? activeIndex : firstEnabled());
-      return;
     case " ":
-      if (inSearch) return;
       event.preventDefault();
-      activate(activeIndex >= 0 ? activeIndex : firstEnabled());
+      activate(activeIndex >= 0 ? activeIndex : firstIndex());
       return;
   }
-  if (inSearch) return;
   if (event.key.length === 1) {
     event.preventDefault();
     typeahead += event.key.toLowerCase();
@@ -270,88 +221,31 @@ function onKeyDown(event: KeyboardEvent) {
     typeaheadTimer = window.setTimeout(() => {
       typeahead = "";
     }, 500);
-    const match = items.find(
-      (item) =>
-        isEnabled(item) && item.entry.label.toLowerCase().startsWith(typeahead),
+    const match = items.find((item) =>
+      item.entry.label.toLowerCase().startsWith(typeahead),
     );
     if (match) setActive(match.index, true);
   }
 }
 
-// ── Waiting tag tooltip ─────────────────────────────────────────────────────
-
-function hideTooltip() {
-  tooltipEl?.remove();
-  tooltipEl = null;
-}
-
-function showTooltip(tag: HTMLElement, label: string) {
-  hideTooltip();
-  if (!menuEl) return;
-  const tip = el("div", { class: "ui-tooltip", "aria-hidden": "true" }, label);
-  document.body.append(tip);
-  const tagRect = tag.getBoundingClientRect();
-  const tipRect = tip.getBoundingClientRect();
-  const viewW = window.innerWidth;
-  const above = tagRect.top - tipRect.height - 6 >= 4;
-  const centerX = Math.max(
-    tipRect.width / 2 + 4,
-    Math.min(viewW - tipRect.width / 2 - 4, tagRect.left + tagRect.width / 2),
-  );
-  tip.style.left = `${Math.round(centerX)}px`;
-  tip.style.top = `${Math.round(above ? tagRect.top : tagRect.bottom)}px`;
-  if (!above) tip.dataset.placement = "bottom";
-  tooltipEl = tip;
-}
-
 // ── Rendering ───────────────────────────────────────────────────────────────
 
 function buildItem(entry: MenuItemEntry, index: number): HTMLElement {
-  const role =
-    entry.role ?? (entry.checked !== undefined ? "menuitemradio" : "menuitem");
   const item = el("div", {
-    class: `ui-menu-item wa-menu-item${entry.addRow ? " ui-menu-add-row" : ""}`,
-    role,
+    class: "ui-menu-item wa-menu-item",
+    role: "menuitem",
     id: itemId(index),
     tabindex: "-1",
     "data-menu-item": "",
   });
-  if (entry.disabled) {
-    item.setAttribute("aria-disabled", "true");
-    item.setAttribute("data-disabled", "");
-  }
-  if (entry.destructive) item.setAttribute("data-destructive", "");
-  if (role === "menuitemradio")
-    item.setAttribute("aria-checked", String(Boolean(entry.checked)));
-  if (role === "menuitemradio") {
-    const check = el("span", { class: "wa-menu-check" });
-    if (entry.checked) check.append(icon("check"));
-    item.append(check);
-  }
   if (entry.icon) {
     const wrap = el("span", { class: "wa-menu-item-icon" });
     wrap.append(icon(entry.icon));
     item.append(wrap);
   }
   item.append(el("span", { class: "wa-menu-item-label" }, entry.label));
-  if (entry.waiting) {
-    const tag = el("span", { class: "whatsapp-menu-waiting" });
-    tag.append(icon("file"), "Waiting");
-    if (entry.waitingLabel) {
-      const label = entry.waitingLabel;
-      tag.addEventListener("pointerenter", () => showTooltip(tag, label));
-      tag.addEventListener("pointerleave", hideTooltip);
-      tag.addEventListener("focus", () => showTooltip(tag, label));
-      tag.addEventListener("blur", hideTooltip);
-    }
-    item.append(tag);
-  }
-  item.addEventListener("pointerenter", () => {
-    if (!entry.disabled) setActive(index, true);
-  });
-  item.addEventListener("pointermove", () => {
-    if (!entry.disabled) setActive(index, true);
-  });
+  item.addEventListener("pointerenter", () => setActive(index, true));
+  item.addEventListener("pointermove", () => setActive(index, true));
   item.addEventListener("click", (event) => {
     event.preventDefault();
     activate(index);
@@ -366,10 +260,7 @@ function renderMenu(render: WhatsAppMenuRender) {
   closed = false;
   activeIndex = -1;
   typeahead = "";
-  hideTooltip();
   items = [];
-  searchInput = null;
-  noMatchEl = null;
   mount.replaceChildren();
 
   const model = request.model;
@@ -397,30 +288,10 @@ function renderMenu(render: WhatsAppMenuRender) {
   menu.style.setProperty("--transform-origin", "top left");
   menu.style.setProperty("--popup-viewport-inline-size", `${availableWidth}px`);
 
-  if (model.searchable) {
-    const wrap = el("div", { class: "ui-select-search" });
-    const input = el("input", {
-      type: "search",
-      class: "wa-menu-search-input",
-      "aria-label": "Search options",
-      placeholder: model.searchPlaceholder ?? "Search options",
-      autocomplete: "off",
-      spellcheck: "false",
-    });
-    input.addEventListener("input", filterItems);
-    wrap.append(input);
-    menu.append(wrap);
-    searchInput = input;
-  }
-
-  const scroll =
-    model.kind === "new-tab" ? menu : el("div", { class: "ui-popup-scroll" });
-  if (scroll !== menu) menu.append(scroll);
-
   let index = 0;
   for (const entry of model.entries) {
     if (entry.type === "group-label") {
-      scroll.append(
+      menu.append(
         el(
           "div",
           { class: "wa-menu-group-label", role: "presentation" },
@@ -429,42 +300,16 @@ function renderMenu(render: WhatsAppMenuRender) {
       );
       continue;
     }
-    if (entry.type === "separator") {
-      scroll.append(
-        el("div", { class: "wa-menu-separator", role: "separator" }),
-      );
-      continue;
-    }
-    if (entry.type === "empty") {
-      scroll.append(
-        el("p", { class: "wa-menu-empty", role: "status" }, entry.label),
-      );
-      continue;
-    }
     const itemIndex = index++;
     const item = buildItem(entry, itemIndex);
-    scroll.append(item);
+    menu.append(item);
     items.push({ entry, el: item, index: itemIndex });
-  }
-
-  if (model.searchable) {
-    const noMatch = el(
-      "p",
-      { class: "wa-menu-empty", role: "status" },
-      "No matching options.",
-    );
-    noMatch.hidden = true;
-    scroll.append(noMatch);
-    noMatchEl = noMatch;
   }
 
   mount.append(menu);
   menuEl = menu;
 
-  const checked = items.findIndex(
-    (item) => item.entry.checked && isEnabled(item),
-  );
-  const initial = checked >= 0 ? checked : firstEnabled();
+  const initial = firstIndex();
   if (initial >= 0) setActive(initial, false);
 
   const report = () => {
