@@ -214,7 +214,8 @@ describe("qr login ids", () => {
     const devCode = "http://localhost:3000/login/scan/AbCdEf1234";
     try {
       expect(loginRequestId(devCode)).toBe("AbCdEf1234");
-      delete process.env.DEV;
+      // Bun can default an unset DEV to true, so off is written as empty.
+      process.env.DEV = "";
       // A production build bakes its origin, so nothing is widened there.
       expect(loginRequestId(devCode)).toBeNull();
     } finally {

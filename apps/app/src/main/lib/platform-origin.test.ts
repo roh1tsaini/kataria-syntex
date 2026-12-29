@@ -16,8 +16,8 @@ function setBakedOrigin(value: string | undefined) {
 
 /** Bun's `import.meta.env` reads `process.env` live, so this is a dev build. */
 function setDevBuild(on: boolean) {
-  if (on) process.env.DEV = "true";
-  else delete process.env.DEV;
+  // Bun can default an unset DEV to true, so off is written as empty.
+  process.env.DEV = on ? "true" : "";
 }
 
 function setWindow(value: unknown) {
