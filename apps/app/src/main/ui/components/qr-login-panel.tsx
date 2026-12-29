@@ -11,12 +11,24 @@ import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 
+function QrStarting() {
+  return (
+    <div
+      className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
+      role="status"
+    >
+      <Spinner aria-hidden />
+      <p className="text-(length:--text-body)">Starting…</p>
+    </div>
+  );
+}
+
 type QrStatus = "idle" | "starting" | "pending" | "expired" | "not_found";
 
 /**
- * QR sign-in for the wide split screen. In a plain browser the compact
- * Turnstile widget renders in the card and the request starts automatically
- * once it supplies a token; native, Electron and Dev mode shells start at once.
+ * QR sign-in for the wide split screen. In a plain browser the
+ * unseen Turnstile check runs first and the request starts automatically once
+ * it supplies a token; native, Electron and Dev mode shells start at once.
  * Each restart resets the widget so a fresh token is requested and tokens are
  * never reused. Polling pauses while the tab is hidden or offline and backs
  * off on failure. Copy stays neutral: no delivery-channel names.
@@ -155,18 +167,15 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
   return (
     <div ref={ref} className="flex flex-col gap-4">
       {needsChallenge && (
-        <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />
+        <AuthChallenge
+          siteKey={siteKey}
+          onToken={setToken}
+          reset={reset}
+          waiting={<QrStarting />}
+        />
       )}
 
-      {status === "starting" && (
-        <div
-          className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
-          role="status"
-        >
-          <Spinner aria-hidden />
-          <p className="text-(length:--text-body)">Starting…</p>
-        </div>
-      )}
+      {status === "starting" && <QrStarting />}
 
       {(status === "pending" ||
         status === "expired" ||

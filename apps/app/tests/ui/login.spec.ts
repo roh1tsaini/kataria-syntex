@@ -217,11 +217,11 @@ test("wide QR waits for the Turnstile token before it starts a sign-in", async (
     expect(startBodies).toEqual([{}]);
     return;
   }
-  // No token yet: the panel stays idle with no request and no QR frame.
+  // No token yet: the panel waits with no request and no QR frame.
   await expect(page.locator(".auth-split-qr .qr-code-frame")).toHaveCount(0);
   await expect(
     page.locator(".auth-split-qr").getByText("Starting…", { exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   expect(startBodies).toHaveLength(0);
   await page.evaluate(() => {
     const callbacks = (

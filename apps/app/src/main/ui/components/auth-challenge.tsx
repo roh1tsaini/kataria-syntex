@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isPlainBrowser } from "@/lib/platform";
+import { cn } from "@/ui/lib/cn";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { Button } from "./ui/button";
 
@@ -13,20 +14,33 @@ declare global {
   }
 }
 
+/** The narrowest frame the provider's one-line widget fits in. */
+const LINE_WIDGET_WIDTH = 300;
+
+/**
+ * The browser check behind sign-in. It runs unseen and takes no room; the
+ * provider's widget appears only when a visitor has to act on it.
+ */
 export function AuthChallenge({
   siteKey,
   onToken,
   reset,
+  waiting,
 }: {
   siteKey: string | null;
   onToken: (token: string | null) => void;
   reset: number;
+  /** Shown while the check runs unseen. */
+  waiting?: ReactNode;
 }) {
+  const frame = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const callback = useRef(onToken);
   callback.current = onToken;
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [interactive, setInteractive] = useState(false);
+  const [passed, setPassed] = useState(false);
   useEffect(() => {
     if (!isPlainBrowser()) return;
     const fail = (message: string) => {
@@ -34,6 +48,8 @@ export function AuthChallenge({
       notifyFormErrors(message);
     };
     callback.current(null);
+    setInteractive(false);
+    setPassed(false);
     if (!siteKey) {
       fail("Verification is unavailable. Try again later.");
       return;
@@ -50,8 +66,21 @@ export function AuthChallenge({
         widget = window.turnstile.render(container.current, {
           sitekey: siteKey,
           action: "app_login",
-          size: "compact",
-          callback: (token: string) => callback.current(token),
+          appearance: "interaction-only",
+          theme: document.documentElement.classList.contains("dark")
+            ? "dark"
+            : "light",
+          size:
+            (frame.current?.parentElement?.clientWidth ?? 0) >=
+            LINE_WIDGET_WIDTH
+              ? "flexible"
+              : "compact",
+          "before-interactive-callback": () => setInteractive(true),
+          callback: (token: string) => {
+            setInteractive(false);
+            setPassed(true);
+            callback.current(token);
+          },
           "expired-callback": () => callback.current(null),
           "error-callback": () => {
             callback.current(null);
@@ -98,23 +127,38 @@ export function AuthChallenge({
   }, [siteKey, reset, attempt]);
   if (!isPlainBrowser()) return null;
   return (
-    <div className="auth-challenge min-w-0">
+    <>
+      {!interactive && !error && !passed && waiting}
       <div
-        ref={container}
-        className="auth-challenge-widget flex min-h-0 justify-center"
-      />
-      {error && siteKey && (
-        <div className="mt-2 flex flex-col items-center gap-2 text-center">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setAttempt((value) => value + 1)}
-          >
-            Try again
-          </Button>
-        </div>
-      )}
-    </div>
+        ref={frame}
+        className={cn(
+          "auth-challenge min-w-0",
+          // Out of flow while unseen, so the form keeps its ordinary spacing.
+          !interactive && !error && "absolute size-0 overflow-hidden",
+        )}
+      >
+        <div
+          ref={container}
+          className={cn(
+            "auth-challenge-widget min-h-0",
+            interactive
+              ? "flex justify-center text-center *:w-full"
+              : "h-0 overflow-hidden",
+          )}
+        />
+        {error && siteKey && (
+          <div className="mt-2 flex flex-col items-center gap-2 text-center">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAttempt((value) => value + 1)}
+            >
+              Try again
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
   );
 }
