@@ -1,5 +1,5 @@
 import type { AccessHolder } from "@kataria-syntex/shared/access";
-import { devicePermissions } from "@/lib/platform";
+import { devicePermissions, isPlainBrowser } from "@/lib/platform";
 import { canOpenHref } from "@/ui/lib/route-access";
 import type { SearchHit } from "@kataria-syntex/shared/search-core";
 
@@ -172,6 +172,22 @@ const indexedPermissionEntries: IndexedEntry[] = permissionEntries.map(
   (entry) => ({ ...entry, haystack: catalogHaystack(entry) }),
 );
 
+// Only plain wide browsers list Download app in Search.
+const downloadEntries: CatalogEntry[] = [
+  {
+    id: "downloads",
+    category: "settings",
+    title: "Download app",
+    href: "/downloads",
+    keywords: "download app installer desktop windows mac linux android apk",
+  },
+];
+
+const indexedDownloadEntries: IndexedEntry[] = downloadEntries.map((entry) => ({
+  ...entry,
+  haystack: catalogHaystack(entry),
+}));
+
 /** Page entries keep the work of the day first. */
 type PageTemplate = {
   id: string;
@@ -286,12 +302,15 @@ export function workspaceSearchCatalog(
   companyId: string | null | undefined,
   query = "",
   user: AccessHolder | null = null,
+  options?: { downloads?: boolean },
 ): SearchHit[] {
   const needle = query.trim().toLowerCase();
   // Words match in any order, as the workspace search rules require.
   const words = needle.split(/\s+/).filter(Boolean);
+  const showDownloads = options?.downloads === true && isPlainBrowser();
   const matched = [
     ...indexedEntries,
+    ...(showDownloads ? indexedDownloadEntries : []),
     ...(hasDevicePermissions() ? indexedPermissionEntries : []),
     // An empty query lists the work of the day, which is exactly the entries
     // that need no page rows.

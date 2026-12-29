@@ -117,4 +117,63 @@ describe("workspaceSearchCatalog", () => {
       workspaceSearchCatalog("company-1", "new order").map((h) => h.title),
     ).toContain("New order");
   });
+
+  test("Download app appears in Search only when wide and in a plain browser", () => {
+    const savedWindow = Reflect.get(globalThis, "window");
+    try {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        writable: true,
+        value: { location: { search: "" } },
+      });
+      expect(
+        workspaceSearchCatalog("company-1", "download", null, {
+          downloads: true,
+        }).map((h) => h.title),
+      ).toContain("Download app");
+      expect(
+        workspaceSearchCatalog("company-1", "download", null, {
+          downloads: false,
+        }).map((h) => h.title),
+      ).not.toContain("Download app");
+
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        writable: true,
+        value: { location: { search: "" }, desktop: {} },
+      });
+      expect(
+        workspaceSearchCatalog("company-1", "download", null, {
+          downloads: true,
+        }).map((h) => h.title),
+      ).not.toContain("Download app");
+
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        writable: true,
+        value: {
+          location: { search: "" },
+          Capacitor: {
+            isNativePlatform: () => true,
+            getPlatform: () => "android",
+          },
+        },
+      });
+      expect(
+        workspaceSearchCatalog("company-1", "download", null, {
+          downloads: true,
+        }).map((h) => h.title),
+      ).not.toContain("Download app");
+    } finally {
+      if (savedWindow === undefined) {
+        Reflect.deleteProperty(globalThis, "window");
+      } else {
+        Object.defineProperty(globalThis, "window", {
+          configurable: true,
+          writable: true,
+          value: savedWindow,
+        });
+      }
+    }
+  });
 });

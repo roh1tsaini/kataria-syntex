@@ -3,8 +3,8 @@
  * bundles and update manifests read straight out of the `threads-releases` R2
  * bucket. The URL path after /releases/ IS the object key (CI owns the
  * layout: app/desktop/…, app/android/…, app/android/bundles/…). This route
- * is public: the artifacts are not secrets and the /downloads page plus
- * native updaters fetch them without a session.
+ * is public: the artifacts are not secrets, and native updaters plus
+ * signed-in web downloads fetch them from these URLs without a session.
  *
  * Ranged reads are the whole point of this route. electron-updater downloads
  * in byte slices to build its blockmap diff, and R2 serves a slice through

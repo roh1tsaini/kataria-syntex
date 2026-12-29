@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
 /**
- * The update in the menu: a browser reloads, the desktop app downloads, waits
+ * The update in the wide sidebar: a browser reloads, the desktop app downloads, waits
  * for unsaved work, restarts by itself when nobody is there, and opens again
  * where it closed.
  */
@@ -14,8 +14,10 @@ type Bridge = {
 };
 type DesktopWindow = Window & { __bridge: Bridge };
 
-const card = (page: Page) =>
-  page.getByRole("region", { name: "App update", exact: true });
+const row = (page: Page) =>
+  page.getByRole("button", {
+    name: /^(Updating|Restart to update|Reload to update)/,
+  });
 
 /** The Electron bridge, answering from the same local API as the browser. */
 async function desktop(page: Page) {
@@ -85,28 +87,35 @@ const idle = (page: Page, seconds: number) =>
 async function ready(page: Page, version = "99.0") {
   await expect(async () => {
     await status(page, { kind: "ready", version });
-    await expect(card(page)).toBeVisible({ timeout: 500 });
+    await expect(row(page)).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 15_000 });
 }
 
-test("a browser offers Reload once a newer version is published", async ({
+test("a wide browser offers Reload, and a phone menu stays quiet", async ({
   page,
   isMobile,
 }) => {
+  const manifest = page.waitForResponse("**/releases/app/android/latest.json");
   await page.route("**/releases/app/android/latest.json", (route) =>
     route.fulfill({ json: { version: "99.0" } }),
   );
   await page.goto("/orders");
-  if (isMobile)
+  if (isMobile) {
+    await manifest;
     await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(card(page)).toContainText("New version available");
-  await expect(card(page)).toContainText("Version 99.0");
-  await card(page).getByRole("button", { name: "Reload", exact: true }).click();
+    await expect(
+      page.getByRole("link", { name: "Masters", exact: true }),
+    ).toBeVisible();
+    await expect(row(page)).toHaveCount(0);
+    return;
+  }
+  await expect(row(page)).toHaveText("Reload to update");
+  await row(page).click();
   await page.waitForLoadState();
   await expect(page).toHaveURL(/\/orders/);
 });
 
-test("desktop shows the download, then Restart, and the rail keeps both", async ({
+test("desktop shows the percentage, then Restart, and the rail keeps both", async ({
   page,
   isMobile,
 }) => {
@@ -122,23 +131,17 @@ test("desktop shows the download, then Restart, and the rail keeps both", async 
       total: 100_000_000,
       bytesPerSecond: 1,
     });
-    await expect(card(page)).toContainText("Downloading update", {
-      timeout: 500,
-    });
+    await expect(row(page)).toHaveText("Updating 42%", { timeout: 500 });
   }).toPass({ timeout: 15_000 });
-  await expect(card(page)).toContainText("42%");
-  await expect(card(page).getByRole("progressbar")).toHaveAttribute(
-    "aria-valuenow",
-    "42",
-  );
+  await expect(row(page)).toHaveAttribute("aria-disabled", "true");
   await page.getByRole("button", { name: "Close sidebar" }).click();
   await expect(
-    page.getByRole("button", { name: "Downloading update, 42%" }),
+    page.getByRole("button", { name: "Updating 42%", exact: true }),
   ).toBeVisible();
 
   await status(page, { kind: "ready", version: "99.0" });
   await page
-    .getByRole("button", { name: "Restart to update, version 99.0" })
+    .getByRole("button", { name: "Restart to update", exact: true })
     .click();
   await expect.poll(() => restarts(page)).toEqual([false]);
 });
@@ -152,10 +155,8 @@ test("desktop restarts by itself only when idle and nothing is unsaved", async (
   await desktop(page);
   await page.goto("/orders?task=new");
   await ready(page);
-  await expect(card(page)).toContainText("Installs while you are away");
   const note = page.getByLabel("Notes", { exact: true });
   await note.fill("Half written");
-  await expect(card(page)).toContainText("Waits for your unsaved form");
 
   // Ten quiet minutes with a half-written form: it stays.
   await idle(page, 3_600);
@@ -163,7 +164,7 @@ test("desktop restarts by itself only when idle and nothing is unsaved", async (
   expect(await restarts(page)).toEqual([]);
 
   // Asked for by hand, it warns first and Cancel keeps the form.
-  await card(page).getByRole("button", { name: "Restart to update" }).click();
+  await row(page).click();
   const question = page.getByRole("alertdialog", {
     name: "Restart with unsaved changes?",
   });
@@ -175,7 +176,6 @@ test("desktop restarts by itself only when idle and nothing is unsaved", async (
 
   // With the form clean again, someone working still holds it back.
   await note.fill("");
-  await expect(card(page)).toContainText("Installs while you are away");
   await idle(page, 60);
   await page.clock.runFor(60_000);
   expect(await restarts(page)).toEqual([]);
@@ -208,7 +208,7 @@ test("the app opens again on the same tabs with the calculator and its sum", asy
   await page.keyboard.type("25+15=");
   await expect(dock.getByLabel("Result", { exact: true })).toHaveText("40");
   await page
-    .getByRole("button", { name: "Restart to update, version 99.0" })
+    .getByRole("button", { name: "Restart to update", exact: true })
     .click();
   await expect.poll(() => restarts(page)).toEqual([false]);
 

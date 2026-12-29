@@ -239,15 +239,21 @@ const MANAGE_NAV = [
   ["Users", "/users"],
 ] as const;
 
+const MANAGE_NAV_WIDE = [
+  ...MANAGE_NAV,
+  ["Download app", "/downloads"],
+] as const;
+
 /** Asserts one navigation surface lists both groups in order. */
-async function expectNavigationGroups(scope: Locator) {
+async function expectNavigationGroups(scope: Locator, wide: boolean) {
   const sections = scope.locator(".shell-nav-section");
   await expect(sections).toHaveCount(2);
   await expect(sections.locator(".shell-section-label")).toHaveText([
     "Workspace",
     "Manage",
   ]);
-  for (const [index, rows] of [WORKSPACE_NAV, MANAGE_NAV].entries()) {
+  const manage = wide ? MANAGE_NAV_WIDE : MANAGE_NAV;
+  for (const [index, rows] of [WORKSPACE_NAV, manage].entries()) {
     const links = sections.nth(index).getByRole("link");
     await expect(links).toHaveCount(rows.length);
     for (const [row, [name, path]] of rows.entries()) {
@@ -266,11 +272,11 @@ test("navigation lists Workspace and Manage groups in the wide sidebar and phone
     const drawer = page.getByRole("dialog", { name: "Main navigation" });
     await page.getByRole("button", menuName).filter({ visible: true }).click();
     await expect(drawer).toBeVisible();
-    await expectNavigationGroups(drawer);
+    await expectNavigationGroups(drawer, false);
     return;
   }
   const sidebar = page.locator(".shell-sidebar");
-  await expectNavigationGroups(sidebar);
+  await expectNavigationGroups(sidebar, true);
   // Closing the sidebar narrows the panel to the icon rail: every link stays
   // mounted and visible as an icon, and reopening restores the full rows.
   await page
@@ -283,7 +289,7 @@ test("navigation lists Workspace and Manage groups in the wide sidebar and phone
   const sidebarContent = sidebar.locator(".shell-sidebar-content");
   await expect(sidebarContent).toBeVisible();
   await expect(sidebarContent).not.toHaveAttribute("inert", "");
-  await expectNavigationGroups(sidebar);
+  await expectNavigationGroups(sidebar, true);
   await expect(
     sidebar.getByRole("link", { name: "Job work", exact: true }),
   ).toBeVisible();
@@ -292,7 +298,7 @@ test("navigation lists Workspace and Manage groups in the wide sidebar and phone
     "data-sidebar",
     "open",
   );
-  await expectNavigationGroups(sidebar);
+  await expectNavigationGroups(sidebar, true);
   await expect(
     sidebar.getByRole("link", { name: "Job work", exact: true }),
   ).toBeVisible();

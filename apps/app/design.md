@@ -11,7 +11,7 @@ Three layers, one owner each. Tokens carry geometry, density, type, color, layer
 - [shell.css](src/main/ui/components/shell.css), [shell-frame.css](src/main/ui/components/shell-frame.css) and [choice-page.css](src/main/ui/components/choice-page.css): Navigation, page headers, settings, search launcher and option lists.
 - [work-tabs.css](src/main/ui/components/work-tabs.css): Wide work tabs, the tab picker and the WhatsApp tab toolbar.
 - [screens.css](src/main/ui/styles/screens.css): Metrics, register chrome, tables and operation forms.
-- [signed-out.css](src/main/ui/styles/signed-out.css) and [device-approval.css](src/main/ui/styles/device-approval.css): Sign-in, downloads, scan approval and device approval.
+- [auth.css](src/main/ui/styles/auth.css), [download.css](src/main/ui/styles/download.css) and [device-approval.css](src/main/ui/styles/device-approval.css): Sign-in, scan approval, Download app and device approval.
 - [process-overview.css](src/main/ui/components/process-overview.css): Home lanes.
 - [appearance-settings.css](src/main/ui/components/appearance-settings.css), [appearance.ts](src/main/ui/lib/appearance.ts) and [use-theme.ts](src/main/ui/hooks/use-theme.ts): Skins, color mode, text scale, contrast settings and persistence.
 - [masters.css](src/main/ui/styles/masters.css): Master lists and detail forms.
@@ -89,7 +89,7 @@ One bundle, one route tree and one component set serve both form factors. Only C
 | --------------- | ------------------------- | ------ | ---------------------------- |
 | Auth card       | `--content-max-auth`      | 448px  | Phone sign-in, scan approval |
 | Wide auth card  | `--content-max-auth-wide` | 880px  | Wide sign-in                 |
-| Downloads       | `--content-max-download`  | 960px  | Downloads page               |
+| Download app    | `--content-max-download`  | 640px  | Download app page            |
 | Form page       | `--content-max-form`      | 720px  | Entry forms                  |
 | Compact page    | `--content-max-compact`   | 800px  | Narrow work pages            |
 | Standard page   | `--content-max`           | 1120px | Registers and detail pages   |
@@ -120,7 +120,7 @@ One bundle, one route tree and one component set serve both form factors. Only C
 - **Wide wordmark row.** `.shell-sidebar-top` keeps `.shell-brand-row` at `--shell-brand-row-h`. Show `threads.` in `--font-brand` at `--text-brand` (`24px`) on its start edge in both open and closed states; the wordmark never hides or weaves on wide layouts. With work tabs the row is 48px (56px on a coarse primary pointer) with centered 36px (44px coarse) controls.
 - **Wide sidebar toggle and Search.** Keep one 36px square-rounded toggle and one matching 36px Search icon button with `--radius-control` corners at the wordmark row's right end (Search left of the toggle with a 4px gap). Closing the sidebar moves both in beside the wordmark; the toggle swaps its glyph and label between **Close sidebar** and **Open sidebar**.
 - **Wide company row.** Keep `.shell-company-row` mounted at the top of `.shell-sidebar-content`. Show the full company pill while the sidebar is open and the compact 26px mark in a 36px square button while it is closed, with the same accessible name and a right-placed tooltip. Company selection stays in this top row and never moves to the footer; Settings remains in the footer.
-- **Update card.** One `--card` surface at `--radius-surface` tops the sidebar footer only while an update downloads or is ready: a tinted 32px icon, a title, one meta line, then a 6px progress bar or one full-width action and a quiet note. The closed rail shows one icon button instead, with a progress ring while downloading and a right-placed tooltip. The phone menu shows the card under the company row. A failed check shows nothing here and stays in Settings.
+- **Update row.** One plain row at the top of the wide sidebar footer, only while an update downloads or is ready. It takes the navigation rows' size and axis with an icon and one short label: muted **Updating 42%**, then `--primary` **Restart to update** (web: **Reload to update**, macOS: **Download update**). No card, title, version, progress bar or note. The closed rail shows the icon with a right-placed tooltip. Phone menus and the Android app never show it. A failed check shows nothing here and stays in Settings.
 - **Wide sidebar rows.** Keep navigation rows left-aligned at 36px (44px coarse) with 14px text, `--radius-control` corners and the section headings visible; separate groups with the 20px `--space-5` gap. Closed, the rows narrow to 36px (44px coarse) icon buttons centered on the rail's axis, their labels clipped and transparent while their accessible names and right-placed tooltips stay live, and the section headings collapse into quiet dividers. Keep Settings in the footer, and use `useTooltip`, never native `title`, on every shell icon control.
 - **The wordmark.** Use only `threads.` as the brand wordmark, with no separate logo mark: all lowercase with a period, in `--font-brand` at weight 700. The wide sidebar always paints the full mark. The phone menu shows it in its top row.
 - **Wordmark presentation.** Always paint full `threads.` in the wide sidebar, the phone menu and signed-out lockups.
@@ -153,7 +153,6 @@ Two width bands and one pointer policy carry the layout. Everything else is a co
 | Query                                       | Files                                                                                                    | What it changes                                                                                                                                    |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Width below 768 pixels                      | `globals.css`, `shell.css`, `screens.css`                                                                | Phone tokens, drawer navigation, floating circles, sheet islands, bottom bars, single-column recipes                                               |
-| Width below 900 pixels                      | `signed-out.css`                                                                                         | The download surface stacks Web app, Android and Desktop in one column                                                                             |
 | Width 768 pixels and up                     | `globals.css`, `shell.css`, `work-tabs.css`, `job-work.css`                                              | Wide tokens, sidebar track, work tab bar, sticky top page-action row, table layout, `.entry-table` editable row tables                             |
 | Width below 480 pixels                      | `draft-forms.css`                                                                                        | The draft pair grid drops to one column at enlarged text                                                                                           |
 | Width 360 pixels and below                  | `primitives.css`, `job-work.css`, `draft-forms.css`, `android-permissions.css`, `device-info-dialog.css` | Compact phone stack, full-width dialog footers, one-column receipt and draft grids                                                                 |
@@ -195,7 +194,7 @@ The app window stays edge to edge under the soft keyboard, and every bottom-pinn
 
 - **One token**: `--keyboard-inset`, a registered length at 0 by default. The same state sets `data-keyboard-open="true"` on the root while the keyboard is open, even at a zero inset, and on web drops the bottom safe area to 0 there. A platform that reports the inset in one step sets `data-keyboard-animated="false"`, so the lift never animates a stepped value.
 - **App shell pages** absorb it through the floating-control clearance, the floating action clearance, a work page's bottom padding and scroll padding, and the bottom bar, which sits exactly on the inset. The phone search bar and its results lift by the same value and keep one `--space-3` gap above an open keyboard.
-- **Signed-out pages**: `.auth-page`, `.download-page` and `.approval-page` share one padding rule whose bottom edge adds the inset, so a sign-in or approval form above the keyboard keeps its last row reachable.
+- **Signed-out pages**: `.auth-page` and `.approval-page` share one padding rule whose bottom edge adds the inset, so a sign-in or approval form above the keyboard keeps its last row reachable.
 - **Sheets** rise just enough to clear the keyboard, publishing a lift, a pad and a covered height, so an island body keeps a scrollable floor.
 - No feature reads the safe-area values directly; each reads the registered safe-area and keyboard tokens.
 
@@ -735,7 +734,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - Its body scrolls independently and falls back to whole-sheet scrolling at a 640px height. A task fallback such as **Type instead** restores focus to its weight field after dismissal.
 - Camera access shows one centered panel filling the stage until Android grants access, and a stream still blocked pairs an open-settings action with **Try camera again**.
 
-### Sign-in and downloads
+### Sign-in
 
 - Signed-out pages share one product identity, one appearance control and restrained panels.
 - They lead with the `threads.` wordmark alone (the signed-out `BrandLockup`, set in `--font-brand`, with no icon box and no business name beside it), and the header shares the panel's own column.
@@ -749,10 +748,17 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - A rejected code stays visible for correction and shows the error notification.
 - The QR wait keeps **Waiting for approval. Keep this page open** visible, and the 16-character QR code reads at section size in the code font so it can be read aloud.
 - An expired session shows one status notice: **Your session ended. Sign in again. Anything you had not saved was not kept.**
-- **Downloads** sits on one `--card` surface at `--radius-surface`, with a `--muted` left column for **Web app** above **Android** and a **Desktop** column listing only published installers. Layouts 900 pixels and wider pair the two columns side by side; narrower layouts stack Web app, Android and Desktop in that order, with full-width actions on every row below 768 pixels. The detected device's target carries a **For your device** badge and the primary action, details wrap as text grows, and a release that cannot load replaces the installer column with one warning-tone notice and **Check again** while **Web app** stays available.
-- Only published builds are listed, so a platform with no installer is left out. When release information cannot load, one honest notice with **Check again** replaces the installer column and never reseeds a second skeleton grid.
 - A signed-in unknown route is a centered compact empty state with **Page not found** and **Go home**.
 - A page crash uses the same stage with **This page could not open**, one sentence saying saved records are safe, **Try again** and a **Go home** link. This is the one empty state allowed two actions.
+
+### Download app
+
+- **Download app** is a signed-in shell page in a plain browser only. Its entry appears in the wide sidebar, wide Search and the `+` new work tab menu, and never in the phone drawer or phone Search. Access and navigation rules live in [spec.md](spec.md#navigation-and-screen-memory).
+- It uses a narrow `--content-max-download` column (640px) with the standard **Download app** page heading and one quiet `Version X` line.
+- When the detected device has a published build, one main `--card` shows its icon tile, platform name, build detail (plus file size where the manifest provides it) and one primary **Download** button.
+- Underneath sits one compact `--card` titled **Other devices** (or **All devices** when no detected device has a published build) with one row per remaining platform (Windows, macOS, Linux, Android). Single-build rows carry one quiet **Download** button with the variant in quiet text (**Apple Silicon** for macOS, **APK** for Android); two-build rows carry **64-bit** and **ARM** buttons. Every button carries a full accessible name such as `Download for Windows, 64-bit`.
+- Only published builds are listed, with no Web app card, no file-extension badges, no **For your device** badge and no marketing copy. Below 768 pixels, actions expand full width across each card row, and coarse pointers keep 44px touch targets.
+- Loading keeps the card layout with disabled buttons and a version placeholder. When release information is missing or empty, one quiet info notice reads **Downloads are not available right now.** with **Check again**; a failed refresh keeps working links on screen.
 
 ### WhatsApp tab
 

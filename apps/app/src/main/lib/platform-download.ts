@@ -1,5 +1,5 @@
 /**
- * Download-target detection for the public download page. Split out of
+ * Download-target detection for the download page. Split out of
  * `platform.ts` (the shell adapter) so the boot graph never parses it: the
  * lazy download page is its only reader.
  */

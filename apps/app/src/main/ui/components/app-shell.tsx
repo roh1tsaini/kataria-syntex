@@ -387,19 +387,19 @@ function CalculatorTopButton({
 }
 
 /**
- * The update card brings the updates store with it, which loads after the first
- * paint, so its place stays empty until both are here.
+ * The update button brings the updates store with it, which loads after the
+ * first paint, so its place stays empty until both are here.
  */
-const UpdateCard = lazyRoute(() =>
-  import("@/ui/components/update-card").then((module) => ({
-    default: module.UpdateCard,
+const UpdateButton = lazyRoute(() =>
+  import("@/ui/components/update-button").then((module) => ({
+    default: module.UpdateButton,
   })),
 );
-function UpdateSlot(props: { collapsed?: boolean; onNavigate?: () => void }) {
+function UpdateSlot({ collapsed }: { collapsed: boolean }) {
   return (
     <LazyLoadBoundary fallback={null}>
       <Suspense fallback={null}>
-        <UpdateCard {...props} />
+        <UpdateButton collapsed={collapsed} />
       </Suspense>
     </LazyLoadBoundary>
   );
@@ -422,6 +422,7 @@ const Navigation = memo(function Navigation({
   id,
   collapsed = false,
   whatsapp = false,
+  downloads = false,
 }: {
   onNavigate?: () => void;
   id: string;
@@ -429,9 +430,14 @@ const Navigation = memo(function Navigation({
   collapsed?: boolean;
   /** Desktop wide sidebar: offer the WhatsApp work tab in the menu. */
   whatsapp?: boolean;
+  /** Wide plain-browser sidebar: offer Download app at the end of Manage. */
+  downloads?: boolean;
 }) {
   const user = useAuth((state) => state.user);
-  const sections = useMemo(() => sectionsFor(user), [user]);
+  const sections = useMemo(
+    () => sectionsFor(user, { downloads }),
+    [user, downloads],
+  );
   return (
     <nav id={id} aria-label="Main navigation" className="shell-navigation">
       {sections.map((section, index) => (
@@ -2870,6 +2876,7 @@ function Shell({
                         id="desktop-navigation"
                         collapsed={!sidebarOpen}
                         whatsapp={supportsWhatsAppTab()}
+                        downloads
                         onNavigate={closeCalculatorForNavigation}
                       />
                       <div className="shell-sidebar-footer">
@@ -3386,7 +3393,6 @@ function Shell({
                                 onNavigate={closeNavigation}
                               />
                             </div>
-                            <UpdateSlot onNavigate={closeNavigation} />
                             <Navigation
                               id="phone-navigation"
                               onNavigate={closeNavigation}

@@ -26,7 +26,7 @@ import { Skeleton } from "@/ui/components/motion";
 import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
-import "@/ui/styles/signed-out.css";
+import "@/ui/styles/auth.css";
 
 /**
  * Approve page opened by scanning the login QR from any camera device.

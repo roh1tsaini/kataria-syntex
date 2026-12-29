@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Download } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
 import type { AuthConfig } from "@kataria-syntex/shared/auth";
-import { isPlainBrowser } from "@/lib/platform";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { BrandLockup } from "@/ui/components/brand";
 import { LoginForm } from "@/ui/components/login-form";
@@ -22,7 +20,7 @@ import {
   CardTitle,
 } from "@/ui/components/ui/card";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
-import "@/ui/styles/signed-out.css";
+import "@/ui/styles/auth.css";
 
 /**
  * One sign-in screen for everyone. Phone paints the single-box sign-in form;
@@ -212,19 +210,6 @@ export function AuthPage() {
           <div className="auth-frame">{loginCard}</div>
         )}
       </div>
-      {isPlainBrowser() && (
-        <footer className="public-page-footer">
-          <Button
-            render={<Link to="/downloads" />}
-            nativeButton={false}
-            variant="ghost"
-            size="sm"
-          >
-            <Download aria-hidden />
-            Get the desktop or Android app
-          </Button>
-        </footer>
-      )}
     </main>
   );
 }

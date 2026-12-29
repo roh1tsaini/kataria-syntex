@@ -9,6 +9,7 @@ These rules come from Rohit. Read this file first in every session. If an older 
 - It does the work itself when that is better, and uses sub-agents when that makes sense. It does not blindly hand everything over.
 - It reviews and checks everything a sub-agent makes before calling it done.
 - It saves its own tokens by giving suitable work to sub-agents, but never at the cost of quality. Sub-agent usage is not a concern.
+- It codes, fixes, checks here and pushes finished work to GitHub without waiting. It does not ask Rohit to test on the real installed apps or devices, and never holds a push for that.
 
 ## Sub-agent model
 

@@ -116,8 +116,9 @@ flowchart LR
 
 - Android uses web-first updates. Ordinary HTML, CSS, JavaScript and web assets arrive as a signed web bundle from the existing R2 release hosting. Native code, Capacitor plugins, permissions and Android SDK changes require a new CI-signed private APK.
 - The updater-enabled APK is the clean starting point for this development rebuild. No compatibility layer for earlier production installations is required.
+- **Nothing to tap:** new screens download in the background and are there the next time the app opens. No menu on a phone or in the Android app shows an update.
 - A downloaded web bundle applies on the next backgrounding or restart. It never reloads an active work session automatically, and it waits while any form has unsaved changes or a save is unresolved.
-- Each web bundle declares its minimum native Android build. An older installation receives the APK update prompt instead of activating an incompatible bundle. The floor follows native code by itself, so a phone is asked for a new APK only when the screens need one. Web-bundle versions and Android `versionCode` values are separate: the version in Settings is the version of the screens, and the APK keeps the version it was built with. A new installation opens on the screens inside the APK and fetches the current ones by itself.
+- Each web bundle declares its minimum native Android build. An older installation keeps its screens and offers the new APK in **Settings** instead of activating an incompatible bundle. The floor follows native code by itself, so a phone is asked for a new APK only when the screens need one. Web-bundle versions and Android `versionCode` values are separate: the version in Settings is the version of the screens, and the APK keeps the version it was built with. A new installation opens on the screens inside the APK and fetches the current ones by itself.
 - A failed download or offline check leaves the current working bundle active. A bundle that fails startup rolls back to the last good bundle; no offline work queue is added.
 - Update metadata and artifact digests are verified by native Android code before activation. APK installation remains user-initiated and uses the stable private release key described in [DEPLOY.md](../../DEPLOY.md#5-android-signing).
 - The web updater uses self-hosted manual mode with Capgo statistics disabled. Release publication and retention stay owned by [DEPLOY.md](../../DEPLOY.md#4-pipeline).
@@ -125,7 +126,7 @@ flowchart LR
 ```mermaid
 flowchart TD
   Check["Check signed release metadata"] --> Compatible{"Native build meets bundle floor?"}
-  Compatible -->|"No"| Apk["Offer user-initiated signed APK update"]
+  Compatible -->|"No"| Apk["Fetch signed APK, install from Settings"]
   Compatible -->|"Yes"| Download["Download and verify web bundle"]
   Download --> Wait["Wait for backgrounding or restart, and for unsaved work"]
   Wait --> Ready{"Startup readiness succeeds?"}
@@ -136,19 +137,19 @@ flowchart TD
 
 ## Desktop and web updates
 
-- **Desktop (Windows and Linux):** a new version downloads by itself, also while the app sits in the tray. The sidebar shows the download, then **Restart to update**.
+- **Desktop (Windows and Linux):** a new version downloads by itself, also while the app sits in the tray. The sidebar shows one row: **Updating** with the percentage, then **Restart to update**.
 - **Restart by itself:** after 10 minutes without a key, click or movement in the app, a downloaded update restarts the app. It waits while a form has unsaved changes, a save has no answer, a dialog is open or the computer is offline. It tries once for each version, and closing the app also installs it.
 - **Nothing is lost:** the app opens again on the same page with the same work tabs and the calculator with its sums. A window that was hidden, minimized or behind other windows stays that way.
-- **Desktop (macOS):** the sidebar offers the download, and the person installs it.
-- **Web:** the menu shows **New version available** with **Reload**. A page never reloads by itself.
+- **Desktop (macOS):** the sidebar shows **Download update**, and the person installs it.
+- **Web:** the wide sidebar shows **Reload to update**. A phone browser shows nothing and gets the new version the next time the page opens. A page never reloads by itself.
 - A restart or reload asked for while a form has unsaved changes warns first, and one asked for during an unanswered save is refused.
 
 ```mermaid
 flowchart TD
   New["New version published"] --> Host{"Which app?"}
-  Host -->|"Web"| Reload["Menu: New version available, Reload"]
-  Host -->|"macOS"| Dmg["Sidebar: Download"]
-  Host -->|"Windows and Linux"| Load["Downloads by itself, sidebar shows progress"]
+  Host -->|"Web"| Reload["Wide sidebar: Reload to update"]
+  Host -->|"macOS"| Dmg["Sidebar: Download update"]
+  Host -->|"Windows and Linux"| Load["Downloads by itself, sidebar shows the percentage"]
   Load --> Ready["Sidebar: Restart to update"]
   Ready -->|"Tap"| Unsaved{"Unsaved work?"}
   Ready -->|"10 quiet minutes"| Safe{"Unsaved work, open dialog or offline?"}
@@ -202,6 +203,7 @@ flowchart LR
 
 - **Connected devices** lives inside **Settings**. **Recycle bin** and **History** have their own pages in the sidebar **Manage** group.
 - **Color recipes** sits in the sidebar **Manage** group, between **Masters** and **Recycle bin**.
+- **Download app** sits last in the wide sidebar **Manage** group (and wide Search and `+` new work tab menu) in a plain browser only. It never appears in the phone drawer, phone Search or the installed desktop or Android apps. Every signed-in user can open it, and `/downloads` remains reachable by address on a phone browser. Opening `/downloads` while signed out goes to sign-in and returns there after sign-in. Signed-out visitors in a browser always land on sign-in. Installer files remain served directly at their release URLs so app updates can fetch them without a session.
 - **Orders** remembers its **Rows** or **Orders** view locally on the device.
 - **Search** uses the same workspace names as the sidebar. Search covers every category on PC and phone with no category tabs or filters, and results are grouped under category headings.
 - On PC, collapsing the sidebar keeps the company switcher in the top company row. It never moves down to the footer.

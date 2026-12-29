@@ -2,6 +2,7 @@ import {
   House,
   ClipboardList,
   BookOpen,
+  Download,
   Repeat,
   FileSpreadsheet,
   BarChart3,
@@ -13,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AccessHolder } from "@kataria-syntex/shared/access";
+import { isPlainBrowser } from "@/lib/platform";
 import { canOpenPath } from "@/ui/lib/route-access";
 export type NavItem = {
   to: string;
@@ -83,6 +85,11 @@ export const SECTIONS: NavSection[] = [
         icon: Users,
       },
       {
+        to: "/downloads",
+        label: "Download app",
+        icon: Download,
+      },
+      {
         to: "/settings",
         label: "Settings",
         icon: Settings,
@@ -93,12 +100,20 @@ export const SECTIONS: NavSection[] = [
 
 /** The page sections as this person sees them: a hidden page has no entry
  *  point, and a section left empty has no heading. Settings is not listed: it
- *  opens from the footer. */
-export function sectionsFor(user: AccessHolder | null): NavSection[] {
+ *  opens from the footer. Download app appears only on wide plain-browser
+ *  surfaces, never in the phone drawer or installed apps. */
+export function sectionsFor(
+  user: AccessHolder | null,
+  options?: { downloads?: boolean },
+): NavSection[] {
+  const showDownloads = options?.downloads === true && isPlainBrowser();
   return SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
-      (item) => item.to !== "/settings" && canOpenPath(user, item.to),
+      (item) =>
+        item.to !== "/settings" &&
+        (item.to !== "/downloads" || showDownloads) &&
+        canOpenPath(user, item.to),
     ),
   })).filter((section) => section.items.length > 0);
 }

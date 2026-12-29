@@ -1,39 +1,30 @@
 /**
- * Public browser download page. The published release manifest supplies every
- * installer URL, while the browser owns the file transfer and its progress.
+ * Signed-in browser download page. The published release manifest supplies
+ * every installer URL, and direct /releases/* URLs serve the files.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  Download,
-  Globe,
-  Monitor,
-  TriangleAlert,
-} from "lucide-react";
+import { Download } from "lucide-react";
 import { apiOrigin } from "@kataria-syntex/app-core/api";
 import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
 import {
   detectDownloadTarget,
   type DownloadTarget,
 } from "@/lib/platform-download";
-import { BrandLockup } from "@/ui/components/brand";
-import { LoadingButton } from "@/ui/components/loading-button";
-import { Button } from "@/ui/components/ui/button";
-import { Badge } from "@/ui/components/ui/badge";
-import { ThemeSelect } from "@/ui/components/ui/theme-select";
-import { Skeleton } from "@/ui/components/motion";
 import {
   AndroidGlyph,
   AppleGlyph,
   LinuxGlyph,
   WindowsGlyph,
 } from "@/ui/components/brand-icons";
-import "@/ui/styles/signed-out.css";
+import { LoadingButton } from "@/ui/components/loading-button";
+import { Skeleton } from "@/ui/components/motion";
+import { PageHeader } from "@/ui/components/page-header";
+import { PageLayout } from "@/ui/components/page-layout";
+import { ScreenNotice } from "@/ui/components/screen-notice";
+import { Button } from "@/ui/components/ui/button";
+import { Card } from "@/ui/components/ui/card";
+import "@/ui/styles/download.css";
 
-/** One published build: platform + CPU target where the platform ships more
- *  than one. Windows/Linux carry x64 and arm64; macOS is Apple Silicon only;
- *  Android has one universal ARM APK. */
 type DownloadTargetKey =
   | "win-x64"
   | "win-arm64"
@@ -42,44 +33,85 @@ type DownloadTargetKey =
   | "linux-arm64"
   | "android";
 
+type PlatformKey = "windows" | "mac" | "linux" | "android";
+
 type TargetMeta = {
-  name: string;
-  /** File-type pill; Linux ships AppImage only. */
-  ext: string;
+  platformName: string;
+  variantLabel: string;
+  shortButtonLabel: string;
+  ariaLabel: string;
 };
 
 const TARGET_META: Record<DownloadTargetKey, TargetMeta> = {
-  "win-x64": { name: "Windows (64-bit)", ext: ".exe" },
-  "win-arm64": { name: "Windows (ARM64)", ext: ".exe" },
-  "mac-arm64": { name: "macOS (Apple Silicon)", ext: ".dmg" },
-  "linux-x64": { name: "Linux x64", ext: "AppImage" },
-  "linux-arm64": { name: "Linux ARM64", ext: "AppImage" },
-  android: { name: "Universal APK", ext: ".apk" },
+  "win-x64": {
+    platformName: "Windows",
+    variantLabel: "64-bit",
+    shortButtonLabel: "64-bit",
+    ariaLabel: "Download for Windows, 64-bit",
+  },
+  "win-arm64": {
+    platformName: "Windows",
+    variantLabel: "ARM",
+    shortButtonLabel: "ARM",
+    ariaLabel: "Download for Windows, ARM",
+  },
+  "mac-arm64": {
+    platformName: "macOS",
+    variantLabel: "Apple Silicon",
+    shortButtonLabel: "Download",
+    ariaLabel: "Download for macOS, Apple Silicon",
+  },
+  "linux-x64": {
+    platformName: "Linux",
+    variantLabel: "64-bit",
+    shortButtonLabel: "64-bit",
+    ariaLabel: "Download for Linux, 64-bit",
+  },
+  "linux-arm64": {
+    platformName: "Linux",
+    variantLabel: "ARM",
+    shortButtonLabel: "ARM",
+    ariaLabel: "Download for Linux, ARM",
+  },
+  android: {
+    platformName: "Android",
+    variantLabel: "APK",
+    shortButtonLabel: "Download",
+    ariaLabel: "Download for Android, APK",
+  },
 };
 
-type DesktopPlatformKey = "mac" | "windows" | "linux";
-
 type PlatformGroup = {
-  key: DesktopPlatformKey;
+  key: PlatformKey;
+  name: string;
   icon: typeof WindowsGlyph;
   targets: readonly DownloadTargetKey[];
 };
 
-const DESKTOP_GROUPS: readonly PlatformGroup[] = [
-  {
-    key: "mac",
-    icon: AppleGlyph,
-    targets: ["mac-arm64"],
-  },
+const PLATFORM_GROUPS: readonly PlatformGroup[] = [
   {
     key: "windows",
+    name: "Windows",
     icon: WindowsGlyph,
     targets: ["win-x64", "win-arm64"],
   },
   {
+    key: "mac",
+    name: "macOS",
+    icon: AppleGlyph,
+    targets: ["mac-arm64"],
+  },
+  {
     key: "linux",
+    name: "Linux",
     icon: LinuxGlyph,
     targets: ["linux-x64", "linux-arm64"],
+  },
+  {
+    key: "android",
+    name: "Android",
+    icon: AndroidGlyph,
+    targets: ["android"],
   },
 ];
 
@@ -91,8 +123,6 @@ function formatMegabytes(bytes: number): string {
   return `${MEGABYTE_FORMAT.format(bytes / (1024 * 1024))} MB`;
 }
 
-/** The row a detected device points at. Detection guarantees an arch for
- *  Windows/Linux, and macOS is always Apple Silicon. */
 function targetKeyFor(detected: DownloadTarget): DownloadTargetKey {
   if (detected.platform === "android") return "android";
   if (detected.platform === "mac") return "mac-arm64";
@@ -100,6 +130,13 @@ function targetKeyFor(detected: DownloadTarget): DownloadTargetKey {
     return detected.arch === "arm64" ? "win-arm64" : "win-x64";
   }
   return detected.arch === "arm64" ? "linux-arm64" : "linux-x64";
+}
+
+function groupForTarget(key: DownloadTargetKey): PlatformGroup {
+  return (
+    PLATFORM_GROUPS.find((group) => group.targets.includes(key)) ??
+    PLATFORM_GROUPS[0]
+  );
 }
 
 type ReleaseInfo = {
@@ -127,9 +164,6 @@ function releaseSize(value: unknown): number | null {
     : null;
 }
 
-/** Narrows the fetched JSON to the shared manifest contract. Only `version`
- *  is required, because every path still goes through releasePath, so a
- *  malformed platform entry reads as "no build" instead of failing the page. */
 function asReleaseManifest(value: unknown): ReleaseManifest | null {
   const body = asRecord(value);
   if (typeof body?.version !== "string" || body.version.trim() === "") {
@@ -138,9 +172,8 @@ function asReleaseManifest(value: unknown): ReleaseManifest | null {
   return value as ReleaseManifest;
 }
 
-/** "absent" is the server answering 404, meaning no release is published.
- *  Everything else that fails stays a transient failure, so a network blip
- *  never reads as "the release was removed". */
+/** "absent" is a 404 answer meaning no release is published. Any other
+ *  failure stays transient so a dropped connection never clears working links. */
 type ReleaseFetchResult =
   | { status: "ok"; release: ReleaseInfo }
   | { status: "absent" }
@@ -151,7 +184,6 @@ async function fetchRelease(): Promise<ReleaseFetchResult> {
     const response = await fetch(
       `${apiOrigin()}/releases/app/android/latest.json`,
       {
-        // A cached manifest can point at artifacts a newer release pruned.
         cache: "no-store",
         signal: AbortSignal.timeout(20_000),
       },
@@ -182,27 +214,36 @@ async function fetchRelease(): Promise<ReleaseFetchResult> {
   }
 }
 
+function metaTextFor(
+  key: DownloadTargetKey,
+  release: ReleaseInfo | null,
+): string {
+  const base = TARGET_META[key].variantLabel;
+  if (key === "android" && release?.androidSize) {
+    return `${base} · ${formatMegabytes(release.androidSize)}`;
+  }
+  return base;
+}
+
 function DownloadAction({
   href,
   label,
   ariaLabel,
-  recommended = false,
+  primary = false,
   size = "sm",
   className,
 }: {
   href: string | null;
   label: string;
   ariaLabel: string;
-  recommended?: boolean;
-  size?: "sm" | "default" | "lg";
+  primary?: boolean;
+  size?: "sm" | "default";
   className?: string;
 }) {
   if (href === null) {
-    // The manifest is still loading, so the row shows the real action in
-    // its waiting state instead of a placeholder shape over it.
     return (
       <Button
-        variant={recommended ? "default" : "outline"}
+        variant={primary ? "default" : "outline"}
         size={size}
         disabled
         aria-label={ariaLabel}
@@ -213,12 +254,11 @@ function DownloadAction({
       </Button>
     );
   }
-
   return (
     <Button
       render={<a href={href} download aria-label={ariaLabel} />}
       nativeButton={false}
-      variant={recommended ? "default" : "outline"}
+      variant={primary ? "default" : "outline"}
       size={size}
       aria-label={ariaLabel}
       className={className}
@@ -229,90 +269,54 @@ function DownloadAction({
   );
 }
 
-type DesktopRowData = {
+type BuildEntry = {
   key: DownloadTargetKey;
   href: string | null;
-  icon: typeof WindowsGlyph;
 };
 
-function DesktopRow({
-  row,
-  recommended,
-}: {
-  row: DesktopRowData;
-  recommended: boolean;
-}) {
-  const meta = TARGET_META[row.key];
-  const Icon = row.icon;
-
-  return (
-    <li className="download-row" data-recommended={recommended}>
-      <div className="download-row-main">
-        <span className="download-row-icon" aria-hidden="true">
-          <Icon />
-        </span>
-        <div className="download-row-copy">
-          <div className="download-row-title">
-            <span className="download-row-name">{meta.name}</span>
-            <Badge variant="outline" className="shrink-0">
-              {meta.ext}
-            </Badge>
-            {recommended && (
-              <Badge variant="default" className="shrink-0">
-                For your device
-              </Badge>
-            )}
-          </div>
-        </div>
-      </div>
-      <DownloadAction
-        href={row.href}
-        label="Download"
-        ariaLabel={`Download ${meta.name} (${meta.ext})`}
-        recommended={recommended}
-        className="download-row-action"
-      />
-    </li>
-  );
-}
+type PlatformRowData = {
+  group: PlatformGroup;
+  builds: BuildEntry[];
+};
 
 export function DownloadPage() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  /** True once release info was asked for, so a retry keeps the honest
-   *  unavailable notice instead of swapping in a second skeleton grid. */
+  const [retrying, setRetrying] = useState(false);
   const [checked, setChecked] = useState(false);
   const [target, setTarget] = useState<DownloadTargetKey | null>(null);
   const inFlight = useRef(false);
   const isMounted = useRef(false);
 
-  const loadRelease = useCallback(async (initial: boolean) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    if (initial) setLoading(true);
-    const result = await fetchRelease();
-    inFlight.current = false;
-    if (!isMounted.current) return;
-    // A failed refresh keeps the last good release on screen: download links
-    // that already worked must survive a dropped connection. Only a 404
-    // (the manifest is really gone) clears them; a failed first load leaves
-    // `release` null, which renders the unavailable state.
-    if (result.status === "ok") setRelease(result.release);
-    else if (result.status === "absent") setRelease(null);
-    if (initial) setLoading(false);
-    setChecked(true);
-  }, []);
+  const loadRelease = useCallback(
+    async (mode: "initial" | "retry" | "focus") => {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      if (mode === "initial") setLoading(true);
+      if (mode === "retry") setRetrying(true);
+      const result = await fetchRelease();
+      inFlight.current = false;
+      if (!isMounted.current) return;
+      if (result.status === "ok") setRelease(result.release);
+      else if (result.status === "absent") setRelease(null);
+      if (mode === "initial") setLoading(false);
+      if (mode === "retry") setRetrying(false);
+      setChecked(true);
+    },
+    [],
+  );
 
   useEffect(() => {
     isMounted.current = true;
 
     void detectDownloadTarget().then((detected) => {
-      if (isMounted.current)
+      if (isMounted.current) {
         setTarget(detected ? targetKeyFor(detected) : null);
+      }
     });
 
-    void loadRelease(true);
-    const revalidate = () => void loadRelease(false);
+    void loadRelease("initial");
+    const revalidate = () => void loadRelease("focus");
     const onVisibility = () => {
       if (document.visibilityState === "visible") revalidate();
     };
@@ -331,194 +335,151 @@ export function DownloadPage() {
     return path ? `${apiOrigin()}${path}` : null;
   };
 
-  // No release info after asking for it: the page tells the truth instead of
-  // listing empty platforms. A retry keeps that notice while it runs.
-  const releaseMissing = checked && !release;
-  const showInstallers = !releaseMissing;
+  const publishedTargets = PLATFORM_GROUPS.flatMap((group) =>
+    group.targets.filter((key) => loading || hrefFor(key) !== null),
+  );
+  const releaseMissing = checked && (!release || publishedTargets.length === 0);
+  const primaryKey =
+    !releaseMissing && target !== null && (loading || hrefFor(target) !== null)
+      ? target
+      : null;
 
-  // An unpublished platform is left out rather than shown as an empty section,
-  // so every action on screen is one the visitor can really download. While
-  // the manifest loads, each declared row keeps its disabled action.
-  const androidHref = showInstallers ? hrefFor("android") : null;
-  const showAndroid = showInstallers && (loading || androidHref !== null);
-  const desktopRows: DesktopRowData[] = !showInstallers
+  const listRows: PlatformRowData[] = releaseMissing
     ? []
-    : DESKTOP_GROUPS.flatMap((group) =>
-        group.targets.flatMap((key) => {
-          const href = hrefFor(key);
-          return loading || href
-            ? [{ key, href: href ?? null, icon: group.icon }]
-            : [];
-        }),
-      );
-  const hasDesktop = desktopRows.length > 0;
-  const hasAndroid = showAndroid;
+    : PLATFORM_GROUPS.flatMap((group) => {
+        const builds = group.targets
+          .filter((key) => key !== primaryKey)
+          .flatMap((key) => {
+            const href = hrefFor(key);
+            return loading || href !== null ? [{ key, href }] : [];
+          });
+        return builds.length > 0 ? [{ group, builds }] : [];
+      });
 
-  // Nothing to download once the manifest has answered: either no release is
-  // published or the published one lists no build. Both say the same thing, so
-  // a valid empty manifest never leaves a blank page under the heading.
-  const noDownloads = releaseMissing || (checked && !hasDesktop && !hasAndroid);
-  const hasRecommendedDownload =
-    target !== null &&
-    ((hasAndroid && target === "android") ||
-      desktopRows.some((row) => row.key === target));
-  const androidRecommended = hasAndroid && target === "android";
-  const split = hasDesktop || noDownloads;
+  const primaryGroup = primaryKey ? groupForTarget(primaryKey) : null;
+  const PrimaryIcon = primaryGroup?.icon;
+  const showVersion = !releaseMissing;
 
   return (
-    <main className="download-page">
-      <header className="public-page-header">
-        <BrandLockup />
-        <ThemeSelect variant="icon" />
-      </header>
+    <PageLayout width="download">
+      <div
+        className="download-head"
+        data-has-version={showVersion ? "true" : undefined}
+      >
+        <PageHeader title="Download app" />
+        {showVersion && (
+          <div className="download-version" role="status">
+            {loading ? (
+              <Skeleton className="h-4 w-24" />
+            ) : (
+              `Version ${release?.version}`
+            )}
+          </div>
+        )}
+      </div>
 
-      <div className="download-content">
-        <div className="download-heading">
-          <h1 className="download-title">Get the app</h1>
-          {!releaseMissing && (
-            <div className="download-version" role="status">
-              {loading ? (
-                <Skeleton className="h-4 w-28" />
-              ) : (
-                `Version ${release?.version}`
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="download-surface" data-split={split ? "true" : "false"}>
-          <div className="download-side">
-            <section
-              className="download-web"
-              aria-labelledby="download-web-title"
+      {releaseMissing ? (
+        <ScreenNotice
+          tone="info"
+          action={
+            <LoadingButton
+              variant="outline"
+              size="sm"
+              loading={retrying}
+              onClick={() => void loadRelease("retry")}
             >
-              <div className="download-section-head">
+              Check again
+            </LoadingButton>
+          }
+        >
+          Downloads are not available right now.
+        </ScreenNotice>
+      ) : (
+        <div className="download-cards" aria-busy={loading || undefined}>
+          {primaryKey && primaryGroup && PrimaryIcon && (
+            <Card className="download-primary">
+              <div className="download-primary-main">
                 <span className="download-icon-tile" aria-hidden="true">
-                  <Globe />
+                  <PrimaryIcon />
                 </span>
-                <div className="download-section-copy">
-                  <h2
-                    id="download-web-title"
-                    className="download-section-title tracking-(--tracking-section)"
-                  >
-                    Web app
+                <div className="download-primary-copy">
+                  <h2 className="download-primary-title">
+                    {primaryGroup.name}
                   </h2>
-                  <p className="download-section-note">
-                    Use in your browser. No install.
+                  <p className="download-meta">
+                    {metaTextFor(primaryKey, release)}
                   </p>
                 </div>
               </div>
-              <Button
-                render={<Link to="/auth" />}
-                nativeButton={false}
-                variant={hasRecommendedDownload ? "outline" : "default"}
-                size="lg"
-                shape="capsule"
-                className="download-web-action"
-              >
-                Open web app
-                <ArrowRight aria-hidden />
-              </Button>
-            </section>
+              <DownloadAction
+                href={hrefFor(primaryKey)}
+                label="Download"
+                ariaLabel={TARGET_META[primaryKey].ariaLabel}
+                primary
+                size="default"
+                className="download-primary-action"
+              />
+            </Card>
+          )}
 
-            {hasAndroid && (
-              <section
-                className="download-android"
-                data-recommended={androidRecommended}
-                aria-labelledby="download-android-title"
-              >
-                <div className="download-section-head">
-                  <span className="download-icon-tile" aria-hidden="true">
-                    <AndroidGlyph />
-                  </span>
-                  <div className="download-section-copy">
-                    <div className="download-title-line">
-                      <h2
-                        id="download-android-title"
-                        className="download-section-title tracking-(--tracking-section)"
-                      >
-                        Android
-                      </h2>
-                      {androidRecommended && (
-                        <Badge variant="default" className="shrink-0">
-                          For your device
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="download-meta-line">
-                      <span className="download-section-note">
-                        {TARGET_META.android.name}
-                        {release?.androidSize
-                          ? ` · ${formatMegabytes(release.androidSize)}`
-                          : ""}
-                      </span>
-                      <Badge variant="outline" className="shrink-0">
-                        {TARGET_META.android.ext}
-                      </Badge>
-                    </div>
-                  </div>
-                </div>
-                <DownloadAction
-                  href={androidHref}
-                  label="Download APK"
-                  ariaLabel={`Download ${TARGET_META.android.name} (${TARGET_META.android.ext})`}
-                  recommended={androidRecommended}
-                  size="default"
-                  className="download-android-action"
-                />
-              </section>
-            )}
-          </div>
-
-          {hasDesktop ? (
-            <section
-              className="download-desktop"
-              aria-labelledby="download-desktop-title"
-            >
-              <header className="download-section-head">
-                <span className="download-icon-tile" aria-hidden="true">
-                  <Monitor />
-                </span>
-                <div className="download-section-copy">
-                  <h2
-                    id="download-desktop-title"
-                    className="download-section-title tracking-(--tracking-section)"
-                  >
-                    Desktop
-                  </h2>
-                </div>
-              </header>
-              <ul className="download-rows">
-                {desktopRows.map((row) => (
-                  <DesktopRow
-                    key={row.key}
-                    row={row}
-                    recommended={row.key === target}
-                  />
-                ))}
-              </ul>
-            </section>
-          ) : noDownloads ? (
-            <div className="download-unavailable">
-              <div className="download-unavailable-copy" role="status">
-                <TriangleAlert
-                  className="size-(--icon-size) shrink-0"
-                  aria-hidden
-                />
-                <span>Download links are unavailable right now.</span>
+          {listRows.length > 0 && (
+            <Card className="download-list-card">
+              <div className="download-list-head">
+                <h2 className="download-list-title">
+                  {primaryKey ? "Other devices" : "All devices"}
+                </h2>
               </div>
-              <LoadingButton
-                variant="outline"
-                size="sm"
-                loading={loading}
-                onClick={() => void loadRelease(true)}
-              >
-                Check again
-              </LoadingButton>
-            </div>
-          ) : null}
+              <ul className="download-rows">
+                {listRows.map(({ group, builds }) => {
+                  const Icon = group.icon;
+                  const single = builds.length === 1 ? builds[0] : null;
+                  return (
+                    <li key={group.key} className="download-row">
+                      <div className="download-row-main">
+                        <span className="download-row-icon" aria-hidden="true">
+                          <Icon />
+                        </span>
+                        <div className="download-row-copy">
+                          <span className="download-row-name">
+                            {group.name}
+                          </span>
+                          {single && (
+                            <span className="download-meta">
+                              {metaTextFor(single.key, release)}
+                            </span>
+                          )}
+                          {!single &&
+                            group.key === "android" &&
+                            release?.androidSize && (
+                              <span className="download-meta">
+                                {formatMegabytes(release.androidSize)}
+                              </span>
+                            )}
+                        </div>
+                      </div>
+                      <div className="download-row-actions">
+                        {builds.map((build) => {
+                          const meta = TARGET_META[build.key];
+                          return (
+                            <DownloadAction
+                              key={build.key}
+                              href={build.href}
+                              label={
+                                single ? "Download" : meta.shortButtonLabel
+                              }
+                              ariaLabel={meta.ariaLabel}
+                            />
+                          );
+                        })}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
         </div>
-      </div>
-    </main>
+      )}
+    </PageLayout>
   );
 }

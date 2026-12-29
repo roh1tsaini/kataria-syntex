@@ -1,17 +1,8 @@
-import { useSyncExternalStore } from "react";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { useUpdates } from "@/store/updates";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
-import { hasUnsavedWork, subscribeUnsavedWork } from "@/ui/lib/update-hold";
-
-export function useUnsavedWork(): boolean {
-  return useSyncExternalStore(
-    subscribeUnsavedWork,
-    hasUnsavedWork,
-    () => false,
-  );
-}
+import { hasUnsavedWork } from "@/ui/lib/update-hold";
 
 /** Every update button: a restart or reload never drops a form unasked. */
 export function useInstallUpdate(verb: "Restart" | "Reload") {

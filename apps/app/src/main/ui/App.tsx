@@ -17,7 +17,7 @@ import { phoneLayoutNow } from "@/ui/hooks/use-form-factor";
 import { loadDrawerModule } from "@/ui/lib/phone-drawer-loader";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { hasCachedSession } from "@/ui/lib/session-hint";
-import { isNative } from "@/lib/platform";
+import { isPlainBrowser } from "@/lib/platform";
 import { supportsWhatsAppTab } from "@/lib/platform-whatsapp";
 import { canOpenHref, canOpenPath } from "@/ui/lib/route-access";
 import {
@@ -55,7 +55,6 @@ import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
 import {
   AuthSkeleton,
-  DownloadSkeleton,
   ScanApproveSkeleton,
 } from "@/ui/components/public-skeletons";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
@@ -329,9 +328,9 @@ function routeKey(pathname: string): string {
 
 export function prefetchRoute(pathname: string): void {
   const key = routeKey(pathname);
+  if (key === "/downloads" && !isPlainBrowser()) return;
   const { status } = useAuth.getState();
-  const guestRoute =
-    key === "/auth" || key === "/downloads" || key === "/login/scan/";
+  const guestRoute = key === "/auth" || key === "/login/scan/";
   // A known guest, or a boot still resolving auth with no cached session,
   // never mounts a shell route, so its chunk is not worth downloading either.
   // Only a cached session promises the workspace after a cold boot.
@@ -341,10 +340,10 @@ export function prefetchRoute(pathname: string): void {
   )
     return;
   // Only a signed-in route mounts the workspace shell. A guest landing on
-  // /downloads or /auth would otherwise download the whole shell chunk for a
-  // screen it can never render, and a boot still resolving auth earns the
-  // preload only when a cached session promises one, which is the cold-boot
-  // call from main.tsx, which runs before bootstrap() hydrates the store.
+  // /auth would otherwise download the whole shell chunk for a screen it can
+  // never render, and a boot still resolving auth earns the preload only when
+  // a cached session promises one, which is the cold-boot call from main.tsx,
+  // which runs before bootstrap() hydrates the store.
   if (
     !guestRoute &&
     (status === "authed" || (status === "loading" && hasCachedSession()))
@@ -417,8 +416,9 @@ function useWarmWorkspace() {
       navigator as Navigator & { connection?: { saveData?: boolean } }
     ).connection;
     if (connection?.saveData) return;
-    const paths = [...NAV_ITEMS_BY_PATH.keys()].filter((path) =>
-      canOpenPath(user, path),
+    const paths = [...NAV_ITEMS_BY_PATH.keys()].filter(
+      (path) =>
+        (path !== "/downloads" || isPlainBrowser()) && canOpenPath(user, path),
     );
     let timer = window.setTimeout(function step() {
       const path = paths.shift();
@@ -444,6 +444,7 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/recycle-bin": <RecycleBinPage />,
   "/history": <HistoryPage />,
   "/users": <UsersPage />,
+  "/downloads": <DownloadRoute />,
   "/settings": <SettingsRoute />,
   "/masters": <MastersPage />,
 };
@@ -518,19 +519,13 @@ function ShellAccess() {
     [],
   );
   const status = useAuth((s) => s.status);
-  const endedReason = useAuth((s) => s.endedReason);
   const location = useLocation();
   const permissionsSetup = usePermissionsSetup(
     status === "authed",
     location.pathname,
   );
   if (status === "guest" && location.pathname === "/") {
-    return (
-      <Navigate
-        to={isNative() || endedReason === "expired" ? "/auth" : "/downloads"}
-        replace
-      />
-    );
+    return <Navigate to="/auth" replace />;
   }
   // Auth loading and the native permission check share one mounted skeleton
   // branch, so moving from one boot phase to the next reuses the same element
@@ -558,10 +553,10 @@ function ShellAccess() {
   );
 }
 
-/** Native shells ARE the installed app, so /downloads has nothing to offer
- * them, so it sends them to sign-in instead. Browsers keep the page. */
-function DownloadOrAuth() {
-  if (isNative()) return <Navigate to="/auth" replace />;
+/** Installed desktop and Android apps have nothing to download, so opening
+ *  /downloads there returns to the home page. Plain browsers keep the page. */
+function DownloadRoute() {
+  if (!isPlainBrowser()) return <Navigate to="/" replace />;
   return <DownloadPage />;
 }
 
@@ -673,14 +668,6 @@ export function App() {
             a blank viewport there would instead hold the shell frame. */}
         <Suspense fallback={<ShellBootSkeleton />}>
           <Routes location={location}>
-            <Route
-              path="/downloads"
-              element={
-                <Suspense fallback={<DownloadSkeleton />}>
-                  <DownloadOrAuth />
-                </Suspense>
-              }
-            />
             <Route
               path="/auth"
               element={

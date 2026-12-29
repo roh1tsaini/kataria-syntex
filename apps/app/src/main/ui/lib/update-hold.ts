@@ -42,12 +42,9 @@ export function createUpdateHold(
   };
 }
 
-const listeners = new Set<() => void>();
-
 const hold = createUpdateHold(
   { busy: () => hasPendingSave() || anyTabHasUnsavedWork() },
   async (held) => {
-    for (const listener of listeners) listener();
     if (!isAndroid()) return;
     const { holdAndroidWebBundle } = await import("@/lib/platform-android-web");
     await holdAndroidWebBundle(held);
@@ -61,10 +58,3 @@ export const retainUpdateHold = hold.retain;
 
 /** True while a restart or reload would lose something on any page or tab. */
 export const hasUnsavedWork = hold.held;
-
-export function subscribeUnsavedWork(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}

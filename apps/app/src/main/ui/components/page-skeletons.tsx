@@ -47,6 +47,8 @@ import {
 import { ColorRecipeViewControl } from "@/ui/components/color-recipe-view-control";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Button } from "@/ui/components/ui/button";
+import { Card } from "@/ui/components/ui/card";
+import { Download } from "lucide-react";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 // The skeleton's classes live in the shell's own stylesheets, which load
@@ -55,6 +57,7 @@ import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
+import "@/ui/styles/download.css";
 export { ScanApproveSkeleton } from "@/ui/components/public-skeletons";
 
 /**
@@ -611,6 +614,7 @@ export const SHELL_ROUTES = [
   "/recycle-bin",
   "/history",
   "/users",
+  "/downloads",
   "/settings",
   "/masters",
 ] as const;
@@ -627,6 +631,7 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/recycle-bin": <RecycleBinSkeleton />,
   "/history": <HistorySkeleton />,
   "/users": <UsersSkeleton />,
+  "/downloads": <DownloadsSkeleton />,
   "/settings": <SettingsSkeleton />,
   "/masters": <MastersSkeleton />,
 };
@@ -877,6 +882,90 @@ function MastersSkeleton() {
           />
         </RegisterCard>
       </section>
+    </PageLayout>
+  );
+}
+
+const DOWNLOAD_SKELETON_ROWS = [
+  {
+    key: "windows",
+    name: "Windows",
+    buttons: [
+      { label: "64-bit", ariaLabel: "Download for Windows, 64-bit" },
+      { label: "ARM", ariaLabel: "Download for Windows, ARM" },
+    ],
+  },
+  {
+    key: "mac",
+    name: "macOS",
+    detail: "Apple Silicon",
+    buttons: [
+      { label: "Download", ariaLabel: "Download for macOS, Apple Silicon" },
+    ],
+  },
+  {
+    key: "linux",
+    name: "Linux",
+    buttons: [
+      { label: "64-bit", ariaLabel: "Download for Linux, 64-bit" },
+      { label: "ARM", ariaLabel: "Download for Linux, ARM" },
+    ],
+  },
+  {
+    key: "android",
+    name: "Android",
+    detail: "APK",
+    buttons: [{ label: "Download", ariaLabel: "Download for Android, APK" }],
+  },
+] as const;
+
+function DownloadsSkeleton() {
+  return (
+    <PageLayout width="download" role="status" aria-label="Loading downloads…">
+      <div className="download-head" data-has-version="true">
+        <PageHeader title="Download app" />
+        <div className="download-version">
+          <Skeleton className="h-4 w-24" />
+        </div>
+      </div>
+      <div className="download-cards" aria-hidden>
+        <Card className="download-list-card">
+          <div className="download-list-head">
+            <h2 className="download-list-title">All devices</h2>
+          </div>
+          <ul className="download-rows">
+            {DOWNLOAD_SKELETON_ROWS.map((row) => (
+              <li key={row.key} className="download-row">
+                <div className="download-row-main">
+                  <span className="download-row-icon">
+                    <Skeleton shape="control" className="size-full" />
+                  </span>
+                  <div className="download-row-copy">
+                    <span className="download-row-name">{row.name}</span>
+                    {"detail" in row && (
+                      <span className="download-meta">{row.detail}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="download-row-actions">
+                  {row.buttons.map((button) => (
+                    <Button
+                      key={button.ariaLabel}
+                      variant="outline"
+                      size="sm"
+                      disabled
+                      aria-label={button.ariaLabel}
+                    >
+                      <Download aria-hidden />
+                      {button.label}
+                    </Button>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
     </PageLayout>
   );
 }

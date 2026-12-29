@@ -92,12 +92,8 @@ test("one sign-in screen signs in with the 8-character code", async ({
   await expect(
     page.getByRole("link", { name: /owner setup|enroll|create account/i }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", {
-      name: "Get the desktop or Android app",
-      exact: true,
-    }),
-  ).toHaveAttribute("href", "/downloads");
+  await expect(page.getByRole("link", { name: /download/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /download/i })).toHaveCount(0);
   // The single identifier box is the primary action and takes focus first.
   const identifier = page.getByLabel("Email or phone", {
     exact: true,

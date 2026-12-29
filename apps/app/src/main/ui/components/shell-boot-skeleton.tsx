@@ -67,7 +67,7 @@ export function ShellBootSkeleton() {
   // The sidebar renders the real navigation rows: only the pages this person
   // may open.
   const user = useAuth((state) => state.user);
-  const navSections = sectionsFor(user);
+  const navSections = sectionsFor(user, { downloads: !phone });
   // Mirrors the shell's own top bar: Settings' wide overlay is tabbed, and
   // every other tabbed route boots with the strip.
   const tabRoute = navSections

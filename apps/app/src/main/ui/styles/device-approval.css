@@ -146,7 +146,7 @@
 }
 
 /* Request facts: one facts-list recipe, mirrored value for value by
-   `.approval-details` in signed-out.css, so the same two facts read the same
+   `.approval-details` in auth.css, so the same two facts read the same
    on the approval page and here. Label left, value right, and 62% is the width
    a long device name may take before it wraps. */
 .device-approval-request {

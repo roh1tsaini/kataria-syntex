@@ -1,0 +1,50 @@
+/* The update in the wide sidebar: one row on the navigation rows' own size and
+   axis, or one icon on the closed rail. */
+.update-button {
+  display: flex;
+  min-height: var(--row-h-menu);
+  width: 100%;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--primary);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.update-button svg {
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
+  flex-shrink: 0;
+}
+
+.update-button[data-collapsed] {
+  width: var(--sidebar-rail-btn);
+  height: var(--sidebar-rail-btn);
+  justify-content: center;
+  padding: 0;
+}
+
+.update-button[aria-disabled="true"] {
+  color: var(--muted-foreground);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .update-button:not([aria-disabled="true"]):hover {
+    background: var(--sidebar-hover);
+  }
+}
+
+.update-button:not([aria-disabled="true"]):active {
+  background: var(--sidebar-pressed);
+}

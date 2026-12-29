@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
+import { DEV_CODE } from "../../scripts/dev-mode/records";
 
 const MANIFEST = {
   version: "0.86",
@@ -28,61 +29,288 @@ async function publish(page: Page, manifest: unknown = MANIFEST) {
   );
 }
 
-test("the download page lists published installers and the web app link", async ({
+async function guest(page: Page) {
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({ status: 401, json: { error: "unauthorized" } }),
+  );
+  await page.route("**/api/auth/config", (route) =>
+    route.fulfill({ json: { turnstileSiteKey: "test-key" } }),
+  );
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      turnstile: {
+        render: (
+          _element: HTMLElement,
+          options: { callback: (token: string) => void },
+        ) => {
+          options.callback("test-token");
+          return "widget";
+        },
+        remove: () => {},
+      },
+    });
+  });
+}
+
+async function mockUserAgent(page: Page, ua: string, arch?: string) {
+  await page.addInitScript(
+    ({ userAgent, architecture }) => {
+      Object.defineProperty(navigator, "userAgent", {
+        configurable: true,
+        get: () => userAgent,
+      });
+      Object.defineProperty(navigator, "userAgentData", {
+        configurable: true,
+        get: () =>
+          architecture
+            ? {
+                getHighEntropyValues: async () => ({
+                  architecture,
+                  bitness: "64",
+                }),
+              }
+            : undefined,
+      });
+    },
+    { userAgent: ua, architecture: arch },
+  );
+}
+
+async function mockElectron(page: Page) {
+  await page.addInitScript(() => {
+    const off = () => () => undefined;
+    const known: Record<string, unknown> = {
+      platform: "win32",
+      api: async (path: string, init?: RequestInit) => {
+        const response = await fetch(`/api${path}`, init);
+        return {
+          status: response.status,
+          headers: { "X-Auth-Version": response.headers.get("X-Auth-Version") },
+          body: (await response.json().catch(() => null)) as unknown,
+        };
+      },
+      isMaximizedWindow: () => Promise.resolve(false),
+      getWhatsAppState: () => Promise.resolve(null),
+    };
+    Object.assign(window, {
+      desktop: new Proxy(known, {
+        get: (target, name: string) =>
+          target[name] ??
+          (name.startsWith("on") ? off : () => Promise.resolve(undefined)),
+      }),
+    });
+  });
+}
+
+test("signed-out visitors always land on sign-in and /downloads returns after sign-in", async ({
   page,
 }) => {
+  let downloadChunkRequests = 0;
+  let manifestRequests = 0;
+  page.on("request", (request) => {
+    if (/\/assets\/download-[^/]+\.js/.test(request.url())) {
+      downloadChunkRequests += 1;
+    }
+  });
+  await page.route("**/releases/app/android/latest.json", (route) => {
+    manifestRequests += 1;
+    return route.fulfill({ json: MANIFEST });
+  });
+  await guest(page);
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/auth$/);
+  await expect(
+    page.getByRole("heading", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  expect(downloadChunkRequests).toBe(0);
+
+  const manifestAfterAuth = manifestRequests;
+  await page.goto("/downloads");
+  await expect(page).toHaveURL(/\/auth\?next=%2Fdownloads$/);
+  await expect(
+    page.getByRole("heading", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  expect(downloadChunkRequests).toBe(0);
+  // Navigating to /downloads while signed out starts no extra manifest fetch
+  // beyond the existing app-wide boot update check.
+  expect(manifestRequests - manifestAfterAuth).toBeLessThanOrEqual(1);
+
+  await page.unroute("**/api/auth/me");
+  await page.getByLabel("Email or phone", { exact: true }).fill("operator");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Code", { exact: true }).fill(DEV_CODE);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/downloads$/);
+  await expect(
+    page.getByRole("heading", { name: "Download app" }),
+  ).toBeAttached();
+  await expect(page.getByText("Version 0.86", { exact: true })).toBeVisible();
+  expect(downloadChunkRequests).toBeGreaterThanOrEqual(1);
+});
+
+test("Download app appears in wide sidebar and wide Search only, never in the phone drawer or phone Search", async ({
+  page,
+  isMobile,
+}) => {
+  await publish(page);
+  await page.goto("/");
+  if (isMobile) {
+    const drawer = page.getByRole("dialog", { name: "Main navigation" });
+    await page
+      .getByRole("button", { name: /open navigation/i })
+      .filter({ visible: true })
+      .click();
+    await expect(drawer).toBeVisible();
+    await expect(
+      drawer.getByRole("link", { name: "Download app", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+
+    await page
+      .getByRole("button", { name: "Search", exact: true })
+      .filter({ visible: true })
+      .click();
+    const search = page.getByRole("dialog", { name: "Search", exact: true });
+    await expect(search).toBeVisible();
+    await search.getByRole("combobox", { name: "Search" }).fill("download");
+    await expect(
+      search.getByRole("option", { name: /Download app/ }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // The page remains reachable by address on a phone browser.
+    await page.goto("/downloads");
+    await expect(page).toHaveURL(/\/downloads$/);
+    await expect(page.getByText("Version 0.86", { exact: true })).toBeVisible();
+    return;
+  }
+
+  const manageSection = page
+    .locator(".shell-sidebar .shell-nav-section")
+    .nth(1);
+  const lastLink = manageSection.getByRole("link").last();
+  await expect(lastLink).toHaveText("Download app");
+  await expect(lastLink).toHaveAttribute("href", "/downloads");
+
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
+  await expect(palette).toBeVisible();
+  await palette.getByRole("combobox", { name: "Search" }).fill("download");
+  await expect(
+    palette.getByRole("option", { name: /Download app/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await lastLink.click();
+  await expect(page).toHaveURL(/\/downloads$/);
+  await expect(page.getByText("Version 0.86", { exact: true })).toBeVisible();
+});
+
+test("Download app is hidden and /downloads redirects home in Electron", async ({
+  page,
+  isMobile,
+}) => {
+  await mockElectron(page);
+  await page.goto("/downloads");
+  await expect(page).toHaveURL(/\/$/);
+  const scope = isMobile
+    ? page.getByRole("dialog", { name: "Main navigation" })
+    : page.locator(".shell-sidebar");
+  if (isMobile) {
+    await page
+      .getByRole("button", { name: /open navigation/i })
+      .filter({ visible: true })
+      .click();
+    await expect(scope).toBeVisible();
+  }
+  await expect(
+    scope.getByRole("link", { name: "Download app", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("detected Windows 64-bit shows main card and remaining builds in Other devices", async ({
+  page,
+}) => {
+  await mockUserAgent(
+    page,
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36",
+    "x86",
+  );
   await publish(page);
   await page.goto("/downloads");
 
-  await expect(page).toHaveTitle("threads.");
-  await expect(
-    page.getByRole("img", { name: "threads.", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Get the app", exact: true }),
-  ).toBeVisible();
   await expect(page.getByText("Version 0.86", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /Open web app/ }),
-  ).toHaveAttribute("href", "/auth");
+  await expect(page.getByText("Open web app")).toHaveCount(0);
+  await expect(page.getByText("For your device")).toHaveCount(0);
+  await expect(page.getByText(".exe")).toHaveCount(0);
+  await expect(page.getByText(".dmg")).toHaveCount(0);
+  await expect(page.getByText("AppImage")).toHaveCount(0);
+  await expect(page.getByText(".apk")).toHaveCount(0);
 
-  const apk = page.getByRole("button", {
-    name: "Download Universal APK (.apk)",
+  const primaryCard = page.locator(".download-primary");
+  await expect(
+    primaryCard.getByRole("heading", { name: "Windows", exact: true }),
+  ).toBeVisible();
+  const primaryButton = primaryCard.getByRole("button", {
+    name: "Download for Windows, 64-bit",
     exact: true,
   });
-  await expect(apk).toHaveAttribute(
+  await expect(primaryButton).toHaveAttribute("data-variant", "default");
+  await expect(primaryButton).toHaveAttribute(
     "href",
-    "/releases/app/android/threads-0.86.apk",
+    "/releases/app/desktop/win/threads-0.86-x64.exe",
   );
-  await expect(apk).toHaveAttribute("download", "");
-  await expect(page.getByText("Universal APK · 50 MB")).toBeVisible();
+  await expect(primaryButton).toHaveAttribute("download", "");
 
-  for (const [name, path] of [
-    [
-      "Download macOS (Apple Silicon) (.dmg)",
-      "/releases/app/desktop/mac/threads-0.86-arm64.dmg",
-    ],
-    [
-      "Download Windows (64-bit) (.exe)",
-      "/releases/app/desktop/win/threads-0.86-x64.exe",
-    ],
-    [
-      "Download Windows (ARM64) (.exe)",
-      "/releases/app/desktop/win/threads-0.86-arm64.exe",
-    ],
-    [
-      "Download Linux x64 (AppImage)",
-      "/releases/app/desktop/linux/threads-0.86-x64.AppImage",
-    ],
-    [
-      "Download Linux ARM64 (AppImage)",
-      "/releases/app/desktop/linux/threads-0.86-arm64.AppImage",
-    ],
-  ] as const) {
-    const link = page.getByRole("button", { name, exact: true });
-    await expect(link).toHaveAttribute("href", path);
-    await expect(link).toHaveAttribute("download", "");
-  }
+  const listCard = page.locator(".download-list-card");
+  await expect(
+    listCard.getByRole("heading", { name: "Other devices", exact: true }),
+  ).toBeVisible();
+  await expect(
+    listCard.getByRole("button", {
+      name: "Download for Windows, 64-bit",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    listCard.getByRole("button", {
+      name: "Download for Windows, ARM",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/releases/app/desktop/win/threads-0.86-arm64.exe");
+  await expect(
+    listCard.getByText("Apple Silicon", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    listCard.getByText("APK · 50 MB", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    listCard.getByRole("button", {
+      name: "Download for Linux, 64-bit",
+      exact: true,
+    }),
+  ).toHaveText("64-bit");
+  await expect(
+    listCard.getByRole("button", {
+      name: "Download for Linux, ARM",
+      exact: true,
+    }),
+  ).toHaveText("ARM");
+  await expect(
+    listCard.getByRole("button", {
+      name: "Download for macOS, Apple Silicon",
+      exact: true,
+    }),
+  ).toHaveText("Download");
+  await expect(
+    listCard.getByRole("button", {
+      name: "Download for Android, APK",
+      exact: true,
+    }),
+  ).toHaveText("Download");
 
   expect(
     await page.evaluate(
@@ -91,36 +319,62 @@ test("the download page lists published installers and the web app link", async 
   ).toBe(true);
 });
 
-test("the download page marks the Android build for an Android device", async ({
+test("detected Android highlights Android APK with size in the main card", async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "userAgent", {
-      configurable: true,
-      get: () =>
-        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36",
-    });
-  });
+  await mockUserAgent(
+    page,
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36",
+  );
   await publish(page);
   await page.goto("/downloads");
 
-  const android = page.locator(".download-android");
-  await expect(android).toHaveAttribute("data-recommended", "true");
+  const primaryCard = page.locator(".download-primary");
   await expect(
-    android.getByText("For your device", { exact: true }),
+    primaryCard.getByRole("heading", { name: "Android", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", {
-      name: "Download Universal APK (.apk)",
+    primaryCard.getByText("APK · 50 MB", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    primaryCard.getByRole("button", {
+      name: "Download for Android, APK",
       exact: true,
     }),
   ).toHaveAttribute("data-variant", "default");
   await expect(
-    page.getByRole("button", { name: /Open web app/ }),
-  ).toHaveAttribute("data-variant", "outline");
+    page
+      .locator(".download-list-card")
+      .getByRole("heading", { name: "Other devices", exact: true }),
+  ).toBeVisible();
 });
 
-test("only published installers are listed", async ({ page }) => {
+test("unknown device (iPhone) shows no main card and lists All devices", async ({
+  page,
+}) => {
+  await mockUserAgent(
+    page,
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
+  );
+  await publish(page);
+  await page.goto("/downloads");
+
+  await expect(page.locator(".download-primary")).toHaveCount(0);
+  const listCard = page.locator(".download-list-card");
+  await expect(
+    listCard.getByRole("heading", { name: "All devices", exact: true }),
+  ).toBeVisible();
+  await expect(listCard.locator(".download-row")).toHaveCount(4);
+});
+
+test("partial release lists only published builds and drops missing main card", async ({
+  page,
+}) => {
+  await mockUserAgent(
+    page,
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36",
+    "x86",
+  );
   await publish(page, {
     version: "0.86",
     releasedAt: "2026-12-20T10:00:00.000Z",
@@ -128,18 +382,21 @@ test("only published installers are listed", async ({ page }) => {
   });
   await page.goto("/downloads");
 
-  await expect(page.getByText("Version 0.86", { exact: true })).toBeVisible();
-  await expect(page.locator(".download-android")).toBeVisible();
-  await expect(page.locator(".download-desktop")).toHaveCount(0);
+  await expect(page.locator(".download-primary")).toHaveCount(0);
+  const listCard = page.locator(".download-list-card");
   await expect(
-    page.getByRole("button", {
-      name: "Download Universal APK (.apk)",
+    listCard.getByRole("heading", { name: "All devices", exact: true }),
+  ).toBeVisible();
+  await expect(listCard.locator(".download-row")).toHaveCount(1);
+  await expect(
+    listCard.getByRole("button", {
+      name: "Download for Android, APK",
       exact: true,
     }),
   ).toBeVisible();
 });
 
-test("an unavailable release keeps the web app and retries in place", async ({
+test("unavailable release shows quiet notice and retries in place", async ({
   page,
 }) => {
   let available = false;
@@ -151,34 +408,58 @@ test("an unavailable release keeps the web app and retries in place", async ({
   await page.goto("/downloads");
 
   await expect(
-    page.getByText("Download links are unavailable right now.", {
-      exact: true,
-    }),
+    page.getByText("Downloads are not available right now.", { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /Open web app/ }),
-  ).toBeVisible();
-  await expect(page.locator(".download-desktop")).toHaveCount(0);
+  await expect(page.locator(".download-list-card")).toHaveCount(0);
 
   available = true;
   await page.getByRole("button", { name: "Check again", exact: true }).click();
   await expect(page.getByText("Version 0.86", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", {
-      name: "Download Universal APK (.apk)",
+      name: "Download for Android, APK",
       exact: true,
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Download links are unavailable right now.", {
-      exact: true,
-    }),
+    page.getByText("Downloads are not available right now.", { exact: true }),
   ).toHaveCount(0);
 });
 
-test("loading keeps the web app ready and disables installer actions", async ({
+test("failed refresh on focus keeps working download links on screen", async ({
   page,
 }) => {
+  let fail = false;
+  await page.route("**/releases/app/android/latest.json", (route) =>
+    fail
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ json: MANIFEST }),
+  );
+  await page.goto("/downloads");
+
+  const link = page.getByRole("button", {
+    name: "Download for Android, APK",
+    exact: true,
+  });
+  await expect(link).toBeVisible();
+
+  fail = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForTimeout(100);
+  await expect(link).toBeVisible();
+  await expect(
+    page.getByText("Downloads are not available right now.", { exact: true }),
+  ).toHaveCount(0);
+});
+
+test("loading keeps card layout with disabled buttons and no shift", async ({
+  page,
+}) => {
+  await mockUserAgent(
+    page,
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36",
+    "x86",
+  );
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -187,26 +468,37 @@ test("loading keeps the web app ready and disables installer actions", async ({
     await held;
     await route.fulfill({ json: MANIFEST });
   });
+  let beforeHeight = 0;
   try {
     await page.goto("/downloads");
     await expect(page.locator(".download-version .ui-skeleton")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /Open web app/ }),
-    ).toBeVisible();
-    await expect(
       page.getByRole("button", {
-        name: "Download Universal APK (.apk)",
+        name: "Download for Windows, 64-bit",
         exact: true,
       }),
     ).toBeDisabled();
+    await expect(
+      page.getByRole("button", {
+        name: "Download for Android, APK",
+        exact: true,
+      }),
+    ).toBeDisabled();
+    beforeHeight = await page
+      .locator(".download-cards")
+      .evaluate((el) => el.getBoundingClientRect().height);
   } finally {
     release();
   }
   await expect(page.getByText("Version 0.86", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", {
-      name: "Download Universal APK (.apk)",
+      name: "Download for Android, APK",
       exact: true,
     }),
-  ).toBeVisible();
+  ).toBeEnabled();
+  const afterHeight = await page
+    .locator(".download-cards")
+    .evaluate((el) => el.getBoundingClientRect().height);
+  expect(Math.abs(afterHeight - beforeHeight)).toBeLessThanOrEqual(2);
 });

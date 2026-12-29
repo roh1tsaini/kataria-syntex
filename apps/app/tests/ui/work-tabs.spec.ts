@@ -181,6 +181,7 @@ test("only choosing a work page from + creates a tab", async ({
     "Recycle bin",
     "History",
     "Users",
+    "Download app",
   ]);
   await menu.getByRole("menuitem", { name: "Home", exact: true }).focus();
   await page.keyboard.press("ArrowDown");

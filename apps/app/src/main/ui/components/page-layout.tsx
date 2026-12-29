@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { cn } from "@/ui/lib/cn";
 
 type PageLayoutProps = ComponentProps<"div"> & {
-  width?: "form" | "compact" | "standard" | "wide";
+  width?: "download" | "form" | "compact" | "standard" | "wide";
 };
 
 export function PageLayout({

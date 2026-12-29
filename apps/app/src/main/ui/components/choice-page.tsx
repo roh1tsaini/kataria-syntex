@@ -945,8 +945,9 @@ function RouteSearchList({
     };
   }, [trimmed, companyId, retry, searchKey, queryKey, fresh]);
   const catalog = useMemo(
-    () => workspaceSearchCatalog(companyId, trimmed, user),
-    [companyId, trimmed, user],
+    () =>
+      workspaceSearchCatalog(companyId, trimmed, user, { downloads: !phone }),
+    [companyId, trimmed, user, phone],
   );
   const local = useMemo(
     () =>

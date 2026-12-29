@@ -9,6 +9,10 @@ import type { Page } from "@playwright/test";
 
 const phoneLayout = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 
+/** A wide browser ends the menu with Download app, whatever the access. */
+const menu = (page: Page, ...pages: string[]) =>
+  phoneLayout(page) ? pages : [...pages, "Download app"];
+
 /** The links of the sidebar, or of the phone drawer opened from its corner
  *  button. */
 async function navigationLinks(page: Page) {
@@ -41,7 +45,7 @@ test.describe("staff with no access", () => {
     await expect(
       page.getByText("An admin needs to give you access."),
     ).toBeVisible();
-    await expect(await navigationLinks(page)).toHaveText(["Home"]);
+    await expect(await navigationLinks(page)).toHaveText(menu(page, "Home"));
     await page.goto("/orders");
     await expect(noAccess(page)).toBeVisible();
     await page.goto("/users");
@@ -62,7 +66,9 @@ test.describe("staff who may only view Orders", () => {
     await expect(
       page.getByRole("button", { name: /^More actions for / }).first(),
     ).toBeVisible();
-    await expect(await navigationLinks(page)).toHaveText(["Home", "Orders"]);
+    await expect(await navigationLinks(page)).toHaveText(
+      menu(page, "Home", "Orders"),
+    );
     if (phoneLayout(page)) await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "New order" })).toHaveCount(
       0,
@@ -231,8 +237,7 @@ test("an access change applies while the app is open", async ({
     document.dispatchEvent(new Event("visibilitychange")),
   );
   await expect(noAccess(page)).toBeVisible();
-  await expect(await navigationLinks(page)).toHaveText([
-    "Home",
-    "Color recipes",
-  ]);
+  await expect(await navigationLinks(page)).toHaveText(
+    menu(page, "Home", "Color recipes"),
+  );
 });

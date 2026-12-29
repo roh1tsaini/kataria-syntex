@@ -1,15 +1,23 @@
 import { type ReactNode } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
+  const location = useLocation();
   if (status === "loading") {
     return <ShellBootSkeleton />;
   }
-  if (status === "guest") return <Navigate to="/auth" replace />;
+  if (status === "guest") {
+    const destination = `${location.pathname}${location.search}${location.hash}`;
+    const target =
+      destination === "/" || destination === ""
+        ? "/auth"
+        : `/auth?next=${encodeURIComponent(destination)}`;
+    return <Navigate to={target} replace />;
+  }
   return <>{children}</>;
 }
 
