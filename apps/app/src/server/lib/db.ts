@@ -58,6 +58,26 @@ export function changedRows(result: { rowsAffected?: number | null }): number {
   return result.rowsAffected ?? 0;
 }
 
+const PURGE_BATCH = 500;
+const PURGE_BATCHES = 4;
+
+/**
+ * Scheduled maintenance only: repeats a bounded delete until a batch comes back
+ * short. The cap keeps one daily run inside the Worker's subrequest limit; a
+ * larger backlog continues on the next run.
+ */
+export async function purgeInBatches(
+  remove: (size: number) => Promise<{ rowsAffected?: number | null }>,
+): Promise<number> {
+  let removed = 0;
+  for (let batch = 0; batch < PURGE_BATCHES; batch++) {
+    const count = changedRows(await remove(PURGE_BATCH));
+    removed += count;
+    if (count < PURGE_BATCH) break;
+  }
+  return removed;
+}
+
 /** Drizzle wraps driver errors; never depend on a message containing SQL/data. */
 export function isDuplicateKey(error: unknown): boolean {
   if (!(error instanceof Error)) return false;

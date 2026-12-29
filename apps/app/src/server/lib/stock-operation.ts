@@ -1,8 +1,14 @@
-import { and, asc, eq, lte, or } from "drizzle-orm";
+import { and, eq, lte } from "drizzle-orm";
 import type { z } from "zod";
 import { string, uuid as zodUuid } from "zod";
 import { stockOperations } from "../db/stock-operations";
-import { changedRows, type Db, type Transaction } from "./db";
+import {
+  changedRows,
+  purgeInBatches,
+  type Database,
+  type Db,
+  type Transaction,
+} from "./db";
 
 const MAX_BYTES = 128 * 1024;
 const DAY = 86_400_000;
@@ -297,38 +303,14 @@ export async function resolveStockOperationLookup(
 }
 
 /** Call only from scheduled maintenance, never from a request hot path. */
-export async function cleanupStockOperations(
-  db: Db,
-  requested = 100,
+export function cleanupStockOperations(
+  db: Database,
   now = new Date(),
 ): Promise<number> {
-  const limit = Math.max(1, Math.min(100, Math.trunc(requested) || 100));
-  const cutoff = now.toISOString();
-  const rows = await db
-    .select({ userId: stockOperations.userId, id: stockOperations.id })
-    .from(stockOperations)
-    .where(lte(stockOperations.expiresAt, cutoff))
-    .orderBy(
-      asc(stockOperations.expiresAt),
-      asc(stockOperations.userId),
-      asc(stockOperations.id),
-    )
-    .limit(limit);
-  if (!rows.length) return 0;
-  const result = await db
-    .delete(stockOperations)
-    .where(
-      and(
-        lte(stockOperations.expiresAt, cutoff),
-        or(
-          ...rows.map((row) =>
-            and(
-              eq(stockOperations.userId, row.userId),
-              eq(stockOperations.id, row.id),
-            ),
-          ),
-        ),
-      ),
-    );
-  return changedRows(result);
+  return purgeInBatches((size) =>
+    db
+      .delete(stockOperations)
+      .where(lte(stockOperations.expiresAt, now.toISOString()))
+      .limit(size),
+  );
 }

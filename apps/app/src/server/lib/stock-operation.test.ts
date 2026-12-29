@@ -264,16 +264,15 @@ describe("stock operation TiDB transaction", () => {
     expect(calls).toBe(0);
     f.done();
   });
-  test("cleanup selects at most 100 using expiry index order and deletes selected keys only", async () => {
+  test("cleanup deletes expired records in one bounded batch", async () => {
     const f = fixture([
       {
-        query: /^select .* from `stock_operations`.*order by .* limit 100$/,
-        row: { user_id: "owner", id: intent().id },
-        inspect: (body) => expect(JSON.stringify(body)).toContain("100"),
+        query:
+          /^delete from `stock_operations` where `stock_operations`.`expires_at` <= .* limit 500$/,
+        changed: 1,
       },
-      { query: /^delete from `stock_operations`/, changed: 1 },
     ]);
-    expect(await cleanupStockOperations(f.db, 500)).toBe(1);
+    expect(await cleanupStockOperations(f.db)).toBe(1);
     f.done();
   });
   test("expired-intent window strictly requires 24h+1m < age < 29d and resolves read-only under tx", async () => {

@@ -16,7 +16,7 @@ import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import type { Actor } from "../auth/session";
 import { changeHistory } from "../db/change-history";
 import { companies } from "../db/schema";
-import { changedRows, type Database, type Transaction } from "../lib/db";
+import { purgeInBatches, type Database, type Transaction } from "../lib/db";
 import { containsWord, registerWords } from "../lib/register-read";
 import { generateId } from "../lib/token";
 
@@ -44,8 +44,6 @@ const MAX_FIELD_LENGTH = 80;
 const MAX_VALUE_LENGTH = 120;
 const MAX_NAME_LENGTH = 120;
 const MAX_TITLE_LENGTH = 200;
-const PURGE_BATCH = 500;
-const PURGE_BATCHES = 4;
 
 /** A record's fields as shown to a person, in display order. Null is blank. */
 export type HistoryFields = Record<string, string | null>;
@@ -276,16 +274,7 @@ export async function purgeExpiredHistory(
   now = new Date(),
 ): Promise<number> {
   const cutoff = retentionCutoff(now);
-  let removed = 0;
-  for (let batch = 0; batch < PURGE_BATCHES; batch++) {
-    const count = changedRows(
-      await db
-        .delete(changeHistory)
-        .where(lt(changeHistory.at, cutoff))
-        .limit(PURGE_BATCH),
-    );
-    removed += count;
-    if (count < PURGE_BATCH) break;
-  }
-  return removed;
+  return purgeInBatches((size) =>
+    db.delete(changeHistory).where(lt(changeHistory.at, cutoff)).limit(size),
+  );
 }

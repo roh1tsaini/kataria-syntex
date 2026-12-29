@@ -277,7 +277,7 @@ stateDiagram-v2
 
 ### Authentication maintenance retention
 
-`cleanupAuthState` in [auth-maintenance.ts](src/server/lib/auth-maintenance.ts) runs on a schedule, in indexed batches of 100, and never from a login request.
+`cleanupAuthState` in [auth-maintenance.ts](src/server/lib/auth-maintenance.ts) runs once a day, in bounded indexed batches (`purgeInBatches`), and never from a login request. Every read checks expiry itself, so a leftover row is never usable.
 
 | Table                      | Removed when                                     |
 | -------------------------- | ------------------------------------------------ |

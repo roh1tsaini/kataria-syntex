@@ -11,7 +11,10 @@
   // resolves behaviour from Function.name.
   "keep_names": false,
   "triggers": {
-    "crons": ["*/5 * * * *"],
+    // Once a day at 02:00 India time. Every run wakes TiDB, which then uses
+    // request units for minutes while idle, so a frequent run spends the free
+    // allowance around the clock.
+    "crons": ["30 20 * * *"],
   },
   "observability": {
     "enabled": true,
