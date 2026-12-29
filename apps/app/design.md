@@ -88,6 +88,7 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 - Headings of one rank look the same on every screen. Groups are split with a heading, a divider or separate rows, never run together in a paragraph.
 - Names are simple, everyday words. A theme is called Blue, not after a city.
 - The same action has the same name everywhere.
+- A choice shows in one place. A chosen chip never adds a filter tag or a menu entry for the same thing.
 - Nothing is created without asking for its name. Adding and renaming use the same form.
 
 **Color** ([Named skins and color modes](#31-named-skins-and-color-modes))
@@ -555,6 +556,7 @@ Each recipe states the shape, the measurements and the one interaction contract 
 - **Filter options:** put a search field above a scrolling list only for a long list. Keep selected options to a right-aligned primary check rather than a full-row fill. Below 768px keep the bottom sheet islands.
 - **Sort labels name their field first** with a colon, and each label has exactly one opposite: **Date: newest first** and **Date: oldest first**, **Party: A to Z** and **Party: Z to A**, **Due date: earliest first** and **Due date: latest first**, **Listed until: soonest first** and **Listed until: furthest first**, **Net kg: high to low** and **Net kg: low to high**.
 - **Count line:** one `.register-status-line` sits directly above every register's rows, below the toolbar and any tabs, chips or note, on wide and phone. It is the only place that states how many records a register holds. It counts in the page's own words from `register-nouns.ts`, such as **2 orders** or **1 company**, and never says results. Numbers use Indian digit grouping.
+- **A chosen chip is never repeated as a filter.** The highlighted chip already says what the list shows, so it adds no removable chip, no **Showing X of Y** and no second choice in the Filters menu, and **Clear all** leaves it as it is.
 - **Active filters:** when a search or filter narrows the list, the same line reads **Showing X of Y orders** followed by one removable chip per filter, the search text included, and **Clear all**. X of Y compares with every record of that list. The line never wraps: it scrolls sideways, and on wide it keeps its height so the rows below stay put.
 - **The toolbar stays mounted and disabled** while a register loads or is empty with no criteria, so nothing shifts and nothing disappears. Only the wide search field, the Filter control and the sort control go disabled there. On wide, the view switch is disabled only while the register's loading frame shows, and it is live once the register's own toolbar is mounted.
 - **Wide table frame:** use one card-surface container at the surface radius, closed by a crisp `--border` hairline. Give it an opaque `--table-head-surface` header at 40px, weight 500 dense size, with one full-strength divider beneath.

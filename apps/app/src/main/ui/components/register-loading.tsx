@@ -294,7 +294,12 @@ export function LoadingMoreButton() {
  */
 export function EmptyLoading() {
   return (
-    <Empty className="register-empty" aria-hidden>
+    <Empty
+      // Not an answer yet, so nothing that looks for the empty state finds it.
+      data-slot="empty-loading"
+      className="register-empty"
+      aria-hidden
+    >
       <EmptyHeader>
         <EmptyMedia variant="icon" />
         <EmptyTitle>

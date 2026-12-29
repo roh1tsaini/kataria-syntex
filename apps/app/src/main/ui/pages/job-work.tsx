@@ -56,6 +56,7 @@ import {
   LOT_NOUN,
   OUT_LOT_NOUN,
   REJECTED_LOT_NOUN,
+  RETURNED_LOT_NOUN,
 } from "@/ui/lib/register-nouns";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -1404,18 +1405,6 @@ export function JobWorkPage() {
   const openCount = (summary?.outCount ?? 0) + (summary?.partialCount ?? 0);
   const returnedCount = summary?.returnedCount ?? 0;
   const lotFilters: RegisterActiveFilter[] = [
-    ...(filter === "returned"
-      ? [
-          {
-            key: "state",
-            label: "Returned",
-            onRemove: () => {
-              setFilter("all");
-              clearSelection();
-            },
-          },
-        ]
-      : []),
     ...(selectedWorkerId
       ? [
           {
@@ -1432,10 +1421,11 @@ export function JobWorkPage() {
         ]
       : []),
   ];
+  const narrowed = lotFilters.length > 0 || debouncedSearch !== "";
+  // The chosen chip is a place, not a filter, so clearing keeps it.
   const clearLotFilters = () => {
     setSearch("");
     setSelectedWorkerId(null);
-    if (filter === "returned") setFilter("all");
     clearSelection();
   };
   const totalLots = summary?.total ?? 0;
@@ -1622,7 +1612,12 @@ export function JobWorkPage() {
                     filters: [],
                   }
                 : {
-                    noun: filter === "out" ? OUT_LOT_NOUN : LOT_NOUN,
+                    noun:
+                      filter === "out"
+                        ? OUT_LOT_NOUN
+                        : filter === "returned" && !narrowed
+                          ? RETURNED_LOT_NOUN
+                          : LOT_NOUN,
                     count: summary?.count,
                     total:
                       filter === "out" ? summary?.openTotal : summary?.total,
@@ -1687,7 +1682,9 @@ export function JobWorkPage() {
                       <EmptyTitle>
                         {filter === "out"
                           ? "Nothing with job workers"
-                          : "No job work yet"}
+                          : filter === "returned"
+                            ? "Nothing returned yet"
+                            : "No job work yet"}
                       </EmptyTitle>
                     </EmptyHeader>
                   </Empty>

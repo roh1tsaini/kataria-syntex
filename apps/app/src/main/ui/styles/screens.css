@@ -2821,7 +2821,7 @@ button.receipt-title {
   .register-loading-card {
     padding: var(--surface-padding);
   }
-  .ui-register [data-slot="empty"] {
+  .ui-register :is([data-slot="empty"], [data-slot="empty-loading"]) {
     padding-block: var(--space-8);
   }
   /* The one phone page action floats over the shell column, outside the page

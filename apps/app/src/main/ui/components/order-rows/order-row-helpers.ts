@@ -31,14 +31,6 @@ export const ORDER_ROW_NEED_DEFS: readonly OrderRowNeedDef[] = [
   { id: "cancelled", label: "Cancelled" },
 ] as const;
 
-const NEED_DEF_BY_ID = new Map<OrderRowNeedFilter, OrderRowNeedDef>(
-  ORDER_ROW_NEED_DEFS.map((def) => [def.id, def]),
-);
-
-export function orderRowNeedLabel(need: OrderRowNeedFilter): string {
-  return NEED_DEF_BY_ID.get(need)?.label ?? need;
-}
-
 type OrderRowStageDef = {
   id: OrderRowStage;
   label: string;

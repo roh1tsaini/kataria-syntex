@@ -101,9 +101,21 @@ test("filters join the count on the same line and leave the rows in place", asyn
     .getByRole("group", { name: "Order row filters" })
     .getByRole("button", { name: /^Not sent/ })
     .click();
-  await expect(count).toHaveText(/^Showing \d+ of \d+ order rows$/);
+  // The highlighted chip already says it, so nothing repeats the choice.
   const active = page.getByRole("group", { name: "Active filters" });
-  const chip = active.getByRole("button", { name: "Remove Not sent filter" });
+  await expect(count).toHaveText(/^\d+ order rows?$/);
+  await expect(active).toHaveCount(0);
+  if (isMobile) return;
+  await expect
+    .poll(async () => (await measureLine(page)).nextTop)
+    .toBeCloseTo(before.nextTop, 0);
+  await page
+    .getByRole("searchbox", { name: "Search order rows" })
+    .fill("zzzz-no-order");
+  await expect(count).toHaveText(/^Showing 0 of \d+ order rows$/);
+  const chip = active.getByRole("button", {
+    name: "Remove Search: zzzz-no-order filter",
+  });
   await expect(chip).toBeVisible();
   const countBox = await count.boundingBox();
   const chipBox = await chip.boundingBox();
@@ -113,21 +125,29 @@ test("filters join the count on the same line and leave the rows in place", asyn
       countBox.y + countBox.height / 2 - (chipBox.y + chipBox.height / 2),
     ),
   ).toBeLessThanOrEqual(2);
-  if (!isMobile) {
-    await expect
-      .poll(async () => (await measureLine(page)).nextTop)
-      .toBeCloseTo(before.nextTop, 0);
-    await page
-      .getByRole("searchbox", { name: "Search order rows" })
-      .fill("zzzz-no-order");
-    await expect(count).toHaveText(/^Showing 0 of \d+ order rows$/);
-    await active
-      .getByRole("button", { name: "Remove Search: zzzz-no-order filter" })
-      .click();
-  }
-  await chip.click();
-  await expect(count).toHaveText(/^\d+ open order rows?$/);
+  await expect
+    .poll(async () => (await measureLine(page)).nextTop)
+    .toBeCloseTo(before.nextTop, 0);
+  await page.getByRole("button", { name: "Clear all" }).click();
   await expect(active).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Not sent/ }),
+    "clearing keeps the chosen chip",
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a chosen Job work chip adds no filter for the same thing", async ({
+  page,
+}) => {
+  await page.goto("/job-work");
+  const chips = page.getByRole("group", { name: "Filter job work" });
+  for (const name of [/^Returned/, /^All/, /^Rejected/, /^With job worker/]) {
+    await chips.getByRole("button", { name }).click();
+    await expect(countOf(page)).toHaveText(/^\d+ /);
+    await expect(
+      page.getByRole("group", { name: "Active filters" }),
+    ).toHaveCount(0);
+  }
 });
 
 test("a single record reads in the singular", async ({ page, sampleApi }) => {

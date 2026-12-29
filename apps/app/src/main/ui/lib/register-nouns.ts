@@ -16,6 +16,10 @@ export const OUT_LOT_NOUN: RegisterNoun = {
   one: "lot with a job worker",
   many: "lots with job workers",
 };
+export const RETURNED_LOT_NOUN: RegisterNoun = {
+  one: "returned lot",
+  many: "returned lots",
+};
 export const REJECTED_LOT_NOUN: RegisterNoun = {
   one: "rejected lot",
   many: "rejected lots",

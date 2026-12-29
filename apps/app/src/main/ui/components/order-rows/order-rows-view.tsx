@@ -79,7 +79,6 @@ import {
   ORDER_ROW_NEED_DEFS,
   groupRowsByJobWorker,
   orderRowHeadline,
-  orderRowNeedLabel,
   orderRowPrimaryAction,
   orderRowsHandoffHref,
   type OrderRowNeedFilter,
@@ -104,10 +103,15 @@ const ROW_SORT_OPTIONS: RegisterSortOption<OrderRowSortKey>[] = [
   { label: "Party: Z to A", sort: { key: "party", direction: "desc" } },
 ];
 
-const NEEDS_OPTIONS = ORDER_ROW_NEED_DEFS.map((need) => ({
-  value: need.id,
-  label: need.label,
-}));
+/** What each chip says when it holds nothing. */
+const NEED_EMPTY: Record<OrderRowNeedFilter, string> = {
+  all_open: "No open orders",
+  to_send: "Nothing waiting to send",
+  at_worker: "Nothing with job workers",
+  ready: "Nothing ready to deliver",
+  finished: "Nothing finished yet",
+  cancelled: "Nothing cancelled",
+};
 const OrderRowsLineList = memo(function OrderRowsLineList({
   rows,
   windowKey,
@@ -423,7 +427,7 @@ export function OrderRowsView({
     : selectedIds.size > 0;
 
   const hasFilterCriteria = Boolean(
-    need !== "all_open" || party || worker || denier || color || query,
+    party || worker || denier || color || query,
   );
   const error =
     register.error && !register.isFetchNextPageError
@@ -441,8 +445,8 @@ export function OrderRowsView({
     lastClickedIndex.current = null;
   }, []);
 
+  // The chosen chip is a place, not a filter, so clearing keeps it.
   const clearFilters = useCallback(() => {
-    setNeed("all_open");
     setParty("");
     setWorker("");
     setDenier("");
@@ -456,15 +460,6 @@ export function OrderRowsView({
 
   const filters = useMemo(
     () => [
-      ...(need !== "all_open"
-        ? [
-            {
-              key: "need",
-              label: orderRowNeedLabel(need),
-              onRemove: () => setNeed("all_open"),
-            },
-          ]
-        : []),
       ...(party
         ? [
             {
@@ -502,7 +497,7 @@ export function OrderRowsView({
           ]
         : []),
     ],
-    [need, party, worker, denier, color, parties, colors],
+    [party, worker, denier, color, parties, colors],
   );
 
   const summary = firstPage?.summary;
@@ -806,7 +801,7 @@ export function OrderRowsView({
         loading={!firstPage && !error}
         srOnlyTitle
         title="Orders"
-        list={ORDER_ROWS_LIST}
+        list={need === "all_open" ? ORDER_ROWS_LIST : `Order rows ${need}`}
         count={summary ? summary.count : error ? 0 : undefined}
         total={
           summary
@@ -862,12 +857,6 @@ export function OrderRowsView({
         onClearAll={clearAll}
         viewControl={phone ? undefined : viewControl}
       >
-        <RegisterFilterField
-          label="Show"
-          value={need}
-          options={NEEDS_OPTIONS}
-          onChange={(next) => setNeed(next as OrderRowNeedFilter)}
-        />
         <RegisterFilterField
           label="Party"
           value={party}
@@ -925,9 +914,11 @@ export function OrderRowsView({
                 <EmptyMedia variant="icon">
                   <ClipboardList aria-hidden />
                 </EmptyMedia>
-                <EmptyTitle>No orders yet</EmptyTitle>
+                <EmptyTitle>
+                  {summary?.total === 0 ? "No orders yet" : NEED_EMPTY[need]}
+                </EmptyTitle>
               </EmptyHeader>
-              {allowed.edit && (
+              {allowed.edit && need === "all_open" && (
                 <EmptyContent>
                   <Button onClick={onNewOrder}>
                     <Plus aria-hidden />
