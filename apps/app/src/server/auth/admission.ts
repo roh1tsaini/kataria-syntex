@@ -193,7 +193,8 @@ export async function verifyBrowserChallenge(
           idempotency_key: crypto.randomUUID(),
         }),
         signal: AbortSignal.timeout(5000),
-        redirect: "error",
+        // Workers reject "error"; a redirect answer fails the ok check below.
+        redirect: "manual",
       },
     );
     if (!response.ok) {

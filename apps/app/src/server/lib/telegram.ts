@@ -142,7 +142,8 @@ async function postTelegramMethod(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      redirect: "error",
+      // Workers reject "error"; a redirect answer fails the ok check below.
+      redirect: "manual",
     });
   } catch {
     throw new TelegramSendError("telegram_network_error");

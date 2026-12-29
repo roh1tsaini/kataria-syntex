@@ -35,7 +35,7 @@ describe("private Telegram group delivery", () => {
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
     } as never);
-    expect(send.mock.calls[0]?.[1]?.redirect).toBe("error");
+    expect(send.mock.calls[0]?.[1]?.redirect).toBe("manual");
   });
   test("missing or invalid group configuration never sends", async () => {
     const send = spyOn(globalThis, "fetch");
@@ -196,7 +196,7 @@ describe("Telegram inline-button transport", () => {
       "https://api.telegram.org/bottest-token/sendMessage",
     );
     expect(timeout).toHaveBeenCalledWith(5_000);
-    expect(init?.redirect).toBe("error");
+    expect(init?.redirect).toBe("manual");
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(String(init?.body))).toEqual({
       chat_id: -100123,
