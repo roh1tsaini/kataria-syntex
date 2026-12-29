@@ -944,7 +944,7 @@
   padding: var(--space-0-5) var(--space-inline);
   border-radius: var(--radius-full);
   background: var(--muted);
-  color: var(--muted-foreground);
+  color: var(--foreground);
   font-size: var(--text-meta);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -956,11 +956,21 @@
     [aria-pressed="true"]
   )
   .section-chip-count {
-  /* The count rides the filled capsule on a darker step of the selected ink
-     over the primary fill, so the figure keeps at least 6.45:1 in every light
-     skin and 7.93:1 in every dark one instead of dissolving into the wash. */
-  background: var(--primary-active);
-  color: var(--primary-foreground);
+  /* The filled chip's own two colors, swapped: a light pill on the fill with
+     the fill as its ink. The pill stands out as clearly as the chip's label
+     does, in every theme, mode and contrast step. */
+  background: var(--primary-foreground);
+  color: var(--primary);
+}
+
+/* A count still loading keeps its room as a faint pill, not a bright blank. */
+.section-chip:is(
+    [aria-current="page"],
+    [aria-selected="true"],
+    [aria-pressed="true"]
+  )
+  .section-chip-count[aria-hidden] {
+  background: color-mix(in srgb, var(--primary-foreground) 30%, transparent);
 }
 
 @media (forced-colors: active) {

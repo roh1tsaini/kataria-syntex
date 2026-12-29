@@ -214,3 +214,12 @@ test("every menu is split by the one shared line", () => {
   );
   expect(offenders).toEqual([]);
 });
+
+test("the count on a chosen chip swaps the chip's own two colors", () => {
+  // A darker shade of the chip hid the figure (design.md Section 1).
+  const css = withoutComments(read("styles", "screens.css"));
+  const rule =
+    /\.section-chip:is\([^)]*\)\s*\.section-chip-count \{([^}]*)\}/.exec(css);
+  expect(rule?.[1]).toContain("background: var(--primary-foreground)");
+  expect(rule?.[1]).toContain("color: var(--primary)");
+});
