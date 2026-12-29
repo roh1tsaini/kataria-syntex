@@ -10,6 +10,38 @@ import {
 } from "../../fixtures/sample-api";
 import { openRowSheet, saveRowSheet } from "./row-sheet";
 
+/**
+ * A popup takes the keyboard a moment after it is painted, and a test is faster
+ * than a person. Escape and the arrows therefore wait until an open popup holds
+ * the focus; a popup that leaves it to the page costs one second at most.
+ */
+function settleFocusBeforeKeys(page: Page) {
+  const press = page.keyboard.press.bind(page.keyboard);
+  page.keyboard.press = async (key, options) => {
+    if (/^(Escape|Arrow(Up|Down))$/.test(key))
+      await page
+        .waitForFunction(
+          () => {
+            const open = [
+              ...document.querySelectorAll<HTMLElement>(
+                '[role="dialog"], [role="alertdialog"], [role="menu"]',
+              ),
+            ].filter((popup) => popup.checkVisibility() && !popup.inert);
+            const active = document.activeElement;
+            return (
+              open.length === 0 ||
+              open.some((popup) => popup.contains(active)) ||
+              active?.getAttribute("role") === "combobox"
+            );
+          },
+          undefined,
+          { timeout: 1_000 },
+        )
+        .catch(() => undefined);
+    await press(key, options);
+  };
+}
+
 export const test = base.extend<{
   /** Signs the test in as staff with this access; null keeps the developer. */
   staff: SampleStaff | null;
@@ -23,6 +55,7 @@ export const test = base.extend<{
   sampleApi: async ({ sample }, use) => use(sample.app),
   appGuard: [
     async ({ page, context, sampleApi, baseURL }, use) => {
+      settleFocusBeforeKeys(page);
       const errors: string[] = [];
       if (!baseURL) throw new Error("The Dev mode fixture needs a base URL.");
       const testOrigin = new URL(baseURL).origin;

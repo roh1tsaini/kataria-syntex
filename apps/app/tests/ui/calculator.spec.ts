@@ -778,13 +778,19 @@ test("wide: opens joined by default, pushes the page across, toggles and stays o
     exact: true,
   });
   const row = await sidebarCalculatorRow(page);
+  // Search, Calculator, then the toggle at the edge; Settings alone below.
   await expect(settings).toBeVisible();
+  await expect(sidebar.locator(".shell-sidebar-actions > button")).toHaveCount(
+    3,
+  );
   expect(
-    await settings.evaluate((link) =>
-      link.previousElementSibling?.textContent?.trim(),
-    ),
-    "Calculator keeps its row directly above Settings",
-  ).toBe("Calculator");
+    await sidebar
+      .locator(".shell-sidebar-actions > button")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute("aria-label")),
+      ),
+  ).toEqual(["Search", "Calculator", "Close sidebar"]);
+  await expect(sidebar.locator(".shell-sidebar-footer")).toHaveText("Settings");
 
   const colBefore = await page.locator(".app-shell-col").boundingBox();
   const dock = await openWideDocked(page);

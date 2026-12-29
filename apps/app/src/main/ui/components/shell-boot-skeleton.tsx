@@ -137,6 +137,17 @@ export function ShellBootSkeleton() {
                       <Search aria-hidden />
                     </Button>
                     <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      shape="control"
+                      className="shell-calculator-trigger"
+                      aria-label="Calculator"
+                      disabled
+                    >
+                      <Calculator aria-hidden />
+                    </Button>
+                    <Button
                       variant="ghost"
                       size="icon"
                       shape="control"
@@ -223,10 +234,6 @@ export function ShellBootSkeleton() {
                     ))}
                   </nav>
                   <div className="shell-sidebar-footer">
-                    <span className="shell-nav-link">
-                      <Calculator aria-hidden />
-                      <span>Calculator</span>
-                    </span>
                     <span className="shell-nav-link">
                       <SettingsIcon aria-hidden />
                       <span>Settings</span>

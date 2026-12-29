@@ -345,35 +345,32 @@ const RouteLinks = memo(function RouteLinks({
 });
 
 /**
- * The wide sidebar's Calculator row. Where the calculator is a page of its own
- * the row wears the current-page state, and where it floats beside the page the
- * row is a popup trigger, so it says which of the two it is instead of guessing.
+ * The wide top row's Calculator icon, between Search and the sidebar toggle.
+ * Where the calculator is a page of its own it opens that page; everywhere else
+ * it opens and closes the joined column or the window.
  */
-function CalculatorSidebarButton({
+function CalculatorTopButton({
   open,
   floating,
   onOpen,
-  collapsed = false,
 }: {
   open: boolean;
   /** True where the calculator is the movable panel rather than a page. */
   floating: boolean;
   onOpen: (trigger: HTMLButtonElement) => void;
-  /** True on the collapsed wide icon rail, where the row shows a tooltip. */
-  collapsed?: boolean;
 }) {
   const prefetch = floating ? prefetchCalculatorPanel : prefetchCalculatorPage;
-  const tooltip = useTooltip(collapsed ? "Calculator" : undefined, {
-    placement: "right",
-  });
+  const tooltip = useTooltip(
+    floating && open ? "Close calculator" : "Calculator",
+  );
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon"
+      shape="control"
+      className="shell-calculator-trigger"
       {...tooltip}
-      className={cn(
-        "shell-nav-link",
-        open && !floating && "shell-nav-link-active",
-      )}
+      aria-label="Calculator"
       aria-current={open && !floating ? "page" : undefined}
       aria-haspopup={floating ? "dialog" : undefined}
       aria-expanded={floating ? open : undefined}
@@ -388,8 +385,7 @@ function CalculatorSidebarButton({
       onClick={(event) => onOpen(event.currentTarget)}
     >
       <Calculator aria-hidden />
-      <span>Calculator</span>
-    </button>
+    </Button>
   );
 }
 
@@ -2777,6 +2773,15 @@ function Shell({
                         >
                           <Search aria-hidden />
                         </Button>
+                        <CalculatorTopButton
+                          open={calculatorOpen}
+                          floating={floatingCalculator}
+                          onOpen={(trigger) =>
+                            floatingCalculator && calculatorOpen
+                              ? closeCalculator()
+                              : openCalculator(trigger)
+                          }
+                        />
                         <Button
                           ref={sidebarToggleRef}
                           variant="ghost"
@@ -2814,16 +2819,6 @@ function Shell({
                       />
                       <div className="shell-sidebar-footer">
                         <UpdateSlot collapsed={!sidebarOpen} />
-                        <CalculatorSidebarButton
-                          open={calculatorOpen}
-                          floating={floatingCalculator}
-                          collapsed={!sidebarOpen}
-                          onOpen={(trigger) =>
-                            floatingCalculator && calculatorOpen
-                              ? closeCalculator()
-                              : openCalculator(trigger)
-                          }
-                        />
                         <RouteLinks
                           routes={settingsLinks}
                           collapsed={!sidebarOpen}

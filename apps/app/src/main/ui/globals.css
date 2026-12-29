@@ -255,7 +255,11 @@
   --icon-stroke: 1.75px;
   --app-bar-h: 56px;
   --work-tab-bar-h: 48px;
-  --sidebar-w: 252px;
+  /* Wide enough for the wordmark and its three icons at every text size. */
+  --sidebar-w: max(
+    252px,
+    calc(var(--sidebar-closed-w, 0px) + var(--space-1-5))
+  );
   --sidebar-icon-size: var(--icon-size);
   --phone-nav-max-w: 380px;
   --phone-nav-peek: 48px;
@@ -439,6 +443,7 @@
       .choice-option,
       .mode-option,
       .shell-search-trigger,
+      .shell-calculator-trigger,
       .shell-nav-link,
       .shell-nav-link svg,
       .settings-nav-item,

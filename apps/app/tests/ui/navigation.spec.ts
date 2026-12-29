@@ -1074,10 +1074,8 @@ test("leaving a hovered control keeps another control's visible tooltip", async 
   await expect(tooltip).toHaveText(/^Close sidebar/);
   // Keyboard focus moves to the company pill without touching the pointer, so
   // the toggle's label is replaced while the toggle is still hovered.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  // Skip link, Search, Calculator, toggle, then the pill.
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press("Tab");
   await expect(company).toBeFocused();
   await expect(tooltip).toHaveText(/^Company: .+$/);
   // Moving off the toggle now must not dismiss the pill's label.
