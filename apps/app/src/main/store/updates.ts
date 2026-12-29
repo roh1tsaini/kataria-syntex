@@ -385,8 +385,8 @@ async function restorePendingAndroidWebUpdate(): Promise<void> {
 }
 
 /** Choose one Android update path from native-verified metadata. A compatible
- * web bundle always wins; APK bytes stage only when the web bundle's native
- * floor requires them, or when the release has no web pointer. */
+ * web bundle always wins; APK bytes stage when the web bundle's native floor
+ * requires them, or when the screens are current and the APK is behind. */
 async function checkAndroidManifest(
   manifest: ReleaseManifest,
 ): Promise<"up-to-date" | "available" | "error"> {

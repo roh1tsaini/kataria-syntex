@@ -10,6 +10,7 @@ import {
   WorkTabIdContext,
 } from "@/ui/lib/tab-work-state";
 import { retainDiscardTrap } from "@/ui/lib/save-guard";
+import { retainUpdateHold } from "@/ui/lib/update-hold";
 
 /**
  * Back from a form with unsaved changes asks before throwing them away.
@@ -94,6 +95,10 @@ export function useDiscardGuard(
         markerRef.current,
     );
   }, [askOnBrowserBack, confirmDiscard, dirty, owner, pageRef]);
+
+  useEffect(() => {
+    if (dirty) return retainUpdateHold(owner);
+  }, [dirty, owner]);
 
   // Activity hides a tab by destroying its effects but keeping the DOM
   // connected. Keep the dirty claim outside that lifecycle so a hidden tab

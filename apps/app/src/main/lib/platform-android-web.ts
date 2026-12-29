@@ -55,6 +55,8 @@ export async function notifyAndroidWebBundleReady(): Promise<void> {
   try {
     const { CapacitorUpdater } = await capacitorUpdater();
     await CapacitorUpdater.notifyAppReady();
+    // A fresh page has nothing unsaved; drop a hold an ended page left behind.
+    await CapacitorUpdater.cancelDelay();
     const security = await updateSecurity();
     await security.markWebBundleReady({ version: __APP_VERSION__ });
   } catch {
@@ -196,6 +198,22 @@ export async function stageAndroidWebBundle(
     await handle.remove().catch(() => {
       // The download result stands if native already removed the listener.
     });
+  }
+}
+
+/**
+ * Holds a queued bundle back while the page has unsaved work, then lets it go.
+ * A hold ends by itself when Android ends the app.
+ */
+export async function holdAndroidWebBundle(held: boolean): Promise<void> {
+  androidOnly();
+  const { CapacitorUpdater } = await capacitorUpdater();
+  if (held) {
+    await CapacitorUpdater.setMultiDelay({
+      delayConditions: [{ kind: "kill" }],
+    });
+  } else {
+    await CapacitorUpdater.cancelDelay();
   }
 }
 

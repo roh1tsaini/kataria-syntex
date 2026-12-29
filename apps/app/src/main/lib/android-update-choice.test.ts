@@ -60,6 +60,16 @@ describe("Android web-first update choice", () => {
     ).toBe("apk");
   });
 
+  test("offers a newer APK once the running screens are current", () => {
+    expect(
+      chooseAndroidUpdate({
+        ...base,
+        currentVersion: "1.2",
+        apkVersion: "1.2",
+      }),
+    ).toBe("apk");
+  });
+
   test("does nothing when the running web bundle and native APK are current", () => {
     expect(
       chooseAndroidUpdate({
