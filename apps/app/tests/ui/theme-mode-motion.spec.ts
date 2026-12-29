@@ -11,7 +11,7 @@ test("each skin keeps its own palette while smoothly switching appearance", asyn
     '.mode-options:has(input[name="appearance-mode"])',
   );
   const appSurface = page.locator(".app-shell-root");
-  for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
+  for (const skin of ["indigo", "blue", "green", "slate", "black"]) {
     await page
       .locator(`.color-disc-option:has(input[value="${skin}"])`)
       .click();
@@ -134,19 +134,19 @@ test("each theme disc shows its own color in light and dark", async ({
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/settings?section=appearance");
   const discs = page.locator(".color-disc[data-skin]");
-  await expect(discs).toHaveCount(5);
+  await expect(discs).toHaveCount(10);
   const colors = () =>
     discs.evaluateAll((elements) =>
       elements.map((element) => getComputedStyle(element).backgroundColor),
     );
   const light = await colors();
-  expect(new Set(light).size).toBe(5);
+  expect(new Set(light).size).toBe(10);
   await page.locator('.mode-option:has(input[value="dark"])').click();
   await expect(page.locator("html")).not.toHaveAttribute(
     "data-mode-transition",
     "",
   );
   const dark = await colors();
-  expect(new Set(dark).size).toBe(5);
+  expect(new Set(dark).size).toBe(10);
   expect(dark).not.toEqual(light);
 });

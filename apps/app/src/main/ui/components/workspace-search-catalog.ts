@@ -33,9 +33,10 @@ const entries: CatalogEntry[] = [
   {
     id: "themes",
     category: "settings",
-    title: "Accent",
+    title: "Theme",
     href: "/settings?section=appearance",
-    keywords: "theme color accent tokyo solar blue matcha nord graphite",
+    keywords:
+      "theme color accent indigo blue teal green brown orange pink purple slate black",
   },
   {
     id: "text-size",

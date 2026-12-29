@@ -156,7 +156,7 @@ function whatsAppHost() {
     dataDir: app.getPath("userData"),
     devTools: DEV,
     getWindow: () => mainWindow,
-    // Until the renderer reports its `--card`, the Tokyo card colors.
+    // Until the renderer reports its `--card`, the default card colors.
     cardColor: () =>
       lastCardBackground ??
       (nativeTheme.shouldUseDarkColors ? "#1b1b1d" : "#ffffff"),
@@ -961,7 +961,7 @@ function createWindow(startMinimized = false): void {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    // Use the last renderer background or the Tokyo canvas on first launch.
+    // Use the last renderer background or the default canvas on first launch.
     // Re-check the stored value so a hand-edited state file never reaches the
     // window constructor in a form Electron rejects.
     backgroundColor:

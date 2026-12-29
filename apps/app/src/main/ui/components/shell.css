@@ -1216,7 +1216,7 @@
   block-size: auto;
   min-block-size: 100%;
   padding: var(--space-4);
-  border-inline-end: var(--border-w) solid var(--border);
+  border-inline-end: var(--border-w) solid var(--sidebar-border);
   background: var(--sidebar);
 }
 /* Rail search: one quiet field whose query swaps the categorized links for

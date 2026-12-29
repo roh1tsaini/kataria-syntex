@@ -69,7 +69,7 @@ describe("workspaceSearchCatalog", () => {
       expect(hrefFor(title), title).toBe("/settings?section=appearance");
     }
     // Color mode, themes, text size and the appearance entry itself stay.
-    for (const title of ["Appearance", "Color mode", "Accent", "Text size"]) {
+    for (const title of ["Appearance", "Color mode", "Theme", "Text size"]) {
       expect(hrefFor(title), title).toBe("/settings?section=appearance");
     }
   });

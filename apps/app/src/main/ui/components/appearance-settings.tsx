@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from "react";
+import { useId } from "react";
 import { Check } from "lucide-react";
 import { hapticTap, supportsHaptics } from "@/lib/platform";
 import { SettingsGroup, SettingsRow } from "@/ui/components/settings-group";
@@ -56,12 +56,7 @@ function ModeChoice({ labelledBy }: { labelledBy: string }) {
 function AccentChoice({ labelledBy }: { labelledBy: string }) {
   const { skin, setSkin } = useTheme();
   return (
-    <div
-      role="radiogroup"
-      aria-labelledby={labelledBy}
-      className="color-discs"
-      style={{ "--disc-count": SKINS.length } as CSSProperties}
-    >
+    <div role="radiogroup" aria-labelledby={labelledBy} className="color-discs">
       {SKINS.map((option) => (
         <label
           key={option.value}
@@ -98,7 +93,7 @@ export function AppearanceSettings() {
   const modeId = useId();
   const accentId = useId();
   return (
-    <SettingsGroup title="Theme">
+    <SettingsGroup title="Look">
       <SettingsRow
         id="setting-color-mode"
         label="Color mode"
@@ -109,9 +104,10 @@ export function AppearanceSettings() {
       </SettingsRow>
       <SettingsRow
         id="setting-theme"
-        label="Accent"
+        label="Theme"
         labelId={accentId}
         hint={SKINS.find((option) => option.value === skin)?.label}
+        stack
       >
         <AccentChoice labelledBy={accentId} />
       </SettingsRow>

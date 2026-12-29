@@ -342,18 +342,18 @@ Glyphs come from `lucide-react` under their current names, never a legacy alias.
 
 Color has two layers that never mix, both in [globals.css](src/main/ui/globals.css):
 
-- **Neutral base**: one set of greys for light and one set of blacks for dark, the same under every theme. Text, borders, fields and fills are all mixed from the foreground and the card.
+- **Neutral base**: one set of greys for light and one set of blacks for dark, the same under every theme. Text, borders, fields and fills are all mixed from the foreground and the card. The one exception is the frame in light mode: `--sidebar`, worn by the sidebar, the phone header and drawer, and the rail of every split window or panel, is a soft shade of the theme. In dark mode it stays black.
 - **Accent**: a theme names only `--primary` and `--primary-foreground`. The tinted fill, its states, its ink, the selected sidebar row and the focus ring derive from that pair.
 
-Five themes, selected by a skin attribute; a dark class selects the dark values.
+Ten themes, each with a plain color name, selected by a skin attribute; a dark class selects the dark values.
 
-| Value        | Label      |
-| ------------ | ---------- |
-| `tokyo`      | Tokyo      |
-| `solar-blue` | Solar Blue |
-| `matcha`     | Matcha     |
-| `nord`       | Nord       |
-| `graphite`   | Graphite   |
+| Value    | Label  | Value    | Label  |
+| -------- | ------ | -------- | ------ |
+| `indigo` | Indigo | `orange` | Orange |
+| `blue`   | Blue   | `pink`   | Pink   |
+| `teal`   | Teal   | `purple` | Purple |
+| `green`  | Green  | `slate`  | Slate  |
+| `brown`  | Brown  | `black`  | Black  |
 
 Status inks are deepened so each reads on its own soft fill: destructive, success, warning, info and update. Each soft fill mixes its own ink into the card. In light mode all five mix 8 percent of their ink, and warning mixes 9. In dark mode below 200% contrast, destructive and warning mix 15 percent and success 14, while info and update keep the light mix of 8 percent. A badge therefore reads as tinted rather than as a pale smudge, and a soft badge keeps a 28 percent hairline of its own ink. Dark mode at 200% uses a 6 percent soft fill for all five statuses and lifts destructive and update toward white, so each ink stays readable on its fill.
 
@@ -372,7 +372,7 @@ A screen picks a token from this table and never mixes its own state color. Outl
 - **Contrast**: one setting, 50% to 200% in 25% steps, where 100% is the design as drawn. `--contrast-level` moves text, borders, fields and fills together, under any theme. Above 100% the page also takes the sidebar tone and drops the edge fades; 200% aligns card and popover, sets the focus ring to the foreground ink and thickens borders to 1.5px and non-field outlines to 2.5px. Below 100% only the edges go quieter: text keeps its contrast and a field edge keeps 3:1.
 - **Haptic feedback**: one switch in Controls, on by default. It turns vibration for taps, scans, copies and notices on or off. Hosts without vibration support show a disabled switch with the hint "Not available in this browser or device." When supported and reduced motion is active, the hint explains that light taps pause while alerts still vibrate.
 
-OS preferences win last. `prefers-contrast: more` keeps a foreground edge floor across all five skins in both modes and skips the animated mode switch. Reduced motion drops the travel it owns. Forced colors repaints every surface, divider, badge and focus outline with system colors; a focused field's border and outline both use system `Highlight`.
+OS preferences win last. `prefers-contrast: more` keeps a foreground edge floor across all ten themes in both modes and skips the animated mode switch. Reduced motion drops the travel it owns. Forced colors repaints every surface, divider, badge and focus outline with system colors; a focused field's border and outline both use system `Highlight`.
 
 Saved keys, shared by [appearance.ts](src/main/ui/lib/appearance.ts), with a default removing its key rather than storing it: `threads-theme` for the mode, `threads-skin.v1`, `threads-text-size.v1`, `threads-contrast.v1` as a percentage and `threads-haptics.v1`. Changes apply at once and sync across tabs, and blocked storage still works for the current window.
 
@@ -734,7 +734,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - **Phone** is a full-screen page whose index files the sections as separate rounded cards, one per category under a visible category heading (**Account** and **App**, matching the wide rail categories and hiding **Permissions** off Android), each card at the surface radius with hairline row dividers inside it and inset focus rings, with no search field. It scrolls with the page rather than in a pane of its own.
 - Every section is named once by the header (the centered phone header title or the wide section heading), with a back-to-settings action. Index rows are single-line: a 3-track grid center-aligns the leading 32px icon tile, the section label and the trailing chevron on one row 12px taller than `--touch-min`, with no description line below the label. Rows carry no current-value summary on the right side.
 - Both layouts share the controls, the saved values and the section query.
-- **Appearance** is one **Theme** card: Color mode, Accent, Contrast and Text size.
+- **Appearance** is one **Look** card: Color mode, Theme, Contrast and Text size.
 - **Account** shows the signed-in user's name, their phone number and email when set, and their role as one row each.
 - Settings holds no user, code or History panel: managers have the [Users](#users) and [History](#history) pages in the sidebar.
 - **Sign out** is a destructive action row in its own card at the end of **Account**. Connected devices opens as its own section inside Settings; the recycle bin, History and Users open from the sidebar's Manage group, not from Settings.
@@ -759,7 +759,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - **One login screen for everyone.** One single-box login accepts an email or phone number, then one code step. Sign-in rules and copy: [spec.md](spec.md#sign-in-otp-and-anti-abuse-security).
 - **Code box:** one centered monospace field, placeholder `XXXX-XXXX`, showing capitals and numbers in two groups of four. Small letters, spaces, the dash and pasting are accepted; characters outside the code alphabet are ignored. Phones open the text keyboard with capitals and offer one-time-code autofill. **Sign in** works once all 8 characters are in, and one quiet line above it says a trusted person can give a code if none arrives.
 - **Phone (below 768 pixels):** the form sits on the page itself with no card: the heading and field lead, and the buttons close the bottom of the screen, above the keyboard while it is open. The loading frame holds the same places, and the page scrolls when the viewport is too short. The approval page takes the same shape. There is no QR requester button; a signed-in phone scans QR codes from Settings -> Connected devices -> **Sign in device** or the camera link `/login/scan/<id>`.
-- **Wide (768 pixels and up, web and Electron):** one unified `--card` surface at `--radius-surface` pairs the single-box sign-in form on the left with a `--muted` QR companion panel on the right, separated by one crisp internal `--border` hairline. The form pane keeps its heading and field at the top and its buttons on the pane's bottom edge, level with the end of the QR pane, and the QR starts automatically once the Turnstile token arrives, with the spinner and **Starting…** until then. The QR quiet zone stays opaque white with dark ink in every skin and mode.
+- **Wide (768 pixels and up, web and Electron):** one unified `--card` surface at `--radius-surface` pairs the single-box sign-in form on the left with a `--sidebar` QR companion panel on the right, separated by one crisp internal `--sidebar-border` hairline. The form pane keeps its heading and field at the top and its buttons on the pane's bottom edge, level with the end of the QR pane, and the QR starts automatically once the Turnstile token arrives, with the spinner and **Starting…** until then. The QR quiet zone stays opaque white with dark ink in every skin and mode.
 - **Browser check:** Turnstile runs unseen and takes no room in either panel. Its widget appears only when a visitor has to act, in the current light or dark mode, as one line where the panel is at least 300 pixels wide and in its compact square below that.
 - The primary sign-in action rests on a quiet `--muted` fill with `--muted-foreground` ink and a `--border` edge while disabled, and keeps its primary fill with the spinner while a request runs.
 - The code prompt uses neutral copy: **Enter code** and **Code**. User-facing sign-in and code prompts never name Telegram or any delivery service.
@@ -806,7 +806,7 @@ Read this list against the change and report each answer.
 - **Bar**: every measure in Section 1 holds for the changed screen, and anything new reuses the surrounding tokens, shapes and families.
 - **Widths**: phone at 320, 360 and 767 pixels, the 768 boundary, an intermediate wide width and the widest page, each with a long company name and a safe-area inset.
 - **Presentations**: the same page keeps its drafts, its scroll position and its open calculator when the window crosses 768 pixels.
-- **Skins**: all five in light and dark, a live System switch, a saved appearance after reload, and soft and raised contrast on the changed surface.
+- **Themes**: all ten in light and dark, a live System switch, a saved appearance after reload, and soft and raised contrast on the changed surface.
 - **States**: populated, empty, loading, error, disabled, focused, hovered, selected, dragging and pressed.
 - **Text fit**: labels, units, suffixes and action labels inside their bounds at 100 percent and at 125 percent, then recheck a dropdown selection and reopening and the phone-to-wide transition.
 - **Shapes**: circular controls equal in both dimensions, with shared radii and accurate concentric insets, no pinched or flared corner, and no off-centre glyph.

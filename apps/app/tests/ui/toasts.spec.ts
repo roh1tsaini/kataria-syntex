@@ -935,13 +935,7 @@ test.describe("notification colors", () => {
       };
       const root = document.documentElement;
       const problems: string[] = [];
-      for (const skin of [
-        "tokyo",
-        "solar-blue",
-        "matcha",
-        "nord",
-        "graphite",
-      ]) {
+      for (const skin of ["indigo", "blue", "green", "slate", "black"]) {
         for (const dark of [false, true]) {
           root.dataset.skin = skin;
           root.classList.toggle("dark", dark);

@@ -13,7 +13,18 @@
       raisedLight: "#ededf0",
       raisedDark: "#000000",
     };
-    var skins = ["tokyo", "solar-blue", "matcha", "nord", "graphite"];
+    var skins = [
+      "indigo",
+      "blue",
+      "teal",
+      "green",
+      "brown",
+      "orange",
+      "pink",
+      "purple",
+      "slate",
+      "black",
+    ];
     var stored = null;
     var skin = null;
     var textSize = null;
@@ -29,7 +40,7 @@
         ? stored === "dark"
         : window.matchMedia("(prefers-color-scheme: dark)").matches;
     var mode = dark ? "dark" : "light";
-    var selectedSkin = skins.indexOf(skin) >= 0 ? skin : "tokyo";
+    var selectedSkin = skins.indexOf(skin) >= 0 ? skin : "indigo";
     var root = document.documentElement;
     var savedSize = Number(textSize);
     var size =

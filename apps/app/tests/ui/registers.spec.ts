@@ -708,7 +708,7 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
   await page.goto(ORDERS);
   await expect(orderRows(page)).toHaveCount(4);
   await expect(filterTrigger(page)).toBeEnabled();
-  for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
+  for (const skin of ["indigo", "blue", "green", "slate", "black"]) {
     for (const dark of [false, true]) {
       await page.evaluate(
         ({ skin, dark }) => {

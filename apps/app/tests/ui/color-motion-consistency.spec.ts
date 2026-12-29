@@ -1,6 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const SKINS = ["tokyo", "solar-blue", "matcha", "nord", "graphite"] as const;
+const SKINS = [
+  "indigo",
+  "blue",
+  "teal",
+  "green",
+  "brown",
+  "orange",
+  "pink",
+  "purple",
+  "slate",
+  "black",
+] as const;
 const MODES = ["light", "dark"] as const;
 
 // Colors are read from computed styles on live elements. No hex values are
@@ -89,7 +100,7 @@ function appearance(page: Page) {
   };
 }
 
-test("all five skins keep readable normal, muted, action and status colors in light and dark", async ({
+test("all ten themes keep readable normal, muted, action and status colors in light and dark", async ({
   page,
 }) => {
   await page.goto("/settings?section=appearance");
@@ -202,10 +213,10 @@ test("selected appearance choices are distinct from unselected ones and keyboard
 
   // The chosen color carries a ring and a tick, never a tint alone.
   const disc = (name: string) => view.skin(name).locator(".color-disc");
-  await expect(disc("tokyo").locator("svg")).toHaveCount(1);
-  await expect(disc("tokyo")).not.toHaveCSS("box-shadow", "none");
-  await expect(disc("matcha").locator("svg")).toHaveCount(0);
-  await expect(disc("matcha")).toHaveCSS("box-shadow", "none");
+  await expect(disc("indigo").locator("svg")).toHaveCount(1);
+  await expect(disc("indigo")).not.toHaveCSS("box-shadow", "none");
+  await expect(disc("green").locator("svg")).toHaveCount(0);
+  await expect(disc("green")).toHaveCSS("box-shadow", "none");
 
   // The focus ring (the skin's primary action color) must be discernible on
   // the card surface it sits on.
@@ -232,7 +243,7 @@ test("selected appearance choices are distinct from unselected ones and keyboard
   expect(outline.width).toBeGreaterThanOrEqual(2);
 
   const skinInput = page
-    .locator('.color-disc-option:has(input[value="matcha"]) input')
+    .locator('.color-disc-option:has(input[value="green"]) input')
     .first();
   await skinInput.focus();
   const skinOutline = await skinInput.evaluate((element) => {

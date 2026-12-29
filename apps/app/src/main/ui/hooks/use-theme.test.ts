@@ -178,8 +178,8 @@ describe("appearance values", () => {
     expect(resolveTheme("system", true)).toBe("dark");
     expect(resolveTheme("system", false)).toBe("light");
     expect(resolveTheme("light", true)).toBe("light");
-    expect(parseSkin("matcha")).toBe("matcha");
-    expect(parseSkin("unknown")).toBe("tokyo");
+    expect(parseSkin("green")).toBe("green");
+    expect(parseSkin("unknown")).toBe("indigo");
   });
 
   test("applyAppearance writes attributes in place and clears defaults", () => {
@@ -209,11 +209,11 @@ describe("appearance values", () => {
     };
     applyAppearance(target, {
       theme: "dark",
-      skin: "nord",
+      skin: "slate",
       textSize: 18,
       contrast: 150,
     });
-    expect(target.dataset).toEqual({ skin: "nord", textSize: "18" });
+    expect(target.dataset).toEqual({ skin: "slate", textSize: "18" });
     expect(vars.get("--text-scale")).toBe("1.125");
     expect(attrs.has("data-text-large")).toBe(true);
     expect(vars.get("--contrast-level")).toBe("0.5");
@@ -223,7 +223,7 @@ describe("appearance values", () => {
 
     applyAppearance(target, {
       theme: "light",
-      skin: "tokyo",
+      skin: "indigo",
       textSize: 16,
       contrast: 100,
     });

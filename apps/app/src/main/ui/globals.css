@@ -22,7 +22,7 @@
 @property --sidebar {
   syntax: "<color>";
   inherits: true;
-  initial-value: #ededf0;
+  initial-value: #eaebf5;
 }
 @property --muted {
   syntax: "<color>";
@@ -522,7 +522,12 @@
    the mode or the Contrast setting moves all of them together. */
 :root {
   --background: #f5f5f7;
-  --sidebar: #ededf0;
+  /* The page tone while Contrast is raised. */
+  --background-deep: #ededf0;
+  /* In light mode the sidebar and every split rail wear a soft shade of the
+     theme, so the frame around the page carries its color. */
+  --sidebar-tint: 9%;
+  --sidebar: color-mix(in srgb, var(--primary) var(--sidebar-tint), #fbfbfc);
   --card: #ffffff;
   --popover: #ffffff;
   --foreground: #18191c;
@@ -719,7 +724,11 @@
   --info-soft: color-mix(in srgb, var(--card), var(--info) 8%);
   --update: #6b46b5;
   --update-soft: color-mix(in srgb, var(--card), var(--update) 8%);
-  --sidebar-border: var(--border);
+  --sidebar-border: color-mix(
+    in srgb,
+    var(--primary) calc(var(--tint) + 4%),
+    var(--border)
+  );
   /* Sidebar and phone navigation rows sit on the sidebar color, where the
      generic muted fill is too close to show hover or selection. */
   --sidebar-hover: color-mix(
@@ -758,6 +767,7 @@
 .dark {
   color-scheme: dark;
   --background: #0a0a0b;
+  --background-deep: #000000;
   --sidebar: #000000;
   --card: #1b1b1d;
   --popover: #232325;
@@ -770,6 +780,7 @@
   --tint: 18%;
   --hover-step: 8%;
   --press-step: 14%;
+  --sidebar-border: var(--border);
   --accent-foreground: color-mix(in srgb, var(--primary) 62%, #ffffff);
   --destructive: #ff9a9f;
   --destructive-foreground: #230a0d;
@@ -793,51 +804,117 @@
   --overlay-scrim-solid: rgb(0 0 0 / 72%);
 }
 
-/* The themes. Each one is an accent pair and nothing else. */
+/* The themes. Each one is an accent pair; everything else derives from it. */
 :root,
-[data-skin="tokyo"] {
+[data-skin="indigo"] {
   --primary: #3c4baf;
   --primary-foreground: #ffffff;
 }
+
 .dark:not([data-skin]),
-.dark[data-skin="tokyo"],
-.dark [data-skin="tokyo"] {
+.dark[data-skin="indigo"],
+.dark [data-skin="indigo"] {
   --primary: #889ef6;
   --primary-foreground: #0f153e;
 }
-[data-skin="solar-blue"] {
+
+[data-skin="blue"] {
   --primary: #006ebe;
   --primary-foreground: #ffffff;
 }
-.dark[data-skin="solar-blue"],
-.dark [data-skin="solar-blue"] {
+
+.dark[data-skin="blue"],
+.dark [data-skin="blue"] {
   --primary: #6db0f4;
   --primary-foreground: #001b3a;
 }
-[data-skin="matcha"] {
-  --primary: #396b41;
+
+[data-skin="teal"] {
+  --primary: #0f7069;
   --primary-foreground: #ffffff;
 }
-.dark[data-skin="matcha"],
-.dark [data-skin="matcha"] {
+
+.dark[data-skin="teal"],
+.dark [data-skin="teal"] {
+  --primary: #5cc8bd;
+  --primary-foreground: #00211e;
+}
+
+[data-skin="green"] {
+  --primary: #2f7241;
+  --primary-foreground: #ffffff;
+}
+
+.dark[data-skin="green"],
+.dark [data-skin="green"] {
   --primary: #84c38d;
   --primary-foreground: #022209;
 }
-[data-skin="nord"] {
-  --primary: #3d667e;
+
+[data-skin="brown"] {
+  --primary: #7c4a2d;
   --primary-foreground: #ffffff;
 }
-.dark[data-skin="nord"],
-.dark [data-skin="nord"] {
-  --primary: #8db8d3;
-  --primary-foreground: #081d29;
+
+.dark[data-skin="brown"],
+.dark [data-skin="brown"] {
+  --primary: #d6a585;
+  --primary-foreground: #2b1406;
 }
-[data-skin="graphite"] {
+
+[data-skin="orange"] {
+  --primary: #b04a0c;
+  --primary-foreground: #ffffff;
+}
+
+.dark[data-skin="orange"],
+.dark [data-skin="orange"] {
+  --primary: #f5a26b;
+  --primary-foreground: #2e1200;
+}
+
+[data-skin="pink"] {
+  --primary: #b3286c;
+  --primary-foreground: #ffffff;
+}
+
+.dark[data-skin="pink"],
+.dark [data-skin="pink"] {
+  --primary: #f58fbf;
+  --primary-foreground: #3a0520;
+}
+
+[data-skin="purple"] {
+  --primary: #7038b8;
+  --primary-foreground: #ffffff;
+}
+
+.dark[data-skin="purple"],
+.dark [data-skin="purple"] {
+  --primary: #bd9af5;
+  --primary-foreground: #210a45;
+}
+
+[data-skin="slate"] {
+  --primary: #46596b;
+  --primary-foreground: #ffffff;
+}
+
+.dark[data-skin="slate"],
+.dark [data-skin="slate"] {
+  --primary: #a3b8cc;
+  --primary-foreground: #0f1d29;
+}
+
+[data-skin="black"] {
   --primary: #2a2b2e;
   --primary-foreground: #ffffff;
+  /* A full tint of black is plain grey, so this theme keeps a near-white rail. */
+  --sidebar-tint: 3%;
 }
-.dark[data-skin="graphite"],
-.dark [data-skin="graphite"] {
+
+.dark[data-skin="black"],
+.dark [data-skin="black"] {
   --primary: #dddee1;
   --primary-foreground: #1e1f21;
 }
@@ -1542,7 +1619,7 @@
    paint and use-theme.ts keeps them in step. The level itself drives the color
    layer above; an attribute only marks what has to switch on or off. */
 :root[data-contrast] {
-  --background: var(--sidebar);
+  --background: var(--background-deep);
   --divider-mix: 100%;
   --status-edge-mix: calc(55% + 30% * var(--raise));
   --scanner-scrim: rgb(0 0 0 / 78%);

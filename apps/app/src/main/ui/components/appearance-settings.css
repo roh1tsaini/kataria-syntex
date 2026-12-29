@@ -41,7 +41,7 @@
   max-width: 100%;
   flex: none;
   grid-template-columns: repeat(
-    var(--disc-count),
+    10,
     minmax(0, max(var(--touch-min), var(--disc-size) + var(--space-2)))
   );
 }
@@ -87,6 +87,11 @@
   outline: var(--focus-outline-w) solid var(--ring);
 }
 @container settings-pane (inline-size < 34rem) {
+  /* Two full rows of five. */
+  .color-discs {
+    width: 100%;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
   .mode-options {
     display: flex;
     width: 100%;

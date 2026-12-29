@@ -332,7 +332,7 @@ function overlaps(
 async function applyAppearance(
   page: Page,
   scheme: "light" | "dark",
-  skin: "tokyo" | "solar-blue" | "matcha" | "nord" | "graphite",
+  skin: "indigo" | "blue" | "green" | "slate" | "black",
 ) {
   await page.evaluate(
     ({ scheme, skin }) => {
@@ -1394,7 +1394,7 @@ for (const [presentation, phone] of [
     await focusReading(scope);
     await page.keyboard.type("12+");
     for (const scheme of ["light", "dark"] as const) {
-      await applyAppearance(page, scheme, "tokyo");
+      await applyAppearance(page, scheme, "indigo");
       for (const contrast of ["high", "max"] as const) {
         await applyContrast(page, contrast);
         const edges = await tierEdges(scope);

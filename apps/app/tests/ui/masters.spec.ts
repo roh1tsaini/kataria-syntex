@@ -1305,7 +1305,7 @@ test("masters remain within the viewport across skins, modes and doubled text", 
   await form
     .getByLabel("Name", { exact: true })
     .fill("Long party name, Industrial estate, Ring road, Surat, Gujarat");
-  for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
+  for (const skin of ["indigo", "blue", "green", "slate", "black"]) {
     for (const dark of [false, true]) {
       await page.evaluate(
         ({ skin, dark }) => {

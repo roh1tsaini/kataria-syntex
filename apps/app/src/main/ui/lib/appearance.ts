@@ -7,18 +7,33 @@
 
 export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
-export type Skin = "tokyo" | "solar-blue" | "matcha" | "nord" | "graphite";
+export type Skin =
+  | "indigo"
+  | "blue"
+  | "teal"
+  | "green"
+  | "brown"
+  | "orange"
+  | "pink"
+  | "purple"
+  | "slate"
+  | "black";
 
-const DEFAULT_SKIN: Skin = "tokyo";
+const DEFAULT_SKIN: Skin = "indigo";
 export const SKINS: readonly {
   value: Skin;
   label: string;
 }[] = [
-  { value: "tokyo", label: "Tokyo" },
-  { value: "solar-blue", label: "Solar Blue" },
-  { value: "matcha", label: "Matcha" },
-  { value: "nord", label: "Nord" },
-  { value: "graphite", label: "Graphite" },
+  { value: "indigo", label: "Indigo" },
+  { value: "blue", label: "Blue" },
+  { value: "teal", label: "Teal" },
+  { value: "green", label: "Green" },
+  { value: "brown", label: "Brown" },
+  { value: "orange", label: "Orange" },
+  { value: "pink", label: "Pink" },
+  { value: "purple", label: "Purple" },
+  { value: "slate", label: "Slate" },
+  { value: "black", label: "Black" },
 ];
 
 /** Base body text in pixels; 16 px is 100 percent scale. */

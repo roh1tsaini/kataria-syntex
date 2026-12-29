@@ -591,9 +591,10 @@ const SETTING_CATALOG: SettingEntry[] = [
   },
   {
     id: "setting-theme",
-    title: "Accent",
+    title: "Theme",
     section: "appearance",
-    keywords: "theme skin palette tokyo solar blue matcha nord graphite",
+    keywords:
+      "accent skin palette indigo blue teal green brown orange pink purple slate black",
   },
   {
     id: "setting-text-size",

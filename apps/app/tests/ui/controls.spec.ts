@@ -229,13 +229,7 @@ test("challan tare controls, weight headings and suffixes fit every skin and lar
         (size) => (document.documentElement.style.fontSize = `${size}px`),
         textSize,
       );
-      for (const skin of [
-        "tokyo",
-        "solar-blue",
-        "matcha",
-        "nord",
-        "graphite",
-      ]) {
+      for (const skin of ["indigo", "blue", "green", "slate", "black"]) {
         for (const dark of [false, true]) {
           await page.evaluate(
             ({ skin, dark }) => {
@@ -777,7 +771,7 @@ test("fields use one focus edge in every skin and retain error feedback", async 
     expect(focused.outlineColor).toBe(focused.borderColor);
   };
 
-  for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
+  for (const skin of ["indigo", "blue", "green", "slate", "black"]) {
     for (const dark of [false, true]) {
       await page.evaluate(
         ({ skin, dark }) => {

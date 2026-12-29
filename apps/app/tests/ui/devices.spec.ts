@@ -557,7 +557,7 @@ test("long device names, details and actions fit every skin and enlarged text", 
     await page.evaluate((scale) => {
       document.documentElement.style.setProperty("--text-scale", scale);
     }, scale);
-    for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
+    for (const skin of ["indigo", "blue", "green", "slate", "black"]) {
       for (const dark of [false, true]) {
         await page.evaluate(
           ({ skin, dark }) => {

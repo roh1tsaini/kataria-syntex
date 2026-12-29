@@ -133,7 +133,9 @@ for (const mode of MODES) {
       for (const part of ["secondary", "border", "input"] as const)
         expect(next[part], `${part} at ${percent}`).toBeGreaterThan(last[part]);
       expect(next.muted, `muted at ${percent}`).toBeGreaterThan(last.muted);
-      expect(next.tokens["--background"]).toEqual(next.tokens["--sidebar"]);
+      expect(next.tokens["--background"], "the page tone deepens").not.toEqual(
+        standard.tokens["--background"],
+      );
       last = next;
     }
     // Full contrast: strong lines, the ink as focus ring, a thicker outline.
@@ -157,12 +159,11 @@ for (const mode of MODES) {
   });
 }
 
-test("every theme shares one neutral base and only changes the accent", async ({
+test("every theme shares one neutral base and changes only the accent and the light sidebar", async ({
   page,
 }) => {
   const neutral = [
     "--background",
-    "--sidebar",
     "--card",
     "--popover",
     "--muted",
@@ -174,6 +175,7 @@ test("every theme shares one neutral base and only changes the accent", async ({
   for (const mode of MODES) {
     await openAppearance(page, mode);
     const accents = new Set<string>();
+    const sidebars = new Set<string>();
     let base: Awaited<ReturnType<typeof colors>> | null = null;
     for (const skin of SKINS) {
       await page
@@ -183,14 +185,19 @@ test("every theme shares one neutral base and only changes the accent", async ({
       const tokens = await colors(page, neutral);
       base ??= tokens;
       expect(tokens, `${mode} ${skin}`).toEqual(base);
+      sidebars.add(
+        JSON.stringify((await colors(page, ["--sidebar"]))["--sidebar"]),
+      );
       accents.add(
         JSON.stringify((await colors(page, ["--accent"]))["--accent"]),
       );
     }
     expect(accents.size, mode).toBe(SKINS.length);
+    // Light rails wear a soft shade of the theme; dark ones are plain black.
+    expect(sidebars.size, mode).toBe(mode === "light" ? SKINS.length : 1);
     if (mode === "light" || !base) continue;
     // Dark is black: no surface leans toward any hue.
-    for (const name of ["--background", "--sidebar", "--card", "--popover"]) {
+    for (const name of ["--background", "--card", "--popover"]) {
       const [red, green, blue] = base[name];
       expect(
         Math.max(red, green, blue) - Math.min(red, green, blue),
@@ -266,7 +273,7 @@ test("OS high contrast keeps full foreground edges across dark skins and app con
   await page.goto("/settings?section=appearance");
   await expect(root(page)).toHaveClass(/\bdark\b/);
 
-  for (const skin of ["matcha", "nord"] as const) {
+  for (const skin of ["green", "slate"] as const) {
     await page
       .locator(`.color-disc-option:has(input[value="${skin}"])`)
       .click();
@@ -429,7 +436,18 @@ for (const mode of MODES) {
   });
 }
 
-const SKINS = ["tokyo", "solar-blue", "matcha", "nord", "graphite"] as const;
+const SKINS = [
+  "indigo",
+  "blue",
+  "teal",
+  "green",
+  "brown",
+  "orange",
+  "pink",
+  "purple",
+  "slate",
+  "black",
+] as const;
 
 /** The five status inks and the soft fill each one sits on. */
 const STATUS_PAIRS = [

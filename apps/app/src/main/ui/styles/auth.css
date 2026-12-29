@@ -145,8 +145,8 @@
 
 .auth-split-qr {
   padding: var(--space-6);
-  border-inline-start: var(--border-w) solid var(--border);
-  background: var(--muted);
+  border-inline-start: var(--border-w) solid var(--sidebar-border);
+  background: var(--sidebar);
   text-align: center;
 }
 
