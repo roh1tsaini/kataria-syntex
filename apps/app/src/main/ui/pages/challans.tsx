@@ -152,6 +152,7 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
@@ -636,9 +637,15 @@ export function ChallansPage() {
   const companyId = useMasters((state) => state.activeCompanyId);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const noCompany = companiesLoaded && !companyId;
-  const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<ChallanFilters>(EMPTY_FILTERS);
-  const [sort, setSort] = useState<RegisterSort<ChallanSortKey>>(DEFAULT_SORT);
+  const [search, setSearch] = useRestartState("/challans:search", "");
+  const [filters, setFilters] = useRestartState<ChallanFilters>(
+    "/challans:filters",
+    EMPTY_FILTERS,
+  );
+  const [sort, setSort] = useRestartState<RegisterSort<ChallanSortKey>>(
+    "/challans:sort",
+    DEFAULT_SORT,
+  );
   const deferredSearch = useDebouncedValue(search);
   const periodBounds = useMemo(
     () => registerPeriodBounds(filters.period),
@@ -776,7 +783,7 @@ export function ChallansPage() {
     setSearch("");
     setFilters(EMPTY_FILTERS);
     setSort(DEFAULT_SORT);
-  }, [companyId]);
+  }, [companyId, setFilters, setSearch, setSort]);
 
   const pages = useMemo(
     () => recordsQuery.data?.pages ?? [],

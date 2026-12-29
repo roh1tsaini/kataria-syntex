@@ -66,6 +66,7 @@ import {
   RegisterServerEnd,
   RegisterServerStart,
 } from "@/ui/components/register-server-end";
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
@@ -445,10 +446,13 @@ function periodIsoBounds(period: RecycleFilters["period"]) {
 export function RecycleBinPage() {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useRestartState("/recycle-bin:search", "");
   const deferredSearch = useDebouncedValue(search);
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [sort, setSort] = useState(DEFAULT_SORT);
+  const [filters, setFilters] = useRestartState(
+    "/recycle-bin:filters",
+    EMPTY_FILTERS,
+  );
+  const [sort, setSort] = useRestartState("/recycle-bin:sort", DEFAULT_SORT);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const periodBounds = useMemo(
     () => periodIsoBounds(filters.period),

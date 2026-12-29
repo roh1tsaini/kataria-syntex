@@ -65,7 +65,7 @@ async function installDesktopBridge(page: Page, initial: WaState) {
         };
       },
       checkForUpdate: () => Promise.resolve({ kind: "idle" }),
-      idleSeconds: () => Promise.resolve(0),
+      appIdle: () => Promise.resolve({ seconds: 0, away: false, busy: false }),
       isMaximizedWindow: () => Promise.resolve(false),
       getWhatsAppState: () => Promise.resolve(structuredClone(bridge.state)),
       onWhatsAppState: (listener: (state: WaState) => void) => {

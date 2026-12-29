@@ -85,6 +85,7 @@ import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { YarnSwatch } from "@/ui/components/yarn-swatch";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -765,9 +766,15 @@ export function ColorRecipesPage() {
   const account = registerAccountKey(user);
   const columns = useColorRecipeColumns();
   const phone = useFormFactor();
-  const [view, setView] = useState<ColorRecipeView>("list");
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<RegisterSort<"name">>(DEFAULT_SORT);
+  const [view, setView] = useRestartState<ColorRecipeView>(
+    "/color-recipes:view",
+    "list",
+  );
+  const [search, setSearch] = useRestartState("/color-recipes:search", "");
+  const [sort, setSort] = useRestartState<RegisterSort<"name">>(
+    "/color-recipes:sort",
+    DEFAULT_SORT,
+  );
   const deferredSearch = useDeferredValue(search);
   // Null closes the popup; a null record inside opens the create form.
   const [dialog, setDialog] = useState<{

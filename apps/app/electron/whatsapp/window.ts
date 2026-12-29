@@ -2422,6 +2422,16 @@ export function noteWhatsAppApiActivity(): void {
   scheduleWarmGuest();
 }
 
+/** Files wait to be attached, or were attached moments ago and may still be
+ *  going out. A restart now would lose them. */
+export function whatsAppHasFiles(): boolean {
+  return (
+    attaching !== null ||
+    (queue !== null && queue.files.length > 0) ||
+    pendingDeletes.size > 0
+  );
+}
+
 /** Closes the work tab and its queued files but keeps the active account's
  *  page loaded and hidden for the next share. Other visited accounts close. */
 export function closeWhatsAppTab(): void {

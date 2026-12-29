@@ -9,7 +9,7 @@ import { expect, test } from "./fixtures/app";
 
 type Bridge = {
   restarts: boolean[];
-  idle: number;
+  idle: { seconds: number; away: boolean; busy: boolean };
   status: (status: unknown) => void;
 };
 type DesktopWindow = Window & { __bridge: Bridge };
@@ -29,7 +29,7 @@ async function desktop(page: Page) {
     });
     const bridge = {
       restarts: [] as boolean[],
-      idle: 0,
+      idle: { seconds: 0, away: false, busy: false },
       status: (status: unknown) => {
         push(status);
         if ((status as { kind: string }).kind === "ready") answer(status);
@@ -56,7 +56,7 @@ async function desktop(page: Page) {
         bridge.restarts.push(quiet);
         return Promise.resolve({ ok: true });
       },
-      idleSeconds: () => Promise.resolve(bridge.idle),
+      appIdle: () => Promise.resolve(bridge.idle),
       isMaximizedWindow: () => Promise.resolve(false),
       getWhatsAppState: () => Promise.resolve(null),
     };
@@ -78,10 +78,13 @@ const status = (page: Page, value: unknown) =>
   );
 const restarts = (page: Page) =>
   page.evaluate(() => (window as unknown as DesktopWindow).__bridge.restarts);
-const idle = (page: Page, seconds: number) =>
-  page.evaluate((value) => {
-    (window as unknown as DesktopWindow).__bridge.idle = value;
-  }, seconds);
+const idle = (page: Page, seconds: number, away = false, busy = false) =>
+  page.evaluate(
+    (value) => {
+      (window as unknown as DesktopWindow).__bridge.idle = value;
+    },
+    { seconds, away, busy },
+  );
 
 /** The store listens once its own chunk has loaded. */
 async function ready(page: Page, version = "99.0") {
@@ -186,6 +189,104 @@ test("desktop restarts by itself only when idle and nothing is unsaved", async (
   // One try per version, so a failed install never restarts in circles.
   await page.clock.runFor(120_000);
   expect(await restarts(page)).toEqual([true]);
+});
+
+test("in the tray it restarts after one quiet minute, never mid-job", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Desktop app");
+  await page.clock.install();
+  await desktop(page);
+  await page.goto("/orders");
+  await ready(page);
+  await idle(page, 60);
+  await page.clock.runFor(60_000);
+  expect(await restarts(page), "on screen it waits longer").toEqual([]);
+  await idle(page, 60, true, true);
+  await page.clock.runFor(60_000);
+  expect(await restarts(page), "printing or sending files").toEqual([]);
+
+  // Ticked rows are half a job, and nothing could tick them again.
+  await page.locator(".order-row-line[data-row-id] input").first().check();
+  await idle(page, 60, true);
+  await page.clock.runFor(60_000);
+  expect(await restarts(page), "ticked rows").toEqual([]);
+  await page.locator(".order-row-line[data-row-id] input").first().uncheck();
+
+  // An open order reopens from its address, so it does not hold the update.
+  await page.locator("button.order-row-title").first().click();
+  await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
+  await page.clock.runFor(60_000);
+  await expect.poll(() => restarts(page)).toEqual([true]);
+});
+
+test("each tab comes back with its search, filters and scroll place", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Desktop work tabs");
+  await page.setViewportSize({ width: 1440, height: 520 });
+  await desktop(page);
+  await page.goto("/orders?needs=to_send");
+  await ready(page);
+  await page.getByRole("button", { name: /^Finished/ }).click();
+  await page.getByRole("button", { name: "New work tab", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Job work", exact: true }).click();
+  await page.getByRole("button", { name: /^All/ }).click();
+  await page.getByRole("searchbox", { name: "Search lots" }).fill("lot");
+  await page.getByRole("button", { name: "New work tab", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Tracker", exact: true }).click();
+  await expect(page.locator(".tracker-table tbody tr").first()).toBeVisible();
+  const pane = page.locator(".shell-tab-pane.shell-scroll");
+  await pane.evaluate((node) => {
+    node.scrollTop = 140;
+  });
+  const place = await pane.evaluate((node) => node.scrollTop);
+  expect(place).toBeGreaterThan(20);
+  await page
+    .getByRole("button", { name: "Restart to update", exact: true })
+    .click();
+  await expect.poll(() => restarts(page)).toEqual([false]);
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/tracker/);
+  await expect.poll(() => pane.evaluate((node) => node.scrollTop)).toBe(place);
+  const tabs = page.getByRole("tab");
+  await tabs.nth(1).click();
+  await expect(
+    page.getByRole("searchbox", { name: "Search lots" }),
+  ).toHaveValue("lot");
+  await expect(page.getByRole("button", { name: /^All/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await tabs.nth(0).click();
+  await expect(page.getByRole("button", { name: /^Finished/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("Settings opens again over the same tabs", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Desktop work tabs");
+  await page.clock.install();
+  await desktop(page);
+  await page.goto("/orders");
+  await ready(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.locator(".settings-nav-item", { hasText: "Controls" }).click();
+  await expect(page).toHaveURL(/section=controls/);
+  await idle(page, 60, true);
+  await page.clock.runFor(60_000);
+  await expect.poll(() => restarts(page)).toEqual([true]);
+  await page.goto("/");
+  await expect(page.locator(".settings-dialog-section-title")).toHaveText(
+    "Controls",
+  );
+  await page.getByRole("button", { name: "Close settings" }).click();
+  await expect(page).toHaveURL(/\/orders/);
+  await expect(page.getByRole("tab")).toHaveCount(1);
 });
 
 test("the app opens again on the same tabs with the calculator and its sum", async ({

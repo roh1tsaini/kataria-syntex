@@ -21,7 +21,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
 import type { DesktopStartupSettings } from "./startup";
-import type { UpdateRestartResult, UpdateStatus } from "./updater";
+import type { AppIdle, UpdateRestartResult, UpdateStatus } from "./updater";
 import type {
   WhatsAppAccountResult,
   WhatsAppCommand,
@@ -198,8 +198,8 @@ const desktop = {
   },
   restartToUpdate: (quiet: boolean): Promise<UpdateRestartResult> =>
     ipcRenderer.invoke("kc:update:restart", quiet),
-  /** Seconds since the last key, click or movement in any app window. */
-  idleSeconds: (): Promise<number> => ipcRenderer.invoke("kc:idle"),
+  /** Whether anyone is at the app, and whether it is mid-job. */
+  appIdle: (): Promise<AppIdle> => ipcRenderer.invoke("kc:idle"),
   /** /releases/* URLs only (main-validated): the macOS dmg download flow. */
   openReleaseUrl: (url: string): Promise<void> =>
     ipcRenderer.invoke("kc:open-external", url),

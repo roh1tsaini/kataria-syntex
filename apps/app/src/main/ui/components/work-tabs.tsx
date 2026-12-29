@@ -19,6 +19,12 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { takeRestartTabs } from "@/lib/restart-memory";
+import {
+  dropKeptView,
+  keepViews,
+  keptView,
+  noteView,
+} from "@/lib/restart-views";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { canOpenPath } from "@/ui/lib/route-access";
 import { Plus, X } from "lucide-react";
@@ -246,8 +252,13 @@ export function useCurrentWorkTabs(enabled: boolean, wide = true) {
     clearWorkTabLabels();
     // The first shell after an update restart gets its tabs back.
     const saved = takeRestartTabs(useAuth.getState().user?.id);
-    if (saved && enabled && wide)
-      useWorkTabs.getState().restore(saved.tabs, saved.active);
+    if (saved && wide)
+      useWorkTabs
+        .getState()
+        .restore(saved.tabs, saved.active)
+        .forEach((id, index) => {
+          if (id) keepViews(id, saved.tabs[index]?.views ?? {});
+        });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Runs once per workspace, like the reset it follows.
   }, []);
   useLayoutEffect(() => {
@@ -1994,6 +2005,32 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
   );
 });
 
+const SCROLL_HOLD_MS = 15_000;
+
+/** Moves a pane to `goal` as its content grows, and stops as soon as it gets
+ *  there or a person takes over. A timer, not frames: the window may be in the
+ *  tray, where no frame is drawn. */
+function holdScroll(pane: HTMLElement, goal: number, done: () => void) {
+  const until = Date.now() + SCROLL_HOLD_MS;
+  const stop = () => {
+    window.clearInterval(timer);
+    for (const type of ["wheel", "pointerdown", "keydown"])
+      pane.removeEventListener(type, finish);
+  };
+  const finish = () => {
+    stop();
+    done();
+  };
+  const timer = window.setInterval(() => {
+    const most = pane.scrollHeight - pane.clientHeight;
+    pane.scrollTop = Math.min(goal, most);
+    if (most >= goal || Date.now() > until) finish();
+  }, 100);
+  for (const type of ["wheel", "pointerdown", "keydown"])
+    pane.addEventListener(type, finish, { passive: true });
+  return stop;
+}
+
 const WorkTabPage = memo(function WorkTabPage({
   tab,
   visible,
@@ -2012,7 +2049,20 @@ const WorkTabPage = memo(function WorkTabPage({
   phoneScrollRef?: RefObject<HTMLDivElement | null>;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
+  const scrollName = `${tab.path}:scroll`;
+  // A restart brings the page back where it was scrolled to. Its rows arrive
+  // after it, so the place is held until the page is long enough.
+  const [scrollGoal] = useState(() => keptView(tab.id, scrollName, 0));
+  const goalPending = useRef(!phone && scrollGoal > 0);
   const position = useRef(0);
+  useEffect(() => {
+    const pane = scroll.current;
+    if (!visible || !pane || !goalPending.current) return;
+    dropKeptView(tab.id, scrollName);
+    return holdScroll(pane, scrollGoal, () => {
+      goalPending.current = false;
+    });
+  }, [visible, scrollGoal, scrollName, tab.id]);
   const deferredHref = useDeferredValue(tab.href);
   const pathname = tab.href.split(/[?#]/, 1)[0] ?? tab.path;
   const lastPath = useRef(pathname);
@@ -2040,8 +2090,9 @@ const WorkTabPage = memo(function WorkTabPage({
         inert={!visible || occluded}
         aria-hidden={occluded ? "true" : undefined}
         onScroll={(event) => {
-          if (!phone && visible)
-            position.current = event.currentTarget.scrollTop;
+          if (phone || !visible) return;
+          position.current = event.currentTarget.scrollTop;
+          noteView(tab.id, scrollName, position.current);
         }}
         className={
           phone

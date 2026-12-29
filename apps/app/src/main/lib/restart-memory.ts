@@ -1,16 +1,20 @@
 /**
  * What was on screen when the app restarts into an update, so it opens again
- * in the same place: the page, the open work tabs and the calculator. Page
- * addresses only, never form contents, because an update waits for unsaved
- * work instead of copying it. One use, one account, half an hour.
+ * in the same place: the page, the open work tabs with their search, filters,
+ * sort and scroll place, and the calculator. Never form contents, because an
+ * update waits for unsaved work instead of copying it. One use, one account, half an hour.
  */
 import { isPlainBrowser } from "@/lib/platform";
+import { keepViews } from "@/lib/restart-views";
 
-export type RestartPage = { path: string; href: string };
+type Views = Record<string, unknown>;
+export type RestartPage = { path: string; href: string; views?: Views };
 type Memory = {
   at: number;
   userId: string;
   href: string;
+  /** What the page shows where there are no tabs, as on a phone. */
+  page?: Views;
   tabs: RestartPage[];
   active: number;
   calculatorOpen: boolean;
@@ -29,8 +33,15 @@ function storage(): Storage {
 
 function isPage(value: unknown): value is RestartPage {
   if (value === null || typeof value !== "object") return false;
-  const { path, href } = value as Record<string, unknown>;
-  return isAppHref(path) && isAppHref(href);
+  const { path, href, views } = value as Record<string, unknown>;
+  return isAppHref(path) && isAppHref(href) && isViews(views);
+}
+
+function isViews(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (value !== null && typeof value === "object" && !Array.isArray(value))
+  );
 }
 
 function isAppHref(value: unknown): value is string {
@@ -56,6 +67,7 @@ export function parseRestartMemory(
       now - value.at > MAX_AGE_MS ||
       typeof value.userId !== "string" ||
       !isAppHref(value.href) ||
+      !isViews(value.page) ||
       !Array.isArray(value.tabs) ||
       value.tabs.length > MAX_TABS ||
       !value.tabs.every(isPage) ||
@@ -87,6 +99,7 @@ function read(): Memory | null {
 export function rememberWorkspace(workspace: {
   userId: string;
   href: string;
+  page: Views;
   tabs: readonly RestartPage[];
   active: number;
   calculatorOpen: boolean;
@@ -94,8 +107,8 @@ export function rememberWorkspace(workspace: {
 }): void {
   const value: Memory = {
     ...workspace,
+    tabs: [...workspace.tabs],
     at: Date.now(),
-    tabs: workspace.tabs.map(({ path, href }) => ({ path, href })),
   };
   try {
     storage().setItem(KEY, JSON.stringify(value));
@@ -109,6 +122,7 @@ export function restoreAddress(): void {
   const saved = read();
   if (!saved || window.location.pathname !== "/") return;
   window.history.replaceState(null, "", saved.href);
+  keepViews(null, saved.page ?? {});
 }
 
 let tabsTaken = false;
@@ -119,6 +133,13 @@ export function takeRestartTabs(
   if (tabsTaken || !saved || saved.userId !== userId) return null;
   tabsTaken = true;
   return { tabs: saved.tabs, active: saved.active };
+}
+
+/** The work page Settings was lying over, to return to when it closes. */
+export function restartWorkHref(userId: string | undefined): string | null {
+  const saved = read();
+  if (!saved || saved.userId !== userId) return null;
+  return saved.tabs[saved.active]?.href ?? null;
 }
 
 export function restartCalculator(

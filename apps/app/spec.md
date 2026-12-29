@@ -141,9 +141,10 @@ flowchart TD
 
 ## Desktop and web updates
 
-- **Desktop (Windows and Linux):** a new version downloads by itself, also while the app sits in the tray. The sidebar shows one row: **Updating** with the percentage, then **Restart to update**.
-- **Restart by itself:** after 10 minutes without a key, click or movement in the app, a downloaded update restarts the app. It waits while a form has unsaved changes, a save has no answer, a dialog is open or the computer is offline. It tries once for each version, and closing the app also installs it.
-- **Nothing is lost:** the app opens again on the same page with the same work tabs and the calculator with its sums. A window that was hidden, minimized or behind other windows stays that way.
+- **Desktop (Windows and Linux):** the app looks for a new version every 15 minutes for as long as it runs: on screen, minimized or in the tray. It also looks when the computer wakes or is unlocked, and tries again within minutes after a lost connection. A new version downloads by itself. The sidebar shows one row: **Updating** with the percentage, then **Restart to update**.
+- **Restart by itself:** a downloaded update restarts the app when nobody is using it. Out of sight (in the tray, minimized or behind the lock screen), 1 minute without a key, click or movement is enough. On screen it takes 10 minutes.
+- **What it waits for:** a form with unsaved changes, a save without an answer, an open question or small popup, ticked rows, a print, files on their way to WhatsApp, or an offline computer. It tries once for each version, and closing the app also installs it.
+- **Nothing is lost:** the app opens again on the same page with the same work tabs, each with its search, filters, sort and scroll place, the open order or Settings section, and the calculator with its sums. A window that was hidden, minimized or behind other windows stays that way.
 - **Desktop (macOS):** the sidebar shows **Download update**, and the person installs it.
 - **Web:** the wide sidebar shows **Reload to update**. A phone browser shows nothing and gets the new version the next time the page opens. A page never reloads by itself.
 - A restart or reload asked for while a form has unsaved changes warns first, and one asked for during an unanswered save is refused.
@@ -153,12 +154,12 @@ flowchart TD
   New["New version published"] --> Host{"Which app?"}
   Host -->|"Web"| Reload["Wide sidebar: Reload to update"]
   Host -->|"macOS"| Dmg["Sidebar: Download update"]
-  Host -->|"Windows and Linux"| Load["Downloads by itself, sidebar shows the percentage"]
+  Host -->|"Windows and Linux, checked every 15 minutes"| Load["Downloads by itself, sidebar shows the percentage"]
   Load --> Ready["Sidebar: Restart to update"]
   Ready -->|"Tap"| Unsaved{"Unsaved work?"}
-  Ready -->|"10 quiet minutes"| Safe{"Unsaved work, open dialog or offline?"}
+  Ready -->|"1 quiet minute out of sight, 10 on screen"| Safe{"Unsaved work, open question, ticked rows, print, WhatsApp files or offline?"}
   Safe -->|"Yes"| Ready
-  Safe -->|"No"| Restart["Restart, same page, tabs and calculator"]
+  Safe -->|"No"| Restart["Restart, same page, tabs, filters and calculator"]
   Unsaved -->|"No"| Restart
   Unsaved -->|"Yes, confirmed"| Restart
 ```

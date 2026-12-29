@@ -2,9 +2,9 @@
  * Desktop auto-update: the main-process half of the update system.
  *
  * Windows/Linux: electron-updater (generic provider) against the Worker's
- *   /releases/app/desktop. The renderer owns one check schedule; this module
- *   coalesces overlapping IPC requests, downloads silently, and applies on
- *   quit. Status is pushed to the renderer over kc:update:status.
+ *   /releases/app/desktop. This module checks on its own schedule for as long
+ *   as the app runs, tray included, and coalesces the renderer's requests with
+ *   it. It downloads silently and applies on quit. Status is pushed to the renderer over kc:update:status.
  * macOS: unsigned builds cannot self-install, so electron-updater never
  *   starts here. The renderer checks the shared release info and offers the
  *   manual DMG download (kc:open-external).
@@ -12,10 +12,13 @@
 import {
   app,
   ipcMain,
+  net,
+  powerMonitor,
   type BrowserWindow,
   type IpcMainInvokeEvent,
 } from "electron";
 import { compareSemver, releaseVersion } from "@kataria-syntex/shared/semver";
+import { createUpdateSchedule, RETRY_MS } from "./update-schedule";
 
 // Baked at build time by electron/build.ts alongside KC_API_ORIGIN:
 // the deployed Worker that serves /releases/*.
@@ -35,6 +38,16 @@ export type UpdateStatus =
     }
   | { kind: "ready"; version: string }
   | { kind: "error"; message: string };
+
+/** Whether anyone is at the app, and whether it is in the middle of a job. */
+export type AppIdle = {
+  /** Since the last key, click or movement in any app window. */
+  seconds: number;
+  /** In the tray, minimized, or behind the lock screen. */
+  away: boolean;
+  /** Printing, or holding files for WhatsApp. */
+  busy: boolean;
+};
 
 export type UpdateRestartResult =
   { ok: true } | { ok: false; reason: "not_staged" };
@@ -109,6 +122,8 @@ export function initUpdater(
   let updaterPromise: Promise<
     typeof import("electron-updater").autoUpdater
   > | null = null;
+  /** A download is running, so the schedule has nothing to ask. */
+  let downloading = false;
   /** Guard for the one-time listener attachment (see getUpdater below). */
   let listenersAttached = false;
   const getUpdater = () => {
@@ -152,6 +167,7 @@ export function initUpdater(
               return;
             }
             stagedVersion = null;
+            downloading = true;
             broadcast({ kind: "available", version });
           });
           autoUpdater.on("update-not-available", () =>
@@ -168,9 +184,13 @@ export function initUpdater(
           );
           autoUpdater.on("update-downloaded", (info) => {
             stagedVersion = releaseVersion(info.version ?? "");
+            downloading = false;
             broadcast({ kind: "ready", version: stagedVersion });
           });
           autoUpdater.on("error", () => {
+            // A download the network cut off starts again soon by itself.
+            if (downloading) schedule.soon(RETRY_MS);
+            downloading = false;
             broadcast({ kind: "error", message: "update_check_failed" });
           });
         }
@@ -184,8 +204,7 @@ export function initUpdater(
   };
 
   let checkInFlight: Promise<UpdateStatus> | null = null;
-  ipcMain.handle("kc:update:check", (event): Promise<UpdateStatus> => {
-    if (!isTrusted(event)) rejectUntrustedSender();
+  const check = (): Promise<UpdateStatus> => {
     if (checkInFlight) return checkInFlight;
     const flight = (async (): Promise<UpdateStatus> => {
       try {
@@ -218,6 +237,20 @@ export function initUpdater(
       },
     );
     return flight;
+  };
+  const schedule = createUpdateSchedule({
+    online: () => net.isOnline(),
+    downloading: () => downloading,
+    check: async () => (await check()).kind !== "error",
+    setTimer: (run, delay) => setTimeout(run, delay),
+    clearTimer: (timer) => clearTimeout(timer as NodeJS.Timeout),
+  });
+  schedule.start();
+  powerMonitor.on("resume", () => schedule.soon());
+  powerMonitor.on("unlock-screen", () => schedule.soon());
+  ipcMain.handle("kc:update:check", (event): Promise<UpdateStatus> => {
+    if (!isTrusted(event)) rejectUntrustedSender();
+    return check();
   });
   ipcMain.handle(
     "kc:update:restart",

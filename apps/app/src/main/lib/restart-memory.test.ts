@@ -25,6 +25,10 @@ test("an old, future, foreign or broken memory is ignored", () => {
   expect(parse({ href: "https://elsewhere.example" })).toBeNull();
   expect(parse({ tabs: [{ path: "/orders", href: "//x" }] })).toBeNull();
   expect(parse({ tabs: "none" })).toBeNull();
+  expect(parse({ page: "none" })).toBeNull();
+  expect(
+    parse({ tabs: [{ path: "/orders", href: "/orders", views: [] }] }),
+  ).toBeNull();
   expect(parseRestartMemory("{", now)).toBeNull();
   expect(parseRestartMemory(null, now)).toBeNull();
 });

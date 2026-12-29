@@ -42,6 +42,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { todayIso } from "@/ui/lib/date-iso";
@@ -204,9 +205,12 @@ const HistoryList = memo(function HistoryList({
 export function HistoryPage() {
   const account = useAuth((state) => registerAccountKey(state.user));
   const companies = useMasters((state) => state.companies);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useRestartState("/history:search", "");
   const query = useDebouncedValue(search).trim();
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filters, setFilters] = useRestartState<Filters>(
+    "/history:filters",
+    NO_FILTERS,
+  );
   const criteria = useMemo(
     () => ({
       ...(filters.area ? { area: filters.area as HistoryArea } : {}),

@@ -26,6 +26,7 @@ import {
   orderRowsQuery,
 } from "@/lib/job-work-flow-queries";
 import { useMasters } from "@/store/masters";
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { OrderRowsHeader } from "@/ui/components/order-rows/order-rows-header";
 import {
@@ -309,20 +310,28 @@ export function OrderRowsView({
     ORDER_ROW_NEED_DEFS.some((def) => def.id === initialNeedParam)
       ? (initialNeedParam as OrderRowNeedFilter)
       : "all_open";
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useRestartState("/orders:rows-search", "");
   const query = useDebouncedValue(search).trim();
-  const [need, setNeed] = useState<OrderRowNeedFilter>(initialNeed);
+  const [need, setNeed] = useRestartState<OrderRowNeedFilter>(
+    "/orders:need",
+    initialNeed,
+  );
+  // Only a new address picks the chip; the one it opened with already did.
+  const seenNeed = useRef(initialNeedParam);
   useEffect(() => {
     const param = searchParams.get("needs");
+    if (param === seenNeed.current) return;
+    seenNeed.current = param;
     if (param && ORDER_ROW_NEED_DEFS.some((def) => def.id === param)) {
       setNeed(param as OrderRowNeedFilter);
     }
-  }, [searchParams]);
-  const [party, setParty] = useState("");
-  const [worker, setWorker] = useState("");
-  const [denier, setDenier] = useState("");
-  const [color, setColor] = useState("");
-  const [sort, setSort] = useState<RegisterSort<OrderRowSortKey>>(
+  }, [searchParams, setNeed]);
+  const [party, setParty] = useRestartState("/orders:rows-party", "");
+  const [worker, setWorker] = useRestartState("/orders:worker", "");
+  const [denier, setDenier] = useRestartState("/orders:rows-denier", "");
+  const [color, setColor] = useRestartState("/orders:color", "");
+  const [sort, setSort] = useRestartState<RegisterSort<OrderRowSortKey>>(
+    "/orders:rows-sort",
     ROW_SORT_OPTIONS[0].sort,
   );
 
@@ -451,12 +460,12 @@ export function OrderRowsView({
     setWorker("");
     setDenier("");
     setColor("");
-  }, []);
+  }, [setColor, setDenier, setParty, setWorker]);
 
   const clearAll = useCallback(() => {
     setSearch("");
     clearFilters();
-  }, [clearFilters]);
+  }, [clearFilters, setSearch]);
 
   const filters = useMemo(
     () => [
@@ -497,7 +506,18 @@ export function OrderRowsView({
           ]
         : []),
     ],
-    [party, worker, denier, color, parties, colors],
+    [
+      party,
+      parties,
+      worker,
+      denier,
+      color,
+      colors,
+      setParty,
+      setWorker,
+      setDenier,
+      setColor,
+    ],
   );
 
   const summary = firstPage?.summary;

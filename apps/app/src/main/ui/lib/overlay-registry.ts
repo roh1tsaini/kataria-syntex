@@ -112,6 +112,14 @@ export function hasOpenDialog(ignoreLauncher = false): boolean {
   );
 }
 
+/** Windows the address itself opens again, such as Settings and an order. */
+const ADDRESSED_DIALOG = ".settings-dialog";
+
+/** True while a dialog is open that a restart could not bring back. */
+export function hasDialogToLose(): boolean {
+  return anyLive(dialogs, (element) => !element.matches(ADDRESSED_DIALOG));
+}
+
 /**
  * True while a dialog blocks work in the shell: every form, sheet and
  * confirmation that registers, plus the search surfaces. The attached

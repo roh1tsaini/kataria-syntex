@@ -1,3 +1,4 @@
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { OrdersModeSwitch } from "@/ui/components/order-rows/orders-mode-switch";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
@@ -618,12 +619,15 @@ export function OrdersPage() {
   const compactDesktop = useCompactDesktopList();
   const wide = useWideLayout();
   const { confirm, dialog } = useConfirm();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useRestartState("/orders:search", "");
   const query = useDebouncedValue(search).trim();
-  const [status, setStatus] = useState("");
-  const [party, setParty] = useState("");
-  const [denier, setDenier] = useState("");
-  const [sort, setSort] = useState<RegisterSort<SortKey>>(sortOptions[0].sort);
+  const [status, setStatus] = useRestartState("/orders:status", "");
+  const [party, setParty] = useRestartState("/orders:party", "");
+  const [denier, setDenier] = useRestartState("/orders:denier", "");
+  const [sort, setSort] = useRestartState<RegisterSort<SortKey>>(
+    "/orders:sort",
+    sortOptions[0].sort,
+  );
   const [companyTotal, setCompanyTotal] = useState<number | undefined>(
     undefined,
   );
@@ -913,12 +917,12 @@ export function OrdersPage() {
     setStatus("");
     setParty("");
     setDenier("");
-  }, []);
+  }, [setDenier, setParty, setSearch, setStatus]);
   const clearFilters = useCallback(() => {
     setStatus("");
     setParty("");
     setDenier("");
-  }, []);
+  }, [setDenier, setParty, setStatus]);
   const filters = useMemo(
     () => [
       ...(status && !phone
@@ -949,7 +953,7 @@ export function OrdersPage() {
           ]
         : []),
     ],
-    [status, phone, party, parties, denier],
+    [status, phone, party, parties, denier, setStatus, setParty, setDenier],
   );
 
   const rows = useMemo(

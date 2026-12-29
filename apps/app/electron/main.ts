@@ -53,7 +53,7 @@ import { APP_BRAND } from "@kataria-syntex/shared/business";
 import { isPrintPaper } from "@kataria-syntex/shared/print-paper";
 import { releaseVersion } from "@kataria-syntex/shared/semver";
 import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
-import { initUpdater } from "./updater";
+import { initUpdater, type AppIdle } from "./updater";
 import {
   getStartupSettings,
   repairStartupEntry,
@@ -899,11 +899,28 @@ function trackInput(): void {
     contents.on("input-event", touch);
   });
   // Waking the computer is a person arriving, not ten quiet minutes.
+  let locked = false;
   powerMonitor.on("resume", touch);
-  powerMonitor.on("unlock-screen", touch);
-  ipcMain.handle("kc:idle", (event) =>
-    isTrustedSender(event) ? Math.floor((Date.now() - lastInputAt) / 1_000) : 0,
-  );
+  powerMonitor.on("lock-screen", () => {
+    locked = true;
+  });
+  powerMonitor.on("unlock-screen", () => {
+    locked = false;
+    touch();
+  });
+  ipcMain.handle("kc:idle", (event): AppIdle => {
+    const win = mainWindow;
+    if (!isTrustedSender(event) || !win || win.isDestroyed())
+      return { seconds: 0, away: false, busy: true };
+    return {
+      seconds: Math.floor((Date.now() - lastInputAt) / 1_000),
+      away: locked || win.isMinimized() || !win.isVisible(),
+      // The only other window is a sheet on its way to the printer.
+      busy:
+        (wa?.whatsAppHasFiles() ?? false) ||
+        BrowserWindow.getAllWindows().some((other) => other !== win),
+    };
+  });
 }
 
 /** An update nobody asked for must not bring the window forward. */

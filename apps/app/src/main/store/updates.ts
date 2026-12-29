@@ -3,12 +3,13 @@
  * - Web checks on focus, return to the tab, and every thirty minutes. A
  *   routine release stays in Settings; only a live server 426 blocks work.
  * - Electron and Android check on launch, return to the screen, network
- *   return, and every four foreground hours.
+ *   return, and every four hours. Windows and Linux also check every quarter
+ *   hour from the main process (electron/update-schedule.ts), tray included.
  * - Android stages a compatible signed web bundle in the background and applies
  *   it on backgrounding or restart. A native floor switches the flow to the
  *   existing APK installer; Settings starts any APK installation.
  * - Windows/Linux Electron downloads in the background and installs on quit, on
- *   a tap, or by itself after ten quiet minutes with nothing unsaved.
+ *   a tap, or by itself when nobody is at it and nothing is unsaved.
  * - macOS Electron keeps the manual DMG download in Settings.
  *
  * `failure` carries the step that failed so Settings and the blocking dialog
@@ -56,7 +57,9 @@ import { mayRestartQuietly } from "@/lib/auto-restart";
 import { getCalculatorState } from "@/lib/calculator";
 import { rememberWorkspace } from "@/lib/restart-memory";
 import { useWorkTabs } from "@/store/work-tabs";
-import { hasOpenDialog } from "@/ui/lib/overlay-registry";
+import { hasDialogToLose } from "@/ui/lib/overlay-registry";
+import { viewsOf } from "@/lib/restart-views";
+import { workTabPath } from "@/lib/work-route";
 import { hasUnsavedWork } from "@/ui/lib/update-hold";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 
@@ -197,14 +200,16 @@ function rememberScreen(): void {
   if (!userId) return;
   const { tabs, activeId } = useWorkTabs.getState();
   const active = tabs.findIndex((tab) => tab.id === activeId);
-  // Wide Settings lies over the active tab, so that tab is the place to return.
   const { pathname, search, hash } = window.location;
   rememberWorkspace({
     userId,
-    href:
-      (pathname === "/settings" && tabs[active]?.href) ||
-      `${pathname}${search}${hash}`,
-    tabs,
+    href: `${pathname}${search}${hash}`,
+    page: viewsOf(null, workTabPath(pathname)),
+    tabs: tabs.map(({ id, path, href }) => ({
+      path,
+      href,
+      views: viewsOf(id, path),
+    })),
     active,
     calculatorOpen:
       document.querySelector("[data-calculator-scope]:not([inert])") !== null,
@@ -213,9 +218,10 @@ function rememberScreen(): void {
 }
 
 const QUIET_CHECK_MS = 30_000;
+const TICKED_ROWS = ".order-rows-selection-bar, .jw-bulk-bar";
 const TRIED_KEY = "threads-quiet-restart.v1";
 
-/** Windows and Linux: ten quiet minutes and nothing to lose, then restart. */
+/** Windows and Linux: nobody at the app and nothing to lose, then restart. */
 function watchQuietRestart(): void {
   const desktop = desktopBridge();
   if (!desktop) return;
@@ -225,19 +231,27 @@ function watchQuietRestart(): void {
     if (running || status !== "ready") return;
     running = true;
     void (async () => {
-      const allowed = async () =>
-        mayRestartQuietly({
+      const allowed = async () => {
+        const idle = await desktop.appIdle();
+        return mayRestartQuietly({
           ready: useUpdates.getState().status === "ready",
           version: latestVersion,
-          idleSeconds: await desktop.idleSeconds(),
+          idleSeconds: idle.seconds,
+          away: idle.away,
+          // Ticked rows are a job half done, and no address holds them.
+          busy: idle.busy || document.querySelector(TICKED_ROWS) !== null,
           unsaved: hasUnsavedWork(),
-          dialogOpen: hasOpenDialog(),
+          dialogOpen: hasDialogToLose(),
           online: navigator.onLine,
           triedVersion: localStorage.getItem(TRIED_KEY),
         });
+      };
       if (!latestVersion || !(await allowed())) return;
       localStorage.setItem(TRIED_KEY, latestVersion);
       await useUpdates.getState().installUpdate({ quiet: true });
+      // Nothing was installed after all, so this version gets its try back.
+      if (useUpdates.getState().status !== "ready")
+        localStorage.removeItem(TRIED_KEY);
     })()
       .catch(() => {
         // The card and Settings keep their own Restart button.

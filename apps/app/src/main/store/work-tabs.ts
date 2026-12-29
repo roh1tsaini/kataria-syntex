@@ -57,8 +57,9 @@ type WorkTabs = {
    *  is left to show. */
   reconcile: (allowedPaths: string[]) => string | null;
   reset: () => void;
-  /** Reopens the strip an update restart closed. */
-  restore: (pages: readonly WorkPage[], active: number) => void;
+  /** Reopens the strip an update restart closed. Returns the new tab id of
+   *  each page, or null for a page that no longer opens. */
+  restore: (pages: readonly WorkPage[], active: number) => (string | null)[];
 };
 
 const origin = "https://workspace.invalid";
@@ -168,14 +169,16 @@ export const useWorkTabs = create<WorkTabs>()((set, get) => ({
     const wanted = pages[active];
     let activeId: string | null = null;
     const tabs: WorkTab[] = [];
-    for (const page of pages) {
+    const ids = pages.map((page) => {
       const whatsApp = page.path === WHATSAPP_TAB_PATH;
-      if (whatsApp ? tabs.some(isWhatsAppTab) : !validPage(page)) continue;
+      if (whatsApp ? tabs.some(isWhatsAppTab) : !validPage(page)) return null;
       const tab = newTab(page);
       tabs.push(tab);
       if (page === wanted) activeId = tab.id;
-    }
+      return tab.id;
+    });
     set({ tabs, activeId: activeId ?? tabs[0]?.id ?? null });
+    return ids;
   },
 }));
 

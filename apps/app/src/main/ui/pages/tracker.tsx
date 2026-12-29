@@ -71,6 +71,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -918,15 +919,24 @@ export function TrackerPage() {
     [colorQuery.data],
   );
 
-  const [view, setView] = useState<TrackerView>("orders");
-  const [search, setSearch] = useState("");
+  const [view, setView] = useRestartState<TrackerView>(
+    "/tracker:view",
+    "orders",
+  );
+  const [search, setSearch] = useRestartState("/tracker:search", "");
   const queryText = useDebouncedValue(search).trim();
-  const [party, setParty] = useState("");
-  const [worker, setWorker] = useState("");
-  const [denier, setDenier] = useState("");
-  const [color, setColor] = useState("");
-  const [period, setPeriod] = useState<RegisterPeriod>("all");
-  const [sort, setSort] = useState<RegisterSort<"date">>(TRACKER_DEFAULT_SORT);
+  const [party, setParty] = useRestartState("/tracker:party", "");
+  const [worker, setWorker] = useRestartState("/tracker:worker", "");
+  const [denier, setDenier] = useRestartState("/tracker:denier", "");
+  const [color, setColor] = useRestartState("/tracker:color", "");
+  const [period, setPeriod] = useRestartState<RegisterPeriod>(
+    "/tracker:period",
+    "all",
+  );
+  const [sort, setSort] = useRestartState<RegisterSort<"date">>(
+    "/tracker:sort",
+    TRACKER_DEFAULT_SORT,
+  );
   const [selectedEntry, setSelectedEntry] = useState<TrackerEntry | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -1062,12 +1072,12 @@ export function TrackerPage() {
     setDenier("");
     setColor("");
     setPeriod("all");
-  }, []);
+  }, [setColor, setDenier, setParty, setPeriod, setWorker]);
 
   const clearAll = useCallback(() => {
     setSearch("");
     clearFilters();
-  }, [clearFilters]);
+  }, [clearFilters, setSearch]);
 
   const activeFilters = useMemo(() => {
     const list: { key: string; label: string; onRemove: () => void }[] = [];
@@ -1107,7 +1117,21 @@ export function TrackerPage() {
       });
     }
     return list;
-  }, [view, party, worker, denier, color, period, parties, colors]);
+  }, [
+    view,
+    party,
+    worker,
+    denier,
+    color,
+    period,
+    parties,
+    setParty,
+    setWorker,
+    setDenier,
+    colors,
+    setColor,
+    setPeriod,
+  ]);
 
   const hasCriteria = Boolean(queryText) || activeFilters.length > 0;
 
@@ -1203,10 +1227,13 @@ export function TrackerPage() {
     />
   );
 
-  const handlePickWorker = useCallback((workerId: string) => {
-    setWorker(workerId);
-    setView("orders");
-  }, []);
+  const handlePickWorker = useCallback(
+    (workerId: string) => {
+      setWorker(workerId);
+      setView("orders");
+    },
+    [setView, setWorker],
+  );
 
   return (
     <PageLayout width="wide" className="tracker-page">

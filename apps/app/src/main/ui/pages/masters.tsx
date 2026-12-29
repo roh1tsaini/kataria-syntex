@@ -75,6 +75,7 @@ import {
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
@@ -538,8 +539,11 @@ export function MastersPage() {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
   const [criteriaKind, setCriteriaKind] = useState(requestedKind);
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<RegisterSort<"name">>(SORTS[0].sort);
+  const [search, setSearch] = useRestartState("/masters:search", "");
+  const [sort, setSort] = useRestartState<RegisterSort<"name">>(
+    "/masters:sort",
+    SORTS[0].sort,
+  );
   if (criteriaKind !== requestedKind) {
     setCriteriaKind(requestedKind);
     setSearch("");

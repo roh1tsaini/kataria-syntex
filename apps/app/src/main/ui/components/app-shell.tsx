@@ -53,7 +53,7 @@ import {
   supportsWhatsAppTab,
   type WhatsAppCommand,
 } from "@/lib/platform-whatsapp";
-import { restartCalculator } from "@/lib/restart-memory";
+import { restartCalculator, restartWorkHref } from "@/lib/restart-memory";
 import { useShell } from "@/store/shell";
 import {
   WHATSAPP_TAB_PATH,
@@ -2004,7 +2004,8 @@ function Shell({
   }, [settingsWide]);
   const firstPath = firstWorkPath();
   const fallbackPath = firstPath === "/settings" ? "/" : firstPath;
-  const lastWorkHref = useRef(fallbackPath);
+  const [restartHref] = useState(() => restartWorkHref(user?.id));
+  const lastWorkHref = useRef(restartHref ?? fallbackPath);
   const currentHref = `${location.pathname}${location.search}${location.hash}`;
   useLayoutEffect(() => {
     if (location.pathname !== "/settings") lastWorkHref.current = currentHref;

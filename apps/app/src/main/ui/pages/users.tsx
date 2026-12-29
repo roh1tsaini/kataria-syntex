@@ -52,6 +52,7 @@ import {
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { foldSearch } from "@kataria-syntex/shared/format";
@@ -211,8 +212,11 @@ export function UsersPage() {
       me ? query.data?.filter((user) => canManageUser(me, user)) : undefined,
     [me, query.data],
   );
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<RegisterSort<"name">>(SORTS[0].sort);
+  const [search, setSearch] = useRestartState("/users:search", "");
+  const [sort, setSort] = useRestartState<RegisterSort<"name">>(
+    "/users:sort",
+    SORTS[0].sort,
+  );
   const users = useMemo(() => {
     const words = foldSearch(search.trim()).split(/\s+/).filter(Boolean);
     const list = (people ?? []).filter((user) => {

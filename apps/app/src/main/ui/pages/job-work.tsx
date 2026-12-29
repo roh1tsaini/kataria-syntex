@@ -115,6 +115,7 @@ import {
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
+import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
@@ -1008,9 +1009,14 @@ export function JobWorkPage() {
     );
   }, [params, setParams]);
 
-  const [filter, setFilter] = useState<LotFilter>("out");
-  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useRestartState<LotFilter>(
+    "/job-work:filter",
+    "out",
+  );
+  const [selectedWorkerId, setSelectedWorkerId] = useRestartState<
+    string | null
+  >("/job-work:selectedWorkerId", null);
+  const [search, setSearch] = useRestartState("/job-work:search", "");
   const debouncedSearch = useDebouncedValue(search).trim();
   const [selectedLotIds, setSelectedLotIds] = useState<Set<string>>(new Set());
   const [selectedRejectIds, setSelectedRejectIds] = useState<Set<string>>(
