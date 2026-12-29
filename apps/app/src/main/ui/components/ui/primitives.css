@@ -526,6 +526,17 @@
   );
 }
 
+/* The one line that splits a menu into groups. The room above and below it is
+   the menu's own padding, so a row stands as far from the line as it does from
+   the menu's edge. */
+.ui-menu-divider {
+  flex-shrink: 0;
+  height: 0;
+  margin: var(--menu-padding) 0;
+  border: 0;
+  border-top: var(--border-w) solid var(--border);
+}
+
 /* A popup that can cut its own list off scrolls here, inside its content box,
    never on the popup: the popup paints the fill, radius and ring, so its
    surface stays whole and a child such as `.ui-select-search` keeps its own

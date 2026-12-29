@@ -129,7 +129,7 @@ function WideRegisterMenu({
               {actions.map((action, index) => (
                 <Fragment key={action.label}>
                   {dividerBefore(index) && (
-                    <menu.Separator className="register-menu-divider" />
+                    <menu.Separator className="ui-menu-divider" />
                   )}
                   <RegisterMenuAction menu={menu} action={action} />
                 </Fragment>

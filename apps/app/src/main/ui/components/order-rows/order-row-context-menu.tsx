@@ -100,7 +100,7 @@ export function OrderRowContextMenu({
       role="menu"
       tabIndex={-1}
       aria-label={label}
-      className="order-row-context-menu"
+      className="register-menu-popover order-row-context-menu"
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(event) => event.preventDefault()}
     >
@@ -109,14 +109,14 @@ export function OrderRowContextMenu({
         return (
           <Fragment key={action.label}>
             {dividerBefore(index) && (
-              <div role="separator" className="order-row-context-divider" />
+              <div role="separator" className="ui-menu-divider" />
             )}
             <button
               type="button"
               role="menuitem"
               disabled={action.disabled}
               data-destructive={action.destructive || undefined}
-              className="order-row-context-item"
+              className="register-menu-item ui-menu-item"
               aria-label={action.name}
               onClick={() => {
                 if (action.disabled) return;
@@ -124,7 +124,7 @@ export function OrderRowContextMenu({
                 action.onSelect?.();
               }}
             >
-              {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
+              {Icon && <Icon aria-hidden />}
               <span>{action.label}</span>
             </button>
           </Fragment>

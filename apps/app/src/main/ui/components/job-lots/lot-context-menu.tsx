@@ -6,7 +6,6 @@ import { Fragment, type ReactElement } from "react";
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 import { Link } from "react-router-dom";
 import type { RegisterAction } from "@/ui/components/register-card";
-import "./job-lots.css";
 
 export function LotContextMenu({
   actions,
@@ -24,7 +23,10 @@ export function LotContextMenu({
           collisionPadding={12}
           className="isolate z-(--z-popover)"
         >
-          <ContextMenuPrimitive.Popup className="jw-context-menu-popup">
+          <ContextMenuPrimitive.Popup
+            data-slot="menu-content"
+            className="register-menu-popover"
+          >
             {actions.map((action, index) => {
               const Icon = action.icon;
               const dividerBefore =
@@ -34,12 +36,12 @@ export function LotContextMenu({
               return (
                 <Fragment key={action.label}>
                   {dividerBefore && (
-                    <ContextMenuPrimitive.Separator className="jw-context-menu-sep" />
+                    <ContextMenuPrimitive.Separator className="ui-menu-divider" />
                   )}
                   <ContextMenuPrimitive.Item
                     disabled={action.disabled}
                     data-destructive={action.destructive || undefined}
-                    className="jw-context-menu-item"
+                    className="register-menu-item ui-menu-item"
                     aria-label={action.name}
                     {...(action.href
                       ? { render: <Link to={action.href} /> }

@@ -628,66 +628,12 @@
 
 /* ── Right-click context menu on PC ─────────────────────────────────────── */
 
+/* The shared menu surface, placed at the pointer. */
 .order-row-context-menu {
   position: fixed;
   z-index: var(--z-popover);
   min-width: 220px;
   max-width: 280px;
-  padding: var(--menu-padding);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--popover);
-  color: var(--popover-foreground);
-  display: grid;
-  gap: 2px;
-}
-
-.order-row-context-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1-5) var(--space-2-5);
-  min-height: var(--row-h-menu);
-  border: 0;
-  border-radius: var(--radius-inner);
-  background: transparent;
-  color: var(--popover-foreground);
-  font-size: var(--text-body);
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-}
-
-.order-row-context-item:hover,
-.order-row-context-item:focus-visible {
-  background: var(--quiet-hover);
-  outline: none;
-}
-
-.order-row-context-item:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: -2px;
-}
-
-.order-row-context-item[data-destructive="true"] {
-  color: var(--destructive);
-}
-
-.order-row-context-item[data-destructive="true"]:hover,
-.order-row-context-item[data-destructive="true"]:focus-visible {
-  background: var(--destructive-soft);
-}
-
-.order-row-context-item:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.order-row-context-divider {
-  height: var(--border-w);
-  margin: var(--space-1) 0;
-  background: var(--border);
 }
 
 /* ── Compact Order details summary and row progress ─────────────────────── */

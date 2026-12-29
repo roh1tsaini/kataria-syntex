@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { ComponentType, ReactNode, RefObject } from "react";
 import { FieldActionSheet } from "./ui/action-sheet";
 import { Button } from "./ui/button";
@@ -65,23 +66,29 @@ function WideMoreMenuOverlay({
             className={popupClassName}
           >
             <Scroll>
-              {items.map((item) => {
+              {items.map((item, index) => {
                 const Icon = item.icon;
                 return (
-                  <menu.Item
-                    key={item.id}
-                    disabled={item.disabled}
-                    className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-(--quiet-hover) data-highlighted:text-foreground data-[destructive]:text-destructive [&_svg]:size-(--icon-size)"
-                    data-destructive={item.destructive || undefined}
-                    onClick={() => {
-                      if (item.disabled) return;
-                      onOpenChange(false);
-                      item.onSelect();
-                    }}
-                  >
-                    {Icon && <Icon aria-hidden="true" />}
-                    {item.label}
-                  </menu.Item>
+                  <Fragment key={item.id}>
+                    {index > 0 &&
+                      item.destructive &&
+                      !items[index - 1].destructive && (
+                        <menu.Separator className="ui-menu-divider" />
+                      )}
+                    <menu.Item
+                      disabled={item.disabled}
+                      className="register-menu-item ui-menu-item"
+                      data-destructive={item.destructive || undefined}
+                      onClick={() => {
+                        if (item.disabled) return;
+                        onOpenChange(false);
+                        item.onSelect();
+                      }}
+                    >
+                      {Icon && <Icon aria-hidden="true" />}
+                      {item.label}
+                    </menu.Item>
+                  </Fragment>
                 );
               })}
             </Scroll>

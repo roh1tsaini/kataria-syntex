@@ -141,7 +141,7 @@ export function RegisterFilterMenu({
               >
                 <div className="ui-popup-scroll register-filter-menu-scroll">
                   {children}
-                  <Menu.Separator className="register-filter-menu-divider" />
+                  <Menu.Separator className="ui-menu-divider" />
                   <Menu.Item
                     disabled={activeCount === 0}
                     closeOnClick={false}

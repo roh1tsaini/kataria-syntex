@@ -772,60 +772,6 @@ div.jw-reject-check {
   border-bottom: 0;
 }
 
-/* ── Context menu (right-click) ─────────────────────────────────────────────── */
-
-.jw-context-menu-popup {
-  min-width: 13rem;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--popover);
-  color: var(--popover-foreground);
-  padding: var(--menu-padding);
-  outline: none;
-}
-
-.jw-context-menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--row-h-menu);
-  padding: var(--space-1-5) var(--space-2-5);
-  border-radius: var(--radius-control);
-  font-size: var(--text-body);
-  cursor: pointer;
-  outline: none;
-}
-
-.jw-context-menu-item[data-highlighted] {
-  background: var(--quiet-hover);
-  color: var(--foreground);
-}
-
-.jw-context-menu-item[data-destructive] {
-  color: var(--destructive);
-}
-
-.jw-context-menu-item[data-destructive][data-highlighted] {
-  background: var(--destructive-soft);
-}
-
-.jw-context-menu-item[data-disabled] {
-  opacity: 0.45;
-  pointer-events: none;
-}
-
-.jw-context-menu-item svg {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  flex-shrink: 0;
-}
-
-.jw-context-menu-sep {
-  height: var(--border-w);
-  background: var(--border);
-  margin: var(--space-1) 0;
-}
-
 /* ── Phone action spacing ───────────────────────────────────────────────────── */
 
 @media (width < 768px) {

@@ -102,6 +102,7 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 - On and off is always the shared switch, and a value in steps is always minus, value, plus.
 - Icons come from one family at one size and stroke. Refresh, reload and try again are always the single clockwise arrow a browser uses (`RotateCw`), and undo is the counter-clockwise one.
 - A row that can be chosen highlights as one whole row, never as a box inside the row.
+- A line that splits a menu has the same room above and below it as the menu has at its edge. Every menu uses the one shared line (`.ui-menu-divider`), so a right-click menu and a three-dot menu look the same.
 - The sign-in buttons sit at the bottom of the phone screen.
 - A popup has one Close button, and cards keep their outline.
 - A fix covers every screen with the same problem, not only the one in the report.

@@ -200,3 +200,17 @@ test("the stylesheet layers keep their order whichever file loads first", () => 
     ),
   ).toBeGreaterThanOrEqual(0);
 });
+
+test("every menu is split by the one shared line", () => {
+  // A second divider style is how one menu ends up spaced unlike the next.
+  const offenders = components(here).flatMap((path) =>
+    [
+      ...readFileSync(path, "utf8").matchAll(
+        /(?:\.Separator|role="separator")[^>]*?className="([^"]+)"/g,
+      ),
+    ]
+      .filter(([, name]) => name !== "ui-menu-divider")
+      .map(([, name]) => `${nameOf(path)}: ${name}`),
+  );
+  expect(offenders).toEqual([]);
+});
