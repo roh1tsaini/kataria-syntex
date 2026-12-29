@@ -8,11 +8,16 @@ These rules come from Rohit. Read this file first in every session. If an older 
 - The main agent is the central brain. It reads and understands things itself, guides the work, and is responsible for all of it.
 - It does the work itself when that is better, and uses sub-agents when that makes sense. It does not blindly hand everything over.
 - It reviews and checks everything a sub-agent makes before calling it done.
-- It saves its own tokens, but never at the cost of quality. Sub-agent usage is not a concern.
+- It saves its own tokens by giving suitable work to sub-agents, but never at the cost of quality. Sub-agent usage is not a concern.
 
 ## Sub-agent model
 
-Use only Gemini Helium (`gemini-helium`, from the Antigravity provider) at `high` for sub-agents, and only when a task needs them. If it is not available, tell Rohit. Do not swap in another.
+Use only Gemini Helium (`gemini-helium`, from an Antigravity provider) for sub-agents, and only when a task needs them. If it is not available, tell Rohit. Do not swap in another.
+
+- `high`: ordinary, clearly scoped work.
+- `xhigh`: complex work, such as business logic, work across many parts of the app, hard bugs or detailed design.
+- The main agent decides the approach and gives a clear brief. The sub-agent follows that brief, does not make its own decisions and asks when something is unclear.
+- The main agent reviews the result and sends back corrections until it is right.
 
 ## The app
 

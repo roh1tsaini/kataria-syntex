@@ -89,7 +89,7 @@
 - The coordinator can perform work directly. It guides sub-agents, reviews their results and integrates finished work.
 - When work has multiple independent parts, summon sub-agents to handle them in parallel. Keep each scope whole, avoid overlapping edits, and have each sub-agent review and verify its own work end-to-end.
 - Honor explicit single-agent requests, skipping separate audit and final-check agents when Rohit asks for one agent.
-- Brief sub-agents clearly so they can act with full agency and carry their whole scope to done without asking the coordinator at every step.
+- Brief sub-agents clearly so they can carry their whole scope to done. They follow the coordinator's brief and direction (`WORKING-RULES.md` Sub-agent model).
 - Substantial forms and detail tasks use dedicated pages. Quick filters and ordinary choices stay in context on phone and wide layouts. Presentation and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
 - Fix doc rules that cause stalling, start questions or poor UI.
 
