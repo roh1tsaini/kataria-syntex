@@ -163,6 +163,7 @@ const FRAME_MODULE_NAMES = [
   "telegram-bot",
   "telegram-bot-actions",
   "telegram-bot-common",
+  "telegram-bot-flows",
   "telegram-bot-views",
   "telegram-gateway",
   "telegram-html",

@@ -1,11 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { telegramPendingActions } from "./telegram-admin";
+import { object, string } from "zod";
 import {
+  advanceTelegramDraft,
   cancelTelegramPendingAction,
   consumeTelegramPendingAction,
   createTelegramPendingAction,
+  deleteTelegramDraft,
+  isTelegramDraftExpired,
+  parseTelegramDraftPayload,
+  readTelegramDraft,
+  replaceTelegramDraft,
+  telegramPendingActions,
   type TelegramPendingActionExpectation,
 } from "./telegram-admin";
+import { testTidb } from "../lib/test-tidb";
 import type { Transaction } from "../lib/db";
 import { AuthorizationError } from "../auth/errors";
 import {
@@ -49,6 +57,7 @@ function actor(actorId: number, updateId: number) {
       actorId,
       chatId: developer ? actorId : -100999,
       chatType: developer ? "private" : "supergroup",
+      source: "message",
       messageTimestamp: Math.floor(now / 1000),
     },
     now,
@@ -307,5 +316,105 @@ describe("Telegram pending actions", () => {
         payload: { otpCode: "123456" },
       }),
     ).rejects.toThrow("invalid_telegram_action");
+  });
+});
+
+describe("Telegram drafts", () => {
+  test("replaces per actor and chat, deduplicates update_id, enforces revision CAS and Zod-validates reads", async () => {
+    const t = testTidb();
+    const now = Date.now();
+    const schema = object({ name: string().min(1) });
+    const first = await replaceTelegramDraft(
+      t.db,
+      {
+        actorId: "12345",
+        chatId: "12345",
+        kind: "add",
+        step: "name",
+        payload: { name: "Ravi" },
+        updateId: "100",
+      },
+      now,
+    );
+    expect(first?.revision).toBe(1);
+    expect(isTelegramDraftExpired(first!, now)).toBe(false);
+    // Duplicate update_id is ignored.
+    expect(
+      await replaceTelegramDraft(
+        t.db,
+        {
+          actorId: "12345",
+          chatId: "12345",
+          kind: "add",
+          step: "name",
+          payload: { name: "Other" },
+          updateId: "100",
+        },
+        now,
+      ),
+    ).toBeNull();
+    // Advance bumps revision and renews expiry.
+    const next = await advanceTelegramDraft(
+      t.db,
+      {
+        actorId: "12345",
+        chatId: "12345",
+        expectedRevision: 1,
+        expectedKind: "add",
+        expectedStep: "name",
+        step: "phone",
+        payload: { name: "Ravi Kumar" },
+        updateId: "101",
+      },
+      now + 60_000,
+    );
+    expect(next?.revision).toBe(2);
+    expect(Date.parse(next!.expiresAt)).toBe(now + 60_000 + 15 * 60_000);
+    // Stale revision cannot advance again (double tap).
+    expect(
+      await advanceTelegramDraft(
+        t.db,
+        {
+          actorId: "12345",
+          chatId: "12345",
+          expectedRevision: 1,
+          expectedKind: "add",
+          expectedStep: "name",
+          step: "phone",
+          payload: { name: "Stale" },
+          updateId: "102",
+        },
+        now + 60_000,
+      ),
+    ).toBeNull();
+    // Valid JSON parses; malformed JSON returns null.
+    const loaded = await readTelegramDraft(t.db, "12345", "12345");
+    expect(parseTelegramDraftPayload(loaded!, schema)?.payload).toEqual({
+      name: "Ravi Kumar",
+    });
+    expect(
+      parseTelegramDraftPayload(
+        { ...loaded!, payloadJson: '{"wrong":1}' },
+        schema,
+      ),
+    ).toBeNull();
+    // Starting a new flow replaces the old one cleanly.
+    const replaced = await replaceTelegramDraft(
+      t.db,
+      {
+        actorId: "12345",
+        chatId: "12345",
+        kind: "find",
+        step: "query",
+        payload: {},
+        updateId: "103",
+      },
+      now + 120_000,
+    );
+    expect(replaced?.kind).toBe("find");
+    expect(replaced?.revision).toBe(3);
+    expect(await deleteTelegramDraft(t.db, "12345", "12345", 2)).toBe(false);
+    expect(await deleteTelegramDraft(t.db, "12345", "12345", 3)).toBe(true);
+    expect(await readTelegramDraft(t.db, "12345", "12345")).toBeNull();
   });
 });

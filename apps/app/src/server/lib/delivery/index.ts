@@ -7,6 +7,7 @@ import type { Env } from "../../env";
 import { deliverByTelegram } from "./telegram";
 
 export type NoticePerson = Readonly<{
+  id: string;
   name: string;
   role: UserRole;
   phone: string | null;

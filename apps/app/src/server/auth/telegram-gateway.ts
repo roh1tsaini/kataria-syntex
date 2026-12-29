@@ -5,7 +5,7 @@
  */
 import type { Env } from "../env";
 import { consumeFastBudget } from "../lib/fast-budget";
-import { answerTelegramCallback, sendTelegramMessage } from "../lib/telegram";
+import { sendTelegramMessage } from "../lib/telegram";
 import {
   createTelegramActor,
   isFreshTelegramMessage,
@@ -14,7 +14,7 @@ import {
 } from "./telegram-authority";
 import { handleTelegramBotUpdate } from "./telegram-bot";
 import { parseTelegramCommand, type TelegramUpdate } from "./telegram-input";
-import { replies, toasts } from "./telegram-messages";
+import { replies } from "./telegram-messages";
 
 export async function handleTelegramUpdate(
   env: Env,
@@ -47,15 +47,9 @@ export async function handleTelegramUpdate(
     firstName: sender.first_name,
     chatId: message.chat.id,
     chatType: message.chat.type,
+    source: incoming ? "callback" : "message",
     messageTimestamp: message.date,
   });
-  if (!actor) {
-    if (
-      incoming &&
-      telegramChatTrust(env, message.chat.type, message.chat.id, sender.id)
-    )
-      await answerTelegramCallback(env, incoming.id, toasts.expiredMenu);
-    return;
-  }
+  if (!actor) return;
   await handleTelegramBotUpdate(env, actor, update);
 }

@@ -225,7 +225,12 @@ export async function startLogin(
     let notice: Notice | null = null;
     // The waiting developer's code came from /setup, so nothing is sent.
     if (account && role && account.status === "active") {
-      const person = { name: account.name, role, phone: account.phone };
+      const person = {
+        id: account.id,
+        name: account.name,
+        role,
+        phone: account.phone,
+      };
       if (!held)
         notice = {
           kind: "sign-in-code",
@@ -408,7 +413,12 @@ export async function claimLogin(
     }
     return {
       userId: account.id,
-      person: { name: account.name, role, phone: account.phone },
+      person: {
+        id: account.id,
+        name: account.name,
+        role,
+        phone: account.phone,
+      },
       deviceLabel: meta.label,
       newDevice: !existingDevice || !!existingDevice.revokedAt,
       session,

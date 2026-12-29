@@ -16,11 +16,19 @@ const messageReference = object({
   date: number().int().nonnegative().safe(),
   chat,
 });
+const contact = object({
+  phone_number: string().min(1).max(32),
+  user_id: numericId.optional(),
+});
 const message = messageReference.extend({
   from: sender.optional(),
   sender_chat: unknown().optional(),
   text: string().max(4096).optional(),
-  reply_to_message: object({ from: sender.optional() }).optional(),
+  contact: contact.optional(),
+  reply_to_message: object({
+    message_id: numericId.optional(),
+    from: sender.optional(),
+  }).optional(),
 });
 
 /** Only the message and callback fields the app uses survive parsing. */
@@ -40,60 +48,35 @@ export const telegramUpdateSchema = object({
 }).refine((value) => !(value.message && value.callback_query));
 export type TelegramUpdate = z.infer<typeof telegramUpdateSchema>;
 
-const commandNames = [
-  "start",
-  "help",
-  "status",
-  "whoami",
-  "setup",
-  "users",
-  "add_user",
-  "edit_user",
-  "block_user",
-  "unblock_user",
-  "reset_user",
-  "devices",
-  "revoke_device",
-  "codes",
-  "code",
-  "logs",
-  "history",
-] as const;
+const commandNames = ["start", "menu", "setup", "cancel"] as const;
 export type TelegramCommandName = (typeof commandNames)[number];
+
 export function parseTelegramCommand(
   text: string,
-): { name: TelegramCommandName; argument: string } | null {
-  const match =
-    /^\/([a-z_]{1,32})(?:@[a-z0-9_]{1,64})?(?:\s+([\s\S]*))?$/i.exec(
-      text.trim(),
-    );
+): { name: TelegramCommandName } | null {
+  const match = /^\/([a-z_]{1,32})(?:@[a-z0-9_]{1,64})?(?:\s+[\s\S]*)?$/i.exec(
+    text.trim(),
+  );
   const name = match?.[1]?.toLowerCase();
   if (!name || !(commandNames as readonly string[]).includes(name)) return null;
-  return {
-    name: name as TelegramCommandName,
-    argument: match?.[2]?.trim() ?? "",
-  };
+  return { name: name as TelegramCommandName };
 }
 
-/** A backslash escapes a pipe or another backslash; other characters remain literal. */
-export function telegramFields(argument: string): string[] {
-  if (argument.length > 4096) throw new Error("invalid_command_fields");
-  const fields: string[] = [];
-  let field = "";
-  for (let index = 0; index < argument.length; index++) {
-    const char = argument[index];
-    const next = argument[index + 1];
-    if (char === "\\" && (next === "|" || next === "\\")) {
-      field += next;
-      index++;
-    } else if (char === "|") {
-      fields.push(field.trim());
-      field = "";
-    } else field += char;
-  }
-  fields.push(field.trim());
-  if (fields.length > 12) throw new Error("invalid_command_fields");
-  return fields;
+/** Compact positive Telegram user ID for group button ownership checks. */
+export function telegramCompactActorId(actorId: string): string {
+  if (!/^[1-9]\d{0,15}$/.test(actorId)) throw new Error("invalid_actor_id");
+  const numeric = Number(actorId);
+  if (!Number.isSafeInteger(numeric) || numeric <= 0)
+    throw new Error("invalid_actor_id");
+  return numeric.toString(36);
+}
+
+export function telegramExpandActorId(value: string): string | null {
+  if (!/^[0-9a-z]{1,12}$/.test(value)) return null;
+  const numeric = Number.parseInt(value, 36);
+  if (!Number.isSafeInteger(numeric) || numeric <= 0) return null;
+  const roundTrip = numeric.toString(36);
+  return roundTrip === value ? String(numeric) : null;
 }
 
 /** Two UUIDs fit inside a Telegram button's 64-byte callback limit. */

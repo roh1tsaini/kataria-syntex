@@ -1106,8 +1106,13 @@ jobs:
           RESPONSE=$(curl -fsS --max-time 20 -X POST \
             "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
             -H 'Content-Type: application/json' \
-            --data "$(jq -n --arg url "$WEBHOOK_URL" --arg secret "$TELEGRAM_WEBHOOK_SECRET" '{url:$url,secret_token:$secret}')")
+            --data "$(jq -n --arg url "$WEBHOOK_URL" --arg secret "$TELEGRAM_WEBHOOK_SECRET" '{url:$url,secret_token:$secret,allowed_updates:["message","callback_query"]}')")
           echo "$RESPONSE" | jq -e '.ok == true' >/dev/null
+          COMMANDS_RESPONSE=$(curl -fsS --max-time 20 -X POST \
+            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setMyCommands" \
+            -H 'Content-Type: application/json' \
+            --data "$(jq -n '{commands:[{command:"menu",description:"Open the menu"},{command:"cancel",description:"Stop what I am doing"}]}')")
+          echo "$COMMANDS_RESPONSE" | jq -e '.ok == true' >/dev/null
 
   cleanup-artifacts:
     name: "Clean up this run and older Pipeline runs"

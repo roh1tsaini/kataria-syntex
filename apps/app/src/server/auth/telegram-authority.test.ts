@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AuthorizationError } from "./errors";
 import {
+  assertVerifiedTelegramActor,
   createTelegramActor,
   telegramTrust,
   validTelegramWebhookSecret,
@@ -23,6 +24,7 @@ function metadata(
     actorId: 12345,
     chatId: 12345,
     chatType: "private",
+    source: "message",
     messageTimestamp: Math.floor(now / 1000),
     ...changes,
   };
@@ -55,7 +57,7 @@ describe("Telegram actors", () => {
     expect(validTelegramWebhookSecret(env, "x".repeat(32))).toBe(false);
   });
 
-  test("requires the timing-safe webhook secret, a trusted chat and a fresh message", () => {
+  test("requires the timing-safe webhook secret, a trusted chat and a fresh typed message", () => {
     const now = 1_800_000_000_000;
     const refused = (
       changes: Partial<TelegramActorMetadata>,
@@ -75,6 +77,24 @@ describe("Telegram actors", () => {
     refused({ messageTimestamp: (now - 301_000) / 1000 });
     refused({ messageTimestamp: now / 1000 + 1 });
     refused({ actorId: Number.MAX_SAFE_INTEGER + 1 });
+  });
+
+  test("treats button taps on old menus as fresh when they arrive", () => {
+    const now = 1_800_000_000_000;
+    const weekAgo = Math.floor(now / 1000) - 7 * 86_400;
+    const actor = createTelegramActor(
+      env,
+      env.TELEGRAM_WEBHOOK_SECRET,
+      metadata(now, { source: "callback", messageTimestamp: weekAgo }),
+      now,
+    );
+    expect(actor).not.toBeNull();
+    expect(actor?.source).toBe("callback");
+    expect(() => assertVerifiedTelegramActor(actor!, now)).not.toThrow();
+    // A cached callback actor still expires 5 minutes after arrival.
+    expect(() => assertVerifiedTelegramActor(actor!, now + 301_000)).toThrow(
+      AuthorizationError,
+    );
   });
 
   test("the developer's own chat and the group carry different trust", () => {
@@ -107,7 +127,7 @@ describe("Telegram actors", () => {
     }
   });
 
-  test("accepts the five-minute boundary and requires the original callback message timestamp", () => {
+  test("accepts the five-minute boundary for typed messages", () => {
     const now = 1_800_000_000_000;
     const actor = createTelegramActor(
       env,

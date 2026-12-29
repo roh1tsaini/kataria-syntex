@@ -146,6 +146,7 @@ export function telegramActor(
     firstName,
     chatId: developer ? 12345 : Number(env.TELEGRAM_GROUP_ID),
     chatType: developer ? "private" : "supergroup",
+    source: "message",
     messageTimestamp: Math.floor(Date.now() / 1000),
   });
   if (!actor) throw new Error("actor_factory_failed");

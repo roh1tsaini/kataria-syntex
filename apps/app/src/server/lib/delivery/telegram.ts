@@ -1,4 +1,4 @@
-import { noticeMessage } from "../../auth/telegram-messages";
+import { noticeContent } from "../../auth/telegram-messages";
 import type { Env } from "../../env";
 import {
   sendDeveloperMessage,
@@ -13,8 +13,8 @@ import type { Notice } from "./index";
  * chat while no group is set.
  */
 export function deliverByTelegram(env: Env, notice: Notice): Promise<boolean> {
-  const message = noticeMessage(notice);
+  const { message, keyboard } = noticeContent(notice);
   return notice.person.role !== "developer" && telegramGroupId(env)
-    ? sendGroupMessage(env, message)
-    : sendDeveloperMessage(env, message);
+    ? sendGroupMessage(env, message, keyboard)
+    : sendDeveloperMessage(env, message, keyboard);
 }

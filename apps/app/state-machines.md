@@ -122,7 +122,7 @@ States: `pending`, `active`, `disabled`, stored in `users.status` with a `pendin
 
 | From       | To         | Trigger                                  | Guard                                                                                                                                                                       |
 | ---------- | ---------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| none       | `pending`  | confirmed `/setup MOBILE`                | developer's private chat, empty database, one `app_settings` lock row; role `developer`, with a 5-minute setup code                                                         |
+| none       | `pending`  | confirmed first-run setup flow           | developer's private chat, empty database, one `app_settings` lock row; role `developer`, with a 5-minute setup code                                                         |
 | `pending`  | `active`   | first sign-in claim with the setup code  | role `developer`, compare-and-set on `status` and `auth_version`; issues the first session in the same transaction                                                          |
 | none       | `active`   | a manager or trusted person adds someone | `mayManage` in [management.ts](src/server/auth/management.ts), unique phone and email; from Telegram only once the developer account exists                                 |
 | `active`   | `disabled` | block                                    | never the developer; not the last active admin (every active admin locked in one read); signs out everywhere, voids codes, advances `auth_version`                          |
@@ -238,10 +238,12 @@ stateDiagram-v2
 
 - Phone login has no QR requester button; a signed-in phone scans from Settings -> Connected devices -> `Sign in device` or the camera link `/login/scan/<id>`. Rules: [spec.md](spec.md#qr-code-sign-in).
 
-### Telegram authority and pending confirmations
+### Telegram authority, drafts and pending confirmations
 
-- Commands run from the developer's private chat (`TELEGRAM_ADMIN_ID`) or from a person posting in the trusted group (`TELEGRAM_GROUP_ID`); [telegram-authority.ts](src/server/auth/telegram-authority.ts) is the check, and there is no allowlist table. Rules: [spec.md](spec.md#people-access-and-telegram-control).
-- Commands: `/users`, `/add_user`, `/edit_user`, `/block_user`, `/unblock_user`, `/reset_user`, `/code`, `/codes`, `/devices`, `/revoke_device`, `/history`, `/logs`, `/status`, `/whoami`, `/help`, `/start`, and `/setup` in private only. Roles, access and most actions also have buttons.
+- Actions run from the developer's private chat (`TELEGRAM_ADMIN_ID`) or from a person posting in the trusted group (`TELEGRAM_GROUP_ID`); [telegram-authority.ts](src/server/auth/telegram-authority.ts) is the check, and there is no allowlist table. Rules: [spec.md](spec.md#people-access-and-telegram-control).
+- Commands: `/start`, `/menu`, `/cancel`, and `/setup` in private only. All tasks run through buttons and one-question-at-a-time flows; there are no typed pipe commands.
+- Freshness: typed messages must be at most 5 minutes old; tapped buttons are treated as fresh on arrival so old menus keep working, while pending confirmations enforce their own 5-minute expiry in SQL.
+- Drafts: `telegram_drafts` stores one row per `(actor_id, chat_id)` with `kind`, `step`, Zod-validated `payload_json`, `question_message_id`, `revision`, `last_update_id`, `updated_at` and `expires_at` (15 minutes, renewed on each step). Starting a new flow replaces the old row. `revision` and `last_update_id` prevent duplicate webhook deliveries and double taps from advancing a step twice.
 - Pending confirmations: `telegram_pending_actions.status` is `pending`, `consumed` or `cancelled`; expiry is a timestamp, not a stored status. Each row stores `actor_id`, `chat_id`, `source_update_id`, `action_kind`, `payload_json`, `created_at`, `expires_at`, `consumed_at` and `cancelled_at`.
 
 | From     | To                | Trigger                            | Guard                                                                                                        |
@@ -252,8 +254,20 @@ stateDiagram-v2
 | pending  | expired (derived) | `expires_at` passes                | confirm refuses                                                                                              |
 | consumed | terminal          | second confirm                     | already non-pending                                                                                          |
 
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Absent
+  Absent --> Active : start flow (setup, add, edit, find, access)
+  Active --> Active : answer, skip, back or toggle (revision + 1, expires_at + 15m)
+  Active --> PendingConfirm : review / save changes creates confirmation
+  Active --> Absent : cancel, leave without saving, or expiry
+  PendingConfirm --> Absent : confirm, cancel or change something
+  PendingConfirm --> Active : change something cancels pending confirmation
+```
+
 - A refused change rolls back the consumption with it, so the confirmation stays pending.
-- Who changed what is in `change_history` (`/history`), never with a code or token; failure reports are read with `/logs`.
+- Who changed what is in `change_history` (Recent changes); failure reports live in D1 (App health).
 
 ### Durable rate limits and isolate shields
 
@@ -269,6 +283,7 @@ stateDiagram-v2
 | -------------------------- | ------------------------------------------------ |
 | `login_codes`              | `expires_at` is more than 15 minutes in the past |
 | `telegram_pending_actions` | `expires_at` is more than 15 minutes in the past |
+| `telegram_drafts`          | `expires_at` is more than 15 minutes in the past |
 | `qr_logins`                | `expires_at` has passed                          |
 | `rate_limits`              | the window is more than one day old              |
 

@@ -2,31 +2,40 @@ import { describe, expect, test } from "bun:test";
 import {
   parseTelegramCommand,
   telegramButtonLabel,
+  telegramCompactActorId,
   telegramCompactId,
+  telegramExpandActorId,
   telegramExpandId,
-  telegramFields,
   telegramUpdateSchema,
 } from "./telegram-input";
 
 describe("Telegram command input", () => {
-  test("accepts explicit supported commands without interpreting ordinary group text", () => {
-    expect(
-      parseTelegramCommand("/ADD_USER@kataria_bot Ravi | +919876543210 | -"),
-    ).toEqual({
-      name: "add_user",
-      argument: "Ravi | +919876543210 | -",
-    });
+  test("accepts only /start, /menu, /setup and /cancel", () => {
+    expect(parseTelegramCommand("/start")).toEqual({ name: "start" });
+    expect(parseTelegramCommand("/MENU@kataria_bot")).toEqual({ name: "menu" });
+    expect(parseTelegramCommand("/setup")).toEqual({ name: "setup" });
+    expect(parseTelegramCommand("/cancel")).toEqual({ name: "cancel" });
+
+    // Removed typed commands and ordinary chat text are ignored.
+    expect(parseTelegramCommand("/add_user Ravi | 9876543210 | -")).toBeNull();
+    expect(parseTelegramCommand("/users")).toBeNull();
+    expect(parseTelegramCommand("/help")).toBeNull();
+    expect(parseTelegramCommand("/code 9876543210")).toBeNull();
+    expect(parseTelegramCommand("/devices 9876543210")).toBeNull();
     expect(parseTelegramCommand("Please create a user")).toBeNull();
     expect(parseTelegramCommand("/send_stock 100kg")).toBeNull();
-    expect(parseTelegramCommand("/help; /recover")).toBeNull();
-    expect(parseTelegramCommand("/roles")).toBeNull();
-    expect(parseTelegramCommand("/admins")).toBeNull();
   });
-  test("preserves pipe characters and backslashes in entered names", () => {
-    expect(
-      telegramFields("Ravi \\| Kumar | +919876543210 | Team\\\\Two"),
-    ).toEqual(["Ravi | Kumar", "+919876543210", "Team\\Two"]);
+
+  test("compact actor IDs round-trip canonically and stay short", () => {
+    for (const id of ["12345", "9007199254740991"]) {
+      const compact = telegramCompactActorId(id);
+      expect(compact.length).toBeLessThanOrEqual(12);
+      expect(telegramExpandActorId(compact)).toBe(id);
+    }
+    expect(telegramExpandActorId("0")).toBeNull();
+    expect(telegramExpandActorId("NOTVALID!")).toBeNull();
   });
+
   test("compact callback IDs round-trip canonically and reject malformed data", () => {
     const user = "00000000-0000-4000-8000-000000000001";
     const device = "ffffffff-ffff-4fff-bfff-ffffffffffff";
@@ -39,17 +48,29 @@ describe("Telegram command input", () => {
     expect(telegramExpandId("!".repeat(22))).toBeNull();
     expect(telegramExpandId("A".repeat(21) + "B")).toBeNull();
   });
-  test("parses human message/callback identity and does not accept two update bodies", () => {
+
+  test("parses contact, reply_to_message.message_id and rejects two update bodies", () => {
     const message = {
-      message_id: 1,
+      message_id: 10,
       date: 200,
       chat: { id: -1001, type: "supergroup" },
       from: { id: 12345, is_bot: false },
-      text: "/help",
+      text: "Ravi",
+      reply_to_message: {
+        message_id: 9,
+        from: { id: 999, is_bot: true },
+      },
+      contact: { phone_number: "+919876543210", user_id: 12345 },
     };
-    expect(
-      telegramUpdateSchema.safeParse({ update_id: 1, message }).success,
-    ).toBe(true);
+    const parsed = telegramUpdateSchema.safeParse({ update_id: 1, message });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.message?.reply_to_message?.message_id).toBe(9);
+      expect(parsed.data.message?.contact).toEqual({
+        phone_number: "+919876543210",
+        user_id: 12345,
+      });
+    }
     expect(
       telegramUpdateSchema.safeParse({
         update_id: 1,
@@ -64,6 +85,7 @@ describe("Telegram command input", () => {
       }).success,
     ).toBe(false);
   });
+
   test("button labels stay bounded without splitting Unicode text", () => {
     const label = telegramButtonLabel("नीला ".repeat(100));
     expect(new TextEncoder().encode(label).byteLength).toBeLessThanOrEqual(100);

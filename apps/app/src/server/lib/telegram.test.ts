@@ -16,6 +16,7 @@ const sentBody = (send: ReturnType<typeof spyOn>, index = 0) =>
   JSON.parse(String((send.mock.calls[index]?.[1] as RequestInit).body)) as {
     chat_id: string;
     text: string;
+    reply_markup?: Record<string, unknown>;
   };
 
 describe("private Telegram group delivery", () => {
@@ -75,7 +76,12 @@ describe("sign-in notice routing", () => {
   } as Env;
   const notice = (role: "developer" | "admin" | "staff"): Notice => ({
     kind: "sign-in-code",
-    person: { name: "Ravi", role, phone: "+919876543210" },
+    person: {
+      id: "00000000-0000-4000-8000-000000000051",
+      name: "Ravi",
+      role,
+      phone: "+919876543210",
+    },
     code: "K7MP4XRT",
     expiresAt: new Date(Date.now() + 300_000).toISOString(),
     deviceLabel: "Office <browser>\nCode: 0000",
@@ -112,6 +118,40 @@ describe("sign-in notice routing", () => {
       ).toBe(true);
     expect(sentBody(send, 0).chat_id).toBe("12345");
     expect(sentBody(send, 1).chat_id).toBe("12345");
+  });
+
+  test("new-device and code-limit notices link buttons instead of typed commands", async () => {
+    const send = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ ok: true }),
+    );
+    const staff = notice("staff").person;
+    const developer = notice("developer").person;
+    await deliver(env, {
+      kind: "new-device",
+      person: staff,
+      deviceLabel: "Phone",
+      method: "code",
+    });
+    expect(sentBody(send, 0).text).not.toContain("/users");
+    expect(sentBody(send, 0).reply_markup).toMatchObject({
+      inline_keyboard: [[{ text: "👤 Open person" }]],
+    });
+    await deliver(env, {
+      kind: "new-device",
+      person: developer,
+      deviceLabel: "Laptop",
+      method: "QR",
+    });
+    expect(sentBody(send, 1).chat_id).toBe("12345");
+    expect(sentBody(send, 1).text).not.toContain("/devices");
+    expect(sentBody(send, 1).reply_markup).toMatchObject({
+      inline_keyboard: [[{ text: "📱 Devices" }]],
+    });
+    await deliver(env, { kind: "code-limit", person: staff });
+    expect(sentBody(send, 2).text).not.toContain("/code");
+    expect(sentBody(send, 2).reply_markup).toMatchObject({
+      inline_keyboard: [[{ text: "🔑 Give sign-in code" }]],
+    });
   });
 
   test("never lets developer codes or alerts reach the group, even on failure", async () => {
@@ -269,6 +309,54 @@ describe("Telegram inline-button transport", () => {
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
       reply_markup: { inline_keyboard: [] },
+    });
+  });
+
+  test("treats Telegram's message is not modified error as success", async () => {
+    spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(
+        {
+          ok: false,
+          error_code: 400,
+          description: "Bad Request: message is not modified",
+        },
+        { status: 400 },
+      ),
+    );
+    expect(await editTelegramMessage(env, 123, 42, tg`Same text`, [])).toBe(
+      true,
+    );
+  });
+
+  test("serializes force_reply, reply_keyboard and remove_keyboard", async () => {
+    const send = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ ok: true, result: { message_id: 5 } }),
+    );
+    await sendTelegramMessage(env, -100123, tg`Name?`, {
+      type: "force_reply",
+      selective: true,
+      placeholder: "Ravi Kumar",
+    });
+    expect(sentBody(send, 0).reply_markup).toEqual({
+      force_reply: true,
+      selective: true,
+      input_field_placeholder: "Ravi Kumar",
+    });
+    await sendTelegramMessage(env, 123, tg`Phone?`, {
+      type: "reply_keyboard",
+      keyboard: [[{ text: "Share my mobile number", request_contact: true }]],
+      oneTime: true,
+    });
+    expect(sentBody(send, 1).reply_markup).toEqual({
+      keyboard: [[{ text: "Share my mobile number", request_contact: true }]],
+      resize_keyboard: true,
+      one_time_keyboard: true,
+    });
+    await sendTelegramMessage(env, 123, tg`Done`, {
+      type: "remove_keyboard",
+    });
+    expect(sentBody(send, 2).reply_markup).toEqual({
+      remove_keyboard: true,
     });
   });
 

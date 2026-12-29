@@ -1,7 +1,7 @@
 /**
- * Who may run bot commands: the developer in that person's own private chat,
- * or any real person posting in the trusted group. Nothing else, including a
- * group member's private chat with the bot.
+ * Who may run bot actions: the developer in their own private chat, or any
+ * real person posting in the trusted group. Nothing else, including a group
+ * member's private chat with the bot.
  */
 import type { Env } from "../env";
 import { telegramGroupId } from "../lib/telegram";
@@ -15,8 +15,11 @@ const NAME_MAX_LENGTH = 64;
 const telegramActorBrand: unique symbol = Symbol("TelegramActor");
 const verifiedActors = new WeakSet<object>();
 
-/** The chat a command came from decides what it may reach. */
+/** The chat an update came from decides what it may reach. */
 export type TelegramTrust = "developer" | "group";
+
+/** Button taps are fresh on arrival; typed messages must be at most 5 minutes old. */
+export type TelegramUpdateSource = "message" | "callback";
 
 export type TelegramActor = Readonly<{
   readonly [telegramActorBrand]: true;
@@ -25,8 +28,12 @@ export type TelegramActor = Readonly<{
   chatId: string;
   firstName: string;
   trust: TelegramTrust;
+  source: TelegramUpdateSource;
   updateId: string;
+  /** For messages: Telegram's message.date (seconds). For callbacks: message date if present. */
   messageTimestamp: number;
+  /** Server arrival time (ms). Keeps button taps fresh while bounding cached actor reuse. */
+  arrivedAt: number;
 }>;
 
 export type TelegramActorMetadata = Readonly<{
@@ -35,7 +42,8 @@ export type TelegramActorMetadata = Readonly<{
   firstName?: unknown;
   chatId: unknown;
   chatType: unknown;
-  /** For callbacks, this is the original message's date, not callback_query's date. */
+  source: TelegramUpdateSource;
+  /** For messages, this is message.date (seconds). For callbacks, the original message's date. */
   messageTimestamp: unknown;
 }>;
 
@@ -112,7 +120,11 @@ export function telegramChatTrust(
     : null;
 }
 
-/** An authority-bearing actor only for a fresh update from a trusted chat. */
+/**
+ * An authority-bearing actor for a trusted chat.
+ * Typed messages must be at most 5 minutes old; button taps are treated as
+ * fresh when they arrive (pending confirmations carry their own 5-minute expiry).
+ */
 export function createTelegramActor(
   env: TelegramAuthorityEnvironment,
   secretHeader: unknown,
@@ -134,6 +146,16 @@ export function createTelegramActor(
     typeof updateId !== "number" ||
     !Number.isSafeInteger(updateId) ||
     updateId < 0 ||
+    !Number.isSafeInteger(now) ||
+    now < 0 ||
+    typeof metadata.messageTimestamp !== "number" ||
+    !Number.isSafeInteger(metadata.messageTimestamp) ||
+    metadata.messageTimestamp < 0
+  ) {
+    return null;
+  }
+  if (
+    metadata.source === "message" &&
     !isFreshTelegramMessage(metadata.messageTimestamp, now)
   ) {
     return null;
@@ -152,8 +174,10 @@ export function createTelegramActor(
     chatId: String(metadata.chatId),
     firstName: firstName || actorId,
     trust,
+    source: metadata.source,
     updateId: String(updateId),
     messageTimestamp: metadata.messageTimestamp,
+    arrivedAt: now,
   });
   verifiedActors.add(actor);
   return actor;
@@ -164,9 +188,16 @@ export function assertVerifiedTelegramActor(
   actor: TelegramActor,
   now = Date.now(),
 ): void {
+  if (!verifiedActors.has(actor)) throw new AuthorizationError();
+  if (actor.source === "message") {
+    if (!isFreshTelegramMessage(actor.messageTimestamp, now))
+      throw new AuthorizationError();
+    return;
+  }
   if (
-    !verifiedActors.has(actor) ||
-    !isFreshTelegramMessage(actor.messageTimestamp, now)
+    !Number.isSafeInteger(actor.arrivedAt) ||
+    actor.arrivedAt > now ||
+    now - actor.arrivedAt > TELEGRAM_MESSAGE_MAX_AGE_MS
   ) {
     throw new AuthorizationError();
   }

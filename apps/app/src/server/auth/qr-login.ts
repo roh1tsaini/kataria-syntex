@@ -393,6 +393,7 @@ export async function claimQrLogin(
         status: "ok",
         userId: actor.id,
         person: {
+          id: actor.id,
           name: actor.name,
           role: parseUserRole(actor.role) ?? "staff",
           phone: actor.phone,

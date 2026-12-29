@@ -27,9 +27,11 @@ function database(loginCodeIds: string[]) {
         const field =
           table === "telegram_pending_actions"
             ? "nonce"
-            : table === "rate_limits"
-              ? "key"
-              : "id";
+            : table === "telegram_drafts"
+              ? "actor_id"
+              : table === "rate_limits"
+                ? "key"
+                : "id";
         const rows =
           table === "login_codes" ? loginCodeIds.map((id) => [id]) : [];
         return Response.json(
@@ -88,12 +90,68 @@ describe("bounded authentication maintenance", () => {
     expect(await cleanupAuthState(fixture.db)).toEqual({
       deletedLoginCodes: 0,
       deletedTelegramActions: 0,
+      deletedTelegramDrafts: 0,
       deletedRequests: 0,
       deletedWindows: 0,
     });
-    expect(fixture.queries).toHaveLength(4);
+    expect(fixture.queries).toHaveLength(5);
     expect(fixture.queries.every((query) => query.startsWith("select "))).toBe(
       true,
     );
+  });
+
+  test("deletes expired telegram_drafts grouped by chat_id with the cutoff rechecked", async () => {
+    const queries: string[] = [];
+    const client = connect({
+      host: "database.example.invalid",
+      username: "test",
+      password: "test",
+      database: "test",
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          query: string;
+        };
+        queries.push(body.query);
+        if (body.query.startsWith("select ")) {
+          const isDrafts = body.query.includes("`telegram_drafts`");
+          if (!isDrafts) {
+            return Response.json(
+              { rows: [], types: [], rowsAffected: 0 },
+              { headers: { "TiDB-Session": "draft-maint" } },
+            );
+          }
+          return Response.json(
+            {
+              rows: [
+                ["101", "101"],
+                ["202", "-100999"],
+                ["303", "-100999"],
+              ],
+              types: [
+                { name: "actor_id", type: "VARCHAR" },
+                { name: "chat_id", type: "VARCHAR" },
+              ],
+              rowsAffected: 0,
+            },
+            { headers: { "TiDB-Session": "draft-maint" } },
+          );
+        }
+        return Response.json(
+          { rows: [], types: [], rowsAffected: 1 },
+          { headers: { "TiDB-Session": "draft-maint" } },
+        );
+      },
+    });
+    const result = await cleanupAuthState(
+      drizzle({ client }),
+      new Date("2026-11-07T12:00:00.000Z"),
+    );
+    expect(result.deletedTelegramDrafts).toBe(2);
+    const deletes = queries.filter((q) => q.startsWith("delete "));
+    expect(deletes).toHaveLength(2);
+    expect(deletes[0]).toContain("`telegram_drafts`");
+    expect(deletes[0]).toContain("`expires_at` <= '2026-11-07T11:45:00.000Z'");
+    expect(deletes[1]).toContain("`chat_id` = '-100999'");
+    expect(deletes[1]).toContain("'202', '303'");
   });
 });

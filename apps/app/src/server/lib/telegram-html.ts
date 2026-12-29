@@ -44,6 +44,12 @@ export function tgJoin(
   );
 }
 
+/** Mentions a Telegram user safely in HTML (for selective group questions). */
+export function tgMention(actorId: string, name: string): Markup {
+  if (!/^\d{1,16}$/.test(actorId)) return tg`${name}`;
+  return trusted(`<a href="tg://user?id=${actorId}">${escaped(name)}</a>`);
+}
+
 /**
  * Splits a long message between lines, where no tag is ever open: every tag
  * in this app opens and closes on one line.

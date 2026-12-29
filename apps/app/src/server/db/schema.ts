@@ -25,7 +25,7 @@ export {
 } from "./job-work-flow";
 export { stockOperations } from "./stock-operations";
 export { loginCodes } from "./login-codes";
-export { telegramPendingActions } from "./telegram-admin";
+export { telegramDrafts, telegramPendingActions } from "./telegram-admin";
 export { changeHistory } from "./change-history";
 
 // ── Users ──────────────────────────────────────────────────────────────────

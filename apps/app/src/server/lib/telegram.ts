@@ -10,6 +10,7 @@ const MAX_CALLBACK_TEXT_LENGTH = 200;
 const MAX_CALLBACK_QUERY_ID_BYTES = 256;
 const MAX_BUTTON_TEXT_BYTES = 128;
 const MAX_MESSAGE_ID = 2_147_483_647;
+const MESSAGE_NOT_MODIFIED = Symbol("message_not_modified");
 
 type TelegramMethod = "sendMessage" | "editMessageText" | "answerCallbackQuery";
 
@@ -17,6 +18,21 @@ export type TelegramInlineButton = {
   text: string;
   callback_data: string;
 };
+
+export type TelegramReplyButton = {
+  text: string;
+  request_contact?: boolean;
+};
+
+export type TelegramReplyMarkup =
+  | TelegramInlineButton[][]
+  | { type: "force_reply"; selective: true; placeholder?: string }
+  | {
+      type: "reply_keyboard";
+      keyboard: TelegramReplyButton[][];
+      oneTime?: boolean;
+    }
+  | { type: "remove_keyboard" };
 
 class TelegramSendError extends Error {}
 
@@ -89,28 +105,74 @@ function isValidKeyboard(value: unknown): value is TelegramInlineButton[][] {
   return true;
 }
 
+function isValidReplyKeyboard(value: TelegramReplyButton[][]): boolean {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 8)
+    return false;
+  for (const row of value) {
+    if (!Array.isArray(row) || row.length === 0 || row.length > 4) return false;
+    for (const button of row) {
+      if (
+        typeof button.text !== "string" ||
+        button.text.length === 0 ||
+        utf8.encode(button.text).byteLength > MAX_BUTTON_TEXT_BYTES
+      )
+        return false;
+    }
+  }
+  return true;
+}
+
+function serializeReplyMarkup(
+  markup: TelegramReplyMarkup,
+): Record<string, unknown> | null {
+  if (Array.isArray(markup)) {
+    if (!isValidKeyboard(markup)) return null;
+    return {
+      inline_keyboard: markup.map((row) =>
+        row.map(({ text: label, callback_data }) => ({
+          text: label,
+          callback_data,
+        })),
+      ),
+    };
+  }
+  switch (markup.type) {
+    case "force_reply":
+      return {
+        force_reply: true,
+        selective: markup.selective,
+        ...(markup.placeholder
+          ? { input_field_placeholder: markup.placeholder.slice(0, 64) }
+          : {}),
+      };
+    case "reply_keyboard":
+      if (!isValidReplyKeyboard(markup.keyboard)) return null;
+      return {
+        keyboard: markup.keyboard.map((row) =>
+          row.map((button) => ({
+            text: button.text,
+            ...(button.request_contact ? { request_contact: true } : {}),
+          })),
+        ),
+        resize_keyboard: true,
+        one_time_keyboard: markup.oneTime ?? true,
+      };
+    case "remove_keyboard":
+      return { remove_keyboard: true };
+  }
+}
+
 function makeMessagePayload(
   chatId: number | string,
   text: string,
-  keyboard?: TelegramInlineButton[][],
+  replyMarkup?: Record<string, unknown>,
 ): Record<string, unknown> {
   return {
     chat_id: chatId,
     text,
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true },
-    ...(keyboard === undefined
-      ? {}
-      : {
-          reply_markup: {
-            inline_keyboard: keyboard.map((row) =>
-              row.map(({ text: label, callback_data }) => ({
-                text: label,
-                callback_data,
-              })),
-            ),
-          },
-        }),
+    ...(replyMarkup === undefined ? {} : { reply_markup: replyMarkup }),
   };
 }
 
@@ -125,6 +187,16 @@ function telegramErrorCode(value: unknown): string {
     return `telegram_api_${value.error_code}`;
   }
   return "telegram_api_error";
+}
+
+function isMessageNotModified(body: unknown): boolean {
+  return (
+    isRecord(body) &&
+    body.ok === false &&
+    body.error_code === 400 &&
+    typeof body.description === "string" &&
+    /message is not modified/i.test(body.description)
+  );
 }
 
 async function postTelegramMethod(
@@ -150,7 +222,12 @@ async function postTelegramMethod(
   }
 
   if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
+    if (method === "editMessageText" && response.status === 400) {
+      const errorBody = await readBoundedJson(response).catch(() => null);
+      if (isMessageNotModified(errorBody)) return MESSAGE_NOT_MODIFIED;
+    } else {
+      await response.body?.cancel().catch(() => undefined);
+    }
     throw new TelegramSendError(`telegram_http_${response.status}`);
   }
   let result: unknown;
@@ -160,6 +237,8 @@ async function postTelegramMethod(
     throw new TelegramSendError("telegram_response_invalid");
   }
   if (!isRecord(result) || result.ok !== true) {
+    if (method === "editMessageText" && isMessageNotModified(result))
+      return MESSAGE_NOT_MODIFIED;
     throw new TelegramSendError(telegramErrorCode(result));
   }
   return result.result;
@@ -170,15 +249,17 @@ export async function sendTelegramMessage(
   env: { TELEGRAM_BOT_TOKEN?: string },
   chatId: number | string,
   message: Markup,
-  keyboard?: TelegramInlineButton[][],
+  replyMarkup?: TelegramReplyMarkup,
 ): Promise<{ messageId: number } | null> {
   const token = env.TELEGRAM_BOT_TOKEN;
   const text = message.html;
+  const serialized =
+    replyMarkup === undefined ? undefined : serializeReplyMarkup(replyMarkup);
   if (
     !isValidBotToken(token) ||
     !isValidChatId(chatId) ||
     !isValidMessageText(text) ||
-    (keyboard !== undefined && !isValidKeyboard(keyboard))
+    (replyMarkup !== undefined && serialized === null)
   ) {
     return null;
   }
@@ -186,7 +267,7 @@ export async function sendTelegramMessage(
     const result = await postTelegramMethod(
       token,
       "sendMessage",
-      makeMessagePayload(chatId, text, keyboard),
+      makeMessagePayload(chatId, text, serialized ?? undefined),
     );
     if (!isRecord(result) || !isValidMessageId(result.message_id)) return null;
     return { messageId: result.message_id };
@@ -195,7 +276,7 @@ export async function sendTelegramMessage(
   }
 }
 
-/** Edits a message and its optional inline keyboard. */
+/** Edits a message and its optional inline keyboard. "Not modified" counts as success. */
 export async function editTelegramMessage(
   env: { TELEGRAM_BOT_TOKEN?: string },
   chatId: number | string,
@@ -214,12 +295,16 @@ export async function editTelegramMessage(
   ) {
     return false;
   }
+  const serialized =
+    keyboard === undefined ? undefined : serializeReplyMarkup(keyboard);
+  if (keyboard !== undefined && serialized === null) return false;
   try {
     const result = await postTelegramMethod(token, "editMessageText", {
-      ...makeMessagePayload(chatId, text, keyboard),
+      ...makeMessagePayload(chatId, text, serialized ?? undefined),
       message_id: messageId,
     });
     return (
+      result === MESSAGE_NOT_MODIFIED ||
       result === true ||
       (isRecord(result) && isValidMessageId(result.message_id))
     );
@@ -233,6 +318,7 @@ export async function answerTelegramCallback(
   env: { TELEGRAM_BOT_TOKEN?: string },
   callbackId: string,
   text?: string,
+  showAlert = false,
 ): Promise<boolean> {
   const token = env.TELEGRAM_BOT_TOKEN;
   if (
@@ -249,6 +335,7 @@ export async function answerTelegramCallback(
     const result = await postTelegramMethod(token, "answerCallbackQuery", {
       callback_query_id: callbackId,
       ...(text === undefined ? {} : { text }),
+      ...(showAlert ? { show_alert: true } : {}),
     });
     return result === true;
   } catch {
@@ -265,9 +352,16 @@ async function sendToChat(
   chatId: string,
   message: Markup,
   failure: string,
+  keyboard?: TelegramInlineButton[][],
 ): Promise<boolean> {
   const token = env.TELEGRAM_BOT_TOKEN;
   if (!token || !isValidMessageText(message.html)) {
+    console.error(failure, "invalid_configuration");
+    return false;
+  }
+  const serialized =
+    keyboard === undefined ? undefined : serializeReplyMarkup(keyboard);
+  if (keyboard !== undefined && serialized === null) {
     console.error(failure, "invalid_configuration");
     return false;
   }
@@ -275,7 +369,7 @@ async function sendToChat(
     await postTelegramMethod(
       token,
       "sendMessage",
-      makeMessagePayload(chatId, message.html),
+      makeMessagePayload(chatId, message.html, serialized ?? undefined),
     );
     return true;
   } catch (error) {
@@ -296,13 +390,14 @@ async function sendToChat(
 export async function sendDeveloperMessage(
   env: Pick<Env, "TELEGRAM_ADMIN_ID" | "TELEGRAM_BOT_TOKEN">,
   message: Markup,
+  keyboard?: TelegramInlineButton[][],
 ): Promise<boolean> {
   const failure = "telegram_developer_delivery_failed";
   if (!env.TELEGRAM_ADMIN_ID || !/^\d{1,16}$/.test(env.TELEGRAM_ADMIN_ID)) {
     console.error(failure, "invalid_configuration");
     return false;
   }
-  return sendToChat(env, env.TELEGRAM_ADMIN_ID, message, failure);
+  return sendToChat(env, env.TELEGRAM_ADMIN_ID, message, failure, keyboard);
 }
 
 /** A configured trusted group is a negative chat id; anything else is none. */
@@ -317,8 +412,15 @@ export function telegramGroupId(
 export async function sendGroupMessage(
   env: Pick<Env, "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN">,
   message: Markup,
+  keyboard?: TelegramInlineButton[][],
 ): Promise<boolean> {
   const id = telegramGroupId(env);
   if (!id) return false;
-  return sendToChat(env, id, message, "telegram_group_delivery_failed");
+  return sendToChat(
+    env,
+    id,
+    message,
+    "telegram_group_delivery_failed",
+    keyboard,
+  );
 }

@@ -54,12 +54,12 @@ function translate(query: string) {
 function createTables(sqlite: Sqlite) {
   for (const table of Object.values(schema)) {
     if (!is(table, MySqlTable)) continue;
-    const { name, columns, indexes } = getTableConfig(table);
+    const { name, columns, indexes, primaryKeys } = getTableConfig(table);
     const fields = columns.map((column) => {
       const fallback = column.default;
       return [
         `\`${column.name}\` ${column.getSQLType()}`,
-        column.primary ? "PRIMARY KEY" : "",
+        column.primary && primaryKeys.length === 0 ? "PRIMARY KEY" : "",
         column.notNull ? "NOT NULL ON CONFLICT REPLACE" : "",
         column.isUnique ? "UNIQUE" : "",
         typeof fallback === "number"
@@ -69,6 +69,10 @@ function createTables(sqlite: Sqlite) {
             : "",
       ].join(" ");
     });
+    for (const pk of primaryKeys) {
+      const keys = pk.columns.map((column) => `\`${column.name}\``);
+      fields.push(`PRIMARY KEY (${keys.join(", ")})`);
+    }
     sqlite.exec(`create table \`${name}\` (${fields.join(", ")})`);
     for (const item of indexes) {
       const { config } = item;

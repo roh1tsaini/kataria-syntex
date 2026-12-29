@@ -59,7 +59,7 @@ Quick setup:
 
 ## 3. Telegram and OTP setup
 
-1. Create the Telegram bot with BotFather. Leave its group privacy mode on: it only needs to receive commands and button presses, and it needs no admin rights in the group.
+1. Create the Telegram bot with BotFather. Leave its group privacy mode on: it only needs to receive commands, button presses and replies to its own messages, and it needs no admin rights in the group.
 2. Create the trusted group: a private group holding only people with full control, with the bot added. Only the developer should be able to add members (turn **Add members** off for members and keep no invite link).
 3. Add these GitHub settings privately under **Settings > Secrets and variables > Actions**:
 
@@ -75,7 +75,7 @@ Quick setup:
 
 - The two Telegram IDs are GitHub secrets because this repository is public: Actions logs print variables in full and mask secrets.
 - CI validates `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID` when set, `TELEGRAM_WEBHOOK_SECRET` (length and character rules, no whitespace) and `TOTP_ENCRYPTION_KEY` before migration or deployment.
-- Deploy writes the secrets to the Worker and registers `<APP_URL>/api/telegram/webhook`. Any setup or registration error fails the deploy.
+- Deploy writes the secrets to the Worker, registers `<APP_URL>/api/telegram/webhook` with `allowed_updates: ["message","callback_query"]`, and sets the bot command menu (`menu` and `cancel`). Any setup or registration error fails the deploy.
 - Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it invalidates active sign-in and QR admission tickets and waiting created codes; users request or are given a fresh code.
 - Telegram turns a group into a supergroup when some settings change (for example making history visible to new members), and the chat ID changes. Update `TELEGRAM_GROUP_ID` and deploy again; until then the group has no control and receives no codes.
 - Store local Worker credentials in `apps/app/.dev.vars`, outside version control.
@@ -184,7 +184,7 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 5. For local API work, set `DATABASE_URL` in `apps/app/.dev.vars`. For local migration commands, set the development URL privately in your shell's `DATABASE_URL` environment variable (`migrate-db.ts` does not read `.dev.vars`).
 
 - Connection transport: the Worker uses TiDB's HTTPS SQL gateway; `migrate-db.ts` uses MySQL over TLS with certificate verification. Ensure the owner's machine and CI runner have network access to the instance.
-- Start empty: there is no live business data and no backward-compatibility requirement. Initial setup runs through the developer's private `/setup MOBILE` on an empty database ([spec.md](apps/app/spec.md#people-access-and-telegram-control)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements).
+- Start empty: there is no live business data and no backward-compatibility requirement. Initial setup runs through the developer's private `/start` (or `/setup`) button flow on an empty database ([spec.md](apps/app/spec.md#people-access-and-telegram-control)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements).
 - Scheduled maintenance: the app Worker runs a five-minute cron (`*/5 * * * *`) for diagnostics retention, auth state cleanup, stock operation cleanup and History entries older than 90 days.
 - Diagnostics D1 setup (live operation, paused until the owner authorizes the rollout): the prepared schema is `apps/app/diagnostics-migrations/0001_diagnostics.sql`, and the optional `DIAGNOSTICS_DB` binding stays unprovisioned until then.
 - Pre-production live verification (after authorized setup):
@@ -203,7 +203,7 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 - MySQL DDL commits statement by statement. After a failed migration, inspect and repair the partial schema before retrying; the script never resets or drops the database.
 - App deployments apply TiDB migrations before publishing the Worker.
 - Website deployments apply D1 migrations before deploying the Worker so `wrangler.jsonc` carries the real DB ID.
-- `apps/app/drizzle/` starts from one migration that creates the whole schema on an empty database. There is no live data, so until launch a schema change can regenerate that one migration instead of adding a step. After launch, every change adds its own migration.
+- `apps/app/drizzle/` keeps its applied initial migration intact. Every schema change adds its own new migration generated with `bun run db:generate`; never edit or regenerate an already applied migration.
 
 ## Backups
 

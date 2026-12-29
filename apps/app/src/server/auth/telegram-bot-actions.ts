@@ -1,49 +1,28 @@
 /**
- * Every change the bot makes: a proposal with Confirm and Cancel, then the
- * same users service the app calls.
+ * Every change the bot makes: a single-use confirmation proposal with Confirm
+ * and Cancel, then the same users service the app calls.
  */
 import { object, strictObject, string } from "zod";
-import {
-  ACCESS_AREAS,
-  AREA_LEVELS,
-  NO_ACCESS,
-} from "@kataria-syntex/shared/access";
-import { userInputSchema, type UserInput } from "@kataria-syntex/shared/users";
+import { userInputSchema } from "@kataria-syntex/shared/users";
 import type { TelegramActionInput } from "../db/telegram-admin";
 import { deliver } from "../lib/delivery/index";
 import { telegramGroupId, type TelegramInlineButton } from "../lib/telegram";
 import type { Markup } from "../lib/telegram-html";
-import { normalizePhone } from "../lib/phone";
 import { setupDeveloper } from "./developer-setup";
 import { AuthFlowError } from "./errors";
 import {
-  BOT_BACK,
+  BOT_HOME_ROW,
   botManager,
   botPerson,
   botPropose,
-  botReply,
-  botTrust,
   type BotContext,
 } from "./telegram-bot-common";
-import { botStaff } from "./telegram-bot-views";
-import {
-  telegramCompactId,
-  telegramFields,
-  type TelegramCommandName,
-} from "./telegram-input";
-import {
-  codeSentMessage,
-  commandGuide,
-  proposals,
-  replies,
-} from "./telegram-messages";
+import { telegramCompactId } from "./telegram-input";
+import { codeSentMessage, proposals, setupDoneNote } from "./telegram-messages";
 import {
   createUser,
   createUserCode,
   listUserDevices,
-  listUsers,
-  normalizeUserPatch,
-  parseUserInput,
   resetUser,
   revokeUserDevice,
   setUserBlocked,
@@ -55,10 +34,6 @@ import {
 export type UserAction =
   "block" | "unblock" | "reset" | "code" | "admin" | "staff";
 
-/** `-` or nothing means blank. */
-const contact = (value: string | undefined) =>
-  value && value !== "-" ? value : null;
-
 export async function botUserAction(
   context: BotContext,
   kind: UserAction,
@@ -67,38 +42,54 @@ export async function botUserAction(
   const change = kind === "reset" || kind === "code" ? "details" : "authority";
   const person = await botPerson(context, reference, change);
   const payload = { userId: person.id };
+  const backRow = [
+    [
+      {
+        text: "⬅️ Back",
+        callback_data: `users:${telegramCompactId(person.id)}`,
+      },
+    ],
+  ];
   switch (kind) {
     case "block":
-      return botPropose(
+      await botPropose(
         context,
         { kind: "user.block", payload },
         proposals.block(person),
+        { extraRows: () => backRow },
       );
+      return;
     case "unblock":
-      return botPropose(
+      await botPropose(
         context,
         { kind: "user.unblock", payload },
         proposals.unblock(person),
+        { extraRows: () => backRow },
       );
+      return;
     case "reset":
-      return botPropose(
+      await botPropose(
         context,
         { kind: "user.reset", payload },
         proposals.reset(person),
+        { extraRows: () => backRow },
       );
+      return;
     case "code":
       if (person.status === "disabled")
         throw new AuthFlowError("user_blocked", 409);
-      // A developer still waiting for the first sign-in uses /setup.
+      // A developer still waiting for the first sign-in finishes setup first.
       if (person.status === "pending")
         throw new AuthFlowError("auth_not_ready", 503);
-      return botPropose(
+      await botPropose(
         context,
         { kind: "user.code", payload },
         proposals.code(person),
+        { extraRows: () => backRow },
       );
+      return;
     default:
-      return botPropose(
+      await botPropose(
         context,
         {
           kind: "user.update",
@@ -107,44 +98,9 @@ export async function botUserAction(
         kind === "admin"
           ? proposals.makeAdmin(person)
           : proposals.makeStaff(person),
+        { extraRows: () => backRow },
       );
   }
-}
-
-export async function botSetLevel(
-  context: BotContext,
-  reference: string,
-  areaIndex: number,
-  levelIndex: number,
-): Promise<void> {
-  const person = await botStaff(context, reference);
-  const area = ACCESS_AREAS[areaIndex];
-  const level = area && AREA_LEVELS[area][levelIndex];
-  if (!area || !level) throw new AuthFlowError("invalid_request");
-  await botPropose(
-    context,
-    {
-      kind: "user.update",
-      payload: { userId: person.id, patch: { access: { [area]: level } } },
-    },
-    proposals.level(person, area, level),
-  );
-}
-
-export async function botSetDeleting(
-  context: BotContext,
-  reference: string,
-  on: boolean,
-): Promise<void> {
-  const person = await botStaff(context, reference);
-  await botPropose(
-    context,
-    {
-      kind: "user.update",
-      payload: { userId: person.id, patch: { access: { delete: on } } },
-    },
-    proposals.deleting(person, on),
-  );
 }
 
 export async function botRemoveDevice(
@@ -161,108 +117,17 @@ export async function botRemoveDevice(
     context,
     { kind: "device.revoke", payload: { userId: person.id, deviceId } },
     proposals.revoke(person, device.label),
+    {
+      extraRows: () => [
+        [
+          {
+            text: "⬅️ Back",
+            callback_data: `devices:${telegramCompactId(person.id)}`,
+          },
+        ],
+      ],
+    },
   );
-}
-
-/** True when the command is one that changes something. */
-export async function botPrepareCommand(
-  context: BotContext,
-  name: TelegramCommandName,
-  argument: string,
-): Promise<boolean> {
-  const takes: Partial<Record<TelegramCommandName, [number, number]>> = {
-    setup: [1, 1],
-    add_user: [2, 3],
-    edit_user: [3, 4],
-    block_user: [1, 1],
-    unblock_user: [1, 1],
-    reset_user: [1, 1],
-    code: [1, 1],
-    revoke_device: [2, 2],
-  };
-  const range = takes[name];
-  if (!range) return false;
-  if (name === "setup" && botTrust(context) !== "developer") {
-    await botReply(context, replies.setupPrivate);
-    return true;
-  }
-  const fields = telegramFields(argument);
-  const first = fields[0] ?? "";
-  if (!first) {
-    await botReply(context, commandGuide(name));
-    return true;
-  }
-  if (fields.length < range[0] || fields.length > range[1])
-    throw new AuthFlowError("invalid_request");
-  switch (name) {
-    case "setup": {
-      const phone = normalizePhone(first);
-      if (!phone) throw new AuthFlowError("invalid_identifier");
-      await botPropose(
-        context,
-        { kind: "developer.setup", payload: { phone } },
-        proposals.setup(phone),
-      );
-      break;
-    }
-    case "add_user": {
-      const input: UserInput = parseUserInput({
-        name: first,
-        phone: contact(fields[1]),
-        email: contact(fields[2]),
-        role: "staff",
-        access: NO_ACCESS,
-      });
-      if (!(await listUsers(context.db, ["developer"])).length) {
-        await botReply(context, replies.setupFirst);
-        break;
-      }
-      await botPropose(
-        context,
-        { kind: "user.create", payload: { input } },
-        proposals.add(input),
-      );
-      break;
-    }
-    case "edit_user": {
-      const person = await botPerson(context, first, "details");
-      const patch = normalizeUserPatch(
-        userPatchSchema.parse({
-          name: fields[1],
-          phone: contact(fields[2]),
-          ...(fields[3] === undefined ? {} : { email: contact(fields[3]) }),
-        }),
-      );
-      const after = { ...person, ...patch } as typeof person;
-      if (!after.phone && !after.email)
-        throw new AuthFlowError("invalid_request");
-      await botPropose(
-        context,
-        { kind: "user.update", payload: { userId: person.id, patch } },
-        proposals.edit(person, after),
-      );
-      break;
-    }
-    case "block_user":
-      await botUserAction(context, "block", first);
-      break;
-    case "unblock_user":
-      await botUserAction(context, "unblock", first);
-      break;
-    case "reset_user":
-      await botUserAction(context, "reset", first);
-      break;
-    case "code":
-      await botUserAction(context, "code", first);
-      break;
-    case "revoke_device": {
-      const device = userIdSchema.safeParse(fields[1]);
-      if (!device.success) throw new AuthFlowError("invalid_request");
-      await botRemoveDevice(context, first, device.data);
-      break;
-    }
-  }
-  return true;
 }
 
 type Outcome = {
@@ -270,6 +135,7 @@ type Outcome = {
   label: string;
   userId: string;
   note?: Markup;
+  keyboard?: TelegramInlineButton[][];
 };
 
 const oneUser = object({ userId: userIdSchema }).strict();
@@ -284,18 +150,22 @@ export async function botExecuteAction(
   note?: Markup;
   keyboard: TelegramInlineButton[][];
 }> {
-  const { label, userId, note } = await execute(context, nonce, action);
+  const { label, userId, note, keyboard } = await execute(
+    context,
+    nonce,
+    action,
+  );
   return {
     label,
     note,
-    keyboard: [
+    keyboard: keyboard ?? [
       [
         {
-          text: "Open person",
+          text: "👤 Open person",
           callback_data: `users:${telegramCompactId(userId)}`,
         },
       ],
-      BOT_BACK,
+      BOT_HOME_ROW,
     ],
   };
 }
@@ -325,9 +195,10 @@ async function execute(
         expiresAt: issued.expiresAt,
       });
       return {
-        label: "Developer account ready for its first sign-in",
+        label: "Your account is ready",
         userId: user.id,
-        note: codeSentMessage(delivered, "developer"),
+        note: setupDoneNote(user.phone ?? phone, delivered),
+        keyboard: [BOT_HOME_ROW],
       };
     }
     case "user.create": {
@@ -335,7 +206,21 @@ async function execute(
         action.payload,
       );
       const user = await createUser(db, manager, input);
-      return { label: "Person added", userId: user.id };
+      const id = telegramCompactId(user.id);
+      return {
+        label: `${user.name} added`,
+        userId: user.id,
+        keyboard: [
+          [
+            {
+              text: "🔐 Choose what they can open",
+              callback_data: `access:${id}`,
+            },
+          ],
+          [{ text: "🔑 Give sign-in code", callback_data: `code:${id}` }],
+          BOT_HOME_ROW,
+        ],
+      };
     }
     case "user.update": {
       const { userId, patch } = object({
@@ -345,14 +230,26 @@ async function execute(
         .strict()
         .parse(action.payload);
       await updateUser(db, manager, userId, patch);
-      return { label: "Person updated", userId };
+      const onlyAccess =
+        patch.access !== undefined &&
+        patch.name === undefined &&
+        patch.phone === undefined &&
+        patch.email === undefined &&
+        patch.role === undefined;
+      return {
+        label: onlyAccess ? "Access saved" : "Details saved",
+        userId,
+      };
     }
     case "user.block":
     case "user.unblock": {
       const { userId } = oneUser.parse(action.payload);
       const blocked = action.kind === "user.block";
       await setUserBlocked(db, manager, userId, blocked);
-      return { label: blocked ? "Person blocked" : "Person unblocked", userId };
+      return {
+        label: blocked ? "Person blocked" : "Person unblocked",
+        userId,
+      };
     }
     case "user.reset": {
       const { userId } = oneUser.parse(action.payload);

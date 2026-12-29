@@ -33,15 +33,20 @@
 - Changing a phone number or email signs that person out everywhere.
 - The last admin cannot be removed or blocked.
 - Everything about users, access, sign-in codes, devices and History that can be done in the app can also be done from Telegram. Firms, challan settings and other app settings stay in the app.
+- The Telegram bot works with buttons and one simple question at a time, with no typed command formats. Only `/start`, `/menu`, `/setup` (private chat only) and `/cancel` exist.
+- Unfinished bot flows and access drafts are saved in the database per person and chat and expire after 15 minutes of inactivity. Tapped buttons on old menus still work when tapped; typed messages must be at most 5 minutes old.
 - Every Telegram change has a single-use confirmation step that lasts 5 minutes.
+- In the trusted group, two people can run separate flows at once. Questions mention the person who asked and require a reply to that exact question, and only that person can tap that flow's buttons.
 - Sign-in lasts until the user signs out, removes the device, or is blocked or reset.
 
 ```mermaid
 flowchart LR
-  Dev["Developer: private chat"] --> Bot["Telegram bot"]
+  Dev["Developer: private chat"] --> Bot["Telegram bot: buttons and one question at a time"]
   Group["Trusted group: same control"] --> Bot
-  Bot -->|"Add or remove"| Admin["Admins: full business access"]
-  Bot -->|"Add, edit or block"| Staff["Staff"]
+  Bot --> Draft["Draft state per person and chat (15 minutes)"]
+  Draft --> Confirm["Single-use confirmation (5 minutes)"]
+  Confirm -->|"Add or remove"| Admin["Admins: full business access"]
+  Confirm -->|"Add, edit or block"| Staff["Staff"]
   Admin -->|"Manage in the app"| Staff
   Staff --> Access["Each area: Hidden, View or Edit. Delete is a separate switch"]
 ```
