@@ -6,6 +6,12 @@ bun scripts/ci/check-text.ts
 
 bunx lint-staged
 
+# A native Android change raises the APK the screens need, in the same commit.
+if ! git diff --cached --quiet -- apps/android bun.lock; then
+  bun scripts/ci/native-lock.ts --write
+  git add apps/android/native-lock.json apps/app/package.json
+fi
+
 # Documentation and hook scripts do not need application typechecks.
 if ! git diff --cached --quiet -- . ':(exclude)*.md' ':(exclude).husky/**'; then
   bun run typecheck

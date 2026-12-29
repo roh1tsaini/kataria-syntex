@@ -28,9 +28,12 @@ export function chooseAndroidUpdate(input: {
     input.nativeVersionCode >= input.minNativeVersionCode;
 
   if (webIsCompatible) return "web";
-  // Either the new screens need this APK, or the screens are current and only
-  // the native part is behind. Installing it stays the person's choice.
-  if (apkIsNewer) return "apk";
+  if (
+    apkIsNewer &&
+    (webIsNewer || webReleaseIsNewer || input.webVersion === null)
+  ) {
+    return "apk";
+  }
   if (webIsNewer || webReleaseIsNewer) return "publish_pending";
   return "none";
 }

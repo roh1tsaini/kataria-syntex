@@ -67,6 +67,9 @@ jobs:
     name: "Plan pipeline targets"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       run_checks: ${{ steps.plan.outputs.run_checks }}
       check_packages: ${{ steps.plan.outputs.check_packages }}
@@ -117,7 +120,22 @@ jobs:
           PUSH_SHA: ${{ github.sha }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           APP_URL: ${{ vars.APP_URL }}
-        run: bun scripts/ci/plan-pipeline.ts
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Compare with the last push that went all the way through, not the
+          # last push: work from a failed run is then planned again instead of
+          # staying unpublished. With no such run on record, plan everything.
+          if [ "$EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            if LAST_GOOD=$(gh api "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""'); then
+              PUSH_BEFORE="${LAST_GOOD:-0000000000000000000000000000000000000000}"
+            else
+              echo "::warning::Could not read the last successful run; comparing with the previous push."
+            fi
+          fi
+          export PUSH_BEFORE
+          bun scripts/ci/plan-pipeline.ts
 
   prune-artifacts:
     name: "Free storage from completed Pipeline artifacts"
@@ -230,6 +248,10 @@ jobs:
       - name: Check repository formatting
         if: ${{ !cancelled() && needs.plan.outputs.format_full == 'true' }}
         run: bun run format:check
+
+      # One second, on every run: screens must name the APK they need.
+      - name: Check the native Android lock
+        run: bun scripts/ci/native-lock.ts
 
       - name: Check changed-file formatting
         if: ${{ !cancelled() && needs.plan.outputs.format_full != 'true' }}

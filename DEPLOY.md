@@ -86,6 +86,7 @@ Quick setup:
 ## 4. Pipeline
 
 - Workflow: `.github/workflows/pipeline.yml`.
+- A push to `main` is compared with the last push whose run succeeded, so work from a failed run is tested, deployed and published by the next push.
 - `scripts/ci/plan-pipeline.ts` decides every lane from the event and the changed paths. It runs on the pinned Bun with no dependency install, writes the `plan` job outputs and appends the plan summary to the run.
 - Authorized pushes to `main` deploy through the pipeline. Pull request runs execute the same validation lanes without publishing.
 
@@ -221,7 +222,7 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 - An unchanged version skips desktop, Android and web-bundle publication and records the reason in the plan summary; the rest of the plan still runs, so app changes deploy the app Worker without rebuilding installers. Bump `apps/app` version to publish a release.
 - A version below the live release fails the plan as a downgrade. Publication also refuses an app/web downgrade and an Android `versionCode` below the live manifest.
 - Web bundle and native Android versions are independent. `apps/app` `version` is the app/web version and the top-level manifest `version`; the APK's own `versionName` and `versionCode`, read from the built APK into `android-meta.json`, are published as `android.version` and `android.versionCode`. A web-only release carries forward the previous `android` metadata and APK so phones keep the latest native build.
-- Every web bundle declares `minNativeVersionCode`, read from `minNativeVersionCode` in `apps/app/package.json` (or `MIN_NATIVE_VERSION_CODE` when set). It must be a positive Android versionCode; publication fails when it is missing. Keep it unchanged for ordinary web releases. Raise it only when the web bundle needs a newer native capability, in the same release as the `apps/android/` change that publishes that capability.
+- Every web bundle declares `minNativeVersionCode`, read from `minNativeVersionCode` in `apps/app/package.json` (or `MIN_NATIVE_VERSION_CODE` when set). It must be a positive Android versionCode; publication fails when it is missing. Never edit it by hand: `scripts/ci/native-lock.ts` keeps it at the last version that changed native Android code. The pre-commit hook updates it with `apps/android/native-lock.json`, and the `checks` job refuses a native change without it.
 - R2 layout and manifest contract:
   - `app/android/latest.json`: `version` (app/web), `releasedAt`, `web.manifest` (`/releases/app/android/bundles/latest.json`), optional `android` with `apk`, `sha256`, `size`, `version` and numeric `versionCode`, and `desktop` installer paths. A platform key appears only when published or carried forward from the active manifest.
   - `app/android/bundles/Threads-<version>.zip`: deterministic zip of the built `apps/app/dist` renderer, including `index.html` and `assets`, served immutable with `application/zip`.

@@ -250,8 +250,9 @@
 
 ### 4.0.1 Updates and versioning
 
-- Every finished update to the business app (`apps/app`, the shared app code in `packages`, or `apps/android`) increments `version` in `apps/app/package.json` by +0.01 once for that update (`0.41` to `0.42`; two numeric parts, no skips or third part). Commit and push per Section 1.4.
-- Docs-only changes do not bump `version`.
+- Every finished update to the business app (`apps/app`, the shared app code in `packages`, or `apps/android`) increments `version` in `apps/app/package.json` once for that update: the last number goes up by one and counts as a whole number (`2.5` to `2.6`, `2.9` to `2.10`, `2.10` to `2.11`). Two numeric parts, no leading zero (`2.05`), no skips and no third part. The first number changes only when Rohit asks. Commit and push per Section 1.4.
+- Docs-only changes do not bump `version`. Test-only and CI-only changes do not either.
+- Never edit `minNativeVersionCode` or `apps/android/native-lock.json` by hand; the pre-commit hook owns them (`DEPLOY.md` Releases).
 - This pre-production business-app rebuild has no backward-compatibility requirement. Remove obsolete compatibility code as part of the agreed implementation, after the discussion checkpoint; do not retain it for old clients or test data. Future releases with real deployed clients must plan compatibility deliberately.
 - `minAppVersion` rises only for a breaking release, to that release's installable version; this rebuild stays pre-production until live clients exist.
 - Breaking code without release authority: report the required floor change.
