@@ -13,11 +13,13 @@ These rules come from Rohit. Read this file first in every session. If an older 
 
 ## Sub-agent model
 
-Use only Gemini Helium (`gemini-helium`, from an Antigravity provider) for sub-agents, and only when a task needs them. If it is not available, tell Rohit. Do not swap in another.
+Use only Gemini Helium (`gemini-helium`, from an Antigravity provider) for sub-agents. Small jobs can go to it too, once the main agent knows exactly what it wants back. If it is not available, tell Rohit. Do not swap in another.
 
 - `high`: ordinary, clearly scoped work.
 - `xhigh`: complex work, such as business logic, work across many parts of the app, hard bugs or detailed design.
 - The main agent decides the approach and gives a clear brief. The sub-agent follows that brief, does not make its own decisions and asks when something is unclear.
+- Every brief says what Rohit wants and why, the exact result expected, what must not change, and which rules to follow. For screens, that means the design language, tokens and shared parts in [apps/app/design.md](apps/app/design.md). The sub-agent never brings in its own style, tokens or ideas.
+- Work that drifts from the brief is sent back or redone, never accepted because it looks fine.
 - The main agent reviews the result and sends back corrections until it is right.
 
 ## The app
