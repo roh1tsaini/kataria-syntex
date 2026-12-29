@@ -13,7 +13,7 @@ import {
   Check,
   Flashlight,
   ImagePlus,
-  RefreshCw,
+  RotateCw,
 } from "lucide-react";
 import { hapticSuccess } from "@/lib/platform";
 import {
@@ -513,7 +513,7 @@ export function YarnColorScannerDialog({
                 )}
                 {camera.state.status === "error" && (
                   <Button variant="outline" size="lg" onClick={camera.retry}>
-                    <RefreshCw aria-hidden />
+                    <RotateCw aria-hidden />
                     Try camera again
                   </Button>
                 )}

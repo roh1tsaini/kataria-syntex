@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { CameraOff, Keyboard, RefreshCw, ScanQrCode } from "lucide-react";
+import { CameraOff, Keyboard, RotateCw, ScanQrCode } from "lucide-react";
 import { useCameraScanner } from "@/ui/hooks/use-camera-scanner";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import {
@@ -108,7 +108,7 @@ export function QrScannerDialog({
               )}
               {state.status === "error" && (
                 <Button variant="outline" size="lg" onClick={retry}>
-                  <RefreshCw aria-hidden />
+                  <RotateCw aria-hidden />
                   Try camera again
                 </Button>
               )}

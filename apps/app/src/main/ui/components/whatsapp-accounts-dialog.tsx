@@ -23,6 +23,8 @@ import { useTooltip } from "@/ui/components/ui/tooltip";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 
 const PRIMARY_ACCOUNT_ID = "default";
+/** The edit slot of an account that does not exist yet. */
+const NEW_ACCOUNT_ID = "new";
 const LABEL_MAX = 40;
 const LABEL_ERROR = `Enter a name of 1 to ${LABEL_MAX} characters.`;
 
@@ -32,6 +34,8 @@ type WhatsAppAccountsDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOpenChangeComplete?: (open: boolean) => void;
+  /** Opened from the keyboard, so the focus ring shows from the start. */
+  openedByKeyboard: boolean;
   finalFocus?: RefObject<HTMLElement | null>;
   accounts: readonly AccountSummary[];
   activeAccountId: string;
@@ -40,20 +44,20 @@ type WhatsAppAccountsDialogProps = {
   statusText: string;
   busy: boolean;
   waiting: WhatsAppState["waiting"];
-  waitingLabel: (count: number, account: string) => string;
   onSelect: (accountId: string) => void;
-  onAdd: () => void;
+  onAdd: (label: string) => Promise<boolean>;
   onRename: (accountId: string, label: string) => Promise<boolean>;
   onRemoveOrForget: (account: AccountSummary) => void;
 };
 
 /** Desktop: the compact WhatsApp accounts popup. One row per saved account
  *  with in-place rename, remove/forget for the account in use, and Add
- *  account below the list. */
+ *  account below the list, which asks for the name in the same form. */
 export function WhatsAppAccountsDialog({
   open,
   onOpenChange,
   onOpenChangeComplete,
+  openedByKeyboard,
   finalFocus,
   accounts,
   activeAccountId,
@@ -62,7 +66,6 @@ export function WhatsAppAccountsDialog({
   statusText,
   busy,
   waiting,
-  waitingLabel,
   onSelect,
   onAdd,
   onRename,
@@ -70,6 +73,8 @@ export function WhatsAppAccountsDialog({
 }: WhatsAppAccountsDialogProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [keyboard, setKeyboard] = useState(openedByKeyboard);
+  const addRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const activeRowRef = useRef<HTMLButtonElement | null>(null);
   const pencilRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -77,12 +82,13 @@ export function WhatsAppAccountsDialog({
   const atLimit = accounts.length >= maxAccounts;
 
   useEffect(() => {
+    setKeyboard(open && openedByKeyboard);
     if (!open) {
       setEditingId(null);
       setSaving(false);
       pendingFocusId.current = null;
     }
-  }, [open]);
+  }, [open, openedByKeyboard]);
 
   // After cancelling or saving an inline edit, return focus to that row's
   // pencil icon button once the display row mounts again.
@@ -90,7 +96,9 @@ export function WhatsAppAccountsDialog({
     if (editingId !== null || !pendingFocusId.current) return;
     const id = pendingFocusId.current;
     pendingFocusId.current = null;
-    pencilRefs.current.get(id)?.focus({ preventScroll: true });
+    const target =
+      id === NEW_ACCOUNT_ID ? addRef.current : pencilRefs.current.get(id);
+    target?.focus({ preventScroll: true });
   }, [editingId]);
 
   const registerPencil = useCallback(
@@ -113,6 +121,16 @@ export function WhatsAppAccountsDialog({
     pendingFocusId.current = id;
     setEditingId(null);
   }, []);
+
+  async function save(action: () => Promise<boolean>): Promise<boolean> {
+    if (saving || busy) return false;
+    setSaving(true);
+    try {
+      return await action();
+    } finally {
+      setSaving(false);
+    }
+  }
 
   function onArrowNavigate(event: KeyboardEvent<HTMLElement>) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -182,6 +200,8 @@ export function WhatsAppAccountsDialog({
         }}
         finalFocus={finalFocus}
         onKeyDownCapture={(event) => {
+          if (event.key === "Tab" || event.key.startsWith("Arrow"))
+            setKeyboard(true);
           if (event.key === "Escape" && editingId !== null) {
             event.preventDefault();
             event.stopPropagation();
@@ -193,13 +213,19 @@ export function WhatsAppAccountsDialog({
         <DialogHeader>
           <DialogTitle>WhatsApp accounts</DialogTitle>
         </DialogHeader>
-        <div ref={bodyRef} className="wa-accounts-body">
+        <div
+          ref={bodyRef}
+          className="wa-accounts-body"
+          data-keyboard={keyboard || undefined}
+        >
           <div className="wa-accounts-list" role="list">
             {accounts.map((account) => {
               const isActive = account.id === activeAccountId;
               const accountWaiting =
                 waiting && waiting.accountId === account.id
-                  ? waitingLabel(waiting.count, account.label)
+                  ? waiting.count > 1
+                    ? `${waiting.count} challans waiting`
+                    : "Challan waiting"
                   : null;
               return (
                 <AccountRow
@@ -225,19 +251,11 @@ export function WhatsAppAccountsDialog({
                   onStartEdit={() => startEdit(account.id)}
                   onCancelEdit={() => finishEdit(account.id)}
                   onSaveEdit={async (label) => {
-                    if (saving || busy) return;
-                    if (label === account.label) {
+                    if (
+                      label === account.label ||
+                      (await save(() => onRename(account.id, label)))
+                    )
                       finishEdit(account.id);
-                      return;
-                    }
-                    setSaving(true);
-                    let ok = false;
-                    try {
-                      ok = await onRename(account.id, label);
-                    } finally {
-                      setSaving(false);
-                    }
-                    if (ok) finishEdit(account.id);
                   }}
                   onRemoveOrForget={() => onRemoveOrForget(account)}
                 />
@@ -245,20 +263,34 @@ export function WhatsAppAccountsDialog({
             })}
           </div>
           <div className="wa-accounts-footer">
-            <Button
-              type="button"
-              variant="ghost"
-              shape="control"
-              className="wa-accounts-add"
-              disabled={atLimit || busy || saving}
-              onClick={() => {
-                onAdd();
-                onOpenChange(false);
-              }}
-            >
-              <Plus aria-hidden="true" />
-              <span>{atLimit ? "Account limit reached" : "Add account"}</span>
-            </Button>
+            {editingId === NEW_ACCOUNT_ID ? (
+              <div className="wa-account-row" data-editing="true">
+                <AccountNameForm
+                  accountId={NEW_ACCOUNT_ID}
+                  initialLabel=""
+                  submitLabel="Add"
+                  busy={busy}
+                  saving={saving}
+                  onCancel={() => finishEdit(NEW_ACCOUNT_ID)}
+                  onSave={async (label) => {
+                    if (await save(() => onAdd(label))) onOpenChange(false);
+                  }}
+                />
+              </div>
+            ) : (
+              <Button
+                ref={addRef}
+                type="button"
+                variant="ghost"
+                shape="control"
+                className="wa-accounts-add"
+                disabled={atLimit || busy || saving}
+                onClick={() => startEdit(NEW_ACCOUNT_ID)}
+              >
+                <Plus aria-hidden="true" />
+                <span>{atLimit ? "Account limit reached" : "Add account"}</span>
+              </Button>
+            )}
           </div>
         </div>
       </DialogContent>
@@ -308,9 +340,10 @@ function AccountRow({
   if (editing) {
     return (
       <div className="wa-account-row" role="listitem" data-editing="true">
-        <InlineRenameForm
+        <AccountNameForm
           accountId={account.id}
           initialLabel={account.label}
+          submitLabel="Save"
           busy={busy}
           saving={saving}
           onCancel={onCancelEdit}
@@ -362,19 +395,6 @@ function AccountRow({
         )}
       </button>
       <div className="wa-account-row-actions">
-        <Button
-          ref={(node) => registerPencil(account.id, node)}
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          shape="control"
-          aria-label={renameLabel}
-          {...renameTooltip}
-          disabled={busy}
-          onClick={onStartEdit}
-        >
-          <PencilLine aria-hidden="true" />
-        </Button>
         {isActive && (
           <Button
             type="button"
@@ -394,14 +414,29 @@ function AccountRow({
             )}
           </Button>
         )}
+        <Button
+          ref={(node) => registerPencil(account.id, node)}
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          shape="control"
+          aria-label={renameLabel}
+          {...renameTooltip}
+          disabled={busy}
+          onClick={onStartEdit}
+        >
+          <PencilLine aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );
 }
 
-function InlineRenameForm({
+/** The one form that names an account, new or saved. */
+function AccountNameForm({
   accountId,
   initialLabel,
+  submitLabel,
   busy,
   saving,
   onCancel,
@@ -409,12 +444,13 @@ function InlineRenameForm({
 }: {
   accountId: string;
   initialLabel: string;
+  submitLabel: string;
   busy: boolean;
   saving: boolean;
   onCancel: () => void;
   onSave: (label: string) => Promise<void>;
 }) {
-  const inputId = `wa-account-rename-${accountId}`;
+  const inputId = `wa-account-name-${accountId}`;
   const [value, setValue] = useState(initialLabel);
   const inputRef = useRef<HTMLInputElement>(null);
   const selected = useRef(false);
@@ -452,6 +488,7 @@ function InlineRenameForm({
           ref={inputRef}
           id={inputId}
           value={value}
+          placeholder="Account name"
           maxLength={LABEL_MAX}
           autoComplete="off"
           spellCheck={false}
@@ -463,7 +500,7 @@ function InlineRenameForm({
               notifyFormErrors(LABEL_ERROR);
             }
           }}
-          aria-invalid={!valid || undefined}
+          aria-invalid={(!valid && value !== initialLabel) || undefined}
         />
       </Field>
       <div className="wa-account-edit-actions">
@@ -482,7 +519,7 @@ function InlineRenameForm({
           loading={saving}
           disabled={!valid || busy}
         >
-          Save
+          {submitLabel}
         </LoadingButton>
       </div>
     </form>

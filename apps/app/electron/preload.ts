@@ -138,8 +138,11 @@ const desktop = {
     accountId: string,
   ): Promise<WhatsAppAccountResult> =>
     ipcRenderer.invoke("kc:wa:account:select", tabId, accountId),
-  addWhatsAppAccount: (tabId: string): Promise<WhatsAppAccountResult> =>
-    ipcRenderer.invoke("kc:wa:account:add", tabId),
+  addWhatsAppAccount: (
+    tabId: string,
+    label: string,
+  ): Promise<WhatsAppAccountResult> =>
+    ipcRenderer.invoke("kc:wa:account:add", tabId, label),
   renameWhatsAppAccount: (
     tabId: string,
     accountId: string,

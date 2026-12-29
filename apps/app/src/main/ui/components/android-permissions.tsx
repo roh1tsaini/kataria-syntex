@@ -14,7 +14,7 @@ import {
   Info,
   ListChecks,
   PackageCheck,
-  RefreshCw,
+  RotateCw,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -465,7 +465,7 @@ export function PermissionsSetupPage({ manual }: { manual: boolean }) {
                 loading={retrying}
                 onClick={() => void retry()}
               >
-                <RefreshCw aria-hidden />
+                <RotateCw aria-hidden />
                 Try again
               </LoadingButton>
               <Button
@@ -944,7 +944,7 @@ export function CameraAccessPanel({
           loading={retrying}
           onClick={() => void retryCheck()}
         >
-          <RefreshCw aria-hidden />
+          <RotateCw aria-hidden />
           Try again
         </LoadingButton>
       </div>

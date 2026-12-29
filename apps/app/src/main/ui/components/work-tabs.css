@@ -727,9 +727,13 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+/* One surface per row: the fill, the hover and the focus ring all cover the
+   whole row, and every row is as tall as one with a status line. */
 .wa-account-row {
+  position: relative;
   display: flex;
   min-width: 0;
+  min-height: calc(3.5rem * var(--text-scale));
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1);
@@ -759,23 +763,33 @@
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
 }
+.wa-account-row-main::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  content: "";
+}
 @media (hover: hover) {
-  .wa-account-row-main:not(:disabled):hover {
+  .wa-account-row:not([data-editing]):hover {
     background: var(--surface-hover);
   }
-  .wa-account-row[data-active="true"]
-    .wa-account-row-main:not(:disabled):hover {
+  .wa-account-row[data-active="true"]:hover {
     background: var(--accent-hover);
   }
 }
-.wa-account-row-main:not(:disabled):active {
-  background: var(--surface-active);
+.wa-account-row-main:not(:disabled):active::after {
+  background: var(--quiet-active);
 }
 .wa-account-row-main:disabled {
   opacity: 0.45;
   cursor: default;
 }
 .wa-account-row-main:focus-visible {
+  outline: none;
+}
+/* The popup opens with focus on the account in use. A pointer needs no ring
+   for that, so it shows once the keyboard is in use. */
+.wa-accounts-body[data-keyboard] .wa-account-row-main:focus-visible::after {
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: calc(-1 * var(--focus-outline-w));
 }
@@ -825,6 +839,8 @@
   color: var(--primary);
 }
 .wa-account-row-actions {
+  position: relative;
+  z-index: calc(var(--z-base) + 1);
   display: flex;
   flex: none;
   align-items: center;
@@ -852,6 +868,7 @@
   width: 100%;
   min-height: var(--row-h-menu);
   justify-content: flex-start;
+  /* The plus starts where the account names start. */
   padding-inline: var(--space-3);
   color: var(--primary);
 }

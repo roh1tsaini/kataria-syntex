@@ -31,7 +31,7 @@ import { ProgressBar } from "@/ui/components/progress-bar";
 import { SystemNoticeHeader } from "@/ui/components/system-notice-header";
 import { Dialog, DialogContent, DialogFooter } from "@/ui/components/ui/dialog";
 import { Spinner } from "@/ui/components/ui/spinner";
-import { RefreshCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 
 /** What the in-flight status line says, one line per step it can be in. */
 const STATUS_COPY = {
@@ -93,7 +93,7 @@ export function UpdateDialog() {
         showCloseButton={false}
       >
         <SystemNoticeHeader
-          icon={<RefreshCw aria-hidden />}
+          icon={<RotateCw aria-hidden />}
           title="Update required"
           description={copy.description}
         />

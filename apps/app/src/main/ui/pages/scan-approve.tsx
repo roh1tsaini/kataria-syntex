@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
-import { CircleCheck, RefreshCw, ShieldCheck } from "lucide-react";
+import { CircleCheck, RotateCw, ShieldCheck } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
@@ -183,7 +183,7 @@ export function ScanApprovePage() {
                       onClick={retryInfo}
                       className="w-full"
                     >
-                      <RefreshCw aria-hidden />
+                      <RotateCw aria-hidden />
                       Try again
                     </Button>
                   </>

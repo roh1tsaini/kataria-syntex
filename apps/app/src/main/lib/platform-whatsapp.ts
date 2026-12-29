@@ -135,8 +135,8 @@ export const whatsAppAccounts = {
   ): Promise<WhatsAppAccountResult> =>
     (await desktopBridge()?.selectWhatsAppAccount(tabId, accountId)) ??
     NO_WHATSAPP,
-  add: async (tabId: string): Promise<WhatsAppAccountResult> =>
-    (await desktopBridge()?.addWhatsAppAccount(tabId)) ?? NO_WHATSAPP,
+  add: async (tabId: string, label: string): Promise<WhatsAppAccountResult> =>
+    (await desktopBridge()?.addWhatsAppAccount(tabId, label)) ?? NO_WHATSAPP,
   rename: async (
     tabId: string,
     accountId: string,

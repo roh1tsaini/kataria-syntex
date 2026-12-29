@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState, type Ref } from "react";
-import { ChevronDown, FileText, RefreshCw } from "lucide-react";
+import { ChevronDown, FileText, RotateCw } from "lucide-react";
 import {
   whatsAppAccounts,
   type WhatsAppAccountResult,
@@ -92,6 +92,7 @@ export function WhatsAppToolbar({
   onTabOut,
 }: ToolbarProps) {
   const [accountsOpen, setAccountsOpen] = useState(false);
+  const [openedByKeyboard, setOpenedByKeyboard] = useState(false);
   const [accountsMounted, setAccountsMounted] = useState(false);
   const [accountsClosing, setAccountsClosing] = useState(false);
   const [accountsRetry, setAccountsRetry] = useState(0);
@@ -138,8 +139,9 @@ export function WhatsAppToolbar({
     if (!loading) setReloading(false);
   }, [loading]);
 
-  function openAccounts() {
+  function openAccounts(byKeyboard = false) {
     if (!state) return;
+    setOpenedByKeyboard(byKeyboard);
     onCover(true);
     setAccountsMounted(true);
     setAccountsClosing(false);
@@ -183,9 +185,9 @@ export function WhatsAppToolbar({
     ).finally(() => setSwitching(false));
   }
 
-  function addAccount() {
-    void run(
-      () => whatsAppAccounts.add(tabId),
+  function addAccount(label: string) {
+    return run(
+      () => whatsAppAccounts.add(tabId, label),
       "Could not add a WhatsApp account",
     );
   }
@@ -287,7 +289,8 @@ export function WhatsAppToolbar({
           {...accountTooltip}
           onMouseEnter={preloadAccounts}
           onFocus={preloadAccounts}
-          onClick={openAccounts}
+          // A click made with Enter or Space carries no pointer detail.
+          onClick={(event) => openAccounts(event.detail === 0)}
           disabled={!state}
         >
           <span
@@ -311,7 +314,7 @@ export function WhatsAppToolbar({
           data-spinning={(reloading && loading) || undefined}
           onClick={reload}
         >
-          <RefreshCw aria-hidden="true" />
+          <RotateCw aria-hidden="true" />
         </Button>
       </div>
 
@@ -356,6 +359,7 @@ export function WhatsAppToolbar({
               onOpenChangeComplete={(next) => {
                 if (!next) setAccountsClosing(false);
               }}
+              openedByKeyboard={openedByKeyboard}
               finalFocus={triggerRef}
               accounts={accounts}
               activeAccountId={state.activeAccountId ?? PRIMARY_ACCOUNT_ID}
@@ -364,7 +368,6 @@ export function WhatsAppToolbar({
               statusText={statusText}
               busy={busy !== null}
               waiting={waiting}
-              waitingLabel={waitingLabel}
               onSelect={switchTo}
               onAdd={addAccount}
               onRename={(accountId, label) =>

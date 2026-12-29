@@ -23,7 +23,7 @@ import {
   LogOut,
   MonitorSmartphone,
   Paintbrush,
-  RefreshCw,
+  RotateCw,
   Search,
   ShieldCheck,
   ToggleRight,
@@ -394,7 +394,7 @@ function UpdateRow() {
               onClick={() => void (retrying ? retry() : check())}
               loading={checking || retryInFlight}
             >
-              <RefreshCw aria-hidden />
+              <RotateCw aria-hidden />
               {retrying ? "Try again" : "Check for updates"}
             </LoadingButton>
           )}

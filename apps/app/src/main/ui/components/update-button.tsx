@@ -1,4 +1,4 @@
-import { Download, RefreshCw } from "lucide-react";
+import { Download, RotateCw } from "lucide-react";
 import { updateAction } from "@/lib/platform";
 import { useUpdates } from "@/store/updates";
 import { useInstallUpdate } from "@/ui/hooks/use-install-update";
@@ -41,7 +41,7 @@ export function UpdateButton({
   });
   if (action === "install" || !version || !(busy || status === "ready"))
     return null;
-  const Icon = busy ? Download : RefreshCw;
+  const Icon = busy ? Download : RotateCw;
   return (
     <>
       <button

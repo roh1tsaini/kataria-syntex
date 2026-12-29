@@ -213,20 +213,20 @@ export function createAccountStore(folder: string): AccountStore {
   };
 }
 
-/** Adds an account with a fresh UUID; null at the account limit. */
+/** Adds an account under the name staff typed, with a fresh UUID; null at the
+ *  account limit or without a usable name. */
 export function addAccount(
   file: AccountsFile,
+  rawLabel: unknown,
   id: string = randomUUID(),
 ): AccountsFile | null {
-  if (file.accounts.length >= MAX_ACCOUNTS || !UUID_PATTERN.test(id))
+  const label = parseAccountLabel(rawLabel);
+  if (!label || file.accounts.length >= MAX_ACCOUNTS || !UUID_PATTERN.test(id))
     return null;
   return {
     version: 1,
     activeAccountId: id,
-    accounts: [
-      ...file.accounts,
-      { id, label: nextAccountLabel(file.accounts) },
-    ],
+    accounts: [...file.accounts, { id, label }],
   };
 }
 

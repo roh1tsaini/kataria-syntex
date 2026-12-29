@@ -1949,11 +1949,13 @@ async function selectWhatsAppAccount(
   return ok;
 }
 
-async function addWhatsAppAccount(): Promise<WhatsAppAccountResult> {
+async function addWhatsAppAccount(
+  label: unknown,
+): Promise<WhatsAppAccountResult> {
   if (accountBusy()) return fail("busy");
   if (registry.accounts.length >= MAX_ACCOUNTS) return fail("limit");
-  const next = await commit((current) => addAccount(current));
-  if (!next) return fail("limit");
+  const next = await commit((current) => addAccount(current, label));
+  if (!next) return fail("invalid");
   layout();
   return ok;
 }
@@ -2206,8 +2208,8 @@ function buildIpc(h: WhatsAppHost): Map<string, IpcHandler> {
   on("kc:wa:account:select", (event, tabId: unknown, accountId: unknown) =>
     accountAction(event, tabId, accountId, selectWhatsAppAccount),
   );
-  on("kc:wa:account:add", (event, tabId: unknown) =>
-    runAccountAction(event, tabId, addWhatsAppAccount),
+  on("kc:wa:account:add", (event, tabId: unknown, label: unknown) =>
+    runAccountAction(event, tabId, () => addWhatsAppAccount(label)),
   );
   on(
     "kc:wa:account:rename",

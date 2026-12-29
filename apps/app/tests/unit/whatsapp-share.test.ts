@@ -570,13 +570,14 @@ describe("WhatsApp accounts", () => {
 
   test("add, rename, select and remove keep the registry valid", () => {
     let file = seedAccounts();
-    const added = addAccount(file, uuid);
+    const added = addAccount(file, " Sales ", uuid);
     expect(added).not.toBeNull();
     if (!added) return;
     file = added;
     expect(file.activeAccountId).toBe(uuid);
-    expect(file.accounts.at(-1)).toEqual({ id: uuid, label: "Account 2" });
-    expect(addAccount(file, "not-a-uuid")).toBeNull();
+    expect(file.accounts.at(-1)).toEqual({ id: uuid, label: "Sales" });
+    expect(addAccount(file, "Shop", "not-a-uuid")).toBeNull();
+    expect(addAccount(file, "  ")).toBeNull();
     expect(renameAccount(file, uuid, "  Shop  ")?.accounts[1]?.label).toBe(
       "Shop",
     );
@@ -592,12 +593,12 @@ describe("WhatsApp accounts", () => {
     let file = seedAccounts();
     for (let i = 1; i < MAX_ACCOUNTS; i++) {
       const id = `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
-      const next = addAccount(file, id);
+      const next = addAccount(file, `Branch ${i}`, id);
       expect(next).not.toBeNull();
       if (next) file = next;
     }
     expect(file.accounts).toHaveLength(MAX_ACCOUNTS);
-    expect(addAccount(file)).toBeNull();
+    expect(addAccount(file, "One more")).toBeNull();
   });
 
   describe("store", () => {
@@ -638,7 +639,7 @@ describe("WhatsApp accounts", () => {
       const store = createAccountStore(folder);
       await expect(store.read()).rejects.toThrow("Could not read");
       await expect(
-        store.update((current) => addAccount(current)),
+        store.update((current) => addAccount(current, "Account 2")),
       ).rejects.toThrow("Could not read");
       expect(await readdir(folder)).toEqual([ACCOUNTS_FILE]);
       expect(await readFile(join(file, "keep"), "utf8")).toBe("original");
@@ -653,7 +654,7 @@ describe("WhatsApp accounts", () => {
       await rename(file, backup);
       await mkdir(file);
       await expect(
-        store.update((current) => addAccount(current, uuid)),
+        store.update((current) => addAccount(current, "Account 2", uuid)),
       ).rejects.toThrow("Could not save");
       expect(await store.read()).toBe(before);
       expect((await readdir(folder)).sort()).toEqual([
@@ -666,14 +667,14 @@ describe("WhatsApp accounts", () => {
       // A missing registry directory also prevents writing the temporary file.
       await rm(folder, { recursive: true });
       await expect(
-        store.update((current) => addAccount(current, uuid)),
+        store.update((current) => addAccount(current, "Account 2", uuid)),
       ).rejects.toThrow("Could not save");
       expect(await store.read()).toBe(before);
     });
 
     test("a pending removal is kept across restart, with the original account", async () => {
       const store = createAccountStore(folder);
-      await store.update((current) => addAccount(current, uuid));
+      await store.update((current) => addAccount(current, "Account 2", uuid));
       await store.update((current) =>
         setAccountRemovalPending(current, uuid, true),
       );
@@ -695,7 +696,11 @@ describe("WhatsApp accounts", () => {
         "22222222-2222-4222-8222-222222222222",
       ];
       await Promise.all(
-        ids.map((id) => store.update((current) => addAccount(current, id))),
+        ids.map((id, index) =>
+          store.update((current) =>
+            addAccount(current, `Account ${index + 2}`, id),
+          ),
+        ),
       );
       await store.update((current) =>
         renameAccount(current, ids[0] ?? "", "Shop"),
@@ -945,7 +950,9 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     menu = undefined;
     win = new FakeWindow();
     const store = createAccountStore(directory);
-    await store.update((current) => addAccount(current, secondary));
+    await store.update((current) =>
+      addAccount(current, "Account 2", secondary),
+    );
     backend.initWhatsApp({
       appPageUrl: (page) => `app://bundle/${page}`,
       cardColor: () => "#ffffff",

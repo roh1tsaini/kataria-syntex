@@ -5,7 +5,7 @@ import {
   CircleCheck,
   Keyboard,
   MonitorSmartphone,
-  RefreshCw,
+  RotateCw,
   ScanQrCode,
   ShieldCheck,
 } from "lucide-react";
@@ -287,7 +287,7 @@ export function CodeEntryForm({
                     variant="outline"
                     onClick={() => setInfoAttempt((value) => value + 1)}
                   >
-                    <RefreshCw aria-hidden />
+                    <RotateCw aria-hidden />
                     Try again
                   </Button>
                 </div>

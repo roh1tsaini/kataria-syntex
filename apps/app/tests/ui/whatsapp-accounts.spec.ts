@@ -96,13 +96,12 @@ async function installDesktopBridge(page: Page, initial: WaState) {
         });
         return Promise.resolve({ ok: true });
       },
-      addWhatsAppAccount: (tabId: string) => {
-        record("addWhatsAppAccount", [tabId]);
+      addWhatsAppAccount: (tabId: string, label: string) => {
+        record("addWhatsAppAccount", [tabId, label]);
         if (bridge.state.accounts.length >= bridge.state.maxAccounts) {
           return Promise.resolve({ ok: false, error: "limit" });
         }
         const id = `acc-${bridge.state.accounts.length + 1}`;
-        const label = `Account ${bridge.state.accounts.length + 1}`;
         bridge.pushState({
           ...bridge.state,
           accounts: [...bridge.state.accounts, { id, label }],
@@ -388,13 +387,29 @@ test("account popup covers WhatsApp, switches, adds, hits limit, renames in plac
 
   const activeRow = dialog.getByRole("button", { name: /Sales Desk/ }).first();
   await expect(activeRow).toBeFocused();
+  // Every row is one full-width surface of one height, with Rename in one
+  // column, and the pointer opens the popup without a focus box.
+  const rows = await dialog.locator(".wa-account-row").evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const pencil = node.querySelector('[aria-label^="Rename"]');
+      const hit = node.querySelector(".wa-account-row-main");
+      return {
+        height: Math.round(node.getBoundingClientRect().height),
+        pencil: Math.round(pencil?.getBoundingClientRect().left ?? 0),
+        ring: hit ? getComputedStyle(hit, "::after").outlineStyle : null,
+      };
+    }),
+  );
+  expect(new Set(rows.map((row) => row.height)).size).toBe(1);
+  expect(new Set(rows.map((row) => row.pencil)).size).toBe(1);
+  expect(new Set(rows.map((row) => row.ring))).toEqual(new Set(["none"]));
 
   // Only active row shows real state; inactive waiting row shows only waiting text.
   await expect(activeRow).toContainText("Signed in");
   const dyeingRow = dialog
     .getByRole("button", { name: /Dyeing Floor/ })
     .first();
-  await expect(dyeingRow).toContainText("2 challans waiting on Dyeing Floor");
+  await expect(dyeingRow).toContainText("2 challans waiting");
   await expect(dyeingRow).not.toContainText("Signed in");
   await expect(dyeingRow).not.toContainText("Opening");
   await expect(
@@ -419,11 +434,11 @@ test("account popup covers WhatsApp, switches, adds, hits limit, renames in plac
   // Arrow keys move through rows and actions.
   await page.keyboard.press("ArrowDown");
   await expect(
-    dialog.getByRole("button", { name: "Rename Sales Desk" }),
+    dialog.getByRole("button", { name: "Remove Sales Desk" }),
   ).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(
-    dialog.getByRole("button", { name: "Remove Sales Desk" }),
+    dialog.getByRole("button", { name: "Rename Sales Desk" }),
   ).toBeFocused();
 
   // Escape closes popup and returns focus to account button.
@@ -551,15 +566,28 @@ test("account popup covers WhatsApp, switches, adds, hits limit, renames in plac
     (await waCalls(page)).some((c) => c.name === "forgetWhatsAppAccount"),
   ).toBe(true);
 
-  // Add account adds and closes popup.
+  // Add account asks for the name first: nothing is added until it has one.
   await page
     .getByRole("button", { name: /WhatsApp account: Account 1/ })
     .click();
-  await dialog.getByRole("button", { name: "Add account" }).click();
+  const addButton = dialog.getByRole("button", { name: "Add account" });
+  await addButton.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  await expect(
+    dialog.getByRole("button", { name: "Add", exact: true }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveCount(0);
+  await expect(addButton).toBeFocused();
+  const adds = async () =>
+    (await waCalls(page)).filter((c) => c.name === "addWhatsAppAccount");
+  expect(await adds()).toEqual([]);
+  await addButton.click();
+  await input.fill("  New  Branch ");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(
-    (await waCalls(page)).some((c) => c.name === "addWhatsAppAccount"),
-  ).toBe(true);
+  expect((await adds()).map((call) => call.args[1])).toEqual(["New Branch"]);
 
   // Limit reached disables Add account with exact label.
   await pushWaState(page, limitAccountState);

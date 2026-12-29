@@ -88,6 +88,7 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 - Headings of one rank look the same on every screen. Groups are split with a heading, a divider or separate rows, never run together in a paragraph.
 - Names are simple, everyday words. A theme is called Blue, not after a city.
 - The same action has the same name everywhere.
+- Nothing is created without asking for its name. Adding and renaming use the same form.
 
 **Color** ([Named skins and color modes](#31-named-skins-and-color-modes))
 
@@ -99,7 +100,8 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 
 - The open phone menu takes about 80 percent of the width and leaves about 20 percent for the page.
 - On and off is always the shared switch, and a value in steps is always minus, value, plus.
-- Icons come from one family at one size and stroke.
+- Icons come from one family at one size and stroke. Refresh, reload and try again are always the single clockwise arrow a browser uses (`RotateCw`), and undo is the counter-clockwise one.
+- A row that can be chosen highlights as one whole row, never as a box inside the row.
 - The sign-in buttons sit at the bottom of the phone screen.
 - A popup has one Close button, and cards keep their outline.
 - A fix covers every screen with the same problem, not only the one in the report.
@@ -830,7 +832,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - **Share on WhatsApp** is an outline loading button beside **Print challan**, wrapping below when tight and hidden on web, Android and any window below 768 pixels. One loading notification is updated in place for pending, success and failure.
 - **The in-tab toolbar** is one compact row on the page background matching `--work-tab-bar-h` (48px on wide fine pointers, 56px on coarse pointers, growing for enlarged text), with `--space-4` side padding and a single `--border` hairline separating it from WhatsApp.
 - The left group pairs the quiet ghost account button and the reload icon button (`--radius-control`, small wide size, 44px on coarse pointers) with one `--space-1` gap. The account button shows the status dot (in color and in shape), the account name (up to 320px, with tooltip and accessible name carrying the real state) and a chevron; reload keeps its spinning state, tooltip and disabled rules.
-- **The WhatsApp accounts popup** is a compact shared `Dialog` titled **WhatsApp accounts**, replacing the overlay account menu. It lists one row per saved account with no nested borders: the name, one quiet line below (the account in use shows its status dot and real state with a trailing check; other accounts show no invented state; any account with waiting files shows the waiting text), an always-visible **Rename** pencil icon button that edits the name in place with **Save** and **Cancel** (Enter saves, Escape cancels only the edit), and a **Remove** or **Forget sign-in** icon button on the account in use only. Below a hairline divider sits one full-width **Add account** row action, disabled as **Account limit reached** at the limit.
+- **The WhatsApp accounts popup** is a compact shared `Dialog` titled **WhatsApp accounts**, replacing the overlay account menu. It lists one row per saved account. The whole row is one surface of one height, so its fill, hover and focus ring never cover only a part of it, and the focus ring shows only once the keyboard is in use. Each row holds the name, one quiet line below (the account in use shows its status dot and real state with a trailing check; other accounts show no invented state; any account with waiting files shows the waiting text), an always-visible **Rename** pencil icon button that edits the name in place with **Save** and **Cancel** (Enter saves, Escape cancels only the edit), which stays in one column at the row end, and before it a **Remove** or **Forget sign-in** icon button on the account in use only. Below a hairline divider sits one full-width **Add account** row action, disabled as **Account limit reached** at the limit. It opens the same name form in its place with **Add** and **Cancel**, and no account exists until it has a name.
 - Clicking another row switches to it and closes the popup; clicking the account in use closes it. While the host is busy, account actions are disabled. Icon buttons stay at least 32px (44px on coarse pointers) with tooltips and accessible names. Arrow keys and Tab reach every row and action, focus starts on the account in use, Escape closes the popup and returns focus to the account button, and the popup hides WhatsApp through the covering path without flashing a blank canvas.
 - **The waiting-challan chip** follows the left group only when files wait on another account, as an accent control-radius chip with a file icon, a count, the account label and a switch button.
 - **The canvas frame** fills the whole work side below the toolbar hairline edge to edge, with no side, bottom or top margin, no frame border and zero corner radius (`radius` 0). Its size follows only the window, the sidebar, the calculator and the tab layout, so a notice or popup never resizes or moves WhatsApp.
