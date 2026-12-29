@@ -99,10 +99,13 @@ for (const { path, hasSummary } of [
     await page.goto(path);
     const boot = page.locator('[role="status"][aria-label="Loading app…"]');
     await expect(boot).toBeVisible();
-    expect(
-      held,
-      "the cold boot holds the shell chunk itself, not a served page",
-    ).toBeGreaterThan(0);
+    // The skeleton can paint a moment before the chunk request is routed.
+    await expect
+      .poll(() => held, {
+        message:
+          "the cold boot holds the shell chunk itself, not a served page",
+      })
+      .toBeGreaterThan(0);
 
     // `shell.css` is an eager import of main.tsx: the boot skeleton must
     // paint with the shell's own flex column, not an unstyled stack of divs.
