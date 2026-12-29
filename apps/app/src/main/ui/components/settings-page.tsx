@@ -413,7 +413,7 @@ function DesktopStartupSettings() {
       hint={
         error ??
         (supported
-          ? "Open threads. automatically when you sign in. The window stays ready in the background after you close it."
+          ? "Opens minimized when you sign in to this computer."
           : "Start with system is available on Windows and macOS.")
       }
     >

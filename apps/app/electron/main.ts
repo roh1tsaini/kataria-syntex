@@ -54,7 +54,13 @@ import { isPrintPaper } from "@kataria-syntex/shared/print-paper";
 import { releaseVersion } from "@kataria-syntex/shared/semver";
 import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
 import { initUpdater } from "./updater";
-import { getStartupSettings, setStartupOpenAtLogin } from "./startup";
+import {
+  getStartupSettings,
+  repairStartupEntry,
+  setStartupOpenAtLogin,
+  wasStartedWithSystem,
+} from "./startup";
+import { STARTUP_ARG } from "./startup-support";
 import { WHATSAPP_IPC_CHANNELS } from "./whatsapp/types";
 
 // Resolve the data folder before the brand name is set for menus and dialogs:
@@ -382,8 +388,9 @@ if (!gotLock) {
     quitting = true;
   });
 
-  app.on("second-instance", () => {
-    showMainWindow();
+  app.on("second-instance", (_event, argv) => {
+    // The computer's own start must not bring forward an app already open.
+    if (!argv.includes(STARTUP_ARG)) showMainWindow();
   });
 
   app
@@ -938,7 +945,7 @@ function createTray(): void {
   tray.on("click", showMainWindow);
 }
 
-function createWindow(): void {
+function createWindow(startMinimized = false): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     showMainWindow();
     return;
@@ -1007,15 +1014,17 @@ function createWindow(): void {
   // below: the module loads after the shell's first frame, not in the same
   // moment React mounts, and the guest itself waits for an API-quiet window.
   trackWindow(win);
-  const resume = freshResume(initialState.resume, Date.now());
+  const resume =
+    freshResume(initialState.resume, Date.now()) ??
+    (startMinimized ? "minimized" : null);
   if (initialState.resume) {
     initialState = { ...initialState, resume: undefined };
     saveDesktopState({ resume: undefined });
   }
   // Maximizing shows a window, so one that stays away maximizes when opened.
   if (initialState.maximized) {
-    if (resume === "hidden" || resume === "minimized")
-      win.once("show", () => win.maximize());
+    if (resume === "minimized") win.once("restore", () => win.maximize());
+    else if (resume === "hidden") win.once("show", () => win.maximize());
     else win.maximize();
   }
 
@@ -1205,8 +1214,9 @@ async function onReady(): Promise<void> {
   );
   initialState = await statePromise;
   lastThemeBackground = initialState.backgroundColor ?? null;
-  createWindow();
+  createWindow(wasStartedWithSystem());
   createTray();
+  repairStartupEntry();
   // Warm the token cache while Chromium starts the renderer: the first
   // `kc:api` call then reads memory instead of waiting for the file read and
   // the synchronous keychain decrypt. A failure here is the same "signed out"

@@ -146,8 +146,9 @@ export function visibleBounds(bounds: Rectangle | undefined): Rectangle | null {
 /** Remembers geometry as the user moves/resizes, debounced off the drag loop. */
 export function trackWindow(win: BaseWindow): void {
   const persist = (): void => {
-    // A window that never came up has no geometry of its own to remember.
-    if (win.isDestroyed() || !win.isVisible()) return;
+    // A window that never came up has no geometry of its own to remember, and
+    // a minimized one would forget that it was maximized.
+    if (win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
     const bounds = win.isMaximized() ? win.getNormalBounds() : win.getBounds();
     const maximized = win.isMaximized();
     saveDesktopState({ bounds, maximized });
