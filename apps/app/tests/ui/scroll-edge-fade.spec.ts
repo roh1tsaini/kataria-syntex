@@ -646,19 +646,25 @@ test("scroll-edge fades follow scroll position, stay on under reduced motion, tu
   // Fitted content shows neither fade.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/users");
-  await settle(page);
-  const wideFit = await page
-    .locator(".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible")
-    .first()
-    .evaluate((el) => ({
-      overflow: el.scrollHeight - el.clientHeight,
-      beforeOpacity: Number.parseFloat(
-        getComputedStyle(el, "::before").opacity,
-      ),
-      afterOpacity: Number.parseFloat(getComputedStyle(el, "::after").opacity),
-    }));
-  if (wideFit.overflow <= 0) {
-    expect(wideFit.beforeOpacity).toBe(0);
-    expect(wideFit.afterOpacity).toBe(0);
-  }
+  await expect(
+    page.locator('[role="status"][aria-label="Loading app…"]'),
+  ).toHaveCount(0);
+  // The page can still replace its scroller while the first rows arrive, and a
+  // detached element has no computed opacity, so each attempt finds it again.
+  await expect(async () => {
+    await settle(page);
+    const wideFit = await page
+      .locator(".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible")
+      .first()
+      .evaluate((el) => ({
+        overflow: el.scrollHeight - el.clientHeight,
+        before: getComputedStyle(el, "::before").opacity,
+        after: getComputedStyle(el, "::after").opacity,
+      }));
+    expect(wideFit.before).not.toBe("");
+    if (wideFit.overflow <= 0) {
+      expect(Number.parseFloat(wideFit.before)).toBe(0);
+      expect(Number.parseFloat(wideFit.after)).toBe(0);
+    }
+  }).toPass({ timeout: 15_000 });
 });
