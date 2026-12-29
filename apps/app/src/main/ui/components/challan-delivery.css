@@ -69,6 +69,11 @@ section.dc-group-card {
   gap: var(--space-2);
 }
 
+/* An empty end still wraps onto its own line and leaves a gap there. */
+.dc-group-head-end:empty {
+  display: none;
+}
+
 .dc-lot-pill {
   display: inline-flex;
   align-items: center;
@@ -225,13 +230,6 @@ section.dc-group-card {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-}
-
-.dc-ready-title {
-  margin: 0;
-  font-size: var(--text-body);
-  font-weight: 600;
-  color: var(--foreground);
 }
 
 .dc-ready-collapsed {

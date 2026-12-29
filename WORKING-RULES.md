@@ -32,6 +32,13 @@ Use only Gemini Helium (`gemini-helium`, from an Antigravity provider) for sub-a
 - Rohit views the app in empty Dev mode on his private link. Never show sample data there. Made-up records are only for automated tests.
 - The result must feel good to use. Quality comes before speed.
 
+## Problems that must not come back
+
+- The screen problems Rohit has raised are listed in [apps/app/design.md](apps/app/design.md#rohits-standing-rules). Read that list before any screen change and check the change against it.
+- When Rohit raises a new problem, fix it on every screen that has it, add the rule to that list, and add an automatic check where one can catch it.
+- The free database allowance is limited. Nothing runs against the database on a short timer: cleanup runs once a day, and a page reads only what it shows.
+- Releases stay quick: work that can run side by side does, and nothing is built or tested twice.
+
 ## Questions and assumptions
 
 - Never assume anything about business logic. Ask Rohit.

@@ -63,6 +63,7 @@
 
 .jw-workers-section {
   display: grid;
+  align-content: start;
   gap: var(--space-2);
   min-width: 0;
 }
@@ -75,15 +76,6 @@
   gap: var(--space-2);
 }
 
-.jw-section-heading {
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: 600;
-  letter-spacing: var(--tracking-section);
-  line-height: var(--leading-heading);
-  margin: 0;
-}
-
 .jw-workers-scroll {
   min-width: 0;
   max-width: 100%;
@@ -93,8 +85,11 @@
   background: var(--card);
 }
 
+/* Fixed tracks, so the columns stand in one place whatever the figures are. */
 .jw-workers-table {
   width: 100%;
+  min-width: calc(44rem * var(--text-scale));
+  table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--text-body);
@@ -110,6 +105,14 @@
   font-weight: 500;
   text-align: right;
   white-space: nowrap;
+}
+
+.jw-workers-table th:first-child {
+  width: 26%;
+}
+
+.jw-workers-table th:is(:nth-child(4), :nth-child(5)) {
+  width: 11%;
 }
 
 .jw-workers-table th:first-child,
@@ -155,6 +158,8 @@
   font: inherit;
   font-weight: 600;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 

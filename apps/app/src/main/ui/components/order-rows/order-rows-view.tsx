@@ -15,7 +15,6 @@ import type {
   OrderRowItem,
   OrderRowSortKey,
 } from "@kataria-syntex/shared/job-work-flow";
-import { fmtInt } from "@kataria-syntex/shared/format";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -29,7 +28,10 @@ import {
 import { useMasters } from "@/store/masters";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { OrderRowsHeader } from "@/ui/components/order-rows/order-rows-header";
-import { OrderRowsSkeleton } from "@/ui/components/order-rows/order-rows-skeleton";
+import {
+  ORDER_ROWS_LIST,
+  OrderRowsSkeleton,
+} from "@/ui/components/order-rows/order-rows-skeleton";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { OPEN_ORDER_ROW_NOUN, ORDER_ROW_NOUN } from "@/ui/lib/register-nouns";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -60,6 +62,7 @@ import {
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
 import { RegisterCard } from "@/ui/components/register-card";
+import { ChipCount } from "@/ui/components/register-chrome";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { todayIso } from "@/ui/components/ui/date-field";
@@ -803,6 +806,7 @@ export function OrderRowsView({
         loading={!firstPage && !error}
         srOnlyTitle
         title="Orders"
+        list={ORDER_ROWS_LIST}
         count={summary ? summary.count : error ? 0 : undefined}
         total={
           summary
@@ -840,9 +844,7 @@ export function OrderRowsView({
                   }
                 >
                   <span>{def.label}</span>
-                  {count !== undefined && (
-                    <span className="section-chip-count">{fmtInt(count)}</span>
-                  )}
+                  <ChipCount value={count} />
                 </button>
               );
             })}
@@ -911,7 +913,7 @@ export function OrderRowsView({
         <DelayedSkeleton
           reserve={<div className="register-loading-reserve" aria-hidden />}
         >
-          <OrderRowsSkeleton />
+          <OrderRowsSkeleton view="rows" />
         </DelayedSkeleton>
       ) : rows.length === 0 ? (
         <RegisterCard>
@@ -924,10 +926,6 @@ export function OrderRowsView({
                   <ClipboardList aria-hidden />
                 </EmptyMedia>
                 <EmptyTitle>No orders yet</EmptyTitle>
-                <EmptyDescription>
-                  Create an order to track dyeing, returns, and deliveries row
-                  by row.
-                </EmptyDescription>
               </EmptyHeader>
               {allowed.edit && (
                 <EmptyContent>

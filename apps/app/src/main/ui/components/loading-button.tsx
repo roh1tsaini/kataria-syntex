@@ -1,15 +1,13 @@
-import type { VariantProps } from "class-variance-authority";
-import type { Button as ButtonPrimitive } from "@base-ui/react/button";
+import type { ComponentProps } from "react";
 
-import { Button, buttonVariants } from "@/ui/components/ui/button";
+import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { cn } from "@/ui/lib/cn";
 
-type LoadingButtonProps = ButtonPrimitive.Props &
-  VariantProps<typeof buttonVariants> & {
-    /** Keeps the control's size and accessible name while showing pending work. */
-    loading?: boolean;
-  };
+type LoadingButtonProps = ComponentProps<typeof Button> & {
+  /** Keeps the control's size and accessible name while showing pending work. */
+  loading?: boolean;
+};
 
 export function LoadingButton({
   loading = false,

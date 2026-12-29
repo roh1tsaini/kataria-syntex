@@ -18,9 +18,9 @@ import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-res
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
 import {
   registerKindForColumns,
-  rememberRegisterColumnWidths,
   type RegisterKind,
 } from "@/ui/components/register-loading";
+import { rememberColumnWidths } from "@/ui/lib/loaded-shape";
 export {
   CountPill,
   RegisterCard,
@@ -366,9 +366,9 @@ export function RegisterTable({
           headWidths.length > 0 &&
           headWidths.every((width) => width > 0)
         ) {
-          rememberRegisterColumnWidths(
+          rememberColumnWidths(
             kind.current,
-            element.getBoundingClientRect().width,
+            Math.round(element.getBoundingClientRect().width),
             headWidths,
           );
         }

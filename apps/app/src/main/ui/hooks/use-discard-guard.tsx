@@ -55,7 +55,7 @@ export function useDiscardGuard(
     asking.current = true;
     return confirm({
       title: "Discard unsaved changes?",
-      description: "The changes on this page are not saved yet.",
+      description: "They will be lost.",
       confirmLabel: "Discard",
       destructive: true,
     }).then((discard) => {

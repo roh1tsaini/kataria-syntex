@@ -404,9 +404,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
     .click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Delete this recipe?");
-  await expect(confirm).toContainText(
-    "The recipe moves to the Recycle bin. It stays there until deleted.",
-  );
+  await expect(confirm).toContainText("It moves to the Recycle bin.");
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(updatedRow).toHaveCount(0);
 
@@ -477,7 +475,7 @@ test("series settings holds per-series terms and adds a custom numbering series"
   );
   if (isMobile) {
     await seriesPage
-      .getByRole("combobox", { name: "Challan series", exact: true })
+      .getByRole("combobox", { name: "Series", exact: true })
       .click();
     await page.getByRole("option", { name: /CH1 Custom challan/ }).click();
   } else {
@@ -496,7 +494,7 @@ test("series settings holds per-series terms and adds a custom numbering series"
   );
   if (isMobile) {
     await seriesPage
-      .getByRole("combobox", { name: "Challan series", exact: true })
+      .getByRole("combobox", { name: "Series", exact: true })
       .click();
     await page.getByRole("option", { name: /JW1 Job Work Challan/ }).click();
   } else {
@@ -521,7 +519,7 @@ test("series settings holds per-series terms and adds a custom numbering series"
   );
   if (isMobile) {
     await seriesPage
-      .getByRole("combobox", { name: "Challan series", exact: true })
+      .getByRole("combobox", { name: "Series", exact: true })
       .click();
     await page.getByRole("option", { name: /DC1 Delivery challan/ }).click();
   } else {
@@ -566,7 +564,7 @@ test("series settings holds per-series terms and adds a custom numbering series"
   if (isMobile) {
     await expect(
       seriesPage.getByRole("combobox", {
-        name: "Challan series",
+        name: "Series",
         exact: true,
       }),
     ).toContainText("EXP Export challan");
@@ -603,12 +601,12 @@ test("series settings holds per-series terms and adds a custom numbering series"
   if (isMobile) {
     await expect(
       reopened.getByRole("combobox", {
-        name: "Challan series",
+        name: "Series",
         exact: true,
       }),
     ).toContainText("DC1 Delivery challan");
     await reopened
-      .getByRole("combobox", { name: "Challan series", exact: true })
+      .getByRole("combobox", { name: "Series", exact: true })
       .click();
   }
   if (isMobile) {

@@ -499,7 +499,9 @@ test("wide to phone resize keeps the page content mounted and work tabs working"
   const search = page.getByRole("searchbox", { name: "Search order rows" });
   await expect(search).toBeVisible();
   await search.fill("ORD-1");
-  await expect(page.locator(".order-row-line").first()).toContainText("ORD-1");
+  await expect(
+    page.locator(".order-row-line:not([aria-hidden])").first(),
+  ).toContainText("ORD-1");
   await page.evaluate(() => {
     const pageNode = document.querySelector<HTMLElement>(
       ".shell-page-transition",

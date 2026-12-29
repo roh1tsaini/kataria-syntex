@@ -209,7 +209,7 @@
 }
 
 .order-row-line-step-sub {
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.15;
   color: var(--muted-foreground);
   white-space: nowrap;
@@ -492,7 +492,7 @@
 }
 
 .order-row-step-sub {
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.15;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
@@ -505,7 +505,7 @@
 
 .order-row-step-label {
   display: block;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--muted-foreground);
   line-height: 1.2;
   white-space: nowrap;

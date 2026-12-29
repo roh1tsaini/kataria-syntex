@@ -2200,6 +2200,27 @@ button.receipt-title {
   justify-content: flex-start;
 }
 
+/* The two headings inside a page. A section title names a block of the page; a
+ * sub-title names one group inside that block. Every screen uses these two, so
+ * a heading of one rank never changes size from page to page. */
+.section-title,
+.sub-title {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-section);
+}
+
+.section-title {
+  font-size: var(--text-section);
+}
+
+.sub-title {
+  font-size: var(--text-body);
+}
+
 /* A card title is one recipe whether the page names it `.receipt-title` or
  * opens the record with `.record-link`: the section size on the tighter card
  * leading, so every phone register reads its record names the same way. */
@@ -2466,13 +2487,6 @@ button.receipt-title {
   .receipt-actions
   > [data-slot="button"]:not(.register-more-button) {
   flex: 1 1 0;
-}
-
-.form-section-title {
-  font-family: var(--font-heading);
-  font-size: var(--text-body);
-  font-weight: 600;
-  letter-spacing: var(--tracking-section);
 }
 
 /* A phone work page keeps its save bar on the bottom edge. The sticky bar only

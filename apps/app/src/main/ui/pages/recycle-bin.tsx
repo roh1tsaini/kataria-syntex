@@ -445,7 +445,6 @@ function periodIsoBounds(period: RecycleFilters["period"]) {
 export function RecycleBinPage() {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
-  const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const [search, setSearch] = useState("");
   const deferredSearch = useDebouncedValue(search);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -613,11 +612,7 @@ export function RecycleBinPage() {
       <PageHeader title="Recycle bin" />
 
       {!companyId ? (
-        companiesLoaded ? (
-          <ScreenNotice tone="info">
-            Choose a company to see the recycle bin.
-          </ScreenNotice>
-        ) : null
+        <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
       ) : (
         <>
           {loadError && query.data && (
@@ -661,11 +656,7 @@ export function RecycleBinPage() {
               lead={
                 <div className="register-note" role="note">
                   <Info aria-hidden />
-                  <p>
-                    Deleted records are listed here for 30 days and can be
-                    restored during that time. Older records stay stored until
-                    deleted.
-                  </p>
+                  <p>Restore a deleted record within 30 days.</p>
                 </div>
               }
             >
@@ -712,7 +703,7 @@ export function RecycleBinPage() {
                 >
                   <RegisterRowsSkeleton
                     kind="recycle"
-                    rows={3}
+                    list="Deleted records"
                     label="Loading deleted records…"
                   />
                 </DelayedSkeleton>
@@ -723,9 +714,6 @@ export function RecycleBinPage() {
                       <Trash aria-hidden />
                     </EmptyMedia>
                     <EmptyTitle>Nothing in the bin</EmptyTitle>
-                    <EmptyDescription>
-                      Deleted records come here.
-                    </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ) : rows.length === 0 ? (

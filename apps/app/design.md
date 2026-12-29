@@ -69,6 +69,41 @@ flowchart TB
   end
 ```
 
+### Rohit's standing rules
+
+Rohit raised each of these as a problem. Check every one before a screen change ships; the linked section owns the details.
+
+**Loading and movement** ([Register loading](#register-loading))
+
+- Nothing already on screen moves when data arrives. Room is kept for every count, total, note and button from the first paint.
+- Every loading frame is the real screen: its own headings, labels, buttons, columns and card shape, on phone and on wide. Plain grey blocks are never used in place of a row.
+- A page is never blank while it waits, and never says "nothing here" or "choose a company" until it knows.
+- A list that was empty last time waits as an empty list.
+- A popup and the dimming behind it appear in the same frame. Popups never flash, resize or scale open.
+
+**Words and headings** ([Density and type](#22-density-and-type))
+
+- Say a thing once. A heading, the line under it, the rows and the button never repeat each other's words.
+- One clean heading, then one short line only when it adds a rule or a consequence.
+- Headings of one rank look the same on every screen. Groups are split with a heading, a divider or separate rows, never run together in a paragraph.
+- Names are simple, everyday words. A theme is called Blue, not after a city.
+- The same action has the same name everywhere.
+
+**Color** ([Named skins and color modes](#31-named-skins-and-color-modes))
+
+- Dark mode is black and shades of black, never tinted by the theme.
+- In light mode the sidebar and split panels carry a soft shade of the theme, never plain grey.
+- One theme and one Contrast setting drive every color together, so text, edges and states stay readable in every combination.
+
+**Layout and controls** ([Settings](#settings), [Sign-in](#sign-in))
+
+- The open phone menu takes about 80 percent of the width and leaves about 20 percent for the page.
+- On and off is always the shared switch, and a value in steps is always minus, value, plus.
+- Icons come from one family at one size and stroke.
+- The sign-in buttons sit at the bottom of the phone screen.
+- A popup has one Close button, and cards keep their outline.
+- A fix covers every screen with the same problem, not only the one in the report.
+
 ## 2. Geometry and layout
 
 ### 2.0 Two presentations
@@ -230,6 +265,9 @@ Type is one ladder, and the text-size setting scales every step, so the layout r
 - **Brand typeface**: the brand voice is self-hosted **Comfortaa Variable** through the `--font-brand` token (`"Comfortaa Variable"` with the Inter faces behind it, so brand text never waits on a second download), declared as explicit `@font-face` rules in [fonts.css](src/main/ui/fonts.css) with `latin` and `latin-ext` subsets only. It carries the `threads.` wordmark and no other text; the wide sidebar always paints the full mark.
 - **Desktop chrome step**: wide sidebar navigation, the wide Settings rail and wide work tabs read at 14px (`--text-sm`), while wide sidebar section headings and shortcut keycaps read at 12px (`--text-xs`). Body copy stays 15px (`--text-body`) on both form factors, and phone menu rows read at 16px (`--text-section`) with 13px (`--text-meta`) headings.
 - **Weights**: 400 body, 500 labels, navigation rows and every work tab, 600 headings and summary figures. Interactive states (hover, focus, press, highlight, check and selection) never change `font-weight`, so controls keep one steady width and weight when clicked; state shows through fill, border, icon, check mark or color instead. Nothing above 600 except the `threads.` brand wordmark, which sets 700 (the top of Comfortaa's own weight axis) everywhere it paints: the wide sidebar, the phone menu and the signed-out lockups.
+- **Four ranks of heading**: the page title, a block of the page (`.section-title`, 16px), a group inside that block (`.sub-title`, 15px) and a quiet label (13px, muted). A screen never adds its own heading size.
+- **Text sizes are tokens.** A fixed pixel size ignores the text-size setting, so no stylesheet states one.
+- **Copy**: an empty state is one title. It gets a sentence only when that sentence says something the title and its button do not. A confirmation names the action in its title and only the consequence below it.
 - **Figures**: numeric metrics, weights, quantities, counts, dates and table columns use tabular numerals, so digits keep one column and a right-aligned total stays aligned.
 - **Dates**: every user-visible date uses Indian day-month-year order with two-digit day and month, `24/11/2026`; a timestamp adds the lowercase 12-hour time after a comma, `24/11/2026, 6:58 pm`. Stored values and API payloads stay ISO `YYYY-MM-DD`; month and year labels such as a calendar heading keep their month name.
 - **The proportional exception**: a line that mixes a reference code with a date, such as `ORD-2` or `SY-267` inside `06-26`, keeps proportional figures, because tabular figures spread the hyphen in those codes apart. Three rules state the exception: `.register-record-secondary`, `.data-table .table-secondary` and `.receipt-details`.
@@ -542,11 +580,16 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 - **Waits**: register rows and cards, summary figures, register counts, release versions, device, session and permission states, QR approval claims, and a fetched record title or field value.
 - **Never waits**: sidebar branding, the search launcher, navigation and footer, page headings, primary actions, tab and section chips, the register's own controls, the Settings headings, the public brand, Android permission titles, and a work page's static title.
+- **One frame from first paint to data.** The route skeleton and the page draw the same loading component, built from the loaded row's own classes ([register-loading.tsx](src/main/ui/components/register-loading.tsx), [flow-skeletons.tsx](src/main/ui/components/flow-skeletons.tsx), [order-rows-skeleton.tsx](src/main/ui/components/order-rows/order-rows-skeleton.tsx), [work-layer-skeleton.tsx](src/main/ui/components/work-layer-skeleton.tsx) and [settings-rows-skeleton.tsx](src/main/ui/components/settings-rows-skeleton.tsx)). `TextBar` stands inside the element that will hold the text, so that element's line height sets the height.
+- **An address that opens a form or a record** (`?task=`) loads as that form or record, never as the list first.
+- **`CompanyGate` waits for the company list.** Every page that belongs to a company stands behind it, so its page code can read "no company" as a fact.
+- **The device remembers each list's shape.** [loaded-shape.ts](src/main/ui/lib/loaded-shape.ts) keeps the last row count and column widths, and the next loading frame draws that many rows, up to a screenful. A list that held nothing waits as its empty card. It holds no records and is wiped with the account caches.
+- **A count pill is always drawn.** `ChipCount` holds its place empty until the figure arrives, and shows 0 as 0.
 - A mounted register keeps the real toolbar with its loading state, and only the count becomes a skeleton inside its fixed-height line.
 - **A summary strip holds one height.** A strip whose notes can arrive with the data reserves its notes row in both states, at its own chosen placement, so the toolbar under it never moves as the figures land.
 - The row skeleton covers wide columns and phone cards in the loaded geometry, and virtualized rows start from a fixed estimate before measurement.
 - **A loading frame holds the register's real row actions.** Each register's skeleton renders the same three-dot trigger every row shows, disabled, so the action column and card foot start at the width the rows will keep.
-- **A skeleton keeps the columns its rows painted.** After a register has shown its rows once, its loading skeleton keeps those column widths at the same table container width, so the columns hold until the rows land again; the first load of a session keeps the skeleton's own layout.
+- **A skeleton keeps the columns its rows painted.** After a register has shown its rows once, its loading skeleton keeps those column widths at the same table container width, so the columns hold until the rows land again; a device's first load keeps the skeleton's own layout.
 - A delayed skeleton accepts a reserved floor, so a bordered card holds 14rem (12rem on a phone) through the 180ms wait instead of collapsing to a sliver that jumps.
 - A route skeleton renders the page's own primary action with its real label, disabled, so the action is in place before the page mounts: on a phone that is the floating capsule in the shell's host, at its final place and size, with the More circle beside it when the page has one, and it never appears after the rows do. On phone the Job work action shortens to **New challan** (matching the work tab label) so the capsule fits beside the More circle; wide keeps **New Job Work Challan**.
 - The boot skeleton mirrors the real chrome while auth resolves, and the shell keeps the floating action's bottom clearance, so the scroll extent never jumps when the real rows land.
@@ -563,7 +606,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - The lanes need the Orders area. A lane's action shows only with Edit in the area it works in: **Send** and **Mark returned** need Job Work, **Deliver** needs Challans.
 - Each row shows the color and denier, the party and order number, the due date when set, one status line and one action: **Send**, **Mark returned** or **Deliver**. An overdue row wears an **Overdue** badge.
 - The lanes sit in three equal columns from 1100px and stack in one column below that.
-- A lane owns its loading rows, its error notice with **Try again** and one muted line when empty. When all three lanes are empty, one **Ready to start** state offers **Add a party**, **Add a denier** and **Make an order**, each only with Edit in its area; with none of them it reads **Nothing needs action**.
+- The three lanes load together and appear together. A lane owns its error notice with **Try again** and one muted line when empty. When all three lanes are empty, one **Ready to start** state offers **Add a party**, **Add a denier** and **Make an order**, each only with Edit in its area; with none of them it reads **Nothing needs action**.
 - Without Orders, Home offers one button for each page the person may open. With no area at all, it welcomes them by name and says an admin needs to give them access.
 - Never sum quantities across different stages.
 
@@ -728,13 +771,14 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - **One pattern for every section** ([settings-group.tsx](src/main/ui/components/settings-group.tsx)): a quiet group heading with an optional action, then one rounded card of rows. A row names the setting on the left, with an optional hint, and holds its value or control on the right; hairline dividers start on the row text. A row that is itself the action fills the row and leads with a 32px icon tile.
 - **One control per kind of setting:** on/off is the shared `Switch`, a value in steps is the shared `Stepper` (minus, value, plus, with the end button quiet but still focusable), a short choice is the segmented control, and a color is a row of discs with a ring and tick on the chosen one and its name under the row label.
 - Web and desktop keep account, appearance, controls, updates and connected devices. A shell exposing device permissions adds permissions between updates and connected devices. Settings defaults to appearance and preserves the workspace behind it.
-- **Challan series** opens as a Settings-style window on wide layouts: the same floating frame, header breadcrumb (`Challan series / <Series>`), full-height rail and scrolling pane, with a pinned footer holding Cancel and Save changes. The register stays painted behind the window, like Settings, and only stops answering pointers and keys. The rail lists the series with their code and label, marks the selected row, and ends with a full-width Add custom series button. The pane opens with the shared description, then a summary card of numbering facts, a Numbering section with Prefix and Suffix, a muted next-number preview row and the Reset on 1 April switch, and a Terms section. The header section title wraps long custom-series names instead of clipping them. On phone, a full-width series picker replaces the wide rail, Prefix and Suffix stack full width, and the number preview has its own muted row. The form scrolls inside the page, the standard top bar holds Save changes, and custom-series controls wrap instead of overflowing. An open editor retains its draft controller through viewport and history changes until Save or Cancel finishes.
-- **Order details** opens as a Settings-style window on wide layouts: the same floating frame, header title (`ORD-N · Party`), one scrolling pane and a pinned footer holding Delete order at the left and the More menu with the primary status action at the right. The pane holds one compact summary (status, party, order number, dates, address and notes), then **Rows** with four-step progress cards and quiet outline actions, and the **Linked lots and challans** table with hairline dividers, a tinted header band, right-aligned numeric columns and quiet empty notes. Phone keeps the work page with the same compact summary, row cards and linked list.
+- **Challan series** opens as a Settings-style window on wide layouts: the same floating frame, header breadcrumb (`Challan series / <Series>`), full-height rail and scrolling pane, with a pinned footer holding Cancel and Save changes. The register stays painted behind the window, like Settings, and only stops answering pointers and keys. The rail lists the series with their code and label, marks the selected row, and ends with a full-width Add custom series button. The pane opens with a summary card of numbering facts, then a Numbering section with Prefix and Suffix, a muted next-number row and the Reset on 1 April switch, and a Terms section. The header section title wraps long custom-series names instead of clipping them. On phone, a full-width series picker replaces the wide rail, Prefix and Suffix stack full width, and the number preview has its own muted row. The form scrolls inside the page, the standard top bar holds Save changes, and custom-series controls wrap instead of overflowing. An open editor retains its draft controller through viewport and history changes until Save or Cancel finishes.
+- **Order details** opens as a Settings-style window on wide layouts: the same floating frame, header title (`ORD-N · Party`), one scrolling pane and a pinned footer holding Delete order at the left and the More menu with the primary status action at the right. The pane holds one compact summary (status, dates, address and notes, since the title already names the order and the party), then **Rows** with four-step progress cards and quiet outline actions, and the **Linked lots and challans** table with hairline dividers, a tinted header band, right-aligned numeric columns and quiet empty notes. Phone keeps the work page with the same compact summary, row cards and linked list.
 - **Desktop background and startup:** closing the Electron window hides it and leaves the warm app in the background tray, with **Open** and **Quit** actions. **Controls** offers **Start with system** on Windows and macOS, disabled with an explanation on Linux, so the app is warm and minimized before anyone needs it.
 - **Phone** is a full-screen page whose index files the sections as separate rounded cards, one per category under a visible category heading (**Account** and **App**, matching the wide rail categories and hiding **Permissions** off Android), each card at the surface radius with hairline row dividers inside it and inset focus rings, with no search field. It scrolls with the page rather than in a pane of its own.
 - Every section is named once by the header (the centered phone header title or the wide section heading), with a back-to-settings action. Index rows are single-line: a 3-track grid center-aligns the leading 32px icon tile, the section label and the trailing chevron on one row 12px taller than `--touch-min`, with no description line below the label. Rows carry no current-value summary on the right side.
 - Both layouts share the controls, the saved values and the section query.
-- **Appearance** is one **Look** card: Color mode, Theme, Contrast and Text size.
+- A section with one group needs no group heading, because the section title already names it.
+- **Appearance** is one card: Color mode, Theme, Contrast and Text size.
 - **Account** shows the signed-in user's name, their phone number and email when set, and their role as one row each.
 - Settings holds no user, code or History panel: managers have the [Users](#users) and [History](#history) pages in the sidebar.
 - **Sign out** is a destructive action row in its own card at the end of **Account**. Connected devices opens as its own section inside Settings; the recycle bin, History and Users open from the sidebar's Manage group, not from Settings.
@@ -819,10 +863,10 @@ Read this list against the change and report each answer.
 
 These suites encode the rules above, so a design change keeps them green.
 
-- **Tokens, loading and motion**: `visual-guards.test.ts` guards the token-only colors, the pending indicators under reduced motion, page transitions that never start transparent and the bundled fonts. `skeleton-first-paint.test.ts` guards one skeleton per route, skeleton styling at first paint and the pulse duration. `chunk-graph.contract.test.ts` guards the first-paint chunks and the latin-only font files.
+- **Tokens, loading and motion**: `visual-guards.test.ts` guards the token-only colors, the token-only text sizes, the shared heading classes, the absence of plain grey blocks in place of rows, one Close button per popup, the stylesheet layer order, the pending indicators under reduced motion, page transitions that never start transparent and the bundled fonts. `skeleton-first-paint.test.ts` guards one skeleton per route, skeleton styling at first paint and the pulse duration. `chunk-graph.contract.test.ts` guards the first-paint chunks and the latin-only font files.
 - **Color**: `contrast-settings.spec.ts`, `theme-mode-motion.spec.ts` and `color-motion-consistency.spec.ts` guard the contrast steps, the mode switch and every skin in both modes, and `color-motion-consistency.spec.ts` rejects a hardcoded color outside the token layer.
 - **Overlays and structure**: `overlays.spec.ts`, `sheet-morph.spec.ts`, `page-heading.spec.ts` and `discard-guard.spec.ts` guard the layering, focus return, scroll lock, pickers inside sheets, the centered phone header title and unsaved-changes protection. `challan-series-settings.spec.ts` guards the wide Challan series window geometry and pinned actions plus the phone picker, full-width fields, long custom-series names and scrolling. `orders.spec.ts`, `order-job-worker.spec.ts` and `work-pages.spec.ts` guard the wide Order details window tables and footer plus the phone fact cards.
-- **Loading**: `no-flicker.spec.ts` and `loading-consistency.spec.ts` guard the first paint and the skeleton parity, and `cold-boot.spec.ts` guards the boot frame against drift.
+- **Loading**: `layout-jumps.spec.ts` loads every screen on phone and wide with its data held back, and fails when anything moves, the page is blank or it answers too early. `no-flicker.spec.ts` and `loading-consistency.spec.ts` guard the first paint and the skeleton parity, and `cold-boot.spec.ts` guards the boot frame against drift.
 - **Screens**: `registers.spec.ts`, `orders.spec.ts`, `operation-registers.spec.ts`, `process-overview.spec.ts` and `masters.spec.ts` guard the register chrome, the sort labels and sticky columns, the summary strips, the numeric alignment and the version cards.
 - **Navigation, controls and reach**: `work-tabs.spec.ts`, `work-pages.spec.ts`, `navigation.spec.ts`, `search.spec.ts`, `button-families.spec.ts`, `controls.spec.ts`, `picker-no-create.spec.ts`, `primary-action.spec.ts`, `calculator.spec.ts`, `forced-colors-menu-rows.spec.ts`, `android-permissions.spec.ts`, `toasts.spec.ts` and `text-size.spec.ts` guard the tab geometry, work-page focus order, the drawer and sidebar tooltips, the shortcuts, the control families, the picker's existing-only suggestions, the single `--field-focus-w` plain focus edge with no shadow or halo on `[data-slot="input-group"]` and no inner control ring or shadow (plus destructive edge sync and High-contrast, Maximum, Bold and forced-colors coverage), the one primary action, the calculator, forced-colors coverage, the permission steps, the notification stack, the QR scan flow and the text-size ladder.
 

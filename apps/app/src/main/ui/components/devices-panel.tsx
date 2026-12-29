@@ -13,12 +13,16 @@ import {
   SettingsGroup,
   SettingsTile,
 } from "@/ui/components/settings-group";
-import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
+import {
+  DEVICES_LIST,
+  DeviceRowsSkeleton,
+} from "@/ui/components/settings-rows-skeleton";
 import { Badge } from "@/ui/components/ui/badge";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useTooltip } from "@/ui/components/ui/tooltip";
+import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { lastActive, platformIcon } from "./device-session-shared";
@@ -234,6 +238,10 @@ export function DevicesPanel({
   );
   const { recoverRowFocus } = useRowFocusRecovery(ordered, sectionRef);
   const pendingFirstLoad = loading && devices.length === 0;
+  const held = loading ? undefined : devices.length;
+  useEffect(() => {
+    if (held !== undefined) rememberLoadedRows(DEVICES_LIST, held);
+  }, [held]);
 
   return (
     <>
@@ -266,7 +274,7 @@ export function DevicesPanel({
           </div>
           {pendingFirstLoad && !loadError && (
             <DelayedSkeleton>
-              <SettingsRowsSkeleton label="Loading devices…" action twoLine />
+              <DeviceRowsSkeleton />
             </DelayedSkeleton>
           )}
           {loadError && (

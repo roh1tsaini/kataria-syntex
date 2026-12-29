@@ -1,5 +1,4 @@
-import { fmtInt } from "@kataria-syntex/shared/format";
-
+import { ChipCount } from "@/ui/components/register-chrome";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 
@@ -53,9 +52,7 @@ export function RegisterSectionChips({
         onClick={() => onChange(REGISTER_ALL_SECTION)}
       >
         <span>All</span>
-        {allCount !== undefined && (
-          <span className="section-chip-count">{fmtInt(allCount)}</span>
-        )}
+        <ChipCount value={allCount} />
       </button>
       {sections.map((section) => (
         <button
@@ -66,9 +63,7 @@ export function RegisterSectionChips({
           onClick={() => onChange(section.id)}
         >
           <span>{section.label}</span>
-          {section.count !== undefined && (
-            <span className="section-chip-count">{fmtInt(section.count)}</span>
-          )}
+          <ChipCount value={section.count} />
         </button>
       ))}
     </div>

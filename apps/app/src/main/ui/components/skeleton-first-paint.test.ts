@@ -355,8 +355,15 @@ test("every custom skeleton class is defined by a stylesheet in the eager closur
   const unstyled: { file: string; token: string }[] = [];
   const candidates = new Set<string>();
   for (const surface of SKELETON_SURFACES) {
+    // A lazy skeleton, such as a form's, brings its stylesheets in its own
+    // chunk, so the ones it imports count for it too.
+    const own = new Set(
+      eagerCssFiles(join(here, surface)).flatMap((file) => [
+        ...selectorClasses(readFileSync(file, "utf8")),
+      ]),
+    );
     for (const token of classTokens(readSource(surface))) {
-      if (defined.has(token)) continue;
+      if (defined.has(token) || own.has(token)) continue;
       candidates.add(token);
       unstyled.push({ file: surface, token });
     }

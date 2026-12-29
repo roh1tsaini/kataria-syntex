@@ -73,4 +73,10 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+/** The same look for a real link, which must keep its link role. */
+function buttonClass(options: VariantProps<typeof buttonVariants>): string {
+  // Merged, so the variant's own border and fill win over the shared base.
+  return cn(buttonVariants(options));
+}
+
+export { Button, buttonClass };

@@ -60,7 +60,9 @@ export function useMoreFabOffset<T extends HTMLElement>(
     };
     const resize = new ResizeObserver(schedule);
     update();
-    const mutation = new MutationObserver(schedule);
+    // The capsule often mounts just after this circle. Answering in the same
+    // task places the circle before the next paint, so it never slides over.
+    const mutation = new MutationObserver(update);
     mutation.observe(host, { childList: true, subtree: true });
     window.addEventListener("resize", schedule);
     return () => {

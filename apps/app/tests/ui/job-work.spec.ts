@@ -219,9 +219,9 @@ test("send form: keyboard entry copies cones and tare, focuses gross, saves with
   // Toggle Make challan off -> no challan number badge appears
   await page.getByRole("switch", { name: "Make challan" }).click();
   await expect(page.getByText("No challan number")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Save and print" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save & print" })).toHaveCount(
+    0,
+  );
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".jw-page")).toBeVisible();
@@ -302,7 +302,7 @@ test("returns: one-tap mark returned with undo and add count editing same return
 
   // Worker summary shows uncounted cones so Sent vs Good + Still there adds up
   const workerSummary = page
-    .locator(".jw-worker-row, .jw-worker-card")
+    .locator(".jw-worker-row, button.jw-worker-card")
     .filter({ hasText: workerA.name });
   await expect(workerSummary.getByText("100 not counted")).toBeVisible();
 

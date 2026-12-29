@@ -144,20 +144,23 @@ test("order detail loading fallback matches the destination frame", async ({
   const row = page.locator('button[aria-label^="Details for ORD"]').first();
   await expect(row).toBeVisible();
   const label = (await row.getAttribute("aria-label")) ?? "";
-  const party = label.split("·").at(-1)?.trim() ?? "Shah Textiles";
+  // The row already knows the order's name, so the frame carries it at once.
+  const title = label.replace("Details for ", "");
   await row.click();
 
   if (isMobile) {
     const skeleton = page.locator(".work-page");
     await expect(skeleton).toBeVisible();
-    await expect(skeleton.locator(".page-title")).toHaveText(party);
-    await expect(page.locator(".shell-page-topic")).toHaveText(party);
+    await expect(skeleton.locator(".page-title")).toHaveText(title);
+    await expect(page.locator(".shell-page-topic")).toHaveText(title);
     await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
     await expect(page.locator(".work-page-actions")).toBeVisible();
   } else {
     const dialog = page.locator(".settings-dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator(".settings-dialog-title")).toHaveText("Order");
+    await expect(dialog.locator(".settings-dialog-section-title")).toHaveText(
+      title,
+    );
     await expect(dialog.locator(".settings-dialog-close")).toBeVisible();
     await expect(page.locator('[data-slot="dialog-overlay"]')).toBeVisible();
     await expect(page.locator(".work-page-back")).toHaveCount(0);

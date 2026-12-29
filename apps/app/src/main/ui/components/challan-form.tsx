@@ -2400,7 +2400,7 @@ export function ChallanForm({
             </div>
 
             <div className="job-section">
-              <h2 className="job-detail-title">Challan items</h2>
+              <h2 className="section-title">Challan items</h2>
               <TareHeaderStrip
                 options={tareOptions}
                 selected={tareItems}
@@ -2648,7 +2648,7 @@ export function ChallanForm({
         ) : (
           <div className="job-section">
             <div className="dc-section-head">
-              <h2 className="job-detail-title">Yarn</h2>
+              <h2 className="section-title">Yarn</h2>
               <TareItemsButton
                 options={tareOptions}
                 selected={tareItems}

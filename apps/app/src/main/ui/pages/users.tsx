@@ -319,7 +319,7 @@ export function UsersPage() {
                 >
                   <RegisterRowsSkeleton
                     kind="users"
-                    rows={3}
+                    list="Users"
                     label="Loading users…"
                   />
                 </DelayedSkeleton>

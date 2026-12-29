@@ -1,4 +1,4 @@
-import { useContext, useRef } from "react";
+import { lazy, Suspense, useContext, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -10,6 +10,7 @@ import {
   MonitorSmartphone,
   Paintbrush,
   Plus,
+  Search,
   ShieldCheck,
   ToggleRight,
   type LucideIcon,
@@ -20,11 +21,13 @@ import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
+  ORDER_ROWS_LIST,
   OrderRowsSkeleton,
   PendingNeedChips,
 } from "@/ui/components/order-rows/order-rows-skeleton";
 import { OrdersModeSwitch } from "@/ui/components/order-rows/orders-mode-switch";
 import { useOrdersMode } from "@/ui/components/order-rows/use-orders-mode";
+import { useShellBackAction } from "@/ui/components/shell-back";
 import { PageHeader } from "@/ui/components/page-header";
 import {
   PagePrimaryAction,
@@ -34,6 +37,22 @@ import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { Skeleton } from "@/ui/components/motion";
 import {
+  ChallanDraftsSkeleton,
+  HistoryRowsSkeleton,
+  HomeLanesSkeleton,
+  JobWorkBarSkeleton,
+  JobWorkersSkeleton,
+  TrackerRowsSkeleton,
+} from "@/ui/components/flow-skeletons";
+import {
+  TRACKER_ORDER_TOTALS,
+  TotalsStrip,
+  TrackerViewSwitch,
+} from "@/ui/components/tracker/totals-strip";
+import { loadingRows } from "@/ui/lib/loaded-shape";
+import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
+import {
+  ChipCount,
   PendingStatusLine,
   RegisterCard,
   PendingRegisterToolbar,
@@ -45,7 +64,8 @@ import {
 } from "@/ui/components/register-loading";
 import { ColorRecipeViewControl } from "@/ui/components/color-recipe-view-control";
 import { SettingsTile } from "@/ui/components/settings-group";
-import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
+import { SettingsPaneSkeleton } from "@/ui/components/settings-rows-skeleton";
+import { Kbd } from "@/ui/components/ui/kbd";
 import { Button } from "@/ui/components/ui/button";
 import { Card } from "@/ui/components/ui/card";
 import { Download } from "lucide-react";
@@ -241,66 +261,20 @@ const MASTER_SEARCH: Record<MasterKind, string> = {
 type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
 
 function HomeSkeleton() {
-  // Without Orders, Home holds no lanes to wait for.
+  // Without Orders, Home holds no lists to wait for.
   const orders = useAccess("orders").view;
-  const lanes = orders
-    ? (["Not sent", "With job workers", "Ready to deliver"] as const)
-    : [];
+  const send = useAccess("job_work").edit;
+  const deliver = useAccess("challans").edit;
   return (
     <div className="work-page-host">
       <PageLayout width="wide" role="status" aria-label="Loading Home…">
         <StaticPageHeader title="Home" />
-        <section className="process-overview" aria-label="Home overview">
-          <div className="home-lanes" aria-hidden>
-            {lanes.map((title) => (
-              <section key={title} className="home-lane">
-                <div className="home-lane-head">
-                  <div className="home-lane-title-group">
-                    <h2 className="home-lane-title">{title}</h2>
-                  </div>
-                  <span className="home-lane-see-all">See all</span>
-                </div>
-                <div className="home-lane-loading">
-                  <Skeleton className="h-14 w-full" />
-                  <Skeleton className="h-14 w-full" />
-                  <Skeleton className="h-14 w-full" />
-                </div>
-              </section>
-            ))}
-          </div>
-        </section>
+        {orders && (
+          <HomeLanesSkeleton
+            canAct={{ to_send: send, at_worker: send, ready: deliver }}
+          />
+        )}
       </PageLayout>
-    </div>
-  );
-}
-
-/**
- * One Settings section's list while its pane loads, mirroring the loaded
- * pane's own placeholder: Permissions and Devices still load a chunk with
- * two-line rows, while the panes that paint at once keep the modest list that
- * holds the page's height.
- */
-function SettingsSectionRowsSkeleton({
-  section,
-}: {
-  section: SettingsSectionId;
-}) {
-  return (
-    <div aria-hidden>
-      {section === "account" ? (
-        <SettingsRowsSkeleton rows={2} twoLine label="Loading account…" />
-      ) : section === "permissions" ? (
-        <SettingsRowsSkeleton rows={4} twoLine label="Loading permissions…" />
-      ) : section === "devices" ? (
-        <SettingsRowsSkeleton
-          rows={3}
-          action
-          twoLine
-          label="Loading devices…"
-        />
-      ) : (
-        <SettingsRowsSkeleton rows={3} label="Loading settings…" />
-      )}
     </div>
   );
 }
@@ -358,6 +332,20 @@ function SettingsWindowSkeleton({
             className="settings-dialog-navigation"
             aria-label="Settings sections"
           >
+            <div className="settings-search">
+              <Search
+                aria-hidden
+                className="settings-search-icon size-(--icon-size-sm) shrink-0"
+              />
+              <input
+                type="search"
+                aria-label="Search settings"
+                placeholder="Search"
+                className="settings-search-input"
+                disabled
+              />
+              <Kbd aria-hidden="true">/</Kbd>
+            </div>
             <div className="settings-nav-list">
               {SETTINGS_CATEGORIES.map((category) => {
                 const ids = category.sections.filter((id) =>
@@ -390,7 +378,7 @@ function SettingsWindowSkeleton({
               className="settings-dialog-pane"
               aria-labelledby="settings-section-title"
             >
-              <SettingsSectionRowsSkeleton section={selected} />
+              <SettingsPaneSkeleton pane={selected} />
             </section>
           </div>
         </div>
@@ -409,6 +397,12 @@ function SettingsSectionPageSkeleton({
 }: {
   section: SettingsSectionId;
 }) {
+  const [, setParams] = useSearchParams();
+  // The phone header shows Back, not the menu, from the first paint.
+  useShellBackAction({
+    onBack: () => setParams({}, { replace: true }),
+    label: "Back to Settings",
+  });
   return (
     <PageLayout
       width="compact"
@@ -429,7 +423,7 @@ function SettingsSectionPageSkeleton({
         </nav>
         <PageHeader title={SETTINGS_SECTION_META[section].label} />
       </div>
-      <SettingsSectionRowsSkeleton section={section} />
+      <SettingsPaneSkeleton pane={section} />
     </PageLayout>
   );
 }
@@ -518,22 +512,20 @@ function RecycleBinSkeleton() {
           srOnlyTitle
           searchLabel="Search deleted records"
           placeholder="Search deleted records"
+          sortChars={"Listed until: furthest first".length}
           // The retention note is constant policy copy, so it rides the
           // loading state as real text and the card keeps its place.
           lead={
             <div className="register-note">
               <Info aria-hidden />
-              <p>
-                Deleted records are listed here for 30 days and can be restored
-                during that time. Older records stay stored until deleted.
-              </p>
+              <p>Restore a deleted record within 30 days.</p>
             </div>
           }
         />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="recycle"
-            rows={3}
+            list="Deleted records"
             label="Loading deleted records…"
           />
         </RegisterCard>
@@ -555,11 +547,7 @@ function HistorySkeleton() {
           placeholder="Search what changed or who"
         />
         <RegisterCard>
-          <div className="grid gap-(--space-2) p-4">
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
-          </div>
+          <HistoryRowsSkeleton />
         </RegisterCard>
       </section>
     </PageLayout>
@@ -583,7 +571,11 @@ function UsersSkeleton() {
           sortLabel="Name: A to Z"
         />
         <RegisterCard>
-          <RegisterRowsSkeleton kind="users" rows={3} label="Loading users…" />
+          <RegisterRowsSkeleton
+            kind="users"
+            list="Users"
+            label="Loading users…"
+          />
         </RegisterCard>
       </section>
     </PageLayout>
@@ -638,25 +630,42 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
 function OrdersSkeleton() {
   const phone = useFormFactor();
   const { mode } = useOrdersMode();
+  const orders = useAccess("orders").edit;
+  const send = useAccess("job_work").edit;
+  const deliver = useAccess("challans").edit;
+  const canSelect = orders || send || deliver;
   const modeSwitch = <OrdersModeSwitch value={mode} disabled />;
-  const newOrder = useAccess("orders").edit
-    ? { icon: Plus, label: "New order" }
-    : undefined;
+  const newOrder = orders ? { icon: Plus, label: "New order" } : undefined;
   if (mode === "rows") {
     return (
       <PageLayout role="status" aria-label="Loading orders…">
         <StaticPageHeader title="Orders" action={newOrder} />
         <section className="register-section" aria-hidden>
-          {phone && <div className="orders-phone-top-row">{modeSwitch}</div>}
+          {phone && (
+            <div className="orders-phone-top-row">
+              {modeSwitch}
+              {canSelect && loadingRows(ORDER_ROWS_LIST) > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="orders-select-toggle"
+                  disabled
+                >
+                  Select
+                </Button>
+              )}
+            </div>
+          )}
           <PendingRegisterToolbar
             viewControl={modeSwitch}
             title="Orders"
             srOnlyTitle
             searchLabel="Search order rows"
             placeholder="Search party, order, denier, color"
+            sortChars={"Due date: earliest first".length}
             lead={<PendingNeedChips />}
           />
-          <OrderRowsSkeleton />
+          <OrderRowsSkeleton view="rows" />
         </section>
       </PageLayout>
     );
@@ -664,16 +673,13 @@ function OrdersSkeleton() {
   return (
     <PageLayout role="status" aria-label="Loading orders…">
       <StaticPageHeader title="Orders" action={newOrder} />
-      {phone && <div className="mb-3">{modeSwitch}</div>}
+      {phone && <div>{modeSwitch}</div>}
       <MetricStrip
         className="register-summary"
         label="Order summary"
         metrics={[
           { label: "Open", value: undefined },
-          { label: "In progress", value: undefined },
           { label: "Completed", value: undefined },
-          // Cancelled holds its own figure on the loaded strip, so the fourth
-          // tile keeps the same phone grid and the same column tracks.
           { label: "Cancelled", value: undefined },
         ]}
       />
@@ -684,21 +690,27 @@ function OrdersSkeleton() {
           srOnlyTitle
           searchLabel="Search orders"
           placeholder="Search orders"
+          sortChars={"Due date: earliest first".length}
           lead={
             phone && (
               <div className="section-chips register-section-chips">
-                <span className="section-chip">All</span>
-                <span className="section-chip">Open</span>
-                <span className="section-chip">In progress</span>
-                <span className="section-chip">Completed</span>
-                <span className="section-chip">Cancelled</span>
+                {["All", "Open", "Completed", "Cancelled"].map(
+                  (label, index) => (
+                    <span
+                      key={label}
+                      className="section-chip"
+                      aria-current={index === 0 ? "page" : undefined}
+                    >
+                      {label}
+                      <ChipCount />
+                    </span>
+                  ),
+                )}
               </div>
             )
           }
         />
-        <RegisterCard>
-          <RegisterRowsSkeleton kind="orders" label="Loading orders…" />
-        </RegisterCard>
+        <OrderRowsSkeleton view="orders" />
       </section>
     </PageLayout>
   );
@@ -722,22 +734,18 @@ function JobWorkSkeleton() {
             : undefined
         }
       />
-      <section className="register-section" aria-hidden>
-        <div className="section-chips register-section-chips">
-          <span className="section-chip">With job worker</span>
-          <span className="section-chip">Returned</span>
-          <span className="section-chip">All</span>
-          <span className="section-chip">Rejected</span>
-        </div>
+      <div className="jw-page">
+        <JobWorkersSkeleton />
+        <JobWorkBarSkeleton />
         <PendingStatusLine />
         <RegisterCard>
-          <div className="p-4 grid gap-(--space-2)">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
+          <RegisterRowsSkeleton
+            kind={canEdit ? "lots" : "lotsReadOnly"}
+            list="Job work"
+            label="Loading job work lots…"
+          />
         </RegisterCard>
-      </section>
+      </div>
     </PageLayout>
   );
 }
@@ -759,17 +767,19 @@ function ChallansSkeleton() {
           { label: "Total rows", value: undefined },
         ]}
       />
+      <ChallanDraftsSkeleton />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Challans"
           srOnlyTitle
           searchLabel="Search challan entries"
           placeholder="Search challan no, party or lot"
+          sortChars={"Net kg: high to low".length}
         />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="challan"
-            rows={3}
+            list="Challans"
             label="Loading challan rows…"
           />
         </RegisterCard>
@@ -779,16 +789,27 @@ function ChallansSkeleton() {
 }
 
 function TrackerSkeleton() {
+  const phone = useFormFactor();
+  const views = <TrackerViewSwitch value="orders" />;
   return (
-    <PageLayout width="wide" role="status" aria-label="Loading tracker…">
+    <PageLayout
+      width="wide"
+      className="tracker-page"
+      role="status"
+      aria-label="Loading tracker…"
+    >
       <StaticPageHeader title="Tracker" />
+      <TotalsStrip items={TRACKER_ORDER_TOTALS} label="Totals" loading />
       <section className="register-section" aria-hidden>
-        <div className="grid gap-(--space-2) p-(--space-4) border border-border rounded-(--radius-surface) bg-card">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
+        <PendingRegisterToolbar
+          title="Tracker"
+          srOnlyTitle
+          searchLabel="Search tracker"
+          placeholder="Search party, order, denier or color"
+          viewControl={views}
+          lead={phone && <div className="tracker-switch-row">{views}</div>}
+        />
+        <TrackerRowsSkeleton />
       </section>
     </PageLayout>
   );
@@ -818,7 +839,7 @@ function ColorRecipesSkeleton() {
           }
         />
         <RegisterCard>
-          <ColorRecipeGridSkeleton rows={6} label="Loading color recipes…" />
+          <ColorRecipeGridSkeleton />
         </RegisterCard>
       </section>
     </PageLayout>
@@ -875,8 +896,7 @@ function MastersSkeleton() {
         <RegisterCard className="master-register">
           <RegisterRowsSkeleton
             kind={rowLayout.skeletonKind}
-            cardMenu={rowLayout.titleRowMenu ? "title" : "footer"}
-            cardDetails={rowLayout.hasDetails}
+            list={list.label}
             label={`Loading ${list.label.toLowerCase()}…`}
           />
         </RegisterCard>
@@ -930,7 +950,7 @@ function DownloadsSkeleton() {
       <div className="download-cards" aria-hidden>
         <Card className="download-list-card">
           <div className="download-list-head">
-            <h2 className="download-list-title">All devices</h2>
+            <h2 className="section-title">All devices</h2>
           </div>
           <ul className="download-rows">
             {DOWNLOAD_SKELETON_ROWS.map((row) => (
@@ -979,11 +999,32 @@ function isShellRoute(pathname: string): pathname is ShellRoute {
   return SHELL_ROUTES.some((route) => route === pathname);
 }
 
-/** Maps a shell pathname to the skeleton shaped like that screen.
- * Outside the shell route set (standalone route, 404) there is
- * no page to shape, so nothing renders. */
+/** Loading frames for forms and records, with the form styles they need. Only
+ *  an address that opens one asks for them, so an ordinary start and the
+ *  sign-in page never download them. */
+const TaskSkeleton = lazy(() =>
+  import("@/ui/components/task-skeleton").then((module) => ({
+    default: module.TaskSkeleton,
+  })),
+);
+
+function RouteSkeleton({ route }: { route: ShellRoute }) {
+  const [params] = useSearchParams();
+  const task = params.get(WORK_LAYER_PARAM);
+  const page = SHELL_SKELETONS[route];
+  if (!task) return page;
+  return (
+    <Suspense fallback={null}>
+      <TaskSkeleton route={route} task={task} page={page} />
+    </Suspense>
+  );
+}
+
+/** Maps a shell pathname to the skeleton shaped like that screen, or like the
+ * task its address opens. Outside the shell route set (standalone route, 404)
+ * there is no page to shape, so nothing renders. */
 export function routeSkeleton(pathname: string): React.ReactNode {
   const normalized = normalizePathname(pathname);
   if (!isShellRoute(normalized)) return undefined;
-  return SHELL_SKELETONS[normalized];
+  return <RouteSkeleton route={normalized} />;
 }

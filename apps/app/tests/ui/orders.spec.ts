@@ -1008,7 +1008,9 @@ test("orders confirm completion and cancellation with pending weight, while Undo
   const row = await searchAndSettle(
     page,
     page.getByRole("searchbox", { name: "Search orders" }),
-    page.locator(".orders-full-line, .order-row-card"),
+    page.locator(
+      ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+    ),
     num,
   );
   await expect(row).toHaveCount(1);
@@ -1171,7 +1173,9 @@ test("wide items summaries never begin a painted line with a separator dot", asy
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/orders");
   await switchToOrdersMode(page);
-  const items = page.locator(".order-row-card .order-row-sub:visible");
+  const items = page.locator(
+    ".order-row-card:not([aria-hidden]) .order-row-sub:visible",
+  );
   await expect(items.first()).toBeVisible();
   const cellLines: string[][] = [];
   for (let index = 0; index < (await items.count()); index += 1)

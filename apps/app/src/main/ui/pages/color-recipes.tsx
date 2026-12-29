@@ -828,8 +828,7 @@ export function ColorRecipesPage() {
     (record: ColorRecipeRecord) => {
       void confirm({
         title: "Delete this recipe?",
-        description:
-          "The recipe moves to the Recycle bin. It stays there until deleted.",
+        description: "It moves to the Recycle bin.",
         confirmLabel: "Delete",
         destructive: true,
         onConfirm: async () => {
@@ -979,7 +978,6 @@ export function ColorRecipesPage() {
                   }
                 >
                   <ColorRecipeGridSkeleton
-                    rows={6}
                     view={view}
                     label="Loading color recipes…"
                   />

@@ -263,7 +263,7 @@ export function UserFormPage({
 
           <section className="user-access" aria-labelledby={`${id}-access`}>
             <div className="user-access-head">
-              <h2 id={`${id}-access`} className="form-section-title">
+              <h2 id={`${id}-access`} className="sub-title">
                 Access
               </h2>
               {draft.role === "staff" && (

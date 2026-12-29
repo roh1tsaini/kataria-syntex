@@ -32,11 +32,15 @@ test("Home shows three short lists with See all links and no sideways scroll", a
   );
 
   // Each lane shows at most 5 entries.
-  expect(await toSend.locator(".home-lane-row").count()).toBeLessThanOrEqual(5);
-  expect(await atWorker.locator(".home-lane-row").count()).toBeLessThanOrEqual(
-    5,
-  );
-  expect(await ready.locator(".home-lane-row").count()).toBeLessThanOrEqual(5);
+  expect(
+    await toSend.locator(".home-lane-row:not([aria-hidden])").count(),
+  ).toBeLessThanOrEqual(5);
+  expect(
+    await atWorker.locator(".home-lane-row:not([aria-hidden])").count(),
+  ).toBeLessThanOrEqual(5);
+  expect(
+    await ready.locator(".home-lane-row:not([aria-hidden])").count(),
+  ).toBeLessThanOrEqual(5);
 
   // No horizontal overflow at this viewport.
   expect(
@@ -192,12 +196,12 @@ test("Home orders rows earliest due date first and exposes one next action per r
 
   const toSend = page.getByRole("region", { name: "Not sent" });
   await expect(toSend.locator(".home-lane-count")).toHaveText("2");
-  await expect(toSend.locator(".home-lane-row").first()).toContainText(
-    "ORD-10",
-  );
+  await expect(
+    toSend.locator(".home-lane-row:not([aria-hidden])").first(),
+  ).toContainText("ORD-10");
   await expect(
     toSend
-      .locator(".home-lane-row")
+      .locator(".home-lane-row:not([aria-hidden])")
       .first()
       .getByRole("link", { name: "Send" }),
   ).toHaveAttribute("href", "/job-work?task=new&rows=row-urgent");

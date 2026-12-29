@@ -192,13 +192,6 @@
   display: grid;
   gap: var(--surface-padding);
 }
-.job-detail-title {
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: 600;
-  letter-spacing: var(--tracking-section);
-  line-height: var(--leading-heading);
-}
 .job-list {
   display: grid;
   margin: 0;

@@ -111,7 +111,7 @@ export function UserDetailsPage({
       </dl>
 
       <section className="job-section" aria-labelledby="user-access-heading">
-        <h2 id="user-access-heading" className="job-detail-title">
+        <h2 id="user-access-heading" className="section-title">
           Access
         </h2>
         {user.role === "admin" ? (
@@ -153,7 +153,7 @@ export function UserDetailsPage({
           id="user-devices-heading"
           ref={devicesRef}
           tabIndex={-1}
-          className="job-detail-title"
+          className="section-title"
         >
           Devices
         </h2>

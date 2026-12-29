@@ -10,7 +10,7 @@ import { signOutUserDevice, userDevicesQuery } from "@/lib/users-queries";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { platformIcon } from "@/ui/components/device-session-shared";
 import { SettingsTile } from "@/ui/components/settings-group";
-import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
+import { DeviceRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Button } from "@/ui/components/ui/button";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
@@ -50,12 +50,7 @@ export function UserDevices({ user }: { user: ManagedUser }) {
   if (!query.data)
     return (
       <DelayedSkeleton>
-        <SettingsRowsSkeleton
-          rows={2}
-          action
-          twoLine
-          label="Loading devices…"
-        />
+        <DeviceRowsSkeleton rows={2} menu={false} />
       </DelayedSkeleton>
     );
   return (

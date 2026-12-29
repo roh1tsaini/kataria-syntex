@@ -36,7 +36,7 @@ import { masterListQuery } from "@/lib/masters-api";
 import { registerAccountKey } from "@/lib/query";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { useMasters } from "@/store/masters";
-import { Skeleton } from "@/ui/components/motion";
+import { TrackerRowsSkeleton } from "@/ui/components/flow-skeletons";
 import {
   JOB_WORKER_NOUN,
   NO_ORDER_LOT_NOUN,
@@ -71,10 +71,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
-import {
-  SlidingChoiceGroup,
-  SlidingChoiceIndicator,
-} from "@/ui/components/ui/sliding-choice";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -88,69 +84,20 @@ import {
   trackerRowTitle,
   workerWeightDiffKg,
 } from "@/ui/components/tracker/tracker-format";
+import {
+  TotalsStrip,
+  TrackerViewSwitch,
+  type TotalItem,
+  type TrackerView,
+} from "@/ui/components/tracker/totals-strip";
 import { TrackerStoryDialog } from "@/ui/components/tracker/tracker-story";
 import "@/ui/components/tracker/tracker.css";
-
-type TrackerView = "orders" | "workers" | "noOrder";
 
 const TRACKER_SORT_OPTIONS: readonly RegisterSortOption<"date">[] = [
   { label: "Date: newest first", sort: { key: "date", direction: "desc" } },
   { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
 ];
 const TRACKER_DEFAULT_SORT: RegisterSort<"date"> = TRACKER_SORT_OPTIONS[0].sort;
-
-type TotalItem = {
-  label: string;
-  primary: string;
-  secondary?: string | null;
-  muted?: boolean;
-  tone?: "reject" | "lost";
-};
-
-function TotalsStrip({
-  items,
-  label,
-  loading,
-  stale,
-}: {
-  items: readonly TotalItem[];
-  label: string;
-  loading: boolean;
-  stale: boolean;
-}) {
-  return (
-    <div
-      className="tracker-totals"
-      data-stale={stale ? "" : undefined}
-      aria-busy={loading || stale || undefined}
-    >
-      <dl className="tracker-totals-grid" aria-label={label}>
-        {items.map((item) => (
-          <div
-            key={item.label}
-            className="tracker-total-cell"
-            data-tone={item.tone}
-          >
-            <dt className="tracker-total-label">{item.label}</dt>
-            <dd
-              className="tracker-total-value"
-              data-muted={item.muted ? "true" : undefined}
-            >
-              {loading ? <Skeleton className="h-[1.2em] w-14" /> : item.primary}
-            </dd>
-            {loading ? (
-              <span className="tracker-total-kg" aria-hidden>
-                <Skeleton className="h-[1em] w-10" />
-              </span>
-            ) : item.secondary ? (
-              <span className="tracker-total-kg">{item.secondary}</span>
-            ) : null}
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
 
 function buildEntryTotals(
   totals: TrackerTotals,
@@ -1163,7 +1110,6 @@ export function TrackerPage() {
   }, [view, party, worker, denier, color, period, parties, colors]);
 
   const hasCriteria = Boolean(queryText) || activeFilters.length > 0;
-  const noOrderCount = noOrderCountQuery.data?.count ?? 0;
 
   const isLoading =
     view === "workers"
@@ -1238,48 +1184,11 @@ export function TrackerPage() {
   const windowKey = JSON.stringify([account, companyId, criteria, sort]);
 
   const viewControl = (
-    <SlidingChoiceGroup
-      role="group"
-      aria-label="Tracker view"
-      className="register-view-choices segmented-choice tracker-mode-switch"
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-pressed={view === "orders"}
-        data-choice-item=""
-        onClick={() => setView("orders")}
-      >
-        <SlidingChoiceIndicator active={view === "orders"} />
-        By order
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-pressed={view === "workers"}
-        data-choice-item=""
-        onClick={() => setView("workers")}
-      >
-        <SlidingChoiceIndicator active={view === "workers"} />
-        By job worker
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-pressed={view === "noOrder"}
-        data-choice-item=""
-        onClick={() => setView("noOrder")}
-      >
-        <SlidingChoiceIndicator active={view === "noOrder"} />
-        No order
-        {noOrderCount > 0 && (
-          <span className="tracker-tab-count">{fmtInt(noOrderCount)}</span>
-        )}
-      </Button>
-    </SlidingChoiceGroup>
+    <TrackerViewSwitch
+      value={view}
+      noOrderCount={noOrderCountQuery.data?.count}
+      onChange={setView}
+    />
   );
 
   const footer = (
@@ -1321,6 +1230,7 @@ export function TrackerPage() {
           loading={isLoading}
           srOnlyTitle
           title="Tracker"
+          list={`Tracker ${view}`}
           count={count}
           total={total}
           search={search}
@@ -1410,16 +1320,7 @@ export function TrackerPage() {
             Could not load Tracker records.
           </ScreenNotice>
         ) : isLoading ? (
-          <div
-            className="grid gap-(--space-2) p-(--space-4) border border-border rounded-(--radius-surface) bg-card"
-            role="status"
-            aria-label="Loading tracker…"
-          >
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
+          <TrackerRowsSkeleton view={view} />
         ) : view === "workers" ? (
           filteredWorkers.length === 0 ? (
             <Empty className="register-empty">
@@ -1436,11 +1337,6 @@ export function TrackerPage() {
                     ? "No matching job workers"
                     : "Nothing sent to job workers yet"}
                 </EmptyTitle>
-                <EmptyDescription>
-                  {hasCriteria
-                    ? "Try clearing your filters to see every job worker."
-                    : "Once yarn is sent out on a job work challan, each job worker's totals show up here."}
-                </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
                 {hasCriteria ? (
@@ -1485,13 +1381,6 @@ export function TrackerPage() {
                     ? "No yarn sent without an order"
                     : "Nothing to track yet"}
               </EmptyTitle>
-              <EmptyDescription>
-                {hasCriteria
-                  ? "Try clearing your search or filters to see every row."
-                  : view === "noOrder"
-                    ? "Advance yarn sent to a job worker without an order appears here."
-                    : "Add an order or send yarn to job work to compare ordered, sent, returned, rejected, lost and delivered cones here."}
-              </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               {hasCriteria ? (

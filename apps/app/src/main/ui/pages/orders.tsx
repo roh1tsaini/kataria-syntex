@@ -77,7 +77,8 @@ import {
   RegisterSectionChips,
   type RegisterSection,
 } from "@/ui/components/register-sections";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { OrderRowsSkeleton } from "@/ui/components/order-rows/order-rows-skeleton";
+import { OrdersHeader } from "@/ui/components/order-rows/order-rows-header";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
   RegisterServerEnd,
@@ -111,6 +112,7 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import {
+  FormLayerSkeleton,
   OrderDetailsWindowSkeleton,
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
@@ -482,28 +484,7 @@ const OrdersTableList = memo(function OrdersTableList({
       aria-label="Orders"
       data-actionless={showActions ? undefined : ""}
     >
-      <div className="orders-full-header-row" role="row">
-        <span role="columnheader">Party / order</span>
-        <span role="columnheader" className="order-rows-header-num">
-          Ordered
-        </span>
-        <span role="columnheader" className="order-rows-header-num">
-          Sent
-        </span>
-        <span role="columnheader" className="order-rows-header-num">
-          Returned
-        </span>
-        <span role="columnheader" className="order-rows-header-num">
-          Delivered
-        </span>
-        <span role="columnheader">Dates</span>
-        <span role="columnheader">Status</span>
-        {showActions && (
-          <span role="columnheader" className="order-rows-header-actions">
-            Actions
-          </span>
-        )}
-      </div>
+      <OrdersHeader showActions={showActions} />
       <ul
         ref={listRef}
         className="order-rows-line-virtual-list"
@@ -1225,11 +1206,11 @@ export function OrdersPage() {
                     <Building2 aria-hidden />
                   </EmptyMedia>
                   <EmptyTitle>Add a company first</EmptyTitle>
-                  <EmptyDescription>
-                    {manager
-                      ? "Orders belong to a company."
-                      : "An admin needs to add a company."}
-                  </EmptyDescription>
+                  {!manager && (
+                    <EmptyDescription>
+                      An admin needs to add a company.
+                    </EmptyDescription>
+                  )}
                 </EmptyHeader>
                 {manager && (
                   <EmptyContent>
@@ -1244,16 +1225,10 @@ export function OrdersPage() {
               </Empty>
             </RegisterCard>
           ) : !companyId ? (
-            loaded && (
-              <ScreenNotice tone="info">
-                Choose a company to view its orders.
-              </ScreenNotice>
-            )
+            <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
           ) : (
             <>
-              {phone && mode === "orders" && (
-                <div className="mb-3">{viewSwitch}</div>
-              )}
+              {phone && mode === "orders" && <div>{viewSwitch}</div>}
               {mode === "rows" ? (
                 <OrderRowsView
                   companyId={companyId}
@@ -1376,18 +1351,16 @@ export function OrdersPage() {
                         </div>
                       </RegisterCard>
                     ) : !firstPage ? (
-                      <RegisterCard>
-                        <DelayedSkeleton
-                          reserve={
-                            <div
-                              className="register-loading-reserve"
-                              aria-hidden
-                            />
-                          }
-                        >
-                          <RegisterRowsSkeleton kind="orders" />
-                        </DelayedSkeleton>
-                      </RegisterCard>
+                      <DelayedSkeleton
+                        reserve={
+                          <div
+                            className="register-loading-reserve"
+                            aria-hidden
+                          />
+                        }
+                      >
+                        <OrderRowsSkeleton view="orders" />
+                      </DelayedSkeleton>
                     ) : firstPage && rows.length === 0 ? (
                       <RegisterCard>
                         {filters.length || status || search ? (
@@ -1399,10 +1372,6 @@ export function OrdersPage() {
                                 <ClipboardList aria-hidden />
                               </EmptyMedia>
                               <EmptyTitle>No orders yet</EmptyTitle>
-                              <EmptyDescription>
-                                Create an order to track dyeing, returns, and
-                                deliveries row by row.
-                              </EmptyDescription>
                             </EmptyHeader>
                             {canEdit && (
                               <EmptyContent>
@@ -1593,10 +1562,9 @@ export function OrdersPage() {
                   >
                     <Suspense
                       fallback={
-                        <WorkLayerSkeleton
-                          width="standard"
+                        <FormLayerSkeleton
+                          form="order"
                           title="New order"
-                          actionLabel="Save order"
                           onBack={back}
                         />
                       }
@@ -1617,7 +1585,10 @@ export function OrdersPage() {
         const detailData = detail?.data;
         const record =
           detailData?.companyId === companyId ? detailData : undefined;
-        const rowRecord = rows.find((row) => row.id === layer.id);
+        const named = record ?? rows.find((row) => row.id === layer.id);
+        const rowTitle = named
+          ? `${formatOrderNumber(named.number)} · ${named.partyName}`
+          : undefined;
         const recordFailure = detail?.error
           ? orderLoadFailure(detail.error)
           : null;
@@ -1693,27 +1664,16 @@ export function OrdersPage() {
             ) : !record || !companyId ? (
               layer.kind === "detail" ? (
                 wide ? (
-                  <OrderDetailsWindowSkeleton />
+                  <OrderDetailsWindowSkeleton title={rowTitle} />
                 ) : (
                   <WorkLayerSkeleton
-                    width="compact"
-                    hasDescription
-                    title={rowRecord?.partyName ?? "Order"}
-                    description={
-                      rowRecord
-                        ? formatOrderNumber(rowRecord.number)
-                        : undefined
-                    }
+                    title={rowTitle}
                     actionLabel="Edit order"
                     onBack={back}
                   />
                 )
               ) : (
-                <WorkLayerSkeleton
-                  width="standard"
-                  actionLabel="Save changes"
-                  onBack={back}
-                />
+                <FormLayerSkeleton form="order" editing onBack={back} />
               )
             ) : layer.kind === "detail" ? (
               <LazyLoadBoundary
@@ -1740,13 +1700,10 @@ export function OrdersPage() {
                 <Suspense
                   fallback={
                     wide ? (
-                      <OrderDetailsWindowSkeleton />
+                      <OrderDetailsWindowSkeleton title={rowTitle} />
                     ) : (
                       <WorkLayerSkeleton
-                        width="compact"
-                        hasDescription
-                        title={record.partyName}
-                        description={formatOrderNumber(record.number)}
+                        title={rowTitle}
                         actionLabel="Edit order"
                         onBack={back}
                       />
@@ -1810,11 +1767,7 @@ export function OrdersPage() {
               >
                 <Suspense
                   fallback={
-                    <WorkLayerSkeleton
-                      width="standard"
-                      actionLabel="Save changes"
-                      onBack={back}
-                    />
+                    <FormLayerSkeleton form="order" editing onBack={back} />
                   }
                 >
                   <OrderForm

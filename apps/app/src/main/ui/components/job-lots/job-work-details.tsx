@@ -368,9 +368,6 @@ export function JobWorkDetails({
               <span className="job-summary-value">
                 {formatQtyPair(record.totalCones, record.totalNetKg) ?? "-"}
               </span>
-              {!canPrint && (
-                <Badge variant="secondary">{NO_CHALLAN_LABEL}</Badge>
-              )}
             </div>
           </div>
         </div>
@@ -397,7 +394,7 @@ export function JobWorkDetails({
       </section>
 
       <section className="job-section" aria-label="Lots">
-        <h2 className="job-detail-title">Lots</h2>
+        <h2 className="section-title">Lots</h2>
         {record.lots.map((lot) => {
           const state = stateById.get(lot.id);
           const badge = state ? lotStateBadge(state) : null;
@@ -409,7 +406,7 @@ export function JobWorkDetails({
               <div className="flex flex-wrap items-start justify-between gap-(--space-2)">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-(--space-2)">
-                    <h3 className="form-section-title tabular-nums">
+                    <h3 className="sub-title tabular-nums">
                       {lotTitleText(lot.lotNo, lot.colorLabel, lot.denier)}
                     </h3>
                     {badge && (
@@ -711,7 +708,7 @@ export function JobWorkDetails({
 
       {!phone && (
         <section className="job-section" aria-label="Boxes">
-          <h2 className="job-detail-title">Boxes</h2>
+          <h2 className="section-title">Boxes</h2>
           <SavedBoxTable
             label="Boxes"
             groups={record.lots.map((lot) => ({

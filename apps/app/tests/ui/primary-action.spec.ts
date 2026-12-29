@@ -392,7 +392,9 @@ test.describe("phone floating primary action", () => {
     await page.goto("/orders");
     await expect(
       page
-        .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+        .locator(
+          ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+        )
         .first(),
     ).toBeVisible();
     const resting = await settledFloatingState(page);
@@ -428,7 +430,9 @@ test.describe("phone floating primary action", () => {
     await page.goto("/orders");
     await expect(
       page
-        .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+        .locator(
+          ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+        )
         .first(),
     ).toBeVisible();
     await ensureScrollable(page);
@@ -519,7 +523,9 @@ test.describe("phone floating primary action", () => {
     await page.goto("/orders");
     await expect(
       page
-        .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+        .locator(
+          ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+        )
         .first(),
     ).toBeVisible();
     await ensureScrollable(page);
@@ -543,7 +549,9 @@ test.describe("phone floating primary action", () => {
     await openDrawerLink(page, "Orders");
     await expect(
       page
-        .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+        .locator(
+          ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+        )
         .first(),
     ).toBeVisible();
     await ensureScrollable(page);
@@ -566,7 +574,9 @@ test.describe("phone floating primary action", () => {
       await page.goto("/orders");
       await expect(
         page
-          .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+          .locator(
+            ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+          )
           .first(),
       ).toBeVisible();
       await ensureScrollable(page);

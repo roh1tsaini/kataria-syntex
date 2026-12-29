@@ -46,10 +46,10 @@ test("/ keeps its three-list layout stable while data loads", async ({
   let loadingLanes: Box | null = null;
   try {
     await page.goto("/");
-    const lanes = page.locator(".home-lanes");
+    const lanes = page.locator(".home-lanes:visible");
     await expect(lanes).toBeVisible();
     await expect(lanes.locator(".home-lane")).toHaveCount(3);
-    await expect(lanes.locator(".home-lane-loading")).toHaveCount(3);
+    await expect(lanes.getByRole("status")).toHaveCount(3);
     await expect(
       lanes.getByRole("heading", { name: "Not sent", exact: true }),
     ).toBeVisible();
@@ -76,7 +76,9 @@ test("/ keeps its three-list layout stable while data loads", async ({
   } finally {
     release();
   }
-  await expect(page.locator(".home-lane-loading")).toHaveCount(0);
+  await expect(
+    page.locator(".home-lanes:visible").getByRole("status"),
+  ).toHaveCount(0);
   await expect(page.locator(".app-shell-root")).toBeVisible();
   const loadedHeader = await page.evaluate(() => {
     const el = document.querySelector("#main-content .page-header");
@@ -84,10 +86,12 @@ test("/ keeps its three-list layout stable while data loads", async ({
     const rect = el.getBoundingClientRect();
     return { top: rect.top, height: rect.height };
   });
-  const loadedLanes = await page.locator(".home-lanes").evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return { top: rect.top, height: rect.height };
-  });
+  const loadedLanes = await page
+    .locator(".home-lanes:visible")
+    .evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, height: rect.height };
+    });
   expectStableBox(
     ".page-header",
     loadingHeader,

@@ -53,7 +53,7 @@ import { useConfirm } from "@/ui/components/confirm-dialog";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
-import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
+import { SettingsPaneSkeleton } from "@/ui/components/settings-rows-skeleton";
 import {
   AppearanceSettings,
   HapticSettings,
@@ -252,7 +252,7 @@ function KeyboardShortcuts() {
     <SettingsGroup
       id="setting-shortcuts"
       title="Keyboard shortcuts"
-      hint="Ctrl is Cmd on an Apple keyboard. N opens the New action of the page you are on."
+      hint="Ctrl is Cmd on an Apple keyboard."
       className="settings-shortcuts"
     >
       {KEYBOARD_SHORTCUTS.map((shortcut) => (
@@ -270,7 +270,7 @@ function KeyboardShortcuts() {
 
 function UpdatesPane() {
   return (
-    <SettingsGroup title="App version">
+    <SettingsGroup>
       <SettingsRow id="setting-version" label="Installed version">
         <span className="settings-row-value tabular-nums">
           v{__APP_VERSION__}
@@ -464,8 +464,7 @@ function AccountPane() {
     if (anyTabHasUnsavedWork()) {
       const discard = await confirm({
         title: "Sign out with unsaved changes?",
-        description:
-          "Open work tabs have unsaved changes. Signing out will discard them.",
+        description: "They will be lost.",
         confirmLabel: "Sign out",
         destructive: true,
       });
@@ -483,7 +482,7 @@ function AccountPane() {
   }
   return (
     <div className="settings-stack">
-      <SettingsGroup id="setting-account" title="Your details">
+      <SettingsGroup id="setting-account">
         {details.map(([label, value]) => (
           <SettingsRow key={label} label={label}>
             <span className="settings-row-value">{value}</span>
@@ -518,12 +517,7 @@ function DevicesPane() {
       <Suspense
         fallback={
           <DelayedSkeleton>
-            <SettingsRowsSkeleton
-              rows={3}
-              action
-              twoLine
-              label="Loading devices…"
-            />
+            <SettingsPaneSkeleton pane="devices" />
           </DelayedSkeleton>
         }
       >
@@ -549,11 +543,7 @@ function PaneBody({ id }: { id: SectionId }) {
         <Suspense
           fallback={
             <DelayedSkeleton>
-              <SettingsRowsSkeleton
-                rows={4}
-                twoLine
-                label="Loading permissions…"
-              />
+              <SettingsPaneSkeleton pane="permissions" />
             </DelayedSkeleton>
           }
         >

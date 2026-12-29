@@ -44,7 +44,11 @@ import { Textarea } from "./ui/textarea";
 import { WorkPage } from "./work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
+import {
+  SeriesFormSkeleton,
+  SeriesPickerSkeleton,
+  SeriesRailSkeleton,
+} from "@/ui/components/work-layer-skeleton";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import "@/ui/styles/draft-forms.css";
@@ -403,10 +407,7 @@ export function ChallanSeriesPage({
     }
   };
 
-  const description =
-    "Choose a series to edit its numbering, prefix, suffix, terms and reset rule.";
   const addPanelId = useId();
-  const descriptionId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dialogTitleRef = useRef<HTMLHeadingElement>(null);
 
@@ -444,9 +445,7 @@ export function ChallanSeriesPage({
           >
             <div className="challan-series-summary">
               <div className="challan-series-summary-head">
-                {!wide && (
-                  <h2 className="challan-series-title">{displayLabel}</h2>
-                )}
+                {!wide && <h2 className="section-title">{displayLabel}</h2>}
                 <div className="challan-series-badges">
                   <span className="challan-series-code tabular-nums">
                     {row.series}
@@ -456,15 +455,9 @@ export function ChallanSeriesPage({
               </div>
               <dl className="challan-series-facts">
                 <div className="challan-series-fact">
-                  <dt className="challan-series-fact-label">Numbering mode</dt>
+                  <dt className="challan-series-fact-label">Numbering</dt>
                   <dd className="challan-series-fact-value">
                     {checked ? "Resets on 1 April" : "Continuous"}
-                  </dd>
-                </div>
-                <div className="challan-series-fact">
-                  <dt className="challan-series-fact-label">Next number</dt>
-                  <dd className="challan-series-fact-value tabular-nums">
-                    {row.nextNumber}
                   </dd>
                 </div>
                 <div className="challan-series-fact">
@@ -476,7 +469,7 @@ export function ChallanSeriesPage({
               </dl>
             </div>
             <section className="challan-series-section">
-              <h3 className="challan-series-section-title">Numbering</h3>
+              <h3 className="sub-title">Numbering</h3>
               <div className="challan-series-fields">
                 <div className="draft-pair-grid">
                   <Field>
@@ -526,7 +519,7 @@ export function ChallanSeriesPage({
                   aria-live="polite"
                 >
                   <span className="challan-series-preview-label">
-                    Next number preview
+                    Next number
                   </span>
                   <span className="challan-series-preview-value tabular-nums">
                     {preview}
@@ -553,7 +546,7 @@ export function ChallanSeriesPage({
               </div>
             </section>
             <section className="challan-series-section">
-              <h3 className="challan-series-section-title">Terms</h3>
+              <h3 className="sub-title">Terms</h3>
               <div className="challan-series-fields">
                 <Field>
                   <Textarea
@@ -585,9 +578,7 @@ export function ChallanSeriesPage({
     >
       <div className="challan-series-summary">
         <div className="challan-series-summary-head">
-          {!wide && (
-            <h2 className="challan-series-title">{selectedPending.label}</h2>
-          )}
+          {!wide && <h2 className="section-title">{selectedPending.label}</h2>}
           <div className="challan-series-badges">
             <span className="challan-series-code tabular-nums">
               {selectedPending.code}
@@ -610,27 +601,17 @@ export function ChallanSeriesPage({
         </div>
         <dl className="challan-series-facts">
           <div className="challan-series-fact">
-            <dt className="challan-series-fact-label">Numbering mode</dt>
+            <dt className="challan-series-fact-label">Numbering</dt>
             <dd className="challan-series-fact-value">
               {selectedPending.resetOnFinancialYear
                 ? "Resets on 1 April"
                 : "Continuous"}
             </dd>
           </div>
-          <div className="challan-series-fact">
-            <dt className="challan-series-fact-label">Next number</dt>
-            <dd className="challan-series-fact-value tabular-nums">
-              {formatOperationNumber(
-                selectedPending.prefix,
-                1,
-                selectedPending.suffix,
-              )}
-            </dd>
-          </div>
         </dl>
       </div>
       <section className="challan-series-section">
-        <h3 className="challan-series-section-title">Numbering</h3>
+        <h3 className="sub-title">Numbering</h3>
         <div className="challan-series-fields">
           <div className="draft-pair-grid">
             <Field>
@@ -677,9 +658,7 @@ export function ChallanSeriesPage({
             role="status"
             aria-live="polite"
           >
-            <span className="challan-series-preview-label">
-              Next number preview
-            </span>
+            <span className="challan-series-preview-label">Next number</span>
             <span className="challan-series-preview-value tabular-nums">
               {formatOperationNumber(
                 selectedPending.prefix,
@@ -708,7 +687,7 @@ export function ChallanSeriesPage({
         </div>
       </section>
       <section className="challan-series-section">
-        <h3 className="challan-series-section-title">Terms</h3>
+        <h3 className="sub-title">Terms</h3>
         <div className="challan-series-fields">
           <Field>
             <Textarea
@@ -735,12 +714,12 @@ export function ChallanSeriesPage({
       {!wide && (
         <div className="challan-series-summary">
           <div className="challan-series-summary-head">
-            <h2 className="challan-series-title">Add custom series</h2>
+            <h2 className="section-title">Add custom series</h2>
           </div>
         </div>
       )}
       <section className="challan-series-section">
-        <h3 className="challan-series-section-title">Series details</h3>
+        <h3 className="sub-title">Series details</h3>
         <div className="challan-series-fields">
           <div className="grid gap-(--space-3) md:grid-cols-2">
             <Field data-invalid={Boolean(addError) || undefined}>
@@ -838,7 +817,7 @@ export function ChallanSeriesPage({
         </div>
       </section>
       <section className="challan-series-section">
-        <h3 className="challan-series-section-title">Numbering</h3>
+        <h3 className="sub-title">Numbering</h3>
         <div className="challan-series-fields">
           <div className="draft-pair-grid">
             <Field>
@@ -881,9 +860,7 @@ export function ChallanSeriesPage({
             role="status"
             aria-live="polite"
           >
-            <span className="challan-series-preview-label">
-              Next number preview
-            </span>
+            <span className="challan-series-preview-label">Next number</span>
             <span className="challan-series-preview-value tabular-nums">
               {formatOperationNumber(addDraft.prefix, 1, addDraft.suffix)}
             </span>
@@ -891,7 +868,7 @@ export function ChallanSeriesPage({
         </div>
       </section>
       <section className="challan-series-section">
-        <h3 className="challan-series-section-title">Terms</h3>
+        <h3 className="sub-title">Terms</h3>
         <div className="challan-series-fields">
           <Field>
             <Textarea
@@ -932,9 +909,7 @@ export function ChallanSeriesPage({
   const seriesPicker = (
     <div className="challan-series-picker">
       <Field>
-        <FieldLabel id={`${addPanelId}-series-label`}>
-          Challan series
-        </FieldLabel>
+        <FieldLabel id={`${addPanelId}-series-label`}>Series</FieldLabel>
         <Select
           items={seriesChoices}
           value={adding ? "" : (selectedCode ?? "")}
@@ -972,30 +947,6 @@ export function ChallanSeriesPage({
         Add custom series
       </Button>
     </div>
-  );
-
-  const loadingSkeleton = (
-    <DelayedSkeleton>
-      <div
-        role="status"
-        aria-label="Loading series…"
-        className="flex flex-col gap-(--space-2-5)"
-      >
-        {Array.from({ length: 3 }, (_, row) => (
-          <div
-            key={row}
-            aria-hidden
-            className="flex items-start justify-between gap-(--space-3) rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
-          >
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-40 max-w-full" />
-              <Skeleton className="h-3 w-56 max-w-full" />
-            </div>
-            <Skeleton className="size-5 rounded-(--shape-sm)" />
-          </div>
-        ))}
-      </div>
-    </DelayedSkeleton>
   );
 
   const actions = (
@@ -1053,7 +1004,7 @@ export function ChallanSeriesPage({
         </ScreenNotice>
       );
     }
-    if (settingsQuery.isPending) return loadingSkeleton;
+    if (settingsQuery.isPending) return <SeriesFormSkeleton />;
     return editor;
   })();
 
@@ -1070,6 +1021,7 @@ export function ChallanSeriesPage({
       <div className="settings-nav-group">
         <p className="settings-nav-category">Challan types</p>
         <div className="settings-nav-list">
+          {settingsQuery.isPending && <SeriesRailSkeleton />}
           {rows.map((row) => {
             const displayLabel =
               JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label;
@@ -1150,7 +1102,6 @@ export function ChallanSeriesPage({
           showCloseButton={false}
           className="settings-dialog challan-series-dialog"
           data-work-page="challan-series"
-          aria-describedby={descriptionId}
           initialFocus={() => titleRef.current ?? dialogTitleRef.current}
           finalFocus={restoreFocus}
         >
@@ -1201,9 +1152,6 @@ export function ChallanSeriesPage({
                 id={addPanelId}
                 aria-label="Selected series"
               >
-                <p id={descriptionId} className="challan-series-intro">
-                  {description}
-                </p>
                 {paneContent}
               </section>
               <footer className="challan-series-footer">{actions}</footer>
@@ -1220,7 +1168,6 @@ export function ChallanSeriesPage({
       id="challan-series"
       width="compact"
       title="Challan series"
-      description={description}
       onBack={requestBack}
       backDisabled={saving}
       actions={actions}
@@ -1245,7 +1192,10 @@ export function ChallanSeriesPage({
           Could not load series settings. Check your connection.
         </ScreenNotice>
       ) : settingsQuery.isPending ? (
-        loadingSkeleton
+        <div className="challan-series-phone">
+          <SeriesPickerSkeleton />
+          <SeriesFormSkeleton />
+        </div>
       ) : (
         <div className="challan-series-phone" id={addPanelId}>
           {!adding && seriesPicker}

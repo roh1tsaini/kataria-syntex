@@ -70,7 +70,8 @@ import {
 } from "@/ui/components/challan-delivery-groups";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import {
-  ChallanSeriesWindowSkeleton,
+  ChallanSeriesSkeleton,
+  FormLayerSkeleton,
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 
@@ -98,6 +99,11 @@ const preloadChallanForm = () => {
 const PAGE_LAYERS = [ChallanForm, ChallanDetailsPage, JobWorkForm];
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
+import {
+  ChallanDraftsSkeleton,
+  DRAFTS_LIST,
+} from "@/ui/components/flow-skeletons";
+import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useMasters } from "@/store/masters";
@@ -234,9 +240,8 @@ function ChallanDraftLayer({
   const query = useChallanDraft(companyId, id);
   if (query.isPending) {
     return (
-      <WorkLayerSkeleton
-        width="wide"
-        hasDescription
+      <FormLayerSkeleton
+        form="challan"
         title="Edit challan draft"
         onBack={onBack}
       />
@@ -270,10 +275,9 @@ function ChallanDraftLayer({
       >
         <Suspense
           fallback={
-            <WorkLayerSkeleton
-              width="wide"
-              hasDescription
-              title="Edit Job Work Challan draft"
+            <FormLayerSkeleton
+              form="jobWork"
+              title="Edit job work draft"
               onBack={onBack}
             />
           }
@@ -300,9 +304,8 @@ function ChallanDraftLayer({
     >
       <Suspense
         fallback={
-          <WorkLayerSkeleton
-            width="wide"
-            hasDescription
+          <FormLayerSkeleton
+            form="challan"
             title="Edit challan draft"
             onBack={onBack}
           />
@@ -669,6 +672,10 @@ export function ChallansPage() {
   const drafts = (draftsQuery.data?.drafts ?? []).filter((draft) =>
     draft.challanType === "job_work" ? jobWorkEdit : access.edit,
   );
+  const heldDrafts = draftsQuery.data ? drafts.length : undefined;
+  useEffect(() => {
+    if (heldDrafts !== undefined) rememberLoadedRows(DRAFTS_LIST, heldDrafts);
+  }, [heldDrafts]);
   const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
   const wide = useWideLayout();
@@ -929,8 +936,7 @@ export function ChallansPage() {
     if (!companyId) return;
     void confirm({
       title: "Delete this draft?",
-      description:
-        "This removes the draft permanently. It is not moved to the Recycle bin.",
+      description: "It cannot be restored.",
       confirmLabel: "Delete",
       destructive: true,
       onConfirm: async () => {
@@ -1066,6 +1072,7 @@ export function ChallansPage() {
 
           {companyId && (
             <>
+              {draftsQuery.isPending && <ChallanDraftsSkeleton />}
               {(drafts.length > 0 ||
                 ((access.edit || jobWorkEdit) &&
                   draftsQuery.isError &&
@@ -1075,10 +1082,7 @@ export function ChallansPage() {
                   aria-labelledby="challan-drafts-title"
                 >
                   <div className="register-heading">
-                    <h2
-                      id="challan-drafts-title"
-                      className="page-section-title"
-                    >
+                    <h2 id="challan-drafts-title" className="section-title">
                       Drafts
                     </h2>
                     {draftsQuery.isError ? null : (
@@ -1225,7 +1229,7 @@ export function ChallansPage() {
                 >
                   <RegisterRowsSkeleton
                     kind="challan"
-                    rows={3}
+                    list="Challans"
                     label="Loading challans…"
                   />
                 </DelayedSkeleton>
@@ -1246,11 +1250,9 @@ export function ChallansPage() {
                           ? "No challans yet"
                           : "Choose a company first"}
                     </EmptyTitle>
-                    {(!companyId || noCompany) && (
+                    {noCompany && !manager && (
                       <EmptyDescription>
-                        {noCompany
-                          ? "Challan records and their numbers belong to one company."
-                          : "Challan records and their numbers belong to one company. Choose it from the company switcher."}
+                        An admin needs to add a company.
                       </EmptyDescription>
                     )}
                   </EmptyHeader>
@@ -1337,21 +1339,7 @@ export function ChallansPage() {
                   </WorkPage>
                 }
               >
-                <Suspense
-                  fallback={
-                    wide ? (
-                      <ChallanSeriesWindowSkeleton />
-                    ) : (
-                      <WorkLayerSkeleton
-                        width="compact"
-                        hasDescription
-                        title="Challan series"
-                        actionLabel="Save changes"
-                        onBack={back}
-                      />
-                    )
-                  }
-                >
+                <Suspense fallback={<ChallanSeriesSkeleton onBack={back} />}>
                   <ChallanSeriesPage
                     companyId={companyId}
                     initialSeries={CHALLAN_SERIES.delivery}
@@ -1366,8 +1354,7 @@ export function ChallansPage() {
                 company={companyId}
                 id={layer.id}
                 onBack={back}
-                skeletonWidth="compact"
-                skeletonHasDescription
+                skeleton={<WorkLayerSkeleton hasDescription onBack={back} />}
               >
                 {(record) => (
                   <LazyLoadBoundary
@@ -1409,7 +1396,9 @@ export function ChallansPage() {
                 company={companyId}
                 id={layer.id}
                 onBack={back}
-                skeletonActionLabel="Save changes"
+                skeleton={
+                  <FormLayerSkeleton form="challan" editing onBack={back} />
+                }
               >
                 {(record) => (
                   <LazyLoadBoundary
@@ -1423,9 +1412,9 @@ export function ChallansPage() {
                   >
                     <Suspense
                       fallback={
-                        <WorkLayerSkeleton
-                          width="wide"
-                          actionLabel="Save changes"
+                        <FormLayerSkeleton
+                          form="challan"
+                          editing
                           onBack={back}
                         />
                       }
@@ -1461,10 +1450,9 @@ export function ChallansPage() {
               >
                 <Suspense
                   fallback={
-                    <WorkLayerSkeleton
-                      width="wide"
+                    <FormLayerSkeleton
+                      form="challan"
                       title="New challan"
-                      actionLabel="Save challan"
                       onBack={back}
                     />
                   }

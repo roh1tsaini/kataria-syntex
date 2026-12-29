@@ -2,8 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
 const SERIES_PAGE = '[data-work-page="challan-series"]';
-const DESCRIPTION =
-  "Choose a series to edit its numbering, prefix, suffix, terms and reset rule.";
 
 async function choosePhoneSeries(
   page: Page,
@@ -11,7 +9,7 @@ async function choosePhoneSeries(
   option: RegExp,
 ): Promise<void> {
   const picker = scope.getByRole("combobox", {
-    name: "Challan series",
+    name: "Series",
     exact: true,
   });
   await picker.click();
@@ -71,9 +69,7 @@ test("wide challan series opens a Settings-style window with the rail, pane and 
     name: "Delivery challan",
     exact: true,
   });
-  const description = seriesPage.getByText(DESCRIPTION, { exact: true });
   await expect(heading).toBeVisible();
-  await expect(description).toBeVisible();
 
   const actions = actionBar(seriesPage);
   const cancel = actions.getByRole("button", {
@@ -288,7 +284,7 @@ test("phone keeps the series picker and fields usable through selection, scrolli
   test.skip(!isMobile, "The one-column picker is a phone presentation.");
   const seriesPage = await openSeriesPage(page);
   const picker = seriesPage.getByRole("combobox", {
-    name: "Challan series",
+    name: "Series",
     exact: true,
   });
   await expect(picker).toContainText("DC1 Delivery challan");
@@ -443,7 +439,7 @@ test("phone custom series replaces the picker, validates and wraps long names", 
   // leaves with the picker and a second add cannot start while it is open.
   await expect(add).toHaveCount(0);
   await expect(
-    seriesPage.getByRole("combobox", { name: "Challan series", exact: true }),
+    seriesPage.getByRole("combobox", { name: "Series", exact: true }),
   ).toHaveCount(0);
   await expect(
     seriesPage.getByLabel("Prefix for DC1", { exact: true }),
@@ -476,7 +472,7 @@ test("phone custom series replaces the picker, validates and wraps long names", 
     seriesPage.getByLabel("Prefix for LONG-CODE-123456", { exact: true }),
   ).toBeVisible();
   await expect(
-    seriesPage.getByRole("combobox", { name: "Challan series", exact: true }),
+    seriesPage.getByRole("combobox", { name: "Series", exact: true }),
   ).toContainText(`LONG-CODE-123456 ${longName}`);
   const heading = seriesPage.getByRole("heading", {
     name: longName,

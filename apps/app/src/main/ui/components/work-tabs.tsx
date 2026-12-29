@@ -908,8 +908,7 @@ export function WorkTabBar({
         }
         const discard = await confirmTabClose({
           title: "Close tab with unsaved changes?",
-          description:
-            "This tab has unsaved work. Closing it will discard those changes.",
+          description: "They will be lost.",
           confirmLabel: "Close tab",
           destructive: true,
         });

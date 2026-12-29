@@ -217,7 +217,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
     });
   // One mapping owns how this list paints its rows, so the card, the wide
   // row and the loading skeleton never drift apart.
-  const { hasDetails, titleRowMenu } = masterListRowLayout(record.kind);
+  const { hasDetails } = masterListRowLayout(record.kind);
   if (start !== undefined) {
     const titleButton = startForm ? (
       <button
@@ -245,23 +245,10 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
           transform: `translateY(${start}px)`,
         }}
       >
-        {titleRowMenu ? (
-          // A simple list leads with its name beside the menu on the title
-          // row; company and party keep the shared footer under their
-          // details line.
-          <RegisterCardHead actions={menu}>
-            {titleButton}
-            {infoLine}
-          </RegisterCardHead>
-        ) : (
-          <>
-            {titleButton}
-            {infoLine}
-            {actions.length > 0 && (
-              <RegisterCardActions>{menu}</RegisterCardActions>
-            )}
-          </>
-        )}
+        <RegisterCardHead actions={actions.length > 0 ? menu : null}>
+          {titleButton}
+          {infoLine}
+        </RegisterCardHead>
       </li>
     );
   }
@@ -978,8 +965,7 @@ export function MastersPage() {
                 >
                   <RegisterRowsSkeleton
                     kind={rowLayout.skeletonKind}
-                    cardMenu={rowLayout.titleRowMenu ? "title" : "footer"}
-                    cardDetails={rowLayout.hasDetails}
+                    list={list.label}
                     label={`Loading ${list.label.toLowerCase()}…`}
                   />
                 </DelayedSkeleton>

@@ -105,7 +105,9 @@ test("a register load failure offers recovery without inventing successful stock
   );
   await page.goto("/orders");
   await expect(page.getByRole("alert")).toContainText("Something went wrong");
-  const orderRows = page.locator(".order-row-line, .order-row-card");
+  const orderRows = page.locator(
+    ".order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+  );
   await expect(orderRows).toHaveCount(0);
   await page.unroute("**/api/orders/rows**");
   await page.getByRole("button", { name: "Try again", exact: true }).click();

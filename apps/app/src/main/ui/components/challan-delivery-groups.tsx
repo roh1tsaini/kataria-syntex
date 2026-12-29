@@ -548,8 +548,6 @@ export function TareItemsButton({
     return list;
   }, [options, selected]);
 
-  if (rows.length === 0) return null;
-
   const label =
     selected.length === 0
       ? "Tare items"
@@ -567,7 +565,9 @@ export function TareItemsButton({
       type="button"
       variant={selected.length > 0 ? "outline" : "ghost"}
       size="sm"
-      disabled={disabled}
+      // The button holds its place before the tare items load, so the rows
+      // under this heading never move down.
+      disabled={disabled || rows.length === 0}
       aria-haspopup={phone ? "dialog" : undefined}
       aria-expanded={phone ? open : undefined}
       onClick={phone ? () => setOpen(true) : undefined}
@@ -770,7 +770,7 @@ export function ReadyOrderRowsPicker({
       aria-label={`Order rows for ${partyName}`}
     >
       <div className="dc-ready-head">
-        <h3 className="dc-ready-title">
+        <h3 className="sub-title">
           {readyRows.length > 0
             ? `Ready order rows for ${partyName}`
             : `Open order rows for ${partyName}`}

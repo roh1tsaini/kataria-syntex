@@ -420,7 +420,7 @@ export function MasterFields({
             aria-labelledby={`${sectionId}-locations`}
           >
             <div className="master-section-head">
-              <h3 id={`${sectionId}-locations`} className="form-section-title">
+              <h3 id={`${sectionId}-locations`} className="sub-title">
                 Addresses
               </h3>
               {value.locations.length > 1 && (

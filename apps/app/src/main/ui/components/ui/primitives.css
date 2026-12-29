@@ -6,6 +6,11 @@
   overflow-wrap: anywhere;
 }
 
+/* This file can reach the browser before globals.css. Stating the order here
+   keeps the resets in `base` under every rule in `components`, whichever file
+   lands first; without it a card in `components` loses its own border. */
+@layer theme, base, components, utilities;
+
 @layer components {
   /* One placeholder surface for every skeleton. The sheen pseudo-element is
      strictly contained: position, clip and isolation keep the sweep inside
@@ -1581,6 +1586,9 @@
       max(var(--control-h-sm), var(--touch-min)) + var(--space-grid)
     );
     padding-inline-end: 0;
+    /* A one-line title sits on the circle's own centre line. */
+    min-height: max(var(--control-h-sm), var(--touch-min));
+    justify-content: center;
   }
 }
 
@@ -1770,7 +1778,7 @@
    at its edge and stays pinned while the body scrolls. */
 .ui-form-dialog[data-slot="dialog-content"]:has(
     > .sheet-top-bar,
-    > .ui-form-sheet-choice > .sheet-top-bar
+    > .ui-form-sheet-choice:not([hidden]) > .sheet-top-bar
   ) {
   padding-block-start: 0;
 }

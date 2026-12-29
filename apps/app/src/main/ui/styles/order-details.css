@@ -28,16 +28,6 @@
   gap: var(--space-3);
 }
 
-.order-details-section-title {
-  margin: 0;
-  color: var(--foreground);
-  font-family: var(--font-heading);
-  font-size: var(--text-body);
-  font-weight: 600;
-  letter-spacing: var(--tracking-heading);
-  line-height: var(--leading-heading);
-}
-
 .order-details-table-wrap {
   overflow-x: auto;
   border: var(--border-w) solid var(--border);

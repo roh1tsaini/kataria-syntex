@@ -15,7 +15,9 @@ const ORDERS = "/orders?view=orders";
 
 /** Full orders: grid lines from 1280px, cards below. */
 function orderRows(page: Page) {
-  return page.locator(".orders-full-line:visible, .order-row-card:visible");
+  return page.locator(
+    ".orders-full-line:not([aria-hidden]):visible, .order-row-card:not([aria-hidden]):visible",
+  );
 }
 
 function visibleRows(page: Page) {
@@ -108,7 +110,7 @@ async function expectNoOverflow(page: Page) {
   const issues = () =>
     page
       .locator(
-        ".ui-register, .ui-register td, .orders-full-line, .order-row-card, .register-toolbar, .register-filter-chip, .register-server-end, .register-filter-panel [data-slot=select-trigger]",
+        ".ui-register, .ui-register td, .orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden]), .register-toolbar, .register-filter-chip, .register-server-end, .register-filter-panel [data-slot=select-trigger]",
       )
       .evaluateAll((elements) =>
         elements.flatMap((element) => {
@@ -638,7 +640,7 @@ test("recycle bin combines date filters and retains a working restore action", a
   if (!isPhoneViewport(page)) await search.fill(`ORD-${order.number}`);
   await expect(visibleRows(page)).toHaveCount(1);
   await expect(page.getByRole("note")).toContainText(
-    "Deleted records are listed here for 30 days and can be restored during that time. Older records stay stored until deleted.",
+    "Restore a deleted record within 30 days.",
   );
   if (isPhoneViewport(page)) {
     await expect(
@@ -1074,7 +1076,7 @@ test("no wide register scrolls sideways when its content fits", async ({
       await expect(
         page
           .locator(
-            ".order-row-line, .orders-full-line, .register-table-scroll tbody tr[data-index]",
+            ".order-row-line:not([aria-hidden]), .orders-full-line:not([aria-hidden]), .register-table-scroll tbody tr[data-index]",
           )
           .first(),
       ).toBeVisible();
@@ -1225,7 +1227,9 @@ test("phone section chips sit above the card and never clip a focused chip's rin
     // Measure only the loaded screen, never its loading skeleton.
     await expect(
       page
-        .locator(".receipt-card:not(.register-loading-card), .order-row-card")
+        .locator(
+          ".receipt-card:not(.register-loading-card), .order-row-card:not([aria-hidden])",
+        )
         .first(),
     ).toBeVisible();
     const measured = await page

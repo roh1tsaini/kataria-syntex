@@ -311,3 +311,32 @@
   align-items: center;
   gap: var(--space-inline);
 }
+
+/* The loading frame stands in the page's own flow, one grid for all its
+   records, with the same gap a loaded row's own padding leaves. */
+.color-recipe-grid-row[data-loading] {
+  position: static;
+  row-gap: calc(var(--focus-room) * 2);
+}
+
+.color-recipe-grid[data-view="list"] .color-recipe-grid-row[data-loading] {
+  --color-recipe-columns: 1;
+}
+
+.color-recipe-grid[data-view="list"]
+  .color-recipe-grid-row[data-loading]
+  .color-recipe-tile:last-child {
+  border-bottom: 0;
+}
+
+@media (width >= 768px) {
+  .color-recipe-grid[data-view="grid"] .color-recipe-grid-row[data-loading] {
+    --color-recipe-columns: 4;
+  }
+}
+
+@media (width >= 1280px) {
+  .color-recipe-grid[data-view="grid"] .color-recipe-grid-row[data-loading] {
+    --color-recipe-columns: 5;
+  }
+}

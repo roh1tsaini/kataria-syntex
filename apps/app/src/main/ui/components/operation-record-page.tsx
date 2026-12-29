@@ -15,7 +15,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "./ui/empty";
-import { WorkLayerSkeleton } from "./work-layer-skeleton";
 import { WorkPage } from "./work-page";
 
 export function OperationRecordPage<K extends OperationKind>({
@@ -23,43 +22,22 @@ export function OperationRecordPage<K extends OperationKind>({
   company,
   id,
   onBack,
-  skeletonWidth = "form",
-  skeletonHasDescription = false,
-  skeletonTitle,
-  skeletonActionLabel,
+  skeleton,
   children,
 }: {
   kind: K;
   company: string;
   id: string;
   onBack: () => void;
-  /**
-   * The loaded page's work width: detail pages are compact, editors are
-   * forms, so the placeholder holds the column the record will occupy.
-   */
-  skeletonWidth?: "form" | "compact";
-  /** Detail pages explain the entry under their title; editors do not. */
-  skeletonHasDescription?: boolean;
-  /** Real static placeholder title; omit when the record name is fetched. */
-  skeletonTitle?: string;
-  /** Real static placeholder submit label, e.g., "Save changes". */
-  skeletonActionLabel?: string;
+  /** The opened page's own loading frame. */
+  skeleton: ReactNode;
   children: (record: OperationRecords[K]) => ReactNode;
 }) {
   const query = useOperationRecord(kind, company, id);
   if (query.data) {
     return children(query.data.record);
   }
-  if (!query.isError)
-    return (
-      <WorkLayerSkeleton
-        width={skeletonWidth}
-        hasDescription={skeletonHasDescription}
-        title={skeletonTitle}
-        actionLabel={skeletonActionLabel}
-        onBack={onBack}
-      />
-    );
+  if (!query.isError) return skeleton;
   // A missing entry never loads on a second try, so it gets a calm empty
   // state instead of a retry that fails every time.
   const missing =
@@ -80,8 +58,7 @@ export function OperationRecordPage<K extends OperationKind>({
             </EmptyMedia>
             <EmptyTitle>Entry not found</EmptyTitle>
             <EmptyDescription>
-              This entry was deleted, or the link is out of date. Deleted
-              entries stay in the Recycle bin until deleted.
+              It was deleted, or the link is old.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

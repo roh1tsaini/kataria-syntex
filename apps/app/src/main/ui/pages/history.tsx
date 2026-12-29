@@ -34,7 +34,7 @@ import {
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { Skeleton } from "@/ui/components/motion";
+import { HistoryRowsSkeleton } from "@/ui/components/flow-skeletons";
 import { Badge } from "@/ui/components/ui/badge";
 import {
   Empty,
@@ -332,15 +332,7 @@ export function HistoryPage() {
             <DelayedSkeleton
               reserve={<div className="register-loading-reserve" aria-hidden />}
             >
-              <div
-                role="status"
-                aria-label="Loading History…"
-                className="register-loading grid gap-(--space-2) p-4"
-              >
-                <Skeleton className="h-16 w-full" />
-                <Skeleton className="h-16 w-full" />
-                <Skeleton className="h-16 w-full" />
-              </div>
+              <HistoryRowsSkeleton />
             </DelayedSkeleton>
           ) : entries.length === 0 ? (
             hasCriteria ? (

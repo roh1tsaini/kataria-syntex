@@ -993,6 +993,7 @@ export function JobWorkForm({
         : "New Job Work Challan";
 
   const remarksId = useId();
+  const makeChallanId = useId();
   const reasonId = useId();
 
   const actions = (
@@ -1016,7 +1017,7 @@ export function JobWorkForm({
           onClick={() => void handleSubmit(true)}
         >
           <Printer aria-hidden />
-          Save and print
+          Save &amp; print
         </LoadingButton>
       )}
       <LoadingButton
@@ -1025,7 +1026,6 @@ export function JobWorkForm({
         disabled={draftSaving || prefillLoading}
         onClick={() => void handleSubmit(false)}
       >
-        <Save aria-hidden />
         Save
       </LoadingButton>
     </>
@@ -1037,9 +1037,11 @@ export function JobWorkForm({
       width="wide"
       title={title}
       description={
-        makeChallan && !isEditing && nextChallanPreview
-          ? `Next challan ${nextChallanPreview}`
-          : undefined
+        isEditing
+          ? undefined
+          : makeChallan
+            ? `Next challan ${nextChallanPreview || "…"}`
+            : "No challan number"
       }
       onBack={requestBack}
       actions={actions}
@@ -1103,8 +1105,9 @@ export function JobWorkForm({
                 onChange={setDate}
                 required
               />
-              <label className="jw-switch-row">
+              <label className="jw-switch-row" htmlFor={makeChallanId}>
                 <SwitchPrimitive.Root
+                  id={makeChallanId}
                   checked={makeChallan}
                   disabled={locked}
                   onCheckedChange={setMakeChallan}
@@ -1114,9 +1117,6 @@ export function JobWorkForm({
                   <SwitchPrimitive.Thumb className="jw-switch-thumb" />
                 </SwitchPrimitive.Root>
                 <span>Make challan</span>
-                {!makeChallan && (
-                  <Badge variant="secondary">No challan number</Badge>
-                )}
               </label>
             </div>
 

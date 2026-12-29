@@ -4,11 +4,14 @@
  * count, the few earliest-due entries, one clear next action, and a See all
  * link.
  */
+import { useLayoutEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Check, Plus, Send, Truck } from "lucide-react";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { HOME_LANE_LIMIT } from "@/lib/job-work-flow-queries";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { todayIso } from "../lib/date-iso";
 import {
   orderRowHeadline,
@@ -17,10 +20,16 @@ import {
   orderRowStatusLine,
   orderRowsHandoffHref,
 } from "./order-rows/order-row-helpers";
-import { Skeleton } from "./motion";
+import {
+  HomeLaneLoading,
+  HomeLanesSkeleton,
+  homeLaneHeightKey,
+  homeLaneKey,
+  type HomeLaneId,
+} from "./flow-skeletons";
 import { ScreenNotice } from "./screen-notice";
 import { Badge } from "./ui/badge";
-import { Button, buttonVariants } from "./ui/button";
+import { Button, buttonClass } from "./ui/button";
 import {
   Empty,
   EmptyDescription,
@@ -31,7 +40,7 @@ import {
 import "./process-overview.css";
 
 export type HomeLaneData = {
-  id: "to_send" | "at_worker" | "ready";
+  id: HomeLaneId;
   title: string;
   count: number;
   rows: readonly OrderRowItem[];
@@ -101,7 +110,7 @@ function HomeLaneRow({
         {!canAct ? null : laneId === "to_send" ? (
           <Link
             to={orderRowsHandoffHref("/job-work", [row.id])}
-            className={buttonVariants({ variant: "outline", size: "xs" })}
+            className={buttonClass({ variant: "outline", size: "xs" })}
           >
             <Send aria-hidden />
             Send
@@ -120,7 +129,7 @@ function HomeLaneRow({
         ) : (
           <Link
             to={orderRowsHandoffHref("/challans", [row.id])}
-            className={buttonVariants({ variant: "outline", size: "xs" })}
+            className={buttonClass({ variant: "outline", size: "xs" })}
           >
             <Truck aria-hidden />
             Deliver
@@ -147,6 +156,30 @@ export function ProcessOverview({
   const anyError = lanes.some((lane) => Boolean(lane.error));
   const totalCount = lanes.reduce((sum, lane) => sum + lane.count, 0);
 
+  const root = useRef<HTMLElement>(null);
+  const phone = useFormFactor();
+  // The next loading frame of Home draws as many rows as each list holds.
+  useLayoutEffect(() => {
+    if (anyLoading || anyError) return;
+    for (const lane of lanes) {
+      rememberLoadedRows(homeLaneKey(lane.id), lane.rows.length);
+      const list = root.current?.querySelector(`[data-lane="${lane.id}"]`);
+      if (list)
+        rememberLoadedRows(
+          homeLaneHeightKey(lane.id, phone),
+          Math.round(list.getBoundingClientRect().height),
+        );
+    }
+  }, [lanes, anyLoading, anyError, phone]);
+
+  // The lists arrive as separate reads; showing them together means one change
+  // instead of three.
+  if (anyLoading && !anyError) {
+    const canAct = { to_send: false, at_worker: false, ready: false };
+    for (const lane of lanes) canAct[lane.id] = lane.canAct;
+    return <HomeLanesSkeleton canAct={canAct} />;
+  }
+
   if (!anyLoading && !anyError && totalCount === 0) {
     const canStart = start.addParty || start.addDenier || start.makeOrder;
     return (
@@ -160,22 +193,13 @@ export function ProcessOverview({
               <EmptyTitle>
                 {canStart ? "Ready to start" : "Nothing needs action"}
               </EmptyTitle>
-              {canStart && (
-                <EmptyDescription>
-                  Add a party and a denier, then create your first order to
-                  track work from here.
-                </EmptyDescription>
-              )}
             </EmptyHeader>
             {canStart && (
               <div className="home-empty-steps">
                 {start.addParty && (
                   <Link
                     to="/masters?list=party&task=form"
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
+                    className={buttonClass({ variant: "outline", size: "sm" })}
                   >
                     Add a party
                   </Link>
@@ -183,10 +207,7 @@ export function ProcessOverview({
                 {start.addDenier && (
                   <Link
                     to="/masters?list=quality&task=form"
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
+                    className={buttonClass({ variant: "outline", size: "sm" })}
                   >
                     Add a denier
                   </Link>
@@ -194,10 +215,7 @@ export function ProcessOverview({
                 {start.makeOrder && (
                   <Link
                     to="/orders?task=new"
-                    className={buttonVariants({
-                      variant: "default",
-                      size: "sm",
-                    })}
+                    className={buttonClass({ variant: "default", size: "sm" })}
                   >
                     <Plus aria-hidden />
                     Make an order
@@ -212,7 +230,7 @@ export function ProcessOverview({
   }
 
   return (
-    <section className="process-overview" aria-label="Home overview">
+    <section ref={root} className="process-overview" aria-label="Home overview">
       <div className="home-lanes">
         {lanes.map((lane) => {
           const shown = lane.rows.slice(0, HOME_LANE_LIMIT);
@@ -225,9 +243,9 @@ export function ProcessOverview({
               <div className="home-lane-head">
                 <div className="home-lane-title-group">
                   <h2 className="home-lane-title">{lane.title}</h2>
-                  {!lane.loading && !lane.error && (
-                    <span className="home-lane-count">
-                      {fmtInt(lane.count)}
+                  {!lane.error && (
+                    <span className="home-lane-count" aria-hidden={anyLoading}>
+                      {anyLoading ? null : fmtInt(lane.count)}
                     </span>
                   )}
                 </div>
@@ -253,20 +271,12 @@ export function ProcessOverview({
                     {lane.error}
                   </ScreenNotice>
                 </div>
-              ) : lane.loading ? (
-                <div
-                  className="home-lane-loading"
-                  role="status"
-                  aria-label={`Loading ${lane.title}…`}
-                >
-                  <Skeleton className="h-14 w-full" />
-                  <Skeleton className="h-14 w-full" />
-                  <Skeleton className="h-14 w-full" />
-                </div>
+              ) : anyLoading ? (
+                <HomeLaneLoading id={lane.id} canAct={lane.canAct} />
               ) : shown.length === 0 ? (
                 <p className="home-lane-empty">{lane.emptyText}</p>
               ) : (
-                <ul className="home-lane-list">
+                <ul className="home-lane-list" data-lane={lane.id}>
                   {shown.map((row) => (
                     <HomeLaneRow
                       key={row.id}

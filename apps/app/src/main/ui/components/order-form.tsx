@@ -1009,7 +1009,7 @@ export function OrderForm({
               </ScreenNotice>
             )}
             <div className="job-section">
-              <h2 className="job-detail-title">Items</h2>
+              <h2 className="section-title">Items</h2>
               {phone ? (
                 lines.map((line, index) => {
                   const lineError = Object.values(

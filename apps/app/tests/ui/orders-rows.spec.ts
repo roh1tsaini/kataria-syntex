@@ -82,9 +82,13 @@ test.describe("Orders row-by-row view", () => {
       page.getByLabel("Order summary", { exact: true }),
     ).toBeVisible();
     if (isMobile) {
-      await expect(page.locator(".order-row-card").first()).toBeVisible();
+      await expect(
+        page.locator(".order-row-card:not([aria-hidden])").first(),
+      ).toBeVisible();
     } else {
-      await expect(page.locator(".orders-full-line").first()).toBeVisible();
+      await expect(
+        page.locator(".orders-full-line:not([aria-hidden])").first(),
+      ).toBeVisible();
     }
     await page.reload();
     await expect(
@@ -268,7 +272,7 @@ test.describe("Orders row-by-row view", () => {
     page,
   }) => {
     await page.goto("/orders");
-    await page.locator(".order-row-title").first().click();
+    await page.locator("button.order-row-title").first().click();
     const detail = page.locator('[data-work-page="order-details"]');
     await expect(detail).toBeVisible();
     await expect(detail.getByRole("heading", { level: 1 })).toContainText(
@@ -294,7 +298,9 @@ test.describe("Orders row-by-row view", () => {
   }) => {
     test.skip(isMobile, "Keyboard use on a PC");
     await page.goto("/orders");
-    const title = page.locator(".order-row-line .order-row-title").first();
+    const title = page
+      .locator(".order-row-line:not([aria-hidden]) button.order-row-title")
+      .first();
     await title.focus();
     await page.keyboard.press("Enter");
     await expect(

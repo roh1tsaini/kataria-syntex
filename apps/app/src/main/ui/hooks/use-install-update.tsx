@@ -17,8 +17,7 @@ export function useInstallUpdate(verb: "Restart" | "Reload") {
       hasUnsavedWork() &&
       !(await confirm({
         title: `${verb} with unsaved changes?`,
-        description:
-          "An open form has changes that are not saved yet. They will be lost.",
+        description: "They will be lost.",
         confirmLabel: `${verb} anyway`,
         destructive: true,
       }))

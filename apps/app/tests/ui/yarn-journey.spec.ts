@@ -169,7 +169,9 @@ async function openOrdersRowActions(
   colorText: string,
   isMobile: boolean,
 ) {
-  const rowSelector = isMobile ? ".order-row-card" : ".order-row-line";
+  const rowSelector = isMobile
+    ? ".order-row-card:not([aria-hidden])"
+    : ".order-row-line:not([aria-hidden])";
   const row = page
     .locator(rowSelector)
     .filter({ hasText: rowText })
@@ -199,7 +201,9 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
 }) => {
   test.setTimeout(90_000);
   const fx = await seedJourney(sampleApi);
-  const rowSelector = isMobile ? ".order-row-card" : ".order-row-line";
+  const rowSelector = isMobile
+    ? ".order-row-card:not([aria-hidden])"
+    : ".order-row-line:not([aria-hidden])";
 
   // 1. Open Orders (Rows view), ensure we are in Rows mode, tick both Red rows.
   await page.goto("/orders");

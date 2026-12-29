@@ -36,8 +36,16 @@ import { canOpenHref } from "@/ui/lib/route-access";
 import { CloseButton } from "@/ui/components/icon-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/ui/components/ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { Spinner } from "@/ui/components/ui/spinner";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import "@/ui/styles/masters.css";
 import {
   buildStoryEvents,
   formatTrackerGood,
@@ -288,6 +296,8 @@ export function TrackerStoryDialog({
     },
   });
 
+  const phone = useFormFactor();
+
   if (!entry) return null;
 
   const title = trackerRowTitle(entry);
@@ -317,22 +327,31 @@ export function TrackerStoryDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent presentation="form" className="tracker-story-dialog">
-        <div className="flex items-start justify-between gap-(--space-3) pb-(--space-3) border-b border-border">
-          <div className="grid gap-0.5 min-w-0">
-            <DialogTitle className="font-heading text-(length:--text-title) font-semibold tracking-(--tracking-section)">
-              {title}
-            </DialogTitle>
-            {subtitle && (
-              <p className="m-0 text-(length:--text-meta) text-muted-foreground">
-                {subtitle}
-              </p>
-            )}
+      <DialogContent
+        presentation="form"
+        className="master-dialog"
+        showCloseButton={false}
+      >
+        {phone ? (
+          <SheetTopBar
+            title={title}
+            back={{ label: "Close", onClick: onClose }}
+          />
+        ) : (
+          <div className="master-dialog-header">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogClose
+              render={<CloseButton className="master-dialog-close" />}
+            />
           </div>
-          <CloseButton label="Close story" onClick={onClose} />
-        </div>
+        )}
 
-        <div className="tracker-story-body pt-(--space-3)">
+        <div className="master-dialog-body tracker-story-body">
+          {subtitle && (
+            <p className="m-0 text-(length:--text-meta) text-muted-foreground">
+              {subtitle}
+            </p>
+          )}
           <div className="tracker-story-summary" aria-label="Row totals">
             {entry.kind === "order_row" && (
               <div className="tracker-story-stat">

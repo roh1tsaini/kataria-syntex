@@ -2,11 +2,13 @@ import {
   useContext,
   useLayoutEffect,
   useRef,
+  type CSSProperties,
   type HTMLAttributes,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDownUp, ChevronDown, ListFilter, Search } from "lucide-react";
+import { fmtInt } from "@kataria-syntex/shared/format";
 import { Skeleton } from "@/ui/components/motion";
 import {
   PhoneFilterActionHostContext,
@@ -242,6 +244,22 @@ export function CountPill({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The figure on a tab or section chip. The pill stands from the first paint,
+ * empty until the figure arrives, so a chip never widens and pushes the chips
+ * beside it.
+ */
+export function ChipCount({ value }: { value?: number }) {
+  return (
+    <span
+      className="section-chip-count"
+      aria-hidden={value === undefined || undefined}
+    >
+      {value === undefined ? "\u2007" : fmtInt(value)}
+    </span>
+  );
+}
+
 /** The count's loading placeholder, one text line inside the fixed-height
  *  count line, so nothing shifts when the real count lands. */
 export function CountSkeleton() {
@@ -268,6 +286,7 @@ export function PendingRegisterToolbar({
   searchLabel = "Search records",
   placeholder = "Search",
   sortLabel = "Date: newest first",
+  sortChars = sortLabel.length,
   actions,
   lead,
 }: {
@@ -290,6 +309,11 @@ export function PendingRegisterToolbar({
   placeholder?: string;
   /** The register's default sort, as its first option reads. */
   sortLabel?: string;
+  /**
+   * The length of the register's longest sort label. The loaded control is as
+   * wide as that label, so the disabled one takes the same width.
+   */
+  sortChars?: number;
   /** Disabled page actions that sit at the toolbar row's end on wide. */
   actions?: ReactNode;
   /** The loaded toolbar's own tabs, chips or note above the count line. */
@@ -356,7 +380,12 @@ export function PendingRegisterToolbar({
         </>
       )}
       {!phone && (
-        <div className="register-toolbar" data-loading="" aria-busy="true">
+        <div
+          className="register-toolbar"
+          data-loading=""
+          aria-busy="true"
+          style={{ "--register-sort-ch": sortChars } as CSSProperties}
+        >
           <InputGroup className="register-search" role="search">
             <InputGroupAddon align="inline-start">
               <Search aria-hidden />

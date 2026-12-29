@@ -403,9 +403,7 @@ export function DownloadPage() {
                   <PrimaryIcon />
                 </span>
                 <div className="download-primary-copy">
-                  <h2 className="download-primary-title">
-                    {primaryGroup.name}
-                  </h2>
+                  <h2 className="section-title">{primaryGroup.name}</h2>
                   <p className="download-meta">
                     {metaTextFor(primaryKey, release)}
                   </p>
@@ -425,7 +423,7 @@ export function DownloadPage() {
           {listRows.length > 0 && (
             <Card className="download-list-card">
               <div className="download-list-head">
-                <h2 className="download-list-title">
+                <h2 className="section-title">
                   {primaryKey ? "Other devices" : "All devices"}
                 </h2>
               </div>

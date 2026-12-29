@@ -222,7 +222,7 @@ export function ChallanDetailsPage({
       </section>
 
       <section className="job-section" aria-label="Yarn">
-        <h2 className="job-detail-title">
+        <h2 className="section-title">
           {record.challanType === "custom" ? "Items" : "Yarn"}
         </h2>
         {!phone ? (
@@ -291,7 +291,7 @@ export function ChallanDetailsPage({
                 aria-label={groupTitle}
               >
                 <div className="dc-detail-group-head">
-                  <h3 className="form-section-title">{groupTitle}</h3>
+                  <h3 className="sub-title">{groupTitle}</h3>
                   <div className="dc-detail-badges">
                     {group.lotNo && (
                       <Badge variant="secondary">Lot {group.lotNo}</Badge>

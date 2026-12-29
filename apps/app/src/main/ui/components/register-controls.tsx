@@ -49,6 +49,7 @@ import {
   PhoneFilterActionHostContext,
   useAnchorVisible,
 } from "@/ui/components/phone-bottom-search";
+import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { CountSkeleton } from "@/ui/components/register-chrome";
 import {
   RegisterFilterMenuFieldContext,
@@ -543,6 +544,7 @@ function animateFlip(
 
 export function RegisterToolbar<Key extends string>({
   title,
+  list = title,
   description,
   count,
   total,
@@ -565,6 +567,9 @@ export function RegisterToolbar<Key extends string>({
   children,
 }: {
   title: string;
+  /** Names this list where one title covers several, so each keeps its own
+   *  row count for its next loading frame. */
+  list?: string;
   /** One quiet scope line under the title, for a register that needs it. */
   description?: string;
   count?: number;
@@ -676,6 +681,14 @@ export function RegisterToolbar<Key extends string>({
   // A register whose counts have not arrived is still loading, so the toolbar
   // never unmounts for the wait and pops back in when the data lands.
   const pending = loading || (total === undefined && count === undefined);
+  // The next loading frame of this register draws as many rows as it holds.
+  const held =
+    pending || filters.length > 0 || search.length > 0
+      ? undefined
+      : (total ?? count);
+  useEffect(() => {
+    if (held !== undefined) rememberLoadedRows(list, held);
+  }, [list, held]);
   // No records and no criteria: the controls stay in place to be read, and
   // every one of them states that it cannot act yet.
   const idle =

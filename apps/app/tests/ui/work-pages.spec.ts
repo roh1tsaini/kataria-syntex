@@ -58,11 +58,17 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     .getByRole("button", { name: "Orders", exact: true })
     .click();
   await expect(
-    page.locator(".orders-full-line, .order-row-card").first(),
+    page
+      .locator(
+        ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+      )
+      .first(),
   ).toBeVisible();
   await expect(
     page
-      .locator(".orders-full-line, .order-row-card")
+      .locator(
+        ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+      )
       .first()
       .getByRole("button", { name: /^Details for / }),
   ).toHaveCount(1);
@@ -146,7 +152,9 @@ test("browser Back returns through the task and Forward reopens it", async ({
     .click();
   await expect(
     page
-      .locator(".orders-full-line, .order-row-card")
+      .locator(
+        ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+      )
       .first()
       .getByRole("button", { name: /^Details for / }),
   ).toBeVisible();
@@ -161,7 +169,9 @@ test("browser Back returns through the task and Forward reopens it", async ({
   // A visible row action keeps the scrolled context. Clicking the offscreen
   // header action would first scroll it into view, legitimately saving zero.
   await page
-    .locator(".orders-full-line, .order-row-card")
+    .locator(
+      ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+    )
     .nth(wide ? 3 : 0)
     .getByRole("button", { name: /^Details for / })
     .click();
@@ -180,7 +190,11 @@ test("browser Back returns through the task and Forward reopens it", async ({
   await page.goBack();
   await expect(detail).toBeHidden();
   await expect(
-    page.locator(".orders-full-line, .order-row-line, .order-row-card").first(),
+    page
+      .locator(
+        ".orders-full-line:not([aria-hidden]), .order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+      )
+      .first(),
   ).toBeVisible();
   await expect
     .poll(() => scroll.evaluate((element) => element.scrollTop))
@@ -968,7 +982,7 @@ test("a phone work page keeps its save bar on the bottom edge", async ({
   await page
     .locator(".order-row-line[data-row-id], .order-row-card[data-row-id]")
     .first()
-    .locator(".order-row-title, .record-link")
+    .locator("button.order-row-title, .record-link")
     .first()
     .click();
   await expect(orderDetail(page)).toBeVisible();

@@ -29,7 +29,7 @@ export const AREA_LEVELS: Readonly<Record<AccessArea, readonly AccessLevel[]>> =
 
 export const ACCESS_AREA_LABELS: Readonly<Record<AccessArea, string>> = {
   orders: "Orders",
-  job_work: "Job Work",
+  job_work: "Job work",
   challans: "Challans",
   tracker: "Tracker",
   color_recipes: "Color recipes",

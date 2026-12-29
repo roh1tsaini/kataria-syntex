@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { INVALID_CONTROL } from "@/ui/components/ui/row-sheet";
+import { WorkPageActions } from "@/ui/components/work-page-actions";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
@@ -36,26 +37,6 @@ function assignRef(
 }
 
 /** Shared action group, placed by WorkPage without rendering two button sets. */
-export function WorkPageActions({
-  children,
-  className,
-  placement = "footer",
-}: {
-  children: ReactNode;
-  className?: string;
-  placement?: "header" | "footer";
-}) {
-  return (
-    <div
-      className={cn("work-page-actions", className)}
-      data-slot="work-page-actions"
-      data-placement={placement}
-    >
-      {children}
-    </div>
-  );
-}
-
 /**
  * A dedicated work page inside the shared shell (phone and wide). It is a
  * normal page, not a dialog: no portal, no scrim, no focus trap. A clearly

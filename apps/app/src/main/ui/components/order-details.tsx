@@ -150,8 +150,7 @@ export function OrderNotAvailablePage({ onBack }: { onBack: () => void }) {
           </EmptyMedia>
           <EmptyTitle>Order not found</EmptyTitle>
           <EmptyDescription>
-            This order was deleted, or the link is out of date. Deleted orders
-            stay in the Recycle bin until deleted.
+            It was deleted, or the link is old.
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
@@ -497,7 +496,7 @@ export function OrderDetailsPage({
     const approved = await confirm({
       title: "Delete order?",
       description:
-        "This order moves to the Recycle bin. It stays there until deleted. Its order number is never reused.",
+        "It moves to the Recycle bin. Its number is never used again.",
       confirmLabel: "Delete order",
       destructive: true,
     });
@@ -718,7 +717,7 @@ export function OrderDetailsPage({
       className="ui-surface job-detail-section order-details-pending"
       aria-label={pending.label}
     >
-      <h2 className="job-detail-title">{pending.label}</h2>
+      <h2 className="section-title">{pending.label}</h2>
       {pending.target === "order" &&
         (pending.status === "cancelled" || pending.status === "completed") &&
         pendingKg > 0 && (
@@ -953,7 +952,10 @@ export function OrderDetailsPage({
 
             <div className="order-row-foot">
               <p className="order-row-now" data-tone={statusLine.tone}>
-                {statusLine.main}
+                {/* The badge beside the title already says this word. */}
+                {statusLine.main === orderRowStageLabel(stage)
+                  ? null
+                  : statusLine.main}
                 {statusLine.rejected && (
                   <>
                     {" · "}
@@ -1019,14 +1021,6 @@ export function OrderDetailsPage({
         )}
       </div>
       <dl className="order-detail-meta-grid">
-        <div className="order-detail-meta-item">
-          <dt>Party</dt>
-          <dd>{order.partyName}</dd>
-        </div>
-        <div className="order-detail-meta-item">
-          <dt>Order</dt>
-          <dd className="tabular-nums">{formatOrderNumber(order.number)}</dd>
-        </div>
         <div className="order-detail-meta-item">
           <dt>Date</dt>
           <dd className="tabular-nums">{fmtDay(order.date)}</dd>
@@ -1128,7 +1122,7 @@ export function OrderDetailsPage({
               {errorNotice}
               {compactSummary}
               <section className="order-details-section" aria-label="Rows">
-                <h2 className="order-details-section-title">Rows</h2>
+                <h2 className="section-title">Rows</h2>
                 {renderRowCards()}
               </section>
               {pendingSection}
@@ -1136,9 +1130,7 @@ export function OrderDetailsPage({
                 className="order-details-section"
                 aria-label="Linked lots and challans"
               >
-                <h2 className="order-details-section-title">
-                  Linked lots and challans
-                </h2>
+                <h2 className="section-title">Linked lots and challans</h2>
                 {linkedQuery.isPending ? (
                   <p className="order-details-empty">
                     Loading linked lots and challans…
@@ -1261,7 +1253,7 @@ export function OrderDetailsPage({
       {errorNotice}
       {compactSummary}
       <section className="job-section" aria-label="Rows">
-        <h2 className="job-detail-title">Rows</h2>
+        <h2 className="section-title">Rows</h2>
         {renderRowCards()}
       </section>
       {pendingSection}
@@ -1269,9 +1261,7 @@ export function OrderDetailsPage({
         className="order-details-section"
         aria-label="Linked lots and challans"
       >
-        <h2 className="order-details-section-title">
-          Linked lots and challans
-        </h2>
+        <h2 className="section-title">Linked lots and challans</h2>
         <div className="order-detail-compact-summary">
           {linkedQuery.isPending ? (
             <p className="job-detail-empty">

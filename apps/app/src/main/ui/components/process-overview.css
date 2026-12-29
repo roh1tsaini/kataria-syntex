@@ -129,6 +129,7 @@
 
 .home-lane-list {
   display: grid;
+  align-content: start;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -206,12 +207,6 @@
   padding: var(--space-5) var(--space-4);
   color: var(--muted-foreground);
   font-size: var(--text-dense);
-}
-
-.home-lane-loading {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
 }
 
 .home-empty-steps {

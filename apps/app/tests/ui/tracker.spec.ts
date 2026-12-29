@@ -41,7 +41,9 @@ test.describe("Tracker", () => {
 
     // Desktop renders a table; phone renders readable cards (no sideways table).
     if (isMobile) {
-      await expect(page.locator(".tracker-card").first()).toBeVisible();
+      await expect(
+        page.locator(".tracker-card:not([aria-hidden])").first(),
+      ).toBeVisible();
       await expect(page.locator(".tracker-table")).toHaveCount(0);
     } else {
       const table = page.locator(".tracker-table");
@@ -124,7 +126,7 @@ test.describe("Tracker", () => {
     await page.goto("/tracker");
     // Open the row linked to Lot 102 (has send, return with rejects, and re-dye).
     const ord2Row = page
-      .locator(".tracker-table tbody tr, .tracker-card")
+      .locator(".tracker-table tbody tr, .tracker-card:not([aria-hidden])")
       .filter({ hasText: "ORD-2" })
       .filter({ hasText: "Maroon" })
       .first();

@@ -58,6 +58,7 @@ import {
   ScanApproveSkeleton,
 } from "@/ui/components/public-skeletons";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
+import { CompanyGate } from "@/ui/components/company-gate";
 import { type ShellRoute } from "@/ui/components/page-skeletons";
 // Register styles stay eager: the boot frame's route skeletons wear them
 // before the shell chunk exists (see skeleton-first-paint.test.ts).
@@ -435,13 +436,37 @@ function useWarmWorkspace() {
  * (page-skeletons.tsx): a route that isn't a `ShellRoute` cannot be declared
  * here, and every `ShellRoute` needs a skeleton there. */
 const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
-  "/": <HomePage />,
-  "/orders": <OrdersPage />,
-  "/challans": <ChallansPage />,
-  "/job-work": <JobWorkPage />,
-  "/tracker": <TrackerPage />,
+  "/": (
+    <CompanyGate title="Home">
+      <HomePage />
+    </CompanyGate>
+  ),
+  "/orders": (
+    <CompanyGate title="Orders">
+      <OrdersPage />
+    </CompanyGate>
+  ),
+  "/challans": (
+    <CompanyGate title="Challans">
+      <ChallansPage />
+    </CompanyGate>
+  ),
+  "/job-work": (
+    <CompanyGate title="Job work">
+      <JobWorkPage />
+    </CompanyGate>
+  ),
+  "/tracker": (
+    <CompanyGate title="Tracker">
+      <TrackerPage />
+    </CompanyGate>
+  ),
   "/color-recipes": <ColorRecipesPage />,
-  "/recycle-bin": <RecycleBinPage />,
+  "/recycle-bin": (
+    <CompanyGate title="Recycle bin">
+      <RecycleBinPage />
+    </CompanyGate>
+  ),
   "/history": <HistoryPage />,
   "/users": <UsersPage />,
   "/downloads": <DownloadRoute />,

@@ -8,6 +8,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -76,6 +77,7 @@ import {
   RegisterWindowRows,
   TABLE_ROW_ESTIMATE,
   useRegisterWindow,
+  RegisterNoMatches,
 } from "@/ui/components/register-controls";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -97,9 +99,18 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
-import { Skeleton } from "@/ui/components/motion";
 import {
-  ChallanSeriesWindowSkeleton,
+  JOB_WORKERS_LIST,
+  jobWorkersHeightKey,
+  JobWorkersSkeleton,
+  RejectRowsSkeleton,
+} from "@/ui/components/flow-skeletons";
+import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { ChipCount } from "@/ui/components/register-chrome";
+import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
+import {
+  ChallanSeriesSkeleton,
+  FormLayerSkeleton,
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
@@ -205,19 +216,27 @@ function WorkerSummarySection({
   onSelect: (workerId: string | null) => void;
   phone: boolean;
 }) {
-  if (loading) {
-    return (
-      <section className="jw-workers-section" aria-label="At job workers">
-        <Skeleton className="h-24 w-full rounded-(--radius-surface)" />
-      </section>
-    );
-  }
+  const ref = useRef<HTMLElement>(null);
+  // The next loading frame of this block stands at the height it has now.
+  useLayoutEffect(() => {
+    const section = ref.current;
+    if (section)
+      rememberLoadedRows(
+        jobWorkersHeightKey(phone),
+        Math.round(section.getBoundingClientRect().height),
+      );
+  }, [workers, phone]);
+  if (loading) return <JobWorkersSkeleton />;
   if (!workers.length) return null;
 
   return (
-    <section className="jw-workers-section" aria-label="At job workers">
+    <section
+      ref={ref}
+      className="jw-workers-section"
+      aria-label="At job workers"
+    >
       <div className="jw-workers-head">
-        <h2 className="jw-section-heading">At job workers</h2>
+        <h2 className="section-title">At job workers</h2>
         {selectedWorkerId && (
           <Button
             type="button"
@@ -792,9 +811,7 @@ function RejectedListSection({
       </ScreenNotice>
     );
   }
-  if (loading) {
-    return <Skeleton className="h-28 w-full rounded-(--radius-surface)" />;
-  }
+  if (loading) return <RejectRowsSkeleton canEdit={canEdit} />;
   if (!rejects.length) {
     return (
       <Empty className="register-empty">
@@ -803,10 +820,6 @@ function RejectedListSection({
             <Factory aria-hidden />
           </EmptyMedia>
           <EmptyTitle>No rejected cones</EmptyTitle>
-          <EmptyDescription>
-            Cones marked rejected on a return show up here ready to combine and
-            send for re-dyeing.
-          </EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -903,7 +916,12 @@ function JobWorkEditLayer({
   });
   if (detailQuery.isPending) {
     return (
-      <WorkLayerSkeleton width="wide" title="Edit job work" onBack={onBack} />
+      <FormLayerSkeleton
+        form="jobWork"
+        title="Edit job work"
+        editing
+        onBack={onBack}
+      />
     );
   }
   if (detailQuery.isError || !detailQuery.data) {
@@ -940,7 +958,6 @@ export function JobWorkPage() {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId);
-  const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const canEdit = useAccess("job_work").edit;
   // Series settings are saved with Challans access.
   const canEditSeries = useAccess("challans").edit;
@@ -1193,6 +1210,19 @@ export function JobWorkPage() {
     [companyId, selectedWorkerId, queryState, debouncedSearch],
   );
 
+  const heldLots =
+    filter === "out" && !debouncedSearch && !selectedWorkerId
+      ? summary?.count
+      : undefined;
+  const heldWorkers = workersQuery.data?.workers.length;
+  const heldRejects = rejectsQuery.data?.rejects.length;
+  useEffect(() => {
+    if (heldLots !== undefined) rememberLoadedRows("Job work", heldLots);
+    if (heldWorkers !== undefined)
+      rememberLoadedRows(JOB_WORKERS_LIST, heldWorkers);
+    if (heldRejects !== undefined) rememberLoadedRows("Rejected", heldRejects);
+  }, [heldLots, heldWorkers, heldRejects]);
+
   const activeLayer = layers.at(-1) ?? null;
 
   // Render active work layer (new send, view record, edit record, series).
@@ -1215,8 +1245,8 @@ export function JobWorkPage() {
         >
           <Suspense
             fallback={
-              <WorkLayerSkeleton
-                width="wide"
+              <FormLayerSkeleton
+                form="jobWork"
                 title="New Job Work Challan"
                 onBack={pop}
               />
@@ -1257,7 +1287,7 @@ export function JobWorkPage() {
             </WorkPage>
           }
         >
-          <Suspense fallback={<ChallanSeriesWindowSkeleton />}>
+          <Suspense fallback={<ChallanSeriesSkeleton onBack={pop} />}>
             <ChallanSeriesPage
               companyId={companyId}
               onBack={pop}
@@ -1329,9 +1359,10 @@ export function JobWorkPage() {
         >
           <Suspense
             fallback={
-              <WorkLayerSkeleton
-                width="wide"
+              <FormLayerSkeleton
+                form="jobWork"
                 title="Edit job work"
+                editing
                 onBack={pop}
               />
             }
@@ -1445,19 +1476,14 @@ export function JobWorkPage() {
         />
 
         {!companyId ? (
-          companiesLoaded ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Building2 aria-hidden />
-                </EmptyMedia>
-                <EmptyTitle>Choose a company</EmptyTitle>
-                <EmptyDescription>
-                  Select a firm to see its job work.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : null
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Building2 aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>Choose a company first</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <div className="jw-page">
             <WorkerSummarySection
@@ -1487,11 +1513,7 @@ export function JobWorkPage() {
                   }}
                 >
                   With job worker
-                  {openCount > 0 && (
-                    <span className="section-chip-count tabular-nums">
-                      {fmtInt(openCount)}
-                    </span>
-                  )}
+                  <ChipCount value={summary && openCount} />
                 </button>
                 <button
                   type="button"
@@ -1503,11 +1525,7 @@ export function JobWorkPage() {
                   }}
                 >
                   Returned
-                  {returnedCount > 0 && (
-                    <span className="section-chip-count tabular-nums">
-                      {fmtInt(returnedCount)}
-                    </span>
-                  )}
+                  <ChipCount value={summary && returnedCount} />
                 </button>
                 <button
                   type="button"
@@ -1519,11 +1537,7 @@ export function JobWorkPage() {
                   }}
                 >
                   All
-                  {totalLots > 0 && (
-                    <span className="section-chip-count tabular-nums">
-                      {fmtInt(totalLots)}
-                    </span>
-                  )}
+                  <ChipCount value={summary && totalLots} />
                 </button>
                 <button
                   type="button"
@@ -1535,11 +1549,7 @@ export function JobWorkPage() {
                   }}
                 >
                   Rejected
-                  {rejects.length > 0 && (
-                    <span className="section-chip-count tabular-nums">
-                      {fmtInt(rejects.length)}
-                    </span>
-                  )}
+                  <ChipCount value={rejectsQuery.data?.rejects.length} />
                 </button>
               </div>
 
@@ -1660,15 +1670,14 @@ export function JobWorkPage() {
                     </ScreenNotice>
                   </div>
                 ) : lotsQuery.isPending ? (
-                  <div
-                    className="p-4 grid gap-(--space-2)"
-                    role="status"
-                    aria-label="Loading job work lots…"
-                  >
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                  </div>
+                  <RegisterRowsSkeleton
+                    kind={canEdit ? "lots" : "lotsReadOnly"}
+                    list="Job work"
+                    label="Loading job work lots…"
+                  />
+                ) : lots.length === 0 &&
+                  (selectedWorkerId || debouncedSearch) ? (
+                  <RegisterNoMatches onClear={clearLotFilters} />
                 ) : lots.length === 0 ? (
                   <Empty className="register-empty">
                     <EmptyHeader>
@@ -1676,19 +1685,10 @@ export function JobWorkPage() {
                         <Factory aria-hidden />
                       </EmptyMedia>
                       <EmptyTitle>
-                        {selectedWorkerId || debouncedSearch
-                          ? "No matching lots"
-                          : filter === "out"
-                            ? "Nothing with job workers"
-                            : "No job work yet"}
+                        {filter === "out"
+                          ? "Nothing with job workers"
+                          : "No job work yet"}
                       </EmptyTitle>
-                      <EmptyDescription>
-                        {selectedWorkerId || debouncedSearch
-                          ? "Clear your filters to see all lots."
-                          : canEdit
-                            ? "Send yarn to a job worker to track cones, returns and rejects here."
-                            : "Yarn sent to job workers shows here."}
-                      </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
                 ) : !phone ? (

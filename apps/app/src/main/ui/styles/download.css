@@ -78,15 +78,6 @@
   gap: var(--space-0-5);
 }
 
-.download-primary-title {
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: 600;
-  letter-spacing: var(--tracking-section);
-  line-height: var(--leading-heading);
-  overflow-wrap: anywhere;
-}
-
 .download-meta {
   color: var(--muted-foreground);
   font-size: var(--text-meta);
@@ -109,14 +100,6 @@
 .download-list-head {
   padding: var(--space-3) var(--space-5);
   border-bottom: var(--border-w) solid var(--border);
-}
-
-.download-list-title {
-  font-family: var(--font-heading);
-  font-size: var(--text-body);
-  font-weight: 600;
-  letter-spacing: var(--tracking-section);
-  line-height: var(--leading-heading);
 }
 
 .download-rows {

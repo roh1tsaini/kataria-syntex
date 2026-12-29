@@ -771,10 +771,10 @@ test("another tab cannot open the record already being edited", async ({
   await expect(tabs).toHaveCount(2);
   const firstTabId = await tabs.first().getAttribute("id");
   await page
-    .locator(".order-row-line:visible")
+    .locator(".order-row-line:not([aria-hidden]):visible")
     .filter({ hasText: "ORD-1" })
     .first()
-    .locator(".order-row-title")
+    .locator("button.order-row-title")
     .click();
   const secondDetail = page.locator('[data-work-page="order-details"]:visible');
   await expect(secondDetail).toBeVisible();

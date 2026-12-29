@@ -93,7 +93,7 @@ export function AppearanceSettings() {
   const modeId = useId();
   const accentId = useId();
   return (
-    <SettingsGroup title="Look">
+    <SettingsGroup>
       <SettingsRow
         id="setting-color-mode"
         label="Color mode"

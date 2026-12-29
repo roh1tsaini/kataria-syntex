@@ -104,7 +104,11 @@ test("the order toolbar lines up on wide and phone floating controls never overl
   await page.goto("/orders");
   const create = page.getByRole("button", { name: "New order", exact: true });
   await expect(
-    page.locator(".order-row-line, .order-row-card").first(),
+    page
+      .locator(
+        ".order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+      )
+      .first(),
   ).toBeVisible();
   if (!isMobile) {
     const controls = [

@@ -108,7 +108,7 @@ import {
   SettingsReturnContext,
   useOpenSettings,
 } from "@/ui/hooks/use-settings-navigation";
-import { clearRegisterColumnWidths } from "@/ui/components/register-loading";
+import { clearLoadedShape } from "@/ui/lib/loaded-shape";
 import {
   clearWorkLayerScrollOffsets,
   OVERLAY_SHEET_PARAM,
@@ -548,7 +548,7 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     // previous session's place. The column widths a register painted belong to
     // that scope too, so the next company measures its own.
     clearWorkLayerScrollOffsets();
-    clearRegisterColumnWidths();
+    clearLoadedShape();
     const params = new URLSearchParams(location.search);
     // Page layers and a floating sheet belong to the previous company or
     // account, so a scope change closes them together.

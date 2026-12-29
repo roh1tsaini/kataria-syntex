@@ -195,7 +195,11 @@ export function orderFormPage(page: Page) {
 export async function newOrder(page: Page, note?: string) {
   await page.goto("/orders");
   await expect(
-    page.locator(".order-row-line, .order-row-card, .orders-full-line").first(),
+    page
+      .locator(
+        ".order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden]), .orders-full-line:not([aria-hidden])",
+      )
+      .first(),
   ).toBeVisible();
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = orderFormPage(page);

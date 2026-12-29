@@ -24,3 +24,31 @@ export function OrderRowsHeader() {
     </div>
   );
 }
+
+/** The same labels for whole orders; view-only access has no Actions column. */
+export function OrdersHeader({ showActions }: { showActions: boolean }) {
+  return (
+    <div className="orders-full-header-row" role="row">
+      <span role="columnheader">Party / order</span>
+      <span role="columnheader" className="order-rows-header-num">
+        Ordered
+      </span>
+      <span role="columnheader" className="order-rows-header-num">
+        Sent
+      </span>
+      <span role="columnheader" className="order-rows-header-num">
+        Returned
+      </span>
+      <span role="columnheader" className="order-rows-header-num">
+        Delivered
+      </span>
+      <span role="columnheader">Dates</span>
+      <span role="columnheader">Status</span>
+      {showActions && (
+        <span role="columnheader" className="order-rows-header-actions">
+          Actions
+        </span>
+      )}
+    </div>
+  );
+}

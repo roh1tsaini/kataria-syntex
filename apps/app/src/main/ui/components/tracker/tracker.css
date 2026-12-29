@@ -48,6 +48,8 @@
   font-size: var(--text-dense);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
+  min-width: calc(1.25rem * var(--text-scale));
+  text-align: center;
 }
 
 .tracker-mode-switch [aria-pressed="true"] .tracker-tab-count {
@@ -114,7 +116,12 @@
   color: var(--warning);
 }
 
+/* A quiet "Not counted" is set smaller than a figure, so the line keeps the
+   figure's own height either way. */
 .tracker-total-value {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--text-section) * 1.2);
   margin: 0;
   font-size: var(--text-section);
   font-weight: 600;
@@ -139,6 +146,7 @@
 }
 
 .tracker-total-kg {
+  margin: 0;
   font-size: var(--text-meta);
   font-weight: 400;
   color: var(--muted-foreground);

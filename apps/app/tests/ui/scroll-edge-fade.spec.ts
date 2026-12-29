@@ -418,7 +418,11 @@ test("scroll-edge fades follow scroll position, stay on under reduced motion, tu
   // 1. Main page overlay (vertical): top=0, middle=both, bottom=0, reduced motion active, zero added height
   await page.goto("/orders");
   await expect(
-    page.locator(".orders-full-line, .order-row-line, .order-row-card").first(),
+    page
+      .locator(
+        ".orders-full-line:not([aria-hidden]), .order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+      )
+      .first(),
   ).toBeVisible();
   const scroller = page
     .locator(".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible")

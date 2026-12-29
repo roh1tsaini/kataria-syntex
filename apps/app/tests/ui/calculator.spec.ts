@@ -1075,8 +1075,12 @@ test("wide: Orders switches to cards when the attached calculator leaves too lit
   test.skip(isMobile, "Wide Orders reflow");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/orders");
-  await expect(page.locator(".order-row-line").first()).toBeVisible();
-  await expect(page.locator(".order-row-card")).toHaveCount(0);
+  await expect(
+    page.locator(".order-row-line:not([aria-hidden])").first(),
+  ).toBeVisible();
+  await expect(page.locator(".order-row-card:not([aria-hidden])")).toHaveCount(
+    0,
+  );
 
   // The sidebar gives its room to the calculator, so rows still fit at 1440px.
   const dock = await openWideDocked(page);
@@ -1084,33 +1088,49 @@ test("wide: Orders switches to cards when the attached calculator leaves too lit
     "data-sidebar",
     "closed",
   );
-  await expect(page.locator(".order-row-line").first()).toBeVisible();
+  await expect(
+    page.locator(".order-row-line:not([aria-hidden])").first(),
+  ).toBeVisible();
 
   // Opening the sidebar beside it leaves less than a one-line row needs.
   await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(page.locator(".order-row-card").first()).toBeVisible();
-  await expect(page.locator(".order-row-line")).toHaveCount(0);
+  await expect(
+    page.locator(".order-row-card:not([aria-hidden])").first(),
+  ).toBeVisible();
+  await expect(page.locator(".order-row-line:not([aria-hidden])")).toHaveCount(
+    0,
+  );
 
   // Swapping to the right keeps the same page width and keeps cards.
   await dock
     .getByRole("button", { name: "Move to right side", exact: true })
     .click();
-  await expect(page.locator(".order-row-card").first()).toBeVisible();
-  await expect(page.locator(".order-row-line")).toHaveCount(0);
+  await expect(
+    page.locator(".order-row-card:not([aria-hidden])").first(),
+  ).toBeVisible();
+  await expect(page.locator(".order-row-line:not([aria-hidden])")).toHaveCount(
+    0,
+  );
 
   // Closing the sidebar gives back room for one-line rows on the right too.
   await page
     .getByRole("button", { name: "Close sidebar", exact: true })
     .click();
-  await expect(page.locator(".order-row-line").first()).toBeVisible();
+  await expect(
+    page.locator(".order-row-line:not([aria-hidden])").first(),
+  ).toBeVisible();
 
   // Closing the calculator at 1340px returns to one-line rows.
   await page.setViewportSize({ width: 1340, height: 900 });
-  await expect(page.locator(".order-row-card").first()).toBeVisible();
+  await expect(
+    page.locator(".order-row-card:not([aria-hidden])").first(),
+  ).toBeVisible();
   await dock
     .getByRole("button", { name: "Close calculator", exact: true })
     .click();
-  await expect(page.locator(".order-row-line").first()).toBeVisible();
+  await expect(
+    page.locator(".order-row-line:not([aria-hidden])").first(),
+  ).toBeVisible();
 });
 
 test("wide: sidebar interplay across 1100px+ and swapping with sidebar opened by hand", async ({

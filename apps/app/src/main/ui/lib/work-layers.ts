@@ -14,9 +14,10 @@ import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { hasOpenWorkDialog } from "@/ui/lib/overlay-registry";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
+import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
 import { wideLayoutNow } from "@/ui/hooks/use-form-factor";
 
-export const WORK_LAYER_PARAM = "task";
+export { WORK_LAYER_PARAM };
 
 /**
  * A floating overlay that mirrors its open state in the URL uses this

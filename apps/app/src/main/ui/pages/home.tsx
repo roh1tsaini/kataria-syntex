@@ -304,11 +304,7 @@ export function HomePage() {
           ) : !orders.view ? (
             <PageShortcuts />
           ) : !companyId ? (
-            loaded && (
-              <ScreenNotice tone="info">
-                Choose a company to see what needs action.
-              </ScreenNotice>
-            )
+            <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
           ) : (
             <ProcessOverview
               lanes={lanes}
