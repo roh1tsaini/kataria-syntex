@@ -108,6 +108,7 @@ import {
   SettingsReturnContext,
   useOpenSettings,
 } from "@/ui/hooks/use-settings-navigation";
+import { refreshWhatsAppStill } from "@/ui/lib/whatsapp-still";
 import { clearLoadedShape } from "@/ui/lib/loaded-shape";
 import {
   clearWorkLayerScrollOffsets,
@@ -173,6 +174,9 @@ const prefetchCalculatorPage = () => {
 const prefetchCalculatorDock = () => {
   void CalculatorDock.preload().catch(() => {});
 };
+/** The longest a shortcut typed in WhatsApp waits for a new picture of it. */
+const WHATSAPP_STILL_WAIT_MS = 150;
+
 /** The key each forwarded WhatsApp shortcut stands for, with Ctrl held. */
 const WHATSAPP_COMMAND_KEYS: Record<WhatsAppCommand, string> = {
   search: "k",
@@ -2760,13 +2764,27 @@ function Shell({
   useEffect(
     () =>
       onWhatsAppCommand((command) => {
-        window.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: WHATSAPP_COMMAND_KEYS[command],
-            ctrlKey: true,
-            cancelable: true,
-          }),
-        );
+        const run = () =>
+          window.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: WHATSAPP_COMMAND_KEYS[command],
+              ctrlKey: true,
+              cancelable: true,
+            }),
+          );
+        // Typed inside WhatsApp, so the picture under it is renewed first.
+        const { tabs, activeId } = useWorkTabs.getState();
+        const tab = tabs.find(({ id }) => id === activeId);
+        if (!tab || !isWhatsAppTab(tab)) {
+          run();
+          return;
+        }
+        void Promise.race([
+          refreshWhatsAppStill(tab.id),
+          new Promise((resolve) =>
+            window.setTimeout(resolve, WHATSAPP_STILL_WAIT_MS),
+          ),
+        ]).finally(run);
       }),
     [],
   );

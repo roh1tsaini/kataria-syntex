@@ -67,6 +67,20 @@ async function installDesktopBridge(page: Page, initial: WaState) {
       checkForUpdate: () => Promise.resolve({ kind: "idle" }),
       appIdle: () => Promise.resolve({ seconds: 0, away: false, busy: false }),
       isMaximizedWindow: () => Promise.resolve(false),
+      // A green page stands for WhatsApp.
+      captureWhatsApp: async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 800;
+        canvas.height = 600;
+        const paint = canvas.getContext("2d");
+        if (!paint) return null;
+        paint.fillStyle = "rgb(0, 160, 90)";
+        paint.fillRect(0, 0, 800, 600);
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg"),
+        );
+        return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+      },
       getWhatsAppState: () => Promise.resolve(structuredClone(bridge.state)),
       onWhatsAppState: (listener: (state: WaState) => void) => {
         stateListeners.add(listener);
@@ -617,6 +631,45 @@ test("account popup covers WhatsApp, switches, adds, hits limit, renames in plac
   await expect(
     page.getByRole("button", { name: "Reload WhatsApp" }),
   ).toBeDisabled();
+});
+
+test("WhatsApp stays in view behind a dialog instead of going blank", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Desktop WhatsApp tab");
+  await installDesktopBridge(page, threeAccountState);
+  await openWhatsAppTab(page);
+  const canvas = page.locator(".whatsapp-canvas");
+  const still = canvas.locator(".whatsapp-still");
+  await expect(still).toBeVisible();
+  const shown = async () => {
+    const [pane, picture] = await Promise.all([
+      canvas.boundingBox(),
+      still.boundingBox(),
+    ]);
+    expect(picture, "the picture lies exactly where WhatsApp does").toEqual(
+      pane,
+    );
+  };
+  await shown();
+  await page.getByRole("button", { name: /WhatsApp account:/ }).click();
+  const dialog = page.getByRole("dialog", { name: "WhatsApp accounts" });
+  await expect(dialog).toBeVisible();
+  expect((await waPresentations(page)).at(-1)?.bounds).toBeNull();
+  await shown();
+  await expect(canvas.locator(".whatsapp-pane-covered")).toHaveCount(0);
+
+  // An account still opening says so, behind the dialog as well, and never
+  // shows the picture of the account before it.
+  await pushWaState(page, {
+    ...threeAccountState,
+    activeAccountId: "default",
+    paneState: "loading",
+  });
+  await expect(still).toHaveCount(0);
+  await expect(canvas).toContainText("Opening WhatsApp");
+  await expect(dialog).toBeVisible();
 });
 
 test("docked notice does not change toolbar height and stays centered", async ({

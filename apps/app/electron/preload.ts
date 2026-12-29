@@ -60,6 +60,9 @@ const desktop = {
   ): Promise<WhatsAppShareResult> => ipcRenderer.invoke("kc:wa:share", request),
   setWhatsAppTab: (presentation: WhatsAppTabPresentation): Promise<void> =>
     ipcRenderer.invoke("kc:wa:tab", presentation),
+  /** WhatsApp as it looks now, as a JPEG; null while it is not on screen. */
+  captureWhatsApp: (id: string): Promise<Uint8Array<ArrayBuffer> | null> =>
+    ipcRenderer.invoke("kc:wa:still", id),
   /** Moves keyboard focus into WhatsApp or its attach card; false while
    *  WhatsApp is not on screen. */
   focusWhatsAppTab: (

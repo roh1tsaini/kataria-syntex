@@ -52,6 +52,13 @@ export async function setWhatsAppTab(
   await desktopBridge()?.setWhatsAppTab(presentation);
 }
 
+/** WhatsApp as it looks now, as a JPEG; null while it is not on screen. */
+export async function captureWhatsApp(
+  id: string,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  return (await desktopBridge()?.captureWhatsApp(id)) ?? null;
+}
+
 /** Moves keyboard focus into WhatsApp, or its attach card when it shows.
  *  Resolves false while WhatsApp is not on screen (still opening, hidden or
  *  on another tab). */

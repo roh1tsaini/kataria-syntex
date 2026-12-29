@@ -9,6 +9,7 @@ export const WHATSAPP_IPC_CHANNELS = [
   "kc:wa:tab",
   "kc:wa:reset-workspace",
   "kc:wa:tab-focus",
+  "kc:wa:still",
   "kc:wa:state",
   "kc:wa:reload",
   "kc:wa:account:select",

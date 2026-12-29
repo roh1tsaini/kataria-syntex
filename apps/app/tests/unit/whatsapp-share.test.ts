@@ -770,6 +770,10 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     isDestroyed = () => this.destroyed;
     isFocused = () => false;
     isLoadingMainFrame = () => false;
+    capturePage = async () => ({
+      isEmpty: () => false,
+      toJPEG: () => new Uint8Array([1, 2, 3]),
+    });
     focusCount = 0;
     sent: { channel: string; args: unknown[] }[] = [];
     focus() {
@@ -1090,6 +1094,22 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     contents.destroy();
     expect(await forgetting).toEqual({ ok: false, error: "invalid" });
     expect(trace.some((entry) => entry.startsWith("clear"))).toBe(false);
+  });
+
+  test("a picture is given only of WhatsApp on screen, to its own tab", async () => {
+    present();
+    await state();
+    expect(await invoke("kc:wa:still", trusted, tabId)).toEqual(
+      new Uint8Array([1, 2, 3]),
+    );
+    expect(await invoke("kc:wa:still", trusted, "another-tab")).toBeNull();
+    invoke("kc:wa:tab", trusted, {
+      id: tabId,
+      revision: 2,
+      radius: 0,
+      bounds: null,
+    });
+    expect(await invoke("kc:wa:still", trusted, tabId)).toBeNull();
   });
 
   test("Forget for a different active account cannot clear the primary partition", async () => {

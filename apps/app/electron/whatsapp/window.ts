@@ -839,6 +839,23 @@ function hideGuest(s: Surfaces, entry: AccountView): void {
   hideView(s, entry.view);
 }
 
+/** A picture of WhatsApp as it looks now, for the app to paint underneath it.
+ *  A native view draws over every dialog, so it has to hide while one is open,
+ *  and this picture is what stands there instead of a blank pane. */
+async function captureStill(s: Surfaces): Promise<Uint8Array | null> {
+  const entry = activeEntry(s);
+  if (!entry || !viewAlive(entry) || !entry.view.getVisible()) return null;
+  try {
+    const image = await entry.view.webContents.capturePage();
+    // The account may have changed, or the view hidden, while it was taken.
+    if (image.isEmpty() || surfaces !== s || activeEntry(s) !== entry)
+      return null;
+    return image.toJPEG(85);
+  } catch {
+    return null;
+  }
+}
+
 /** Coalesces the layout to one per frame: a window drag emits resize events
  *  far faster than view bounds need recomputing. */
 function scheduleLayout(): void {
@@ -2184,6 +2201,10 @@ function buildIpc(h: WhatsAppHost): Map<string, IpcHandler> {
   });
   on("kc:wa:reset-workspace", (event) => {
     if (h.isTrustedAppSender(event)) closeWhatsAppTab();
+  });
+  on("kc:wa:still", (event, tabId: unknown) => {
+    const s = forTab(event, tabId);
+    return s ? captureStill(s) : null;
   });
   on("kc:wa:tab-focus", (event, tabId: unknown, target: unknown) => {
     const s = forTab(event, tabId);

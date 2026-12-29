@@ -38,6 +38,7 @@ describe("preload bridge", () => {
       "printDocument",
       "shareOnWhatsApp",
       "setWhatsAppTab",
+      "captureWhatsApp",
       "focusWhatsAppTab",
       "resetWhatsAppWorkspace",
       "onWhatsAppFocusReturn",

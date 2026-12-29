@@ -64,6 +64,11 @@ import { Spinner } from "@/ui/components/ui/spinner";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { useTooltip } from "@/ui/components/ui/tooltip";
+import {
+  clearWhatsAppStill,
+  refreshWhatsAppStill,
+  useWhatsAppStill,
+} from "@/ui/lib/whatsapp-still";
 import { WhatsAppIcon, useWhatsAppHostState } from "./whatsapp-host";
 import { hasOpenWorkDialog as hasRegisteredWorkDialog } from "@/ui/lib/overlay-registry";
 import {
@@ -1454,6 +1459,9 @@ function overlayMutations(records: MutationRecord[]) {
   return false;
 }
 
+/** WhatsApp has painted its first full screen by then. */
+const STILL_SETTLE_MS = 600;
+
 /** Every presentation sent to the host carries a larger number than the
  *  last, so a late message never reshows WhatsApp that a newer one hid. */
 let presentationRevision = 0;
@@ -1538,6 +1546,34 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     [tab.id],
   );
   const load = host?.paneState ?? "loading";
+  const still = useWhatsAppStill();
+  const live = load === "ready" || load === "signed-out";
+  const activeAccount = host?.activeAccountId;
+  // Keeps the picture under WhatsApp fresh. Whatever opens a dialog is a move,
+  // a press or a key in the app first, so the picture is renewed by then.
+  useEffect(() => {
+    if (!visible || !live) return;
+    const soon = window.setTimeout(
+      () => void refreshWhatsAppStill(tab.id),
+      STILL_SETTLE_MS,
+    );
+    const onMove = () => void refreshWhatsAppStill(tab.id, 1_000);
+    const onPress = () => void refreshWhatsAppStill(tab.id, 250);
+    document.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("pointerdown", onPress, true);
+    document.addEventListener("keydown", onPress, true);
+    return () => {
+      window.clearTimeout(soon);
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerdown", onPress, true);
+      document.removeEventListener("keydown", onPress, true);
+    };
+  }, [tab.id, visible, live, load]);
+  // Another account, a reload or a closed tab: the picture is of the wrong one.
+  useEffect(() => {
+    if (!live) return;
+    return clearWhatsAppStill;
+  }, [live, activeAccount]);
   const activeLabel =
     host?.accounts.find((account) => account.id === host.activeAccountId)
       ?.label ?? "Account 1";
@@ -1953,27 +1989,31 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
         />
       </Suspense>
       <div className="whatsapp-stage">
-        <div
-          ref={frameRef}
-          className="whatsapp-canvas-frame"
-          data-covered={covered || undefined}
-        >
+        <div ref={frameRef} className="whatsapp-canvas-frame">
           <div ref={canvasRef} className="whatsapp-canvas">
-            {/* Behind a dialog or panel that covers the canvas, the canvas
-                shows only a quiet mark on a muted surface, so opening one
-                never flashes content or a bright blank card under it. */}
-            {covered && (
+            {/* WhatsApp lies over this picture of itself, so hiding it for a
+                dialog or panel changes nothing on screen. The quiet mark
+                stands in only until the first picture is taken. */}
+            {live && still && (
+              <img
+                src={still}
+                alt=""
+                className="whatsapp-still"
+                draggable={false}
+              />
+            )}
+            {covered && live && !still && (
               <div className="whatsapp-pane-covered" aria-hidden="true">
                 <WhatsAppIcon />
               </div>
             )}
-            {!covered && load === "loading" && (
+            {load === "loading" && (
               <div className="whatsapp-pane-opening" aria-hidden="true">
                 <Spinner />
                 <span>Opening WhatsApp</span>
               </div>
             )}
-            {!covered && load === "failed" && (
+            {load === "failed" && (
               <div className="whatsapp-pane-failed">
                 <p className="whatsapp-pane-failed-title">
                   WhatsApp did not load
