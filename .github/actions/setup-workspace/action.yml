@@ -15,11 +15,26 @@ runs:
       with:
         bun-version-file: package.json
 
+    # On Windows runners the checkout sits on D:, and the home folder on the much
+    # slower C:. Keeping the package cache on D: also lets Bun link files into
+    # node_modules instead of copying them across drives.
+    - name: Resolve the Bun package cache folder
+      id: bun_cache
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          echo "BUN_INSTALL_CACHE_DIR=$RUNNER_TEMP\\bun-cache" >> "$GITHUB_ENV"
+          echo "path=$RUNNER_TEMP\\bun-cache" >> "$GITHUB_OUTPUT"
+        else
+          echo "path=~/.bun/install/cache" >> "$GITHUB_OUTPUT"
+        fi
+
     - name: Cache Bun packages
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
-        path: ~/.bun/install/cache
-        # One cache for every caller: ~/.bun/install/cache is content-addressed,
+        path: ${{ steps.bun_cache.outputs.path }}
+        # One cache for every caller: the folder is content-addressed,
         # so a filtered install and a full install share the same packages.
         key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: |

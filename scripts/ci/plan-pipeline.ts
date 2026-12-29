@@ -548,7 +548,9 @@ function isAppBrowserPath(file: string): boolean {
 function isAppElectronPath(file: string): boolean {
   return (
     file.startsWith("apps/app/electron/") ||
+    file === "apps/app/electron-builder.yml" ||
     file === "apps/app/scripts/package-electron.ts" ||
+    file === "apps/app/scripts/skip-node-modules.cjs" ||
     file === "apps/app/tsconfig.electron.json"
   );
 }

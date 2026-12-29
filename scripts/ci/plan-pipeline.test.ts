@@ -256,9 +256,12 @@ describe("business app changes", () => {
   test("the Electron entry points share one lane", () => {
     for (const file of [
       "apps/app/tsconfig.electron.json",
+      "apps/app/electron-builder.yml",
       "apps/app/scripts/package-electron.ts",
+      "apps/app/scripts/skip-node-modules.cjs",
     ]) {
       expect(plan([file]).runElectronBuild).toBe(true);
+      expect(plan([file]).deployApp).toBe(false);
     }
   });
 

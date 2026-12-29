@@ -6,8 +6,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error("KC_UI_TEST_PORT must be a valid TCP port.");
 }
 const baseURL = `http://127.0.0.1:${port}`;
-// Two workers keep a 2-vCPU CI runner out of CPU contention, which shows up as
-// unrelated controls timing out. KC_UI_WORKERS raises it on a bigger machine.
+// Too many workers starve the CPU, which shows up as unrelated controls timing
+// out. KC_UI_WORKERS raises the count on a bigger machine, CI included.
 const workers = Number(process.env.KC_UI_WORKERS ?? "2");
 if (!Number.isInteger(workers) || workers < 1) {
   throw new Error("KC_UI_WORKERS must be a positive integer.");
@@ -31,7 +31,7 @@ export default defineConfig({
   globalTimeout: ci ? 16 * 60_000 : 0,
   workers,
   // The Dev mode bundle is built once by the static server, so a cold start is
-  // the first navigation, not a module graph. A contended two-worker runner can
+  // the first navigation, not a module graph. A contended runner can
   // still spend seconds there, and a five-second wait then fails whichever
   // step runs first, which reads as an unrelated control timing out. Retries
   // and failOnFlakyTests stay the flake signal, so a real defect still fails.

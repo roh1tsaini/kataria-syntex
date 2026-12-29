@@ -28,6 +28,10 @@ files:
   - "!node_modules/**"
   - package.json
 
+# The hook answers "node_modules are handled already", so electron-builder skips
+# walking a dependency tree the package never ships.
+beforeBuild: ./scripts/skip-node-modules.cjs
+
 # Main process entry is package.json's "main" (dist-electron/main.cjs). The
 # bundles are CommonJS (electron/build.ts format: "cjs"), so the packaged app
 # must not inherit the workspace "type": "module", or Electron would load
@@ -85,6 +89,12 @@ mac:
   # usage description (the main process grants `media` only to app origins).
   extendInfo:
     NSCameraUsageDescription: Scan QR codes to sign in and approve devices.
+
+dmg:
+  # No macOS updater reads a block map, and lzfse compresses much faster than
+  # the default zlib. It opens on macOS 10.11 and later.
+  writeUpdateInfo: false
+  format: ULFO
 
 linux:
   # Same as Windows: the CPU target comes from the CLI (--x64 / --arm64).

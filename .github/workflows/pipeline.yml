@@ -1,14 +1,16 @@
 name: Pipeline
 
 # plan -> [checks, web-ci, app-tests, app-build, browser] -> gate
-# gate -> [deploy-web, desktop matrix, android (native releases only)]
-# [desktop, android] -> publish-releases -> deploy-app
+# app-build -> [desktop matrix, android (native releases only)]
+# gate -> deploy-web
+# [gate, desktop, android] -> publish-releases -> deploy-app
 #
 # The plan job reads the changed paths and decides which lanes run, so a push
 # that only touches the website never waits for Android, and a pull request
 # skips deploys entirely. `gate` fails when a planned lane did not run or an
-# unplanned lane did, so routing can never hide a broken target. Deploys keep
-# `gate` as an ancestor: nothing reaches Cloudflare or R2 with a failed lane.
+# unplanned lane did, so routing can never hide a broken target. Packaging runs
+# beside the tests, but every deploy and publication keeps `gate` as an
+# ancestor: nothing reaches Cloudflare or R2 with a failed lane.
 # Routine main pushes deploy the app without publication; a version release
 # publishes a web bundle and desktop installers, and Android packaging runs
 # only for native Android changes, the initial release or explicit native
@@ -47,18 +49,21 @@ on:
     branches: [main]
 
 concurrency:
-  # Only superseded pull request runs cancel. Every main push gets its own
-  # group so it never waits behind, or cancels, an unrelated long native
-  # build; the deploy jobs serialize themselves instead.
-  group: pipeline-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}', github.workflow, github.run_id) }}
+  # Pushes to main run one at a time, in order, so an older run can never go
+  # live over a newer one and two runs never package the same version. While one
+  # runs, only the newest push waits: the plan compares it with the last
+  # successful run, so it carries the work of every push it replaced. Pull
+  # requests cancel their superseded runs. Manual runs keep their own group, so
+  # a push can never replace a requested one.
+  group: pipeline-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
-# Artifacts hand off builds and installers between jobs. The pipeline deletes
-# them before and after each run. One-day retention is a fallback if cleanup
-# cannot run. R2 remains the release distribution.
+# Artifacts hand off builds and installers between jobs. A successful run
+# deletes its own; a failed run keeps them for a day, so "Re-run failed jobs"
+# continues from the finished builds. R2 remains the release distribution.
 env:
   RELEASE_ARTIFACT_RETENTION_DAYS: 1
 
@@ -136,49 +141,6 @@ jobs:
           fi
           export PUSH_BEFORE
           bun scripts/ci/plan-pipeline.ts
-
-  prune-artifacts:
-    name: "Free storage from completed Pipeline artifacts"
-    needs: plan
-    # Only runs that upload handoff artifacts have old storage to reclaim.
-    # Housekeeping runs alongside validation and never blocks it.
-    if: ${{ needs.plan.outputs.uses_handoff_artifacts == 'true' }}
-    concurrency:
-      group: pipeline-artifact-prune-${{ github.repository }}
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Delete artifacts from completed Pipeline runs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$GITHUB_WORKSPACE/scripts/ci/delete-github-path.sh"
-
-          RUN_IDS_FILE="$RUNNER_TEMP/completed-run-ids.txt"
-          gh api --paginate "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?status=completed&per_page=100&sort=created&direction=desc" --jq '.workflow_runs[].id' > "$RUN_IDS_FILE"
-          declare -A completed_run_ids=()
-          while IFS= read -r run_id; do
-            [ -n "$run_id" ] || continue
-            completed_run_ids["$run_id"]=1
-          done < "$RUN_IDS_FILE"
-
-          ARTIFACTS_FILE="$RUNNER_TEMP/existing-artifacts.tsv"
-          gh api --paginate "repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("threads-test-results") | not) | [.id, (.workflow_run.id // "")] | @tsv' > "$ARTIFACTS_FILE"
-          while IFS=$'\t' read -r artifact_id run_id; do
-            [ -n "$artifact_id" ] || continue
-            if [ -n "$run_id" ] && [ -n "${completed_run_ids[$run_id]+x}" ]; then
-              delete_github_path "/actions/artifacts/$artifact_id" "Artifact $artifact_id"
-            fi
-          done < "$ARTIFACTS_FILE"
 
   checks:
     name: "Typecheck, lint and format"
@@ -411,6 +373,8 @@ jobs:
         working-directory: apps/app
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          # Runners for a public repository have four CPUs.
+          KC_UI_WORKERS: "3"
         run: bun --no-env-file run test:e2e --shard="$SHARD"
 
       - name: Summarize browser results
@@ -571,8 +535,10 @@ jobs:
 
   desktop:
     name: "Desktop (${{ matrix.name }})"
-    needs: [plan, gate]
-    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.run_desktop == 'true' }}
+    # Starts with the shared build instead of after the tests; the installers
+    # stay unpublished until `gate` passes.
+    needs: [plan, app-build]
+    if: ${{ !cancelled() && needs.app-build.result == 'success' && needs.plan.outputs.run_desktop == 'true' }}
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 60
     strategy:
@@ -668,8 +634,9 @@ jobs:
 
   android:
     name: "Android APK (ARM phones)"
-    needs: [plan, gate]
-    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.run_android == 'true' }}
+    # Beside the tests like `desktop`; `publish-releases` still waits for `gate`.
+    needs: [plan, app-build]
+    if: ${{ !cancelled() && needs.app-build.result == 'success' && needs.plan.outputs.run_android == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -1138,12 +1105,12 @@ jobs:
 
   cleanup-artifacts:
     name: "Clean up this run and older Pipeline runs"
-    # Runs even after a failed lane, because the artifacts are already spent.
+    # Runs after every outcome: old runs are trimmed each time, but a failed run
+    # keeps its handoff artifacts so its failed jobs can be run again.
     if: ${{ always() && needs.plan.outputs.uses_handoff_artifacts == 'true' }}
     needs:
       [
         plan,
-        prune-artifacts,
         checks,
         web-ci,
         app-tests,
@@ -1165,6 +1132,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Delete artifacts after all consumers finish
+        if: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -1196,11 +1164,14 @@ jobs:
           RUN_IDS_FILE="$RUNNER_TEMP/completed-run-ids.txt"
           gh api --paginate "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?status=completed&per_page=100&sort=created&direction=desc" --jq '.workflow_runs[].id' > "$RUN_IDS_FILE"
           mapfile -t completed_run_ids < "$RUN_IDS_FILE"
+          # The plan compares every push with this run. Deleting it after a
+          # streak of failures would make the next push rebuild everything.
+          LAST_GOOD_ID=$(gh api "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id // ""')
 
           # Include this run even though it is not completed yet.
           kept_count=1
           for run_id in "${completed_run_ids[@]}"; do
-            if [ "$run_id" = "$CURRENT_RUN_ID" ]; then
+            if [ "$run_id" = "$CURRENT_RUN_ID" ] || [ "$run_id" = "$LAST_GOOD_ID" ]; then
               continue
             fi
             if [ "$kept_count" -lt 5 ]; then
