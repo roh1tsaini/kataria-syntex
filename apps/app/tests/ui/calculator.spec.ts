@@ -801,13 +801,18 @@ test("wide: opens joined by default, pushes the page across, toggles and stays o
     dock.getByRole("button", { name: "Close calculator", exact: true }),
   ).toBeVisible();
 
-  // The page moves across by the dock width instead of being covered.
+  // The sidebar closes to its rail, and the page still moves across for the
+  // column instead of being covered.
+  await expect(page.locator(".app-shell-root")).toHaveAttribute(
+    "data-sidebar",
+    "closed",
+  );
   await expect
     .poll(async () => {
       const box = await page.locator(".app-shell-col").boundingBox();
       return Math.round((box?.x ?? 0) - (colBefore?.x ?? 0));
     })
-    .toBeGreaterThanOrEqual(280);
+    .toBeGreaterThanOrEqual(90);
   const dockBox = await dock.boundingBox();
   const colAfter = await page.locator(".app-shell-col").boundingBox();
   expect((dockBox?.x ?? 0) + (dockBox?.width ?? 0)).toBeLessThanOrEqual(
@@ -981,11 +986,11 @@ test("wide: closing the sidebar and docked calculator in either order never cove
       .toBeGreaterThanOrEqual(-1);
   };
 
-  // Order 1: open calculator docked, close sidebar, then close calculator.
-  const dock = await openWideDocked(page);
+  // Order 1: close the sidebar, open calculator docked, then close it.
   await page
     .getByRole("button", { name: "Close sidebar", exact: true })
     .click();
+  const dock = await openWideDocked(page);
   await expect(page.locator(".app-shell-root")).toHaveAttribute(
     "data-sidebar",
     "closed",
@@ -1037,8 +1042,16 @@ test("wide: Orders switches to cards when the joined calculator leaves too littl
   await expect(page.locator(".order-row-line").first()).toBeVisible();
   await expect(page.locator(".order-row-card")).toHaveCount(0);
 
+  // The sidebar gives its room to the calculator, so rows still fit at 1440px.
   const dock = await openWideDocked(page);
-  // 1440 - 288 dock leaves less than 1280 for Orders with the sidebar open.
+  await expect(page.locator(".app-shell-root")).toHaveAttribute(
+    "data-sidebar",
+    "closed",
+  );
+  await expect(page.locator(".order-row-line").first()).toBeVisible();
+
+  // Opening the sidebar beside it leaves less than a one-line row needs.
+  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await expect(page.locator(".order-row-card").first()).toBeVisible();
   await expect(page.locator(".order-row-line")).toHaveCount(0);
 
@@ -1049,16 +1062,88 @@ test("wide: Orders switches to cards when the joined calculator leaves too littl
   await expect(calculatorPanel(page)).toBeVisible();
   await expect(page.locator(".order-row-line").first()).toBeVisible();
 
-  // Reattaching switches back to cards; closing the sidebar frees 196px so
-  // rows fit again at 1440px.
+  // A narrower window has room for cards only while the calculator is joined.
+  await page.setViewportSize({ width: 1340, height: 900 });
+  await expect(page.locator(".order-row-line").first()).toBeVisible();
   await calculatorPanel(page)
     .getByRole("button", { name: "Attach to sidebar", exact: true })
     .click();
   await expect(page.locator(".order-row-card").first()).toBeVisible();
+});
+
+test("wide: the joined calculator closes the sidebar and gives back what was there", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide sidebar beside the calculator");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/orders");
+  const root = page.locator(".app-shell-root");
+  const row = page
+    .getByRole("complementary", { name: "Sidebar", exact: true })
+    .getByRole("button", { name: "Calculator", exact: true });
+  const openSidebar = page.getByRole("button", {
+    name: "Open sidebar",
+    exact: true,
+  });
+  const closeSidebar = page.getByRole("button", {
+    name: "Close sidebar",
+    exact: true,
+  });
+  const sidebarIs = (state: "open" | "closed") =>
+    expect(root).toHaveAttribute("data-sidebar", state);
+
+  // Open before: closed beside the calculator, open again after it.
+  await sidebarIs("open");
+  await row.click();
+  await sidebarIs("closed");
+  await row.click();
+  await sidebarIs("open");
+
+  // Detaching and a window too narrow to join both give the sidebar back.
+  await row.click();
+  await sidebarIs("closed");
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await sidebarIs("open");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await sidebarIs("closed");
   await page
-    .getByRole("button", { name: "Close sidebar", exact: true })
+    .getByRole("button", { name: "Detach calculator", exact: true })
     .click();
-  await expect(page.locator(".order-row-line").first()).toBeVisible();
+  await sidebarIs("open");
+  await page
+    .getByRole("button", { name: "Attach to sidebar", exact: true })
+    .click();
+  await sidebarIs("closed");
+
+  // Leaving the app with it open never saves the sidebar as closed.
+  await page.reload();
+  await sidebarIs("open");
+
+  // Every key takes the pointer, the first column beside the rail included.
+  await row.click();
+  const keys = calculatorDock(page);
+  for (const name of ["7", "4", "1"]) await key(keys, name).click();
+  await expect(result(keys)).toHaveText("741");
+  await row.click();
+
+  // Closed before: closed after, also when it was opened and closed beside it.
+  await closeSidebar.click();
+  await row.click();
+  await sidebarIs("closed");
+  await openSidebar.click();
+  await sidebarIs("open");
+  await closeSidebar.click();
+  await row.click();
+  await sidebarIs("closed");
+
+  // Opened by hand beside the calculator: that choice stays.
+  await row.click();
+  await openSidebar.click();
+  await row.click();
+  await sidebarIs("open");
+  await page.reload();
+  await sidebarIs("open");
 });
 
 test("wide: under 1100px offers only the floating window with no attach button, and crossing 768px keeps state", async ({

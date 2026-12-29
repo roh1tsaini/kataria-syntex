@@ -5,6 +5,7 @@ import {
   type RefObject,
 } from "react";
 import { PanelLeft, PictureInPicture2, X } from "lucide-react";
+import { useShell } from "@/store/shell";
 import { CalculatorSurface } from "./calculator-surface";
 import { noDragStyle } from "./title-bar";
 import { Button } from "./ui/button";
@@ -74,6 +75,15 @@ export function CalculatorDock({
   onClose: () => void;
 }) {
   const close = useEffectEvent(onClose);
+  const setJoined = useShell((state) => state.setCalculatorJoined);
+
+  // Said by the column itself, so the sidebar closes in the frame the column
+  // starts to open and never ahead of a chunk that is still loading.
+  useLayoutEffect(() => {
+    if (!open) return;
+    setJoined(true);
+    return () => setJoined(false);
+  }, [open, setJoined]);
 
   useLayoutEffect(() => {
     const dock = ref.current;

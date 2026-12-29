@@ -1753,12 +1753,7 @@ function Shell({
   const setDocked = useCalculatorDock((state) => state.setDocked);
   const dockRoom = useSyncExternalStore(subscribeDockRoom, hasDockRoom);
   const calculatorDocked = floatingCalculator && dockChosen && dockRoom;
-  const calculatorJoined = calculatorOpen && calculatorDocked;
-  const setJoined = useCalculatorDock((state) => state.setJoined);
-  useLayoutEffect(() => {
-    setJoined(calculatorJoined);
-    return () => setJoined(false);
-  }, [calculatorJoined, setJoined]);
+  const calculatorJoined = useShell((state) => state.calculatorJoined);
   /** The full-screen presentation, which is every open that does not float. */
   const calculatorPageOpen = calculatorOpen && !floatingCalculator;
   // Warm the wide Search dialog and the Calculator presentation this shell

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { useCalculatorDock } from "@/store/calculator-dock";
+import { useShell } from "@/store/shell";
 import { useSidebarOpen } from "@/ui/hooks/use-form-factor";
 
 /** The window width a one-line list needs, with the sidebar open. */
@@ -21,7 +21,7 @@ function listFor(width: number) {
 
 /** True while the page has room for one-line rows instead of cards. */
 export function useCompactDesktopList(): boolean {
-  const joined = useCalculatorDock((state) => state.joined);
+  const joined = useShell((state) => state.calculatorJoined);
   const sidebarOpen = useSidebarOpen();
   const width = joined
     ? LIST_W + DOCK_W - (sidebarOpen ? 0 : RAIL_GAIN_W)

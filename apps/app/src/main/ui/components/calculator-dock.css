@@ -40,19 +40,29 @@
     visibility 0s;
 }
 
-@starting-style {
-  .calculator-dock {
-    width: 0;
-  }
-}
-
+/* Leaving, the column keeps its place under the wordmark row until it is gone,
+   so it never crosses the wordmark or its buttons. */
 .calculator-dock[inert] {
+  --dock-exit: var(--duration-navigation-exit);
   width: 0;
   visibility: hidden;
   transition:
-    width var(--duration-navigation-exit) var(--ease-surface),
-    margin-left var(--duration-navigation-exit) var(--ease-surface),
-    visibility 0s var(--duration-navigation-exit);
+    width var(--dock-exit) var(--ease-surface),
+    margin-left var(--dock-exit) var(--ease-surface),
+    padding-top 0s var(--dock-exit),
+    visibility 0s var(--dock-exit);
+}
+
+.calculator-dock[inert] .calculator-dock-body {
+  transition:
+    padding-top 0s var(--dock-exit),
+    border-top 0s var(--dock-exit);
+}
+
+/* The sidebar opens again as the column leaves: one shared step, so the page
+   edge travels one way and never bounces. */
+.app-shell-root[data-sidebar="open"] .calculator-dock[inert] {
+  --dock-exit: var(--duration-navigation);
 }
 
 .calculator-dock:focus {
@@ -100,6 +110,29 @@
   margin-left: 0;
 }
 
+/* The closed sidebar's box is as wide as its top row, so below that row it lies
+   over the column's first keys. Only its row and its rail take the pointer. */
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+  .shell-sidebar {
+  pointer-events: none;
+}
+
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+  :is(.shell-sidebar-top, .shell-sidebar-content) {
+  pointer-events: auto;
+}
+
+/* The column enters from the sidebar's open edge, which leaves with it. After
+   the closed-sidebar rule and as specific, or that rule's place would win. */
+@starting-style {
+  .calculator-dock,
+  .app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+    .calculator-dock {
+    width: 0;
+    margin-left: 0;
+  }
+}
+
 /* Every pointer finer than a thumb gets compact keys; a short window trims
    them before the page ever scrolls the column. */
 @media (height < 620px) {
@@ -118,7 +151,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .calculator-dock,
-  .calculator-dock[inert] {
+  .calculator-dock[inert],
+  .calculator-dock[inert] .calculator-dock-body {
     transition: none;
   }
 }

@@ -16,15 +16,10 @@ type CalculatorDockState = {
   /** The person's choice on this device; joined to the sidebar by default. */
   docked: boolean;
   setDocked: (docked: boolean) => void;
-  /** On screen and joined to the sidebar right now, so it takes page width. */
-  joined: boolean;
-  setJoined: (joined: boolean) => void;
 };
 
 export const useCalculatorDock = create<CalculatorDockState>()((set) => ({
   docked: readDocked(),
-  joined: false,
-  setJoined: (joined) => set({ joined }),
   setDocked: (docked) => {
     set({ docked });
     try {

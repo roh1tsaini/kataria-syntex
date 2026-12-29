@@ -389,7 +389,7 @@ Five curves, one job each, and every duration is a token so no screen invents it
 | Dialog exit       | 80ms           | A closing wide dialog                                                     |
 | Page              | 90ms           | A page arriving after a page change                                       |
 | Morph open        | 110ms          | Every opening overlay, morph and glyph swap                               |
-| Navigation exit   | 110ms          | The joined calculator closing                                             |
+| Navigation exit   | 110ms          | The joined calculator closing beside a sidebar that stays closed          |
 | Tab reorder       | 120ms          | A tab sliding into its new slot                                           |
 | Sheet exit        | 120ms          | A closing phone island and its scrim                                      |
 | Theme             | 120ms          | A light and dark mode switch                                              |
@@ -575,7 +575,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 - **One layout everywhere, top to bottom:** past sums, the screen, the keypad. A finished sum moves up one step into History, and nothing ever covers the keys. Hosts change the frame and the key size only.
 - **Three hosts.** Joined to the sidebar on a wide window from 1100px, which is the default. Detached as a movable window. A full-screen page on phones and on Android at every width.
-- **Joined:** the sidebar grows by a 288px column in its own tone and the page moves across, so nothing is covered. It stays open through page changes. With the sidebar closed, the column starts under the wordmark row and meets the icon rail. Lists choose cards or one-line rows by the width that is left ([use-compact-desktop-list.ts](src/main/ui/hooks/use-compact-desktop-list.ts)).
+- **Joined:** the sidebar closes to its icon rail and a 288px column in its tone opens beside it, starting under the wordmark row, while the page moves across, so nothing is covered. Both travel on one shared step. It stays open through page changes. Closing or detaching the calculator, or a window too narrow to join, brings the sidebar back as it was. The sidebar can still be opened beside it, and one opened that way stays open afterwards. Lists choose cards or one-line rows by the width that is left ([use-compact-desktop-list.ts](src/main/ui/hooks/use-compact-desktop-list.ts)).
 - **Detached:** the same column as a window on `--radius-overlay` with a hairline border and no shadow. The whole bar drags, arrow keys on the title move it, Shift with an arrow key resizes it, and all edges and corners resize it. It reopens at its last size and place.
 - **The bar** reads **Calculator** at the start and ends with two quiet square buttons: **Detach calculator** or **Attach to sidebar**, then **Close calculator**. The choice is remembered on the device. A window under 1100px has no room to attach, so it offers only the detached window.
 - The sidebar's **Calculator** row opens and closes it. Escape inside it closes it.
