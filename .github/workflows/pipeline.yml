@@ -540,7 +540,7 @@ jobs:
     needs: [plan, app-build]
     if: ${{ !cancelled() && needs.app-build.result == 'success' && needs.plan.outputs.run_desktop == 'true' }}
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: 60
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -616,6 +616,9 @@ jobs:
           path: apps/app/dist-electron
 
       - name: Package installer
+        # Under a minute normally. A hung machine must fail here, where only
+        # this job is re-run, instead of holding every later release.
+        timeout-minutes: 5
         working-directory: apps/app
         env:
           APP_URL: ${{ vars.APP_URL }}
