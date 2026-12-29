@@ -405,6 +405,25 @@ test("a delayed destination keeps the shell visible while loading", async ({
   ).toBeVisible();
 });
 
+/** The page strip beside the open menu is its Menu circle plus equal margins. */
+async function expectCenteredMenuCircle(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const menu = document.querySelector(".shell-nav-drawer");
+        const circle = document.querySelector(
+          ".mobile-nav-host .mobile-shell-circle",
+        );
+        if (!menu || !circle) return null;
+        const box = circle.getBoundingClientRect();
+        const before = box.left - menu.getBoundingClientRect().right;
+        const after = window.innerWidth - box.right;
+        return before >= 12 && Math.abs(before - after) <= 1;
+      }),
+    )
+    .toBe(true);
+}
+
 test("phone drawer traps focus, sits straight on canvas and hands focus back on non-swipe exits", async ({
   page,
   isMobile,
@@ -417,14 +436,8 @@ test("phone drawer traps focus, sits straight on canvas and hands focus back on 
   await expect(drawer).toBeVisible();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
   const width = await drawer.evaluate((element) => element.clientWidth);
-  const viewportWidth = page.viewportSize()?.width ?? 390;
-  expect(
-    Math.abs(width - Math.min(380, viewportWidth * 0.72)),
-  ).toBeLessThanOrEqual(1);
-  expect(viewportWidth - width).toBeGreaterThanOrEqual(
-    viewportWidth * 0.28 - 1,
-  );
   await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+  await expectCenteredMenuCircle(page);
 
   // Top row: wordmark only. Below: scrollable company pill (with account note),
   // Workspace and Manage rows straight on canvas. Fixed bottom bar: Search
@@ -864,8 +877,7 @@ test("phone menu scrolls cleanly on a 320px phone at 20px text", async ({
   await page.getByRole("button", menuName).filter({ visible: true }).click();
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   await expect(drawer).toBeVisible();
-  const width = await drawer.evaluate((element) => element.clientWidth);
-  expect(Math.abs(width - 320 * 0.72)).toBeLessThanOrEqual(1);
+  await expectCenteredMenuCircle(page);
 
   const scroller = drawer.locator(".shell-drawer-scroll");
   expect(
@@ -1364,7 +1376,7 @@ test("the current navigation row restates itself with the system highlight under
   expect(state.active?.color).not.toBe(state.idle?.color);
 });
 
-test("phone menu keeps aligned rails, icon axis, text axis, 28% strip and bottom line at 320, 360 and 390", async ({
+test("phone menu keeps aligned rails, icon axis, text axis, centered page strip and bottom line at 320, 360 and 390", async ({
   page,
   isMobile,
 }) => {
@@ -1392,9 +1404,6 @@ test("phone menu keeps aligned rails, icon axis, text axis, 28% strip and bottom
     await page.getByRole("button", menuName).filter({ visible: true }).click();
     const drawer = page.getByRole("dialog", { name: "Main navigation" });
     await expect(drawer).toBeVisible();
-    await expect
-      .poll(() => drawer.evaluate((el) => el.clientWidth))
-      .toBeCloseTo(width * 0.72, 0);
     await expect
       .poll(() => pageOffset(page))
       .toBeCloseTo(await drawer.evaluate((el) => el.clientWidth), 0);
@@ -1458,9 +1467,7 @@ test("phone menu keeps aligned rails, icon axis, text axis, 28% strip and bottom
       };
     });
 
-    expect(width - metrics.drawerWidth).toBeGreaterThanOrEqual(
-      width * 0.28 - 1,
-    );
+    await expectCenteredMenuCircle(page);
     expect(spread([metrics.companyLeft, metrics.searchLeft])).toBeLessThan(1);
     expect(spread([metrics.companyRight, metrics.settingsRight])).toBeLessThan(
       1,

@@ -264,8 +264,13 @@
   --sidebar-icon-size: var(--icon-size);
   --phone-nav-max-w: 380px;
   --phone-nav-swipe-w: 20px;
-  /* Keeps at least 28% of the page card in view while the menu is open. */
-  --phone-nav-w: min(var(--phone-nav-max-w), 72vw);
+  /* The page card left in view is exactly its Menu circle with one gutter on
+     each side, so the circle sits centered in the strip on every phone: about
+     80% menu and 20% card. */
+  --phone-nav-w: min(
+    var(--phone-nav-max-w),
+    100vw - var(--control-h) - 2 * var(--gutter)
+  );
   --sheet-top-gap: 16px;
   --sheet-island-gap: 12px;
   --approval-dialog-w: 480px;
