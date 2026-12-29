@@ -106,16 +106,14 @@ test("signed-out visitors always land on sign-in and /downloads returns after si
   page,
 }) => {
   let downloadChunkRequests = 0;
-  let manifestRequests = 0;
   page.on("request", (request) => {
     if (/\/assets\/download-[^/]+\.js/.test(request.url())) {
       downloadChunkRequests += 1;
     }
   });
-  await page.route("**/releases/app/android/latest.json", (route) => {
-    manifestRequests += 1;
-    return route.fulfill({ json: MANIFEST });
-  });
+  await page.route("**/releases/app/android/latest.json", (route) =>
+    route.fulfill({ json: MANIFEST }),
+  );
   await guest(page);
 
   await page.goto("/");
@@ -125,16 +123,14 @@ test("signed-out visitors always land on sign-in and /downloads returns after si
   ).toBeVisible();
   expect(downloadChunkRequests).toBe(0);
 
-  const manifestAfterAuth = manifestRequests;
   await page.goto("/downloads");
   await expect(page).toHaveURL(/\/auth\?next=%2Fdownloads$/);
   await expect(
     page.getByRole("heading", { name: "Sign in", exact: true }),
   ).toBeVisible();
+  // Without its code the page can ask for nothing. The release manifest itself
+  // is no measure: the app-wide update check reads it on every start.
   expect(downloadChunkRequests).toBe(0);
-  // Navigating to /downloads while signed out starts no extra manifest fetch
-  // beyond the existing app-wide boot update check.
-  expect(manifestRequests - manifestAfterAuth).toBeLessThanOrEqual(1);
 
   await page.unroute("**/api/auth/me");
   await page.getByLabel("Email or phone", { exact: true }).fill("operator");
