@@ -7,7 +7,8 @@
  * - Android stages a compatible signed web bundle in the background and applies
  *   it on backgrounding or restart. A native floor switches the flow to the
  *   existing APK installer; Settings starts any APK installation.
- * - Windows/Linux Electron downloads in the background and installs on quit.
+ * - Windows/Linux Electron downloads in the background and installs on quit, on
+ *   a tap, or by itself after ten quiet minutes with nothing unsaved.
  * - macOS Electron keeps the manual DMG download in Settings.
  *
  * `failure` carries the step that failed so Settings and the blocking dialog
@@ -51,6 +52,13 @@ import {
   type VerifiedAndroidWebUpdate,
 } from "@/lib/platform-android-web";
 import { chooseAndroidUpdate } from "@/lib/android-update-choice";
+import { mayRestartQuietly } from "@/lib/auto-restart";
+import { getCalculatorState } from "@/lib/calculator";
+import { rememberWorkspace } from "@/lib/restart-memory";
+import { useWorkTabs } from "@/store/work-tabs";
+import { hasOpenDialog } from "@/ui/lib/overlay-registry";
+import { hasUnsavedWork } from "@/ui/lib/update-hold";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 
 /**
  * Which step of an update attempt failed. One vocabulary for every shell:
@@ -154,7 +162,8 @@ type UpdateState = {
     queueIfInFlight?: boolean,
   ) => Promise<"up-to-date" | "available" | "error">;
   retryUpdate: () => Promise<void>;
-  installUpdate: () => Promise<void>;
+  /** `quiet`: the app restarts itself, so nothing may come to the front. */
+  installUpdate: (options?: { quiet?: boolean }) => Promise<void>;
   markRequired: (minVersion: string) => void;
 };
 
@@ -180,6 +189,63 @@ async function fetchManifest(): Promise<ReleaseManifest | null> {
   } catch {
     return null;
   }
+}
+
+/** Written just before a restart, so the app opens where it closed. */
+function rememberScreen(): void {
+  const userId = useAuth.getState().user?.id;
+  if (!userId) return;
+  const { tabs, activeId } = useWorkTabs.getState();
+  const active = tabs.findIndex((tab) => tab.id === activeId);
+  // Wide Settings lies over the active tab, so that tab is the place to return.
+  const { pathname, search, hash } = window.location;
+  rememberWorkspace({
+    userId,
+    href:
+      (pathname === "/settings" && tabs[active]?.href) ||
+      `${pathname}${search}${hash}`,
+    tabs,
+    active,
+    calculatorOpen:
+      document.querySelector("[data-calculator-scope]:not([inert])") !== null,
+    calculator: getCalculatorState(),
+  });
+}
+
+const QUIET_CHECK_MS = 30_000;
+const TRIED_KEY = "threads-quiet-restart.v1";
+
+/** Windows and Linux: ten quiet minutes and nothing to lose, then restart. */
+function watchQuietRestart(): void {
+  const desktop = desktopBridge();
+  if (!desktop) return;
+  let running = false;
+  window.setInterval(() => {
+    const { status, latestVersion } = useUpdates.getState();
+    if (running || status !== "ready") return;
+    running = true;
+    void (async () => {
+      const allowed = async () =>
+        mayRestartQuietly({
+          ready: useUpdates.getState().status === "ready",
+          version: latestVersion,
+          idleSeconds: await desktop.idleSeconds(),
+          unsaved: hasUnsavedWork(),
+          dialogOpen: hasOpenDialog(),
+          online: navigator.onLine,
+          triedVersion: localStorage.getItem(TRIED_KEY),
+        });
+      if (!latestVersion || !(await allowed())) return;
+      localStorage.setItem(TRIED_KEY, latestVersion);
+      await useUpdates.getState().installUpdate({ quiet: true });
+    })()
+      .catch(() => {
+        // The card and Settings keep their own Restart button.
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, QUIET_CHECK_MS);
 }
 
 /** The manifest artifact this host installs. */
@@ -670,10 +736,11 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
     await get().checkNow();
   },
 
-  installUpdate: async () => {
+  installUpdate: async ({ quiet = false } = {}) => {
     if (isPlainBrowser()) {
       // The reload is the update. index.html revalidates, so the fresh shell
       // runs. A 426 floor only blocked work until this tap.
+      rememberScreen();
       window.location.reload();
       return;
     }
@@ -691,6 +758,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           try {
             const pending = await pendingAndroidWebBundle();
             if (pending?.version === get().latestVersion) {
+              rememberScreen();
               await reloadAndroidWebBundle();
               return;
             }
@@ -743,6 +811,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           }
           // This is the only immediate web-bundle apply path: an explicit tap.
           // Background staging uses next() and leaves the active session alone.
+          rememberScreen();
           await reloadAndroidWebBundle();
         } catch (error) {
           set({
@@ -896,7 +965,8 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
       // to "ready", and the next tap restarts into the new build.
       if (get().status === "ready") {
         try {
-          const result = await desktop.restartToUpdate();
+          rememberScreen();
+          const result = await desktop.restartToUpdate(quiet);
           if (!result.ok) {
             // Main refused because nothing is staged after all. Start a
             // fresh check so the download can begin instead of leaving a
@@ -1107,7 +1177,21 @@ export function initUpdateChecks(): void {
     (queueIfInFlight) => void useUpdates.getState().checkNow(queueIfInFlight),
     isPlainBrowser() ? WEB_CHECK_INTERVAL_MS : NATIVE_CHECK_INTERVAL_MS,
   );
-  if (document.visibilityState === "visible") {
+  if (desktop && !usesManifestUpdateFlow()) watchQuietRestart();
+  if (isAndroid()) {
+    // Android applies queued screens while the app is away, with no tap to
+    // remember the place at.
+    document.addEventListener("visibilitychange", () => {
+      const { status, androidKind } = useUpdates.getState();
+      if (
+        document.visibilityState === "hidden" &&
+        status === "ready" &&
+        androidKind === "web"
+      )
+        rememberScreen();
+    });
+  }
+  if (document.visibilityState === "visible" || desktop) {
     // One launch check: a second pass over a remounted app drops the pending
     // wait instead of stacking another manifest read behind it.
     cancelBootCheck?.();

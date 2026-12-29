@@ -193,8 +193,10 @@ const desktop = {
       ipcRenderer.removeListener("kc:update:status", listener);
     };
   },
-  restartToUpdate: (): Promise<UpdateRestartResult> =>
-    ipcRenderer.invoke("kc:update:restart"),
+  restartToUpdate: (quiet: boolean): Promise<UpdateRestartResult> =>
+    ipcRenderer.invoke("kc:update:restart", quiet),
+  /** Seconds since the last key, click or movement in any app window. */
+  idleSeconds: (): Promise<number> => ipcRenderer.invoke("kc:idle"),
   /** /releases/* URLs only (main-validated): the macOS dmg download flow. */
   openReleaseUrl: (url: string): Promise<void> =>
     ipcRenderer.invoke("kc:open-external", url),

@@ -50,6 +50,7 @@ import {
   useUpdates,
 } from "@/store/updates";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { useInstallUpdate } from "@/ui/hooks/use-install-update";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
@@ -571,9 +572,12 @@ function UpdateRow() {
     }
   };
 
+  const { install: installSafely, dialog: unsavedDialog } = useInstallUpdate(
+    action === "reload" ? "Reload" : "Restart",
+  );
   const install = () => {
     if (needsInstallAccess && !busy) setAskInstall(true);
-    else void installUpdate();
+    else void installSafely();
   };
 
   return (
@@ -630,6 +634,7 @@ function UpdateRow() {
       {needsInstallAccess && (installable || failure === "install_blocked") && (
         <InstallAccessRow status={installAccess} />
       )}
+      {unsavedDialog}
       {askInstall && (
         <Suspense fallback={null}>
           <PermissionPromptSheet

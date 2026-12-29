@@ -1,7 +1,7 @@
 /**
- * Android swaps in downloaded screens while the app is in the background, which
- * reloads the page. Someone who leaves a half-filled form to look something up
- * must find it as it was, so the swap waits while anything here is unsaved.
+ * An update restarts or reloads the page. Someone who leaves a half-filled form
+ * to look something up must find it as it was, so every update that starts by
+ * itself waits while anything here is unsaved, and one that is asked for warns.
  */
 import { isAndroid } from "@/lib/platform";
 import { hasPendingSave, subscribePendingSave } from "@/ui/lib/save-guard";
@@ -29,6 +29,7 @@ export function createUpdateHold(
   }
   return {
     sync,
+    held: () => forms.size > 0 || sources.busy(),
     /** One form with unsaved changes; returns its release. */
     retain(owner: object) {
       forms.add(owner);
@@ -41,22 +42,29 @@ export function createUpdateHold(
   };
 }
 
+const listeners = new Set<() => void>();
+
 const hold = createUpdateHold(
   { busy: () => hasPendingSave() || anyTabHasUnsavedWork() },
   async (held) => {
+    for (const listener of listeners) listener();
+    if (!isAndroid()) return;
     const { holdAndroidWebBundle } = await import("@/lib/platform-android-web");
     await holdAndroidWebBundle(held);
   },
 );
+subscribePendingSave(hold.sync);
+subscribeWorkTabDirty(hold.sync);
 
-let watching = false;
+/** One form with unsaved changes; returns its release. */
+export const retainUpdateHold = hold.retain;
 
-export function retainUpdateHold(owner: object): () => void {
-  if (!isAndroid()) return () => undefined;
-  if (!watching) {
-    watching = true;
-    subscribePendingSave(hold.sync);
-    subscribeWorkTabDirty(hold.sync);
-  }
-  return hold.retain(owner);
+/** True while a restart or reload would lose something on any page or tab. */
+export const hasUnsavedWork = hold.held;
+
+export function subscribeUnsavedWork(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }

@@ -418,6 +418,28 @@ export function resetCalculatorState(): void {
   setCalculatorState(createCalculatorState());
 }
 
+/** Puts back a state this module produced; anything else is refused. */
+export function restoreCalculatorState(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  const state = value as CalculatorState;
+  if (
+    typeof state.value !== "string" ||
+    typeof state.expression !== "string" ||
+    !Array.isArray(state.history) ||
+    state.history.length > HISTORY_LIMIT ||
+    !Number.isSafeInteger(state.nextId)
+  )
+    return false;
+  try {
+    formatCalculatorValue(state.value);
+    getCalculatorPreview(state);
+  } catch {
+    return false;
+  }
+  setCalculatorState(state);
+  return true;
+}
+
 export function getCalculatorState(): CalculatorState {
   return session;
 }

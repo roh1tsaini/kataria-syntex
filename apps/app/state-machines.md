@@ -591,12 +591,15 @@ Invariants:
 | `downloading` | `ready`       | bytes written and verified        | checksum and size match   |
 | `downloading` | `error`       | download or verification failed   | failure code set          |
 | `ready`       | `installing`  | APK install tapped                | staged file still present |
+| `ready`       | restart       | desktop tap, or 10 quiet minutes  | `mayRestartQuietly()`     |
 | `ready`       | reload        | web restart tapped, or background | `next()` bundle is queued |
 | any           | `idle`        | dismissal after a failure         | no install in flight      |
 
 A `downloading` or `installing` status short-circuits a second start, so two taps cannot write the same staged file. Android chooses a compatible web bundle before considering an APK. APK bytes stage when the signed web bundle's `minNativeVersionCode` exceeds the installed native build, or when the running screens are current and the published APK is newer than the installed one. A web `ready` state means `next()` has queued the bundle for backgrounding or restart; only an explicit tap may call `reload()` during the active session. [update-hold.ts](src/main/ui/lib/update-hold.ts) delays a queued bundle while a form is dirty or a save is unresolved, and every page start clears an older delay. A queued web update and a staged APK both survive a failed later check.
 
 `UpdateSecurityPlugin` verifies the signed envelope and bundle URL in native code before download. `notifyAppReady()` runs on every Android launch before business API requests, and `markWebBundleReady()` advances the native highest-ready version only after that signal. The current ready version may verify again; only an older signed version is rejected as a rollback.
+
+[auto-restart.ts](src/main/lib/auto-restart.ts) decides the quiet desktop restart, checked every 30 seconds against the main process input clock (`kc:idle`). [restart-memory.ts](src/main/lib/restart-memory.ts) keeps the page address, work tabs and calculator for one restart, one account and 30 minutes, never form contents; `desktop-state.json` keeps the window mode for 5 minutes.
 
 ### Masters store
 

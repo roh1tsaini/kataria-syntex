@@ -410,9 +410,11 @@ export function watchUpdateCheckTriggers(
     window.clearInterval(timer);
     timer = null;
   };
+  const host = detectHost();
   const schedule = () => {
     clearTimer();
-    if (foreground)
+    // The desktop app spends its day in the tray, so it keeps checking there.
+    if (foreground || host === "electron")
       timer = window.setInterval(() => checkNow(true), intervalMs);
   };
   const foregroundCheck = () => {
@@ -437,7 +439,6 @@ export function watchUpdateCheckTriggers(
   };
 
   document.addEventListener("visibilitychange", onVisibilityChange);
-  const host = detectHost();
   // Browser tabs get no visibility event when the window is already visible,
   // so focus is the trigger that catches a deploy while the tab stays open.
   const onFocus = () => {

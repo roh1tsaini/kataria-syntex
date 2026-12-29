@@ -57,6 +57,8 @@ type WorkTabs = {
    *  is left to show. */
   reconcile: (allowedPaths: string[]) => string | null;
   reset: () => void;
+  /** Reopens the strip an update restart closed. */
+  restore: (pages: readonly WorkPage[], active: number) => void;
 };
 
 const origin = "https://workspace.invalid";
@@ -162,6 +164,19 @@ export const useWorkTabs = create<WorkTabs>()((set, get) => ({
     return kept ? null : (tabs[0]?.href ?? null);
   },
   reset: () => set({ tabs: [], activeId: null }),
+  restore: (pages, active) => {
+    const wanted = pages[active];
+    let activeId: string | null = null;
+    const tabs: WorkTab[] = [];
+    for (const page of pages) {
+      const whatsApp = page.path === WHATSAPP_TAB_PATH;
+      if (whatsApp ? tabs.some(isWhatsAppTab) : !validPage(page)) continue;
+      const tab = newTab(page);
+      tabs.push(tab);
+      if (page === wanted) activeId = tab.id;
+    }
+    set({ tabs, activeId: activeId ?? tabs[0]?.id ?? null });
+  },
 }));
 
 // Logout, 401 and an account switch wipe retained tabs with every other

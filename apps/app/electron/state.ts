@@ -16,7 +16,28 @@ export type DesktopState = {
   /** The renderer's resolved `--background`, so the next launch paints in the
    *  user's theme instead of flashing the built-in default. */
   backgroundColor?: string;
+  /** How the window stood when the app restarted itself into an update. */
+  resume?: WindowResume;
 };
+
+const RESUME_MODES = ["hidden", "minimized", "inactive"] as const;
+export type WindowResume = {
+  mode: (typeof RESUME_MODES)[number];
+  at: number;
+};
+/** A later launch is a person opening the app, and that always shows it. */
+const RESUME_MAX_AGE_MS = 5 * 60_000;
+
+export function freshResume(
+  value: unknown,
+  now: number,
+): WindowResume["mode"] | null {
+  if (value === null || typeof value !== "object") return null;
+  const { mode, at } = value as Partial<WindowResume>;
+  if (typeof at !== "number" || at > now || now - at > RESUME_MAX_AGE_MS)
+    return null;
+  return RESUME_MODES.find((known) => known === mode) ?? null;
+}
 
 const FILE = () => join(app.getPath("userData"), "desktop-state.json");
 
@@ -43,6 +64,7 @@ export async function loadDesktopState(): Promise<DesktopState> {
       bounds: state.bounds,
       maximized: state.maximized,
       backgroundColor: strictHexColor(state.backgroundColor),
+      resume: state.resume,
     };
   } catch {
     cache = {};
@@ -124,7 +146,8 @@ export function visibleBounds(bounds: Rectangle | undefined): Rectangle | null {
 /** Remembers geometry as the user moves/resizes, debounced off the drag loop. */
 export function trackWindow(win: BaseWindow): void {
   const persist = (): void => {
-    if (win.isDestroyed()) return;
+    // A window that never came up has no geometry of its own to remember.
+    if (win.isDestroyed() || !win.isVisible()) return;
     const bounds = win.isMaximized() ? win.getNormalBounds() : win.getBounds();
     const maximized = win.isMaximized();
     saveDesktopState({ bounds, maximized });

@@ -65,7 +65,7 @@ function rejectUntrustedSender(): never {
 export function initUpdater(
   isTrusted: (event: IpcMainInvokeEvent) => boolean,
   getWindow: () => BrowserWindow | null,
-  beforeQuit: () => void,
+  beforeQuit: (quiet: boolean) => void,
 ): void {
   /** Only the shell window has a renderer listening for update status. The
    *  hidden print and PDF windows must never be messaged. */
@@ -221,7 +221,7 @@ export function initUpdater(
   });
   ipcMain.handle(
     "kc:update:restart",
-    async (event): Promise<UpdateRestartResult> => {
+    async (event, quiet: unknown): Promise<UpdateRestartResult> => {
       if (!isTrusted(event)) rejectUntrustedSender();
       // Restart only into a staged build. Without this a restart raced with a
       // failed or superseded download just quits into the same old build, which
@@ -229,8 +229,10 @@ export function initUpdater(
       // app and changed nothing". The renderer acts on the result instead of
       // assuming the app is about to quit.
       if (stagedVersion === null) return nothingStaged();
-      beforeQuit();
-      (await getUpdater()).quitAndInstall();
+      beforeQuit(quiet === true);
+      // Quiet: nobody is at the app, so no installer window appears either.
+      // Both open the new version once it is in place.
+      (await getUpdater()).quitAndInstall(quiet === true, true);
       return { ok: true };
     },
   );

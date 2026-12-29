@@ -23,6 +23,7 @@ import {
   Tray,
   nativeTheme,
   net,
+  powerMonitor,
   protocol,
   safeStorage,
   shell,
@@ -40,6 +41,7 @@ import {
   stat,
 } from "node:fs/promises";
 import {
+  freshResume,
   loadDesktopState,
   flushDesktopState,
   saveDesktopState,
@@ -879,6 +881,38 @@ function registerIpc(): void {
   });
 }
 
+/** The last key, click or movement in any window, WhatsApp included. */
+let lastInputAt = Date.now();
+
+function trackInput(): void {
+  const touch = (): void => {
+    lastInputAt = Date.now();
+  };
+  app.on("web-contents-created", (_event, contents) => {
+    contents.on("input-event", touch);
+  });
+  // Waking the computer is a person arriving, not ten quiet minutes.
+  powerMonitor.on("resume", touch);
+  powerMonitor.on("unlock-screen", touch);
+  ipcMain.handle("kc:idle", (event) =>
+    isTrustedSender(event) ? Math.floor((Date.now() - lastInputAt) / 1_000) : 0,
+  );
+}
+
+/** An update nobody asked for must not bring the window forward. */
+function rememberWindowForRestart(): void {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+  const mode = win.isMinimized()
+    ? "minimized"
+    : !win.isVisible()
+      ? "hidden"
+      : win.isFocused()
+        ? null
+        : "inactive";
+  if (mode) saveDesktopState({ resume: { mode, at: Date.now() } });
+}
+
 function showMainWindow(): void {
   const win = mainWindow;
   if (!win || win.isDestroyed()) {
@@ -973,7 +1007,17 @@ function createWindow(): void {
   // below: the module loads after the shell's first frame, not in the same
   // moment React mounts, and the guest itself waits for an API-quiet window.
   trackWindow(win);
-  if (initialState.maximized) win.maximize();
+  const resume = freshResume(initialState.resume, Date.now());
+  if (initialState.resume) {
+    initialState = { ...initialState, resume: undefined };
+    saveDesktopState({ resume: undefined });
+  }
+  // Maximizing shows a window, so one that stays away maximizes when opened.
+  if (initialState.maximized) {
+    if (resume === "hidden" || resume === "minimized")
+      win.once("show", () => win.maximize());
+    else win.maximize();
+  }
 
   // Camera scanning is phone-only: no permission handler is registered, so
   // Chromium denies every permission request (including media) by default.
@@ -989,7 +1033,9 @@ function createWindow(): void {
   });
 
   win.once("ready-to-show", () => {
-    win.show();
+    if (resume === "inactive") win.showInactive();
+    else if (resume === "minimized") win.minimize();
+    else if (resume !== "hidden") win.show();
     warmGuestTimer = setTimeout(() => {
       warmGuestTimer = null;
       void loadWhatsApp().then(
@@ -1148,11 +1194,13 @@ async function onReady(): Promise<void> {
 
   registerIpc();
   registerWhatsAppIpc();
+  trackInput();
   initUpdater(
     isTrustedSender,
     () => mainWindow,
-    () => {
+    (quiet) => {
       quitting = true;
+      if (quiet) rememberWindowForRestart();
     },
   );
   initialState = await statePromise;

@@ -134,6 +134,30 @@ flowchart TD
   Download -->|"Offline or failure"| Current
 ```
 
+## Desktop and web updates
+
+- **Desktop (Windows and Linux):** a new version downloads by itself, also while the app sits in the tray. The sidebar shows the download, then **Restart to update**.
+- **Restart by itself:** after 10 minutes without a key, click or movement in the app, a downloaded update restarts the app. It waits while a form has unsaved changes, a save has no answer, a dialog is open or the computer is offline. It tries once for each version, and closing the app also installs it.
+- **Nothing is lost:** the app opens again on the same page with the same work tabs and the calculator with its sums. A window that was hidden, minimized or behind other windows stays that way.
+- **Desktop (macOS):** the sidebar offers the download, and the person installs it.
+- **Web:** the menu shows **New version available** with **Reload**. A page never reloads by itself.
+- A restart or reload asked for while a form has unsaved changes warns first, and one asked for during an unanswered save is refused.
+
+```mermaid
+flowchart TD
+  New["New version published"] --> Host{"Which app?"}
+  Host -->|"Web"| Reload["Menu: New version available, Reload"]
+  Host -->|"macOS"| Dmg["Sidebar: Download"]
+  Host -->|"Windows and Linux"| Load["Downloads by itself, sidebar shows progress"]
+  Load --> Ready["Sidebar: Restart to update"]
+  Ready -->|"Tap"| Unsaved{"Unsaved work?"}
+  Ready -->|"10 quiet minutes"| Safe{"Unsaved work, open dialog or offline?"}
+  Safe -->|"Yes"| Ready
+  Safe -->|"No"| Restart["Restart, same page, tabs and calculator"]
+  Unsaved -->|"No"| Restart
+  Unsaved -->|"Yes, confirmed"| Restart
+```
+
 ## Firms and money
 
 - Two or more active own firms are allowed at the same time.

@@ -521,6 +521,12 @@ test("opening and closing the popup leaves a long list where it was", async ({
   const dialog = page.getByRole("dialog", { name: "Work device 24" });
   await expect(dialog).toBeVisible();
   await expect(scroll).toHaveJSProperty("scrollTop", position);
+  // Escape belongs to the popup once it holds the focus.
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => element.contains(document.activeElement)),
+    )
+    .toBe(true);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(menuButton).toBeFocused();

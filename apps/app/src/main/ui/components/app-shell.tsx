@@ -53,6 +53,7 @@ import {
   supportsWhatsAppTab,
   type WhatsAppCommand,
 } from "@/lib/platform-whatsapp";
+import { restartCalculator } from "@/lib/restart-memory";
 import { useShell } from "@/store/shell";
 import {
   WHATSAPP_TAB_PATH,
@@ -392,6 +393,25 @@ function CalculatorSidebarButton({
   );
 }
 
+/**
+ * The update card brings the updates store with it, which loads after the first
+ * paint, so its place stays empty until both are here.
+ */
+const UpdateCard = lazyRoute(() =>
+  import("@/ui/components/update-card").then((module) => ({
+    default: module.UpdateCard,
+  })),
+);
+function UpdateSlot(props: { collapsed?: boolean; onNavigate?: () => void }) {
+  return (
+    <LazyLoadBoundary fallback={null}>
+      <Suspense fallback={null}>
+        <UpdateCard {...props} />
+      </Suspense>
+    </LazyLoadBoundary>
+  );
+}
+
 /** Who is signed in, under the company name in the phone menu. */
 function DrawerAccount() {
   const name = useAuth((state) => state.user?.name);
@@ -566,7 +586,10 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   // history entry its page was holding. A sign-in or account change
   // remounts the shell for a different account, so an open calculator there
   // belongs to nobody and closes.
-  const [calculatorOpen, setCalculatorOpen] = useState(false);
+  // An update restart opens it again.
+  const [calculatorOpen, setCalculatorOpen] = useState(
+    () => restartCalculator(useAuth.getState().user?.id)?.open ?? false,
+  );
   const calculatorScope = useRef(accountScope);
   if (calculatorScope.current !== accountScope) {
     calculatorScope.current = accountScope;
@@ -2790,6 +2813,7 @@ function Shell({
                         onNavigate={closeCalculatorForNavigation}
                       />
                       <div className="shell-sidebar-footer">
+                        <UpdateSlot collapsed={!sidebarOpen} />
                         <CalculatorSidebarButton
                           open={calculatorOpen}
                           floating={floatingCalculator}
@@ -3305,6 +3329,7 @@ function Shell({
                                 onNavigate={closeNavigation}
                               />
                             </div>
+                            <UpdateSlot onNavigate={closeNavigation} />
                             <Navigation
                               id="phone-navigation"
                               onNavigate={closeNavigation}

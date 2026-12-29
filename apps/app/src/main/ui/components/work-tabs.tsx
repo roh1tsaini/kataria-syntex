@@ -18,6 +18,7 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { takeRestartTabs } from "@/lib/restart-memory";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { canOpenPath } from "@/ui/lib/route-access";
 import { Plus, X } from "lucide-react";
@@ -243,6 +244,11 @@ export function useCurrentWorkTabs(enabled: boolean, wide = true) {
   useLayoutEffect(() => {
     useWorkTabs.getState().reset();
     clearWorkTabLabels();
+    // The first shell after an update restart gets its tabs back.
+    const saved = takeRestartTabs(useAuth.getState().user?.id);
+    if (saved && enabled && wide)
+      useWorkTabs.getState().restore(saved.tabs, saved.active);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Runs once per workspace, like the reset it follows.
   }, []);
   useLayoutEffect(() => {
     const state = useWorkTabs.getState();

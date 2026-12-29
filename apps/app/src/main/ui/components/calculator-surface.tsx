@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { restartCalculator } from "@/lib/restart-memory";
 import { Check, Copy, Delete } from "lucide-react";
 import {
   calculatorCopyValue,
@@ -17,6 +19,7 @@ import {
   getCalculatorPreview,
   getCalculatorState,
   resetCalculatorState,
+  restoreCalculatorState,
   subscribeCalculator,
   type CalculatorKey,
   type CalculatorState,
@@ -32,6 +35,10 @@ import { Button } from "./ui/button";
 import "./calculator-surface.css";
 
 registerDataCache(resetCalculatorState);
+// An update restart gives back the sums that were on screen.
+restoreCalculatorState(
+  restartCalculator(useAuth.getState().user?.id)?.sums ?? null,
+);
 
 const keypad = [
   "clear",

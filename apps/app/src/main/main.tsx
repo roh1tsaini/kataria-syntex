@@ -29,6 +29,7 @@ import {
   isAndroid,
   prewarmAndroidToken,
 } from "@/lib/platform";
+import { restoreAddress } from "@/lib/restart-memory";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
 import { prewarmDevicePermissions } from "@/lib/device-permissions";
 import { reloadOnStaleChunk } from "@/lib/lazy-route";
@@ -64,6 +65,9 @@ if (location.pathname.endsWith("/index.html")) {
     location.pathname.slice(0, -"index.html".length),
   );
 }
+
+// After an update restart the app opens on the page it closed on.
+restoreAddress();
 
 // Preload AppShell and the active route chunk before awaiting Android storage
 // hydration so chunk fetches overlap with LocalCache.readAll(). No profile is

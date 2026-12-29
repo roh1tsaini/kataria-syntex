@@ -67,6 +67,7 @@ describe("preload bridge", () => {
       "checkForUpdate",
       "onUpdateStatus",
       "restartToUpdate",
+      "idleSeconds",
       "openReleaseUrl",
       "setThemeBackground",
     ]);
