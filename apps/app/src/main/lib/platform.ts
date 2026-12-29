@@ -50,10 +50,9 @@ export function desktopBridge(): DesktopBridge | null {
   return window.desktop ?? null;
 }
 
-/** Web and the desktop app float the calculator panel on wide layouts. The
- *  Android shell gives the calculator the full-screen page at every width,
- *  because a dragged panel inside the WebView is not wanted there. */
-export function supportsFloatingCalculator(): boolean {
+/** Web and the desktop app attach the calculator column on wide layouts. The
+ *  Android shell gives the calculator the full-screen page at every width. */
+export function supportsAttachedCalculator(): boolean {
   const host = detectHost();
   return host === "web" || host === "electron";
 }

@@ -111,55 +111,55 @@
    outer chrome and rounded sheet as the workspace below it. The header height
    tracks both the app bar and a text-scaled circle so enlarged text cannot
    overlap the tape. */
-@media (width < 768px) {
-  .calculator-page {
-    --calculator-phone-header-h: calc(
-      max(var(--app-bar-h), calc(var(--control-h) + var(--space-3) * 2)) +
-        max(var(--safe-area-inset-top), var(--chrome-top-inset))
-    );
-    background: var(--sidebar);
-  }
-  .calculator-page::before {
-    position: absolute;
-    z-index: 0;
-    inset-block: var(--calculator-phone-header-h) 0;
-    inset-inline: 0;
-    border-top: var(--border-w) solid var(--border);
-    border-radius: var(--radius-overlay) var(--radius-overlay)
-      var(--radius-none) var(--radius-none);
-    background: var(--background);
-    content: "";
-    pointer-events: none;
-  }
-  .calculator-page-stage {
-    position: relative;
-    z-index: 1;
-    margin-block-start: var(--calculator-phone-header-h);
-    /* The compact sheet gutter keeps the enlarged-text keypad on one screen. */
-    padding-block-start: var(--space-2);
-  }
-  @media (forced-colors: active) {
-    .calculator-page::before {
-      border-top-color: CanvasText;
-    }
+.calculator-page[data-phone="true"] {
+  --calculator-phone-header-h: calc(
+    max(var(--app-bar-h), calc(var(--control-h) + var(--space-3) * 2)) +
+      max(var(--safe-area-inset-top), var(--chrome-top-inset))
+  );
+  background: var(--sidebar);
+}
+.calculator-page[data-phone="true"]::before {
+  position: absolute;
+  z-index: 0;
+  inset-block: var(--calculator-phone-header-h) 0;
+  inset-inline: 0;
+  border-top: var(--border-w) solid var(--border);
+  border-radius: var(--radius-overlay) var(--radius-overlay) var(--radius-none)
+    var(--radius-none);
+  background: var(--background);
+  content: "";
+  pointer-events: none;
+}
+.calculator-page[data-phone="true"] .calculator-page-stage {
+  position: relative;
+  z-index: 1;
+  margin-block-start: var(--calculator-phone-header-h);
+  /* The compact sheet gutter keeps the enlarged-text keypad on one screen. */
+  padding-block-start: var(--space-2);
+}
+@media (forced-colors: active) {
+  .calculator-page[data-phone="true"]::before {
+    border-top-color: CanvasText;
   }
 }
 
+.calculator-page[data-phone="false"] {
+  /* Below the content top bar when shown, flush with the flat work side. */
+  inset-block-start: var(--calculator-page-top, 0px);
+  inset-block-end: 0;
+  inset-inline: 0;
+  overflow: clip;
+  padding-block-start: 0;
+}
+
 @media (width >= 768px) {
-  .calculator-page {
-    /* Below the content top bar, which is measured rather than guessed, flush
-       with the flat work side it covers. */
-    inset-block-start: var(--calculator-page-top, 0px);
-    inset-block-end: 0;
-    inset-inline: 0;
+  .calculator-page[data-phone="false"] {
     border-top: var(--border-w) solid var(--border);
-    overflow: clip;
-    padding-block-start: 0;
   }
 
   /* Closed, the calculator page expands left beside the icon rail with the
      work side it covers. */
-  .app-shell-root[data-sidebar="closed"] .calculator-page {
+  .app-shell-root[data-sidebar="closed"] .calculator-page[data-phone="false"] {
     inset-inline-start: calc(
       var(--sidebar-collapsed-w) - var(--sidebar-closed-w)
     );

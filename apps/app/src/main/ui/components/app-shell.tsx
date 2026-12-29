@@ -45,7 +45,7 @@ import { lazyRoute } from "@/lib/lazy-route";
 import {
   desktopWindow,
   hapticTap,
-  supportsFloatingCalculator,
+  supportsAttachedCalculator,
   supportsWorkTabs,
 } from "@/lib/platform";
 import {
@@ -101,7 +101,11 @@ import {
 } from "@/ui/lib/keyboard-inset";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
-import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
+import {
+  useFormFactor,
+  useSidebarOpen,
+  useWideLayout,
+} from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
   SettingsReturnContext,
@@ -160,23 +164,17 @@ const loadCalculatorPage = () =>
   import("@/ui/components/calculator-page").then((module) => ({
     default: module.CalculatorPage,
   }));
-const loadCalculatorPanel = () =>
-  import("@/ui/components/calculator-panel").then((module) => ({
-    default: module.CalculatorPanel,
-  }));
 const loadCalculatorDock = () =>
   import("@/ui/components/calculator-dock").then((module) => ({
     default: module.CalculatorDock,
   }));
 const CalculatorPage = lazyRoute(loadCalculatorPage);
 const CalculatorDock = lazyRoute(loadCalculatorDock);
-const CalculatorPanel = lazyRoute(loadCalculatorPanel);
 const prefetchCalculatorPage = () => {
   void CalculatorPage.preload().catch(() => {});
 };
-const prefetchCalculatorPanel = () => {
+const prefetchCalculatorDock = () => {
   void CalculatorDock.preload().catch(() => {});
-  void CalculatorPanel.preload().catch(() => {});
 };
 /** The key each forwarded WhatsApp shortcut stands for, with Ctrl held. */
 const WHATSAPP_COMMAND_KEYS: Record<WhatsAppCommand, string> = {
@@ -347,21 +345,21 @@ const RouteLinks = memo(function RouteLinks({
 /**
  * The wide top row's Calculator icon, between Search and the sidebar toggle.
  * Where the calculator is a page of its own it opens that page; everywhere else
- * it opens and closes the joined column or the window.
+ * it opens and closes the attached side column.
  */
 function CalculatorTopButton({
   open,
-  floating,
+  attached,
   onOpen,
 }: {
   open: boolean;
-  /** True where the calculator is the movable panel rather than a page. */
-  floating: boolean;
+  /** True where the calculator is the attached column rather than a page. */
+  attached: boolean;
   onOpen: (trigger: HTMLButtonElement) => void;
 }) {
-  const prefetch = floating ? prefetchCalculatorPanel : prefetchCalculatorPage;
+  const prefetch = attached ? prefetchCalculatorDock : prefetchCalculatorPage;
   const tooltip = useTooltip(
-    floating && open ? "Close calculator" : "Calculator",
+    attached && open ? "Close calculator" : "Calculator",
   );
   return (
     <Button
@@ -371,9 +369,8 @@ function CalculatorTopButton({
       className="shell-calculator-trigger"
       {...tooltip}
       aria-label="Calculator"
-      aria-current={open && !floating ? "page" : undefined}
-      aria-haspopup={floating ? "dialog" : undefined}
-      aria-expanded={floating ? open : undefined}
+      aria-current={open && !attached ? "page" : undefined}
+      aria-expanded={attached ? open : undefined}
       onPointerEnter={(event) => {
         prefetch();
         tooltip.onPointerEnter(event);
@@ -1746,13 +1743,13 @@ function Shell({
   const outlet = useOutlet();
   const choice = useChoiceHost();
   const phone = useFormFactor();
+  const wideLayout = useWideLayout();
   const user = useAuth((state) => state.user);
-  // Kept mounted from the first open until its own exit reports back, so a page
-  // can animate both directions and the panel closes on its own transition
-  // without the shell remounting either of them. A shell that mounts with the
-  // calculator already open, which is what a window crossing the breakpoint
-  // does, holds the presentation that arrives instead of waiting for another
-  // tap.
+  // Kept mounted from the first open until its own exit reports back, so the
+  // page and the attached column animate both directions without remounting.
+  // A shell that mounts with the calculator already open, which is what a
+  // window crossing the breakpoint does, holds the presentation that arrives
+  // instead of waiting for another tap.
   const [calculatorHold, setCalculatorHold] = useState(calculatorOpen);
   const calculatorMounted = calculatorOpen || calculatorHold;
   // Read by the handlers below, so a trigger tapped twice never races state.
@@ -1760,28 +1757,78 @@ function Shell({
   calculatorOpenRef.current = calculatorOpen;
   const calculatorOpenerRef = useRef<HTMLElement | null>(null);
   const calculatorTriggerRef = useRef<HTMLButtonElement>(null);
-  const calculatorPanelRef = useRef<HTMLElement>(null);
-  // The wide web and desktop shells float the calculator beside the workspace so
-  // a form stays readable and clickable while a figure is worked out. The phone
-  // and the Android shell give it the whole screen, because a dragged panel
-  // inside a WebView is not wanted there.
-  const floatingCalculator = !phone && supportsFloatingCalculator();
-  // Joined to the sidebar it covers nothing and stays through page changes;
-  // detached it is the movable window. A narrow window has room only for that.
-  const dockChosen = useCalculatorDock((state) => state.docked);
-  const setDocked = useCalculatorDock((state) => state.setDocked);
+  const calculatorDockRef = useRef<HTMLElement>(null);
+  // Wide web and desktop attach the calculator column to either side from
+  // 768px up. Phone, Android at every width, and a wide shell held below
+  // 768px by unsaved work use the full-screen Calculator page instead.
+  const attachedCalculator =
+    !phone && wideLayout && supportsAttachedCalculator();
+  const calculatorSide = useCalculatorDock((state) => state.side);
+  const setCalculatorSide = useCalculatorDock((state) => state.setSide);
   const dockRoom = useSyncExternalStore(subscribeDockRoom, hasDockRoom);
-  const calculatorDocked = floatingCalculator && dockChosen && dockRoom;
   const calculatorJoined = useShell((state) => state.calculatorJoined);
-  /** The full-screen presentation, which is every open that does not float. */
-  const calculatorPageOpen = calculatorOpen && !floatingCalculator;
+  const setCalculatorJoined = useShell((state) => state.setCalculatorJoined);
+  const dropSidebarBesideCalculator = useShell(
+    (state) => state.dropSidebarBesideCalculator,
+  );
+  const openSidebarFromNarrowCalculator = useShell(
+    (state) => state.openSidebarFromNarrowCalculator,
+  );
+  const calculatorAttachedOpenRef = useRef(false);
+  calculatorAttachedOpenRef.current = calculatorOpen && attachedCalculator;
+  const swapFrameRef = useRef(0);
+  const shouldKeepJoined = useCallback(
+    () => calculatorAttachedOpenRef.current,
+    [],
+  );
+  /** The full-screen presentation, used wherever the column cannot attach. */
+  const calculatorPageOpen = calculatorOpen && !attachedCalculator;
+  const calculatorRight = calculatorJoined && calculatorSide === "right";
+  useLayoutEffect(() => {
+    if (!calculatorAttachedOpenRef.current) setCalculatorJoined(false);
+  }, [attachedCalculator, calculatorOpen, setCalculatorJoined]);
+  useLayoutEffect(() => {
+    if (!dockRoom) dropSidebarBesideCalculator();
+  }, [dockRoom, dropSidebarBesideCalculator]);
+  useLayoutEffect(() => {
+    if (!calculatorRight) return;
+    document.documentElement.setAttribute("data-calculator-right", "true");
+    return () => {
+      document.documentElement.removeAttribute("data-calculator-right");
+    };
+  }, [calculatorRight]);
+  useLayoutEffect(
+    () => () => {
+      if (swapFrameRef.current) cancelAnimationFrame(swapFrameRef.current);
+      document.documentElement.removeAttribute("data-calculator-swap");
+      useShell.getState().setCalculatorJoined(false);
+    },
+    [],
+  );
+  const moveCalculatorSide = useCallback(() => {
+    const next = calculatorSide === "left" ? "right" : "left";
+    const root = rootRef.current;
+    if (root) root.setAttribute("data-calculator-swap", "true");
+    document.documentElement.setAttribute("data-calculator-swap", "true");
+    if (swapFrameRef.current) cancelAnimationFrame(swapFrameRef.current);
+    // Hold the swap flag across commit and first painted frame so swapping
+    // sides is one clean cut with no slide or page bounce.
+    swapFrameRef.current = requestAnimationFrame(() => {
+      swapFrameRef.current = requestAnimationFrame(() => {
+        swapFrameRef.current = 0;
+        rootRef.current?.removeAttribute("data-calculator-swap");
+        document.documentElement.removeAttribute("data-calculator-swap");
+      });
+    });
+    setCalculatorSide(next);
+  }, [calculatorSide, setCalculatorSide]);
   // Warm the wide Search dialog and the Calculator presentation this shell
   // opens once the page is idle, so the first open does not wait on a lazy
   // chunk download. Phone Search lives in the shell bundle already.
   useEffect(() => {
     const warm = () => {
       if (!phone) preloadSearchDialog();
-      if (floatingCalculator) prefetchCalculatorPanel();
+      if (attachedCalculator) prefetchCalculatorDock();
       else prefetchCalculatorPage();
     };
     if (typeof window.requestIdleCallback === "function") {
@@ -1790,14 +1837,13 @@ function Shell({
     }
     const timer = window.setTimeout(warm, 200);
     return () => window.clearTimeout(timer);
-  }, [phone, floatingCalculator]);
+  }, [phone, attachedCalculator]);
   // The Search launcher takes focus before the closing drawer finishes. The
   // Calculator page is an ordinary page of the shell, so the drawer stays modal
-  // over it and keeps its usual Escape and focus behaviour; only the floating
-  // panel, which paints beside an interactive workspace, leaves the drawer
-  // non-modal.
+  // over it and keeps its usual Escape and focus behaviour; only the attached
+  // column beside an interactive workspace leaves the drawer non-modal.
   const drawerModal =
-    choice.current === null && !(floatingCalculator && calculatorOpen);
+    choice.current === null && !(attachedCalculator && calculatorOpen);
   function openSearch(trigger?: HTMLElement | null) {
     if (!phone) preloadSearchDialog();
     if (hasPendingSave()) {
@@ -1933,7 +1979,7 @@ function Shell({
       if (calculatorOpenRef.current) {
         const page =
           pageRef.current?.querySelector<HTMLElement>(".calculator-page");
-        (page ?? calculatorPanelRef.current)?.focus({ preventScroll: true });
+        (page ?? calculatorDockRef.current)?.focus({ preventScroll: true });
         return;
       }
       setCalculatorHold(true);
@@ -2444,9 +2490,9 @@ function Shell({
   // The Calculator page is on screen from its first entry frame until its own
   // exit reports back. One attribute on the column says so, which is how the
   // phone hides the floating action and the bottom-left search circle without a
-  // document-wide `:has()` scan. The floating panel never sets it, because the
-  // workspace beside the panel stays on screen and stays interactive.
-  const calculatorPageMounted = calculatorMounted && !floatingCalculator;
+  // document-wide `:has()` scan. The attached column never sets it, because
+  // the workspace beside it stays on screen and stays interactive.
+  const calculatorPageMounted = calculatorMounted && !attachedCalculator;
   useLayoutEffect(() => {
     setBoolAttr(
       pageRef.current,
@@ -2466,9 +2512,9 @@ function Shell({
   /** Leaving for another page never pulls focus back to a trigger. */
   const closeCalculatorForNavigation = useCallback(() => {
     // Only the full-screen page is in the way of the page being opened.
-    if (floatingCalculator) return;
+    if (attachedCalculator) return;
     closeCalculator({ restoreFocus: false });
-  }, [closeCalculator, floatingCalculator]);
+  }, [closeCalculator, attachedCalculator]);
 
   // Any move to another place leaves the calculator behind, because the
   // destination is what the person asked for. The page's own history entry
@@ -2488,6 +2534,14 @@ function Shell({
   }, [calculatorRoute, closeCalculatorForNavigation]);
 
   function toggleWideSidebar(moveFocus: boolean) {
+    if (calculatorAttachedOpenRef.current && !dockRoom && !sidebarOpen) {
+      // Below 1100px the sidebar and calculator cannot both stay open: opening
+      // the sidebar closes the calculator (keeping its sums) and opens it.
+      closeCalculator({ restoreFocus: false });
+      openSidebarFromNarrowCalculator();
+      sidebarFocusRef.current = moveFocus;
+      return;
+    }
     sidebarFocusRef.current = moveFocus;
     toggleSidebar(sidebarOpen);
   }
@@ -2724,6 +2778,7 @@ function Shell({
             ref={rootRef}
             data-sidebar={sidebarOpen ? "open" : "closed"}
             data-calculator-docked={calculatorJoined || undefined}
+            data-calculator-side={calculatorSide}
             className="app-shell-root"
           >
             <a href="#main-content" className="shell-skip-link">
@@ -2775,9 +2830,9 @@ function Shell({
                         </Button>
                         <CalculatorTopButton
                           open={calculatorOpen}
-                          floating={floatingCalculator}
+                          attached={attachedCalculator}
                           onOpen={(trigger) =>
-                            floatingCalculator && calculatorOpen
+                            attachedCalculator && calculatorOpen
                               ? closeCalculator()
                               : openCalculator(trigger)
                           }
@@ -2829,21 +2884,26 @@ function Shell({
                   </div>
                 )}
               </aside>
-              {calculatorMounted && calculatorDocked && (
-                <LazyLoadBoundary
-                  fallback={null}
-                  onError={calculatorLoadFailed}
-                >
-                  <Suspense fallback={null}>
-                    <CalculatorDock
-                      ref={calculatorPanelRef}
-                      open={calculatorOpen}
-                      onDetach={() => setDocked(false)}
-                      onClose={() => closeCalculator()}
-                    />
-                  </Suspense>
-                </LazyLoadBoundary>
-              )}
+              {calculatorMounted &&
+                attachedCalculator &&
+                calculatorSide === "left" && (
+                  <LazyLoadBoundary
+                    fallback={null}
+                    onError={calculatorLoadFailed}
+                  >
+                    <Suspense fallback={null}>
+                      <CalculatorDock
+                        ref={calculatorDockRef}
+                        side="left"
+                        hasTopbar={hasTopbar}
+                        open={calculatorOpen}
+                        onMoveSide={moveCalculatorSide}
+                        onClose={() => closeCalculator()}
+                        shouldKeepJoined={shouldKeepJoined}
+                      />
+                    </Suspense>
+                  </LazyLoadBoundary>
+                )}
               {/* Outside the page column so its slide never carries the copy:
                   it paints the glyph that just left the corner under the one
                   that arrived, so no frame of the swap shows an empty circle. */}
@@ -3182,24 +3242,26 @@ function Shell({
                   other. It reads only the choice scope and the stores, so the
                   shell body is as close to the page as it needs to be. */}
               <PageLauncher />
-              {/* The floating panel portals itself to the document, so it
-                  stands beside the workspace as a popup instead of inheriting
-                  the page column's stacking context or its clip. */}
-              {calculatorMounted && floatingCalculator && !calculatorDocked && (
-                <LazyLoadBoundary
-                  fallback={null}
-                  onError={calculatorLoadFailed}
-                >
-                  <Suspense fallback={null}>
-                    <CalculatorPanel
-                      ref={calculatorPanelRef}
-                      open={calculatorOpen}
-                      onAttach={dockRoom ? () => setDocked(true) : undefined}
-                      onClose={() => closeCalculator()}
-                    />
-                  </Suspense>
-                </LazyLoadBoundary>
-              )}
+              {calculatorMounted &&
+                attachedCalculator &&
+                calculatorSide === "right" && (
+                  <LazyLoadBoundary
+                    fallback={null}
+                    onError={calculatorLoadFailed}
+                  >
+                    <Suspense fallback={null}>
+                      <CalculatorDock
+                        ref={calculatorDockRef}
+                        side="right"
+                        hasTopbar={hasTopbar}
+                        open={calculatorOpen}
+                        onMoveSide={moveCalculatorSide}
+                        onClose={() => closeCalculator()}
+                        shouldKeepJoined={shouldKeepJoined}
+                      />
+                    </Suspense>
+                  </LazyLoadBoundary>
+                )}
             </div>
             {phone && drawerModule && navigationHandle && (
               <drawerModule.Drawer.Provider>

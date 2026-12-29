@@ -1,7 +1,7 @@
-/* The calculator's one instrument, the same in the sidebar column, the detached
-   window and the phone page: past sums, then the screen, then the keypad. Only
-   the key size differs per host. Colors are token-only. Four tonal tiers read as
-   four jobs (digits, utility, operator, equals) in every skin, light and dark,
+/* The calculator's one instrument, the same in the attached side column and
+   the phone page: past sums, then the screen, then the keypad. Only the key
+   size differs per host. Colors are token-only. Four tonal tiers read as four
+   jobs (digits, utility, operator, equals) in every skin, light and dark,
    standard through Maximum contrast, solid surfaces and forced colors. */
 
 .calculator-surface {

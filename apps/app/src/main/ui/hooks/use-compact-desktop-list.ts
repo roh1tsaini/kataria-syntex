@@ -4,7 +4,7 @@ import { useSidebarOpen } from "@/ui/hooks/use-form-factor";
 
 /** The window width a one-line list needs, with the sidebar open. */
 const LIST_W = 1280;
-/** What a calculator joined to the sidebar takes from the page. */
+/** What an attached calculator column takes from the page on either side. */
 const DOCK_W = 288;
 /** What closing the sidebar gives back to the page. */
 const RAIL_GAIN_W = 196;

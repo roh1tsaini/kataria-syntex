@@ -93,8 +93,8 @@ function visibleWorkPages(): HTMLElement[] {
 
 /**
  * An open app dialog; `null` unregisters on unmount. Only popups that own
- * `role="dialog"` register, so the shell's own navigation drawer and the
- * floating calculator (neither of which blocks a shortcut) never do.
+ * `role="dialog"` register, so the shell's own navigation drawer (which does
+ * not block a shortcut) never does.
  */
 function setDialogElement(owner: object, element: HTMLElement | null): void {
   if (element) dialogs.set(owner, element);
@@ -114,9 +114,9 @@ export function hasOpenDialog(ignoreLauncher = false): boolean {
 
 /**
  * True while a dialog blocks work in the shell: every form, sheet and
- * confirmation that registers, plus the search surfaces. The floating
- * calculator and the navigation drawer never register, so they stay open to
- * shortcuts and tab changes.
+ * confirmation that registers, plus the search surfaces. The attached
+ * calculator column and the navigation drawer never register, so they stay open
+ * to shortcuts and tab changes.
  */
 export function hasOpenWorkDialog(): boolean {
   return hasOpenDialog();

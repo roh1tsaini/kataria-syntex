@@ -38,6 +38,23 @@
     left: auto;
     translate: none;
     width: min(var(--toast-w), calc(100vw - var(--gutter) * 2));
+    transition: right var(--duration-navigation) var(--ease-surface);
+  }
+  :root[data-calculator-right="true"] .toast-region:not([data-docked]) {
+    right: calc(
+      max(var(--gutter), var(--safe-area-inset-right)) +
+        var(--calculator-dock-w)
+    );
+    width: min(
+      var(--toast-w),
+      calc(
+        100vw - var(--calculator-dock-w) - var(--sidebar-collapsed-w) -
+          var(--gutter) * 2
+      )
+    );
+  }
+  :root[data-calculator-swap="true"] .toast-region {
+    transition: none;
   }
 }
 
@@ -412,6 +429,12 @@
   .toast-more-dot {
     forced-color-adjust: none;
     background: Mark;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-region {
+    transition: none;
   }
 }
 

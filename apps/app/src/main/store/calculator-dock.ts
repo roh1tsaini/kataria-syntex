@@ -1,29 +1,31 @@
 import { create } from "zustand";
 
-const KEY = "threads-calculator-docked.v1";
-/** Below this the page beside a joined calculator would be too narrow. */
+export type CalculatorSide = "left" | "right";
+
+const SIDE_KEY = "threads-calculator-side.v1";
+/** Below this the sidebar and attached calculator cannot both stay open. */
 const ROOM_QUERY = "(min-width: 1100px)";
 
-function readDocked(): boolean {
+function readSide(): CalculatorSide {
   try {
-    return localStorage.getItem(KEY) !== "0";
+    return localStorage.getItem(SIDE_KEY) === "right" ? "right" : "left";
   } catch {
-    return true;
+    return "left";
   }
 }
 
 type CalculatorDockState = {
-  /** The person's choice on this device; joined to the sidebar by default. */
-  docked: boolean;
-  setDocked: (docked: boolean) => void;
+  /** Which side the wide calculator column attaches to on this device. */
+  side: CalculatorSide;
+  setSide: (side: CalculatorSide) => void;
 };
 
 export const useCalculatorDock = create<CalculatorDockState>()((set) => ({
-  docked: readDocked(),
-  setDocked: (docked) => {
-    set({ docked });
+  side: readSide(),
+  setSide: (side) => {
+    set({ side });
     try {
-      localStorage.setItem(KEY, docked ? "1" : "0");
+      localStorage.setItem(SIDE_KEY, side);
     } catch {
       // The choice still holds until the app closes.
     }

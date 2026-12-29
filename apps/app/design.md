@@ -62,7 +62,7 @@ flowchart TB
   subgraph Wide["Wide"]
     W1["Sidebar track"] --> W2["Work tab bar and page"]
     W2 --> W3["Sticky work actions"]
-    W3 --> W4["Calculator panel"]
+    W3 --> W4["Attached calculator column"]
     W4 --> W5["Dialogs"]
     W5 --> W6["Popovers"]
     W6 --> W7["Toasts"]
@@ -207,7 +207,7 @@ Physical Android verification across API 24 to 36 stays an open item in [backlog
 | ------- | ------------------ | ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Control | `--radius-control` | 8px                | 14px               | Buttons with control shape, fields, selects, calendar cells, wide work tabs, wide sidebar rows and the company switcher, wide Settings rail, scanner brackets |
 | Surface | `--radius-surface` | 12px               | 20px               | Command palette, cards, summary strips, tiles, menus, sheet panels                                                                                            |
-| Overlay | `--radius-overlay` | 16px, 20px padding | 28px, 20px padding | Dialogs, sheet islands, floating calculator                                                                                                                   |
+| Overlay | `--radius-overlay` | 16px, 20px padding | 28px, 20px padding | Dialogs, sheet islands                                                                                                                                        |
 | Capsule | `--radius-capsule` | 8px                | full               | Labelled buttons, chips, register search and sort, segmented switches and their thumb, quick dates                                                            |
 
 - Wide corners stay crisp beside the flat two-sided shell; phones keep the softer touch set and full capsules. Icon-only circles, calendar days, count badges, toggles and calculator keys stay fully round (`--radius-full`) on both.
@@ -390,7 +390,7 @@ Five curves, one job each, and every duration is a token so no screen invents it
 | Dialog exit       | 80ms           | A closing wide dialog                                                     |
 | Page              | 90ms           | A page arriving after a page change                                       |
 | Morph open        | 110ms          | Every opening overlay, morph and glyph swap                               |
-| Navigation exit   | 110ms          | The joined calculator closing beside a sidebar that stays closed          |
+| Navigation exit   | 110ms          | The attached calculator closing beside a sidebar that stays closed        |
 | Tab reorder       | 120ms          | A tab sliding into its new slot                                           |
 | Sheet exit        | 120ms          | A closing phone island and its scrim                                      |
 | Theme             | 120ms          | A light and dark mode switch                                              |
@@ -410,7 +410,7 @@ Five curves, one job each, and every duration is a token so no screen invents it
 - **Forms open ready.** Each register loads its own form and detail pages once it is idle, so the first open plays the page change straight into its content.
 
 - **A wide dialog settles on one step.** Plain, form and alert dialogs are centered cards: lift 6px from 0.96 scale over 130ms on the surface curve, and leave in 80ms on the exit curve. A phone island keeps sheet motion. Give the search launcher the same `@starting-style` step so a lazy palette still enters after its chunk loads; reduced motion lands it immediately.
-- **The floating calculator takes the wide dialog's step.** It lifts from that same scale on the overlay entrance, and its opacity and transform leave on the exit curve while the panel is still painted, so `display: none` lands only after they end.
+- **The attached calculator slides on the navigation step.** Opening on either side runs over 160ms on the surface curve, mirrored on the right, and closing runs over 160ms when the sidebar reopens with it or 110ms when the sidebar stays closed. Swapping sides cuts directly with no slide or page bounce.
 - **Sheet height morphs glide on the navigation step.** When an open phone sheet or action sheet changes height by at least 4px, keep its bottom edge anchored and glide its real height over `--duration-navigation` (160ms) with `--ease-surface`. Top bar, rounded corners and border stay intact in both directions, and mid-flight changes reverse from the live height.
 - **Nested choice views.** Switching between primary and nested choice views softly fades the incoming view over `--duration-morph-open` (110ms) with `--ease-surface`. A phone picker or choice sheet inside a form island fills that same island through its choice slot, with the shared top bar and a **Back to form** step, instead of opening a second sheet over it. Selected options in a phone sheet keep a clear row with a right-aligned primary check; only the row under the pointer or keyboard takes the accent fill.
 - **Anchored popups retract toward their trigger.** A closing menu, select or popover moves 4px away from its anchor side, scales to 0.96 and leaves on its anchored origin, so the exit reads as returning to the control that opened it.
@@ -460,7 +460,7 @@ Each shortcut declines while a popup, an overlay or a work page already owns the
 
 Scroll containers clip cleanly at their edges: lists, tables, chip rows and popups paint no gradient vignette or fade mask over cut content, and a pinned table column or header marks a cut edge with a crisp hairline border instead. The phone page sheet clips its scrolled content at its curved top corners and marks the top edge with a crisp `--border` hairline. Its header backdrop (`.mobile-shell-header-backdrop`) stays transparent at every scroll offset, with no fill, bottom divider, blur, mask or fade. Every container keeps its own padding and scroll padding where a focused control needs room.
 
-**Scrollbars.** Hide scrollbar rails with `scrollbar-width: none` and `::-webkit-scrollbar { display: none }` on horizontal chip strips, tab bars, menus, popovers, search results and expanded toasts. Guard vertical-only popups, menus, dialogs and sheets with `overflow-x: hidden` (or `clip`) so a stray horizontal scrollbar never appears. Keep subtle thin rails only on long scrolling pages, wide sidebar navigation, wide overflowing data tables and wide entry tables.
+**Scrollbars.** Hide scrollbar rails with `scrollbar-width: none` and `::-webkit-scrollbar { display: none }` on horizontal chip strips, tab bars, menus, popovers, the sidebar menu on every width, search results and expanded toasts. Guard vertical-only popups, menus, dialogs and sheets with `overflow-x: hidden` (or `clip`) so a stray horizontal scrollbar never appears. Keep subtle thin rails only on long scrolling pages, wide overflowing data tables and wide entry tables.
 
 ### 3.3 Notifications
 
@@ -575,18 +575,17 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 ### Calculator
 
 - **One layout everywhere, top to bottom:** past sums, the screen, the keypad. A finished sum moves up one step into History, and nothing ever covers the keys. Hosts change the frame and the key size only.
-- **Three hosts.** Joined to the sidebar on a wide window from 1100px, which is the default. Detached as a movable window. A full-screen page on phones and on Android at every width.
-- **Joined:** the sidebar closes to its icon rail and a 288px column in its tone opens beside it, starting under the wordmark row, while the page moves across, so nothing is covered. Both travel on one shared step. It stays open through page changes. Closing or detaching the calculator, or a window too narrow to join, brings the sidebar back as it was. The sidebar can still be opened beside it, and one opened that way stays open afterwards. Lists choose cards or one-line rows by the width that is left ([use-compact-desktop-list.ts](src/main/ui/hooks/use-compact-desktop-list.ts)).
-- **Detached:** the same column as a window on `--radius-overlay` with a hairline border and no shadow. The whole bar drags, arrow keys on the title move it, Shift with an arrow key resizes it, and all edges and corners resize it. It reopens at its last size and place.
-- **The bar** reads **Calculator** at the start and ends with two quiet square buttons: **Detach calculator** or **Attach to sidebar**, then **Close calculator**. The choice is remembered on the device. A window under 1100px has no room to attach, so it offers only the detached window.
-- The **Calculator** icon in the sidebar's top row, between Search and the toggle, opens and closes it and keeps the hover fill while it is open. Escape inside it closes it.
+- **Two hosts.** An attached 288px column on wide web and desktop windows from 768px (left by default, or right). A full-screen page on phones, on Android at every width, and when unsaved work holds the wide shell below 768px. The calculator never floats.
+- **Attached column:** the sidebar closes to its icon rail and a 288px column in its tone opens beside it on the left (starting under the wordmark row, hairline on its right edge) or on the right edge (starting beneath the top bar when one is present, or at the window top with no top bar, hairline on its left edge). The page, sticky bars, actions, scroll area and wide corner notifications move over so nothing is covered, while work tabs, the top bar and window controls keep their full width and position. Opening and closing travel on one shared step, mirrored on the right, and swapping sides is one clean cut with no bounce that keeps the sum, history, focus and sidebar state. DOM and Tab order follow the visual side (left between sidebar and page; right after the page). It stays open through page changes. Closing it brings the sidebar back as it was. From 1100px the sidebar can still be opened beside it, and one opened that way stays open afterwards; from 768px to 1099px opening the sidebar closes the calculator (keeping sums) and narrowing below 1100px with both open keeps the calculator and drops the sidebar to its rail. Lists choose cards or one-line rows by the width that is left ([use-compact-desktop-list.ts](src/main/ui/hooks/use-compact-desktop-list.ts)).
+- **The bar** reads **Calculator** at the start and ends with two quiet square buttons: **Move to right side** (when on the left) or **Move to left side** (when on the right), with the matching tooltip, then **Close calculator**. The side is remembered on the device.
+- The **Calculator** icon in the sidebar's top row, between Search and the toggle, opens and closes it and keeps the hover fill while it is open. Escape inside it closes it and returns focus to the opener.
 - **History** takes the room the screen and the keys leave. Each row holds the sum at the start in muted ink and its result at the end in weight 600; the newest rests beside the screen, and older rows fade out under the heading. Tapping a row puts its result on the screen. **Clear** empties it. An empty History says **Finished sums appear here**.
 - **The screen** is one framed card on `--card` and `--radius-surface`: the sum in one muted line, the answer as the loudest type on the instrument, then **Copy** at the start and the running total, for example `= 1,25,000`, at the end. A long answer shrinks to one line instead of moving the keys, and an error replaces it in the destructive ink.
 - **Keys** are one four by five grid on `--radius-capsule`: crisp rounded keys on wide layouts, full capsules on a phone. Four tones carry four jobs: digits on `--card`, **C**, backspace and percent one step darker, operators tinted from the skin's primary, and **Equals** solid primary. The waiting operator deepens. Every key flashes when typed and gives a short haptic tap, firmer for **Equals** and **Clear**.
-- **Key size:** 44px joined (36px in a window under 620px tall), `clamp(36px, 8cqb, 60px)` detached, `clamp(48px, 8.4dvh, 72px)` on the page, and never under the touch minimum on a coarse pointer.
-- **The page** keeps the shell's menu circle, centered **Calculator** title and close circle.
+- **Key size:** 44px attached (36px in a window under 620px tall), `clamp(48px, 8.4dvh, 72px)` on the page, and never under the touch minimum on a coarse pointer. A short touch window hides past sums so every key stays reachable.
+- **The page** keeps the shell's menu circle, centered **Calculator** title and close circle on phone; when unsaved work holds the wide shell below 768px it shows its own centered **Calculator** title and close circle, and widening back returns to the attached column with sums kept.
 
-[calculator-surface.tsx](src/main/ui/components/calculator-surface.tsx) with [calculator-dock.tsx](src/main/ui/components/calculator-dock.tsx), [calculator-panel.tsx](src/main/ui/components/calculator-panel.tsx) and [calculator-page.tsx](src/main/ui/components/calculator-page.tsx).
+[calculator-surface.tsx](src/main/ui/components/calculator-surface.tsx) with [calculator-dock.tsx](src/main/ui/components/calculator-dock.tsx) and [calculator-page.tsx](src/main/ui/components/calculator-page.tsx).
 
 ### Weight input
 
@@ -770,7 +769,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - **The attach card** is a card surface inside a transparent view up to 384px wide, sitting 4px from the canvas right edge and 84px above its bottom, which leaves 96px of clearance above WhatsApp's composer while every pixel outside the view stays clickable.
 - **Theme**: WhatsApp follows the app's light or dark mode through the system color scheme (`prefers-color-scheme`), and WhatsApp's own Theme setting stays in charge: if the user picks Light or Dark inside WhatsApp, it stays. No script is injected into WhatsApp Web.
 - **Menus over WhatsApp.** The account menu and the `+` new work tab menu draw on a transparent overlay view above WhatsApp, using the app's own menu surface, rows, icons, checks and motion, so WhatsApp stays visible behind them. The view is only as large as the menu, and every pixel outside it stays clickable. Escape, Tab, an outside click or a pick closes the menu, and Escape or Tab returns focus to the trigger. Web and Android keep their in-page menus.
-- **What hides WhatsApp.** A dialog or the detached calculator hides WhatsApp while it is open, and any other overlay hides it only when its box overlaps the WhatsApp canvas. The expanded docked notification stack hides WhatsApp only where it reaches the canvas.
+- **What hides WhatsApp.** A dialog hides WhatsApp while it is open, and any other overlay hides it only when its box overlaps the WhatsApp canvas. The expanded docked notification stack hides WhatsApp only where it reaches the canvas. The attached calculator covers nothing on either side and never hides WhatsApp; native WhatsApp bounds follow the narrower page, including when the calculator swaps sides.
 - **Keyboard and motion**: a bidirectional F6 and shift-F6 loop connects the selected tab, the toolbar, WhatsApp, the attach card and the docked notifications.
 - Escape in the toolbar or the attach card returns focus to WhatsApp, and the search and settings shortcuts forward from WhatsApp to the business app, while WhatsApp keeps the sidebar shortcut for bold text.
 

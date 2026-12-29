@@ -1,6 +1,7 @@
-/* Calculator joined to the wide sidebar, and the bar both wide hosts share. The
-   sidebar grows by one column in the sidebar's own tone and the page moves
-   across, so nothing is covered. */
+/* Calculator attached to the left or right side of the wide shell, and the bar
+   it wears. Left joins the sidebar; right sits on the window edge beneath the
+   top bar (or at the window top when there is no top bar). The page moves over
+   so nothing is covered. */
 
 .calculator-bar {
   display: flex;
@@ -27,7 +28,6 @@
 }
 
 .calculator-dock {
-  --calculator-dock-w: 288px;
   display: flex;
   flex: 0 0 auto;
   width: var(--calculator-dock-w);
@@ -40,8 +40,28 @@
     visibility 0s;
 }
 
-/* Leaving, the column keeps its place under the wordmark row until it is gone,
-   so it never crosses the wordmark or its buttons. */
+/* Right side occupies the reserved margin-right of the work area, strictly
+   below the top bar when there is one so work tabs, drag regions and caption
+   buttons keep their full width and position. */
+.calculator-dock[data-side="right"] {
+  position: absolute;
+  inset-block-start: var(--calculator-dock-top, 0px);
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  z-index: var(--z-base);
+  transition:
+    width var(--duration-navigation) var(--ease-surface),
+    visibility 0s;
+}
+
+.calculator-dock[data-side="right"][data-topbar="true"] {
+  --calculator-dock-top: calc(
+    max(var(--tl-inset), var(--safe-area-inset-top)) + var(--app-bar-h)
+  );
+}
+
+/* Leaving, the column keeps its place under the wordmark row (left) or the top
+   bar (right) until it is gone, so it never crosses chrome or buttons. */
 .calculator-dock[inert] {
   --dock-exit: var(--duration-navigation-exit);
   width: 0;
@@ -50,6 +70,12 @@
     width var(--dock-exit) var(--ease-surface),
     margin-left var(--dock-exit) var(--ease-surface),
     padding-top 0s var(--dock-exit),
+    visibility 0s var(--dock-exit);
+}
+
+.calculator-dock[data-side="right"][inert] {
+  transition:
+    width var(--dock-exit) var(--ease-surface),
     visibility 0s var(--dock-exit);
 }
 
@@ -78,8 +104,20 @@
   flex-direction: column;
   padding: max(var(--tl-inset), var(--safe-area-inset-top)) var(--space-3)
     max(var(--space-3), var(--safe-area-inset-bottom));
-  border-right: var(--border-w) solid var(--sidebar-border);
   background: var(--sidebar);
+}
+
+.calculator-dock[data-side="left"] .calculator-dock-body {
+  border-right: var(--border-w) solid var(--sidebar-border);
+}
+
+.calculator-dock[data-side="right"] .calculator-dock-body {
+  border-left: var(--border-w) solid var(--sidebar-border);
+}
+
+.calculator-dock[data-side="right"][data-topbar="true"] .calculator-dock-body {
+  padding-top: var(--space-1);
+  border-top: var(--border-w) solid var(--border);
 }
 
 .calculator-dock .calculator-bar {
@@ -87,54 +125,83 @@
   padding-inline-start: var(--space-3);
 }
 
-/* With the sidebar closed the wordmark and its buttons keep the top row, so the
-   column starts under them and meets the icon rail. Only while it is open: a
-   closed column must leave the page exactly where the rail puts it. */
-.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
-  .calculator-dock {
+/* With the sidebar closed and the calculator on the left, the wordmark and its
+   buttons keep the top row, so the column starts under them and meets the icon
+   rail. Only while it is open: a closed column must leave the page where the
+   rail puts it. */
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"][data-calculator-side="left"]
+  .calculator-dock[data-side="left"] {
   margin-left: calc(var(--sidebar-collapsed-w) - var(--sidebar-closed-w));
   padding-top: calc(
     max(var(--tl-inset), var(--safe-area-inset-top)) + var(--shell-brand-row-h)
   );
 }
 
-.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"][data-calculator-side="left"]
+  .calculator-dock[data-side="left"]
   .calculator-dock-body {
   padding-top: var(--space-1);
   border-top: var(--border-w) solid var(--sidebar-border);
 }
 
-.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"][data-calculator-side="left"]
   .app-shell-col
   > :is(.shell-workspace, .shell-scroll) {
   margin-left: 0;
 }
 
 /* The closed sidebar's box is as wide as its top row, so below that row it lies
-   over the column's first keys. Only its row and its rail take the pointer. */
-.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+   over the left column's first keys. Only its row and its rail take the pointer. */
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"][data-calculator-side="left"]
   .shell-sidebar {
   pointer-events: none;
 }
 
-.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
+.app-shell-root[data-sidebar="closed"][data-calculator-docked="true"][data-calculator-side="left"]
   :is(.shell-sidebar-top, .shell-sidebar-content) {
   pointer-events: auto;
 }
 
-/* The column enters from the sidebar's open edge, which leaves with it. After
-   the closed-sidebar rule and as specific, or that rule's place would win. */
+/* On the right side, the work area yields its right edge so the page, sticky
+   bars, actions and scroll area end at the column's left hairline while the top
+   bar keeps its full width. */
+.app-shell-root[data-calculator-docked="true"][data-calculator-side="right"]
+  .app-shell-col
+  > :is(.shell-workspace, .shell-scroll) {
+  margin-right: var(--calculator-dock-w);
+}
+
+/* Swapping sides is one clean cut with no slide or page bounce. */
+.app-shell-root[data-calculator-swap="true"]
+  :is(.calculator-dock, .calculator-dock[inert]),
+.app-shell-root[data-calculator-swap="true"]
+  .app-shell-col
+  > :is(.shell-workspace, .shell-scroll) {
+  transition: none;
+}
+
+/* The column enters from its attached edge, skipping entry motion during a
+   side swap. After the closed-sidebar rule and as specific, or that rule's
+   place would win. */
 @starting-style {
-  .calculator-dock,
-  .app-shell-root[data-sidebar="closed"][data-calculator-docked="true"]
-    .calculator-dock {
+  .app-shell-root:not([data-calculator-swap="true"])
+    .calculator-dock[data-side="left"],
+  .app-shell-root[data-sidebar="closed"][data-calculator-docked="true"][data-calculator-side="left"]:not(
+      [data-calculator-swap="true"]
+    )
+    .calculator-dock[data-side="left"] {
     width: 0;
     margin-left: 0;
+  }
+
+  .app-shell-root:not([data-calculator-swap="true"])
+    .calculator-dock[data-side="right"] {
+    width: 0;
   }
 }
 
 /* Every pointer finer than a thumb gets compact keys; a short window trims
-   them before the page ever scrolls the column. */
+   them before the surface ever scrolls. */
 @media (height < 620px) {
   .calculator-dock .calculator-surface {
     --calc-key-h: 36px;
@@ -146,6 +213,27 @@
 @media (pointer: coarse) {
   .calculator-dock .calculator-surface {
     --calc-key-h: var(--touch-min);
+  }
+}
+
+/* A short touch window keeps every key at its touch size, so past sums and
+   spare room go first, and only then does the instrument scroll. */
+@media (pointer: coarse) and (height < 560px) {
+  .calculator-dock .calculator-surface {
+    --calc-key-h: var(--touch-min);
+    --calc-gap: var(--space-1);
+    --calc-readout-max: calc(var(--text-title) * 1.2);
+    gap: var(--space-1-5);
+    padding-block-end: var(--space-1);
+    overflow: hidden auto;
+  }
+
+  .calculator-dock .calculator-history {
+    display: none;
+  }
+
+  .calculator-dock .calculator-screen {
+    padding-block: var(--space-1) 0;
   }
 }
 

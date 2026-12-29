@@ -2,21 +2,20 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, newOrder, test } from "./fixtures/app";
 
 /**
- * Calculator as the shell paints it across all three hosts:
- * - Phone (and Android at every width): full-screen `.calculator-page` inside
- *   `.app-shell-col`, keeping the covered workspace mounted and inert.
- * - Wide from 1100px: joined to the sidebar by default
- *   (`[data-calculator-scope="docked"]`, a region named Calculator), growing
- *   the sidebar by 288px so the page moves across instead of being covered.
- * - Wide detached (or below 1100px): movable, resizable dialog
- *   (`[data-calculator-scope="floating"]`).
+ * Calculator as the shell paints it across both hosts:
+ * - Phone (and Android at every width, or wide held below 768px by unsaved
+ *   work): full-screen `.calculator-page` inside `.app-shell-col`, keeping the
+ *   covered workspace mounted and inert.
+ * - Wide from 768px: attached 288px column on the left (default) or right edge
+ *   (`[data-calculator-scope="docked"]`, a region named Calculator), moving the
+ *   page over so nothing is covered.
  *
  * One surface layout in every host: History list, screen card, keypad.
  * Flow behaviour (arithmetic, keys, clipboard, recall, clear) lives in
  * `calculator-flows.spec.ts`.
  */
 
-const DOCK_KEY = "threads-calculator-docked.v1";
+const SIDE_KEY = "threads-calculator-side.v1";
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 
 function calculatorPage(page: Page) {
@@ -25,10 +24,6 @@ function calculatorPage(page: Page) {
 
 function calculatorDock(page: Page) {
   return page.getByRole("region", { name: "Calculator", exact: true });
-}
-
-function calculatorPanel(page: Page) {
-  return page.getByRole("dialog", { name: "Calculator", exact: true });
 }
 
 function result(scope: Locator) {
@@ -105,17 +100,6 @@ async function openWideDocked(page: Page) {
   await expect(dock).toHaveAttribute("data-calculator-scope", "docked");
   await expect(result(dock)).toBeVisible();
   return dock;
-}
-
-async function openWideFloating(page: Page) {
-  await (await sidebarCalculatorRow(page)).click();
-  const dialog = calculatorPanel(page);
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toHaveAttribute("data-calculator-scope", "floating");
-  await expect(dialog).toHaveCSS("opacity", "1");
-  await expect(dialog).toHaveCSS("transform", "none");
-  await expect(result(dialog)).toBeVisible();
-  return dialog;
 }
 
 async function focusReading(scope: Locator) {
@@ -411,29 +395,6 @@ async function tierEdges(scope: Locator) {
   });
 }
 
-async function tokenColor(scope: Locator, token: string) {
-  return scope.evaluate((element, name) => {
-    const probe = document.createElement("span");
-    probe.style.display = "none";
-    element.append(probe);
-    probe.style.color = `var(${name})`;
-    const value = getComputedStyle(probe).color;
-    probe.remove();
-    return value;
-  }, token);
-}
-
-async function panelFrame(scope: Locator) {
-  return scope.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      outlineStyle: style.outlineStyle,
-      borderWidth: Number.parseFloat(style.borderTopWidth),
-      borderColor: style.borderTopColor,
-    };
-  });
-}
-
 async function activeRing(page: Page, scope: Locator) {
   const active = await page.evaluate(() => {
     const element = document.activeElement;
@@ -470,7 +431,7 @@ test("phone: Calculator is a full-screen page with History, screen and keypad in
   await page.goto("/orders");
   const scope = await openPhoneCalculator(page);
 
-  await expect(calculatorPanel(page)).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Calculator" })).toHaveCount(0);
   await expect(page.locator(".app-shell-col")).toHaveAttribute(
     "data-calculator-page-open",
     "true",
@@ -759,14 +720,14 @@ test("phone: short screen and 320px phone at 20px text fit without scrolling or 
 });
 
 /* ------------------------------------------------------------------ */
-/* Wide: joined to the sidebar by default, or detached floating window */
+/* Wide: attached 288px column on the left (default) or right edge     */
 /* ------------------------------------------------------------------ */
 
-test("wide: opens joined by default, pushes the page across, toggles and stays open across pages", async ({
+test("wide: opens attached on the left by default, pushes the page across, toggles and stays open across pages", async ({
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "Wide layouts join to the sidebar");
+  test.skip(isMobile, "Wide layouts attach to a side");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/orders");
   const sidebar = page.getByRole("complementary", {
@@ -794,14 +755,15 @@ test("wide: opens joined by default, pushes the page across, toggles and stays o
 
   const colBefore = await page.locator(".app-shell-col").boundingBox();
   const dock = await openWideDocked(page);
-  await expect(calculatorPanel(page)).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Calculator" })).toHaveCount(0);
   await expect(page.locator(".app-shell-root")).toHaveAttribute(
     "data-calculator-docked",
     "true",
   );
+  await expect(dock).toHaveAttribute("data-side", "left");
   await expect(dock).toContainText("Calculator");
   await expect(
-    dock.getByRole("button", { name: "Detach calculator", exact: true }),
+    dock.getByRole("button", { name: "Move to right side", exact: true }),
   ).toBeVisible();
   await expect(
     dock.getByRole("button", { name: "Close calculator", exact: true }),
@@ -824,6 +786,7 @@ test("wide: opens joined by default, pushes the page across, toggles and stays o
   expect((dockBox?.x ?? 0) + (dockBox?.width ?? 0)).toBeLessThanOrEqual(
     (colAfter?.x ?? 0) + 1,
   );
+  expect(Math.round(dockBox?.width ?? 0)).toBe(288);
 
   // Typing in the page never reaches the keypad and Escape there keeps it open.
   await focusReading(dock);
@@ -864,72 +827,145 @@ test("wide: opens joined by default, pushes the page across, toggles and stays o
   await expect(row).toBeFocused();
 });
 
-test("wide: detach and attach keep sum and history, and the choice persists after reload", async ({
+test("wide: moving left and right keeps sum, history, focus, DOM order and persists after reload", async ({
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "Wide dock and detach");
+  test.skip(isMobile, "Wide attached side swap");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/orders");
+  const root = page.locator(".app-shell-root");
+  await page
+    .getByRole("button", { name: "Close sidebar", exact: true })
+    .click();
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  const tabsClosed = await page.locator(".shell-topbar").boundingBox();
   const dock = await openWideDocked(page);
   await focusReading(dock);
   await page.keyboard.type("25+15=");
   await expect(result(dock)).toHaveText("40");
 
-  await dock
-    .getByRole("button", { name: "Detach calculator", exact: true })
-    .click();
-  const dialog = calculatorPanel(page);
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toHaveAttribute("data-calculator-scope", "floating");
-  await expect(calculatorDock(page)).toHaveCount(0);
-  await expect(result(dialog)).toHaveText("40");
+  // DOM order on the left: dock precedes .app-shell-col.
+  expect(
+    await page.evaluate(() => {
+      const col = document.querySelector(".app-shell-col");
+      const calc = document.querySelector('[data-calculator-scope="docked"]');
+      return Boolean(
+        col &&
+        calc &&
+        calc.compareDocumentPosition(col) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }),
+  ).toBe(true);
+
+  const moveRight = dock.getByRole("button", {
+    name: "Move to right side",
+    exact: true,
+  });
+  await moveRight.click();
+
+  await expect(dock).toHaveAttribute("data-side", "right");
+  await expect(root).toHaveAttribute("data-calculator-side", "right");
+  await expect(result(dock)).toHaveText("40");
   await expect(
-    dialog.locator(
+    dock.locator(
       '.calculator-history-row[aria-label="25 + 15 = 40. Use this result"]',
     ),
   ).toBeVisible();
-  expect(await page.evaluate((k) => localStorage.getItem(k), DOCK_KEY)).toBe(
-    "0",
+  const moveLeft = dock.getByRole("button", {
+    name: "Move to left side",
+    exact: true,
+  });
+  await expect(moveLeft).toBeVisible();
+  await expect(dock).toBeFocused();
+  expect(await page.evaluate((k) => localStorage.getItem(k), SIDE_KEY)).toBe(
+    "right",
   );
 
-  // Detached also stays open across page changes.
+  // DOM order on the right: dock follows .app-shell-col.
+  expect(
+    await page.evaluate(() => {
+      const col = document.querySelector(".app-shell-col");
+      const calc = document.querySelector('[data-calculator-scope="docked"]');
+      return Boolean(
+        col &&
+        calc &&
+        col.compareDocumentPosition(calc) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }),
+  ).toBe(true);
+
+  // Right geometry: column under top bar, tabs unmoved from the closed-sidebar
+  // full width, page ends where column starts, zero horizontal overflow.
+  const tabsAfter = await page.locator(".shell-topbar").boundingBox();
+  const dockBox = await dock.boundingBox();
+  const workBox = await page
+    .locator(".app-shell-col > :is(.shell-workspace, .shell-scroll)")
+    .first()
+    .boundingBox();
+  expect(Math.round(tabsAfter?.width ?? 0)).toBe(
+    Math.round(tabsClosed?.width ?? 0),
+  );
+  expect(Math.round(tabsAfter?.x ?? 0)).toBe(Math.round(tabsClosed?.x ?? 0));
+  expect(Math.round(dockBox?.width ?? 0)).toBe(288);
+  expect(Math.round((dockBox?.x ?? 0) + (dockBox?.width ?? 0))).toBe(1440);
+  expect(Math.round(dockBox?.y ?? 0)).toBeGreaterThanOrEqual(
+    Math.round((tabsAfter?.y ?? 0) + (tabsAfter?.height ?? 0)) - 1,
+  );
+  expect(Math.round(dockBox?.y ?? 0)).toBeLessThanOrEqual(
+    Math.round((tabsAfter?.y ?? 0) + (tabsAfter?.height ?? 0)) + 1,
+  );
+  expect(
+    Math.round((workBox?.x ?? 0) + (workBox?.width ?? 0)),
+  ).toBeLessThanOrEqual(Math.round(dockBox?.x ?? 0) + 1);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBe(0);
+
+  // Right side also stays open across page changes and persists after reload.
   await page
     .getByRole("complementary", { name: "Sidebar", exact: true })
     .getByRole("link", { name: "Masters", exact: true })
     .click();
   await expect(page).toHaveURL(/\/masters$/);
-  await expect(dialog).toBeVisible();
-  await expect(result(dialog)).toHaveText("40");
+  await expect(dock).toBeVisible();
+  await expect(dock).toHaveAttribute("data-side", "right");
+  await expect(result(dock)).toHaveText("40");
 
-  // Reloading remembers detached mode.
   await page.reload();
-  const reopened = await openWideFloating(page);
+  const reopened = await openWideDocked(page);
+  await expect(reopened).toHaveAttribute("data-side", "right");
   await expect(
-    reopened.getByRole("button", { name: "Attach to sidebar", exact: true }),
+    reopened.getByRole("button", { name: "Move to left side", exact: true }),
   ).toBeVisible();
 
-  // Reattach returns to the sidebar dock and persists.
+  // Move back to left keeping sum, history and focus.
   await focusReading(reopened);
   await page.keyboard.type("7*8=");
   await reopened
-    .getByRole("button", { name: "Attach to sidebar", exact: true })
+    .getByRole("button", { name: "Move to left side", exact: true })
     .click();
-  const redocked = calculatorDock(page);
-  await expect(redocked).toBeVisible();
-  await expect(calculatorPanel(page)).toHaveCount(0);
-  await expect(result(redocked)).toHaveText("56");
+  await expect(reopened).toHaveAttribute("data-side", "left");
+  await expect(result(reopened)).toHaveText("56");
   await expect(
-    redocked.locator(
+    reopened.locator(
       '.calculator-history-row[aria-label="7 × 8 = 56. Use this result"]',
     ),
   ).toBeVisible();
-  expect(await page.evaluate((k) => localStorage.getItem(k), DOCK_KEY)).toBe(
-    "1",
+  // Typing carries on after a move: Enter is equals, not the move button.
+  await expect(reopened).toBeFocused();
+  await page.keyboard.type("+4");
+  await page.keyboard.press("Enter");
+  await expect(result(reopened)).toHaveText("60");
+  await expect(reopened).toHaveAttribute("data-side", "left");
+  expect(await page.evaluate((k) => localStorage.getItem(k), SIDE_KEY)).toBe(
+    "left",
   );
 });
 
-test("wide: closed sidebar keeps the joined calculator under the wordmark beside the icon rail", async ({
+test("wide: closed sidebar keeps the left attached calculator under the wordmark beside the icon rail", async ({
   page,
   isMobile,
 }) => {
@@ -969,7 +1005,7 @@ test("wide: closed sidebar keeps the joined calculator under the wordmark beside
   ).toHaveAttribute("inert", "");
 });
 
-test("wide: closing the sidebar and docked calculator in either order never covers the rail", async ({
+test("wide: closing the sidebar and attached calculator in either order never covers the rail", async ({
   page,
   isMobile,
 }) => {
@@ -992,7 +1028,7 @@ test("wide: closing the sidebar and docked calculator in either order never cove
       .toBeGreaterThanOrEqual(-1);
   };
 
-  // Order 1: close the sidebar, open calculator docked, then close it.
+  // Order 1: close the sidebar, open calculator, then close it.
   await page
     .getByRole("button", { name: "Close sidebar", exact: true })
     .click();
@@ -1007,7 +1043,7 @@ test("wide: closing the sidebar and docked calculator in either order never cove
   await expect(dockedScope).toHaveAttribute("inert", "");
   await expectRightOfRail();
 
-  // Reopen calculator docked while sidebar is still closed, then close again.
+  // Reopen calculator while sidebar is still closed, then close again.
   const railRow = page
     .getByRole("complementary", { name: "Sidebar", exact: true })
     .getByRole("button", { name: "Calculator", exact: true });
@@ -1038,7 +1074,7 @@ test("wide: closing the sidebar and docked calculator in either order never cove
   await expectRightOfRail();
 });
 
-test("wide: Orders switches to cards when the joined calculator leaves too little width", async ({
+test("wide: Orders switches to cards when the attached calculator leaves too little width on either side", async ({
   page,
   isMobile,
 }) => {
@@ -1061,23 +1097,29 @@ test("wide: Orders switches to cards when the joined calculator leaves too littl
   await expect(page.locator(".order-row-card").first()).toBeVisible();
   await expect(page.locator(".order-row-line")).toHaveCount(0);
 
-  // Detaching gives the page its width back, so Orders returns to one-line rows.
+  // Swapping to the right keeps the same page width and keeps cards.
   await dock
-    .getByRole("button", { name: "Detach calculator", exact: true })
-    .click();
-  await expect(calculatorPanel(page)).toBeVisible();
-  await expect(page.locator(".order-row-line").first()).toBeVisible();
-
-  // A narrower window has room for cards only while the calculator is joined.
-  await page.setViewportSize({ width: 1340, height: 900 });
-  await expect(page.locator(".order-row-line").first()).toBeVisible();
-  await calculatorPanel(page)
-    .getByRole("button", { name: "Attach to sidebar", exact: true })
+    .getByRole("button", { name: "Move to right side", exact: true })
     .click();
   await expect(page.locator(".order-row-card").first()).toBeVisible();
+  await expect(page.locator(".order-row-line")).toHaveCount(0);
+
+  // Closing the sidebar gives back room for one-line rows on the right too.
+  await page
+    .getByRole("button", { name: "Close sidebar", exact: true })
+    .click();
+  await expect(page.locator(".order-row-line").first()).toBeVisible();
+
+  // Closing the calculator at 1340px returns to one-line rows.
+  await page.setViewportSize({ width: 1340, height: 900 });
+  await expect(page.locator(".order-row-card").first()).toBeVisible();
+  await dock
+    .getByRole("button", { name: "Close calculator", exact: true })
+    .click();
+  await expect(page.locator(".order-row-line").first()).toBeVisible();
 });
 
-test("wide: the joined calculator closes the sidebar and gives back what was there", async ({
+test("wide: sidebar interplay across 1100px+ and swapping with sidebar opened by hand", async ({
   page,
   isMobile,
 }) => {
@@ -1106,23 +1148,9 @@ test("wide: the joined calculator closes the sidebar and gives back what was the
   await row.click();
   await sidebarIs("open");
 
-  // Detaching and a window too narrow to join both give the sidebar back.
+  // Leaving the app with it open never saves the sidebar as closed.
   await row.click();
   await sidebarIs("closed");
-  await page.setViewportSize({ width: 1000, height: 900 });
-  await sidebarIs("open");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await sidebarIs("closed");
-  await page
-    .getByRole("button", { name: "Detach calculator", exact: true })
-    .click();
-  await sidebarIs("open");
-  await page
-    .getByRole("button", { name: "Attach to sidebar", exact: true })
-    .click();
-  await sidebarIs("closed");
-
-  // Leaving the app with it open never saves the sidebar as closed.
   await page.reload();
   await sidebarIs("open");
 
@@ -1143,228 +1171,188 @@ test("wide: the joined calculator closes the sidebar and gives back what was the
   await row.click();
   await sidebarIs("closed");
 
-  // Opened by hand beside the calculator: that choice stays.
+  // Opened by hand beside the calculator, then swapped left -> right -> left:
+  // sidebar stays open beside it AND persists as open once the calculator closes.
   await row.click();
   await openSidebar.click();
+  await sidebarIs("open");
+  await keys
+    .getByRole("button", { name: "Move to right side", exact: true })
+    .click();
+  await expect(keys).toHaveAttribute("data-side", "right");
+  await sidebarIs("open");
+  await keys
+    .getByRole("button", { name: "Move to left side", exact: true })
+    .click();
+  await expect(keys).toHaveAttribute("data-side", "left");
+  await sidebarIs("open");
   await row.click();
   await sidebarIs("open");
   await page.reload();
   await sidebarIs("open");
 });
 
-test("wide: under 1100px offers only the floating window with no attach button, and crossing 768px keeps state", async ({
+test("wide: 768px to 1099px attaches, closes calculator when sidebar opens, and narrows cleanly", async ({
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "One window crosses wide breakpoints");
-  await page.setViewportSize({ width: 960, height: 800 });
+  test.skip(isMobile, "Wide narrow-band interplay");
+  await page.setViewportSize({ width: 900, height: 800 });
   await page.goto("/orders");
-  const dialog = await openWideFloating(page);
-  await expect(calculatorDock(page)).toHaveCount(0);
+  const root = page.locator(".app-shell-root");
+  const dock = await openWideDocked(page);
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expect(dock).toHaveAttribute("data-side", "left");
   await expect(
-    dialog.getByRole("button", { name: "Attach to sidebar", exact: true }),
-  ).toHaveCount(0);
-
-  await focusReading(dialog);
-  await page.keyboard.type("6*7=");
-  await expect(result(dialog)).toHaveText("42");
-
-  // Crossing to 1440px restores the docked column (default preference) and
-  // shows Detach calculator.
-  await page.setViewportSize({ width: 1440, height: 800 });
-  const dock = calculatorDock(page);
-  await expect(dock).toBeVisible();
-  await expect(result(dock)).toHaveText("42");
-  await expect(
-    dock.getByRole("button", { name: "Detach calculator", exact: true }),
+    dock.getByRole("button", { name: "Move to right side", exact: true }),
   ).toBeVisible();
+  await focusReading(dock);
+  await page.keyboard.type("6*7=");
+  await expect(result(dock)).toHaveText("42");
 
-  // Crossing below 768px switches to the full-screen page on one history entry
-  // and keeps the result; crossing back to 960px restores the floating dialog
-  // and strands no history entry.
+  // Below 1100px, opening the sidebar closes the calculator (keeping its sum)
+  // and leaves the sidebar open.
+  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(root).toHaveAttribute("data-sidebar", "open");
+  await expect(
+    page.locator('[data-calculator-scope="docked"]'),
+  ).toHaveAttribute("inert", "");
+
+  // Reopen calculator: sum survived.
+  const reopened = await openWideDocked(page);
+  await expect(result(reopened)).toHaveText("42");
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+
+  // Narrowing from >= 1100px with both open keeps the calculator and drops the
+  // sidebar to its rail; widening back keeps a consistent state.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(root).toHaveAttribute("data-sidebar", "open");
+  await expect(reopened).not.toHaveAttribute("inert", "");
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expect(reopened).not.toHaveAttribute("inert", "");
+  await expect(result(reopened)).toHaveText("42");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expect(reopened).not.toHaveAttribute("inert", "");
+});
+
+test("wide: unsaved work held below 768px uses full-screen page with working close and restores column when widened", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Held wide shell below 768px");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const form = await newOrder(page, "HELD-DRAFT");
+  const dock = await openWideDocked(page);
+  await focusReading(dock);
+  await page.keyboard.type("12+34=");
+  await expect(result(dock)).toHaveText("46");
+
+  // Shrink below 768px while the order form is dirty: wide shell holds,
+  // calculator becomes the full-screen page with a working close button.
   const base = await entryState(page);
   await page.setViewportSize({ width: 700, height: 800 });
-  await expect(calculatorPage(page)).toHaveAttribute("data-state", "open");
-  await expect(result(calculatorPage(page))).toHaveText("42");
+  const calcPage = calculatorPage(page);
+  await expect(calcPage).toHaveAttribute("data-state", "open");
+  await expect(calcPage).toHaveAttribute("data-phone", "false");
+  await expect(result(calcPage)).toHaveText("46");
+  await expect(
+    calcPage.getByRole("button", { name: "Close calculator", exact: true }),
+  ).toBeVisible();
   await expect
     .poll(async () => (await entryState(page)).idx)
     .toBe(base.idx + 1);
 
-  await page.setViewportSize({ width: 960, height: 800 });
-  await expect(calculatorPanel(page)).toBeVisible();
+  // Widening back restores the attached column still open with sums kept and
+  // the unsaved form intact underneath.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(calculatorDock(page)).toBeVisible();
   await expect(calculatorPage(page)).toHaveCount(0);
+  await expect(result(calculatorDock(page))).toHaveText("46");
+  await expect(form.getByLabel("Notes", { exact: true })).toHaveValue(
+    "HELD-DRAFT",
+  );
   await expect.poll(async () => (await entryState(page)).idx).toBe(base.idx);
-  expect((await entryState(page)).marked).toBe(false);
+
+  // Narrow again and close the full-screen page directly: draft survives.
+  await page.setViewportSize({ width: 700, height: 800 });
+  await expect(calcPage).toHaveAttribute("data-state", "open");
+  await calcPage
+    .getByRole("button", { name: "Close calculator", exact: true })
+    .click();
+  await expect(calcPage).toHaveCount(0);
+  await expect(form.getByLabel("Notes", { exact: true })).toHaveValue(
+    "HELD-DRAFT",
+  );
 });
 
-test("wide: detached window drags, resizes, clamps, remembers size and handles focus", async ({
+for (const width of [768, 900, 1099, 1100, 1440]) {
+  for (const side of ["left", "right"] as const) {
+    test(`wide: attached calculator fits ${width}x800 on the ${side} with zero overflow`, async ({
+      page,
+      isMobile,
+    }) => {
+      test.skip(isMobile, "Wide attached geometry");
+      await page.setViewportSize({ width, height: 800 });
+      await page.addInitScript(
+        ({ key, value }) => localStorage.setItem(key, value),
+        { key: SIDE_KEY, value: side },
+      );
+      await page.goto("/orders");
+      const dock = await openWideDocked(page);
+      await expect(dock).toHaveAttribute("data-side", side);
+      await focusReading(dock);
+      await page.keyboard.type("1+1=");
+      const layout = await surfaceLayout(dock);
+      expect(layout.surfaceScrollsY).toBe(false);
+      expect(layout.surfaceScrollsX).toBe(false);
+      expect(Math.round(layout.frame.width)).toBe(288);
+      expect(layout.shortestKey).toBeGreaterThanOrEqual(44);
+      expectKeypadGrid(await keyMetrics(dock), 44, false);
+
+      const workBox = await page
+        .locator(".app-shell-col > :is(.shell-workspace, .shell-scroll)")
+        .first()
+        .boundingBox();
+      if (side === "left") {
+        expect(Math.round(layout.frame.right)).toBeLessThanOrEqual(
+          Math.round(workBox?.x ?? 0) + 1,
+        );
+      } else {
+        expect(Math.round(layout.frame.right)).toBe(width);
+        expect(
+          Math.round((workBox?.x ?? 0) + (workBox?.width ?? 0)),
+        ).toBeLessThanOrEqual(Math.round(layout.frame.left) + 1);
+      }
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      ).toBe(0);
+    });
+  }
+}
+
+test("wide: short window 1280x600 keeps compact keys reachable with zero overflow", async ({
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "Wide detached window");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript((k) => localStorage.setItem(k, "0"), DOCK_KEY);
+  test.skip(isMobile, "Wide short attached layout");
+  await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto("/orders");
-  const dialog = await openWideFloating(page);
-
-  // Focus ring on the frame itself vs inside controls vs page.
-  const ring = await tokenColor(page.locator("html"), "--ring");
-  const border = await tokenColor(page.locator("html"), "--border");
-  await dialog.click();
-  await expect(dialog).toBeFocused();
-  expect((await panelFrame(dialog)).borderColor).toBe(ring);
-  const search = page.getByRole("searchbox", {
-    name: "Search order rows",
-    exact: true,
-  });
-  await search.click();
-  expect((await panelFrame(dialog)).borderColor).toBe(border);
-  await dialog.click();
-  const inside = () =>
-    dialog.evaluate((element) => element.contains(document.activeElement));
-  let escaped = false;
-  for (let step = 0; step < 40 && !escaped; step += 1) {
-    await page.keyboard.press("Tab");
-    escaped = !(await inside());
-  }
-  expect(escaped, "Tab walks out of the window to the page").toBe(true);
-
-  const box = async () => {
-    const value = await dialog.boundingBox();
-    if (!value) throw new Error("The window needs a box.");
-    return value;
-  };
-  const drag = async (
-    from: { x: number; y: number },
-    dx: number,
-    dy: number,
-  ) => {
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(from.x + dx, from.y + dy, { steps: 8 });
-    await page.mouse.up();
-  };
-
-  // Dragging the header moves the window inside safe bounds.
-  const header = await dialog.locator(".calculator-panel-header").boundingBox();
-  if (!header) throw new Error("Missing header");
-  await drag(
-    { x: header.x + header.width / 2, y: header.y + header.height / 2 },
-    -300,
-    -180,
-  );
-  const moved = await box();
-  expect(moved.x).toBeGreaterThanOrEqual(15);
-  expect(moved.y).toBeGreaterThanOrEqual(44);
-
-  // Resize from all eight zones with the right cursors.
-  const edges = {
-    n: "ns-resize",
-    s: "ns-resize",
-    e: "ew-resize",
-    w: "ew-resize",
-    nw: "nwse-resize",
-    ne: "nesw-resize",
-    sw: "nesw-resize",
-    se: "nwse-resize",
-  } as const;
-  for (const [edge, cursor] of Object.entries(edges)) {
-    const grab = dialog.locator(`[data-calculator-resize="${edge}"]`);
-    await expect(grab).toHaveAttribute("aria-hidden", "true");
-    await expect(grab).toHaveCSS("cursor", cursor);
-  }
-
-  const beforeResize = await box();
-  const se = await dialog
-    .locator('[data-calculator-resize="se"]')
-    .boundingBox();
-  if (!se) throw new Error("Missing se handle");
-  await drag({ x: se.x + se.width / 2, y: se.y + se.height / 2 }, 120, 100);
-  const grown = await box();
-  expect(grown.width).toBeGreaterThan(beforeResize.width + 60);
-  expect(grown.height).toBeGreaterThan(beforeResize.height + 60);
-  const grownFit = await surfaceLayout(dialog);
-  expect(grownFit.surfaceScrollsY).toBe(false);
-  expect(grownFit.surfaceScrollsX).toBe(false);
-
-  // Shift+Arrow resizes and plain Arrow moves by 16px steps.
-  const handle = dialog.locator(".calculator-panel-move");
-  await handle.focus();
-  const beforeKeys = await box();
-  await page.keyboard.press("Shift+ArrowRight");
-  await page.keyboard.press("Shift+ArrowDown");
-  const afterKeys = await box();
-  expect(Math.abs(afterKeys.width - beforeKeys.width - 16)).toBeLessThanOrEqual(
-    2,
-  );
-  expect(
-    Math.abs(afterKeys.height - beforeKeys.height - 16),
-  ).toBeLessThanOrEqual(2);
-
-  // Remembered size and position survive close and reopen.
-  await dialog
-    .getByRole("button", { name: "Close calculator", exact: true })
-    .click();
-  await expect(dialog).toBeHidden();
-  await openWideFloating(page);
-  const reopened = await box();
-  expect(Math.abs(reopened.width - afterKeys.width)).toBeLessThanOrEqual(2);
-  expect(Math.abs(reopened.height - afterKeys.height)).toBeLessThanOrEqual(2);
-  expect(Math.abs(reopened.x - afterKeys.x)).toBeLessThanOrEqual(2);
-  expect(Math.abs(reopened.y - afterKeys.y)).toBeLessThanOrEqual(2);
+  const dock = await openWideDocked(page);
+  await focusReading(dock);
+  await page.keyboard.type("1+1=");
+  const layout = await surfaceLayout(dock);
+  expect(layout.surfaceScrollsY).toBe(false);
+  expect(layout.surfaceScrollsX).toBe(false);
+  expect(layout.shortestKey).toBeGreaterThanOrEqual(36);
+  expectKeypadGrid(await keyMetrics(dock), 36, false);
 });
 
-for (const size of [
-  { width: 1440, height: 900, minKey: 44 },
-  { width: 1280, height: 600, minKey: 36 },
-]) {
-  test(`wide: docked calculator fits ${size.width}x${size.height} with zero overflow`, async ({
-    page,
-    isMobile,
-  }) => {
-    test.skip(isMobile, "Wide docked layout");
-    await page.setViewportSize({ width: size.width, height: size.height });
-    await page.goto("/orders");
-    const dock = await openWideDocked(page);
-    await focusReading(dock);
-    await page.keyboard.type("1+1=");
-    const layout = await surfaceLayout(dock);
-    expect(layout.surfaceScrollsY).toBe(false);
-    expect(layout.surfaceScrollsX).toBe(false);
-    expect(layout.shortestKey).toBeGreaterThanOrEqual(size.minKey);
-    expectKeypadGrid(await keyMetrics(dock), size.minKey, false);
-  });
-}
-
-for (const size of [
-  { width: 1440, height: 900, minKey: 36 },
-  { width: 1280, height: 600, minKey: 36 },
-  { width: 911, height: 512, minKey: 36 },
-]) {
-  test(`wide: detached window fits ${size.width}x${size.height} with zero overflow`, async ({
-    page,
-    isMobile,
-  }) => {
-    test.skip(isMobile, "Wide detached layout");
-    await page.setViewportSize({ width: size.width, height: size.height });
-    await page.addInitScript((k) => localStorage.setItem(k, "0"), DOCK_KEY);
-    await page.goto("/orders");
-    const dialog = await openWideFloating(page);
-    await focusReading(dialog);
-    await page.keyboard.type("1+1=");
-    const layout = await surfaceLayout(dialog);
-    expect(layout.surfaceScrollsY).toBe(false);
-    expect(layout.surfaceScrollsX).toBe(false);
-    expect(layout.frame.top).toBeGreaterThanOrEqual(0);
-    expect(layout.frame.left).toBeGreaterThanOrEqual(0);
-    expect(layout.frame.right).toBeLessThanOrEqual(size.width);
-    expect(layout.frame.bottom).toBeLessThanOrEqual(size.height);
-    expect(layout.shortestKey).toBeGreaterThanOrEqual(size.minKey);
-    expectKeypadGrid(await keyMetrics(dialog), size.minKey, false);
-  });
-}
-
-test.describe("touchscreen detached window at 911x512", () => {
+test.describe("touchscreen attached calculator at 911x512", () => {
   test.use({ viewport: { width: 911, height: 512 }, hasTouch: true });
 
   test("keeps 44px keys, hides past sums and has no overlap with the bar", async ({
@@ -1373,13 +1361,13 @@ test.describe("touchscreen detached window at 911x512", () => {
   }) => {
     test.skip(isMobile, "A touchscreen window is a wide layout");
     await page.goto("/orders");
-    const dialog = await openWideFloating(page);
-    await focusReading(dialog);
+    const dock = await openWideDocked(page);
+    await focusReading(dock);
     await page.keyboard.type("1+1=");
     await page.keyboard.type("2+2=");
-    const layout = await surfaceLayout(dialog);
+    const layout = await surfaceLayout(dock);
     expect(layout.shortestKey).toBeGreaterThanOrEqual(44);
-    await expect(dialog.locator(".calculator-history")).toBeHidden();
+    await expect(dock.locator(".calculator-history")).toBeHidden();
     expect(
       layout.history?.height ?? 0,
       "past sums hide in a short touch window",
@@ -1459,7 +1447,7 @@ for (const [presentation, phone] of [
       visited.push(active.label);
     }
     if (!phone) {
-      expect(visited).toContain("Detach calculator");
+      expect(visited).toContain("Move to right side");
       expect(visited).toContain("Close calculator");
     }
     expect(visited).toContain("Clear");

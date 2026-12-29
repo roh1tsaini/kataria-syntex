@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
-import { supportsFloatingCalculator } from "@/lib/platform";
+import { supportsAttachedCalculator } from "@/lib/platform";
 import { wideLayoutNow } from "@/ui/hooks/use-form-factor";
 import { hasOpenDialog } from "@/ui/lib/overlay-registry";
 import { hasPendingSave } from "@/ui/lib/save-guard";
@@ -212,15 +212,15 @@ export function CalculatorPage({
     pushEntry();
   }, [open, href, pushEntry]);
 
-  // A window that crosses 768px replaces this page with the floating panel,
+  // A window that crosses 768px replaces this page with the attached column,
   // which pushes no entry of its own. The entry this page owns would then leave
-  // a duplicate of the same URL behind the panel, so it leaves with the page
+  // a duplicate of the same URL behind the column, so it leaves with the page
   // that pushed it. A wide Android window keeps the page presentation, and the
   // page mounting in its place adopts the entry instead of stranding it.
   useEffect(
     () => () => {
       if (!openRef.current) return;
-      if (!wideLayoutNow() || !supportsFloatingCalculator()) return;
+      if (!wideLayoutNow() || !supportsAttachedCalculator()) return;
       // A pending save owns the entry, so the page takes the mark off it and
       // leaves the URL alone: nothing that carries this page's name outlives it.
       if (hasPendingSave()) {
@@ -361,7 +361,8 @@ export function CalculatorPage({
     <div
       ref={rootRef}
       className="calculator-page"
-      data-calculator-scope
+      data-calculator-scope="page"
+      data-phone={phone ? "true" : "false"}
       data-state={open ? "open" : "closing"}
       data-phase={phase}
       // A page on its way out takes no focus and no taps, so the pointer and

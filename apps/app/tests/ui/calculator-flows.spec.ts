@@ -3,14 +3,14 @@ import { expect, test } from "./fixtures/app";
 
 /**
  * How the calculator's one instrument behaves in every host: the phone
- * full-screen page, the wide sidebar-joined column and the detached window
- * share the same History list, screen card and keypad.
+ * full-screen page and the wide attached side column share the same History
+ * list, screen card and keypad.
  *
- * Frame and layout rules (docking, dragging, resizing, Orders reflow, key
- * sizing and contrast) live in `calculator.spec.ts`.
+ * Frame and layout rules (left/right attachment, Orders reflow, key sizing and
+ * contrast) live in `calculator.spec.ts`.
  */
 
-/** Wide opens joined to the sidebar by default; phone opens its own page. */
+/** Wide opens attached on the left by default; phone opens its own page. */
 function calculator(page: Page, phone: boolean) {
   return phone
     ? page.locator(".calculator-page")

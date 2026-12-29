@@ -91,7 +91,7 @@ function subscribeWide(onChange: () => void) {
 // on wide layouts and closed on phones.
 /**
  * The wide sidebar's effective state: the saved choice, else the default. Beside
- * a joined calculator it is closed until the person opens it there.
+ * an attached calculator it is closed until the person opens it there.
  */
 export function useSidebarOpen() {
   const preference = useShell((state) => state.sidebar);

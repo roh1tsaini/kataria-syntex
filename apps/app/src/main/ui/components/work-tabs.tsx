@@ -1388,6 +1388,8 @@ const WATCHED_ATTRIBUTES = [
   "data-state",
   "aria-hidden",
   "data-sidebar",
+  "data-calculator-docked",
+  "data-calculator-side",
   "data-expanded",
 ];
 
@@ -1427,8 +1429,13 @@ function overlayMutations(records: MutationRecord[]) {
         return true;
       continue;
     }
-    // The sidebar flag is watched here only as the no-shell-root fallback.
-    if (record.attributeName === "data-sidebar") return true;
+    // The shell layout flags are watched here only as the no-shell-root fallback.
+    if (
+      record.attributeName === "data-sidebar" ||
+      record.attributeName === "data-calculator-docked" ||
+      record.attributeName === "data-calculator-side"
+    )
+      return true;
     if (record.target instanceof Element && overlayRelated(record.target))
       return true;
   }
@@ -1533,9 +1540,15 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     let overlayShown = appOverlayOpen();
     let heldEdge = 0;
     let holdTimer = 0;
-    const sidebarState = () =>
-      document.querySelector(".app-shell-root")?.getAttribute("data-sidebar");
-    let sidebar = sidebarState();
+    const shellLayoutState = () => {
+      const shell = document.querySelector(".app-shell-root");
+      return {
+        sidebar: shell?.getAttribute("data-sidebar"),
+        calculatorDocked: shell?.getAttribute("data-calculator-docked"),
+        calculatorSide: shell?.getAttribute("data-calculator-side"),
+      };
+    };
+    let shellLayout = shellLayoutState();
     const root = document.documentElement;
     const toolbar = pane.querySelector<HTMLElement>(".whatsapp-toolbar");
     const pill = pane.querySelector(".whatsapp-account-pill");
@@ -1655,14 +1668,23 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       heldEdge = 0;
       schedule();
     };
-    const onSidebarChange = () => {
-      const next = sidebarState();
-      if (next === sidebar) return;
-      const closing = sidebar === "open" && next === "closed";
-      sidebar = next;
+    const onShellLayoutChange = () => {
+      const next = shellLayoutState();
+      const sidebarChanged = next.sidebar !== shellLayout.sidebar;
+      const dockedChanged =
+        next.calculatorDocked !== shellLayout.calculatorDocked;
+      const sideChanged = next.calculatorSide !== shellLayout.calculatorSide;
+      if (!sidebarChanged && !dockedChanged && !sideChanged) return;
+      const closing =
+        shellLayout.sidebar === "open" && next.sidebar === "closed";
+      const sideSwap =
+        sideChanged &&
+        next.calculatorDocked === "true" &&
+        shellLayout.calculatorDocked === "true";
+      shellLayout = next;
       window.clearTimeout(holdTimer);
       heldEdge = 0;
-      if (closing) {
+      if (closing && !sideSwap) {
         heldEdge =
           document.querySelector(".shell-sidebar")?.getBoundingClientRect()
             .right ?? 0;
@@ -1677,19 +1699,28 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
         );
       }
       measure();
+      // A swap can move x without changing width, so ResizeObserver will not
+      // fire; re-measure on the next frame too so settled bounds are published.
+      if (sideSwap || dockedChanged) schedule();
     };
     const onTransitionEnd = (event: TransitionEvent) => {
       if (
         (event.propertyName !== "inline-size" &&
+          event.propertyName !== "width" &&
+          event.propertyName !== "margin-left" &&
+          event.propertyName !== "margin-right" &&
           event.propertyName !== "transform") ||
         !(event.target instanceof Element) ||
-        !event.target.matches(".shell-sidebar")
+        !event.target.matches(
+          ".shell-sidebar, .calculator-dock, .shell-workspace, .shell-scroll",
+        )
       ) {
         return;
       }
-      // The sidebar has finished sliding open or shut. `releaseHold` widens a
-      // closing pane once it is out of the way, and the fresh measure settles
-      // the native view on the final bounds even when no edge was held.
+      // The sidebar or attached calculator has finished sliding. `releaseHold`
+      // widens a closing pane once the sidebar is out of the way, and the fresh
+      // measure settles the native view on the final bounds even when no edge
+      // was held.
       releaseHold();
       schedule();
     };
@@ -1697,7 +1728,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     // mutations while still hiding WhatsApp before a menu, popup, or dialog
     // appears on screen.
     const mutationFrame = createLayoutFrame(() => {
-      onSidebarChange();
+      onShellLayoutChange();
       const shown = appOverlayCovers(canvas);
       if (shown === overlayShown) return;
       overlayShown = shown;
@@ -1791,11 +1822,15 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     // toggle. `onSidebarChange` runs as a microtask either way; the body
     // observer below keeps the attribute only as a no-root fallback.
     const shellRoot = document.querySelector(".app-shell-root");
-    const sidebarMutations = new MutationObserver(onSidebarChange);
+    const sidebarMutations = new MutationObserver(onShellLayoutChange);
     if (shellRoot) {
       sidebarMutations.observe(shellRoot, {
         attributes: true,
-        attributeFilter: ["data-sidebar"],
+        attributeFilter: [
+          "data-sidebar",
+          "data-calculator-docked",
+          "data-calculator-side",
+        ],
       });
     }
     const mutations = new MutationObserver((records) => {
@@ -1809,7 +1844,12 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       childList: true,
       attributes: true,
       attributeFilter: shellRoot
-        ? WATCHED_ATTRIBUTES.filter((name) => name !== "data-sidebar")
+        ? WATCHED_ATTRIBUTES.filter(
+            (name) =>
+              name !== "data-sidebar" &&
+              name !== "data-calculator-docked" &&
+              name !== "data-calculator-side",
+          )
         : WATCHED_ATTRIBUTES,
     });
     window.addEventListener("resize", schedule);

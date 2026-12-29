@@ -8,25 +8,20 @@
  * the rest of the shell closure into the preloaded sign-in chunk.
  */
 
-/* The floating calculator is a panel beside the workspace, not a dialog: a wide
-   layout keeps its tabs clickable while it is open, so it is the one dialog
-   shape the work-tab guard steps around. The full-screen Calculator page is a
-   page, so it answers every guard like the page it replaces. */
-/* The calculator joined to the sidebar covers nothing, so it is no overlay. */
-const CALCULATOR_OVER_WORK_SELECTOR =
-  '[data-calculator-scope]:not([inert], [data-calculator-scope="docked"])';
-const CALCULATOR_FLOATING_SELECTOR = '[data-calculator-scope="floating"]';
-const WORK_DIALOG_SELECTOR = `[role="dialog"]:not(${CALCULATOR_FLOATING_SELECTOR}), [role="alertdialog"]`;
+/* The full-screen Calculator page covers the workspace, so it answers every
+   guard like the page it replaces. The attached calculator column sits beside
+   the workspace on either side and covers nothing, so it is no overlay. */
+const CALCULATOR_PAGE_SELECTOR = '[data-calculator-scope="page"]:not([inert])';
+const WORK_DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
 
 // Native WhatsApp views draw above the app's own layers, so an overlay that
 // overlaps the WhatsApp canvas hides it instead of being covered. Menus over
 // the WhatsApp tab draw on the transparent overlay view above WhatsApp and
-// never reach this list; dialogs, the calculator panel and the expanded
-// notification stack still hide the canvas when they cover it. Both calculator
-// presentations count here: a native canvas must never paint over either.
+// never reach this list; dialogs, the full-screen Calculator page and the
+// expanded notification stack still hide the canvas when they cover it.
 export const APP_OVERLAY_SELECTOR = [
   WORK_DIALOG_SELECTOR,
-  CALCULATOR_OVER_WORK_SELECTOR,
+  CALCULATOR_PAGE_SELECTOR,
   '[role="menu"]',
   '[role="listbox"]',
   '[data-slot="menu-content"]',
@@ -37,9 +32,9 @@ export const APP_OVERLAY_SELECTOR = [
   '.toast-region[data-docked] .toast-stack[data-expanded="true"]',
 ].join(", ");
 
-/** Dialogs carry a full-window scrim and the calculator panel can be dragged
- *  anywhere over the canvas, so both hide WhatsApp wherever their own box is. */
-const FULL_COVER_SELECTOR = `${WORK_DIALOG_SELECTOR}, ${CALCULATOR_OVER_WORK_SELECTOR}`;
+/** Dialogs carry a full-window scrim and the full-screen Calculator page covers
+ *  the workspace, so both hide WhatsApp wherever their own box is. */
+const FULL_COVER_SELECTOR = `${WORK_DIALOG_SELECTOR}, ${CALCULATOR_PAGE_SELECTOR}`;
 
 function isVisible(element: HTMLElement) {
   if (element.hidden || element.hasAttribute("inert")) return false;
