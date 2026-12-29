@@ -32,7 +32,7 @@ Every screen, control and change meets these measures, so a review is yes or no 
 - **Dividers are not edges**: `--border` and the chrome hairline `--control-border` are quiet visual separators, so neither carries the 3:1 floor.
 - **Light status ink on its soft fill**: 5.5:1 or more, and every status ink clears it. The lowest are info at 5.58:1, destructive at 5.72:1 and warning at 5.78:1.
 - **Dark status ink on its soft fill**: 6.0:1 or more for all five status inks.
-- **Dark muted text**: 7.75:1 or more on the card at 100% app contrast, rising with every step.
+- **Dark muted text**: 7.75:1 or more on the card at 100% contrast, rising with every step.
 - **APCA readability target**: design intent alongside those measured floors, Lc -68 or darker for muted text on a dark card.
 - **Dark card step over the canvas**: 1.15:1 or more.
 - **Dark popover step over the canvas**: 1.25:1 or more.
@@ -297,7 +297,7 @@ Use the app-owned components in [src/main/ui/components/ui](src/main/ui/componen
 
 **Focus.** Follow these rules:
 
-- Non-field controls use the skin's ring at 2px with a 3px offset, and 2.5px at 200% app contrast.
+- Non-field controls use the skin's ring at 2px with a 3px offset, and 2.5px at 200% contrast.
 - A focused field keeps its resting border at `--border-w` and uses a plain 2px solid outline at a -2px offset. This places one balanced edge over the current border without a halo or layout shift. Chromium renders 1.5px as the same thin width as 1px at one- and two-times pixel density, so use the stable 2px edge.
 - Paint the whole focused edge; any clipping container must stand down for it.
 
@@ -355,7 +355,7 @@ Five themes, selected by a skin attribute; a dark class selects the dark values.
 | `nord`       | Nord       |
 | `graphite`   | Graphite   |
 
-Status inks are deepened so each reads on its own soft fill: destructive, success, warning, info and update. Each soft fill mixes its own ink into the card. In light mode all five mix 8 percent of their ink, and warning mixes 9. In dark mode below 200% app contrast, destructive and warning mix 15 percent and success 14, while info and update keep the light mix of 8 percent. A badge therefore reads as tinted rather than as a pale smudge, and a soft badge keeps a 28 percent hairline of its own ink. Dark mode at 200% uses a 6 percent soft fill for all five statuses and lifts destructive and update toward white, so each ink stays readable on its fill.
+Status inks are deepened so each reads on its own soft fill: destructive, success, warning, info and update. Each soft fill mixes its own ink into the card. In light mode all five mix 8 percent of their ink, and warning mixes 9. In dark mode below 200% contrast, destructive and warning mix 15 percent and success 14, while info and update keep the light mix of 8 percent. A badge therefore reads as tinted rather than as a pale smudge, and a soft badge keeps a 28 percent hairline of its own ink. Dark mode at 200% uses a 6 percent soft fill for all five statuses and lifts destructive and update toward white, so each ink stays readable on its fill.
 
 Contrast and touch feedback are owned by [globals.css](src/main/ui/globals.css) and [appearance.ts](src/main/ui/lib/appearance.ts), and every change shows at once. One **state ladder** serves every control:
 
@@ -476,7 +476,7 @@ Overflowing scroll containers soften only the edges that still hold content beyo
 - **Mask** applies to contained scrollers whose own box paints no border, radius, fill or sticky child: sidebar menu, phone menu list (between its wordmark row and fixed bottom bar), Settings rail, popup/select/filter/calendar viewports (`.ui-popup-scroll`), plain dialog bodies (including WhatsApp accounts), sheets and pickers, search results, calculator history/readout/page/dock, expanded notifications, chip rows, status line, tracker mode switch, overflowing header actions and the work tab strip (skipped while a drag lifts a tab).
 - **Sticky overlay** applies to main page scrollers (`.shell-scroll` and visible non-WhatsApp `.shell-tab-pane` tabs, fading into `--background`) and Settings, Order details and Challan series panes (fading into `--popover`). Each strip is pointer-transparent, animates opacity only, adds no height or scroll range, clears sticky headings (`--work-heading-h`), stays under a wide register table so its pinned header is sharp, and sits strictly below sticky bars, floating phone controls and toasts. Phone pages with a sticky save bar hide the bottom fade behind it. The WhatsApp canvas gets no fade. The phone header backdrop (`.mobile-shell-header-backdrop`) stays transparent at every scroll offset with no fill, bottom divider, blur, mask or fade.
 - **Wide-table frames** (`.register-table-frame`, `.entry-table-frame`, `.order-details-table-frame`, `.tracker-table-frame`) carry one horizontal overlay per side using `timeline-scope` so borders, radii, headers, scrollbars and pinned hairlines never fade. On registers and entry tables, each fade starts beside the pinned column instead of over it (starting at 0 when unpinned below 40rem or when actions are hidden). Tables whose own box paints a border and radius without a frame wrapper (`.jw-workers-scroll`, `.jw-lot-table-wrap`, `.dc-detail-table-wrap`) clip cleanly.
-- **Focus and accessibility.** Faded scrollers keep scroll padding at least as large as the fade without shrinking keyboard, action-bar or floating-control clearance. Fades stay on under reduced motion (they follow scroll position, not decoration) and turn off under forced colors, `prefers-contrast: more`, any raised app contrast settings, and print.
+- **Focus and accessibility.** Faded scrollers keep scroll padding at least as large as the fade without shrinking keyboard, action-bar or floating-control clearance. Fades stay on under reduced motion (they follow scroll position, not decoration) and turn off under forced colors, `prefers-contrast: more`, any raised contrast settings, and print.
 
 **Scrollbars.** Hide scrollbar rails with `scrollbar-width: none` and `::-webkit-scrollbar { display: none }` on horizontal chip strips, tab bars, menus, popovers, the sidebar menu on every width, search results and expanded toasts. Guard vertical-only popups, menus, dialogs and sheets with `overflow-x: hidden` (or `clip`) so a stray horizontal scrollbar never appears. Keep subtle thin rails only on long scrolling pages, wide overflowing data tables and wide entry tables.
 
@@ -487,7 +487,7 @@ Overflowing scroll containers soften only the edges that still hold content beyo
 - **Width and alignment.** A card is at most `384px` wide, fitting inside the phone gutters when narrower. On wide layouts the stack aligns to the top right; only on phones does it center in the top middle. The Desktop WhatsApp tab still docks its notices in the toolbar row: a docked notice grows to `480px` and is exactly one dock tall, so it never moves the row.
 - **Stacked, not piled.** Up to three visible notices stay open in the corner stack (one at a time when docked in the WhatsApp toolbar). Extra notices fold into up to two deck layers whose cards peek 8px apart (`--toast-peek`, or 4px when docked) and drop their own content, while each deck step insets another 12px from both sides (`--toast-deck-step`).
 - **Live region.** The region announces polite notices politely and a blocking notice assertively, each atomically.
-- **Tone.** A card sits on the opaque `--popover` with `--border` (switching to `--toast-accent` at any raised app contrast and OS high contrast), one muted badge tile tinted with its status glyph, a title, an optional description and at most two actions. Under forced colors it paints the system canvas with a system border.
+- **Tone.** A card sits on the opaque `--popover` with `--border` (switching to `--toast-accent` at any raised contrast and OS high contrast), one muted badge tile tinted with its status glyph, a title, an optional description and at most two actions. Under forced colors it paints the system canvas with a system border.
 - **Validation errors.** An invalid submission or failed field check shows one error notification with the first specific message as its title and any remaining messages as its description. Fields keep their red invalid highlight and focus moves to the first invalid control; no inline error text appears under fields, so forms never shift. Repeated attempts update the same notification in place.
 
 ## 4. Screen recipes
@@ -517,7 +517,7 @@ Each recipe states the shape, the measurements and the one interaction contract 
 - **Active filters:** when a search or filter narrows the list, the same line reads **Showing X of Y orders** followed by one removable chip per filter, the search text included, and **Clear all**. X of Y compares with every record of that list. The line never wraps: it scrolls sideways, and on wide it keeps its height so the rows below stay put.
 - **The toolbar stays mounted and disabled** while a register loads or is empty with no criteria, so nothing shifts and nothing disappears. Only the wide search field, the Filter control and the sort control go disabled there. On wide, the view switch is disabled only while the register's loading frame shows, and it is live once the register's own toolbar is mounted.
 - **Wide table frame:** use one card-surface container at the surface radius, closed by a crisp `--border` hairline. Give it an opaque `--table-head-surface` header at 40px, weight 500 dense size, with one full-strength divider beneath.
-- **Table header tint:** use `color-mix(in srgb, var(--muted) 42%, var(--card))` in light mode and `color-mix(in srgb, var(--foreground) 6%, var(--card))` in dark mode. `--muted-foreground` clears 4.5:1 across all five dark skins.
+- **Table header tint:** every table head and column band uses `--table-head-surface`, half a fill step over the card in both modes, with `--table-head-hover` and `--table-head-active` for its sort buttons.
 - Rows are separated by full-width hairlines, with no stripes. Cells take 16px inline and 8px block padding, a single-line row is 48px (52px on a phone), and numeric columns are right-aligned and tabular.
 - **The first column is a sticky identity column** holding the record name and badges. When the table scrolls sideways, use a crisp 1px `--border` hairline on its trailing edge. Reserve its measured width as start padding so a focused first cell cannot slide beneath the edge.
 - Below a 40rem table container, stop pinning the identity column and clear its hairline; its cells travel with the row and only actions stay pinned.
@@ -717,7 +717,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - **Sign in device** opens with **Scan QR code** and **Enter code** in a morphing floating sheet with method, code, review and success steps on a phone. Camera scanning is phone-only, so wide PC web and Desktop skip the method choice and open straight on code entry in a content-sized dialog; **Scan QR code** never appears there.
 - 16-character full codes accept paste, uppercase and group into fours, and a scanned request shows the claimed device and account before asking for the last four characters.
 - The **QR scanner** is a phone-only full-viewport view with a fixed header and a live stage. Four equal corner marks outline a centered square capped by the 288px frame token, with a 64px feedback band reserved beneath. Only the outside dims, and only the inside decodes.
-- The bracket is 4px thick, 36px long, rounded at 14px, over the scanner scrim: an own tone at 66 percent black in both modes, deepening to 78 percent at any raised app contrast, so the white brackets keep at least 6.7:1 against it.
+- The bracket is 4px thick, 36px long, rounded at 14px, over the scanner scrim: an own tone at 66 percent black in both modes, deepening to 78 percent at any raised contrast, so the white brackets keep at least 6.7:1 against it.
 
 ### Settings
 

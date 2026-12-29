@@ -582,7 +582,7 @@ test("wide Settings search jumps cleanly to the Contrast and Controls parts", as
   await hits.first().click();
   await expect(page).toHaveURL(/section=appearance/);
   await expect(
-    dialog.getByRole("group", { name: "App contrast", exact: true }),
+    dialog.getByRole("group", { name: "Contrast", exact: true }),
   ).toBeVisible();
   await expect(page.locator("#setting-contrast")).toHaveClass(
     /settings-anchor-flash/,
