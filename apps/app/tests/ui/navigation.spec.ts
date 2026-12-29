@@ -1195,7 +1195,7 @@ test("the Settings shortcut card lists the shortcuts the shell answers and stays
 }) => {
   // The shortcut card moved with Haptic feedback into the Controls section.
   await page.goto("/settings?section=controls");
-  const card = page.locator(".appearance-shortcuts");
+  const card = page.locator("#setting-shortcuts");
   // A phone has no keyboard, so the card is hidden there.
   if (isMobile) {
     await expect(card).toBeHidden();
@@ -1206,8 +1206,8 @@ test("the Settings shortcut card lists the shortcuts the shell answers and stays
   ).toBeVisible();
   // The four shortcuts the shell binds, in the card's order: the search
   // launcher, the sidebar toggle, Settings and the new-record key.
-  await expect(card.locator(".appearance-shortcut-list > li")).toHaveCount(4);
-  await expect(card.locator(".appearance-shortcut-label")).toHaveText([
+  await expect(card.locator(".settings-row")).toHaveCount(4);
+  await expect(card.locator(".settings-row-title")).toHaveText([
     "Search",
     "Sidebar",
     "Settings",
