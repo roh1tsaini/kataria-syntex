@@ -75,9 +75,9 @@ import {
   orderRowStageTone,
   orderRowStatusLine,
   orderRowSteps,
-  orderRowsHandoffHref,
 } from "./order-rows/order-row-helpers";
 import { primaryAllowed } from "./order-rows/order-row-menu";
+import { newChallanHref } from "@/ui/lib/challan-handoff";
 import { useAccess } from "@/ui/hooks/use-access";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/order-details.css";
@@ -758,7 +758,7 @@ export function OrderDetailsPage({
     const stage = lineStageOf(line);
     const primaryStep = orderRowPrimaryAction(stage);
     if (primaryStep.kind === "send") {
-      navigate(orderRowsHandoffHref("/job-work", [line.id]));
+      navigate(newChallanHref("job_work", { rowIds: [line.id] }));
       return;
     }
     if (primaryStep.kind === "return") {
@@ -766,7 +766,7 @@ export function OrderDetailsPage({
       return;
     }
     if (primaryStep.kind === "deliver") {
-      navigate(orderRowsHandoffHref("/challans", [line.id]));
+      navigate(newChallanHref("delivery", { rowIds: [line.id] }));
       return;
     }
     void change({
@@ -791,7 +791,8 @@ export function OrderDetailsPage({
         label: "Send to job work",
         icon: Send,
         disabled,
-        onSelect: () => navigate(orderRowsHandoffHref("/job-work", [line.id])),
+        onSelect: () =>
+          navigate(newChallanHref("job_work", { rowIds: [line.id] })),
       });
     }
     if (jobWork.edit && (stage === "at_worker" || lineProgress.hasOpenLot)) {
@@ -816,7 +817,8 @@ export function OrderDetailsPage({
         label: "Make delivery challan",
         icon: ReceiptText,
         disabled,
-        onSelect: () => navigate(orderRowsHandoffHref("/challans", [line.id])),
+        onSelect: () =>
+          navigate(newChallanHref("delivery", { rowIds: [line.id] })),
       });
     }
     if (orders.edit && line.status === "open") {

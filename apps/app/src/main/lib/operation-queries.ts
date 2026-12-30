@@ -5,49 +5,53 @@ import {
 } from "@tanstack/react-query";
 import {
   listChallanDrafts,
-  listOperationRegister,
+  listChallans,
   readChallanDraft,
   readOperationRecord,
   type OperationCursor,
-  type OperationRegisterCriteria,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { ChallanDraftRecord } from "@kataria-syntex/shared/challan";
-import type { OperationKind } from "@kataria-syntex/shared/challan-core";
+import type {
+  ChallanRegisterCriteria,
+  OperationKind,
+} from "@kataria-syntex/shared/challan-core";
 import { appQueryClient, registerAccountKey } from "./query";
 
-export function operationRegisterQueryOptions<K extends OperationKind>(
+export function challanRegisterQueryOptions(
   account: string | null,
-  kind: K,
-  criteria: OperationRegisterCriteria[K],
+  criteria: ChallanRegisterCriteria,
 ) {
   return infiniteQueryOptions({
-    queryKey: ["operations", account, criteria.company, kind, "list", criteria],
+    queryKey: [
+      "operations",
+      account,
+      criteria.company,
+      "challan",
+      "list",
+      criteria,
+    ],
     initialPageParam: undefined as OperationCursor | undefined,
     maxPages: 5,
     queryFn: ({ signal, pageParam }) =>
-      listOperationRegister(kind, criteria, pageParam, signal),
+      listChallans(criteria, pageParam, signal),
     getNextPageParam: (page) => page.next ?? undefined,
   });
 }
 
-export function useOperationRegister<K extends OperationKind>(
-  kind: K,
+export function useChallanRegister(
   company: string | null,
-  criteria: Omit<OperationRegisterCriteria[K], "company">,
+  criteria: Omit<ChallanRegisterCriteria, "company">,
 ) {
   const account = useAuth((state) => registerAccountKey(state.user));
-  const full = {
-    ...criteria,
-    company: company ?? "",
-  } as OperationRegisterCriteria[K];
   return useInfiniteQuery({
-    ...operationRegisterQueryOptions(account, kind, full),
+    ...challanRegisterQueryOptions(account, {
+      ...criteria,
+      company: company ?? "",
+    }),
     enabled: Boolean(account && company),
     placeholderData: (previous, query) =>
-      query?.queryKey[1] === account &&
-      query?.queryKey[2] === (company ?? "") &&
-      query?.queryKey[3] === kind
+      query?.queryKey[1] === account && query?.queryKey[2] === (company ?? "")
         ? previous
         : undefined,
   });

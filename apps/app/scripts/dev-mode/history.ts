@@ -137,7 +137,7 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
   for (const { id, record, deletedAt } of snapshot.operationRecords)
     records.set(`challan:${id}`, {
       area: "challans",
-      title: `Challan ${record.challanNo}`,
+      title: `${record.typeName} ${record.challanNo}`,
       companyId: record.companyId,
       deleted: deletedAt !== null,
       fields: {
@@ -151,7 +151,9 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
   for (const { record, deletedAt } of snapshot.flowRecords)
     records.set(`jobwork:${record.id}`, {
       area: "job_work",
-      title: `Job work ${record.challanNo ?? "without a challan"}`,
+      title: record.challanNo
+        ? `${record.typeName} ${record.challanNo}`
+        : "Job work without a challan",
       companyId: record.companyId,
       deleted: deletedAt !== null,
       fields: {
@@ -160,6 +162,20 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
         Remarks: text(record.remarks),
         Lots: text(record.lots.map((lot) => lot.lotNo).join(", ")),
         "Net kg": text(record.totalNetKg),
+      },
+    });
+  for (const type of snapshot.challanTypes)
+    records.set(`challan-type:${type.id}`, {
+      area: "challans",
+      title: `${type.name} challan type`,
+      companyId: type.companyId,
+      deleted: false,
+      fields: {
+        Name: type.name,
+        Prefix: text(type.prefix),
+        Suffix: text(type.suffix),
+        "Restart each financial year": type.resetOnFinancialYear ? "Yes" : "No",
+        Terms: text(type.terms),
       },
     });
   const lotNames = new Map<string, string>();

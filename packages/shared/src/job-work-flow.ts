@@ -15,7 +15,10 @@ import {
   null as zNull,
 } from "zod";
 import type { infer as ZodInfer, ZodType } from "zod";
-import { MAX_OPERATION_NUMBER_LENGTH } from "./challan-core";
+import {
+  MAX_CHALLAN_TYPE_NAME_LENGTH,
+  MAX_OPERATION_NUMBER_LENGTH,
+} from "./challan-core";
 import {
   JOB_WORK_LOT_STATES,
   ORDER_ROW_NEEDS,
@@ -119,8 +122,17 @@ export const jobWorkFieldsSchema = object({
   deliveryLocationLabel: text(1000).default(""),
   remarks: text(1000).default(""),
   makeChallan: boolean().default(true),
+  /** The firm's own challan type; needed whenever a challan is made. */
+  typeId: id.nullable().default(null),
   lots: array(jobWorkLotInputSchema).min(1).max(50),
 }).superRefine((value, ctx) => {
+  if (value.makeChallan && !value.typeId) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["typeId"],
+      message: "Choose a challan type.",
+    });
+  }
   const lotKeys = new Set<string>();
   const boxKeys = new Set<string>();
   const typedLotNos = new Set<string>();
@@ -199,6 +211,9 @@ export const jobWorkRecordSchema = object({
   deliveryLocationLabel: text(1000).default(""),
   remarks: text(1000).default(""),
   makeChallan: boolean().default(true),
+  typeId: id.nullable(),
+  /** The type's name when the challan was made; blank without a challan. */
+  typeName: text(MAX_CHALLAN_TYPE_NAME_LENGTH),
   id,
   revision,
   updatedAt: iso.datetime(),
@@ -334,7 +349,6 @@ export const nextNumbersSchema = object({
   lot: zNumber().int().positive(),
   jobBox: zNumber().int().positive(),
   deliveryBox: zNumber().int().positive(),
-  jobChallan: text(MAX_OPERATION_NUMBER_LENGTH),
 });
 export type NextNumbersPreview = ZodInfer<typeof nextNumbersSchema>;
 
@@ -386,16 +400,6 @@ export const pastConesResponseSchema = object({
   cones: array(zNumber().int().positive()).max(8),
 });
 export type PastConesResponse = ZodInfer<typeof pastConesResponseSchema>;
-
-export const jobWorkRecordsQuerySchema = object({
-  company: id,
-  q: text(1000).optional(),
-  first: iso.date().optional(),
-  last: iso.date().optional(),
-  worker: id.optional(),
-  sort: zEnum(["date", "challanNo", "jobWorkerName", "netKg"]).default("date"),
-  direction: zEnum(["asc", "desc"]).default("desc"),
-});
 
 export const jobWorkLotsQuerySchema = object({
   company: id,

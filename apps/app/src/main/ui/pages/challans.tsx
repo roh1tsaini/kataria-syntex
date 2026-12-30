@@ -26,9 +26,8 @@ import {
 } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  CHALLAN_SERIES,
+  CHALLAN_TYPE_LABELS,
   type ChallanSortKey,
-  type ChallanType,
 } from "@kataria-syntex/shared/challan-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
@@ -44,24 +43,13 @@ import {
 import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
 import { lazyRoute } from "@/lib/lazy-route";
 
-const loadChallanSeriesPage = () =>
-  import("@/ui/components/challan-series-page").then((module) => ({
-    default: module.ChallanSeriesPage,
-  }));
-const ChallanSeriesPage = lazyRoute(loadChallanSeriesPage);
-// The series page opens from the header menu, so the chunk warms on the
-// menu trigger's hover instead of the tap that opens it.
-const prefetchChallanSeriesPage = () => {
-  void ChallanSeriesPage.preload().catch(() => {});
-};
-
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
 import {
   forgetChallanDraft,
   invalidateOperations,
   useChallanDraft,
   useChallanDrafts,
-  useOperationRegister,
+  useChallanRegister,
 } from "@/lib/operation-queries";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import {
@@ -70,21 +58,12 @@ import {
 } from "@/ui/components/challan-delivery-groups";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import {
-  ChallanSeriesSkeleton,
+  ChallanTypeFormSkeleton,
+  ChallanTypesSkeleton,
   FormLayerSkeleton,
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 
-const JobWorkForm = lazyRoute(() =>
-  import("@/ui/components/job-lots/job-work-form").then((module) => ({
-    default: module.JobWorkForm,
-  })),
-);
-const ChallanForm = lazyRoute(() =>
-  import("@/ui/components/challan-form").then((module) => ({
-    default: module.ChallanForm,
-  })),
-);
 const ChallanDetailsPage = lazyRoute(() =>
   import("@/ui/components/challan-details").then((module) => ({
     default: module.ChallanDetailsPage,
@@ -107,9 +86,32 @@ import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useMasters } from "@/store/masters";
-import type { ChallanDraft } from "@/store/draft-workspaces";
-import { CHALLAN_TYPE_ITEMS } from "@/lib/challan-type-items";
-import type { ChallanDraftRecord } from "@kataria-syntex/shared/challan";
+import { challanRow, type ChallanRow } from "@/lib/challan-row";
+import { useChallanTypes } from "@/lib/challan-types";
+import type {
+  ChallanDraftRecord,
+  ChallanRecord,
+} from "@kataria-syntex/shared/challan";
+import { deleteJobWorkRecord } from "@kataria-syntex/app-core/job-work-flow";
+import {
+  ChallanForm,
+  ChallanTypeForm,
+  ChallanTypesPage,
+  EditChallanTypePage,
+  NewChallan,
+} from "@/ui/components/new-challan";
+import {
+  JobWorkEditLayer,
+  JobWorkForm,
+  JobWorkViewLayer,
+  type JobWorkEditSeed,
+} from "@/ui/components/job-lots/job-work-layers";
+import {
+  readChallanHandoff,
+  withoutChallanHandoff,
+  type ChallanHandoff,
+} from "@/ui/lib/challan-handoff";
+import { todayIso } from "@/ui/components/ui/date-field";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -151,53 +153,48 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 import { WorkPage } from "@/ui/components/work-page";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
-import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
   WORK_LAYER_PARAM,
   createWorkLayers,
   isWorkLayerId,
-  useWorkLayerMemory,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 
+type RecordLayer = "view" | "edit" | "job" | "job-edit" | "draft" | "type";
 type ChallanLayer =
-  | { kind: "new" }
-  | { kind: "series" }
-  | { kind: "view" | "edit" | "draft"; id: string };
+  { kind: "new" | "types" | "type-new" } | { kind: RecordLayer; id: string };
 
+const RECORD_LAYER = /^(view|edit|job|job-edit|draft|type):(.+)$/;
+
+/** `view` and `edit` open a challan; `job` and `job-edit` a job work one. */
 const challanLayers = createWorkLayers<ChallanLayer>(
   (part) => {
-    if (part === "new") return { kind: "new" };
-    if (part === "series") return { kind: "series" };
-    const match = /^(view|edit|draft):(.+)$/.exec(part);
+    if (part === "new" || part === "types" || part === "type-new")
+      return { kind: part };
+    const match = RECORD_LAYER.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
-    const [, kind, id] = match;
-    if (kind !== "view" && kind !== "edit" && kind !== "draft") return null;
-    return { kind, id };
+    return { kind: match[1] as RecordLayer, id: match[2] };
   },
-  (layer) =>
-    layer.kind === "new" || layer.kind === "series"
-      ? layer.kind
-      : `${layer.kind}:${layer.id}`,
+  (layer) => ("id" in layer ? `${layer.kind}:${layer.id}` : layer.kind),
 );
 
-function draftTitle(draft: ChallanDraftRecord): string {
-  if (draft.challanType === "job_work")
-    return draft.jobWorkerName || "Job Work Challan draft";
-  if (draft.challanType === "custom")
-    return draft.customHeading || draft.partyName || "Custom challan draft";
-  return draft.partyName || "Delivery challan draft";
+function draftTypeLabel(draft: ChallanDraftRecord): string {
+  return draft.typeName || CHALLAN_TYPE_LABELS[draft.challanType];
 }
 
-function draftTypeLabel(draft: ChallanDraftRecord): string {
-  if (draft.challanType === "job_work") return "Job Work Challan";
-  if (draft.challanType === "custom") return "Custom challan";
-  return "Delivery challan";
+function draftTitle(draft: ChallanDraftRecord): string {
+  return (
+    (draft.challanType === "job_work"
+      ? draft.jobWorkerName
+      : draft.partyName) || "Unnamed draft"
+  );
 }
 
 function ChallanLoadError({
@@ -268,7 +265,7 @@ function ChallanDraftLayer({
       <LazyLoadBoundary
         fallback={
           <ChallanLoadError
-            title="Edit Job Work Challan draft"
+            title="Edit challan draft"
             width="wide"
             onBack={onBack}
           />
@@ -278,7 +275,7 @@ function ChallanDraftLayer({
           fallback={
             <FormLayerSkeleton
               form="jobWork"
-              title="Edit job work draft"
+              title="Edit challan draft"
               onBack={onBack}
             />
           }
@@ -325,24 +322,15 @@ function ChallanDraftLayer({
   );
 }
 
-function challanTypeTitle(entry: ChallanDraft): string {
-  if (entry.challanType === "custom" && entry.customHeading) {
-    return `${entry.customHeading} (${CHALLAN_SERIES.custom})`;
-  }
-  return (
-    CHALLAN_TYPE_ITEMS.find((item) => item.value === entry.challanType)
-      ?.label ?? "Challan"
-  );
-}
-
 type ChallanFilters = {
   period: RegisterPeriod;
-  challanType: "" | ChallanType;
+  /** One of the firm's types, or blank for all. */
+  typeId: string;
 };
 
 const EMPTY_FILTERS: ChallanFilters = {
   period: "all",
-  challanType: "",
+  typeId: "",
 };
 
 const DEFAULT_SORT: RegisterSort<ChallanSortKey> = {
@@ -364,19 +352,6 @@ const SORT_OPTIONS: RegisterSortOption<ChallanSortKey>[] = [
   { label: "Net kg: low to high", sort: { key: "netKg", direction: "asc" } },
 ];
 
-/** Every type the form can create, plus "all": one immutable list, because the
- *  filter sheet re-maps its rows whenever the array identity changes. */
-const CHALLAN_TYPE_OPTIONS: readonly {
-  value: ChallanFilters["challanType"];
-  label: string;
-}[] = [
-  { value: "", label: "All types" },
-  ...CHALLAN_TYPE_ITEMS.map((item) => ({
-    value: item.value,
-    label: item.label,
-  })),
-];
-
 /** Owns the phone card virtualizer so scrolling never re-renders ChallansPage chrome. */
 const ChallanCardList = memo(function ChallanCardList({
   records,
@@ -385,10 +360,10 @@ const ChallanCardList = memo(function ChallanCardList({
   onOpen,
   footer,
 }: {
-  records: readonly ChallanDraft[];
+  records: readonly ChallanRow[];
   windowKey: string;
-  actionsFor: (row: ChallanDraft) => readonly RegisterAction[];
-  onOpen: (row: ChallanDraft) => void;
+  actionsFor: (row: ChallanRow) => readonly RegisterAction[];
+  onOpen: (row: ChallanRow) => void;
   footer: ReactNode;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -422,14 +397,18 @@ const ChallanCardList = memo(function ChallanCardList({
               <RegisterCardHeader
                 quantity={
                   <div className="receipt-weight">
-                    <span className="receipt-weight-value">
-                      {fmtKg(row.totalNetKg)}
-                      <span className="receipt-weight-unit">kg</span>
-                    </span>
+                    {row.netKg === null ? (
+                      <span className="receipt-weight-value">-</span>
+                    ) : (
+                      <span className="receipt-weight-value">
+                        {fmtKg(row.netKg)}
+                        <span className="receipt-weight-unit">kg</span>
+                      </span>
+                    )}
                     <p className="receipt-weight-stock">
-                      {row.totalRows}
+                      {row.boxes}
                       {"\u00a0"}
-                      {row.totalRows === 1 ? "row" : "rows"}
+                      {row.boxes === 1 ? "box" : "boxes"}
                     </p>
                   </div>
                 }
@@ -452,11 +431,9 @@ const ChallanCardList = memo(function ChallanCardList({
                   financialYearDisplay(
                     row.financialYear || financialYearLabel(row.date),
                   ),
-                  challanTypeTitle(row),
-                  registerLotSummary(row.rows) || null,
-                  row.totalCones > 0
-                    ? fmtCount(row.totalCones, "cone", "cones")
-                    : null,
+                  row.typeName,
+                  registerLotSummary(row.lots) || null,
+                  row.cones > 0 ? fmtCount(row.cones, "cone", "cones") : null,
                 ]}
               />
               <RegisterCardActions>
@@ -484,12 +461,12 @@ const ChallanTableList = memo(function ChallanTableList({
   onOpen,
   footer,
 }: {
-  records: readonly ChallanDraft[];
+  records: readonly ChallanRow[];
   windowKey: string;
   sort: RegisterSort<ChallanSortKey>;
   onSortChange: (next: RegisterSort<ChallanSortKey>) => void;
-  actionsFor: (row: ChallanDraft) => readonly RegisterAction[];
-  onOpen: (row: ChallanDraft) => void;
+  actionsFor: (row: ChallanRow) => readonly RegisterAction[];
+  onOpen: (row: ChallanRow) => void;
   footer: ReactNode;
 }) {
   const listRef = useRef<HTMLTableSectionElement | null>(null);
@@ -568,15 +545,13 @@ const ChallanTableList = memo(function ChallanTableList({
                         <span className="record-id">{row.challanNo}</span> ·{" "}
                         {row.partyName}
                       </button>
-                      {row.deliveryLocationLabel && (
-                        <div className="table-secondary">
-                          {row.deliveryLocationLabel.split(/\r?\n/)[0]}
-                        </div>
+                      {row.address && (
+                        <div className="table-secondary">{row.address}</div>
                       )}
                     </div>
                   </td>
                   <td>
-                    <div>{challanTypeTitle(row)}</div>
+                    <div>{row.typeName}</div>
                     <RegisterCardFacts
                       facts={[
                         fmtDay(row.date),
@@ -587,30 +562,35 @@ const ChallanTableList = memo(function ChallanTableList({
                     />
                   </td>
                   <td className="tabular-nums">
-                    {row.totalRows}
+                    {row.boxes}
                     {"\u00a0"}
-                    {row.totalRows === 1 ? "box" : "boxes"}
-                    {(registerLotSummary(row.rows) ||
-                      row.totalBags > 0 ||
-                      row.totalCones > 0) && (
+                    {row.boxes === 1 ? "box" : "boxes"}
+                    {(registerLotSummary(row.lots) ||
+                      row.bags > 0 ||
+                      row.cones > 0) && (
                       <RegisterCardFacts
                         facts={[
-                          registerLotSummary(row.rows) || null,
-                          row.totalBags > 0
-                            ? fmtCount(row.totalBags, "bag", "bags")
+                          registerLotSummary(row.lots) || null,
+                          row.bags > 0
+                            ? fmtCount(row.bags, "bag", "bags")
                             : null,
-                          row.totalCones > 0
-                            ? fmtCount(row.totalCones, "cone", "cones")
+                          row.cones > 0
+                            ? fmtCount(row.cones, "cone", "cones")
                             : null,
                         ]}
                       />
                     )}
                   </td>
                   <td className="text-right font-semibold tabular-nums text-foreground">
-                    {fmtKg(row.totalNetKg)}
+                    {row.netKg === null ? "-" : fmtKg(row.netKg)}
                     <div className="table-secondary font-normal">
-                      Gross {fmtKg(row.totalGrossKg)} · Tare{" "}
-                      {fmtKg(row.totalLessKg)}
+                      {row.netKg === null ? (
+                        "Not weighed"
+                      ) : (
+                        <>
+                          Gross {fmtKg(row.grossKg)} · Tare {fmtKg(row.tareKg)}
+                        </>
+                      )}
                     </div>
                   </td>
                   <td className="register-col-actions" data-actions="">
@@ -656,7 +636,7 @@ export function ChallansPage() {
       q: deferredSearch.trim().slice(0, 1000) || undefined,
       first: periodBounds?.first,
       last: periodBounds?.last,
-      challanType: filters.challanType || undefined,
+      typeId: filters.typeId || undefined,
       sort: sort.key,
       direction: sort.direction,
     }),
@@ -664,20 +644,22 @@ export function ChallansPage() {
       deferredSearch,
       periodBounds?.first,
       periodBounds?.last,
-      filters.challanType,
+      filters.typeId,
       sort.key,
       sort.direction,
     ],
   );
 
-  const recordsQuery = useOperationRegister("challan", companyId, criteria);
+  const recordsQuery = useChallanRegister(companyId, criteria);
+  const typesQuery = useChallanTypes(companyId, todayIso());
   const draftsQuery = useChallanDrafts(companyId);
   const access = useAccess("challans");
-  const { edit: jobWorkEdit } = useAccess("job_work");
+  const jobWork = useAccess("job_work");
+  const canMake = access.edit || jobWork.edit;
   const manager = useIsManager();
   // A draft opens in its form, so it shows only to someone who may save it.
   const drafts = (draftsQuery.data?.drafts ?? []).filter((draft) =>
-    draft.challanType === "job_work" ? jobWorkEdit : access.edit,
+    draft.challanType === "job_work" ? jobWork.edit : access.edit,
   );
   const heldDrafts = draftsQuery.data ? drafts.length : undefined;
   useEffect(() => {
@@ -685,21 +667,16 @@ export function ChallansPage() {
   }, [heldDrafts]);
   const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
-  const wide = useWideLayout();
   const [params, setParams] = useLiveSearchParams();
   const navigate = useNavigate();
   const layers = useMemo(
     () => challanLayers.parse(params.get(WORK_LAYER_PARAM)),
     [params],
   );
-  const { appendLayer, closeLayers } = useWorkLayers(challanLayers, setParams);
-  const rootRef = useRef<HTMLDivElement>(null);
-  useWorkLayerMemory(rootRef, layers.length);
-  // Wide Challan series is a dialog over the register, so the page behind
-  // stays painted and only stops answering pointers and keys.
-  const seriesOverlay =
-    wide && layers.length === 1 && layers[0].kind === "series";
-
+  const { appendLayer, closeLayers, replaceLayers } = useWorkLayers(
+    challanLayers,
+    setParams,
+  );
   // A deep `?record` link opens the record's page as the top work layer.
   useEffect(() => {
     const record = params.get("record");
@@ -709,14 +686,7 @@ export function ChallansPage() {
         const next = new URLSearchParams(current);
         next.delete("record");
         const stack = challanLayers.parse(next.get(WORK_LAYER_PARAM));
-        if (
-          stack.some(
-            (layer) =>
-              layer.kind !== "new" &&
-              layer.kind !== "series" &&
-              layer.id === record,
-          )
-        )
+        if (stack.some((layer) => "id" in layer && layer.id === record))
           return next;
         return challanLayers.withLayers(next, [
           ...stack,
@@ -727,52 +697,28 @@ export function ChallansPage() {
     );
   }, [params, setParams]);
 
-  // The new-entry form is lazy and captures its link prefill on mount; keep
-  // the row ids for it and drop them from the address so a later New challan
-  // starts clean. Remember when we arrived from another page so saving can
-  // return straight back to it.
-  const [newPrefillRowIds, setNewPrefillRowIds] = useState<string[] | null>(
-    null,
-  );
+  // A task started elsewhere names what the new challan is for. Hold that for
+  // the form and drop it from the address, so a later New challan starts clean.
+  // Remember when we arrived from another page, so leaving goes back to it.
+  const [handoff, setHandoff] = useState<ChallanHandoff | null>(null);
   const [returnToCaller, setReturnToCaller] = useState(false);
+  const creating = layers.some((layer) => layer.kind === "new");
+  const arriving = creating ? readChallanHandoff(params) : null;
   useEffect(() => {
-    if (!params.has("rows")) return;
-    if (!layers.some((layer) => layer.kind === "new")) return;
-    const raw = params.get("rows") ?? "";
-    const parsedIds = [
-      ...new Set(
-        raw
-          .split(",")
-          .map((part) => {
-            try {
-              return decodeURIComponent(part).trim();
-            } catch {
-              return part.trim();
-            }
-          })
-          .filter(Boolean),
-      ),
-    ];
-    if (parsedIds.length) {
-      setNewPrefillRowIds(parsedIds);
-      const historyIdx = (window.history.state as { idx?: number } | null)?.idx;
-      setReturnToCaller(typeof historyIdx === "number" && historyIdx > 0);
-    }
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("rows");
-        return next;
-      },
-      { replace: true },
-    );
-  }, [layers, params, setParams]);
-
+    if (!creating) return;
+    const next = readChallanHandoff(params);
+    if (!next) return;
+    setHandoff(next);
+    const historyIdx = (window.history.state as { idx?: number } | null)?.idx;
+    setReturnToCaller(typeof historyIdx === "number" && historyIdx > 0);
+    setParams(withoutChallanHandoff, { replace: true });
+  }, [creating, params, setParams]);
   useEffect(() => {
-    if (layers.some((layer) => layer.kind === "new")) return;
-    setNewPrefillRowIds(null);
+    if (creating) return;
+    setHandoff(null);
     setReturnToCaller(false);
-  }, [layers]);
+  }, [creating]);
+  const [editSeed, setEditSeed] = useState<JobWorkEditSeed | null>(null);
 
   const resetCompanyRef = useRef(companyId);
   useEffect(() => {
@@ -790,23 +736,35 @@ export function ChallansPage() {
     [recordsQuery.data?.pages],
   );
   const firstPage = pages[0];
-  const records = useMemo(() => pages.flatMap((page) => page.records), [pages]);
+  const records = useMemo(
+    () => pages.flatMap((page) => page.records.map(challanRow)),
+    [pages],
+  );
   const summary = firstPage?.summary;
   const totalSaved = summary?.total ?? 0;
   const matchingCount = summary?.count ?? 0;
 
+  const typeOptions = useMemo(
+    () => [
+      { value: "", label: "All types" },
+      ...(typesQuery.data?.types ?? []).map((type) => ({
+        value: type.id,
+        label: type.name,
+      })),
+    ],
+    [typesQuery.data],
+  );
   const activeFilters = [
-    ...(filters.challanType
+    ...(filters.typeId
       ? [
           {
-            key: "challanType",
+            key: "typeId",
             label: `Type: ${
-              CHALLAN_TYPE_ITEMS.find(
-                (item) => item.value === filters.challanType,
-              )?.label ?? filters.challanType
+              typeOptions.find((item) => item.value === filters.typeId)
+                ?.label ?? "Deleted type"
             }`,
             onRemove: () =>
-              setFilters((current) => ({ ...current, challanType: "" })),
+              setFilters((current) => ({ ...current, typeId: "" })),
           },
         ]
       : []),
@@ -852,14 +810,22 @@ export function ChallansPage() {
     [companyId, criteria],
   );
   const openRow = useCallback(
-    (row: ChallanDraft) => appendLayer({ kind: "view", id: row.id }),
+    (row: ChallanRow) =>
+      appendLayer({
+        kind: row.record.kind === "job_work" ? "job" : "view",
+        id: row.id,
+      }),
     [appendLayer],
   );
 
   // Print code loads on first use, keeping it out of the register chunk.
-  const printChallan = (row: ChallanDraft, triplicate: boolean) => {
+  const printChallan = (record: ChallanRow["record"], triplicate: boolean) => {
     void import("@/lib/operation-print")
-      .then(({ printChallanRecord }) => printChallanRecord(row, { triplicate }))
+      .then(({ printChallanRecord, printJobWorkRecord }) =>
+        record.kind === "job_work"
+          ? printJobWorkRecord(record, { triplicate })
+          : printChallanRecord(record, { triplicate }),
+      )
       .catch((error: unknown) =>
         toast.error("Could not print the challan", {
           description: friendlyError(error),
@@ -870,7 +836,7 @@ export function ChallansPage() {
   const printSavedChallan = (id: string) => {
     if (!companyId) return;
     void readOperationRecord("challan", companyId, id)
-      .then(({ record }) => printChallan(record, false))
+      .then(({ record }) => printChallan({ kind: "challan", ...record }, false))
       .catch((error: unknown) =>
         toast.error("Could not print the challan", {
           description: friendlyError(error),
@@ -900,25 +866,30 @@ export function ChallansPage() {
 
   // Deletion is asked for here so the register row and the detail page share
   // one confirmation, one toast and one focus restore.
-  const deleteChallan = (row: ChallanDraft) => {
+  const deleteChallan = (row: ChallanRow["record"]) => {
     if (!companyId) return;
-    const finishedCount = row.finishLineIds?.length ?? 0;
+    const finishedCount = row.kind === "challan" ? row.finishLineIds.length : 0;
     void confirm({
-      title: "Delete this challan entry?",
+      title: `Delete ${row.challanNo ?? "this challan"}?`,
       description:
         finishedCount > 0
           ? reopenWarningText(finishedCount, "delete")
-          : "The entry moves to the Recycle bin.",
+          : row.kind === "job_work"
+            ? "It moves to the Recycle bin. A challan whose yarn has come back, been re-dyed or been delivered cannot be deleted."
+            : "It moves to the Recycle bin.",
       confirmLabel: "Delete",
       destructive: true,
       onConfirm: async () => {
         try {
-          await deleteOperationEntry(
-            "challan",
-            companyId,
-            row.id,
-            row.revision,
-          );
+          if (row.kind === "job_work")
+            await deleteJobWorkRecord(companyId, row.id, row.revision);
+          else
+            await deleteOperationEntry(
+              "challan",
+              companyId,
+              row.id,
+              row.revision,
+            );
           recoverRowFocus(row.id);
           void invalidateOperations(companyId).catch(() => undefined);
           void invalidateFlowQueries(companyId).catch(() => undefined);
@@ -927,7 +898,7 @@ export function ChallansPage() {
           // whether the delete came from a row or from the record's page.
           closeLayers(0);
         } catch (error) {
-          toast.error("Could not delete the entry", {
+          toast.error("Could not delete the challan", {
             description: friendlyError(error),
           });
           throw error;
@@ -962,29 +933,30 @@ export function ChallansPage() {
     });
   };
 
-  const actionsFor = (row: ChallanDraft): RegisterAction[] => [
+  const actionsFor = (row: ChallanRow): RegisterAction[] => [
     {
       label: "Print",
       name: "Print " + row.challanNo,
       icon: Printer,
       title: "Print Original and Duplicate",
-      onSelect: () => printChallan(row, false),
+      onSelect: () => printChallan(row.record, false),
     },
     {
       label: "Print 3 copies",
       name: "Print 3 copies of " + row.challanNo,
       icon: Printer,
       title: "Print Original, Duplicate and Triplicate",
-      onSelect: () => printChallan(row, true),
+      onSelect: () => printChallan(row.record, true),
     },
-    ...(companyId && access.remove
+    ...(companyId &&
+    (row.record.kind === "job_work" ? jobWork.remove : access.remove)
       ? [
           {
             label: "Delete",
             name: "Delete " + row.challanNo,
             icon: Trash,
             destructive: true,
-            onSelect: () => deleteChallan(row),
+            onSelect: () => deleteChallan(row.record),
           },
         ]
       : []),
@@ -993,12 +965,213 @@ export function ChallansPage() {
   return (
     <>
       {dialog}
-      <div
-        ref={rootRef}
-        hidden={layers.length > 0 && !seriesOverlay}
-        inert={layers.length > 0}
-        aria-hidden={layers.length > 0 ? "true" : undefined}
-        className="work-page-host"
+      <WorkLayerStack
+        layers={layers.map((layer, index) => {
+          const back = () => closeLayers(index);
+          const lazy = (
+            skeleton: ReactNode,
+            title: string,
+            page: ReactNode,
+          ) => (
+            <LazyLoadBoundary
+              fallback={
+                <ChallanLoadError title={title} width="compact" onBack={back} />
+              }
+            >
+              <Suspense fallback={skeleton}>{page}</Suspense>
+            </LazyLoadBoundary>
+          );
+          return {
+            key: `${layer.kind}-${"id" in layer ? layer.id : index}`,
+            content: (
+              <>
+                {!companyId ? (
+                  <WorkPage
+                    id="challan-missing"
+                    width="compact"
+                    title="Choose a company"
+                    onBack={back}
+                  >
+                    <ScreenNotice tone="info">
+                      {noCompany
+                        ? "Add a company in Masters, then start again."
+                        : "Pick a company in the company switcher, then start again."}
+                    </ScreenNotice>
+                  </WorkPage>
+                ) : layer.kind === "types" ? (
+                  lazy(
+                    <ChallanTypesSkeleton onBack={back} />,
+                    "Challan types",
+                    <ChallanTypesPage
+                      companyId={companyId}
+                      onBack={back}
+                      onAdd={() => appendLayer({ kind: "type-new" })}
+                      onOpen={(id) => appendLayer({ kind: "type", id })}
+                    />,
+                  )
+                ) : layer.kind === "type-new" ? (
+                  lazy(
+                    <ChallanTypeFormSkeleton onBack={back} />,
+                    "Add challan type",
+                    <ChallanTypeForm
+                      companyId={companyId}
+                      onBack={back}
+                      onSaved={back}
+                    />,
+                  )
+                ) : layer.kind === "type" ? (
+                  lazy(
+                    <ChallanTypeFormSkeleton editing onBack={back} />,
+                    "Challan type",
+                    <EditChallanTypePage
+                      companyId={companyId}
+                      id={layer.id}
+                      onBack={back}
+                      onSaved={back}
+                    />,
+                  )
+                ) : layer.kind === "job" ? (
+                  <JobWorkViewLayer
+                    companyId={companyId}
+                    recordId={layer.id}
+                    onBack={back}
+                    onEdit={(seed) => {
+                      setEditSeed(seed);
+                      appendLayer({ kind: "job-edit", id: seed.record.id });
+                    }}
+                    onOpenRecord={(id) =>
+                      replaceLayers([
+                        ...layers.slice(0, index),
+                        { kind: "job", id },
+                      ])
+                    }
+                  />
+                ) : layer.kind === "job-edit" ? (
+                  <JobWorkEditLayer
+                    companyId={companyId}
+                    recordId={layer.id}
+                    seed={editSeed}
+                    onBack={back}
+                  />
+                ) : layer.kind === "view" ? (
+                  <OperationRecordPage
+                    kind="challan"
+                    company={companyId}
+                    id={layer.id}
+                    onBack={back}
+                    skeleton={
+                      <WorkLayerSkeleton hasDescription onBack={back} />
+                    }
+                  >
+                    {(record) => (
+                      <LazyLoadBoundary
+                        fallback={
+                          <ChallanLoadError
+                            title="Challan"
+                            width="compact"
+                            onBack={back}
+                          />
+                        }
+                      >
+                        <Suspense
+                          fallback={
+                            <WorkLayerSkeleton
+                              width="compact"
+                              hasDescription
+                              onBack={back}
+                            />
+                          }
+                        >
+                          <ChallanDetailsPage
+                            record={record}
+                            onBack={back}
+                            onEdit={() =>
+                              appendLayer({ kind: "edit", id: record.id })
+                            }
+                            onPrint={() =>
+                              printChallan(
+                                { kind: "challan", ...record },
+                                false,
+                              )
+                            }
+                            onPrintTriplicate={() =>
+                              printChallan({ kind: "challan", ...record }, true)
+                            }
+                            onDelete={(target: ChallanRecord) =>
+                              deleteChallan({ kind: "challan", ...target })
+                            }
+                          />
+                        </Suspense>
+                      </LazyLoadBoundary>
+                    )}
+                  </OperationRecordPage>
+                ) : layer.kind === "edit" ? (
+                  <OperationRecordPage
+                    kind="challan"
+                    company={companyId}
+                    id={layer.id}
+                    onBack={back}
+                    skeleton={
+                      <FormLayerSkeleton form="challan" editing onBack={back} />
+                    }
+                  >
+                    {(record) => (
+                      <LazyLoadBoundary
+                        fallback={
+                          <ChallanLoadError
+                            title="Challan"
+                            width="wide"
+                            onBack={back}
+                          />
+                        }
+                      >
+                        <Suspense
+                          fallback={
+                            <FormLayerSkeleton
+                              form="challan"
+                              editing
+                              onBack={back}
+                            />
+                          }
+                        >
+                          <ChallanForm
+                            companyId={companyId}
+                            initialDraft={record}
+                            onBack={back}
+                            onSaved={() => closeLayers(index)}
+                            onPrintSaved={printSavedChallan}
+                          />
+                        </Suspense>
+                      </LazyLoadBoundary>
+                    )}
+                  </OperationRecordPage>
+                ) : layer.kind === "draft" ? (
+                  <ChallanDraftLayer
+                    companyId={companyId}
+                    id={layer.id}
+                    onBack={back}
+                    onSaved={() => closeLayers(index)}
+                    onPrintSaved={printSavedChallan}
+                  />
+                ) : (
+                  <NewChallan
+                    companyId={companyId}
+                    handoff={handoff ?? arriving}
+                    onBack={() => {
+                      if (returnToCaller) navigate(-1);
+                      else back();
+                    }}
+                    onSaved={() => {
+                      if (returnToCaller) navigate(-1);
+                      else back();
+                    }}
+                    onPrintSaved={printSavedChallan}
+                  />
+                )}
+              </>
+            ),
+          };
+        })}
       >
         <PageLayout>
           <PageHeader
@@ -1007,30 +1180,36 @@ export function ChallansPage() {
               <>
                 <MoreMenu
                   label="More challan actions"
-                  onPreload={prefetchChallanSeriesPage}
+                  onPreload={() =>
+                    void ChallanTypesPage.preload().catch(() => {})
+                  }
                   items={[
                     ...(access.edit
                       ? [
                           {
-                            id: "series-settings",
-                            label: "Challan series",
+                            id: "types",
+                            label: "Challan types",
                             icon: Settings,
                             disabled: !companyId,
-                            onSelect: () => appendLayer({ kind: "series" }),
+                            onSelect: () => appendLayer({ kind: "types" }),
                           },
                         ]
                       : []),
-                    {
-                      id: "sales-report",
-                      label: "Sales report",
-                      icon: Printer,
-                      disabled:
-                        !companyId || totalSaved === 0 || reportPrinting,
-                      onSelect: printReport,
-                    },
+                    ...(access.view
+                      ? [
+                          {
+                            id: "sales-report",
+                            label: "Sales report",
+                            icon: Printer,
+                            disabled:
+                              !companyId || totalSaved === 0 || reportPrinting,
+                            onSelect: printReport,
+                          },
+                        ]
+                      : []),
                   ]}
                 />
-                {access.edit && (
+                {canMake && (
                   <PagePrimaryAction
                     disabled={!companyId}
                     onClick={() => appendLayer({ kind: "new" })}
@@ -1065,7 +1244,7 @@ export function ChallansPage() {
                     : "kg",
               },
               {
-                label: "Total rows",
+                label: "Total boxes",
                 value: companyId
                   ? summary
                     ? fmtInt(summary.totalRows)
@@ -1081,9 +1260,7 @@ export function ChallansPage() {
             <>
               {draftsQuery.isPending && <ChallanDraftsSkeleton />}
               {(drafts.length > 0 ||
-                ((access.edit || jobWorkEdit) &&
-                  draftsQuery.isError &&
-                  !recordsQuery.isError)) && (
+                (canMake && draftsQuery.isError && !recordsQuery.isError)) && (
                 <section
                   className="register-section"
                   aria-labelledby="challan-drafts-title"
@@ -1187,14 +1364,10 @@ export function ChallansPage() {
             >
               <RegisterFilterField
                 label="Challan type"
-                value={filters.challanType}
-                options={CHALLAN_TYPE_OPTIONS}
-                onChange={(value) =>
-                  setFilters((current) => ({
-                    ...current,
-                    challanType:
-                      value === "delivery" || value === "custom" ? value : "",
-                  }))
+                value={filters.typeId}
+                options={typeOptions}
+                onChange={(typeId) =>
+                  setFilters((current) => ({ ...current, typeId }))
                 }
               />
               <RegisterPeriodFilterField
@@ -1298,198 +1471,7 @@ export function ChallansPage() {
             </RegisterCard>
           </section>
         </PageLayout>
-      </div>
-
-      {layers.map((layer, index) => {
-        const visible = index === layers.length - 1;
-        const back = () => closeLayers(index);
-        return (
-          <div
-            key={`${layer.kind}-${layer.kind === "new" || layer.kind === "series" ? index : layer.id}`}
-            data-work-layer={index}
-            hidden={!visible}
-            inert={!visible}
-            className="work-page-host"
-          >
-            {!companyId ? (
-              <WorkPage
-                id="challan-missing"
-                width="compact"
-                title="Choose a company"
-                onBack={back}
-              >
-                <ScreenNotice tone="info">
-                  {noCompany
-                    ? "Add a company in Masters, then start again."
-                    : "Pick a company in the company switcher, then start again."}
-                </ScreenNotice>
-              </WorkPage>
-            ) : layer.kind === "series" ? (
-              <LazyLoadBoundary
-                fallback={
-                  <WorkPage
-                    id="challan-series"
-                    width="compact"
-                    title="Challan series"
-                    onBack={back}
-                  >
-                    <ScreenNotice
-                      tone="error"
-                      action={
-                        <Button variant="outline" size="sm" onClick={back}>
-                          Close
-                        </Button>
-                      }
-                    >
-                      This page could not load. Close it and try again.
-                    </ScreenNotice>
-                  </WorkPage>
-                }
-              >
-                <Suspense fallback={<ChallanSeriesSkeleton onBack={back} />}>
-                  <ChallanSeriesPage
-                    companyId={companyId}
-                    initialSeries={CHALLAN_SERIES.delivery}
-                    onBack={back}
-                    onSaved={() => closeLayers(index)}
-                  />
-                </Suspense>
-              </LazyLoadBoundary>
-            ) : layer.kind === "view" ? (
-              <OperationRecordPage
-                kind="challan"
-                company={companyId}
-                id={layer.id}
-                onBack={back}
-                skeleton={<WorkLayerSkeleton hasDescription onBack={back} />}
-              >
-                {(record) => (
-                  <LazyLoadBoundary
-                    fallback={
-                      <ChallanLoadError
-                        title="Challan"
-                        width="compact"
-                        onBack={back}
-                      />
-                    }
-                  >
-                    <Suspense
-                      fallback={
-                        <WorkLayerSkeleton
-                          width="compact"
-                          hasDescription
-                          onBack={back}
-                        />
-                      }
-                    >
-                      <ChallanDetailsPage
-                        record={record}
-                        typeTitle={challanTypeTitle(record)}
-                        onBack={back}
-                        onEdit={() =>
-                          appendLayer({ kind: "edit", id: record.id })
-                        }
-                        onPrint={() => printChallan(record, false)}
-                        onPrintTriplicate={() => printChallan(record, true)}
-                        onDelete={deleteChallan}
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                )}
-              </OperationRecordPage>
-            ) : layer.kind === "edit" ? (
-              <OperationRecordPage
-                kind="challan"
-                company={companyId}
-                id={layer.id}
-                onBack={back}
-                skeleton={
-                  <FormLayerSkeleton form="challan" editing onBack={back} />
-                }
-              >
-                {(record) => (
-                  <LazyLoadBoundary
-                    fallback={
-                      <ChallanLoadError
-                        title="Challan"
-                        width="wide"
-                        onBack={back}
-                      />
-                    }
-                  >
-                    <Suspense
-                      fallback={
-                        <FormLayerSkeleton
-                          form="challan"
-                          editing
-                          onBack={back}
-                        />
-                      }
-                    >
-                      <ChallanForm
-                        companyId={companyId}
-                        initialDraft={record}
-                        onBack={back}
-                        onSaved={() => closeLayers(index)}
-                        onPrintSaved={printSavedChallan}
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                )}
-              </OperationRecordPage>
-            ) : layer.kind === "draft" ? (
-              <ChallanDraftLayer
-                companyId={companyId}
-                id={layer.id}
-                onBack={back}
-                onSaved={() => closeLayers(index)}
-                onPrintSaved={printSavedChallan}
-              />
-            ) : (
-              <LazyLoadBoundary
-                fallback={
-                  <ChallanLoadError
-                    title="New challan"
-                    width="wide"
-                    onBack={back}
-                  />
-                }
-              >
-                <Suspense
-                  fallback={
-                    <FormLayerSkeleton
-                      form="challan"
-                      title="New challan"
-                      onBack={back}
-                    />
-                  }
-                >
-                  <ChallanForm
-                    companyId={companyId}
-                    initialDraft={null}
-                    prefillRowIds={
-                      newPrefillRowIds ??
-                      (params.get("rows")
-                        ? params
-                            .get("rows")
-                            ?.split(",")
-                            .map((part) => part.trim())
-                            .filter(Boolean)
-                        : null)
-                    }
-                    onBack={back}
-                    onSaved={() => {
-                      if (returnToCaller) navigate(-1);
-                      else closeLayers(index);
-                    }}
-                    onPrintSaved={printSavedChallan}
-                  />
-                </Suspense>
-              </LazyLoadBoundary>
-            )}
-          </div>
-        );
-      })}
+      </WorkLayerStack>
     </>
   );
 }

@@ -318,7 +318,7 @@ const emptyChallanPage = {
 /**
  * Stages the challan register as empty. The test seeds challan records, so
  * the list read is answered with no records; sub-resources such as stock and
- * series settings still reach the test API.
+ * challan types still reach the test API.
  */
 async function mockEmptyRegister(page: Page, pathname: "/api/challans") {
   await page.route(

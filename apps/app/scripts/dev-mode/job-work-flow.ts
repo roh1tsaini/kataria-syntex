@@ -25,7 +25,6 @@ import {
   jobWorkLotCursorSchema,
   jobWorkLotsQuerySchema,
   jobWorkRecordSchema,
-  jobWorkRecordsQuerySchema,
   jobWorkRejectRemoveSchema,
   jobWorkReturnCreateSchema,
   jobWorkReturnUpdateSchema,
@@ -46,16 +45,11 @@ import {
   type TrackerTotals,
 } from "@kataria-syntex/shared/job-work-flow";
 import {
-  operationCursorSchema,
   operationDeleteSchema,
   operationIdSchema,
   operationRequestResultSchema,
 } from "@kataria-syntex/shared/challan";
-import {
-  JOB_WORK_SERIES,
-  challanRowWeights,
-  formatOperationNumber,
-} from "@kataria-syntex/shared/challan-core";
+import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
 import {
   deriveOrderStatus,
   formatOrderNumber,
@@ -73,12 +67,13 @@ import {
   registerScope,
   registerWords,
 } from "../../src/server/lib/register-read.ts";
+import { RegisterError } from "../../src/server/modules/operation-register-rules.ts";
+import type { DevChallanTypes } from "./challan-types.ts";
 import type { DevRecords } from "./records.ts";
 
 const DAY = 86_400_000;
 const MAX_SEQUENCE = 2_147_483_647;
 const companyQuery = object({ company: operationIdSchema });
-const datedCompanyQuery = companyQuery.extend({ date: iso.date().optional() });
 
 type DevLot = {
   id: string;
@@ -151,6 +146,7 @@ class DevFlowError extends Error {
 
 export function createDevJobWorkFlow(
   data: DevRecords,
+  types: DevChallanTypes,
   getOrders: () => OrdersAccess,
   consumeDraft?: (
     companyId: string,
@@ -564,13 +560,17 @@ export function createDevJobWorkFlow(
       }));
     }
 
-    let challanNo: string | null = previous?.challanNo ?? null;
-    if (!fields.makeChallan) {
-      challanNo = null;
-    } else if (!challanNo) {
-      const num = takeCounter(companyId, JOB_WORK_SERIES.send);
-      challanNo = formatOperationNumber(JOB_WORK_SERIES.send, num);
-    }
+    if (
+      previous?.challanNo &&
+      fields.makeChallan &&
+      previous.typeId !== fields.typeId
+    )
+      throw new DevFlowError("invalid_request", 400);
+    const numbered = !fields.makeChallan
+      ? { challanNo: null, typeName: "" }
+      : previous?.challanNo
+        ? previous
+        : types.take(companyId, fields.typeId ?? "", "job_work", fields.date);
 
     const record: JobWorkRecord = jobWorkRecordSchema.parse({
       companyId,
@@ -581,10 +581,12 @@ export function createDevJobWorkFlow(
       deliveryLocationLabel,
       remarks: fields.remarks,
       makeChallan: fields.makeChallan,
+      typeId: fields.makeChallan ? fields.typeId : null,
+      typeName: numbered.typeName,
       id: recordId,
       revision: (previous?.revision ?? 0) + 1,
       updatedAt: now,
-      challanNo,
+      challanNo: numbered.challanNo,
       financialYear: previous?.financialYear || financialYearLabel(fields.date),
       reason: input.reason.trim(),
       lots: savedLots,
@@ -945,22 +947,20 @@ export function createDevJobWorkFlow(
 
   const jobWorkApp = new Hono();
   jobWorkApp.onError((error, c) => {
-    if (error instanceof DevFlowError) {
+    if (error instanceof DevFlowError || error instanceof RegisterError) {
       return c.json({ error: error.code }, error.status);
     }
     throw error;
   });
 
   jobWorkApp.get("/next-numbers", (c) => {
-    const query = datedCompanyQuery.safeParse(c.req.query());
+    const query = companyQuery.safeParse(c.req.query());
     if (!query.success) return c.json({ error: "invalid_request" }, 400);
     const company = query.data.company;
-    const jwNum = peekCounter(company, JOB_WORK_SERIES.send);
     return c.json({
       lot: peekCounter(company, LOT_COUNTER),
       jobBox: peekCounter(company, JW_BOX_COUNTER),
       deliveryBox: peekCounter(company, DC_BOX_COUNTER),
-      jobChallan: formatOperationNumber(JOB_WORK_SERIES.send, jwNum),
     });
   });
 
@@ -1428,90 +1428,6 @@ export function createDevJobWorkFlow(
     return c.json({
       status: "committed",
       result: operationRequestResultSchema.parse({ id: found.id }),
-    });
-  });
-
-  jobWorkApp.get("/records", async (c) => {
-    const query = jobWorkRecordsQuerySchema.safeParse(c.req.query());
-    if (!query.success) return c.json({ error: "invalid_request" }, 400);
-    const scope = await registerScope(
-      { userId: data.user.id, authVersion: data.user.authVersion },
-      "operation:job_work",
-      query.data,
-    );
-    const cursor = readScopedCursor(
-      c.req.query("cursor"),
-      scope,
-      operationCursorSchema,
-    );
-    if (cursor === null) return c.json({ error: "invalid_request" }, 400);
-    const allFirm = [...records.values()]
-      .filter(
-        (entry) =>
-          entry.deletedAt === null &&
-          entry.record.companyId === query.data.company,
-      )
-      .map((entry) => entry.record);
-    const words = registerWords(query.data.q);
-    const matching = allFirm
-      .filter((rec) => {
-        if (query.data.first && rec.date < query.data.first) return false;
-        if (query.data.last && rec.date > query.data.last) return false;
-        if (query.data.worker && rec.jobWorkerId !== query.data.worker) {
-          return false;
-        }
-        if (words.length) {
-          const text = [
-            rec.challanNo ?? NO_CHALLAN_LABEL,
-            rec.jobWorkerName,
-            rec.remarks,
-            ...rec.lots.flatMap((lot) => [
-              lot.lotNo,
-              lot.denier,
-              lot.colorLabel,
-              ...lot.boxes.map((b) => b.boxNo),
-            ]),
-          ]
-            .join(" ")
-            .toLowerCase();
-          if (!words.every((w) => text.includes(w))) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        const dir = query.data.direction === "asc" ? 1 : -1;
-        let cmp = 0;
-        if (query.data.sort === "netKg") {
-          cmp = (a.totalNetKg ?? 0) - (b.totalNetKg ?? 0);
-        } else if (query.data.sort === "challanNo") {
-          cmp = (a.challanNo ?? "").localeCompare(b.challanNo ?? "");
-        } else if (query.data.sort === "jobWorkerName") {
-          cmp = a.jobWorkerName.localeCompare(b.jobWorkerName);
-        } else {
-          cmp = a.date.localeCompare(b.date);
-        }
-        return (
-          dir * cmp || b.date.localeCompare(a.date) || b.id.localeCompare(a.id)
-        );
-      });
-    const page = matching.slice(0, REGISTER_BATCH);
-    const last = page.at(-1);
-    return c.json({
-      records: page,
-      next:
-        last && matching.length > REGISTER_BATCH
-          ? { scope, id: last.id, date: last.date, value: last.date }
-          : null,
-      summary: {
-        total: allFirm.length,
-        count: matching.length,
-        totalLots: matching.reduce((s, r) => s + r.totalLots, 0),
-        totalBoxes: matching.reduce((s, r) => s + r.totalBoxes, 0),
-        totalCones: matching.reduce((s, r) => s + (r.totalCones ?? 0), 0),
-        totalNetKg: roundKg(
-          matching.reduce((s, r) => s + (r.totalNetKg ?? 0), 0),
-        ),
-      },
     });
   });
 
@@ -2246,6 +2162,10 @@ export function createDevJobWorkFlow(
     takeCounter,
     bumpCounterPast,
     getLotNo,
+    allRecords: (company: string) =>
+      [...records.values()].filter(
+        (entry) => entry.record.companyId === company,
+      ),
     syncDeliveryChallan,
     setDeliveryLinesDeleted,
     reopenFinishedBy,

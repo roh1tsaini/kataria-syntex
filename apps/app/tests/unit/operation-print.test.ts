@@ -17,7 +17,6 @@ import {
 } from "@kataria-syntex/shared/delivery-challan-html";
 import { dispatchReportHtml } from "../../src/main/lib/dispatch-report-html";
 import {
-  challanTitle,
   colorMap,
   deliveryChallanView,
   dispatchReportView,
@@ -65,8 +64,8 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
     updatedAt: "2026-08-08T10:00:00.000Z",
     companyId: "c1",
     challanType: "delivery",
-    seriesCode: "DC1",
-    customHeading: "",
+    typeId: "dc1",
+    typeName: "Delivery Challan",
     date: "2026-08-08",
     partyId: "p1",
     partyName: "SHRI RAM EMBROIDERY",
@@ -149,7 +148,7 @@ describe("delivery challan", () => {
     party,
     colors,
     // Print terms come only from the series settings.
-    seriesTerms: "",
+    typeTerms: "",
   };
 
   test("maps the record, masters and copies into the view", () => {
@@ -180,7 +179,7 @@ describe("delivery challan", () => {
   test("prints trimmed series terms and omits the terms block when blank", () => {
     const custom = deliveryChallanView(challan(), {
       ...sources,
-      seriesTerms: "  Series terms line.  ",
+      typeTerms: "  Series terms line.  ",
     });
     expect(custom.firm.terms).toBe("Series terms line.");
     const customHtml = deliveryChallanHtml(custom);
@@ -189,10 +188,10 @@ describe("delivery challan", () => {
     expect(customHtml).not.toContain("Please do not mix");
     expect(customHtml).not.toContain("Subject to Surat");
 
-    for (const seriesTerms of ["", "   ", null, undefined]) {
+    for (const typeTerms of ["", "   ", null, undefined]) {
       const blank = deliveryChallanView(challan(), {
         ...sources,
-        seriesTerms,
+        typeTerms,
       });
       expect(blank.firm.terms).toBe("");
       const html = deliveryChallanHtml(blank);
@@ -205,22 +204,11 @@ describe("delivery challan", () => {
     }
   });
 
-  test("titles follow the challan type", () => {
-    expect(challanTitle(challan())).toBe("Delivery Challan");
+  test("the title is the type's own name", () => {
     expect(
-      challanTitle(
-        challan({ challanType: "custom", customHeading: "Sample challan" }),
-      ),
+      deliveryChallanView(challan({ typeName: "Sample challan" }), sources)
+        .title,
     ).toBe("Sample challan");
-    expect(
-      challanTitle(
-        challan({
-          challanType: "custom",
-          seriesCode: "CH1",
-          customHeading: "",
-        }),
-      ),
-    ).toBe("Challan");
   });
 
   test("always prints the party name and GSTIN on the challan", () => {
@@ -415,7 +403,7 @@ describe("delivery challan", () => {
 
   test("omits terms and the continuation page when terms are blank", () => {
     const html = deliveryChallanHtml(
-      deliveryChallanView(challan(), { ...sources, seriesTerms: "" }),
+      deliveryChallanView(challan(), { ...sources, typeTerms: "" }),
     );
     expect(html).not.toContain("Terms &amp; Conditions");
     expect(html).not.toContain("See continuation pages.");
@@ -467,10 +455,10 @@ describe("printing with soft-deleted masters", () => {
         account,
         deletedChallan.companyId,
         "challan",
-        "series-settings",
+        "types",
         deletedChallan.date,
       ],
-      { settings: [] },
+      { types: [] },
     );
     try {
       await printChallanRecord(deletedChallan);
@@ -507,8 +495,8 @@ describe("sales challan report", () => {
       id: "d",
       challanNo: "CH1-1",
       challanType: "custom",
-      seriesCode: "CH1",
-      customHeading: "Gate Pass",
+      typeId: "ch1",
+      typeName: "Gate Pass",
     }),
   ];
 

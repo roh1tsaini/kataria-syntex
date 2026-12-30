@@ -1450,6 +1450,8 @@ test("order detail links job_work via job_work_lot_orders and delivery challans 
     deliveryLocationLabel: "",
     remarks: "",
     makeChallan: true,
+    typeId: "jw1",
+    typeName: "Job Work Challan",
     lots: [
       {
         key: "lot-k1",
@@ -1493,8 +1495,8 @@ test("order detail links job_work via job_work_lot_orders and delivery challans 
   const challan = challanRecordSchema.parse({
     companyId: "company",
     challanType: "delivery",
-    seriesCode: "DC1",
-    customHeading: "",
+    typeId: "dc1",
+    typeName: "Delivery Challan",
     date: "2026-12-20",
     partyId: "party",
     partyName: "Party",

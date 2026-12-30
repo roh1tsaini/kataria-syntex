@@ -5,16 +5,10 @@ import {
   challanRecordSchema,
   challanRowWeights,
   challanSaveSchema,
-  challanSeriesSchema,
   challanTareBreakdown,
-  challanSeriesSettingsSaveSchema,
   tareBreakdown,
 } from "@kataria-syntex/shared";
-import {
-  assertSeriesCodeAvailable,
-  buildChallanRecord,
-  RegisterError,
-} from "../../src/server/modules/operation-register-rules";
+import { buildChallanRecord } from "../../src/server/modules/operation-register-rules";
 
 const UUID_2 = "22222222-2222-4222-8222-222222222222";
 const COMPANY = "comp-1";
@@ -26,8 +20,8 @@ function baseChallanSave() {
     fields: {
       companyId: COMPANY,
       challanType: "delivery" as const,
-      seriesCode: "DC1",
-      customHeading: "",
+      typeId: "dc1",
+      typeName: "Delivery Challan",
       date: "2026-11-26",
       partyId: "party-1",
       partyName: "Shree Textiles",
@@ -160,22 +154,11 @@ describe("operation register domain helpers", () => {
   });
 
   test("validates challan input schemas strictly", () => {
-    expect(challanSeriesSchema.parse(" dc1 ")).toBe("DC1");
-    expect(challanSeriesSchema.safeParse("ß".repeat(16)).success).toBe(false);
-    for (const reserved of ["DC1", "JW1", "LOT"]) {
-      const badCustom = {
-        ...baseChallanSave().fields,
-        challanType: "custom" as const,
-        customHeading: "Sample Gate Pass",
-        seriesCode: reserved,
-      };
-      expect(challanFieldsSchema.safeParse(badCustom).success).toBe(false);
-    }
     const validCustom = {
       ...baseChallanSave().fields,
       challanType: "custom" as const,
-      customHeading: "Sample Gate Pass",
-      seriesCode: "SMP/26",
+      typeName: "Sample Gate Pass",
+      typeId: "smp-26",
       rows: [{ ...baseChallanSave().fields.rows[0]! }],
     };
     expect(challanFieldsSchema.safeParse(validCustom).success).toBe(true);
@@ -190,7 +173,7 @@ describe("operation register domain helpers", () => {
     const partial = challanDraftFieldsSchema.parse({
       companyId: COMPANY,
       challanType: "custom",
-      seriesCode: "CH1",
+      typeId: "ch1",
       partyName: "Shree Textiles",
       rows: [
         {
@@ -214,13 +197,13 @@ describe("operation register domain helpers", () => {
     });
   });
 
-  test("buildChallanRecord enforces edit reason and unchanging series/type while summing totals", () => {
+  test("buildChallanRecord enforces edit reason and unchanging type while summing totals", () => {
     const created = buildChallanRecord(
       baseChallanSave(),
       null,
       UUID_2,
       "2026-11-26T10:00:00.000Z",
-      "DC1-1",
+      { challanNo: "DC1-1", typeName: "Delivery Challan" },
     );
     expect(created.challanNo).toBe("DC1-1");
     expect(created.totalRows).toBe(1);
@@ -229,13 +212,13 @@ describe("operation register domain helpers", () => {
     expect(created.totalNetKg).toBe(10);
   });
 
-  test("decodes stored challan records and validates series settings", () => {
+  test("decodes stored challan records", () => {
     const storedChallan = challanRecordSchema.parse({
       id: UUID_2,
       companyId: COMPANY,
       challanType: "delivery",
-      seriesCode: "DC1",
-      customHeading: "",
+      typeId: "dc1",
+      typeName: "Delivery Challan",
       date: "2026-11-26",
       partyId: "party-1",
       partyName: "Shree Textiles",
@@ -275,18 +258,5 @@ describe("operation register domain helpers", () => {
       totalNetKg: 10,
     });
     expect(storedChallan.financialYear).toBe("FY 2026-27");
-    expect(
-      challanSeriesSettingsSaveSchema.safeParse({
-        companyId: COMPANY,
-        settings: [
-          {
-            series: "BOX",
-            resetOnFinancialYear: false,
-            terms: "",
-          },
-        ],
-      }).success,
-    ).toBe(true);
-    expect(() => assertSeriesCodeAvailable("LOT")).toThrow(RegisterError);
   });
 });

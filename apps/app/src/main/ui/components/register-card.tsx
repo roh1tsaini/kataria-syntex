@@ -11,7 +11,7 @@ import {
 } from "react";
 import { Ellipsis, type LucideIcon } from "lucide-react";
 import { lazyRoute } from "@/lib/lazy-route";
-import { nearestScrollContainer } from "@/ui/components/work-page";
+import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 import { Button } from "@/ui/components/ui/button";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";

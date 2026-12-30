@@ -25,7 +25,7 @@ function challanName(challanNo: string | null): string {
 /** A record saved without a challan is known by its first lot. */
 export function jobWorkTitle(record: JobWorkRecord): string {
   return record.challanNo
-    ? challanName(record.challanNo)
+    ? `${record.typeName} ${record.challanNo}`
     : `Job Work lot ${record.lots[0]?.lotNo ?? ""}`.trim();
 }
 

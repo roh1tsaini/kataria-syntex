@@ -10,7 +10,7 @@ import {
 export {
   operationRecords,
   operationSequences,
-  operationSeriesSettings,
+  challanTypes,
   challanDrafts,
 } from "./operation-registers";
 export { colorRecipes } from "./color-recipes";

@@ -106,8 +106,8 @@ const entries: CatalogEntry[] = [
   {
     id: "new-job-work-send",
     category: "actions",
-    title: "New Job Work Challan",
-    href: "/job-work?task=new",
+    title: "New job work challan",
+    href: "/challans?task=new&type=job_work",
     keywords: "job work challan send outward worker",
     company: true,
   },
@@ -116,7 +116,7 @@ const entries: CatalogEntry[] = [
     category: "actions",
     title: "New challan",
     href: "/challans?task=new",
-    keywords: "challan delivery custom dispatch",
+    keywords: "challan delivery dispatch print",
     company: true,
   },
   {
@@ -208,7 +208,7 @@ const pageEntries: Omit<PageTemplate, "haystack">[] = [
     id: "open-challans",
     title: "Open Challans",
     href: "/challans",
-    keywords: "challans delivery custom",
+    keywords: "challans delivery job work print",
   },
   {
     id: "open-color-recipes",

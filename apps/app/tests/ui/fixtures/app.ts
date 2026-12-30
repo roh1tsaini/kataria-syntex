@@ -300,3 +300,12 @@ export async function expectLockedMutedNet(net: Locator, text: string) {
   expect(style.border).not.toBe("0px");
   expect(style.cursor).toBe("default");
 }
+
+/** Leaves the open task: a PC window has Close, a phone page has Back. */
+export async function closeWork(page: Page): Promise<void> {
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .or(page.getByRole("button", { name: "Back", exact: true }))
+    .click();
+}

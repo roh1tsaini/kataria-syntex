@@ -46,20 +46,22 @@ export const operationSequences = mysqlTable(
   ],
 );
 
-export const operationSeriesSettings = mysqlTable(
-  "operation_series_settings",
+/** The firm's own challan types. The id is also its key in `operation_sequences`. */
+export const challanTypes = mysqlTable(
+  "challan_types",
   {
+    id: varchar("id", { length: 16 }).primaryKey(),
     companyId: varchar("company_id", { length: 36 }).notNull(),
-    series: varchar("series", { length: 16 }).notNull(),
-    resetOnFinancialYear: int("reset_on_financial_year").notNull().default(0),
-    label: varchar("label", { length: 80 }),
-    challanType: varchar("challan_type", { length: 24 }),
-    prefix: varchar("prefix", { length: 24 }),
-    suffix: varchar("suffix", { length: 24 }),
+    name: varchar("name", { length: 80 }).notNull(),
+    challanType: varchar("challan_type", { length: 24 }).notNull(),
+    prefix: varchar("prefix", { length: 24 }).notNull().default(""),
+    suffix: varchar("suffix", { length: 24 }).notNull().default(""),
     terms: text("terms"),
+    resetOnFinancialYear: int("reset_on_financial_year").notNull().default(0),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   },
-  (table) => [primaryKey({ columns: [table.companyId, table.series] })],
+  (table) => [index("idx_challan_types_company").on(table.companyId)],
 );
 
 export const challanDrafts = mysqlTable(

@@ -1,3 +1,4 @@
+import type { DevChallanType } from "../../scripts/dev-mode/challan-types.ts";
 import type { Device } from "@kataria-syntex/app-core";
 import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
@@ -351,8 +352,8 @@ export function createSampleRecords(): DevRecords {
     id: string;
     challanNo: string;
     challanType: ChallanRecord["challanType"];
-    seriesCode: string;
-    customHeading?: string;
+    typeId: string;
+    typeName?: string;
     date: string;
     partyId: string;
     partyName: string;
@@ -377,8 +378,8 @@ export function createSampleRecords(): DevRecords {
     return {
       companyId: "test-company",
       challanType: input.challanType,
-      seriesCode: input.seriesCode,
-      customHeading: input.customHeading ?? "",
+      typeId: input.typeId,
+      typeName: input.typeName ?? "Delivery Challan",
       date: input.date,
       partyId: input.partyId,
       partyName: input.partyName,
@@ -404,7 +405,7 @@ export function createSampleRecords(): DevRecords {
     id: "a2000000-0000-4000-8000-000000000001",
     challanNo: "DC1-1",
     challanType: "delivery",
-    seriesCode: "DC1",
+    typeId: "dc1",
     date: isoDay(-3),
     partyId: "test-owner",
     partyName: "Shah Textiles",
@@ -427,8 +428,8 @@ export function createSampleRecords(): DevRecords {
     id: "a2000000-0000-4000-8000-000000000003",
     challanNo: "CH1-1",
     challanType: "custom",
-    seriesCode: "CH1",
-    customHeading: "Job work finish",
+    typeId: "ch1",
+    typeName: "Job work finish",
     date: isoDay(-1),
     partyId: "test-owner",
     partyName: "Shah Textiles",
@@ -450,7 +451,7 @@ export function createSampleRecords(): DevRecords {
     id: "a2000000-0000-4000-8000-000000000004",
     challanNo: "DC1-2",
     challanType: "delivery",
-    seriesCode: "DC1",
+    typeId: "dc1",
     date: isoDay(0),
     partyId: "test-owner",
     partyName: "Shah Textiles",
@@ -476,6 +477,26 @@ export function createSampleRecords(): DevRecords {
     { kind: "challan", record: challanToday },
   ];
 
+  const challanType = (
+    id: string,
+    name: string,
+    does: DevChallanType["challanType"],
+  ): DevChallanType => ({
+    id,
+    companyId: "test-company",
+    name,
+    challanType: does,
+    prefix: id.toUpperCase(),
+    suffix: "",
+    terms: "",
+    resetOnFinancialYear: false,
+  });
+  const challanTypes = [
+    challanType("dc1", "Delivery Challan", "delivery"),
+    challanType("jw1", "Job Work Challan", "job_work"),
+    challanType("ch1", "Custom challan", "custom"),
+  ];
+
   return {
     user,
     companies,
@@ -488,6 +509,7 @@ export function createSampleRecords(): DevRecords {
     masters,
     devColorRecipes,
     orderSeeds,
+    challanTypes,
     operationSeeds,
   };
 }

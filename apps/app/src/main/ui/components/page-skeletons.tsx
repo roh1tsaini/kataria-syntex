@@ -717,22 +717,12 @@ function OrdersSkeleton() {
 }
 
 function JobWorkSkeleton() {
-  const phone = useFormFactor();
   const canEdit = useAccess("job_work").edit;
-  const canEditSeries = useAccess("challans").edit;
   return (
     <PageLayout width="wide" role="status" aria-label="Loading job work…">
       <StaticPageHeader
         title="Job work"
-        more={canEdit && canEditSeries ? "More job work actions" : undefined}
-        action={
-          canEdit
-            ? {
-                icon: Plus,
-                label: phone ? "New challan" : "New Job Work Challan",
-              }
-            : undefined
-        }
+        action={canEdit ? { icon: Plus, label: "New challan" } : undefined}
       />
       <div className="jw-page">
         <JobWorkersSkeleton />
@@ -751,7 +741,9 @@ function JobWorkSkeleton() {
 }
 
 function ChallansSkeleton() {
-  const canEdit = useAccess("challans").edit;
+  const dispatch = useAccess("challans").edit;
+  const jobWork = useAccess("job_work").edit;
+  const canEdit = dispatch || jobWork;
   return (
     <PageLayout role="status" aria-label="Loading challans…">
       <StaticPageHeader
@@ -764,7 +756,7 @@ function ChallansSkeleton() {
         label="Challan summary"
         metrics={[
           { label: "Total net", value: undefined, unit: "kg" },
-          { label: "Total rows", value: undefined },
+          { label: "Total boxes", value: undefined },
         ]}
       />
       <ChallanDraftsSkeleton />

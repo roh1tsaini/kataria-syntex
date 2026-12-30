@@ -25,18 +25,23 @@ function Dialog({
   onOpenChange,
   children,
   open,
+  instant = false,
   ...props
-}: DialogPrimitive.Root.Props) {
+}: DialogPrimitive.Root.Props & {
+  /** Shows a dialog that mounts open in its first frame. For a window that
+   *  takes over from its own loading frame or from the window under it. */
+  instant?: boolean;
+}) {
   // A dialog or sheet that mounts already open (a lazy action sheet, the
   // master form, a loading island) would otherwise skip Base UI's
   // `data-starting-style` frame and appear at rest with no enter motion.
-  const deferredOpen = useDeferredOpen(open === true);
+  const deferredOpen = useDeferredOpen(open === true && !instant);
   const closeChoice = React.useRef<(() => void) | null>(null);
   return (
     <DialogChoiceCloseContext.Provider value={closeChoice}>
       <DialogPrimitive.Root
         data-slot="dialog"
-        {...(open === undefined ? {} : { open: deferredOpen })}
+        {...(open === undefined ? {} : { open: instant ? open : deferredOpen })}
         onOpenChange={(open, details) => {
           // A tap on the backdrop while a field choice fills the island only
           // goes back to the form; the form's draft stays.

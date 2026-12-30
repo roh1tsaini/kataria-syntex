@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
-import { nearestScrollContainer } from "@/ui/components/work-page";
+import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 
 function useEdgeAutoLoad(
   nodeRef: RefObject<HTMLDivElement | null>,

@@ -22,15 +22,16 @@ describe("work tab editor identity", () => {
     expect(workTabEditorKeys("/masters?task=form")).toEqual([]);
   });
 
-  test("shares series settings across both registers", () => {
-    expect(workTabEditorKeys("/challans?task=series")).toEqual([
-      "series-settings",
+  test("knows a job work record is one editor on both pages", () => {
+    expect(workTabEditorKeys("/challans?task=types,type:t1")).toEqual([
+      "/challans:type:t1",
     ]);
-    expect(workTabEditorKeys("/job-work?task=series")).toEqual([
-      "series-settings",
-    ]);
+    expect(workTabEditorKeys("/challans?task=types")).toEqual([]);
     expect(
-      workTabEditorsConflict("/challans?task=series", "/job-work?task=series"),
+      workTabEditorsConflict(
+        "/challans?task=job:r1,job-edit:r1",
+        "/job-work?task=edit:r1",
+      ),
     ).toBe(true);
   });
 

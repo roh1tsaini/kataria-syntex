@@ -14,10 +14,13 @@ import {
   orderRowSelectionSummary,
   orderRowStatusLine,
   orderRowSteps,
-  orderRowsHandoffHref,
   orderSummarySteps,
   selectionConesLabel,
 } from "../../src/main/ui/components/order-rows/order-row-helpers";
+import {
+  newChallanHref,
+  readChallanHandoff,
+} from "../../src/main/ui/lib/challan-handoff";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 
 function progress(overrides: Partial<OrderRowProgress> = {}): OrderRowProgress {
@@ -221,12 +224,22 @@ describe("order row helpers (Section 9 needs)", () => {
     ]);
     expect(missingWorker).toHaveLength(1);
     expect(groups).toHaveLength(2);
-    expect(orderRowsHandoffHref("/job-work", ["l1", "l2"])).toBe(
-      "/job-work?task=new&rows=l1%2Cl2",
-    );
-    expect(orderRowsHandoffHref("/challans", ["l1", "l2"])).toBe(
-      "/challans?task=new&rows=l1%2Cl2",
-    );
+    const send = newChallanHref("job_work", { rowIds: ["l1", "l2"] });
+    expect(send).toBe("/challans?task=new&type=job_work&rows=l1%2Cl2");
+    expect(
+      readChallanHandoff(new URL(send, "https://x.test").searchParams),
+    ).toEqual({ use: "job_work", rowIds: ["l1", "l2"], redye: [] });
+    const redye = newChallanHref("job_work", {
+      redye: [{ lotId: "a", cones: 5 }],
+    });
+    expect(
+      readChallanHandoff(new URL(redye, "https://x.test").searchParams),
+    ).toEqual({
+      use: "job_work",
+      rowIds: [],
+      redye: [{ lotId: "a", cones: 5 }],
+    });
+    expect(readChallanHandoff(new URLSearchParams("task=new"))).toBeNull();
   });
 
   test("ordered shows its unit when kg-ordered with cone sends and never prints vague more to send", () => {

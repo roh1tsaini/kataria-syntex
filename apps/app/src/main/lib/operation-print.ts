@@ -5,8 +5,7 @@
  */
 import { printDocument } from "@kataria-syntex/app-core/adapter";
 import {
-  listChallanSeriesSettings,
-  listOperationRegister,
+  listChallans,
   type OperationCursor,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -25,8 +24,8 @@ import {
 } from "./operation-print-models";
 import { jobWorkView } from "@kataria-syntex/shared/challan-view";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
-import { JOB_WORK_SERIES } from "@kataria-syntex/shared/challan-core";
 import { printShortDate } from "@kataria-syntex/shared/print-format";
+import { challanTypesQuery } from "./challan-types";
 import { appQueryClient, registerAccountKey } from "./query";
 import { masterListQuery } from "./masters-api";
 
@@ -54,35 +53,21 @@ async function firm(companyId: string) {
 }
 
 /**
- * The printed terms for one series: the series' own terms when set, blank
- * otherwise so no terms section prints.
- * Returns blank when series settings have not loaded, so printing never
- * blocks on a settings request.
+ * The type's own terms, or blank when it has none or was deleted. Printing
+ * never waits on this: a failed read prints without terms.
  */
-async function seriesTerms(
+async function typeTerms(
   companyId: string,
-  seriesCode: string,
+  typeId: string | null,
   date: string,
 ): Promise<string> {
   const account = registerAccountKey(useAuth.getState().user);
-  if (!account) return "";
+  if (!account || !typeId) return "";
   try {
-    const result = await appQueryClient.fetchQuery({
-      queryKey: [
-        "operations",
-        account,
-        companyId,
-        "challan",
-        "series-settings",
-        date,
-      ],
-      queryFn: ({ signal }) =>
-        listChallanSeriesSettings(companyId, date, signal),
-      staleTime: 30_000,
-    });
-    return (
-      result.settings.find((row) => row.series === seriesCode)?.terms ?? ""
+    const result = await appQueryClient.fetchQuery(
+      challanTypesQuery(account, companyId, date),
     );
+    return result.types.find((type) => type.id === typeId)?.terms ?? "";
   } catch {
     return "";
   }
@@ -120,7 +105,7 @@ export async function printChallanRecord(
     masters("company"),
     masters("party"),
     masters("color"),
-    seriesTerms(record.companyId, record.seriesCode, record.date),
+    typeTerms(record.companyId, record.typeId, record.date),
   ]);
   const partyById = new Map(parties.map((row) => [row.id, row]));
   const party =
@@ -136,14 +121,13 @@ export async function printChallanRecord(
       companyName: companyName(record.companyId),
       party,
       colors: colorMap(colors),
-      // A series with its own terms prints them; blank prints no terms section.
-      seriesTerms: terms || null,
+      typeTerms: terms || null,
     },
     { triplicate: options.triplicate },
   );
   await printDocument(
     deliveryChallanHtml(view),
-    `Challan ${record.challanNo}`,
+    `${record.typeName} ${record.challanNo}`,
     "a5-landscape",
   );
 }
@@ -163,7 +147,7 @@ export async function printJobWorkRecord(
     masters("company"),
     masters("party"),
     masters("color"),
-    seriesTerms(record.companyId, JOB_WORK_SERIES.send, record.date),
+    typeTerms(record.companyId, record.typeId, record.date),
   ]);
   const partyById = new Map(parties.map((row) => [row.id, row]));
   const jobWorker =
@@ -179,13 +163,13 @@ export async function printJobWorkRecord(
       companyName: companyName(record.companyId),
       jobWorker,
       colors: colorMap(colors),
-      seriesTerms: terms || null,
+      typeTerms: terms || null,
     },
     { triplicate: options.triplicate },
   );
   await printDocument(
     deliveryChallanHtml(view),
-    `Job Work Challan ${record.challanNo}`,
+    `${record.typeName} ${record.challanNo}`,
     "a5-landscape",
   );
 }
@@ -203,19 +187,23 @@ function stamp(now: Date) {
  * matching delivery challan, loaded page by page from the server.
  */
 export async function printSalesChallanReport(
-  criteria: Omit<ChallanRegisterCriteria, "challanType" | "sort" | "direction">,
+  criteria: Omit<
+    ChallanRegisterCriteria,
+    "challanType" | "typeId" | "sort" | "direction"
+  >,
 ): Promise<void> {
   const records: ChallanRecord[] = [];
   let cursor: OperationCursor | undefined;
   for (let page = 0; ; page += 1) {
     if (page === REPORT_PAGE_LIMIT)
       throw new Error("Too many challans for one report. Choose fewer dates.");
-    const result = await listOperationRegister(
-      "challan",
+    const result = await listChallans(
       { ...criteria, challanType: "delivery", sort: "date", direction: "asc" },
       cursor,
     );
-    records.push(...result.records);
+    records.push(
+      ...result.records.flatMap((row) => (row.kind === "challan" ? [row] : [])),
+    );
     if (!result.next) break;
     cursor = result.next;
   }

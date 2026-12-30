@@ -61,7 +61,7 @@ test("typing a name nobody carries offers no create row in the party and job wor
     .click();
   await expect(party).toHaveValue("Shah Textiles");
 
-  await page.goto("/job-work?task=new");
+  await page.goto("/challans?task=new&type=job_work");
   const send = page.locator('[data-work-page="job-work-form"]');
   await expect(send).toBeVisible();
   const sendWorker = send.getByRole("combobox", {

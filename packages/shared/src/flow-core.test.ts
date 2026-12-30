@@ -8,7 +8,6 @@ import {
   computeOrderRowStage,
   computeReturnOutcome,
   computeWeightDiffKg,
-  isReservedSeriesCode,
   lotsFromOrderRows,
   orderRowNeeds,
   recalculateLotAfterReturnChange,
@@ -560,15 +559,5 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
     expect(grouped[1]?.colorLabel).toBe("");
     expect(grouped[1]?.totalCones).toBe(25);
     expect(grouped[1]?.totalKg).toBeNull();
-  });
-
-  test("reserved series codes include LOT, JWBOX and DCBOX", () => {
-    expect(isReservedSeriesCode("LOT")).toBe(true);
-    expect(isReservedSeriesCode("lot")).toBe(true);
-    expect(isReservedSeriesCode("JWBOX")).toBe(true);
-    expect(isReservedSeriesCode("DCBOX")).toBe(true);
-    expect(isReservedSeriesCode("JW1")).toBe(false);
-    expect(isReservedSeriesCode("DC1")).toBe(false);
-    expect(isReservedSeriesCode("CH1")).toBe(false);
   });
 });

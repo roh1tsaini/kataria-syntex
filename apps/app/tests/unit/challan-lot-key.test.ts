@@ -29,8 +29,8 @@ async function saveDelivery(
       fields: {
         companyId: COMPANY,
         challanType: "delivery",
-        seriesCode: "DC1",
-        customHeading: "",
+        typeId: "dc1",
+        typeName: "Delivery Challan",
         date: "2026-12-26",
         partyId: "test-owner",
         partyName: "Shah Textiles",

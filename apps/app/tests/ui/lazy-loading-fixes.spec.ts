@@ -29,44 +29,6 @@ async function readCls(page: Page): Promise<number> {
 /** The order detail chunk, never the helpers chunk the list itself needs. */
 const ORDER_DETAILS_CHUNK = /\/order-details-(?!helpers)[^/]+\.js$/;
 
-test("challan series keeps its two-column fields and Terms clear of the footer", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "The wide series window is the wide presentation.");
-  await page.goto("/challans?task=series");
-  const series = page.locator('[data-work-page="challan-series"]');
-  await expect(series).toBeVisible();
-  await expect(
-    series.getByLabel("Prefix for DC1", { exact: true }),
-  ).toHaveValue("DC1");
-
-  const [left, right] = await series
-    .locator(".draft-pair-grid")
-    .first()
-    .evaluate((node) =>
-      [...node.children].map((child) => child.getBoundingClientRect().x),
-    );
-  expect(right, "the pair sits side by side").toBeGreaterThan(left ?? 0);
-
-  const layout = await page.evaluate(() => {
-    const textarea = document.querySelector("textarea");
-    const footer = document.querySelector(
-      ".challan-series-footer, .settings-dialog-footer",
-    );
-    const pane = document.querySelector(".challan-series-pane");
-    if (!textarea || !footer || !pane) return null;
-    return {
-      textareaBottom: Math.round(textarea.getBoundingClientRect().bottom),
-      footerTop: Math.round(footer.getBoundingClientRect().top),
-      scrollOverflow: pane.scrollHeight - pane.clientHeight,
-    };
-  });
-  expect(layout).not.toBeNull();
-  expect(layout!.textareaBottom).toBeLessThanOrEqual(layout!.footerTop);
-  expect(layout!.scrollOverflow).toBeLessThanOrEqual(1);
-});
-
 // Each page warms its own record detail while idle, so the first record a
 // person opens shows its content instead of a placeholder.
 for (const target of [

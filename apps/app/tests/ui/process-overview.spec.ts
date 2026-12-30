@@ -204,7 +204,7 @@ test("Home orders rows earliest due date first and exposes one next action per r
       .locator(".home-lane-row:not([aria-hidden])")
       .first()
       .getByRole("link", { name: "Send" }),
-  ).toHaveAttribute("href", "/job-work?task=new&rows=row-urgent");
+  ).toHaveAttribute("href", "/challans?task=new&type=job_work&rows=row-urgent");
 
   const atWorker = page.getByRole("region", { name: "With job workers" });
   await expect(atWorker.locator(".home-lane-count")).toHaveText("1");
@@ -216,7 +216,7 @@ test("Home orders rows earliest due date first and exposes one next action per r
   await expect(ready.locator(".home-lane-count")).toHaveText("1");
   await expect(ready.getByRole("link", { name: "Deliver" })).toHaveAttribute(
     "href",
-    "/challans?task=new&rows=row-ready",
+    "/challans?task=new&type=delivery&rows=row-ready",
   );
 });
 

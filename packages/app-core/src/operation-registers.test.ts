@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { ChallanSeriesSetting } from "@kataria-syntex/shared/challan-core";
+import type { ChallanTypeSetting } from "@kataria-syntex/shared/challan-core";
 import { configureCore } from "./adapter";
 import {
-  listChallanSeriesSettings,
-  saveChallanSeriesSettings,
+  deleteChallanType,
+  listChallanTypes,
+  saveChallanType,
 } from "./operation-registers";
 
 const originalFetch = globalThis.fetch;
@@ -48,64 +49,49 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-describe("challan series settings API", () => {
-  test("reads series settings with a null default prefix and suffix", async () => {
+describe("challan types API", () => {
+  test("reads, adds, changes and deletes a firm's types", async () => {
     const requests: CapturedRequest[] = [];
-    const settings: ChallanSeriesSetting = {
-      series: "JW1",
-      challanType: "custom",
-      label: "Job Work Challan",
-      terms: "Job work terms",
-      prefix: null,
-      suffix: "/26",
-      isCustom: false,
+    const type: ChallanTypeSetting = {
+      id: "t1",
+      name: "Outward",
+      challanType: "delivery",
+      prefix: "KS/",
+      suffix: "",
+      terms: "",
       resetOnFinancialYear: true,
-      financialYear: "FY 2026-27",
-      nextNumber: "JW1-1/26",
+      nextNumber: 4,
+      nextChallanNo: "KS/4",
     };
-    configure(() => Response.json({ settings: [settings] }), requests);
-    const result = await listChallanSeriesSettings("company", "2026-12-21");
-    expect(result.settings).toEqual([settings]);
-    expect(requests[0]?.url).toBe(
-      "/api/challans/series-settings?company=company&date=2026-12-21",
-    );
-  });
-
-  test("saves a blank prefix, suffix and terms for the Job Work Challan series", async () => {
-    const requests: CapturedRequest[] = [];
-    const saved: ChallanSeriesSetting = {
-      series: "JW1",
-      challanType: "custom",
-      label: "Job Work Challan",
-      terms: "Job work terms",
-      prefix: "",
-      suffix: "/26",
-      isCustom: false,
-      resetOnFinancialYear: true,
-      financialYear: "FY 2026-27",
-      nextNumber: "1/26",
-    };
-    configure(() => Response.json({ settings: [saved] }), requests);
+    configure(() => Response.json({ types: [type], id: "t1" }), requests);
+    expect((await listChallanTypes("company", "2026-12-21")).types).toEqual([
+      type,
+    ]);
     const body = {
       companyId: "company",
-      settings: [
-        {
-          series: "JW1",
-          resetOnFinancialYear: true,
-          label: "",
-          challanType: "custom" as const,
-          terms: "Job work terms",
-          prefix: "",
-          suffix: "/26",
-        },
-      ],
+      name: "Outward",
+      challanType: "delivery" as const,
+      prefix: "",
+      suffix: "/26",
+      terms: "",
+      resetOnFinancialYear: true,
     };
-    const result = await saveChallanSeriesSettings(body);
-    expect(result.settings).toEqual([saved]);
-    expect(requests[0]).toEqual({
-      url: "/api/challans/series-settings",
-      method: "PUT",
-      body,
-    });
+    await saveChallanType(body, null);
+    await saveChallanType(body, "t1");
+    await deleteChallanType("company", "t1");
+    expect(requests).toEqual([
+      {
+        url: "/api/challans/types?company=company&date=2026-12-21",
+        method: "GET",
+        body: undefined,
+      },
+      { url: "/api/challans/types", method: "POST", body },
+      { url: "/api/challans/types/t1", method: "PUT", body },
+      {
+        url: "/api/challans/types/t1?company=company",
+        method: "DELETE",
+        body: undefined,
+      },
+    ]);
   });
 });

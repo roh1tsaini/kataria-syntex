@@ -1,3 +1,4 @@
+import { createDevChallanTypes } from "../../scripts/dev-mode/challan-types";
 import { describe, expect, test } from "bun:test";
 import {
   orderEnvelopeSchema,
@@ -695,7 +696,10 @@ describe("test orders", () => {
 
   test("active orders for overview carry computed progress", () => {
     const data = createSampleRecords();
-    const operations = devOperationRegisters(data);
+    const operations = devOperationRegisters(
+      data,
+      createDevChallanTypes(data.challanTypes),
+    );
     const orders = devOrdersApi(data, operations);
     const active = orders.listActiveOrders("test-company");
     expect(active.length).toBeGreaterThan(0);
@@ -750,8 +754,8 @@ describe("test orders", () => {
         fields: {
           companyId: "test-company",
           challanType: "delivery",
-          seriesCode: "DC1",
-          customHeading: "",
+          typeId: "dc1",
+          typeName: "Delivery Challan",
           date: "2026-10-20",
           partyId: party.id,
           partyName: party.name,
@@ -844,8 +848,8 @@ describe("test orders", () => {
         fields: {
           companyId: "test-company",
           challanType: "delivery",
-          seriesCode: "DC1",
-          customHeading: "",
+          typeId: "dc1",
+          typeName: "Delivery Challan",
           date: "2026-10-20",
           partyId: party.id,
           partyName: party.name,

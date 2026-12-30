@@ -78,7 +78,7 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 3      | Order number                  | implicit | `order_sequences.next_number`                                                                                       | next, consumed                                                                    |
 | 3      | Operation record              | implicit | `operation_records.deleted_at`                                                                                      | live, binned, restored                                                            |
 | 3      | Job Work Challan close        | implicit | `job_work_send` record `closedManually`                                                                             | open, closed                                                                      |
-| 3      | Challan series number         | implicit | `operation_sequences`                                                                                               | next, consumed, reset at financial year                                           |
+| 3      | Challan type number           | implicit | `operation_sequences`                                                                                               | next, consumed, reset at financial year                                           |
 | 3      | Challan draft                 | explicit | `challan_drafts` (`company_id`, `challan_type`, `data`, `revision`, `created_at`, `updated_at`)                     | saved, converted, deleted                                                         |
 | 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items` (`deleted_at`)                                          | live, edited, binned, restored                                                    |
 | 3      | Color recipe record           | explicit | `color_recipes` (linked Denier `quality_id`, linked color, optional note, nullable `swatch_hex`, `deleted_at`)      | live, edited, binned, restored                                                    |
@@ -398,7 +398,7 @@ stateDiagram-v2
 
 ### Operation records
 
-Challan, Job Work Challan and Job Work Receive records share `operation_records` with kinds `challan`, `job_work_send` and `job_work_receive`. A Job Work Challan is stored as `job_work_send`. A challan record is `delivery` (`DC1`) or `custom` (`CH1` or a user-added custom series); there is no `return` challan type or `RT1` series, and there is no `packing` kind.
+Challan, Job Work Challan and Job Work Receive records share `operation_records` with kinds `challan`, `job_work_send` and `job_work_receive`. A Job Work Challan is stored as `job_work_send`. A challan record is `delivery` or `custom` (print only); there is no `return` or `packing` kind.
 
 | From   | To     | Trigger                         | Guard                                                                |
 | ------ | ------ | ------------------------------- | -------------------------------------------------------------------- |
@@ -441,14 +441,13 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 | closed | open   | manual reopen                        | active firm, live row, revision matches; idempotent repeat                                                   |
 | open   | closed | Receive save with `closeLinkedSends` | active firm, live row, revision matches; UI warns and confirms when pending weight remains after the receive |
 
-### Challan series numbering
+### Challan type numbering
 
-- Series are `DC1`, `JW1`, `CH1`, `JWR` and user-added custom series; `RT1` is not a series and its settings row is deleted by migration. `BOX` may be a custom series and has no carton-numbering meaning.
-- `operation_series_settings.reset_on_financial_year` decides whether a series restarts each financial year.
-- `operation_series_settings` stores nullable `prefix` and `suffix` values beside each series. `formatOperationNumber` in [challan-core.ts](../../packages/shared/src/challan-core.ts) formats the printed number from the prefix, running number and suffix; blank prefix prints plain numbers and null defaults to the series code ([spec.md](spec.md#orders-job-work-and-challans)).
-- Issued numbers stay stored on the record; editing series settings applies to later numbers.
-- `operation_sequences` is keyed by scope, series and financial year. `financialYearKey` produces the bucket, and an empty bucket is used when the series does not reset.
-- The bucket is mirrored on both sides: the settings row says whether to reset, the sequence row says which bucket it belongs to. Both are written from the same key, so they cannot disagree.
+- `challan_types` holds the types a firm adds. None is built in. `challan_type` says what a type does (`job_work`, `delivery` or `custom`) and is fixed once the type is added.
+- `takeChallanNumber` in [challan-types.ts](src/server/modules/challan-types.ts) runs inside the save's transaction, after the firm lock. It locks the type, reads the counter and moves it on.
+- `operation_sequences` is keyed by firm, type id and financial year. A type that restarts yearly reads the bucket `financialYearKey` names, and any other type reads the empty bucket. Every number moves both buckets, so turning the restart on or off never repeats a number.
+- Changing the prefix, suffix, restart or next number compares the new format with every number that type has printed, Recycle bin included, and rejects with `challan_number_used` when it would repeat one.
+- The record keeps `typeName` and `challanNo` as printed. Deleting a type removes its counters and leaves its challans as they are; saving a new challan of it rejects with `challan_type_missing`.
 
 ### Direct operation rows
 
@@ -619,7 +618,7 @@ A `downloading` or `installing` status short-circuits a second start, so two tap
 The store holds local workspace only: no business data and no drafts. `reconcile` returns the surviving active href, or null when the active tab survived, and `useWorkTabs` replaces the route with it, so the header and the address bar never disagree.
 
 - **Switch and close:** tab selection, opening and reordering are blocked only by a pending or uncertain save or an open work dialog. Closing a clean tab removes it and selects its neighbour. Closing a dirty tab first selects it and shows a discard confirmation; Cancel keeps the tab and draft, and Close tab discards it and selects the neighbour. Dirty state is tracked per tab in [tab-work-state.ts](src/main/ui/lib/tab-work-state.ts), outside `Activity` effects, so hidden tabs stay protected.
-- **Editor ownership:** [work-tab-editor.ts](src/main/lib/work-tab-editor.ts) derives editor keys from `edit`, `draft`, `form` and `series` task layers in every tab's href. When a tab's committed URL would edit a record another tab already owns, the shell activates the owner, restores its href, and shows a notice instead of adding a second editor.
+- **Editor ownership:** [work-tab-editor.ts](src/main/lib/work-tab-editor.ts) derives editor keys from `edit`, `job-edit`, `draft`, `form` and `type` task layers in every tab's href. When a tab's committed URL would edit a record another tab already owns, the shell activates the owner, restores its href, and shows a notice instead of adding a second editor.
 - **Settings and workspace reset:** wide Settings opens over the retained `.settings-retained-workspace`, which is inert while covered, and returns to the exact active tab href and draft. Company switch is refused while any tab is dirty, sign out confirms discarding dirty tabs, and the phone breakpoint is held while a tab is dirty so drafts are not unmounted.
 
 ### Form state and shell preferences
@@ -801,7 +800,7 @@ These guards describe current source behavior. Live-load, provider and device ac
 | Reset, block and a new identifier revoke everything     | `resetUser`, `setUserBlocked` and `updateUser` in [users.ts](src/server/auth/users.ts)                     | users, devices, sessions and pending `login_codes` update in one transaction; `auth_version` advances |
 | Sign-in code replay is blocked                          | sign-in code claim path                                                                                    | atomic compare-and-set on consumption, so an accepted code cannot be reused                           |
 | QR approve and claim are single-winner                  | [qr-login.ts](src/server/auth/qr-login.ts)                                                                 | compare-and-set on `status` and `claimed_at`                                                          |
-| Challan series buckets cannot disagree                  | `operation_sequences` plus `operation_series_settings`                                                     | both derive from the same `financialYearKey`                                                          |
+| Challan type buckets cannot disagree                    | `operation_sequences` plus `challan_types`                                                                 | both derive from the same `financialYearKey`                                                          |
 | Quality creates queue behind one row                    | `lockQualitySave`                                                                                          | insert-then-`for update` on `lock:master:quality`                                                     |
 | Color recipe saves queue behind one row                 | `lockColorRecipeSave`                                                                                      | insert-then-`for update` on `lock:color_recipe:save`                                                  |
 | Desktop state writes cannot interleave                  | `saveDesktopState`                                                                                         | one promise chain, `.tmp` then rename                                                                 |

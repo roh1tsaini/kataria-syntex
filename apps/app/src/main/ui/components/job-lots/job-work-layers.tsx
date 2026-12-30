@@ -1,0 +1,163 @@
+/**
+ * The job work record pages. Job work opens them for the yarn and Challans for
+ * the paper: one record, shown the same way in both places.
+ */
+import { Suspense } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type {
+  JobWorkLotStateRecord,
+  JobWorkRecord,
+} from "@kataria-syntex/shared/job-work-flow";
+import { jobWorkRecordDetailQuery } from "@/lib/job-work-flow-queries";
+import { lazyRoute } from "@/lib/lazy-route";
+import { registerAccountKey } from "@/lib/query";
+import { ScreenNotice } from "@/ui/components/screen-notice";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import {
+  FormLayerSkeleton,
+  WorkLayerSkeleton,
+} from "@/ui/components/work-layer-skeleton";
+import { WorkPage } from "@/ui/components/work-page";
+
+export const JobWorkForm = lazyRoute(() =>
+  import("./job-work-form").then((module) => ({
+    default: module.JobWorkForm,
+  })),
+);
+export const JobWorkDetails = lazyRoute(() =>
+  import("./job-work-details").then((module) => ({
+    default: module.JobWorkDetails,
+  })),
+);
+
+export type JobWorkEditSeed = {
+  record: JobWorkRecord;
+  lotStates: JobWorkLotStateRecord[];
+};
+
+function LayerError({
+  title,
+  message,
+  onBack,
+}: {
+  title: string;
+  message: string;
+  onBack: () => void;
+}) {
+  return (
+    <WorkPage id="job-work-error" title={title} onBack={onBack}>
+      <ScreenNotice tone="error">{message}</ScreenNotice>
+    </WorkPage>
+  );
+}
+
+export function JobWorkViewLayer({
+  companyId,
+  recordId,
+  onBack,
+  onEdit,
+  onOpenRecord,
+}: {
+  companyId: string;
+  recordId: string;
+  onBack: () => void;
+  onEdit: (seed: JobWorkEditSeed) => void;
+  onOpenRecord: (recordId: string) => void;
+}) {
+  return (
+    <LazyLoadBoundary
+      fallback={
+        <LayerError
+          title="Job work"
+          message="This record could not load."
+          onBack={onBack}
+        />
+      }
+    >
+      <Suspense
+        fallback={
+          <WorkLayerSkeleton
+            width="compact"
+            hasDescription
+            title="Job work"
+            onBack={onBack}
+          />
+        }
+      >
+        <JobWorkDetails
+          companyId={companyId}
+          recordId={recordId}
+          onBack={onBack}
+          onEdit={(record, lotStates) => onEdit({ record, lotStates })}
+          onOpenRecord={onOpenRecord}
+          onDeleted={onBack}
+        />
+      </Suspense>
+    </LazyLoadBoundary>
+  );
+}
+
+/** Edits a record. `seed` skips the read when the record is already open. */
+export function JobWorkEditLayer({
+  companyId,
+  recordId,
+  seed,
+  onBack,
+}: {
+  companyId: string;
+  recordId: string;
+  seed: JobWorkEditSeed | null;
+  onBack: () => void;
+}) {
+  const account = useAuth((state) => registerAccountKey(state.user));
+  const held = seed?.record.id === recordId ? seed : null;
+  const query = useQuery({
+    ...jobWorkRecordDetailQuery(account, companyId, recordId),
+    enabled: Boolean(!held && account && companyId && recordId),
+  });
+  const skeleton = (
+    <FormLayerSkeleton
+      form="jobWork"
+      title="Edit job work"
+      editing
+      onBack={onBack}
+    />
+  );
+  const data = held ?? query.data;
+  if (!data) {
+    if (!query.isError) return skeleton;
+    return (
+      <LayerError
+        title="Edit job work"
+        message={friendlyError(
+          query.error,
+          "This job work record could not be loaded.",
+        )}
+        onBack={onBack}
+      />
+    );
+  }
+  return (
+    <LazyLoadBoundary
+      fallback={
+        <LayerError
+          title="Edit job work"
+          message="This form could not load."
+          onBack={onBack}
+        />
+      }
+    >
+      <Suspense fallback={skeleton}>
+        <JobWorkForm
+          companyId={companyId}
+          initialRecord={data.record}
+          lotStates={data.lotStates}
+          onBack={onBack}
+          onSaved={onBack}
+        />
+      </Suspense>
+    </LazyLoadBoundary>
+  );
+}

@@ -407,8 +407,8 @@ describe("TiDB operation register transactions", () => {
       fields: {
         companyId,
         challanType: "custom",
-        seriesCode: "CH1",
-        customHeading: "Gate pass",
+        typeId: "ch1",
+        typeName: "Gate pass",
         date: "2026-11-26",
         partyId: "party-1",
         partyName: "Shree Textiles",
@@ -526,8 +526,8 @@ describe("TiDB operation register transactions", () => {
       fields: {
         companyId,
         challanType: "delivery" as const,
-        seriesCode: "DC1",
-        customHeading: "",
+        typeId: "dc1",
+        typeName: "Delivery Challan",
         date: "2026-11-26",
         partyId: "party-1",
         partyName: "Client Forged",
@@ -570,25 +570,34 @@ describe("TiDB operation register transactions", () => {
           address: "Gate 2, Ring Road, Surat",
         },
       },
-      { query: /^select .* from `operation_series_settings`.*for update$/ },
+      {
+        query: /^select .* from `challan_types`.*for update$/,
+        row: {
+          id: "dc1",
+          company_id: companyId,
+          name: "Delivery Challan",
+          challan_type: "delivery",
+          prefix: "KS/",
+          suffix: "",
+          terms: null,
+          reset_on_financial_year: 0,
+          created_at: "2026-11-01T00:00:00.000Z",
+          updated_at: "2026-11-01T00:00:00.000Z",
+        },
+      },
       {
         query: /^select `next_number` from `operation_sequences`.*for update$/,
         row: { next_number: 4 },
       },
-      { query: /^insert into `operation_sequences`/ },
       {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-        row: { next_number: 4 },
-      },
-      { query: /^update `operation_sequences`/ },
-      {
+        // The yearly and the continuous counter move together.
         query: /^insert into `operation_sequences`.*greatest/i,
         inspect: (query) => expect(query).toContain("2026-27"),
       },
       {
         query: /^insert into `operation_records`/,
         inspect: (q) => {
-          expect(q).toContain("DC1-4");
+          expect(q).toContain("KS/4");
           expect(q).toContain("Shree Textiles");
           expect(q).toContain("Gate 2, Ring Road, Surat");
         },
@@ -1170,8 +1179,8 @@ describe("operation reference validation after master deletion", () => {
     const customChallan = {
       companyId,
       challanType: "custom" as const,
-      seriesCode: "SMP",
-      customHeading: "Sample gate pass",
+      typeId: "smp",
+      typeName: "Sample gate pass",
       date: "2026-11-26",
       partyId: "party-1",
       partyName: "Shree Textiles",

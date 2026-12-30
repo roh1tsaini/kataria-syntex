@@ -15,7 +15,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Printer, Save, Trash } from "lucide-react";
 import {
@@ -58,6 +57,10 @@ import {
 } from "@/lib/operation-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { printJobWorkRecord } from "@/lib/operation-print";
+import {
+  rememberChallanType,
+  useChallanTypeChoices,
+} from "@/lib/challan-types";
 import { registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/masters-api";
 import { useMasters } from "@/store/masters";
@@ -71,6 +74,10 @@ import {
   DeliveryAddressField,
   type AddressOption,
 } from "@/ui/components/delivery-address-field";
+import {
+  ChallanTypeField,
+  NO_CHALLAN,
+} from "@/ui/components/challan-type-field";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -83,6 +90,8 @@ import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { WorkPage } from "@/ui/components/work-page";
+import type { RedyeSelection } from "@/ui/lib/challan-handoff";
+import { useCleanLeave } from "@/ui/hooks/use-clean-leave";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
@@ -92,11 +101,6 @@ import { notifyFormErrors } from "@/ui/lib/form-errors";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 import "./job-lots.css";
-
-export type RedyeSelection = {
-  lotId: string;
-  cones: number;
-};
 
 type LotDraft = {
   key: string;
@@ -386,9 +390,11 @@ export function JobWorkForm({
   draft = null,
   orderRowIds = [],
   redyeSelections = [],
+  typeId: startTypeId = null,
   onBack,
   onSaved,
   onPrintSaved,
+  onSwitchType,
 }: {
   companyId: string;
   initialRecord?: JobWorkRecord | null;
@@ -396,9 +402,13 @@ export function JobWorkForm({
   draft?: ChallanDraftRecord | null;
   orderRowIds?: readonly string[];
   redyeSelections?: readonly RedyeSelection[];
+  /** The challan type a new form starts with. */
+  typeId?: string | null;
   onBack: () => void;
   onSaved: (savedId?: string) => void;
   onPrintSaved?: (recordId: string) => void;
+  /** Another type can need another form. Without this, only job work types show. */
+  onSwitchType?: (typeId: string) => void;
 }) {
   const phone = useFormFactor();
   const account = useAuth((state) => registerAccountKey(state.user));
@@ -449,6 +459,19 @@ export function JobWorkForm({
   const [makeChallan, setMakeChallan] = useState<boolean>(
     draft?.makeChallan ?? initialRecord?.makeChallan ?? true,
   );
+  const [typeId, setTypeId] = useState<string | null>(
+    draft ? draft.typeId : (initialRecord?.typeId ?? startTypeId),
+  );
+  const [typeError, setTypeError] = useState<string>();
+  const { types: allTypes } = useChallanTypeChoices(companyId, date);
+  const types = useMemo(
+    () =>
+      onSwitchType
+        ? allTypes
+        : allTypes.filter((type) => type.challanType === "job_work"),
+    [allTypes, onSwitchType],
+  );
+  const chosenType = types.find((type) => type.id === typeId) ?? null;
   const [reason, setReason] = useState("");
   const [lots, setLots] = useState<LotDraft[]>(() => {
     if (initialRecord) {
@@ -464,13 +487,12 @@ export function JobWorkForm({
   });
 
   const nextNumbersQuery = useQuery({
-    ...nextJobWorkNumbersQuery(account, companyId, date),
+    ...nextJobWorkNumbersQuery(account, companyId),
     enabled: Boolean(account && companyId),
   });
 
   const nextLotNum = nextNumbersQuery.data?.lot ?? 1;
   const nextBoxNum = nextNumbersQuery.data?.jobBox ?? 1;
-  const nextChallanPreview = nextNumbersQuery.data?.jobChallan ?? "";
 
   // Compute automatic lot and box number previews across the form.
   const autoNumbers = useMemo(() => {
@@ -693,10 +715,20 @@ export function JobWorkForm({
       activeLocationId,
       remarks,
       makeChallan,
+      typeId,
       lots,
       reason,
     ],
-    [date, jobWorkerId, activeLocationId, remarks, makeChallan, lots, reason],
+    [
+      date,
+      jobWorkerId,
+      activeLocationId,
+      remarks,
+      makeChallan,
+      typeId,
+      lots,
+      reason,
+    ],
   );
   const [baseline, setBaseline] = useState(snapshot);
   useEffect(() => {
@@ -705,10 +737,32 @@ export function JobWorkForm({
     setBaseline(snapshot);
   }, [snapshot]);
 
-  const { requestBack, dialog: discardDialog } = useDiscardGuard(
-    !prefillLoading && isSnapshotDirty(baseline, snapshot),
-    onBack,
+  const dirty = !prefillLoading && isSnapshotDirty(baseline, snapshot);
+  const leave = useCleanLeave(
+    dirty || draftSaving || locked,
+    useCallback(() => setBaseline(snapshot), [snapshot]),
   );
+  const {
+    requestBack,
+    confirmLeave,
+    dialog: discardDialog,
+  } = useDiscardGuard(dirty, () => leave(onBack));
+
+  const chooseType = (next: string) => {
+    if (next === NO_CHALLAN) {
+      setMakeChallan(false);
+      setTypeError(undefined);
+      return;
+    }
+    const picked = types.find((type) => type.id === next);
+    if (picked && picked.challanType !== "job_work") {
+      confirmLeave(() => leave(() => onSwitchType?.(next)));
+      return;
+    }
+    setMakeChallan(true);
+    setTypeId(next);
+    setTypeError(undefined);
+  };
 
   const updateLot = useCallback((lotKey: string, patch: Partial<LotDraft>) => {
     setLots((current) =>
@@ -779,6 +833,11 @@ export function JobWorkForm({
       notifyFormErrors("Choose a valid date.");
       return null;
     }
+    if (makeChallan && !initialRecord?.challanNo && !chosenType) {
+      setTypeError("Choose a challan type.");
+      notifyFormErrors("Choose a challan type.");
+      return null;
+    }
     if (!jobWorkerId) {
       notifyFormErrors("Choose a job worker.");
       return null;
@@ -797,6 +856,7 @@ export function JobWorkForm({
       deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
       remarks: remarks.trim(),
       makeChallan,
+      typeId: makeChallan ? typeId : null,
       lots: lots.map((lot) => ({
         key: lot.key,
         ...(lot.id ? { id: lot.id } : {}),
@@ -833,6 +893,9 @@ export function JobWorkForm({
     locationLabel,
     remarks,
     makeChallan,
+    typeId,
+    chosenType,
+    initialRecord?.challanNo,
     lots,
     colorNameById,
   ]);
@@ -854,6 +917,8 @@ export function JobWorkForm({
       deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
       remarks: remarks.trim(),
       makeChallan,
+      typeId: makeChallan ? typeId : null,
+      typeName: makeChallan ? (chosenType?.name ?? "") : "",
       lots: lots.map((lot) => ({
         key: lot.key,
         lotNo: lot.lotNo.trim(),
@@ -883,9 +948,8 @@ export function JobWorkForm({
         toast.success(draft ? "Draft updated" : "Draft saved", {
           description: "Open it from Drafts in Challans.",
         });
-        setBaseline(snapshot);
         void invalidateFlowQueries(companyId);
-        onSaved(saved.draft.id);
+        leave(() => onSaved(saved.draft.id));
       })
       .catch((error: unknown) => {
         toast.error("Could not save draft", {
@@ -928,10 +992,10 @@ export function JobWorkForm({
       () => {
         const savedId = savedIdRef.current;
         void invalidateFlowQueries(companyId);
-        if (draft?.id) {
-          void invalidateOperations(companyId).catch(() => undefined);
-        }
-        setBaseline(snapshot);
+        // The Challans list and the next number both changed.
+        void invalidateOperations(companyId).catch(() => undefined);
+        if (makeChallan && chosenType)
+          rememberChallanType(companyId, chosenType);
 
         if (doPrint && savedId) {
           if (onPrintSaved) {
@@ -974,10 +1038,15 @@ export function JobWorkForm({
           isEditing
             ? "Job work updated"
             : makeChallan
-              ? "Job Work Challan saved"
-              : "Job work saved without challan",
+              ? "Challan saved"
+              : "Saved without a challan",
+          {
+            ...(isEditing || makeChallan
+              ? {}
+              : { description: "Find it on the Job work page." }),
+          },
         );
-        onSaved(savedId);
+        leave(() => onSaved(savedId));
       },
     );
   };
@@ -990,10 +1059,9 @@ export function JobWorkForm({
       ? "Edit job work draft"
       : hasRedyePrefill
         ? "Send for re-dyeing"
-        : "New Job Work Challan";
+        : "New challan";
 
   const remarksId = useId();
-  const makeChallanId = useId();
   const reasonId = useId();
 
   const actions = (
@@ -1026,7 +1094,7 @@ export function JobWorkForm({
         disabled={draftSaving || prefillLoading}
         onClick={() => void handleSubmit(false)}
       >
-        Save
+        {isEditing ? "Save changes" : makeChallan ? "Save challan" : "Save"}
       </LoadingButton>
     </>
   );
@@ -1040,11 +1108,12 @@ export function JobWorkForm({
         isEditing
           ? undefined
           : makeChallan
-            ? `Next challan ${nextChallanPreview || "…"}`
+            ? `Next number ${chosenType?.nextChallanNo ?? "…"}`
             : "No challan number"
       }
       onBack={requestBack}
       actions={actions}
+      actionsClassName="form-page-actions"
     >
       {recovery && (
         <div className="flex flex-wrap gap-(--space-2) mb-(--space-3)">
@@ -1076,6 +1145,25 @@ export function JobWorkForm({
         <div className="grid gap-(--space-4)">
           <section className="jw-send-top">
             <div className="jw-send-header">
+              <ChallanTypeField
+                types={types}
+                value={makeChallan ? typeId : NO_CHALLAN}
+                saved={
+                  initialRecord?.challanNo && initialRecord.typeId
+                    ? { id: initialRecord.typeId, name: initialRecord.typeName }
+                    : null
+                }
+                allowNone
+                error={typeError}
+                disabled={locked}
+                onChange={chooseType}
+              />
+              <DateField
+                label="Challan date"
+                value={date}
+                onChange={setDate}
+                required
+              />
               <PickerField
                 label="Job worker"
                 value={jobWorkerId}
@@ -1099,25 +1187,6 @@ export function JobWorkForm({
                 placeholder="Choose job worker first"
                 onChange={setDeliveryLocationId}
               />
-              <DateField
-                label="Date"
-                value={date}
-                onChange={setDate}
-                required
-              />
-              <label className="jw-switch-row" htmlFor={makeChallanId}>
-                <SwitchPrimitive.Root
-                  id={makeChallanId}
-                  checked={makeChallan}
-                  disabled={locked}
-                  onCheckedChange={setMakeChallan}
-                  className="jw-switch-track"
-                  aria-label="Make challan"
-                >
-                  <SwitchPrimitive.Thumb className="jw-switch-thumb" />
-                </SwitchPrimitive.Root>
-                <span>Make challan</span>
-              </label>
             </div>
 
             {isEditing && (

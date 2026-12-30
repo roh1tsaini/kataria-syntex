@@ -7,6 +7,7 @@ import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { Company, Party, Quality } from "@kataria-syntex/shared";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import type { OrderInput } from "@kataria-syntex/shared/orders";
+import type { DevChallanType } from "./challan-types.ts";
 import type { ColorRecipeRecord } from "@kataria-syntex/shared/color-recipes";
 
 export const DEV_LOGIN = {
@@ -73,6 +74,7 @@ export function createBlankRecords() {
     masters: [] as MasterRecord[],
     devColorRecipes: [] as ColorRecipeRecord[],
     orderSeeds: [] as DevOrderSeed[],
+    challanTypes: [] as DevChallanType[],
     operationSeeds: [] as DevOperationSeed[],
   };
 }

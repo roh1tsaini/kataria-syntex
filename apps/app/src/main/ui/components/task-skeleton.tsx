@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  ChallanSeriesSkeleton,
+  ChallanTypeFormSkeleton,
+  ChallanTypesSkeleton,
   FormLayerSkeleton,
   OrderDetailsWindowSkeleton,
   WorkLayerSkeleton,
@@ -25,7 +26,7 @@ export function TaskSkeleton({
   /** The register the task opens over. */
   page: ReactNode;
 }) {
-  const [, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const wide = useWideLayout();
   const kind = task.split(",").at(-1)?.split(":")[0] ?? "";
   const onBack = () =>
@@ -38,6 +39,16 @@ export function TaskSkeleton({
       { replace: true },
     );
   const editing = kind === "edit";
+  // A window's loading frame stands over the page it opens on.
+  const over = (frame: ReactNode) =>
+    wide ? (
+      <>
+        {page}
+        {frame}
+      </>
+    ) : (
+      frame
+    );
   if (route === "/orders") {
     if (kind === "new" || editing)
       return (
@@ -49,45 +60,41 @@ export function TaskSkeleton({
         />
       );
     if (kind === "detail")
-      return wide ? (
-        <>
-          {page}
+      return over(
+        wide ? (
           <OrderDetailsWindowSkeleton />
-        </>
-      ) : (
-        <WorkLayerSkeleton actionLabel="Edit order" onBack={onBack} />
+        ) : (
+          <WorkLayerSkeleton actionLabel="Edit order" onBack={onBack} />
+        ),
       );
   }
   if (route === "/challans" || route === "/job-work") {
-    if (kind === "series")
-      return wide ? (
-        <>
-          {page}
-          <ChallanSeriesSkeleton onBack={onBack} />
-        </>
-      ) : (
-        <ChallanSeriesSkeleton onBack={onBack} />
+    if (kind === "types") return over(<ChallanTypesSkeleton onBack={onBack} />);
+    if (kind === "type-new" || kind === "type")
+      return over(
+        <ChallanTypeFormSkeleton editing={kind === "type"} onBack={onBack} />,
       );
-    const jobWork = route === "/job-work";
-    if (kind === "new" || kind === "draft" || editing)
+    const jobWork =
+      route === "/job-work" ||
+      kind === "job-edit" ||
+      (kind === "new" && params.get("type") === "job_work");
+    if (kind === "new" || kind === "draft" || editing || kind === "job-edit")
       return (
         <FormLayerSkeleton
           form={jobWork ? "jobWork" : "challan"}
           title={
             kind === "new"
-              ? jobWork
-                ? "New Job Work Challan"
-                : "New challan"
+              ? "New challan"
               : kind === "draft"
                 ? "Edit challan draft"
                 : undefined
           }
-          editing={editing}
+          editing={editing || kind === "job-edit"}
           onBack={onBack}
         />
       );
-    if (kind === "view")
-      return <WorkLayerSkeleton hasDescription onBack={onBack} />;
+    if (kind === "view" || kind === "job")
+      return over(<WorkLayerSkeleton hasDescription onBack={onBack} />);
   }
   return page;
 }

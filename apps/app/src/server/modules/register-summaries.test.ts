@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/challan-core";
-import { listOperationRecords } from "./operation-records";
+import { listChallans } from "./operation-records";
 
 /**
  * Answers register reads by SQL shape. The generated SQL carries no column
@@ -75,9 +75,9 @@ describe("register summary aggregates", () => {
       direction: "desc",
     };
 
-    const page = await listOperationRecords(
+    const page = await listChallans(
       db,
-      "challan",
+      ["challan", "job_work"],
       criteria,
       "s".repeat(43),
     );
@@ -95,6 +95,9 @@ describe("register summary aggregates", () => {
     const matched = aggregates.find((query) => query.includes("'$.totalRows'"));
     expect(whereOf(matched ?? "")).toContain("instr");
     expect(whereOf(matched ?? "")).toContain("'$.challanType'");
+    expect(whereOf(matched ?? "")).toContain("in ('challan', 'job_work')");
+    // Yarn sent without a challan has no number and stays out of the list.
+    expect(whereOf(matched ?? "")).toContain("'$.challanNo')) = 'STRING'");
     expect(selectOf(matched ?? "")).not.toContain("case when");
   });
 });

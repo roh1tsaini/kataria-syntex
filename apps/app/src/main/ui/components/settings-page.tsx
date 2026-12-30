@@ -64,7 +64,7 @@ import {
   SettingsRow,
   SettingsTile,
 } from "@/ui/components/settings-group";
-import { nearestScrollContainer } from "@/ui/components/work-page";
+import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 import { anyTabHasUnsavedWork } from "@/ui/lib/tab-work-state";
 import {
   Dialog,

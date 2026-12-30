@@ -1,22 +1,14 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import {
-  CHALLAN_SERIES,
-  CHALLAN_SERIES_LABELS,
-  JOB_WORK_SERIES,
-  JOB_WORK_SERIES_LABELS,
   challanDraftFieldsSchema,
   challanDraftRecordSchema,
   challanDraftSaveSchema,
   challanRegisterCriteriaSchema,
   challanSaveSchema,
-  challanSeriesSchema,
-  challanSeriesSettingsSaveSchema,
-  financialYearKey,
-  financialYearLabel,
+  challanTypeSaveSchema,
   fmtDay,
   fmtKg,
-  formatOperationNumber,
   operationCursorSchema,
   operationDeleteSchema,
   roundKg,
@@ -24,15 +16,10 @@ import {
   type ChallanDraftRecord,
   type ChallanDraftSave,
   type ChallanRecord,
-  type ChallanSeriesSetting,
-  type ChallanType,
+  type ChallanRegisterRecord,
   type RecycleItem,
 } from "@kataria-syntex/shared";
-import {
-  DC_BOX_COUNTER,
-  LOT_COUNTER,
-  isReservedSeriesCode,
-} from "@kataria-syntex/shared/flow-core";
+import { DC_BOX_COUNTER, LOT_COUNTER } from "@kataria-syntex/shared/flow-core";
 import {
   colorRecipeInputSchema,
   sortColorRecipes,
@@ -51,6 +38,9 @@ import {
   buildChallanRecord,
   RegisterError,
 } from "../../src/server/modules/operation-register-rules.ts";
+import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
+import { canView } from "@kataria-syntex/shared/access";
+import type { DevChallanTypes } from "./challan-types.ts";
 import type { DevRecords } from "./records.ts";
 
 const DAY = 86_400_000;
@@ -82,6 +72,10 @@ export type DevFlowHooks = {
   takeCounter: (company: string, series: string) => number;
   bumpCounterPast: (company: string, series: string, raw: string) => void;
   getLotNo: (company: string, lotId: string) => string | null;
+  /** Every job work record of a firm, those in the Recycle bin included. */
+  allRecords: (
+    company: string,
+  ) => { record: JobWorkRecord; deletedAt: string | null }[];
   syncDeliveryChallan: (
     company: string,
     recordId: string,
@@ -97,6 +91,7 @@ export type DevFlowHooks = {
 
 export function devOperationRegisters(
   data: DevRecords,
+  types: DevChallanTypes,
   findOrder?: (
     id: string,
   ) => { companyId: string; orderNo: string; partyId?: string } | null,
@@ -129,220 +124,7 @@ export function devOperationRegisters(
       result: Promise<{ id: string }>;
     }
   >();
-  const numbers = new Map<string, number>();
-  const seriesSettings = new Map<
-    string,
-    {
-      resetOnFinancialYear: boolean;
-      label: string;
-      challanType: string;
-      terms: string;
-      prefix: string | null;
-      suffix: string | null;
-    }
-  >();
   let nextWrite = Promise.resolve();
-
-  const todayIso = () =>
-    new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-
-  function isSeriesReset(company: string, series: string): boolean {
-    return (
-      seriesSettings.get(`${company}:${series}`)?.resetOnFinancialYear ?? false
-    );
-  }
-
-  function getSeriesSetting(company: string, series: string) {
-    return seriesSettings.get(`${company}:${series}`);
-  }
-
-  function seriesFormat(company: string, series: string) {
-    const saved = getSeriesSetting(company, series);
-    return {
-      prefix: saved?.prefix ?? series,
-      suffix: saved?.suffix ?? "",
-    };
-  }
-
-  function parseSeriesNumber(
-    documentNo: string,
-    series: string,
-    format: { prefix: string; suffix: string },
-  ): number | null {
-    const parse = (prefix: string, suffix: string) => {
-      const head = prefix.trim();
-      const separator = head && !/[-/]$/.test(head) ? "-" : "";
-      const start = `${head}${separator}`;
-      const tail = suffix.trim();
-      if (!documentNo.startsWith(start) || !documentNo.endsWith(tail))
-        return null;
-      if (documentNo.length < start.length + tail.length) return null;
-      const middle = documentNo.slice(
-        start.length,
-        tail ? documentNo.length - tail.length : documentNo.length,
-      );
-      if (!/^\d+$/.test(middle)) return null;
-      const value = Number(middle);
-      return Number.isSafeInteger(value) && value > 0 ? value : null;
-    };
-    return parse(format.prefix, format.suffix) ?? parse(series, "");
-  }
-
-  function rememberNumber(company: string, series: string, number: string) {
-    const value = parseSeriesNumber(
-      number,
-      series,
-      seriesFormat(company, series),
-    );
-    if (value === null) return;
-    const key = `${company}:${series}`;
-    numbers.set(key, Math.max(numbers.get(key) ?? 1, value + 1));
-  }
-
-  function nextDevNumber(company: string, series: string, date = todayIso()) {
-    const reset = isSeriesReset(company, series);
-    const globalKey = `${company}:${series}`;
-    const yearKey = `${globalKey}:${financialYearKey(date)}`;
-    const key = reset ? yearKey : globalKey;
-    const keys = [globalKey, yearKey];
-    const existingSeq = numbers.get(key);
-    const flowSeq =
-      series === JOB_WORK_SERIES.send
-        ? (getFlow?.()?.peekCounter(company, JOB_WORK_SERIES.send) ?? undefined)
-        : undefined;
-    if (existingSeq !== undefined || flowSeq !== undefined) {
-      return { keys, sequence: Math.max(existingSeq ?? 1, flowSeq ?? 1) };
-    }
-    if (!reset) return { keys, sequence: 1 };
-    const year = financialYearLabel(date);
-    const format = seriesFormat(company, series);
-    let maxSeq = 0;
-    for (const entry of records.values()) {
-      const record = entry.record;
-      if (
-        entry.deletedAt ||
-        record.companyId !== company ||
-        record.seriesCode !== series
-      ) {
-        continue;
-      }
-      const number = record.challanNo;
-      if (
-        !number ||
-        (record.financialYear || financialYearLabel(record.date)) !== year
-      ) {
-        continue;
-      }
-      const n = parseSeriesNumber(number, series, format);
-      if (n !== null && n > maxSeq) maxSeq = n;
-    }
-    return { keys, sequence: maxSeq + 1 };
-  }
-
-  function listDevSeriesSettings(
-    company: string,
-    date = todayIso(),
-  ): ChallanSeriesSetting[] {
-    const BUILT_IN_TYPES: ReadonlyMap<string, ChallanType> = new Map([
-      [CHALLAN_SERIES.delivery, "delivery"],
-      [CHALLAN_SERIES.custom, "custom"],
-      [JOB_WORK_SERIES.send, "custom"],
-    ]);
-    const meta = new Map<
-      string,
-      { challanType: ChallanType | null; label: string; isCustom: boolean }
-    >([
-      [
-        CHALLAN_SERIES.delivery,
-        {
-          challanType: "delivery",
-          label: CHALLAN_SERIES_LABELS.delivery,
-          isCustom: false,
-        },
-      ],
-      [
-        CHALLAN_SERIES.custom,
-        {
-          challanType: "custom",
-          label: CHALLAN_SERIES_LABELS.custom,
-          isCustom: false,
-        },
-      ],
-      [
-        JOB_WORK_SERIES.send,
-        {
-          challanType: "custom",
-          label: JOB_WORK_SERIES_LABELS.send,
-          isCustom: false,
-        },
-      ],
-    ]);
-    for (const entry of records.values()) {
-      if (entry.deletedAt || entry.record.companyId !== company) continue;
-      const series = entry.record.seriesCode;
-      if (!series || meta.has(series) || isReservedSeriesCode(series)) continue;
-      const label = entry.record.customHeading || series;
-      meta.set(series, {
-        challanType: entry.record.challanType,
-        label,
-        isCustom: true,
-      });
-    }
-    const prefix = `${company}:`;
-    for (const key of seriesSettings.keys()) {
-      if (!key.startsWith(prefix)) continue;
-      const series = key.slice(prefix.length);
-      if (
-        !meta.has(series) &&
-        !isReservedSeriesCode(series) &&
-        challanSeriesSchema.safeParse(series).success
-      ) {
-        const saved = getSeriesSetting(company, series);
-        const savedType = saved?.challanType;
-        meta.set(series, {
-          challanType:
-            savedType === "delivery" || savedType === "custom"
-              ? savedType
-              : null,
-          label: saved?.label || series,
-          isCustom: true,
-        });
-      }
-    }
-    // Stored label and challanType refine custom series; built-ins keep their
-    // own type and label whatever the stored row says.
-    for (const [series, info] of meta) {
-      if (!info.isCustom) continue;
-      const saved = getSeriesSetting(company, series);
-      if (!saved) continue;
-      if (saved.label) info.label = saved.label;
-      if (saved.challanType === "delivery" || saved.challanType === "custom") {
-        info.challanType = saved.challanType;
-      }
-    }
-    const financialYear = financialYearLabel(date);
-    return [...meta.entries()].map(([series, info]) => {
-      const resetOnFinancialYear = isSeriesReset(company, series);
-      const { sequence } = nextDevNumber(company, series, date);
-      const saved = getSeriesSetting(company, series);
-      const prefix = saved?.prefix ?? series;
-      const suffix = saved?.suffix ?? "";
-      return {
-        series,
-        challanType: info.isCustom
-          ? info.challanType
-          : (BUILT_IN_TYPES.get(series) ?? null),
-        label: info.label,
-        terms: saved?.terms ?? "",
-        prefix,
-        suffix,
-        isCustom: info.isCustom,
-        resetOnFinancialYear,
-        financialYear,
-        nextNumber: formatOperationNumber(prefix, sequence, suffix),
-      };
-    });
-  }
 
   type DevReferenceOptions = {
     allowDeletedParty?: boolean;
@@ -409,9 +191,6 @@ export function devOperationRegisters(
     fields: ChallanRecord | z.infer<typeof challanSaveSchema>["fields"],
     options: DevReferenceOptions = {},
   ) {
-    if (isReservedSeriesCode(fields.seriesCode)) {
-      throw new RegisterError("invalid_request", 400);
-    }
     assertCustomChallanStandalone(fields);
     const { party, master } = findDevParty(fields.partyId);
     const fallback =
@@ -488,9 +267,7 @@ export function devOperationRegisters(
       record: seed.record,
       deletedAt: null,
     });
-    const series = seed.record.seriesCode;
-    const number = seed.record.challanNo;
-    if (series && number) rememberNumber(seed.record.companyId, series, number);
+    types.rememberPrinted(seed.record.typeId, seed.record);
   }
   app.onError((error, c) => {
     if (error instanceof RegisterError) {
@@ -696,52 +473,93 @@ export function devOperationRegisters(
     return c.body(null, 204);
   });
 
-  function haystack(record: ChallanRecord): string {
+  /** Every challan the person may see. Yarn sent without one is left out. */
+  function registerRecords(company: string): ChallanRegisterRecord[] {
+    return [
+      ...(canView(data.user, "challans")
+        ? activeRecords(company).map((record) => ({
+            kind: "challan" as const,
+            ...record,
+          }))
+        : []),
+      ...(canView(data.user, "job_work")
+        ? (getFlow?.()?.allRecords(company) ?? []).flatMap((entry) =>
+            entry.deletedAt || !entry.record.challanNo
+              ? []
+              : [{ kind: "job_work" as const, ...entry.record }],
+          )
+        : []),
+    ];
+  }
+
+  const partyOf = (record: ChallanRegisterRecord) =>
+    record.kind === "job_work" ? record.jobWorkerName : record.partyName;
+
+  function haystack(record: ChallanRegisterRecord): string {
     return [
       record.date,
       record.challanNo,
-      record.seriesCode,
+      record.typeName,
       record.financialYear,
-      record.partyName,
+      partyOf(record),
       record.deliveryLocationLabel,
-      record.customHeading,
       record.remarks,
-      ...record.rows.flatMap((r) => [r.lotNo, r.boxNo, r.denier, r.colorLabel]),
+      ...(record.kind === "job_work"
+        ? record.lots.flatMap((lot) => [
+            lot.lotNo,
+            lot.denier,
+            lot.colorLabel,
+            ...lot.boxes.map((box) => box.boxNo),
+          ])
+        : record.rows.flatMap((r) => [
+            r.lotNo,
+            r.boxNo,
+            r.denier,
+            r.colorLabel,
+          ])),
     ]
       .join(" ")
       .toLowerCase();
   }
 
   function matchesCriteria(
-    record: ChallanRecord,
+    record: ChallanRegisterRecord,
     criteria: z.infer<typeof challanRegisterCriteriaSchema>,
     words: string[],
   ): boolean {
     if (criteria.first && record.date < criteria.first) return false;
     if (criteria.last && record.date > criteria.last) return false;
-    if (criteria.challanType && record.challanType !== criteria.challanType)
-      return false;
+    if (criteria.typeId && record.typeId !== criteria.typeId) return false;
+    const does = record.kind === "job_work" ? "job_work" : record.challanType;
+    if (criteria.challanType && does !== criteria.challanType) return false;
     if (!words.length) return true;
     return words.every((word) => haystack(record).includes(word));
   }
 
   function sortValue(
-    record: ChallanRecord,
+    record: ChallanRegisterRecord,
     sort: string,
   ): string | number | null {
-    if (sort === "netKg") return record.totalNetKg;
-    if (sort === "challanNo") return record.challanNo.toLowerCase() || null;
-    if (sort === "partyName") return record.partyName.toLowerCase() || null;
+    if (sort === "netKg") return record.totalNetKg ?? 0;
+    if (sort === "challanNo") return record.challanNo?.toLowerCase() || null;
+    if (sort === "partyName") return partyOf(record).toLowerCase() || null;
     return record.date;
   }
 
-  function summaryFor(all: ChallanRecord[], matching: ChallanRecord[]) {
+  function summaryFor(
+    all: ChallanRegisterRecord[],
+    matching: ChallanRegisterRecord[],
+  ) {
     return {
       total: all.length,
       count: matching.length,
-      totalRows: matching.reduce((sum, row) => sum + row.totalRows, 0),
+      totalRows: matching.reduce(
+        (sum, row) =>
+          sum + (row.kind === "job_work" ? row.totalBoxes : row.totalRows),
+        0,
+      ),
       totalNetKg: roundKg(
-        matching.reduce((sum, row) => sum + row.totalNetKg, 0),
+        matching.reduce((sum, row) => sum + (row.totalNetKg ?? 0), 0),
       ),
     };
   }
@@ -769,12 +587,13 @@ export function devOperationRegisters(
     );
     if (cursor === null) return c.json({ error: "invalid_request" }, 400);
 
-    const all = activeRecords(criteria.company);
+    const all = registerRecords(criteria.company);
     const words = registerWords(criteria.q);
     const matching = all
       .filter((entry) => matchesCriteria(entry, criteria, words))
       .sort((a, b) => {
-        const valOf = (item: ChallanRecord) => sortValue(item, criteria.sort);
+        const valOf = (item: ChallanRegisterRecord) =>
+          sortValue(item, criteria.sort);
         return (
           compareField(valOf(a), valOf(b), criteria.direction) ||
           b.date.localeCompare(a.date) ||
@@ -802,45 +621,46 @@ export function devOperationRegisters(
     });
   });
 
-  app.get(`${path}/series-settings`, (c) => {
+  app.get(`${path}/types`, (c) => {
     const company = c.req.query("company");
     const dateQuery = z.iso.date().optional().safeParse(c.req.query("date"));
     if (!company || !dateQuery.success) {
       return c.json({ error: "invalid_request" }, 400);
     }
+    const all = types.list(company, dateQuery.data);
     return c.json({
-      settings: listDevSeriesSettings(company, dateQuery.data),
+      types: canView(data.user, "challans")
+        ? all
+        : all.filter((type) => type.challanType === "job_work"),
     });
   });
 
-  app.put(`${path}/series-settings`, async (c) => {
-    const raw = await c.req.json<unknown>().catch(() => null);
-    const parsed = challanSeriesSettingsSaveSchema.safeParse(raw);
-    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    if (
-      parsed.data.settings.some((item) => isReservedSeriesCode(item.series))
-    ) {
+  app.on(["POST", "PUT"], [`${path}/types`, `${path}/types/:id`], async (c) => {
+    const id = c.req.param("id") ?? null;
+    const parsed = challanTypeSaveSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success || (c.req.method === "POST") !== (id === null))
       return c.json({ error: "invalid_request" }, 400);
-    }
-    if (!data.companies.some((co) => co.id === parsed.data.companyId)) {
+    const company = parsed.data.companyId;
+    if (!data.companies.some((row) => row.id === company))
       return c.json({ error: "not_found" }, 404);
-    }
-    for (const item of parsed.data.settings) {
-      const key = `${parsed.data.companyId}:${item.series}`;
-      const existing = seriesSettings.get(key);
-      seriesSettings.set(key, {
-        resetOnFinancialYear: item.resetOnFinancialYear,
-        label: item.label,
-        challanType: item.challanType ?? "",
-        terms: item.terms,
-        prefix:
-          item.prefix === undefined ? (existing?.prefix ?? null) : item.prefix,
-        suffix: item.suffix || null,
-      });
-    }
-    return c.json({
-      settings: listDevSeriesSettings(parsed.data.companyId),
-    });
+    const saved = types.save(parsed.data, id, (typeId) => [
+      ...[...records.values()].flatMap((row) =>
+        row.record.typeId === typeId ? [row.record] : [],
+      ),
+      ...(getFlow?.()?.allRecords(company) ?? []).flatMap((row) =>
+        row.record.typeId === typeId ? [row.record] : [],
+      ),
+    ]);
+    return c.json(saved, id ? 200 : 201);
+  });
+
+  app.delete(`${path}/types/:id`, (c) => {
+    const company = c.req.query("company");
+    if (!company) return c.json({ error: "invalid_request" }, 400);
+    types.remove(company, c.req.param("id"));
+    return c.body(null, 204);
   });
 
   app.get(`${path}/:id`, (c) => {
@@ -992,12 +812,6 @@ export function devOperationRegisters(
             lotKey: null,
           };
         });
-        const { keys, sequence } = nextDevNumber(
-          fields.companyId,
-          fields.seriesCode,
-          fields.date,
-        );
-        const format = seriesFormat(fields.companyId, fields.seriesCode);
         const record = buildChallanRecord(
           {
             ...input,
@@ -1006,8 +820,13 @@ export function devOperationRegisters(
           previous,
           id,
           now,
-          previous?.challanNo ??
-            formatOperationNumber(format.prefix, sequence, format.suffix),
+          previous ??
+            types.take(
+              fields.companyId,
+              fields.typeId,
+              fields.challanType,
+              fields.date,
+            ),
         );
         if (fields.challanType === "delivery" && flow) {
           flow.syncDeliveryChallan(
@@ -1018,11 +837,6 @@ export function devOperationRegisters(
             input.finishLineIds ?? [],
             now,
           );
-        }
-        if (!previous) {
-          for (const key of keys) {
-            numbers.set(key, Math.max(numbers.get(key) ?? 1, sequence + 1));
-          }
         }
         change(record, null);
         if (draftId) drafts.delete(draftId);
@@ -1304,10 +1118,6 @@ export function devOperationRegisters(
       })),
       drafts: [...drafts.values()].map((d) => structuredClone(d)),
       colorRecipes: colorRecipes.map((r) => structuredClone(r)),
-      numbers: Object.fromEntries(numbers.entries()),
-      seriesSettings: Object.fromEntries(
-        [...seriesSettings.entries()].map(([k, v]) => [k, { ...v }]),
-      ),
     };
   }
   function replaceState(state: {
@@ -1319,18 +1129,6 @@ export function devOperationRegisters(
     }[];
     drafts: readonly ChallanDraftRecord[];
     colorRecipes: readonly DevColorRecipe[];
-    numbers: Record<string, number>;
-    seriesSettings: Record<
-      string,
-      {
-        resetOnFinancialYear: boolean;
-        label: string;
-        challanType: string;
-        terms: string;
-        prefix: string | null;
-        suffix: string | null;
-      }
-    >;
   }) {
     records.clear();
     for (const entry of state.records) {
@@ -1347,14 +1145,6 @@ export function devOperationRegisters(
     colorRecipes.length = 0;
     for (const r of state.colorRecipes) {
       colorRecipes.push(structuredClone(r));
-    }
-    numbers.clear();
-    for (const [k, v] of Object.entries(state.numbers)) {
-      if (Number.isSafeInteger(v) && v >= 1) numbers.set(k, v);
-    }
-    seriesSettings.clear();
-    for (const [k, v] of Object.entries(state.seriesSettings)) {
-      seriesSettings.set(k, { ...v });
     }
   }
 

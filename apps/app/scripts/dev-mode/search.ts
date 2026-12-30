@@ -14,11 +14,6 @@ import type { devOrdersApi } from "./orders.ts";
 import type { devOperationRegisters } from "./operation-registers.ts";
 import type { createDevJobWorkFlow } from "./job-work-flow.ts";
 
-const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
-  delivery: "Delivery",
-  custom: "Custom",
-};
-
 export function devSearchApi({
   data,
   orders,
@@ -92,14 +87,12 @@ export function devSearchApi({
         .filter(
           (r) =>
             numberMatch(r.challanNo) ||
-            numberMatch(r.seriesCode) ||
             match(
               r.challanNo,
-              r.seriesCode,
               r.financialYear,
               r.partyName,
               r.deliveryLocationLabel,
-              r.customHeading,
+              r.typeName,
               r.remarks,
             ) ||
             r.rows.some(
@@ -118,10 +111,7 @@ export function devSearchApi({
           title: r.challanNo,
           subtitle:
             [r.partyName, r.date].filter(Boolean).join(" · ") || undefined,
-          badge:
-            r.challanType === "custom"
-              ? r.customHeading || CHALLAN_TYPE_LABELS.custom
-              : CHALLAN_TYPE_LABELS[r.challanType],
+          badge: r.typeName,
           href: `/challans?task=view:${r.id}`,
         }));
     }

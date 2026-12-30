@@ -23,11 +23,16 @@ const SERVER_MESSAGES = {
   invalid_order_transition:
     "This order cannot move to that status. Reload it and check each line's status.",
   operation_number_unavailable:
-    "This numbering series has run out. Ask the owner to check the numbering settings.",
+    "This challan type has run out of numbers. Set a new prefix and starting number in Challan types.",
   operation_revision_changed:
     "This entry changed. Reopen it before saving your changes.",
   operation_challan_reason_required:
     "Enter a reason for the amendment. The challan type and number stay the same.",
+  challan_type_missing:
+    "This challan type was deleted. Choose another type and save again.",
+  challan_type_taken: "Another challan type already has this name.",
+  challan_number_used:
+    "Challans of this type already use these numbers. Start from a higher number or change the prefix.",
   operation_conflict:
     "This entry was already saved with different details. Check the saved entry before saving again.",
   operation_expired:

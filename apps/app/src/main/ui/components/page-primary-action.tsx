@@ -49,7 +49,6 @@ type PagePrimaryActionProps = Omit<
  * labels match the work tab labels and keep the capsule readable.
  */
 const PHONE_LABELS: Record<string, string> = {
-  "New Job Work Challan": "New challan",
   "Receive from job worker": "New receive",
 };
 

@@ -5,7 +5,7 @@ import { workTabPath } from "./work-route";
  *
  * Each key identifies one editable record, not one route, so two tabs can
  * keep the same register open for different records while one record never
- * has two editors at once. View, series and other read-only layers claim
+ * has two editors at once. View and other read-only layers claim
  * nothing. New blank forms have no record yet, so separate new forms stay
  * independent.
  *
@@ -39,13 +39,13 @@ export function workTabEditorKeys(href: string): string[] {
   const keys: string[] = [];
   for (const layer of layers) {
     if (path === "/challans" || path === "/job-work") {
-      if (layer === "series") {
-        // Both registers open the same company series settings document.
-        keys.push("series-settings");
-        continue;
-      }
-      const match = /^(edit|draft):(.+)$/.exec(layer);
-      const key = match ? recordKey(path, match[1]!, match[2]!) : null;
+      const match = /^(edit|draft|job-edit|type):(.+)$/.exec(layer);
+      // Job work and Challans edit the same job work record.
+      const key = !match
+        ? null
+        : match[1] === "job-edit"
+          ? recordKey("/job-work", "edit", match[2]!)
+          : recordKey(path, match[1]!, match[2]!);
       if (key) keys.push(key);
     } else if (path === "/orders" || path === "/users") {
       const match = /^edit:(.+)$/.exec(layer);

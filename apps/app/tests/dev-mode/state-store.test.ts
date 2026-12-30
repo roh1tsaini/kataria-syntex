@@ -1,3 +1,4 @@
+import { addChallanType } from "../fixtures/sample-api";
 import { createSampleInstance } from "../fixtures/sample-api";
 import { describe, expect, test } from "bun:test";
 import {
@@ -146,6 +147,13 @@ describe("test dev state persistence", () => {
             jobWorkerId: worker.id,
             jobWorkerName: "Persist Worker",
             makeChallan: true,
+            typeId: await addChallanType(api, {
+              companyId: comp.id,
+              name: "Job Work Challan",
+              challanType: "job_work",
+              prefix: "JWX",
+            }),
+            typeName: "Job Work Challan",
             lots: [
               {
                 key: "k1",
@@ -212,6 +220,8 @@ describe("test dev state persistence", () => {
                 jobWorkerId: worker.id,
                 jobWorkerName: "Persist Worker",
                 makeChallan: false,
+                typeId: null,
+                typeName: "",
                 lots: [
                   {
                     key: "k-bin",
@@ -242,7 +252,7 @@ describe("test dev state persistence", () => {
         ...json({ revision: 1 }),
       });
 
-      // Draft + series setting.
+      // Draft.
       await api.request("/api/challan-drafts", {
         method: "POST",
         ...json({
@@ -250,7 +260,7 @@ describe("test dev state persistence", () => {
           fields: {
             companyId: comp.id,
             challanType: "delivery",
-            seriesCode: "DC1",
+            typeId: "dc1",
             date: "2026-12-23",
             partyId: party.id,
             partyName: "Persist Party",
@@ -258,24 +268,6 @@ describe("test dev state persistence", () => {
           },
         }),
       });
-      await api.request("/api/challan-series-settings", {
-        method: "PUT",
-        ...json({
-          companyId: comp.id,
-          series: [
-            {
-              series: "JW1",
-              resetOnFinancialYear: false,
-              label: "Job Work Challan",
-              challanType: "job_work",
-              terms: "Handle with care",
-              prefix: "JWX",
-              suffix: "A",
-            },
-          ],
-        }),
-      });
-
       const writer = createStateWriter(file, first.exportState, {
         debounceMs: 5,
       });
@@ -583,6 +575,8 @@ describe("test dev state persistence", () => {
             jobWorkerId: worker.id,
             jobWorkerName: "Page Worker",
             makeChallan: false,
+            typeId: null,
+            typeName: "",
             lots: lotsBatch,
           },
         }),

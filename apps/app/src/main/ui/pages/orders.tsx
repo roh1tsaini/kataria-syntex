@@ -117,6 +117,7 @@ import {
   OrderDetailsWindowSkeleton,
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
+import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 import { WorkPage } from "@/ui/components/work-page";
 import { todayIso } from "@/ui/components/ui/date-field";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
@@ -124,7 +125,6 @@ import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
   createWorkLayers,
   isWorkLayerId,
-  useWorkLayerMemory,
   useWorkLayers,
   WORK_LAYER_PARAM,
 } from "@/ui/lib/work-layers";
@@ -606,10 +606,10 @@ export function OrdersPage() {
     stack,
     setParams,
   );
-  const rootRef = useRef<HTMLDivElement>(null);
   const suppressLayerFocusRef = useRef<() => boolean>(() => false);
-  useWorkLayerMemory(rootRef, layers.length, () =>
-    suppressLayerFocusRef.current(),
+  const suppressLayerFocus = useCallback(
+    () => suppressLayerFocusRef.current(),
+    [],
   );
   const { mode, setMode } = useOrdersMode();
   useIdlePreload(ORDER_LAYERS);
@@ -1180,11 +1180,287 @@ export function OrdersPage() {
 
   return (
     <>
-      <div
-        ref={rootRef}
-        hidden={layers.length > 0}
-        inert={layers.length > 0}
-        className="work-page-host"
+      <WorkLayerStack
+        suppressFocus={suppressLayerFocus}
+        layers={layers.map((layer, index) => {
+          const visible = index === layers.length - 1;
+          const back = () => closeLayers(index);
+          if (layer.kind === "new")
+            return {
+              key: `new-${index}`,
+              content: (
+                <>
+                  {!companyId && error ? (
+                    <WorkPage id="order-error" title="New order" onBack={back}>
+                      <ScreenNotice
+                        tone="error"
+                        action={
+                          <Button variant="outline" size="sm" onClick={refresh}>
+                            Try again
+                          </Button>
+                        }
+                      >
+                        {error}
+                      </ScreenNotice>
+                    </WorkPage>
+                  ) : (
+                    companyId && (
+                      <LazyLoadBoundary
+                        fallback={
+                          <WorkPage
+                            id="order-form-error"
+                            width="standard"
+                            title="New order"
+                            onBack={back}
+                          >
+                            <ScreenNotice
+                              tone="error"
+                              action={
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={back}
+                                >
+                                  Close
+                                </Button>
+                              }
+                            >
+                              This page could not load. Close it and try again.
+                            </ScreenNotice>
+                          </WorkPage>
+                        }
+                      >
+                        <Suspense
+                          fallback={
+                            <FormLayerSkeleton
+                              form="order"
+                              title="New order"
+                              onBack={back}
+                            />
+                          }
+                        >
+                          <OrderForm
+                            companyId={companyId}
+                            order={null}
+                            onBack={back}
+                            onSaved={saved}
+                          />
+                        </Suspense>
+                      </LazyLoadBoundary>
+                    )
+                  )}
+                </>
+              ),
+            };
+          const detail = detailById.get(layer.id);
+          const detailData = detail?.data;
+          const record =
+            detailData?.companyId === companyId ? detailData : undefined;
+          const named = record ?? rows.find((row) => row.id === layer.id);
+          const rowTitle = named
+            ? `${formatOrderNumber(named.number)} · ${named.partyName}`
+            : undefined;
+          const recordFailure = detail?.error
+            ? orderLoadFailure(detail.error)
+            : null;
+          const recordMissing = recordFailure?.kind === "missing";
+          const recordError =
+            recordFailure?.kind === "error" ? recordFailure.message : null;
+          return {
+            key: `${layer.kind}-${layer.id}-${index}`,
+            content: (
+              <>
+                {!companyId && error && visible ? (
+                  <WorkPage id="order-error" title="Order" onBack={back}>
+                    <ScreenNotice
+                      tone="error"
+                      action={
+                        <Button variant="outline" size="sm" onClick={refresh}>
+                          Try again
+                        </Button>
+                      }
+                    >
+                      {error}
+                    </ScreenNotice>
+                  </WorkPage>
+                ) : recordMissing && visible ? (
+                  <LazyLoadBoundary
+                    fallback={
+                      <WorkPage
+                        id="order-error"
+                        width="compact"
+                        title="Order"
+                        onBack={back}
+                      >
+                        <ScreenNotice
+                          tone="error"
+                          action={
+                            <Button variant="outline" size="sm" onClick={back}>
+                              Close
+                            </Button>
+                          }
+                        >
+                          This page could not load. Close it and try again.
+                        </ScreenNotice>
+                      </WorkPage>
+                    }
+                  >
+                    <Suspense
+                      fallback={
+                        <WorkLayerSkeleton
+                          width="compact"
+                          title="Order"
+                          onBack={back}
+                        />
+                      }
+                    >
+                      <OrderNotAvailablePage onBack={back} />
+                    </Suspense>
+                  </LazyLoadBoundary>
+                ) : recordError && visible ? (
+                  <WorkPage id="order-error" title="Order" onBack={back}>
+                    <ScreenNotice
+                      tone="error"
+                      action={
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void detail?.refetch()}
+                        >
+                          Try again
+                        </Button>
+                      }
+                    >
+                      {recordError}
+                    </ScreenNotice>
+                  </WorkPage>
+                ) : !record || !companyId ? (
+                  layer.kind === "detail" ? (
+                    wide ? (
+                      <OrderDetailsWindowSkeleton title={rowTitle} />
+                    ) : (
+                      <WorkLayerSkeleton
+                        title={rowTitle}
+                        actionLabel="Edit order"
+                        onBack={back}
+                      />
+                    )
+                  ) : (
+                    <FormLayerSkeleton form="order" editing onBack={back} />
+                  )
+                ) : layer.kind === "detail" ? (
+                  <LazyLoadBoundary
+                    fallback={
+                      <WorkPage
+                        id="order-error"
+                        width="compact"
+                        title="Order"
+                        onBack={back}
+                      >
+                        <ScreenNotice
+                          tone="error"
+                          action={
+                            <Button variant="outline" size="sm" onClick={back}>
+                              Close
+                            </Button>
+                          }
+                        >
+                          This page could not load. Close it and try again.
+                        </ScreenNotice>
+                      </WorkPage>
+                    }
+                  >
+                    <Suspense
+                      fallback={
+                        wide ? (
+                          <OrderDetailsWindowSkeleton title={rowTitle} />
+                        ) : (
+                          <WorkLayerSkeleton
+                            title={rowTitle}
+                            actionLabel="Edit order"
+                            onBack={back}
+                          />
+                        )
+                      }
+                    >
+                      <OrderDetailsPage
+                        order={record}
+                        visible={visible}
+                        onBack={back}
+                        onEdit={() =>
+                          appendLayer({ kind: "edit", id: layer.id })
+                        }
+                        onUpdated={(order) => {
+                          cacheOrder(order);
+                          refresh();
+                        }}
+                        initialReasonDraft={
+                          reasonDraft?.orderId === record.id
+                            ? reasonDraft
+                            : null
+                        }
+                        onConsumeReasonDraft={consumeReasonDraft}
+                        onUndoCompleted={undoCompletedOrder}
+                        onOpenReason={openCompletionReason}
+                        onDeleted={() => {
+                          recoverRowFocus(layer.id);
+                          appQueryClient.removeQueries({
+                            queryKey: orderDetailQuery(
+                              accountId,
+                              companyId,
+                              layer.id,
+                            ).queryKey,
+                          });
+                          closeLayers(0);
+                          refresh();
+                        }}
+                        onReload={async () => {
+                          await detail?.refetch();
+                        }}
+                      />
+                    </Suspense>
+                  </LazyLoadBoundary>
+                ) : (
+                  <LazyLoadBoundary
+                    fallback={
+                      <WorkPage
+                        id="order-error"
+                        width="standard"
+                        title="Order"
+                        onBack={back}
+                      >
+                        <ScreenNotice
+                          tone="error"
+                          action={
+                            <Button variant="outline" size="sm" onClick={back}>
+                              Close
+                            </Button>
+                          }
+                        >
+                          This page could not load. Close it and try again.
+                        </ScreenNotice>
+                      </WorkPage>
+                    }
+                  >
+                    <Suspense
+                      fallback={
+                        <FormLayerSkeleton form="order" editing onBack={back} />
+                      }
+                    >
+                      <OrderForm
+                        companyId={companyId}
+                        order={record}
+                        onBack={back}
+                        onReloaded={cacheOrder}
+                        onSaved={saved}
+                      />
+                    </Suspense>
+                  </LazyLoadBoundary>
+                )}
+              </>
+            ),
+          };
+        })}
       >
         <PageLayout>
           <PageHeader
@@ -1516,277 +1792,7 @@ export function OrdersPage() {
             </AlertDialogContent>
           </AlertDialog>
         </PageLayout>
-      </div>
-      {layers.map((layer, index) => {
-        const visible = index === layers.length - 1;
-        const props = {
-          hidden: !visible,
-          inert: !visible,
-          className: "work-page-host",
-        };
-        const back = () => closeLayers(index);
-        if (layer.kind === "new")
-          return (
-            <div key={`new-${index}`} {...props}>
-              {!companyId && error ? (
-                <WorkPage id="order-error" title="New order" onBack={back}>
-                  <ScreenNotice
-                    tone="error"
-                    action={
-                      <Button variant="outline" size="sm" onClick={refresh}>
-                        Try again
-                      </Button>
-                    }
-                  >
-                    {error}
-                  </ScreenNotice>
-                </WorkPage>
-              ) : (
-                companyId && (
-                  <LazyLoadBoundary
-                    fallback={
-                      <WorkPage
-                        id="order-form-error"
-                        width="standard"
-                        title="New order"
-                        onBack={back}
-                      >
-                        <ScreenNotice
-                          tone="error"
-                          action={
-                            <Button variant="outline" size="sm" onClick={back}>
-                              Close
-                            </Button>
-                          }
-                        >
-                          This page could not load. Close it and try again.
-                        </ScreenNotice>
-                      </WorkPage>
-                    }
-                  >
-                    <Suspense
-                      fallback={
-                        <FormLayerSkeleton
-                          form="order"
-                          title="New order"
-                          onBack={back}
-                        />
-                      }
-                    >
-                      <OrderForm
-                        companyId={companyId}
-                        order={null}
-                        onBack={back}
-                        onSaved={saved}
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                )
-              )}
-            </div>
-          );
-        const detail = detailById.get(layer.id);
-        const detailData = detail?.data;
-        const record =
-          detailData?.companyId === companyId ? detailData : undefined;
-        const named = record ?? rows.find((row) => row.id === layer.id);
-        const rowTitle = named
-          ? `${formatOrderNumber(named.number)} · ${named.partyName}`
-          : undefined;
-        const recordFailure = detail?.error
-          ? orderLoadFailure(detail.error)
-          : null;
-        const recordMissing = recordFailure?.kind === "missing";
-        const recordError =
-          recordFailure?.kind === "error" ? recordFailure.message : null;
-        return (
-          <div key={`${layer.kind}-${layer.id}-${index}`} {...props}>
-            {!companyId && error && visible ? (
-              <WorkPage id="order-error" title="Order" onBack={back}>
-                <ScreenNotice
-                  tone="error"
-                  action={
-                    <Button variant="outline" size="sm" onClick={refresh}>
-                      Try again
-                    </Button>
-                  }
-                >
-                  {error}
-                </ScreenNotice>
-              </WorkPage>
-            ) : recordMissing && visible ? (
-              <LazyLoadBoundary
-                fallback={
-                  <WorkPage
-                    id="order-error"
-                    width="compact"
-                    title="Order"
-                    onBack={back}
-                  >
-                    <ScreenNotice
-                      tone="error"
-                      action={
-                        <Button variant="outline" size="sm" onClick={back}>
-                          Close
-                        </Button>
-                      }
-                    >
-                      This page could not load. Close it and try again.
-                    </ScreenNotice>
-                  </WorkPage>
-                }
-              >
-                <Suspense
-                  fallback={
-                    <WorkLayerSkeleton
-                      width="compact"
-                      title="Order"
-                      onBack={back}
-                    />
-                  }
-                >
-                  <OrderNotAvailablePage onBack={back} />
-                </Suspense>
-              </LazyLoadBoundary>
-            ) : recordError && visible ? (
-              <WorkPage id="order-error" title="Order" onBack={back}>
-                <ScreenNotice
-                  tone="error"
-                  action={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void detail?.refetch()}
-                    >
-                      Try again
-                    </Button>
-                  }
-                >
-                  {recordError}
-                </ScreenNotice>
-              </WorkPage>
-            ) : !record || !companyId ? (
-              layer.kind === "detail" ? (
-                wide ? (
-                  <OrderDetailsWindowSkeleton title={rowTitle} />
-                ) : (
-                  <WorkLayerSkeleton
-                    title={rowTitle}
-                    actionLabel="Edit order"
-                    onBack={back}
-                  />
-                )
-              ) : (
-                <FormLayerSkeleton form="order" editing onBack={back} />
-              )
-            ) : layer.kind === "detail" ? (
-              <LazyLoadBoundary
-                fallback={
-                  <WorkPage
-                    id="order-error"
-                    width="compact"
-                    title="Order"
-                    onBack={back}
-                  >
-                    <ScreenNotice
-                      tone="error"
-                      action={
-                        <Button variant="outline" size="sm" onClick={back}>
-                          Close
-                        </Button>
-                      }
-                    >
-                      This page could not load. Close it and try again.
-                    </ScreenNotice>
-                  </WorkPage>
-                }
-              >
-                <Suspense
-                  fallback={
-                    wide ? (
-                      <OrderDetailsWindowSkeleton title={rowTitle} />
-                    ) : (
-                      <WorkLayerSkeleton
-                        title={rowTitle}
-                        actionLabel="Edit order"
-                        onBack={back}
-                      />
-                    )
-                  }
-                >
-                  <OrderDetailsPage
-                    order={record}
-                    visible={visible}
-                    onBack={back}
-                    onEdit={() => appendLayer({ kind: "edit", id: layer.id })}
-                    onUpdated={(order) => {
-                      cacheOrder(order);
-                      refresh();
-                    }}
-                    initialReasonDraft={
-                      reasonDraft?.orderId === record.id ? reasonDraft : null
-                    }
-                    onConsumeReasonDraft={consumeReasonDraft}
-                    onUndoCompleted={undoCompletedOrder}
-                    onOpenReason={openCompletionReason}
-                    onDeleted={() => {
-                      recoverRowFocus(layer.id);
-                      appQueryClient.removeQueries({
-                        queryKey: orderDetailQuery(
-                          accountId,
-                          companyId,
-                          layer.id,
-                        ).queryKey,
-                      });
-                      closeLayers(0);
-                      refresh();
-                    }}
-                    onReload={async () => {
-                      await detail?.refetch();
-                    }}
-                  />
-                </Suspense>
-              </LazyLoadBoundary>
-            ) : (
-              <LazyLoadBoundary
-                fallback={
-                  <WorkPage
-                    id="order-error"
-                    width="standard"
-                    title="Order"
-                    onBack={back}
-                  >
-                    <ScreenNotice
-                      tone="error"
-                      action={
-                        <Button variant="outline" size="sm" onClick={back}>
-                          Close
-                        </Button>
-                      }
-                    >
-                      This page could not load. Close it and try again.
-                    </ScreenNotice>
-                  </WorkPage>
-                }
-              >
-                <Suspense
-                  fallback={
-                    <FormLayerSkeleton form="order" editing onBack={back} />
-                  }
-                >
-                  <OrderForm
-                    companyId={companyId}
-                    order={record}
-                    onBack={back}
-                    onReloaded={cacheOrder}
-                    onSaved={saved}
-                  />
-                </Suspense>
-              </LazyLoadBoundary>
-            )}
-          </div>
-        );
-      })}
+      </WorkLayerStack>
     </>
   );
 }

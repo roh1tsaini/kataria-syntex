@@ -10,7 +10,6 @@ import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
 import type { DispatchReportView } from "./dispatch-report-html";
 
 export {
-  challanTitle,
   colorMap,
   deliveryChallanView,
   firmFromMaster,

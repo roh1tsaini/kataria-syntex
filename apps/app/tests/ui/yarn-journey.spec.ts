@@ -259,7 +259,9 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
     await jwForm.getByLabel("Tare weight, lot 1, box 1").fill("5");
     await expect(jwForm.locator(".br-net").first()).toHaveText("100");
   }
-  await jwForm.getByRole("button", { name: "Save", exact: true }).click();
+  await jwForm
+    .getByRole("button", { name: "Save challan", exact: true })
+    .click();
   await expect(jwForm).toBeHidden();
 
   // Fetch the created lot id and lot number so we can cross-check API state honestly.
@@ -434,7 +436,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   const jwDetail = page.locator('[data-work-page="job-work-detail"]');
   await expect(jwDetail).toBeVisible();
   await jwDetail.getByRole("button", { name: "Return with count" }).click();
-  const lossDialog = page.locator('[data-slot="dialog-content"]');
+  const lossDialog = page.locator('[data-slot="dialog-content"]').last();
   await expect(lossDialog).toBeVisible();
   await lossDialog.getByLabel("Cones back").fill("0");
   await expect(lossDialog.getByText("3 still with job worker")).toBeVisible();
@@ -502,7 +504,9 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
       new RegExp(`Re-dye from Lot ${mainLot.lotNo}.*10 cones`),
     ),
   ).toBeVisible();
-  await redyeForm.getByRole("button", { name: "Save", exact: true }).click();
+  await redyeForm
+    .getByRole("button", { name: "Save challan", exact: true })
+    .click();
   await expect(redyeForm).toBeHidden();
 
   // 8. Compare Orders, Job Work, and Tracker numbers.

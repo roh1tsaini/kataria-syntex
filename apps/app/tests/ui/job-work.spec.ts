@@ -161,9 +161,7 @@ test("empty state shows helpful message when no job work exists", async ({
   });
   await openJobWork(page);
   await expect(page.getByText("Nothing with job workers")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /New (Job Work Challan|challan)/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "New challan" })).toBeVisible();
 });
 
 test("send form: keyboard entry copies cones and tare, focuses gross, saves with automatic numbers", async ({
@@ -173,12 +171,10 @@ test("send form: keyboard entry copies cones and tare, focuses gross, saves with
   const { workerA, quality } = await seedMasters(sampleApi);
   await openJobWork(page);
 
-  await page
-    .getByRole("button", { name: /New (Job Work Challan|challan)/ })
-    .click();
+  await page.getByRole("button", { name: "New challan" }).click();
   await expect(page.locator('[data-work-page="job-work-form"]')).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "New Job Work Challan" }),
+    page.getByRole("heading", { name: "New challan" }),
   ).toBeVisible();
   await expect(page.getByPlaceholder("Choose job worker first")).toBeVisible();
 
@@ -216,8 +212,9 @@ test("send form: keyboard entry copies cones and tare, focuses gross, saves with
     await decimals.nth(1).fill("4.5");
   }
 
-  // Toggle Make challan off -> no challan number badge appears
-  await page.getByRole("switch", { name: "Make challan" }).click();
+  // Sending without paper is one of the choices.
+  await page.getByRole("combobox", { name: "Challan type" }).click();
+  await page.getByRole("option", { name: "No challan", exact: true }).click();
   await expect(page.getByText("No challan number")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save & print" })).toHaveCount(
     0,
@@ -250,6 +247,8 @@ test("returns: one-tap mark returned with undo and add count editing same return
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: true,
+        typeId: "jw1",
+        typeName: "Job Work Challan",
         lots: [
           {
             key: crypto.randomUUID(),
@@ -365,6 +364,8 @@ test("return with count menu opens sheet directly with shortage choice", async (
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: true,
+        typeId: "jw1",
+        typeName: "Job Work Challan",
         lots: [
           {
             key: crypto.randomUUID(),
@@ -438,6 +439,8 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: true,
+        typeId: "jw1",
+        typeName: "Job Work Challan",
         lots: [
           {
             key: crypto.randomUUID(),
@@ -502,7 +505,7 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
   await page.getByRole("button", { name: "Send for re-dyeing" }).click();
   await expect(page.getByText("Re-dye from Lot 598 · 20 cones")).toBeVisible();
   await pickMasterOption(page, "Job worker", workerB.name);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(page.locator(".jw-page")).toBeVisible();
 
   // Check forward re-dye chain on original Lot 598
@@ -583,7 +586,9 @@ test("rows= handoff groups same denier/color/worker into one lot, uses remaining
   );
   const ids = created.order.lines.map((line) => line.id).join(",");
 
-  await page.goto(`/job-work?task=new&rows=${encodeURIComponent(ids)}`);
+  await page.goto(
+    `/challans?task=new&type=job_work&rows=${encodeURIComponent(ids)}`,
+  );
   await expect(page.locator('[data-work-page="job-work-form"]')).toBeVisible();
   await expect(page.getByText("1 of 2")).toBeVisible();
   // First two rows merged into ONE lot of 100 cones
@@ -591,7 +596,7 @@ test("rows= handoff groups same denier/color/worker into one lot, uses remaining
   await expect(page.getByText("100 of 100 cones")).toBeVisible();
 
   // Save first challan -> advances to 2 of 2 (workerB, 30 cones)
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(page.getByText("2 of 2")).toBeVisible();
   await expect(page.getByText("30 of 30 cones")).toBeVisible();
 });

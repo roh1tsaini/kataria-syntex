@@ -1,18 +1,18 @@
 import type {
   ChallanRegisterCriteria,
-  ChallanSeriesSetting,
-  JobWorkRegisterCriteria,
+  ChallanSummary,
+  ChallanTypeSetting,
   OperationCursor,
   OperationKind,
-  OperationSummary,
 } from "@kataria-syntex/shared/challan-core";
 import type { JobWorkSave } from "@kataria-syntex/shared/job-work-flow";
 import {
   operationSaveStatusSchema,
   type ChallanDraftRecord,
   type ChallanDraftSave,
+  type ChallanRegisterRecord,
   type ChallanSave,
-  type ChallanSeriesSettingsSave,
+  type ChallanTypeSave,
   type OperationRecords,
 } from "@kataria-syntex/shared/challan";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
@@ -20,22 +20,16 @@ import { api } from "./api";
 
 export type { OperationCursor };
 
-/** The register criteria each operation kind reads. */
-export type OperationRegisterCriteria = {
-  challan: ChallanRegisterCriteria;
-  job_work: JobWorkRegisterCriteria;
-};
-
 /** The save body each operation kind writes. */
 export type OperationSave = {
   challan: ChallanSave;
   job_work: JobWorkSave;
 };
 
-export type OperationPage<K extends OperationKind> = {
-  records: OperationRecords[K][];
+export type ChallanPage = {
+  records: ChallanRegisterRecord[];
   next: OperationCursor | null;
-  summary: OperationSummary[K];
+  summary: ChallanSummary;
 };
 
 export type OperationRecordDetail<K extends OperationKind> = {
@@ -62,9 +56,9 @@ export async function readOperationSaveStatus(
   );
 }
 
-export function listOperationRegister<K extends OperationKind>(
-  kind: K,
-  criteria: OperationRegisterCriteria[K],
+/** Every challan the person may see, of every type, in one list. */
+export function listChallans(
+  criteria: ChallanRegisterCriteria,
   cursor?: OperationCursor,
   signal?: AbortSignal,
 ) {
@@ -74,7 +68,7 @@ export function listOperationRegister<K extends OperationKind>(
     query.set(key, String(value));
   }
   if (cursor) query.set("cursor", JSON.stringify(cursor));
-  return api<OperationPage<K>>(`${OPERATION_PATHS[kind]}?${query.toString()}`, {
+  return api<ChallanPage>(`${OPERATION_PATHS.challan}?${query.toString()}`, {
     signal,
   });
 }
@@ -91,16 +85,30 @@ export function readOperationRecord<K extends OperationKind>(
   );
 }
 
-export function listChallanSeriesSettings(
+export function listChallanTypes(
   company: string,
   date?: string,
   signal?: AbortSignal,
 ) {
-  const params = new URLSearchParams({ company });
+  const params = scope(company);
   if (date) params.set("date", date);
-  return api<{ settings: ChallanSeriesSetting[] }>(
-    `${OPERATION_PATHS.challan}/series-settings?${params.toString()}`,
+  return api<{ types: ChallanTypeSetting[] }>(
+    `${OPERATION_PATHS.challan}/types?${params.toString()}`,
     { signal },
+  );
+}
+
+export function saveChallanType(body: ChallanTypeSave, id: string | null) {
+  return api<{ id: string }>(
+    `${OPERATION_PATHS.challan}/types${id ? `/${encodeURIComponent(id)}` : ""}`,
+    { method: id ? "PUT" : "POST", body },
+  );
+}
+
+export function deleteChallanType(company: string, id: string) {
+  return api<void>(
+    `${OPERATION_PATHS.challan}/types/${encodeURIComponent(id)}?${scope(company)}`,
+    { method: "DELETE" },
   );
 }
 
@@ -144,13 +152,6 @@ export function deleteChallanDraft(company: string, id: string) {
   return api<void>(
     `/challans/drafts/${encodeURIComponent(id)}?${scope(company)}`,
     { method: "DELETE" },
-  );
-}
-
-export function saveChallanSeriesSettings(body: ChallanSeriesSettingsSave) {
-  return api<{ settings: ChallanSeriesSetting[] }>(
-    `${OPERATION_PATHS.challan}/series-settings`,
-    { method: "PUT", body },
   );
 }
 

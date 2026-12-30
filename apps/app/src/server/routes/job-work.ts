@@ -1,8 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { iso, object } from "zod";
+import { object } from "zod";
 import {
-  operationCursorSchema,
   operationDeleteSchema,
   operationIdSchema,
 } from "@kataria-syntex/shared/challan";
@@ -11,7 +10,6 @@ import {
   jobWorkLotAssignSchema,
   jobWorkLotCursorSchema,
   jobWorkLotsQuerySchema,
-  jobWorkRecordsQuerySchema,
   jobWorkRejectRemoveSchema,
   jobWorkReturnCreateSchema,
   jobWorkReturnUpdateSchema,
@@ -42,17 +40,11 @@ import {
   saveJobWorkRecord,
   updateJobWorkReturn,
 } from "../modules/job-work-flow";
-import {
-  changeOperationDeletion,
-  listOperationRecords,
-} from "../modules/operation-records";
+import { changeOperationDeletion } from "../modules/operation-records";
 import { registerRoute, registerSaveLookup } from "./operation-registers";
 import type { AuthEnv } from "./auth-shared";
 
 const companyQuery = object({ company: operationIdSchema });
-const datedCompanyQuery = companyQuery.extend({
-  date: iso.date().optional(),
-});
 export const jobWorkRoute = registerRoute();
 
 const EMPTY_LOT_SUMMARY: JobWorkLotsPage["summary"] = {
@@ -77,11 +69,9 @@ jobWorkRoute.get(
   "/next-numbers",
   requireView("job_work", "challans"),
   async (c) => {
-    const query = datedCompanyQuery.safeParse(c.req.query());
+    const query = companyQuery.safeParse(c.req.query());
     if (!query.success) return apiError(c, "invalid_request", 400);
-    return c.json(
-      await getNextNumbers(getDb(c.env), query.data.company, query.data.date),
-    );
+    return c.json(await getNextNumbers(getDb(c.env), query.data.company));
   },
 );
 
@@ -246,31 +236,6 @@ jobWorkRoute.delete("/returns/:id", requireDelete("job_work"), async (c) => {
 
 const records = new Hono<AuthEnv>();
 registerSaveLookup(records, "job_work.save", "job_work");
-
-records.get("/", requireView("job_work"), async (c) => {
-  const query = jobWorkRecordsQuerySchema.safeParse(c.req.query());
-  if (!query.success) return apiError(c, "invalid_request", 400);
-  const scope = await registerScope(
-    c.get("auth"),
-    "operation:job_work",
-    query.data,
-  );
-  const cursor = readScopedCursor(
-    c.req.query("cursor"),
-    scope,
-    operationCursorSchema,
-  );
-  if (cursor === null) return apiError(c, "invalid_request", 400);
-  return c.json(
-    await listOperationRecords(
-      getDb(c.env),
-      "job_work",
-      query.data,
-      scope,
-      cursor,
-    ),
-  );
-});
 
 records.get("/:id", requireView("job_work"), async (c) => {
   const id = operationIdSchema.safeParse(c.req.param("id"));

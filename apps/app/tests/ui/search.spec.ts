@@ -79,7 +79,7 @@ test("job work search offers its quick actions and finds a sent record", async (
   await openWholeAppSearch(page, isMobile);
   // Quick actions and page shortcuts show before anything is typed.
   await expect(
-    page.getByRole("option", { name: /New Job Work Challan/ }),
+    page.getByRole("option", { name: /New job work challan/ }),
   ).toBeVisible();
   await expect(
     page.getByRole("option", { name: /Open Tracker/ }),

@@ -1,0 +1,29 @@
+/* Short work on a PC: one centered window over the page it came from. It uses
+   the master form window's header, body and footer, and is only as tall as its
+   content. */
+.work-window {
+  --form-dialog-max-h: 48rem;
+}
+
+.work-window-heading {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: var(--space-0-5);
+}
+
+.work-window-heading > [data-slot="dialog-title"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-window-description {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.work-window-body {
+  gap: var(--space-section);
+}

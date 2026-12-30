@@ -4,17 +4,14 @@ import {
   challanDraftSaveSchema,
   challanRegisterCriteriaSchema,
   challanSaveSchema,
-  challanSeriesSettingsSaveSchema,
+  challanTypeSaveSchema,
   operationCursorSchema,
   operationDeleteSchema,
   operationIdSchema,
   operationRequestResultSchema,
 } from "@kataria-syntex/shared/challan";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
-import {
-  JOB_WORK_SERIES,
-  type ChallanRegisterCriteria,
-} from "@kataria-syntex/shared/challan-core";
+import type { OperationKind } from "@kataria-syntex/shared/challan-core";
 import {
   canEdit,
   canView,
@@ -42,9 +39,7 @@ import { readJson } from "../lib/validate";
 import {
   changeOperationDeletion,
   getOperationRecordDetail,
-  listChallanSeriesSettings,
-  listOperationRecords,
-  saveChallanSeriesSettings,
+  listChallans,
   saveOperationRecord,
 } from "../modules/operation-records";
 import {
@@ -54,6 +49,11 @@ import {
   listChallanDrafts,
   updateChallanDraft,
 } from "../modules/challan-drafts";
+import {
+  deleteChallanType,
+  listChallanTypes,
+  saveChallanType,
+} from "../modules/challan-types";
 import { RegisterError } from "../modules/operation-register-rules";
 import type { AuthEnv } from "./auth-shared";
 
@@ -124,14 +124,20 @@ export function operationRegisterRoute() {
     (user) => canEdit(user, "challans") || canEdit(user, "job_work"),
   );
   registerSaveLookup(route, "challan.save", "challans");
-  route.get("/", requireView("challans"), async (c) => {
+  // One list for every challan. A job work challan belongs to Job work, so it
+  // shows only to someone who may see that area.
+  route.get("/", requireView("challans", "job_work"), async (c) => {
     const query = challanRegisterCriteriaSchema.safeParse(c.req.query());
     if (!query.success) return apiError(c, "invalid_request", 400);
-    const scope = await registerScope(
-      c.get("auth"),
-      "operation:challan",
-      query.data,
-    );
+    const auth = c.get("auth");
+    const kinds: OperationKind[] = [
+      ...(canView(auth, "challans") ? (["challan"] as const) : []),
+      ...(canView(auth, "job_work") ? (["job_work"] as const) : []),
+    ];
+    const scope = await registerScope(auth, "operation:challan", {
+      ...query.data,
+      kinds,
+    });
     const cursor = readScopedCursor(
       c.req.query("cursor"),
       scope,
@@ -139,44 +145,56 @@ export function operationRegisterRoute() {
     );
     if (cursor === null) return apiError(c, "invalid_request", 400);
     return c.json(
-      await listOperationRecords(
-        getDb(c.env),
-        "challan",
-        query.data as ChallanRegisterCriteria,
-        scope,
-        cursor,
-      ),
+      await listChallans(getDb(c.env), kinds, query.data, scope, cursor),
     );
   });
-  // Job Work Challans print the terms of their own series.
-  route.get(
-    "/series-settings",
-    requireView("challans", "job_work"),
+  route.get("/types", requireView("challans", "job_work"), async (c) => {
+    const query = datedCompanyQuery.safeParse(c.req.query());
+    if (!query.success) return apiError(c, "invalid_request", 400);
+    const types = await listChallanTypes(
+      getDb(c.env),
+      query.data.company,
+      query.data.date,
+    );
+    return c.json({
+      types: canView(c.get("auth"), "challans")
+        ? types
+        : types.filter((type) => type.challanType === "job_work"),
+    });
+  });
+  route.on(
+    ["POST", "PUT"],
+    ["/types", "/types/:id"],
+    requireEdit("challans"),
     async (c) => {
-      const query = datedCompanyQuery.safeParse(c.req.query());
-      if (!query.success) return apiError(c, "invalid_request", 400);
-      const settings = await listChallanSeriesSettings(
-        getDb(c.env),
-        query.data.company,
-        query.data.date,
+      const id = operationIdSchema
+        .nullable()
+        .safeParse(c.req.param("id") ?? null);
+      const body = await readJson(c.req, challanTypeSaveSchema);
+      if (
+        !id.success ||
+        !body ||
+        (c.req.method === "POST") !== (id.data === null)
+      )
+        return apiError(c, "invalid_request", 400);
+      return c.json(
+        await saveChallanType(getDb(c.env), c.get("auth"), body, id.data),
+        id.data ? 200 : 201,
       );
-      return c.json({
-        settings: canView(c.get("auth"), "challans")
-          ? settings
-          : settings.filter((item) => item.series === JOB_WORK_SERIES.send),
-      });
     },
   );
-  route.put("/series-settings", requireEdit("challans"), async (c) => {
-    const body = await readJson(c.req, challanSeriesSettingsSaveSchema);
-    if (!body) return apiError(c, "invalid_request", 400);
-    return c.json({
-      settings: await saveChallanSeriesSettings(
-        getDb(c.env),
-        c.get("auth"),
-        body,
-      ),
-    });
+  route.delete("/types/:id", requireDelete("challans"), async (c) => {
+    const id = operationIdSchema.safeParse(c.req.param("id"));
+    const query = companyQuery.safeParse(c.req.query());
+    if (!id.success || !query.success)
+      return apiError(c, "invalid_request", 400);
+    await deleteChallanType(
+      getDb(c.env),
+      c.get("auth"),
+      query.data.company,
+      id.data,
+    );
+    return c.body(null, 204);
   });
   route.get("/drafts", draftViewer, async (c) => {
     const query = companyQuery.safeParse(c.req.query());

@@ -5,7 +5,6 @@
  */
 import {
   memo,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -14,6 +13,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   Building2,
@@ -24,7 +24,6 @@ import {
   Factory,
   RotateCcw,
   Search,
-  Settings,
   Tag,
   Trash,
   X,
@@ -33,7 +32,6 @@ import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import type {
   JobWorkLotStateRecord,
-  JobWorkRecord,
   JobWorkRejectItem,
   JobWorkWorkerSummary,
 } from "@kataria-syntex/shared/job-work-flow";
@@ -43,14 +41,11 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   invalidateFlowQueries,
   jobWorkLotsQuery,
-  jobWorkRecordDetailQuery,
   jobWorkRejectsQuery,
   jobWorkWorkersQuery,
 } from "@/lib/job-work-flow-queries";
-import { lazyRoute } from "@/lib/lazy-route";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
-import { MoreMenu } from "@/ui/components/more-menu";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import {
   LOT_NOUN,
@@ -99,7 +94,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
-import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import {
   JOB_WORKERS_LIST,
   jobWorkersHeightKey,
@@ -109,12 +103,6 @@ import {
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { ChipCount } from "@/ui/components/register-chrome";
 import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
-import {
-  ChallanSeriesSkeleton,
-  FormLayerSkeleton,
-  WorkLayerSkeleton,
-} from "@/ui/components/work-layer-skeleton";
-import { WorkPage } from "@/ui/components/work-page";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -123,11 +111,18 @@ import {
   WORK_LAYER_PARAM,
   createWorkLayers,
   isWorkLayerId,
-  useWorkLayerMemory,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import { AssignLotDialog } from "@/ui/components/job-lots/assign-lot-dialog";
-import type { RedyeSelection } from "@/ui/components/job-lots/job-work-form";
+import {
+  JobWorkDetails,
+  JobWorkEditLayer,
+  JobWorkForm,
+  JobWorkViewLayer,
+  type JobWorkEditSeed,
+} from "@/ui/components/job-lots/job-work-layers";
+import { WorkLayerStack } from "@/ui/components/work-layer-stack";
+import { newChallanHref } from "@/ui/lib/challan-handoff";
 import {
   formatQtyPair,
   formatReturnedQty,
@@ -146,64 +141,20 @@ import {
 } from "@/ui/components/job-lots/return-sheet";
 import "@/ui/components/job-lots/job-lots.css";
 
-const JobWorkForm = lazyRoute(() =>
-  import("@/ui/components/job-lots/job-work-form").then((module) => ({
-    default: module.JobWorkForm,
-  })),
-);
-const JobWorkDetails = lazyRoute(() =>
-  import("@/ui/components/job-lots/job-work-details").then((module) => ({
-    default: module.JobWorkDetails,
-  })),
-);
-const ChallanSeriesPage = lazyRoute(() =>
-  import("@/ui/components/challan-series-page").then((module) => ({
-    default: module.ChallanSeriesPage,
-  })),
-);
 const PAGE_LAYERS = [JobWorkForm, JobWorkDetails];
 
-type JobWorkLayer =
-  { kind: "new" } | { kind: "series" } | { kind: "view" | "edit"; id: string };
+type JobWorkLayer = { kind: "view" | "edit"; id: string };
 
 const jobWorkLayers = createWorkLayers<JobWorkLayer>(
   (part) => {
-    if (part === "new") return { kind: "new" };
-    if (part === "series") return { kind: "series" };
     const match = /^(view|edit):(.+)$/.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
-    const [, kind, id] = match;
-    if (kind !== "view" && kind !== "edit") return null;
-    return { kind, id };
+    return { kind: match[1] === "edit" ? "edit" : "view", id: match[2] };
   },
-  (layer) =>
-    layer.kind === "new" || layer.kind === "series"
-      ? layer.kind
-      : `${layer.kind}:${layer.id}`,
+  (layer) => `${layer.kind}:${layer.id}`,
 );
 
 type LotFilter = "out" | "returned" | "all" | "rejected";
-
-function parseRedyeParam(raw: string | null): RedyeSelection[] {
-  if (!raw) return [];
-  const items: RedyeSelection[] = [];
-  for (const part of raw.split(",")) {
-    const [lotId, conesRaw] = part.trim().split(":");
-    const cones = Number(conesRaw);
-    if (lotId && Number.isInteger(cones) && cones > 0) {
-      items.push({ lotId, cones });
-    }
-  }
-  return items;
-}
-
-function parseRowsParam(raw: string | null): string[] {
-  if (!raw) return [];
-  return raw
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-}
 
 function WorkerSummarySection({
   workers,
@@ -900,60 +851,6 @@ function RejectedListSection({
   );
 }
 
-function JobWorkEditLayer({
-  companyId,
-  recordId,
-  onBack,
-  onSaved,
-}: {
-  companyId: string;
-  recordId: string;
-  onBack: () => void;
-  onSaved: () => void;
-}) {
-  const account = useAuth((state) => registerAccountKey(state.user));
-  const detailQuery = useQuery({
-    ...jobWorkRecordDetailQuery(account, companyId, recordId),
-    enabled: Boolean(account && companyId && recordId),
-  });
-  if (detailQuery.isPending) {
-    return (
-      <FormLayerSkeleton
-        form="jobWork"
-        title="Edit job work"
-        editing
-        onBack={onBack}
-      />
-    );
-  }
-  if (detailQuery.isError || !detailQuery.data) {
-    return (
-      <WorkPage
-        id="job-work-edit-error"
-        width="compact"
-        title="Edit job work"
-        onBack={onBack}
-      >
-        <ScreenNotice tone="error">
-          {friendlyError(
-            detailQuery.error,
-            "This job work record could not be loaded.",
-          )}
-        </ScreenNotice>
-      </WorkPage>
-    );
-  }
-  return (
-    <JobWorkForm
-      companyId={companyId}
-      initialRecord={detailQuery.data.record}
-      lotStates={detailQuery.data.lotStates}
-      onBack={onBack}
-      onSaved={onSaved}
-    />
-  );
-}
-
 export function JobWorkPage() {
   useIdlePreload(PAGE_LAYERS);
   const phone = useFormFactor();
@@ -961,8 +858,7 @@ export function JobWorkPage() {
   const account = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId);
   const canEdit = useAccess("job_work").edit;
-  // Series settings are saved with Challans access.
-  const canEditSeries = useAccess("challans").edit;
+  const navigate = useNavigate();
 
   const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
@@ -974,40 +870,6 @@ export function JobWorkPage() {
     setParams,
   );
   const push = appendLayer;
-  const pop = useCallback(
-    () => closeLayers(Math.max(0, layers.length - 1)),
-    [closeLayers, layers.length],
-  );
-  const replace = useCallback(
-    (next: JobWorkLayer) => replaceLayers([next]),
-    [replaceLayers],
-  );
-  const rootRef = useRef<HTMLDivElement>(null);
-  useWorkLayerMemory(rootRef, layers.length);
-
-  // Capture handoff query params (`rows=` and `redye=`) before cleaning URL.
-  const [handoffRows, setHandoffRows] = useState<string[]>([]);
-  const [handoffRedye, setHandoffRedye] = useState<RedyeSelection[]>([]);
-
-  useEffect(() => {
-    const rawRows = params.get("rows");
-    const rawRedye = params.get("redye");
-    if (!rawRows && !rawRedye) return;
-    if (rawRows) setHandoffRows(parseRowsParam(rawRows));
-    if (rawRedye) setHandoffRedye(parseRedyeParam(rawRedye));
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("rows");
-        next.delete("redye");
-        if (!next.get(WORK_LAYER_PARAM)) {
-          next.set(WORK_LAYER_PARAM, "new");
-        }
-        return next;
-      },
-      { replace: true },
-    );
-  }, [params, setParams]);
 
   const [filter, setFilter] = useRestartState<LotFilter>(
     "/job-work:filter",
@@ -1031,10 +893,7 @@ export function JobWorkPage() {
   const [removeRejectItem, setRemoveRejectItem] =
     useState<JobWorkRejectItem | null>(null);
   const oneTapReturn = useMarkReturned(companyId ?? "");
-  const [editSeed, setEditSeed] = useState<{
-    record: JobWorkRecord;
-    lotStates: JobWorkLotStateRecord[];
-  } | null>(null);
+  const [editSeed, setEditSeed] = useState<JobWorkEditSeed | null>(null);
 
   const queryState: "out" | "returned" | "all" =
     filter === "rejected" ? "all" : filter;
@@ -1118,11 +977,9 @@ export function JobWorkPage() {
       .filter((item) => selectedRejectIds.has(item.lotId))
       .map((item) => ({ lotId: item.lotId, cones: item.availableCones }));
     if (!picked.length) return;
-    setHandoffRows([]);
-    setHandoffRedye(picked);
     setSelectedRejectIds(new Set());
-    push({ kind: "new" });
-  }, [rejects, selectedRejectIds, push]);
+    navigate(newChallanHref("job_work", { redye: picked }));
+  }, [rejects, selectedRejectIds, navigate]);
 
   const handleReopenLot = useCallback(
     async (lot: JobWorkLotStateRecord) => {
@@ -1199,12 +1056,6 @@ export function JobWorkPage() {
     [push, handleReopenLot, oneTapReturn, canEdit],
   );
 
-  const openNewForm = useCallback(() => {
-    setHandoffRows([]);
-    setHandoffRedye([]);
-    push({ kind: "new" });
-  }, [push]);
-
   const sentinelRef = useRef<HTMLDivElement>(null);
   const windowKey = useMemo(
     () =>
@@ -1229,172 +1080,6 @@ export function JobWorkPage() {
       rememberLoadedRows(JOB_WORKERS_LIST, heldWorkers);
     if (heldRejects !== undefined) rememberLoadedRows("Rejected", heldRejects);
   }, [heldLots, heldWorkers, heldRejects]);
-
-  const activeLayer = layers.at(-1) ?? null;
-
-  // Render active work layer (new send, view record, edit record, series).
-  if (activeLayer && companyId) {
-    if (activeLayer.kind === "new") {
-      return (
-        <LazyLoadBoundary
-          fallback={
-            <WorkPage
-              id="job-work-new-err"
-              width="wide"
-              title="New Job Work Challan"
-              onBack={pop}
-            >
-              <ScreenNotice tone="error">
-                This form could not load. Close it and try again.
-              </ScreenNotice>
-            </WorkPage>
-          }
-        >
-          <Suspense
-            fallback={
-              <FormLayerSkeleton
-                form="jobWork"
-                title="New Job Work Challan"
-                onBack={pop}
-              />
-            }
-          >
-            <JobWorkForm
-              companyId={companyId}
-              orderRowIds={handoffRows}
-              redyeSelections={handoffRedye}
-              onBack={() => {
-                setHandoffRows([]);
-                setHandoffRedye([]);
-                pop();
-              }}
-              onSaved={() => {
-                setHandoffRows([]);
-                setHandoffRedye([]);
-                pop();
-              }}
-            />
-          </Suspense>
-        </LazyLoadBoundary>
-      );
-    }
-    if (activeLayer.kind === "series") {
-      return (
-        <LazyLoadBoundary
-          fallback={
-            <WorkPage
-              id="series-err"
-              width="wide"
-              title="Challan series"
-              onBack={pop}
-            >
-              <ScreenNotice tone="error">
-                Could not load challan series.
-              </ScreenNotice>
-            </WorkPage>
-          }
-        >
-          <Suspense fallback={<ChallanSeriesSkeleton onBack={pop} />}>
-            <ChallanSeriesPage
-              companyId={companyId}
-              onBack={pop}
-              onSaved={pop}
-            />
-          </Suspense>
-        </LazyLoadBoundary>
-      );
-    }
-    if (activeLayer.kind === "view") {
-      return (
-        <LazyLoadBoundary
-          fallback={
-            <WorkPage
-              id="job-work-view-err"
-              width="compact"
-              title="Job work"
-              onBack={pop}
-            >
-              <ScreenNotice tone="error">
-                This record could not load.
-              </ScreenNotice>
-            </WorkPage>
-          }
-        >
-          <Suspense
-            fallback={
-              <WorkLayerSkeleton
-                width="compact"
-                hasDescription
-                title="Job work"
-                onBack={pop}
-              />
-            }
-          >
-            <JobWorkDetails
-              companyId={companyId}
-              recordId={activeLayer.id}
-              onBack={pop}
-              onEdit={(record, lotStates) => {
-                setEditSeed({ record, lotStates });
-                push({ kind: "edit", id: record.id });
-              }}
-              onOpenRecord={(targetId) =>
-                replace({ kind: "view", id: targetId })
-              }
-              onDeleted={pop}
-            />
-          </Suspense>
-        </LazyLoadBoundary>
-      );
-    }
-    if (activeLayer.kind === "edit") {
-      const seeded = editSeed?.record.id === activeLayer.id ? editSeed : null;
-      return (
-        <LazyLoadBoundary
-          fallback={
-            <WorkPage
-              id="job-work-edit-err"
-              width="wide"
-              title="Edit job work"
-              onBack={pop}
-            >
-              <ScreenNotice tone="error">
-                This form could not load.
-              </ScreenNotice>
-            </WorkPage>
-          }
-        >
-          <Suspense
-            fallback={
-              <FormLayerSkeleton
-                form="jobWork"
-                title="Edit job work"
-                editing
-                onBack={pop}
-              />
-            }
-          >
-            {seeded ? (
-              <JobWorkForm
-                companyId={companyId}
-                initialRecord={seeded.record}
-                lotStates={seeded.lotStates}
-                onBack={pop}
-                onSaved={pop}
-              />
-            ) : (
-              <JobWorkEditLayer
-                companyId={companyId}
-                recordId={activeLayer.id}
-                onBack={pop}
-                onSaved={pop}
-              />
-            )}
-          </Suspense>
-        </LazyLoadBoundary>
-      );
-    }
-  }
 
   const endFooter = (
     <RegisterServerEnd
@@ -1436,37 +1121,54 @@ export function JobWorkPage() {
   };
   const totalLots = summary?.total ?? 0;
 
+  const openLayers = companyId
+    ? layers.map((layer, index) => {
+        const back = () => closeLayers(index);
+        return {
+          key: `${layer.kind}-${index}`,
+          content:
+            layer.kind === "view" ? (
+              <JobWorkViewLayer
+                companyId={companyId}
+                recordId={layer.id}
+                onBack={back}
+                onEdit={(seed) => {
+                  setEditSeed(seed);
+                  push({ kind: "edit", id: seed.record.id });
+                }}
+                onOpenRecord={(id) =>
+                  replaceLayers([
+                    ...layers.slice(0, index),
+                    { kind: "view", id },
+                  ])
+                }
+              />
+            ) : (
+              <JobWorkEditLayer
+                companyId={companyId}
+                recordId={layer.id}
+                seed={editSeed}
+                onBack={back}
+              />
+            ),
+        };
+      })
+    : [];
+
   return (
-    <div ref={rootRef}>
+    <WorkLayerStack layers={openLayers}>
       <PageLayout width="wide">
         <PageHeader
           title="Job work"
           action={
             canEdit && (
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <MoreMenu
-                  label="More job work actions"
-                  items={
-                    canEditSeries
-                      ? [
-                          {
-                            id: "series",
-                            label: "Challan series",
-                            icon: Settings,
-                            onSelect: () => push({ kind: "series" }),
-                          },
-                        ]
-                      : []
-                  }
-                />
-                <PagePrimaryAction
-                  type="button"
-                  icon={<Plus aria-hidden />}
-                  label={phone ? "New challan" : "New Job Work Challan"}
-                  onClick={openNewForm}
-                  disabled={!companyId}
-                />
-              </div>
+              <PagePrimaryAction
+                type="button"
+                icon={<Plus aria-hidden />}
+                label="New challan"
+                onClick={() => navigate(newChallanHref("job_work"))}
+                disabled={!companyId}
+              />
             )
           }
         />
@@ -1765,6 +1467,6 @@ export function JobWorkPage() {
           />
         )}
       </PageLayout>
-    </div>
+    </WorkLayerStack>
   );
 }

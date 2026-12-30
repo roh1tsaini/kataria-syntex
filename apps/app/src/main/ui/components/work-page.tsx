@@ -10,7 +10,13 @@ import {
   type Ref,
 } from "react";
 
-import { INVALID_CONTROL } from "@/ui/components/ui/row-sheet";
+import { useFocusInvalid } from "@/ui/hooks/use-focus-invalid";
+import { nearestScrollContainer } from "@/ui/lib/scroll-container";
+import {
+  useWorkPresentation,
+  type WorkPageWidth,
+} from "@/ui/lib/work-layer-context";
+import { WorkWindow } from "@/ui/components/work-window";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -18,15 +24,7 @@ import {
   useWorkPageRef,
   WorkPageElementRefContext,
 } from "@/ui/lib/overlay-registry";
-import { cn } from "@/ui/lib/utils";
 import "./shell.css";
-
-/** The shell's scroll container for the current presentation. */
-export function nearestScrollContainer(
-  node: Element | null,
-): HTMLElement | null {
-  return node?.closest<HTMLElement>(".shell-tab-pane, .shell-scroll") ?? null;
-}
 
 function assignRef(
   ref: Ref<HTMLHeadingElement>,
@@ -36,31 +34,47 @@ function assignRef(
   else if (ref) ref.current = value;
 }
 
-/** Shared action group, placed by WorkPage without rendering two button sets. */
+type WorkPageProps = {
+  id: string;
+  title: string;
+  description?: string;
+  width?: WorkPageWidth;
+  onBack: () => void;
+  backDisabled?: boolean;
+  /** Page-level button controls only, not explanatory text. */
+  actions?: ReactNode;
+  actionsClassName?: string;
+  children: ReactNode;
+  /** Forwarded to the heading element; used by parents to restore focus. */
+  headingRef?: Ref<HTMLHeadingElement>;
+};
+
 /**
- * A dedicated work page inside the shared shell (phone and wide). It is a
- * normal page, not a dialog: no portal, no scrim, no focus trap. A clearly
- * named Back action returns through the task; the page heading uses
- * `PageHeader`, focus starts on it, and actions sit beside the heading on wide
- * or at the end of the content on phone.
+ * One task opened from a page: a record, a form, a small list of settings.
  *
- * Shared contract for dedicated work pages:
+ * On a PC a short task (`width` of `form` or `compact`, the default) is a
+ * window over the page it came from, and entry work with a table (`standard`
+ * or `wide`) takes the whole page. A phone always uses the whole screen.
  *
- * - Render instead of the parent register's visible content; keep the
- *   register mounted and hidden beneath it, or navigate to the page's
- *   route.
+ * - Render it as a layer of `WorkLayerStack`, which keeps the page underneath
+ *   mounted and in view.
  * - `id` becomes `data-work-page` for tests and styling hooks.
- * - Pass `width="form"` for entry forms (one left-aligned column on wide),
- *   `width="compact"` (default) for focused details,
- *   `width="standard"` for comparison-heavy pages and
- *   `width="wide"` for dense multi-column entry tables.
- * - Keep the Back action single: never also render a header close button.
+ * - Keep the Back action single: never also render a close button.
  * - Wire `onBack` to pop one layer of the page's task stack; while a save
  *   is pending or uncertain, disable it with `backDisabled` and hold
  *   `usePendingSaveGuard` so browser/Android Back, sidebar, tabs and the
  *   company switcher cannot discard the save.
  */
-export function WorkPage({
+export function WorkPage(props: WorkPageProps) {
+  const presentation = useWorkPresentation(props.width ?? "compact");
+  return presentation === "window" ? (
+    <WorkWindow {...props} />
+  ) : (
+    <FullWorkPage {...props} />
+  );
+}
+
+function FullWorkPage({
   id,
   title,
   description,
@@ -71,26 +85,13 @@ export function WorkPage({
   actionsClassName,
   children,
   headingRef,
-}: {
-  id: string;
-  title: string;
-  description?: string;
-  width?: "form" | "compact" | "standard" | "wide";
-  onBack: () => void;
-  backDisabled?: boolean;
-  /** Page-level button controls only, not explanatory text. */
-  actions?: ReactNode;
-  actionsClassName?: string;
-  children: ReactNode;
-  /** Forwarded to the heading element; used by parents to restore focus. */
-  headingRef?: Ref<HTMLHeadingElement>;
-}) {
+}: WorkPageProps) {
   const phone = useFormFactor();
   const wide = useWideLayout();
   useShellBackAction({ onBack, disabled: backDisabled, label: "Back" });
   const localRef = useRef<HTMLHeadingElement | null>(null);
   const rowMotionRef = useAddedRowMotion<HTMLDivElement>();
-  const validationFrame = useRef<number | null>(null);
+  const focusInvalid = useFocusInvalid();
 
   const mergedRef = useCallback(
     (element: HTMLHeadingElement | null) => {
@@ -120,10 +121,6 @@ export function WorkPage({
       behavior: "instant",
     });
     localRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (validationFrame.current !== null)
-        cancelAnimationFrame(validationFrame.current);
-    };
   }, []);
 
   const renderedActions = actions ? (
@@ -142,34 +139,7 @@ export function WorkPage({
         width={width}
         className="work-page"
         data-work-page={id}
-        onSubmitCapture={(event) => {
-          const form = event.target;
-          // Portal forms have their own validation and focus owner.
-          if (
-            !(form instanceof HTMLFormElement) ||
-            !event.currentTarget.contains(form)
-          )
-            return;
-          if (validationFrame.current !== null)
-            cancelAnimationFrame(validationFrame.current);
-          // Custom validation commits its inline errors after the submit handler.
-          validationFrame.current = requestAnimationFrame(() => {
-            validationFrame.current = null;
-            const invalid = Array.from(
-              form.querySelectorAll<HTMLElement>(INVALID_CONTROL),
-            ).find(
-              (field) =>
-                field.getClientRects().length &&
-                !field.matches(":disabled, [aria-disabled=true]"),
-            );
-            invalid?.focus({ preventScroll: true });
-            invalid?.scrollIntoView({
-              block: "center",
-              inline: "nearest",
-              behavior: "instant",
-            });
-          });
-        }}
+        onSubmitCapture={focusInvalid}
       >
         <div
           className="work-page-heading"

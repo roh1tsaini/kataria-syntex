@@ -561,7 +561,7 @@ test("a register heading sorts by date from a click and from the keyboard", asyn
   const sorted = page.locator("th[aria-sort]");
   await heading.click();
   await expect(sorted).toHaveAttribute("aria-sort", "ascending");
-  await expect(visibleRows(page).first()).toContainText("DC1-1");
+  await expect(visibleRows(page).first()).toContainText("JW1-1");
   await heading.press("Enter");
   await expect(sorted).toHaveAttribute("aria-sort", "descending");
   await expect(visibleRows(page).first()).toContainText("DC1-2");

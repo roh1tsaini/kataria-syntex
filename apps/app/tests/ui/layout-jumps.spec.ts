@@ -25,8 +25,9 @@ const SCREENS: { name: string; path: string }[] = [
   { name: "Connected devices", path: "/settings?section=devices" },
   { name: "New order", path: "/orders?task=new" },
   { name: "New challan", path: "/challans?task=new" },
-  { name: "New job work", path: "/job-work?task=new" },
-  { name: "Challan series", path: "/challans?task=series" },
+  { name: "New job work", path: "/challans?task=new&type=job_work" },
+  { name: "Challan types", path: "/challans?task=types" },
+  { name: "Challan type", path: "/challans?task=types,type:dc1" },
 ];
 
 /** What a screen may only say once it knows. */

@@ -1,6 +1,6 @@
 import { createDevInstance } from "../../scripts/dev-mode/api";
 import { describe, expect, test } from "bun:test";
-import { createSampleApi } from "../fixtures/sample-api";
+import { addChallanType, createSampleApi } from "../fixtures/sample-api";
 
 const json = (body: unknown) => ({
   headers: { "Content-Type": "application/json" },
@@ -155,6 +155,13 @@ describe("job work flow end-to-end (test API)", () => {
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: true,
+        typeId: await addChallanType(api, {
+          companyId: company.id,
+          name: "Job Work Challan",
+          challanType: "job_work",
+          prefix: "JW1",
+        }),
+        typeName: "Job Work Challan",
         lots: [
           {
             key: "lot-k1",
@@ -241,13 +248,11 @@ describe("job work flow end-to-end (test API)", () => {
       lot: number;
       jobBox: number;
       deliveryBox: number;
-      jobChallan: string;
     };
     expect(nextNums).toEqual({
       lot: 22,
       jobBox: 4,
       deliveryBox: 1,
-      jobChallan: "JW1-2",
     });
 
     // Duplicate lot number is refused (`lot_number_taken`).
@@ -328,6 +333,8 @@ describe("job work flow end-to-end (test API)", () => {
           jobWorkerId: worker.id,
           jobWorkerName: "In-House",
           makeChallan: false,
+          typeId: null,
+          typeName: "",
           lots: [
             {
               key: "rd-bad",
@@ -366,6 +373,8 @@ describe("job work flow end-to-end (test API)", () => {
           jobWorkerId: worker.id,
           jobWorkerName: "In-House",
           makeChallan: false,
+          typeId: null,
+          typeName: "",
           lots: [
             {
               key: "rd-ok",
@@ -438,8 +447,13 @@ describe("job work flow end-to-end (test API)", () => {
         fields: {
           companyId: company.id,
           challanType: "delivery",
-          seriesCode: "DC1",
-          customHeading: "",
+          typeId: await addChallanType(api, {
+            companyId: company.id,
+            name: "Delivery Challan",
+            challanType: "delivery",
+            prefix: "DC1",
+          }),
+          typeName: "Delivery Challan",
           date: "2026-12-24",
           partyId: customer.id,
           partyName: "Shah Customer",
@@ -685,6 +699,13 @@ describe("job work flow end-to-end (test API)", () => {
               jobWorkerId: worker.id,
               jobWorkerName: "S9 Worker",
               makeChallan: true,
+              typeId: await addChallanType(api, {
+                companyId: comp.id,
+                name: "Job Work Challan",
+                challanType: "job_work",
+                prefix: "JW1",
+              }),
+              typeName: "Job Work Challan",
               lots: [
                 {
                   key: "l10",
@@ -873,6 +894,8 @@ describe("job work flow end-to-end (test API)", () => {
           jobWorkerId: worker.id,
           jobWorkerName: "S9 Worker",
           makeChallan: false,
+          typeId: null,
+          typeName: "",
           lots: [
             {
               key: "rd-6",
@@ -936,6 +959,8 @@ describe("job work flow end-to-end (test API)", () => {
           jobWorkerId: worker.id,
           jobWorkerName: "S9 Worker",
           makeChallan: false,
+          typeId: null,
+          typeName: "",
           lots: [
             {
               key: "reuse-99",
@@ -982,8 +1007,13 @@ describe("job work flow end-to-end (test API)", () => {
         fields: {
           companyId: comp.id,
           challanType: "delivery",
-          seriesCode: "DC1",
-          customHeading: "",
+          typeId: await addChallanType(api, {
+            companyId: comp.id,
+            name: "Delivery Challan",
+            challanType: "delivery",
+            prefix: "DC1",
+          }),
+          typeName: "Delivery Challan",
           date: "2026-12-25",
           partyId: cust.id,
           partyName: "S9 Customer",

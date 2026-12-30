@@ -61,10 +61,11 @@ function masters(method: string, parts: readonly string[]): Rule {
 
 function challans(method: string, parts: readonly string[]): Rule {
   const [first] = parts;
-  if (first === "series-settings")
-    return method === "GET"
-      ? view("challans", "job_work")
-      : (user) => canEdit(user, "challans");
+  if (!first && method === "GET") return view("challans", "job_work");
+  if (first === "types") {
+    if (method === "GET") return view("challans", "job_work");
+    if (method !== "DELETE") return (user) => canEdit(user, "challans");
+  }
   if (first === "drafts") {
     if (method === "GET") return view("challans", "job_work");
     return (user) => canEdit(user, "challans") || canEdit(user, "job_work");

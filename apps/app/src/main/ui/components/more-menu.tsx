@@ -61,7 +61,7 @@ export function MoreMenu({
   disabled?: boolean;
   /** No resting edge, for a menu inside a Settings row. */
   quiet?: boolean;
-  /** Warms a sibling chunk the menu can open, such as the series page. */
+  /** Warms a sibling chunk the menu can open, such as Challan types. */
   onPreload?: () => void;
 }) {
   const phone = useFormFactor();

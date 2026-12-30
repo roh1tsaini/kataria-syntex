@@ -31,15 +31,9 @@ import { api } from "./api";
 
 const companyScope = (company: string) => new URLSearchParams({ company });
 
-export function readNextJobWorkNumbers(
-  company: string,
-  date?: string,
-  signal?: AbortSignal,
-) {
-  const params = companyScope(company);
-  if (date) params.set("date", date);
+export function readNextJobWorkNumbers(company: string, signal?: AbortSignal) {
   return api<NextNumbersPreview>(
-    `/job-work/next-numbers?${params.toString()}`,
+    `/job-work/next-numbers?${companyScope(company)}`,
     { signal },
   );
 }

@@ -10,10 +10,10 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import {
-  CHALLAN_SERIES,
-  JOB_WORK_SERIES,
   challanTareBreakdown,
   type ChallanTareBreakdown,
+  type ChallanTypeSetting,
+  type DispatchChallanType,
 } from "@kataria-syntex/shared/challan-core";
 import {
   challanDraftFieldsSchema,
@@ -21,7 +21,6 @@ import {
   type ChallanDraftRecord,
   type TareItemSnapshot,
 } from "@kataria-syntex/shared/challan";
-import { RESERVED_COUNTER_CODES } from "@kataria-syntex/shared/flow-core";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import {
@@ -37,7 +36,6 @@ import {
   listOrderRows,
 } from "@kataria-syntex/app-core/job-work-flow";
 import {
-  listChallanSeriesSettings,
   saveChallanDraft,
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
@@ -51,7 +49,10 @@ import {
   invalidateOperations,
   storeChallanDraft,
 } from "@/lib/operation-queries";
-import { CHALLAN_TYPE_ITEMS } from "@/lib/challan-type-items";
+import {
+  rememberChallanType,
+  useChallanTypeChoices,
+} from "@/lib/challan-types";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
@@ -90,7 +91,6 @@ import {
   parseNumberField,
   type ChallanDraft,
   type ChallanItemDraft,
-  type ChallanType,
 } from "@/store/draft-workspaces";
 import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
@@ -108,30 +108,18 @@ import {
   RowSheetDialog,
   RowSummaryCard,
 } from "@/ui/components/ui/row-sheet";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/ui/components/ui/select";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
 import { WorkPage } from "@/ui/components/work-page";
+import { ChallanTypeField } from "@/ui/components/challan-type-field";
+import { useCleanLeave } from "@/ui/hooks/use-clean-leave";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
-
-const SERIES_PATTERN = /^[A-Za-z0-9/-]{1,16}$/;
-const RESERVED_SERIES_CODES = new Set<string>([
-  CHALLAN_SERIES.delivery,
-  JOB_WORK_SERIES.send,
-  ...RESERVED_COUNTER_CODES,
-]);
 
 type RowErrors = {
   lotNo?: string;
@@ -849,19 +837,25 @@ export function ChallanForm({
   companyId,
   initialDraft,
   draft = null,
+  startType = null,
   prefillRowIds = null,
   onBack,
   onSaved,
   onPrintSaved,
+  onSwitchType,
 }: {
   companyId: string;
   initialDraft: ChallanDraft | null;
   draft?: ChallanDraftRecord | null;
+  /** The type a new challan starts with. */
+  startType?: ChallanTypeSetting | null;
   /** Order line ids passed via `/challans?task=new&rows=<ids>`. */
   prefillRowIds?: readonly string[] | null;
   onBack: () => void;
   onSaved: () => void;
   onPrintSaved?: (id: string) => void;
+  /** Another type can need another form. Without this, job work types stay out. */
+  onSwitchType?: (typeId: string) => void;
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
@@ -943,33 +937,18 @@ export function ChallanForm({
     return options;
   }, [taresQuery.data]);
 
-  const [challanType, setChallanType] = useState<ChallanType>(
+  const [challanType, setChallanType] = useState<DispatchChallanType>(
     draftFields
       ? draftFields.challanType === "custom"
         ? "custom"
         : "delivery"
-      : (initialDraft?.challanType ?? "delivery"),
+      : (initialDraft?.challanType ??
+          (startType?.challanType === "custom" ? "custom" : "delivery")),
   );
-  const [pickedSeries, setPickedSeries] = useState<string | null>(() => {
-    if (draftFields) {
-      const code = draftFields.seriesCode;
-      return code && !RESERVED_SERIES_CODES.has(code) ? code : null;
-    }
-    if (!initialDraft) return null;
-    const code = initialDraft.seriesCode;
-    return code && !RESERVED_SERIES_CODES.has(code) ? code : null;
-  });
-  const [customHeading, setCustomHeading] = useState(
-    draftFields?.customHeading ?? initialDraft?.customHeading ?? "",
-  );
-  const [customSeries, setCustomSeries] = useState(
+  const [typeId, setTypeId] = useState<string | null>(
     draftFields
-      ? draftFields.challanType === "custom"
-        ? draftFields.seriesCode || "CH1"
-        : "CH1"
-      : initialDraft?.challanType === "custom"
-        ? initialDraft.seriesCode
-        : "CH1",
+      ? draftFields.typeId
+      : (initialDraft?.typeId ?? startType?.id ?? null),
   );
   const [date, setDate] = useState(
     draftFields ? draftFields.date : (initialDraft?.date ?? todayIso()),
@@ -1044,35 +1023,25 @@ export function ChallanForm({
   const [headerErrors, setHeaderErrors] = useState<{
     date?: string;
     partyId?: string;
-    customHeading?: string;
-    customSeries?: string;
+    type?: string;
     reason?: string;
   }>({});
 
-  const seriesSettingsQuery = useQuery({
-    queryKey: [
-      "operations",
-      account,
-      companyId,
-      "challan",
-      "series-settings",
-      date || todayIso(),
-    ],
-    enabled: Boolean(account && companyId),
-    queryFn: ({ signal }) =>
-      listChallanSeriesSettings(companyId, date || todayIso(), signal),
-    staleTime: 30_000,
-  });
-  const customSeriesSettings = useMemo(
-    () =>
-      (seriesSettingsQuery.data?.settings ?? []).filter(
-        (setting) => setting.isCustom,
-      ),
-    [seriesSettingsQuery.data],
+  const { types: allTypes } = useChallanTypeChoices(
+    companyId,
+    date || todayIso(),
   );
+  const types = useMemo(
+    () =>
+      onSwitchType
+        ? allTypes
+        : allTypes.filter((type) => type.challanType !== "job_work"),
+    [allTypes, onSwitchType],
+  );
+  const chosenType = types.find((type) => type.id === typeId) ?? null;
 
   const nextNumbersQuery = useQuery({
-    ...nextJobWorkNumbersQuery(account, companyId, date || todayIso()),
+    ...nextJobWorkNumbersQuery(account, companyId),
     enabled: Boolean(account && companyId && challanType === "delivery"),
   });
 
@@ -1353,9 +1322,7 @@ export function ChallanForm({
   const snapshot = useMemo(
     () => [
       challanType,
-      pickedSeries,
-      customHeading,
-      customSeries,
+      typeId,
       date,
       partyId,
       deliveryLocationId,
@@ -1377,9 +1344,7 @@ export function ChallanForm({
     ],
     [
       challanType,
-      pickedSeries,
-      customHeading,
-      customSeries,
+      typeId,
       date,
       partyId,
       deliveryLocationId,
@@ -1397,63 +1362,30 @@ export function ChallanForm({
     if (prefillDone && baseline === null) setBaseline(snapshot);
   }, [prefillDone, baseline, snapshot]);
   const isDirty = baseline !== null && isSnapshotDirty(baseline, snapshot);
-  const pendingSavedLeaveRef = useRef(false);
-  const onSavedRef = useRef(onSaved);
-  onSavedRef.current = onSaved;
-  useEffect(() => {
-    if (!pendingSavedLeaveRef.current || isDirty) return;
-    pendingSavedLeaveRef.current = false;
-    onSavedRef.current();
-  }, [isDirty]);
-  const finishSaveAndLeave = useCallback(() => {
-    // Wait for React to drop the discard guard history trap before onSaved()
-    // calls navigate(-1) back to Orders.
-    if (!isDirty) {
-      onSavedRef.current();
+  const leave = useCleanLeave(
+    isDirty || draftSaving || locked,
+    useCallback(() => setBaseline(snapshot), [snapshot]),
+  );
+  const { requestBack, confirmLeave, dialog } = useDiscardGuard(isDirty, () =>
+    leave(onBack),
+  );
+  const chooseType = (next: string) => {
+    const picked = types.find((type) => type.id === next);
+    if (!picked) return;
+    if (picked.challanType === "job_work") {
+      confirmLeave(() => leave(() => onSwitchType?.(next)));
       return;
     }
-    pendingSavedLeaveRef.current = true;
-    setBaseline(snapshot);
-  }, [isDirty, snapshot]);
-  const { requestBack, dialog } = useDiscardGuard(isDirty, onBack);
+    setTypeId(next);
+    setChallanType(picked.challanType);
+    setHeaderErrors((current) => ({ ...current, type: undefined }));
+  };
 
   const phone = useFormFactor();
-  const typeLabelId = useId();
-  const headingId = useId();
-  const seriesId = useId();
   const remarksId = useId();
   const reasonId = useId();
   const createdIdRef = useRef<string | null>(null);
   const printAfterSave = useRef(false);
-
-  const typeItems = useMemo<
-    { value: string; label: string; series: string }[]
-  >(() => {
-    const items: { value: string; label: string; series: string }[] = [
-      ...CHALLAN_TYPE_ITEMS,
-    ];
-    for (const setting of customSeriesSettings) {
-      items.push({
-        value: `series:${setting.series}`,
-        label: `${setting.label} (${setting.series})`,
-        series: setting.series,
-      });
-    }
-    return items;
-  }, [customSeriesSettings]);
-
-  const typeSelectValue =
-    pickedSeries &&
-    customSeriesSettings.some((setting) => setting.series === pickedSeries)
-      ? `series:${pickedSeries}`
-      : challanType;
-
-  const seriesCode =
-    pickedSeries ??
-    (challanType === "custom"
-      ? customSeries.trim().toUpperCase() || "CH1"
-      : (CHALLAN_TYPE_ITEMS.find((item) => item.value === challanType)
-          ?.series ?? "DC1"));
 
   // Compute sequential auto previews for LOT and DCBOX.
   const autoPreviews = useMemo(() => {
@@ -1894,8 +1826,8 @@ export function ChallanForm({
     const parsed = challanDraftFieldsSchema.safeParse({
       companyId,
       challanType,
-      seriesCode,
-      customHeading: customHeading.trim(),
+      typeId,
+      typeName: chosenType?.name ?? "",
       date,
       partyId,
       partyName,
@@ -1922,7 +1854,7 @@ export function ChallanForm({
         toast.success(draftRecord ? "Draft updated" : "Draft saved", {
           description: "Open it from Drafts in Challans.",
         });
-        finishSaveAndLeave();
+        leave(onSaved);
         void invalidateOperations(companyId).catch(() => undefined);
       })
       .catch((error: unknown) => {
@@ -1940,10 +1872,12 @@ export function ChallanForm({
     const nextHeader: {
       date?: string;
       partyId?: string;
-      customHeading?: string;
-      customSeries?: string;
+      type?: string;
       reason?: string;
     } = {};
+    if (!initialDraft && !chosenType) {
+      nextHeader.type = "Choose a challan type.";
+    }
     if (initialDraft && !reason.trim()) {
       nextHeader.reason = "Enter a reason for these changes.";
     }
@@ -1954,19 +1888,6 @@ export function ChallanForm({
       nextHeader.partyId = "Choose a party.";
     }
     if (challanType === "custom") {
-      if (!customHeading.trim()) {
-        nextHeader.customHeading = "Enter a custom challan heading.";
-      }
-      if (!pickedSeries) {
-        const normalizedSeries = customSeries.trim().toUpperCase();
-        if (!SERIES_PATTERN.test(normalizedSeries)) {
-          nextHeader.customSeries =
-            "Use 1 to 16 letters, digits, slash or hyphen.";
-        } else if (RESERVED_SERIES_CODES.has(normalizedSeries)) {
-          nextHeader.customSeries =
-            "This series code is reserved. Choose a custom code.";
-        }
-      }
       const nextRows: Record<string, RowErrors> = {};
       for (const row of customRows) {
         const issues = validateCustomRow(row, tareItems);
@@ -2067,8 +1988,7 @@ export function ChallanForm({
     const parsed = challanFieldsSchema.safeParse({
       companyId,
       challanType,
-      customHeading: challanType === "custom" ? customHeading.trim() : "",
-      seriesCode,
+      typeId,
       date,
       partyId,
       partyName,
@@ -2102,7 +2022,9 @@ export function ChallanForm({
       },
       () => {
         const savedId = createdIdRef.current;
-        finishSaveAndLeave();
+        if (chosenType && !initialDraft)
+          rememberChallanType(companyId, chosenType);
+        leave(onSaved);
         void invalidateOperations(companyId).catch(() => undefined);
         void invalidateFlowQueries(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {
@@ -2169,6 +2091,11 @@ export function ChallanForm({
             ? "Edit challan draft"
             : "New challan"
       }
+      description={
+        initialDraft
+          ? undefined
+          : `Next number ${chosenType?.nextChallanNo ?? "…"}`
+      }
       onBack={requestBack}
       backDisabled={locked || draftSaving}
       actionsClassName="form-page-actions"
@@ -2229,6 +2156,18 @@ export function ChallanForm({
         }}
       >
         <div className="receipt-details-grid challan-header-grid">
+          <ChallanTypeField
+            types={types}
+            value={typeId}
+            saved={
+              initialDraft
+                ? { id: initialDraft.typeId, name: initialDraft.typeName }
+                : null
+            }
+            error={headerErrors.type}
+            disabled={Boolean(initialDraft)}
+            onChange={chooseType}
+          />
           <DateField
             label="Challan date"
             value={date}
@@ -2240,50 +2179,6 @@ export function ChallanForm({
               setHeaderErrors((current) => ({ ...current, date: undefined }));
             }}
           />
-
-          <Field>
-            <FieldLabel id={typeLabelId}>Challan type</FieldLabel>
-            <Select
-              items={typeItems}
-              value={typeSelectValue}
-              disabled={Boolean(initialDraft)}
-              onValueChange={(value) => {
-                if (typeof value !== "string") return;
-                if (value.startsWith("series:")) {
-                  const code = value.slice("series:".length);
-                  const setting = customSeriesSettings.find(
-                    (row) => row.series === code,
-                  );
-                  if (!setting) return;
-                  const nextType = setting.challanType ?? "custom";
-                  setPickedSeries(code);
-                  setChallanType(nextType);
-                  setCustomSeries(code);
-                  setCustomHeading(setting.label);
-                } else if (value === "delivery" || value === "custom") {
-                  setPickedSeries(null);
-                  setChallanType(value);
-                }
-                setHeaderErrors((current) => ({
-                  ...current,
-                  customHeading: undefined,
-                  customSeries: undefined,
-                }));
-              }}
-              sheetTitle="Challan type"
-            >
-              <SelectTrigger aria-labelledby={typeLabelId} layout="field">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {typeItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
 
           <div className="party-address-pair">
             <PickerField
@@ -2343,62 +2238,6 @@ export function ChallanForm({
 
         {challanType === "custom" ? (
           <>
-            <div className="job-field-grid">
-              <Field
-                data-invalid={Boolean(headerErrors.customHeading) || undefined}
-              >
-                <FieldLabel htmlFor={headingId} required>
-                  Custom heading
-                </FieldLabel>
-                <Input
-                  id={headingId}
-                  value={customHeading}
-                  enterKeyHint="next"
-                  maxLength={80}
-                  required
-                  placeholder="e.g. Sample dispatch challan"
-                  aria-invalid={
-                    Boolean(headerErrors.customHeading) || undefined
-                  }
-                  onChange={(event) => {
-                    setCustomHeading(event.target.value);
-                    setHeaderErrors((current) => ({
-                      ...current,
-                      customHeading: undefined,
-                    }));
-                  }}
-                />
-              </Field>
-              <Field
-                data-invalid={Boolean(headerErrors.customSeries) || undefined}
-              >
-                <FieldLabel htmlFor={seriesId} required>
-                  Series code
-                </FieldLabel>
-                <Input
-                  id={seriesId}
-                  value={pickedSeries ?? customSeries}
-                  readOnly={Boolean(initialDraft) || pickedSeries !== null}
-                  data-readonly={
-                    initialDraft || pickedSeries !== null ? "" : undefined
-                  }
-                  required
-                  enterKeyHint="next"
-                  maxLength={16}
-                  placeholder="e.g. SMP/26"
-                  className="tabular-nums"
-                  aria-invalid={Boolean(headerErrors.customSeries) || undefined}
-                  onChange={(event) => {
-                    setCustomSeries(event.target.value.toUpperCase());
-                    setHeaderErrors((current) => ({
-                      ...current,
-                      customSeries: undefined,
-                    }));
-                  }}
-                />
-              </Field>
-            </div>
-
             <div className="job-section">
               <h2 className="section-title">Challan items</h2>
               <TareHeaderStrip

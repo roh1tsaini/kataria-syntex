@@ -209,10 +209,10 @@ function seedRouteQuery(key: string, account: string) {
     case "/challans":
       if (!company) return;
       void import("@/lib/operation-queries")
-        .then(({ operationRegisterQueryOptions }) => {
+        .then(({ challanRegisterQueryOptions }) => {
           if (!companyCurrent()) return;
           return appQueryClient.prefetchInfiniteQuery(
-            operationRegisterQueryOptions(account, "challan", {
+            challanRegisterQueryOptions(account, {
               company,
               sort: "date",
               direction: "desc",

@@ -13,45 +13,26 @@ import {
 } from "drizzle-orm";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import {
-  financialYearKey,
-  financialYearLabel,
-} from "@kataria-syntex/shared/print-format";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
-import {
-  CHALLAN_SERIES,
-  CHALLAN_SERIES_LABELS,
-  JOB_WORK_SERIES,
-  JOB_WORK_SERIES_LABELS,
-  challanRowWeights,
-  formatOperationNumber,
-} from "@kataria-syntex/shared/challan-core";
+import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
 import {
   challanRecordSchema,
-  challanSeriesSchema,
   operationRequestResultSchema,
   type ChallanRecord,
 } from "@kataria-syntex/shared/challan";
-import {
-  DC_BOX_COUNTER,
-  LOT_COUNTER,
-  isReservedSeriesCode,
-} from "@kataria-syntex/shared/flow-core";
+import { DC_BOX_COUNTER, LOT_COUNTER } from "@kataria-syntex/shared/flow-core";
 import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type {
+  ChallanRegisterRecord,
   ChallanSave,
-  ChallanSeriesSettingsSave,
   OperationRecords,
 } from "@kataria-syntex/shared/challan";
 import type {
   ChallanRegisterCriteria,
-  ChallanSeriesSetting,
-  ChallanType,
-  JobWorkRegisterCriteria,
   OperationCursor,
   OperationKind,
-  OperationSummary,
+  ChallanSummary,
 } from "@kataria-syntex/shared/challan-core";
 import { businessTransaction } from "../auth/permissions";
 import type { Actor } from "../auth/session";
@@ -62,8 +43,6 @@ import {
   deliveryLines,
   jobWorkLots,
   operationRecords,
-  operationSequences,
-  operationSeriesSettings,
   orderLines,
   orders,
   parties,
@@ -80,17 +59,13 @@ import { executeStockOperation, OperationError } from "../lib/stock-operation";
 import { validateDeliveryLocation, validateJobWorker } from "./job-work";
 import {
   assertCustomChallanStandalone,
-  assertSeriesCodeAvailable,
   buildChallanRecord,
   RegisterError,
 } from "./operation-register-rules";
 import type { OperationRecord } from "./operation-register-rules";
-import {
-  challanChanges,
-  challanHistory,
-  seriesSettingHistory,
-} from "./challan-history";
+import { challanChanges, challanHistory } from "./challan-history";
 import { lockDraftForConversion } from "./challan-drafts";
+import { takeChallanNumber } from "./challan-types";
 import { bumpReservedCounterPast, takeReservedCounter } from "./flow-counters";
 import { historyActor, recordHistory, type HistoryRecord } from "./history";
 import { jobWorkHistory, jobWorkTitle } from "./job-work-history";
@@ -139,85 +114,81 @@ function safeDecodeOperationRecord<K extends OperationKind>(
   }
 }
 
-function operationSearchWord(kind: OperationKind, word: string) {
-  if (kind === "challan") {
-    return containsWord(
-      word,
-      operationRecords.date,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.customHeading'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
-      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
-      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].boxNo') as char)`,
-      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].denier') as char)`,
-      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].colorLabel') as char)`,
-    );
-  }
-  return containsWord(
-    word,
-    operationRecords.date,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
-    sql`cast(json_extract(${operationRecords.data}, '$.lots[*].lotNo') as char)`,
-    sql`cast(json_extract(${operationRecords.data}, '$.lots[*].denier') as char)`,
-    sql`cast(json_extract(${operationRecords.data}, '$.lots[*].colorLabel') as char)`,
-    sql`cast(json_extract(${operationRecords.data}, '$.lots[*].boxes[*].boxNo') as char)`,
-    sql`cast(json_extract(${operationRecords.data}, '$.lots[*].allocations[*].orderNo') as char)`,
-    sql`cast(json_extract(${operationRecords.data}, '$.lots[*].allocations[*].partyName') as char)`,
-  );
-}
+const jsonText = (path: string) =>
+  sql`json_unquote(json_extract(${operationRecords.data}, ${sql.raw(`'${path}'`)}))`;
+const jsonList = (path: string) =>
+  sql`cast(json_extract(${operationRecords.data}, ${sql.raw(`'${path}'`)}) as char)`;
 
-export async function listOperationRecords<K extends OperationKind>(
+/** Fields a register search reads. A path the record lacks never matches. */
+const challanSearchFields = [
+  operationRecords.date,
+  ...[
+    "$.challanNo",
+    "$.typeName",
+    "$.financialYear",
+    "$.partyName",
+    "$.jobWorkerName",
+    "$.deliveryLocationLabel",
+    "$.remarks",
+  ].map(jsonText),
+  ...[
+    "$.rows[*].lotNo",
+    "$.rows[*].boxNo",
+    "$.rows[*].denier",
+    "$.rows[*].colorLabel",
+    "$.lots[*].lotNo",
+    "$.lots[*].denier",
+    "$.lots[*].colorLabel",
+    "$.lots[*].boxes[*].boxNo",
+    "$.lots[*].allocations[*].orderNo",
+    "$.lots[*].allocations[*].partyName",
+  ].map(jsonList),
+];
+
+/**
+ * The one list of every challan. `kinds` holds the record kinds the person may
+ * see. Yarn sent without a challan stays on the Job work page.
+ */
+export async function listChallans(
   db: Database,
-  kind: K,
-  criteria: ChallanRegisterCriteria | JobWorkRegisterCriteria,
+  kinds: readonly OperationKind[],
+  criteria: ChallanRegisterCriteria,
   scope: string,
   cursor?: OperationCursor,
 ) {
   const base = and(
-    eq(operationRecords.kind, kind),
+    inArray(operationRecords.kind, [...kinds]),
     eq(operationRecords.companyId, criteria.company),
     isNull(operationRecords.deletedAt),
+    sql`json_type(json_extract(${operationRecords.data}, '$.challanNo')) = 'STRING'`,
   );
-  const challanCriteria =
-    kind === "challan" ? (criteria as ChallanRegisterCriteria) : null;
-  const jobWorkCriteria =
-    kind === "job_work" ? (criteria as JobWorkRegisterCriteria) : null;
   const matching = and(
     base,
     criteria.first ? gte(operationRecords.date, criteria.first) : undefined,
     criteria.last ? lte(operationRecords.date, criteria.last) : undefined,
-    challanCriteria?.challanType
-      ? sql`json_unquote(json_extract(${operationRecords.data}, '$.challanType')) = ${challanCriteria.challanType}`
+    criteria.typeId
+      ? sql`${jsonText("$.typeId")} = ${criteria.typeId}`
       : undefined,
-    jobWorkCriteria?.worker
-      ? sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerId')) = ${jobWorkCriteria.worker}`
-      : undefined,
-    ...registerWords(criteria.q).map((word) => operationSearchWord(kind, word)),
+    criteria.challanType === "job_work"
+      ? eq(operationRecords.kind, "job_work")
+      : criteria.challanType
+        ? sql`${jsonText("$.challanType")} = ${criteria.challanType}`
+        : undefined,
+    ...registerWords(criteria.q).map((word) =>
+      containsWord(word, ...challanSearchFields),
+    ),
   );
-  const netKgExpr = sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`;
+  const netKgExpr = sql<number>`cast(coalesce(nullif(${jsonText("$.totalNetKg")}, 'null'), 0) as double)`;
   const sortField =
     criteria.sort === "netKg"
       ? netKgExpr
       : criteria.sort === "challanNo"
-        ? sql<
-            string | null
-          >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))), '')`
+        ? sql<string | null>`nullif(lower(${jsonText("$.challanNo")}), '')`
         : criteria.sort === "partyName"
           ? sql<
               string | null
-            >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.partyName'))), '')`
-          : criteria.sort === "jobWorkerName"
-            ? sql<
-                string | null
-              >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))), '')`
-            : operationRecords.date;
+            >`nullif(lower(coalesce(${jsonText("$.partyName")}, ${jsonText("$.jobWorkerName")})), '')`
+          : operationRecords.date;
   const nullable = criteria.sort !== "date" && criteria.sort !== "netKg";
   const sameDateTie = sql`${operationRecords.id} < ${cursor?.id ?? ""}`;
   const otherDateTie = or(
@@ -252,83 +223,37 @@ export async function listOperationRecords<K extends OperationKind>(
       )
       .limit(REGISTER_BATCH + 1),
     db.select({ total: count() }).from(operationRecords).where(base),
-    kind === "challan"
-      ? db
-          .select({
-            count: count(),
-            totalRows:
-              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
-                Number,
-              ),
-            totalNetKg:
-              sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
-                Number,
-              ),
-          })
-          .from(operationRecords)
-          .where(matching)
-      : db
-          .select({
-            count: count(),
-            totalLots:
-              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalLots'), 0) as signed)), 0)`.mapWith(
-                Number,
-              ),
-            totalBoxes:
-              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalBoxes'), 0) as signed)), 0)`.mapWith(
-                Number,
-              ),
-            totalCones:
-              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalCones'), 0) as signed)), 0)`.mapWith(
-                Number,
-              ),
-            totalNetKg:
-              sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
-                Number,
-              ),
-          })
-          .from(operationRecords)
-          .where(matching),
+    db
+      .select({
+        count: count(),
+        totalRows:
+          sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), json_extract(${operationRecords.data}, '$.totalBoxes'), 0) as signed)), 0)`.mapWith(
+            Number,
+          ),
+        totalNetKg:
+          sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(Number),
+      })
+      .from(operationRecords)
+      .where(matching),
   ]);
 
   const page = rows.slice(0, REGISTER_BATCH);
   const last = page.at(-1);
-  type MatchedAggregate = {
-    count: number;
-    totalRows?: number;
-    totalLots?: number;
-    totalBoxes?: number;
-    totalCones?: number;
-    totalNetKg?: number;
+  const summary: ChallanSummary = {
+    total: totals[0]?.total ?? 0,
+    count: matched[0]?.count ?? 0,
+    totalRows: matched[0]?.totalRows ?? 0,
+    totalNetKg: matched[0]?.totalNetKg ?? 0,
   };
-  const total = totals[0]?.total ?? 0;
-  let summary: OperationSummary[K];
-  if (totals[0] && (matched as MatchedAggregate[])[0]) {
-    summary = {
-      total,
-      ...(matched as MatchedAggregate[])[0],
-    } as OperationSummary[K];
-  } else {
-    summary = (
-      kind === "challan"
-        ? { total: 0, count: 0, totalRows: 0, totalNetKg: 0 }
-        : {
-            total: 0,
-            count: 0,
-            totalLots: 0,
-            totalBoxes: 0,
-            totalCones: 0,
-            totalNetKg: 0,
-          }
-    ) as OperationSummary[K];
-  }
-
-  const records: OperationRecord[] = page.flatMap((item) => {
-    const record = safeDecodeOperationRecord(kind, item.row);
-    return record ? [record] : [];
-  });
   return {
-    records: records as OperationRecords[K][],
+    records: page.flatMap((item): ChallanRegisterRecord[] => {
+      if (item.row.kind === "job_work") {
+        const record = safeDecodeOperationRecord("job_work", item.row);
+        return record ? [{ kind: "job_work", ...record }] : [];
+      }
+      const record = safeDecodeOperationRecord("challan", item.row);
+      return record ? [{ kind: "challan", ...record }] : [];
+    }),
     summary,
     next:
       last && rows.length > REGISTER_BATCH
@@ -379,519 +304,6 @@ export async function getOperationRecordDetail<K extends OperationKind>(
   return {
     record: record as OperationRecords[K],
   };
-}
-
-function todayIstIso(): string {
-  return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-}
-
-function financialYearDateBounds(iso: string): { first: string; last: string } {
-  const key = financialYearKey(iso) || financialYearKey(todayIstIso());
-  const start = Number(key.slice(0, 4));
-  return { first: `${start}-04-01`, last: `${start + 1}-03-31` };
-}
-
-type StoredSeriesNumber = {
-  series: string;
-  number: number;
-  financialYear: string;
-  date: string;
-};
-
-type SeriesFormat = { prefix: string; suffix: string };
-
-/** Extracts the running number from a document number in one series format. */
-function parseSeriesNumber(
-  documentNo: string,
-  format: SeriesFormat,
-): number | null {
-  const head = format.prefix.trim();
-  const separator = head && !/[-/]$/.test(head) ? "-" : "";
-  const start = `${head}${separator}`;
-  const tail = format.suffix.trim();
-  if (!documentNo.startsWith(start) || !documentNo.endsWith(tail)) return null;
-  if (documentNo.length < start.length + tail.length) return null;
-  const middle = documentNo.slice(
-    start.length,
-    tail ? documentNo.length - tail.length : documentNo.length,
-  );
-  if (!/^\d+$/.test(middle)) return null;
-  const number = Number(middle);
-  return Number.isSafeInteger(number) && number > 0 ? number : null;
-}
-
-/**
- * Reads one stored document's series and running number for counter recovery.
- * An unreadable row is skipped instead of blocking later saves or reads.
- */
-function readStoredSeriesNumber(
-  data: string,
-  formatFor: (series: string) => SeriesFormat,
-): StoredSeriesNumber | null {
-  try {
-    const value = JSON.parse(data) as Record<string, unknown>;
-    const challanNo =
-      typeof value.challanNo === "string" ? value.challanNo : "";
-    const series =
-      typeof value.seriesCode === "string" && value.seriesCode
-        ? value.seriesCode
-        : "";
-    if (!series || !challanNo) return null;
-    const number =
-      parseSeriesNumber(challanNo, formatFor(series)) ??
-      parseSeriesNumber(challanNo, { prefix: series, suffix: "" });
-    if (number === null) return null;
-    return {
-      series,
-      number,
-      financialYear:
-        typeof value.financialYear === "string" ? value.financialYear : "",
-      date: typeof value.date === "string" ? value.date : "",
-    };
-  } catch {
-    return null;
-  }
-}
-
-type SeriesConfig = SeriesFormat & { reset: boolean };
-
-async function seriesConfig(
-  db: Db,
-  company: string,
-  series: string,
-  lock = false,
-): Promise<SeriesConfig> {
-  const query = db
-    .select({
-      reset: operationSeriesSettings.resetOnFinancialYear,
-      prefix: operationSeriesSettings.prefix,
-      suffix: operationSeriesSettings.suffix,
-    })
-    .from(operationSeriesSettings)
-    .where(
-      and(
-        eq(operationSeriesSettings.companyId, company),
-        eq(operationSeriesSettings.series, series),
-      ),
-    )
-    .limit(1);
-  const [row] = await (lock ? query.for("update") : query);
-  return {
-    reset: Boolean(row?.reset),
-    prefix: row?.prefix ?? series,
-    suffix: row?.suffix ?? "",
-  };
-}
-
-async function nextSequenceForSeries(
-  db: Db,
-  company: string,
-  series: string,
-  resetOnFinancialYear: boolean,
-  date: string,
-  format: SeriesFormat,
-  lock = false,
-): Promise<number> {
-  const fyBucket = resetOnFinancialYear ? financialYearKey(date) : "";
-  const counter = db
-    .select({ next: operationSequences.nextNumber })
-    .from(operationSequences)
-    .where(
-      and(
-        eq(operationSequences.scope, company),
-        eq(operationSequences.series, series),
-        eq(operationSequences.financialYear, fyBucket),
-      ),
-    )
-    .limit(1);
-  const [row] = await (lock ? counter.for("update") : counter);
-  if (row) return row.next;
-  // No counter row yet (first number in this series or after a numbering-mode
-  // switch): seed from the highest number already issued instead of restarting
-  // at 1. The scan stays bounded to this series, and to the financial year
-  // when the series resets yearly.
-  const { first, last } = financialYearDateBounds(date);
-  const issuedYear = sql<
-    string | null
-  >`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`;
-  const yearCondition = or(
-    eq(issuedYear, financialYearLabel(date)),
-    and(
-      or(isNull(issuedYear), eq(issuedYear, "")),
-      gte(operationRecords.date, first),
-      lte(operationRecords.date, last),
-    ),
-  );
-  const issued = db
-    .select({ data: operationRecords.data })
-    .from(operationRecords)
-    .where(
-      and(
-        series === JOB_WORK_SERIES.send
-          ? eq(operationRecords.kind, "job_work")
-          : eq(operationRecords.kind, "challan"),
-        eq(operationRecords.companyId, company),
-        resetOnFinancialYear ? yearCondition : undefined,
-        series === JOB_WORK_SERIES.send
-          ? undefined
-          : sql`json_unquote(json_extract(${operationRecords.data}, '$.seriesCode')) = ${series}`,
-      ),
-    );
-  const existing = await (lock ? issued.for("update") : issued);
-  let maxSeq = 0;
-  for (const item of existing) {
-    const parsed = readStoredSeriesNumber(item.data, (issuedSeries) =>
-      issuedSeries === series ? format : { prefix: issuedSeries, suffix: "" },
-    );
-    if (!parsed || parsed.series !== series) continue;
-    if (parsed.number > maxSeq) maxSeq = parsed.number;
-  }
-  return maxSeq + 1;
-}
-
-export async function listChallanSeriesSettings(
-  db: Db,
-  company: string,
-  date = todayIstIso(),
-): Promise<ChallanSeriesSetting[]> {
-  const settingRows = await db
-    .select()
-    .from(operationSeriesSettings)
-    .where(eq(operationSeriesSettings.companyId, company));
-  const seriesCodeExpr = sql<string>`json_unquote(json_extract(${operationRecords.data}, '$.seriesCode'))`;
-  const issuedSeriesRows = await db
-    .select({
-      seriesCode: seriesCodeExpr,
-      challanType: sql<
-        string | null
-      >`min(json_unquote(json_extract(${operationRecords.data}, '$.challanType')))`.as(
-        "challan_type",
-      ),
-      customHeading: sql<
-        string | null
-      >`min(json_unquote(json_extract(${operationRecords.data}, '$.customHeading')))`.as(
-        "custom_heading",
-      ),
-    })
-    .from(operationRecords)
-    .where(
-      and(
-        eq(operationRecords.kind, "challan"),
-        eq(operationRecords.companyId, company),
-      ),
-    )
-    .groupBy(seriesCodeExpr);
-  const sequenceRows = await db
-    .select()
-    .from(operationSequences)
-    .where(eq(operationSequences.scope, company));
-
-  const resets = new Map(
-    settingRows.map((row) => [row.series, Boolean(row.resetOnFinancialYear)]),
-  );
-  const stored = new Map(
-    settingRows.map((row) => [
-      row.series,
-      {
-        label: row.label ?? "",
-        challanType: row.challanType ?? "",
-        terms: row.terms ?? "",
-        prefix: row.prefix,
-        suffix: row.suffix,
-      },
-    ]),
-  );
-  const BUILT_IN_TYPES: ReadonlyMap<string, ChallanType> = new Map([
-    [CHALLAN_SERIES.delivery, "delivery"],
-    [CHALLAN_SERIES.custom, "custom"],
-    [JOB_WORK_SERIES.send, "custom"],
-  ]);
-  const meta = new Map<
-    string,
-    { challanType: ChallanType | null; label: string; isCustom: boolean }
-  >([
-    [
-      CHALLAN_SERIES.delivery,
-      {
-        challanType: "delivery",
-        label: CHALLAN_SERIES_LABELS.delivery,
-        isCustom: false,
-      },
-    ],
-    [
-      CHALLAN_SERIES.custom,
-      {
-        challanType: "custom",
-        label: CHALLAN_SERIES_LABELS.custom,
-        isCustom: false,
-      },
-    ],
-    [
-      JOB_WORK_SERIES.send,
-      {
-        challanType: "custom",
-        label: JOB_WORK_SERIES_LABELS.send,
-        isCustom: false,
-      },
-    ],
-  ]);
-
-  for (const row of issuedSeriesRows) {
-    if (
-      row.seriesCode &&
-      !isReservedSeriesCode(row.seriesCode) &&
-      !meta.has(row.seriesCode) &&
-      challanSeriesSchema.safeParse(row.seriesCode).success
-    ) {
-      meta.set(row.seriesCode, {
-        challanType:
-          row.challanType === "delivery" || row.challanType === "custom"
-            ? row.challanType
-            : "custom",
-        label: row.customHeading || row.seriesCode,
-        isCustom: true,
-      });
-    }
-  }
-  for (const row of settingRows) {
-    if (
-      !isReservedSeriesCode(row.series) &&
-      !meta.has(row.series) &&
-      challanSeriesSchema.safeParse(row.series).success
-    ) {
-      const savedType = stored.get(row.series)?.challanType;
-      meta.set(row.series, {
-        challanType:
-          savedType === "delivery" || savedType === "custom" ? savedType : null,
-        label: stored.get(row.series)?.label || row.series,
-        isCustom: true,
-      });
-    }
-  }
-  for (const row of sequenceRows) {
-    if (
-      !isReservedSeriesCode(row.series) &&
-      !meta.has(row.series) &&
-      challanSeriesSchema.safeParse(row.series).success
-    ) {
-      meta.set(row.series, {
-        challanType: null,
-        label: row.series,
-        isCustom: true,
-      });
-    }
-  }
-
-  // Stored label and challanType refine custom series; built-ins keep their
-  // own type and label whatever the stored row says.
-  for (const [series, info] of meta) {
-    const saved = stored.get(series);
-    if (!saved) continue;
-    if (info.isCustom) {
-      if (saved.label) info.label = saved.label;
-      if (saved.challanType === "delivery" || saved.challanType === "custom") {
-        info.challanType = saved.challanType;
-      }
-    }
-  }
-
-  const financialYear = financialYearLabel(date);
-  const year = financialYearKey(date);
-  const nextBySeries = new Map(
-    sequenceRows
-      .filter(
-        (row) => row.financialYear === (resets.get(row.series) ? year : ""),
-      )
-      .map((row) => [row.series, row.nextNumber]),
-  );
-  // Series without a counter row for this bucket fall back to the highest
-  // number already issued. One grouped read answers all of them: a transaction
-  // here must never query once per series.
-  const scannedSeries = [...meta.keys()].filter(
-    (series) => nextBySeries.get(series) === undefined,
-  );
-  const scannedSeriesSet = new Set(scannedSeries);
-  const maxIssued = new Map<string, number>();
-  const formatOf = (series: string): SeriesFormat => {
-    const saved = stored.get(series);
-    return {
-      prefix: saved?.prefix ?? series,
-      suffix: saved?.suffix ?? "",
-    };
-  };
-  const readIssued = (rows: { data: string }[]) => {
-    for (const item of rows) {
-      const parsed = readStoredSeriesNumber(item.data, formatOf);
-      if (!parsed || !scannedSeriesSet.has(parsed.series)) continue;
-      if (
-        (resets.get(parsed.series) ?? false) &&
-        (parsed.financialYear || financialYearLabel(parsed.date)) !==
-          financialYear
-      )
-        continue;
-      if (parsed.number > (maxIssued.get(parsed.series) ?? 0))
-        maxIssued.set(parsed.series, parsed.number);
-    }
-  };
-  const scannedChallans = scannedSeries.filter(
-    (series) => series !== JOB_WORK_SERIES.send,
-  );
-  const scannedJobWork = scannedSeries.filter(
-    (series) => series === JOB_WORK_SERIES.send,
-  );
-  if (scannedChallans.length) {
-    const issued = await db
-      .select({ data: operationRecords.data })
-      .from(operationRecords)
-      .where(
-        and(
-          eq(operationRecords.kind, "challan"),
-          eq(operationRecords.companyId, company),
-          inArray(seriesCodeExpr, scannedChallans),
-        ),
-      );
-    readIssued(issued);
-  }
-  if (scannedJobWork.length) {
-    const issued = await db
-      .select({ data: operationRecords.data })
-      .from(operationRecords)
-      .where(
-        and(
-          eq(operationRecords.kind, "job_work"),
-          eq(operationRecords.companyId, company),
-        ),
-      );
-    readIssued(issued);
-  }
-  const results: ChallanSeriesSetting[] = [];
-  for (const [series, info] of meta) {
-    const resetOnFinancialYear = resets.get(series) ?? false;
-    const next = nextBySeries.get(series) ?? (maxIssued.get(series) ?? 0) + 1;
-    const format = formatOf(series);
-    results.push({
-      series,
-      challanType: info.isCustom
-        ? info.challanType
-        : (BUILT_IN_TYPES.get(series) ?? null),
-      label: info.label,
-      terms: stored.get(series)?.terms ?? "",
-      prefix: format.prefix,
-      suffix: format.suffix,
-      isCustom: info.isCustom,
-      resetOnFinancialYear,
-      financialYear,
-      nextNumber: formatOperationNumber(format.prefix, next, format.suffix),
-    });
-  }
-  return results;
-}
-
-export async function saveChallanSeriesSettings(
-  db: Database,
-  auth: Actor,
-  input: ChallanSeriesSettingsSave,
-): Promise<ChallanSeriesSetting[]> {
-  await businessTransaction(db, auth, async (tx) => {
-    if (input.settings.some((item) => isReservedSeriesCode(item.series))) {
-      throw new RegisterError("invalid_request", 400);
-    }
-    await lockOperationCompany(tx, input.companyId);
-    const now = new Date().toISOString();
-    if (input.settings.length) {
-      const stored = await tx
-        .select()
-        .from(operationSeriesSettings)
-        .where(eq(operationSeriesSettings.companyId, input.companyId));
-      await tx
-        .insert(operationSeriesSettings)
-        .values(
-          input.settings.map((item) => ({
-            companyId: input.companyId,
-            series: item.series,
-            resetOnFinancialYear: item.resetOnFinancialYear ? 1 : 0,
-            label: item.label || null,
-            challanType: item.challanType ?? null,
-            terms: item.terms || null,
-            prefix: item.prefix === undefined ? null : item.prefix,
-            suffix: item.suffix || null,
-            updatedAt: now,
-          })),
-        )
-        .onDuplicateKeyUpdate({
-          set: {
-            resetOnFinancialYear: sql`values(${sql.identifier(operationSeriesSettings.resetOnFinancialYear.name)})`,
-            label: sql`values(${sql.identifier(operationSeriesSettings.label.name)})`,
-            challanType: sql`values(${sql.identifier(operationSeriesSettings.challanType.name)})`,
-            terms: sql`values(${sql.identifier(operationSeriesSettings.terms.name)})`,
-            prefix: sql`case when values(${sql.identifier(operationSeriesSettings.prefix.name)}) is null then ${sql.identifier(operationSeriesSettings.prefix.name)} else values(${sql.identifier(operationSeriesSettings.prefix.name)}) end`,
-            suffix: sql`values(${sql.identifier(operationSeriesSettings.suffix.name)})`,
-            updatedAt: now,
-          },
-        });
-      await recordHistory(
-        tx,
-        historyActor(auth),
-        seriesSettingHistory(input.companyId, stored, input.settings),
-      );
-    }
-  });
-  // The settings read runs after commit: a read failure leaves the save
-  // committed while the route reports an error, and concurrent saves can
-  // interleave across the read. Settings saves are rare, so the shorter
-  // transaction is the accepted tradeoff.
-  return listChallanSeriesSettings(db, input.companyId);
-}
-
-async function allocate(
-  tx: Transaction,
-  scope: string,
-  series: string,
-  count: number,
-  financialYear = "",
-  initialNext = 1,
-) {
-  await tx
-    .insert(operationSequences)
-    .values({ scope, series, financialYear, nextNumber: initialNext })
-    .onDuplicateKeyUpdate({ set: { scope } });
-  const predicate = and(
-    eq(operationSequences.scope, scope),
-    eq(operationSequences.series, series),
-    eq(operationSequences.financialYear, financialYear),
-  );
-  const [row] = await tx
-    .select({ next: operationSequences.nextNumber })
-    .from(operationSequences)
-    .where(predicate)
-    .for("update");
-  if (!row || row.next + count > 2_147_483_647) {
-    throw new RegisterError("operation_number_unavailable");
-  }
-  await tx
-    .update(operationSequences)
-    .set({ nextNumber: row.next + count })
-    .where(predicate);
-  return row.next;
-}
-
-/** Both counters retain issued numbers when the firm switches numbering modes. */
-async function rememberChallanNumber(
-  tx: Transaction,
-  scope: string,
-  series: string,
-  financialYear: string,
-  number: number,
-) {
-  const nextNumber = number + 1;
-  await tx
-    .insert(operationSequences)
-    .values({ scope, series, financialYear, nextNumber })
-    .onDuplicateKeyUpdate({
-      set: {
-        nextNumber: sql`greatest(${operationSequences.nextNumber}, ${nextNumber})`,
-      },
-    });
 }
 
 type ReferenceOptions = {
@@ -1091,7 +503,6 @@ export function saveOperationRecord(
         const old = previous;
         const fields = save.input.fields;
         assertCustomChallanStandalone(fields);
-        assertSeriesCodeAvailable(fields.seriesCode);
         const resolved = await validateChallanReferences(tx, fields, {
           allowDeletedParty: old?.partyId === fields.partyId,
           allowMissingLocation:
@@ -1255,47 +666,15 @@ export function saveOperationRecord(
           });
         }
 
-        let number = old?.challanNo;
-        if (!number) {
-          const config = await seriesConfig(
+        const numbered =
+          old ??
+          (await takeChallanNumber(
             tx,
             company,
-            fields.seriesCode,
-            true,
-          );
-          const reset = config.reset;
-          const year = financialYearKey(fields.date);
-          const fyBucket = reset ? year : "";
-          const initialNext = await nextSequenceForSeries(
-            tx,
-            company,
-            fields.seriesCode,
-            reset,
+            fields.typeId,
+            fields.challanType,
             fields.date,
-            config,
-            true,
-          );
-          const assigned = await allocate(
-            tx,
-            company,
-            fields.seriesCode,
-            1,
-            fyBucket,
-            initialNext,
-          );
-          await rememberChallanNumber(
-            tx,
-            company,
-            fields.seriesCode,
-            reset ? "" : year,
-            assigned,
-          );
-          number = formatOperationNumber(
-            config.prefix,
-            assigned,
-            config.suffix,
-          );
-        }
+          ));
         record = buildChallanRecord(
           {
             ...save.input,
@@ -1308,7 +687,7 @@ export function saveOperationRecord(
           old,
           recordId,
           now,
-          number,
+          numbered,
         );
         if (old) await addMissingOrderNames(tx, old.rows, orderNames);
         history.push(

@@ -440,7 +440,9 @@ div.jw-reject-check {
 
 .jw-send-header {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 11rem) auto;
+  grid-template-columns:
+    minmax(0, 14rem) minmax(0, 11rem) minmax(0, 1fr)
+    minmax(0, 1fr);
   gap: var(--space-grid);
   align-items: start;
 }
@@ -454,77 +456,6 @@ div.jw-reject-check {
 @media (width < 768px) {
   .jw-send-header {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .jw-send-top {
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-surface);
-    background: var(--card);
-    padding: var(--space-4);
-  }
-}
-
-.jw-send-header > .jw-switch-row {
-  align-self: end;
-  min-height: var(--control-h);
-}
-
-.jw-switch-row {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  min-height: var(--touch-min);
-  cursor: pointer;
-  user-select: none;
-  font-size: var(--text-body);
-  font-weight: 500;
-}
-
-.jw-switch-track {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 42px;
-  height: 24px;
-  flex-shrink: 0;
-  border-radius: var(--radius-full);
-  border: var(--border-w) solid var(--input);
-  background: var(--muted);
-  padding: 2px;
-  transition:
-    background-color var(--duration-fast) var(--ease-feedback),
-    border-color var(--duration-fast) var(--ease-feedback);
-}
-
-.jw-switch-track[data-checked] {
-  background: var(--primary);
-  border-color: var(--primary);
-}
-
-.jw-switch-thumb {
-  display: block;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-full);
-  background: var(--card);
-  transition: transform var(--duration-fast) var(--ease-spring);
-}
-
-.jw-switch-track[data-checked] .jw-switch-thumb {
-  transform: translateX(18px);
-}
-
-.jw-switch-track:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-
-@media (forced-colors: active) {
-  .jw-switch-track[data-checked] {
-    background: Highlight;
-    border-color: Highlight;
-  }
-  .jw-switch-thumb {
-    background: Canvas;
   }
 }
 

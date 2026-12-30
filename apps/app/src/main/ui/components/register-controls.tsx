@@ -81,7 +81,7 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { nearestScrollContainer } from "@/ui/components/work-page";
+import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 import { cn } from "@/ui/lib/cn";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming } from "@/ui/lib/motion";

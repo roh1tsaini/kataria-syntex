@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { ChevronDown, Plus, Printer } from "lucide-react";
 import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton, TextBar } from "@/ui/components/motion";
+import { RegisterCard } from "@/ui/components/register-card";
 import { LoadingBadge } from "@/ui/components/register-loading";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Textarea } from "@/ui/components/ui/textarea";
@@ -11,13 +12,21 @@ import { usePageHeading } from "@/ui/components/page-heading";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
+import {
+  WorkLayerContext,
+  useWorkPresentation,
+  type WorkPageWidth,
+} from "@/ui/lib/work-layer-context";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
 // The work page geometry this placeholder borrows rides with it, so the page
 // header and body never paint unstyled while the route chunk loads.
 import "@/ui/components/shell.css";
 import "@/ui/components/box-rows.css";
 import "@/ui/components/challan-delivery.css";
-import "@/ui/components/challan-series-page.css";
+import "@/ui/components/challan-types.css";
+import "@/ui/components/work-window.css";
+import "@/ui/styles/masters.css";
+import "@/ui/components/settings-group.css";
 import "@/ui/components/job-lots/job-lots.css";
 import "@/ui/styles/draft-forms.css";
 import "@/ui/styles/job-work.css";
@@ -39,179 +48,121 @@ function SkeletonBack({
   );
 }
 
-/** The series names in the wide window's rail while they load. */
-export function SeriesRailSkeleton() {
-  return [0, 1, 2].map((row) => (
-    <div
-      key={row}
-      className="settings-nav-item challan-series-nav-item"
-      aria-current={row === 0 ? "page" : undefined}
-      aria-hidden
-    >
-      <span className="challan-series-nav-copy">
-        <span className="challan-series-nav-code">
-          <TextBar className="w-8" />
-        </span>
-        <span className="challan-series-nav-label">
-          <TextBar className="w-24" />
-        </span>
-      </span>
-    </div>
-  ));
+/** The firm's challan types while they load. */
+export function ChallanTypeRowsSkeleton() {
+  return (
+    <RegisterCard>
+      <div
+        className="draft-list"
+        role="status"
+        aria-label="Loading challan types…"
+      >
+        {[0, 1].map((row) => (
+          <div key={row} className="draft-row" aria-hidden>
+            <div className="register-record draft-row-text">
+              <span className="record-link draft-row-title">
+                <TextBar className="w-40" />
+              </span>
+              <p className="register-record-secondary">
+                <TextBar className="w-24" />
+              </p>
+            </div>
+            <div className="challan-type-next">
+              <span className="challan-type-next-label">Next number</span>
+              <span className="challan-type-next-value">
+                <TextBar className="w-14" />
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </RegisterCard>
+  );
 }
 
-/** One series' settings while they load. */
-export function SeriesFormSkeleton() {
-  const wide = useWideLayout();
+export function ChallanTypesSkeleton({ onBack }: { onBack: () => void }) {
   return (
-    <section
-      className="challan-series-selected"
-      role="status"
-      aria-label="Loading series…"
+    <WorkLayerFrame
+      width="compact"
+      title="Challan types"
+      onBack={onBack}
+      actions={
+        <Button disabled>
+          <Plus aria-hidden />
+          Add type
+        </Button>
+      }
     >
-      <div className="challan-series-summary" aria-hidden>
-        <div className="challan-series-summary-head">
-          {!wide && (
-            <h2 className="section-title">
-              <TextBar className="w-32" />
-            </h2>
-          )}
-          <div className="challan-series-badges">
-            <span className="challan-series-code">
-              <TextBar className="w-8" />
-            </span>
-          </div>
-        </div>
-        <dl className="challan-series-facts">
-          {["Numbering", "Financial year"].map((label) => (
-            <div key={label} className="challan-series-fact">
-              <dt className="challan-series-fact-label">{label}</dt>
-              <dd className="challan-series-fact-value">
-                <TextBar className="w-20" />
-              </dd>
+      <ChallanTypeRowsSkeleton />
+    </WorkLayerFrame>
+  );
+}
+
+/** One challan type's form while it loads. */
+export function ChallanTypeFormSkeleton({
+  editing = false,
+  onBack,
+}: {
+  editing?: boolean;
+  onBack: () => void;
+}) {
+  return (
+    <WorkLayerFrame
+      width="form"
+      title={editing ? undefined : "Add challan type"}
+      onBack={onBack}
+      actions={
+        <Button disabled>{editing ? "Save changes" : "Add type"}</Button>
+      }
+    >
+      <div className="work-page-form">
+        {editing ? (
+          <p className="challan-type-hint">
+            <TextBar className="w-64" />
+          </p>
+        ) : (
+          <Field>
+            <FieldLabel>What it does</FieldLabel>
+            <div className="tick-choice-list">
+              {["Job work", "Delivery", "Print only"].map((label) => (
+                <div key={label} className="tick-choice-row">
+                  <span className="challan-type-text">
+                    <span className="tick-choice-label">{label}</span>
+                    <span className="challan-type-hint">
+                      <TextBar className="w-56" />
+                    </span>
+                  </span>
+                </div>
+              ))}
             </div>
-          ))}
-        </dl>
-      </div>
-      <section className="challan-series-section" aria-hidden>
-        <h3 className="sub-title">Numbering</h3>
-        <div className="challan-series-fields">
-          <div className="draft-pair-grid">
+          </Field>
+        )}
+        <FieldSkeleton label="Name" />
+        <section className="challan-type-section">
+          <h2 className="sub-title">Numbering</h2>
+          <div className="challan-type-numbers">
             <FieldSkeleton label="Prefix" />
+            <FieldSkeleton label={editing ? "Next number" : "Start from"} />
             <FieldSkeleton label="Suffix" />
           </div>
-          <div className="challan-series-preview">
-            <span className="challan-series-preview-label">Next number</span>
-            <span className="challan-series-preview-value">
+          <div className="challan-type-preview">
+            <span className="challan-type-hint">Next challan prints as</span>
+            <span className="challan-type-preview-value">
               <TextBar className="w-14" />
             </span>
           </div>
-          <div className="challan-series-reset">
-            <span>Reset on 1 April</span>
-            <Skeleton shape="pill" className="h-6 w-10" />
-          </div>
-        </div>
-      </section>
-      <section className="challan-series-section" aria-hidden>
-        <h3 className="sub-title">Terms</h3>
-        <div className="challan-series-fields">
-          <Textarea rows={4} disabled />
-        </div>
-      </section>
-    </section>
-  );
-}
-
-/** The phone page's series choice and Add button while the series load. */
-export function SeriesPickerSkeleton() {
-  return (
-    <div className="challan-series-picker" aria-hidden>
-      <FieldSkeleton label="Series" />
-      <AddButton label="Add custom series" className="challan-series-add" />
-    </div>
-  );
-}
-
-/** Challan series while it opens: the Settings-style window on wide, the
- *  dedicated page on a phone. */
-export function ChallanSeriesSkeleton({ onBack }: { onBack: () => void }) {
-  const wide = useWideLayout();
-  const actions = (
-    <>
-      <Button variant="outline" disabled>
-        Cancel
-      </Button>
-      <Button disabled>Save changes</Button>
-    </>
-  );
-  if (!wide) {
-    return (
-      <WorkLayerFrame
-        width="compact"
-        title="Challan series"
-        onBack={onBack}
-        actions={actions}
-      >
-        <div className="challan-series-phone">
-          <SeriesPickerSkeleton />
-          <SeriesFormSkeleton />
-        </div>
-      </WorkLayerFrame>
-    );
-  }
-  return (
-    <>
-      <span className="sr-only" role="status">
-        Loading challan series…
-      </span>
-      <div
-        data-slot="dialog-overlay"
-        className="fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)"
-        aria-hidden
-      />
-      <div
-        className="ui-dialog settings-dialog challan-series-dialog fixed z-(--z-overlay) rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
-        aria-hidden
-      >
-        <header className="settings-dialog-header">
-          <h2 className="settings-dialog-title font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-section)">
-            Challan series
-          </h2>
-          <span className="settings-dialog-separator" aria-hidden="true">
-            /
-          </span>
-          <p className="settings-dialog-section-title">
-            <TextBar className="w-32" />
-          </p>
-          <CloseButton
-            label="Close challan series"
-            className="settings-dialog-close"
-            disabled
-          />
-        </header>
-        <div className="settings-dialog-body">
-          <nav className="settings-dialog-navigation challan-series-navigation">
-            <div className="settings-nav-group">
-              <p className="settings-nav-category">Challan types</p>
-              <div className="settings-nav-list">
-                <SeriesRailSkeleton />
-              </div>
+          <div className="settings-list">
+            <div className="settings-list-row">
+              <p className="settings-list-title settings-list-main">
+                Start again from 1 every 1 April
+              </p>
+              <Skeleton shape="pill" className="h-6 w-10" />
             </div>
-            <AddButton
-              label="Add custom series"
-              size="sm"
-              className="challan-series-add"
-            />
-          </nav>
-          <div className="settings-dialog-main challan-series-main">
-            <section className="settings-dialog-pane challan-series-pane">
-              <SeriesFormSkeleton />
-            </section>
-            <footer className="challan-series-footer">{actions}</footer>
           </div>
-        </div>
+        </section>
+        <FieldSkeleton label="Terms" area />
       </div>
-    </>
+    </WorkLayerFrame>
   );
 }
 
@@ -252,8 +203,80 @@ export function OrderDetailsWindowSkeleton({ title }: { title?: string }) {
   );
 }
 
-/** The page heading every work layer paints while it loads. */
-function WorkLayerFrame({
+type FrameProps = {
+  width: WorkPageWidth;
+  title?: string;
+  description?: ReactNode;
+  onBack: () => void;
+  backLabel?: string;
+  actions?: ReactNode;
+  actionsClassName?: string;
+  children: ReactNode;
+};
+
+/** What a work layer paints while it loads: a window or a whole page, exactly
+ *  as the layer itself will open. */
+function WorkLayerFrame(props: FrameProps) {
+  return useWorkPresentation(props.width) === "window" ? (
+    <WindowFrame {...props} />
+  ) : (
+    <PageFrame {...props} />
+  );
+}
+
+/** `WorkWindow` without its dialog, so the frame costs no overlay code. */
+function WindowFrame({
+  title,
+  description,
+  onBack,
+  actions,
+  children,
+}: FrameProps) {
+  const { top, overWindow } = useContext(WorkLayerContext);
+  if (!top) return null;
+  return (
+    <>
+      <span className="sr-only" role="status">
+        Loading…
+      </span>
+      <div
+        data-slot="dialog-overlay"
+        className="fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)"
+        aria-hidden
+      />
+      <div className="ui-dialog ui-form-dialog master-dialog work-window fixed z-(--z-overlay) flex flex-col overflow-hidden rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none">
+        <div className="master-dialog-header">
+          {overWindow && <BackButton label="Back" onClick={onBack} />}
+          <div className="work-window-heading">
+            <h2
+              data-slot="dialog-title"
+              className="font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-section)"
+            >
+              {title ?? <TextBar className="w-48" />}
+            </h2>
+            {description && (
+              <p className="work-window-description">{description}</p>
+            )}
+          </div>
+          {!overWindow && (
+            <CloseButton className="master-dialog-close" onClick={onBack} />
+          )}
+        </div>
+        <div className="master-dialog-body work-window-body" aria-hidden>
+          {children}
+        </div>
+        {actions && (
+          <div className="master-dialog-footer" aria-hidden>
+            {actions}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The page heading every full-page layer paints while it loads. */
+function PageFrame({
   width,
   title,
   description,
@@ -262,16 +285,7 @@ function WorkLayerFrame({
   actions,
   actionsClassName,
   children,
-}: {
-  width: "form" | "compact" | "standard" | "wide";
-  title?: string;
-  description?: ReactNode;
-  onBack: () => void;
-  backLabel?: string;
-  actions?: ReactNode;
-  actionsClassName?: string;
-  children: ReactNode;
-}) {
+}: FrameProps) {
   // The placeholder heading is the loaded page's heading, so the phone title
   // pill names this layer exactly as it will once the record arrives.
   const headingRef = usePageHeading(title ?? "");
@@ -581,6 +595,7 @@ export function FormLayerSkeleton({
       <WorkLayerFrame
         width="wide"
         title={title}
+        description={editing ? null : <TextBar className="w-36" />}
         onBack={onBack}
         actionsClassName="form-page-actions"
         actions={
@@ -600,8 +615,8 @@ export function FormLayerSkeleton({
       >
         <div className="work-page-form">
           <div className="receipt-details-grid challan-header-grid">
+            <FieldSkeleton label="Challan type" />
             <FieldSkeleton label="Challan date" />
-            <FieldSkeleton label="Challan type" className="md:min-w-53" />
             <div className="party-address-pair">
               <FieldSkeleton label="Party" />
               <FieldSkeleton label="Address" />
@@ -652,6 +667,7 @@ export function FormLayerSkeleton({
       // first paint.
       description={editing ? null : <TextBar className="w-36" />}
       onBack={onBack}
+      actionsClassName="form-page-actions"
       actions={
         <>
           {!editing && (
@@ -663,20 +679,17 @@ export function FormLayerSkeleton({
             <Printer aria-hidden />
             Save &amp; print
           </Button>
-          <Button disabled>Save</Button>
+          <Button disabled>{save ?? "Save challan"}</Button>
         </>
       }
     >
       <div className="grid gap-(--space-4)">
         <section className="jw-send-top">
           <div className="jw-send-header">
+            <FieldSkeleton label="Challan type" />
+            <FieldSkeleton label="Challan date" />
             <FieldSkeleton label="Job worker" />
             <FieldSkeleton label="Address" />
-            <FieldSkeleton label="Date" />
-            <div className="jw-switch-row">
-              <Skeleton shape="pill" className="h-6 w-10" />
-              <span>Make challan</span>
-            </div>
           </div>
         </section>
         <section className="grid gap-(--space-3)">

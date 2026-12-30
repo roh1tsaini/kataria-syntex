@@ -261,20 +261,32 @@ flowchart LR
 - Receiving more yarn than sent from a job worker is allowed. The app shows a clear warning banner, and Match & Analysis flags it as `Received more than sent`.
 - Manual actions stay allowed even with pending weight remaining. On Orders, completing or cancelling an order with pending weight asks for confirmation showing that pending weight, while reopening moves the order back to Open directly without a pending-weight warning. On Job Work Challans, closing or reopening with pending weight asks for confirmation showing that pending weight. Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` warns inline when weight remains pending after that receive and asks for confirmation before closing them; saving without closing is unaffected.
 
+### Challans in one place
+
+- Every challan of every type is made, listed, searched, printed and edited under **Challans**.
+- **Job Work** is for tracking yarn: what is lying with each job worker, returns, rejects and re-dyeing. Its **New challan** button is a shortcut into Challans.
+- A job work challan is one record. Challans shows its paper and Job Work shows its yarn, and nothing is entered twice.
+
 ### Challan types
 
-| Type             | Series                             | Links and order effects                                                                        |
-| ---------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Job Work Challan | `JW1`, stored as `job_work_send`   | One record owned by the Job Work tab; incoming yarn is a linked `Job Work Receive` (`JWR`)     |
-| Delivery Challan | `DC1`                              | Optional Order link; its direct rows count toward Order dispatched                             |
-| Custom Challans  | `CH1` and user-added custom series | Numbering, register and printing only; zero connection to Orders, Job Work or Match & Analysis |
+- Nothing is predefined. A firm starts with no challan types, no codes and no prefixes, and adds each type itself.
+- Each firm has its own types and its own numbers.
+- The first time a challan is made and no type fits, the app asks to set one up right there, once. The challan opens after that.
+- A type has a name, what it does, a prefix, a suffix, a starting number, an optional restart every 1 April, and printed terms. The name prints at the top of the challan.
+- A firm can have several types that do the same thing, such as two delivery types with different prefixes. New challan opens on the type used last.
 
-- There are two built-in challan types, Job Work Challan and Delivery Challan. There is no Return challan type or `RT1` series, and `RT1` is reserved against reuse as a new custom series.
+| What it does | Effect                                                                                    |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| Job work     | Sends yarn to a job worker. The yarn shows on the Job Work page until it is back          |
+| Delivery     | Sends yarn to a party. Its rows can link to an Order and count toward what was dispatched |
+| Print only   | Prints a challan. It never changes Orders or Job Work                                     |
+
+- Renaming a type, or changing its prefix, suffix or numbers, affects new challans only. Challans already made keep the name and number they were printed with.
 - Challan and Job Work Receive rows are entered directly. There is no Packaging workflow, screen, navigation entry, API, record kind, stock pool, carton sequence or import.
 
 ### Challan drafts
 
-- A challan being filled can be saved as a draft. Drafts work for Delivery Challans, Custom Challans including custom series, and Job Work Challans.
+- A challan being filled can be saved as a draft. Drafts work for every challan type.
 - Drafts appear only inside the Challans section. There is no separate Drafts tab in the main navigation.
 - A draft may be incomplete: any field can be empty, including date, party, job worker, rows, weights and remarks.
 - A draft takes no challan number and has no effect on stock, job work balances, orders, reports, exports, dashboards, register counts or numbering.
@@ -296,25 +308,27 @@ flowchart LR
 
 ### Numbering
 
-- Every series numbers automatically in order `1, 2, 3...` per series across `DC1`, `JW1`, `CH1`, `JWR` and custom series.
-- Challan series edits `prefix` and `suffix`, each up to 24 characters.
-- Record numbers support up to 80 characters, covering a 24-character prefix, the running number and a 24-character suffix.
-- A blank `prefix` gives plain numbers (`1`, `2`, `3`). A null `prefix` defaults to the series code. A blank `suffix` adds nothing.
-- A draft does not take a number or advance any series counter.
-- `BOX` may be used as a custom challan series code. It has no carton-numbering meaning.
+- Each challan type counts up by one from the starting number its firm chose.
+- The prefix and suffix are optional, each up to 24 characters. Without them the challan prints a plain number.
+- The next number can be changed at any time. One type never prints the same number twice, so a number already used is refused.
+- With the restart on, the count goes back to 1 every 1 April.
+- A draft does not take a number.
 
 ```mermaid
 flowchart LR
-  Order["Order"] -.->|"optional link"| JWC["Job Work Challan (JW1, job_work_send)"]
-  Order -.->|"optional link"| DC["Delivery Challan (DC1)"]
-  JWC -->|"incoming yarn"| JWR["Job Work Receive (JWR)"]
-  DC -->|"direct rows count toward Order dispatched"| Order
-  JWR --> Rejects["Reject rows: in-app only, never printed on challans, excluded from good totals"]
-  JWR --> Over["Received more than sent: allowed, warning banner, flagged in Match & Analysis"]
-  Custom["Custom Challans (CH1 and user-added series)"] --> Only["Numbering, register and printing only; no Orders, Job Work or Match & Analysis links"]
-  Draft["Challan drafts"] -.->|"Convert once"| DC
-  Draft -.->|"Convert once"| Custom
-  Draft -.->|"Convert once"| JWC
+  New["New challan"] --> Has{"Does the firm have a type for it?"}
+  Has -->|"No"| Setup["Set up a type once: name, what it does, prefix, number"]
+  Has -->|"Yes"| Last["Opens on the type used last"]
+  Setup --> Last
+  Last --> JW["Job work type"]
+  Last --> DC["Delivery type"]
+  Last --> PO["Print only type"]
+  JW --> List["Challans: one list of every challan"]
+  DC --> List
+  PO --> List
+  JW --> Yarn["Job Work page: yarn, returns, rejects"]
+  DC -.->|"optional link"| Order["Order: counted as dispatched"]
+  Button["New challan on the Job Work page"] -.->|"shortcut"| New
 ```
 
 ## Weights and Tare
@@ -335,9 +349,9 @@ flowchart LR
 
 ## Printing
 
-- Challan printed terms come only from **Challan series**.
+- Challan printed terms come only from the challan type.
 - No company-level terms and no default Surat lines.
-- Blank series terms omits the entire Terms & Conditions section.
+- Blank terms omits the entire Terms & Conditions section.
 - Blank Delivery At is omitted.
 - Blank `GSTIN`, `PAN`, contact phone and mobile values are omitted when printing.
 

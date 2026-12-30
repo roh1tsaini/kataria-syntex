@@ -2,6 +2,7 @@ import { devSearchApi } from "./search.ts";
 import { devOperationRegisters } from "./operation-registers.ts";
 import { devMastersApi } from "./masters.ts";
 import { devOrdersApi } from "./orders.ts";
+import { createDevChallanTypes } from "./challan-types.ts";
 import { createDevJobWorkFlow } from "./job-work-flow.ts";
 import type { DevStateSnapshot } from "./state-store.ts";
 import { Hono } from "hono";
@@ -116,8 +117,10 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
       ) => { companyId: string; orderId: string; partyId: string } | null)
     | null = null;
   let flowRef: ReturnType<typeof createDevJobWorkFlow> | null = null;
+  const types = createDevChallanTypes(data.challanTypes);
   const operations = devOperationRegisters(
     data,
+    types,
     (id) => findOrder?.(id) ?? null,
     masters.findMaster,
     () => flowRef,
@@ -182,6 +185,7 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
   };
   const flow = createDevJobWorkFlow(
     data,
+    types,
     () => ({
       allActiveOrders: orders.allActiveOrders,
       findOrder: orders.findOrder,
@@ -606,6 +610,7 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     const ops = operations.exportState();
     const ord = orders.exportState();
     const fl = flow.exportState();
+    const heldTypes = types.exportState();
     return {
       masters: masters.exportState(),
       colorRecipes: ops.colorRecipes,
@@ -613,8 +618,8 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
       orderCounters: ord.counters,
       operationRecords: ops.records,
       drafts: ops.drafts,
-      operationNumbers: ops.numbers,
-      seriesSettings: ops.seriesSettings,
+      operationNumbers: heldTypes.numbers,
+      challanTypes: heldTypes.challanTypes,
       flowRecords: fl.records,
       flowLots: fl.lots,
       flowReturns: fl.returns,
@@ -633,8 +638,10 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
       records: snapshot.operationRecords,
       drafts: snapshot.drafts,
       colorRecipes: snapshot.colorRecipes,
+    });
+    types.replaceState({
       numbers: snapshot.operationNumbers,
-      seriesSettings: snapshot.seriesSettings,
+      challanTypes: snapshot.challanTypes,
     });
     orders.replaceState({
       orders: snapshot.orders,

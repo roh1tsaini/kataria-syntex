@@ -12,7 +12,7 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { hasOpenWorkDialog } from "@/ui/lib/overlay-registry";
-import { nearestScrollContainer } from "@/ui/components/work-page";
+import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
 import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
 import { wideLayoutNow } from "@/ui/hooks/use-form-factor";

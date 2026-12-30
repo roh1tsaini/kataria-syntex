@@ -4,18 +4,17 @@ import {
   challanFieldsSchema,
   challanRecordSchema,
   challanRegisterCriteriaSchema,
-  challanSeriesSettingInputSchema,
+  challanTypeSaveSchema,
 } from "./challan";
 import {
-  CHALLAN_SERIES,
-  CHALLAN_SERIES_LABELS,
-  JOB_WORK_SERIES_LABELS,
+  CHALLAN_TYPES,
   MAX_OPERATION_NUMBER_LENGTH,
   MAX_SERIES_PREFIX_LENGTH,
   MAX_SERIES_SUFFIX_LENGTH,
   challanRowWeights,
   challanTareBreakdown,
   formatOperationNumber,
+  readOperationNumber,
 } from "./challan-core";
 
 const challanRow = {
@@ -35,8 +34,8 @@ const challanRow = {
 const challan = {
   companyId: "company",
   challanType: "delivery" as const,
-  seriesCode: "DC1",
-  customHeading: "",
+  typeId: "dc1",
+  typeName: "Delivery Challan",
   date: "2026-01-02",
   partyId: "party",
   partyName: "Party",
@@ -53,27 +52,13 @@ const looseChallanRow = {
 };
 
 describe("challan and job work links", () => {
-  test("only delivery and custom challan types exist", () => {
-    expect(CHALLAN_SERIES).toEqual({ delivery: "DC1", custom: "CH1" });
-    expect(CHALLAN_SERIES_LABELS).toEqual({
-      delivery: "Delivery challan",
-      custom: "Custom challan",
-    });
-    expect(JOB_WORK_SERIES_LABELS).toEqual({
-      send: "Job Work Challan",
-    });
+  test("a challan type does one of three things", () => {
+    expect(CHALLAN_TYPES).toEqual(["job_work", "delivery", "custom"]);
     expect(
       challanFieldsSchema.safeParse({
         ...challan,
         challanType: "return",
-        seriesCode: "RT1",
-      }).success,
-    ).toBe(false);
-    expect(
-      challanSeriesSettingInputSchema.safeParse({
-        series: "RT1",
-        resetOnFinancialYear: false,
-        challanType: "return",
+        typeId: "rt1",
       }).success,
     ).toBe(false);
     expect(
@@ -104,8 +89,8 @@ describe("challan and job work links", () => {
     const custom = {
       ...challan,
       challanType: "custom" as const,
-      seriesCode: "CH1",
-      customHeading: "Job work finish",
+      typeId: "ch1",
+      typeName: "Job work finish",
       rows: [looseChallanRow],
     };
     expect(challanFieldsSchema.safeParse(custom).success).toBe(true);
@@ -138,187 +123,53 @@ describe("challan and job work links", () => {
     expect(firstRow?.lotId).toBeNull();
   });
 
-  test("a custom challan never takes a job-work or built-in series, but may use BOX", () => {
-    for (const seriesCode of ["JW1", "DC1"]) {
-      expect(
-        challanFieldsSchema.safeParse({
-          ...challan,
-          challanType: "custom",
-          customHeading: "Custom",
-          seriesCode,
-          rows: [looseChallanRow],
-        }).success,
-      ).toBe(false);
-    }
-    expect(
-      challanFieldsSchema.safeParse({
-        ...challan,
-        challanType: "custom",
-        customHeading: "Custom",
-        seriesCode: "BOX",
-        rows: [looseChallanRow],
-      }).success,
-    ).toBe(true);
-  });
+  const type = {
+    companyId: "company",
+    name: "Outward",
+    challanType: "delivery" as const,
+  };
 
-  test("series settings allow JW1 and BOX as custom series", () => {
-    expect(
-      challanSeriesSettingInputSchema.parse({
-        series: "jw1",
-        resetOnFinancialYear: true,
-      }),
-    ).toEqual({
-      series: "JW1",
-      resetOnFinancialYear: true,
-      label: "",
-      terms: "",
+  test("a challan type needs a name and starts with nothing predefined", () => {
+    expect(challanTypeSaveSchema.parse(type)).toEqual({
+      ...type,
+      prefix: "",
       suffix: "",
+      terms: "",
+      resetOnFinancialYear: false,
     });
-    expect(
-      challanSeriesSettingInputSchema.safeParse({
-        series: "BOX",
-        resetOnFinancialYear: true,
-      }).success,
-    ).toBe(true);
+    for (const bad of [
+      { name: "  " },
+      { challanType: "return" },
+      { prefix: "x".repeat(MAX_SERIES_PREFIX_LENGTH + 1) },
+      { suffix: "x".repeat(MAX_SERIES_SUFFIX_LENGTH + 1) },
+      { nextNumber: 0 },
+      { nextNumber: 1.5 },
+    ])
+      expect(challanTypeSaveSchema.safeParse({ ...type, ...bad }).success).toBe(
+        false,
+      );
   });
 
-  test("built-in series keep their type and label, custom series set their own", () => {
-    // A built-in series refuses a different challanType or a label.
-    expect(
-      challanSeriesSettingInputSchema.safeParse({
-        series: "DC1",
-        resetOnFinancialYear: false,
-        challanType: "custom",
-      }).success,
-    ).toBe(false);
-    expect(
-      challanSeriesSettingInputSchema.safeParse({
-        series: "CH1",
-        resetOnFinancialYear: false,
-        label: "My label",
-      }).success,
-    ).toBe(false);
-    // But terms, prefix, suffix and the yearly reset stay editable on
-    // built-ins, including the Job Work Challan series.
-    expect(
-      challanSeriesSettingInputSchema.safeParse({
-        series: "DC1",
-        resetOnFinancialYear: true,
-        terms: "1. Please do not mix lots.",
-      }).success,
-    ).toBe(true);
-    for (const series of ["DC1", "JW1", "CH1"]) {
+  test("a printed number reads back only in its own format", () => {
+    for (const [prefix, suffix] of [
+      ["", ""],
+      ["KS", ""],
+      ["KS/", "/26"],
+      ["", "/26"],
+    ] as const)
       expect(
-        challanSeriesSettingInputSchema.safeParse({
-          series,
-          resetOnFinancialYear: false,
-          prefix: "KS/",
-          suffix: "/26",
-        }).success,
-      ).toBe(true);
-    }
-    expect(
-      challanSeriesSettingInputSchema.parse({
-        series: "JW1",
-        resetOnFinancialYear: true,
-        challanType: "custom",
-        terms: "Job work terms",
-        suffix: "  /26  ",
-      }),
-    ).toEqual({
-      series: "JW1",
-      resetOnFinancialYear: true,
-      challanType: "custom",
-      label: "",
-      terms: "Job work terms",
-      suffix: "/26",
-    });
-    // A user-defined series takes its own label, type and terms.
-    const custom = challanSeriesSettingInputSchema.parse({
-      series: "smp",
-      resetOnFinancialYear: true,
-      label: "Sample Pass",
-      challanType: "custom",
-      terms: "1. Sample not for sale.",
-      suffix: " A ",
-    });
-    expect(custom).toEqual({
-      series: "SMP",
-      resetOnFinancialYear: true,
-      label: "Sample Pass",
-      challanType: "custom",
-      terms: "1. Sample not for sale.",
-      suffix: "A",
-    });
-  });
-
-  test("series suffix trims, defaults blank and stops at 24 characters", () => {
-    expect(
-      challanSeriesSettingInputSchema.parse({
-        series: "DC1",
-        resetOnFinancialYear: false,
-      }).suffix,
-    ).toBe("");
-    expect(
-      challanSeriesSettingInputSchema.safeParse({
-        series: "DC1",
-        resetOnFinancialYear: false,
-        suffix: "x".repeat(MAX_SERIES_SUFFIX_LENGTH),
-      }).success,
-    ).toBe(true);
-    expect(
-      challanSeriesSettingInputSchema.safeParse({
-        series: "DC1",
-        resetOnFinancialYear: false,
-        suffix: "x".repeat(MAX_SERIES_SUFFIX_LENGTH + 1),
-      }).success,
-    ).toBe(false);
-    expect(formatOperationNumber("DC1", 1)).toBe("DC1-1");
-    expect(formatOperationNumber("DC1-", 2, "  A ")).toBe("DC1-2A");
-    expect(formatOperationNumber("JW1", 7, "/26")).toBe("JW1-7/26");
-    expect(formatOperationNumber("KS/", 12, "/26")).toBe("KS/12/26");
-    expect(formatOperationNumber("CH1", 3, "   ")).toBe("CH1-3");
-  });
-
-  test("series prefix trims, stays optional, allows blank and stops at 24 characters", () => {
-    expect(
-      challanSeriesSettingInputSchema.parse({
-        series: "DC1",
-        resetOnFinancialYear: false,
-      }),
-    ).not.toHaveProperty("prefix");
-    expect(
-      challanSeriesSettingInputSchema.parse({
-        series: "DC1",
-        resetOnFinancialYear: false,
-        prefix: "  KS/  ",
-      }).prefix,
-    ).toBe("KS/");
-    expect(
-      challanSeriesSettingInputSchema.parse({
-        series: "DC1",
-        resetOnFinancialYear: false,
-        prefix: "",
-      }).prefix,
-    ).toBe("");
-    expect(
-      challanSeriesSettingInputSchema.safeParse({
-        series: "DC1",
-        resetOnFinancialYear: false,
-        prefix: "x".repeat(MAX_SERIES_PREFIX_LENGTH),
-      }).success,
-    ).toBe(true);
-    expect(
-      challanSeriesSettingInputSchema.safeParse({
-        series: "DC1",
-        resetOnFinancialYear: false,
-        prefix: "x".repeat(MAX_SERIES_PREFIX_LENGTH + 1),
-      }).success,
-    ).toBe(false);
-    expect(formatOperationNumber("", 1)).toBe("1");
+        readOperationNumber(
+          formatOperationNumber(prefix, 12, suffix),
+          prefix,
+          suffix,
+        ),
+      ).toBe(12);
+    expect(readOperationNumber("KS-12", "KS/")).toBeNull();
+    expect(readOperationNumber("KS/12/26", "KS/")).toBeNull();
+    expect(readOperationNumber("12", "KS")).toBeNull();
+    expect(readOperationNumber("", "")).toBeNull();
+    expect(formatOperationNumber("KS-", 2, "  A ")).toBe("KS-2A");
     expect(formatOperationNumber("   ", 2, "/26")).toBe("2/26");
-    expect(formatOperationNumber("KS/", 3)).toBe("KS/3");
-    expect(formatOperationNumber("DC1", 4, "A")).toBe("DC1-4A");
   });
 
   test("maximum formatted operation numbers pass every record schema", () => {

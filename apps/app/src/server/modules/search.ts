@@ -16,7 +16,6 @@ import type {
   SearchHit,
   ServerSearchCategory,
 } from "@kataria-syntex/shared/search-core";
-import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
   colors,
@@ -44,11 +43,6 @@ const likePattern = (q: string) =>
 const asciiOnly = (value: string) =>
   [...value].every((character) => character.charCodeAt(0) < 128);
 type Query = { company?: string; q: string; category?: ServerSearchCategory };
-
-const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
-  delivery: "Delivery",
-  custom: "Custom",
-};
 
 /** Only the areas the person can view are searched, so nothing else leaks. */
 export async function searchWorkspaceData(
@@ -224,12 +218,9 @@ export async function searchWorkspaceData(
               partyName: sql<
                 string | null
               >`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
-              challanType: sql<
+              typeName: sql<
                 string | null
-              >`json_unquote(json_extract(${operationRecords.data}, '$.challanType'))`,
-              customHeading: sql<
-                string | null
-              >`json_unquote(json_extract(${operationRecords.data}, '$.customHeading'))`,
+              >`json_unquote(json_extract(${operationRecords.data}, '$.typeName'))`,
             })
             .from(operationRecords)
             .where(
@@ -239,11 +230,10 @@ export async function searchWorkspaceData(
                 isNull(operationRecords.deletedAt),
                 or(
                   compactOrLike(recordField("$.challanNo")),
-                  like(recordField("$.seriesCode")),
                   like(recordField("$.financialYear")),
                   like(recordField("$.partyName")),
                   like(recordField("$.deliveryLocationLabel")),
-                  like(recordField("$.customHeading")),
+                  like(recordField("$.typeName")),
                   like(recordField("$.remarks")),
                   compactOrLike(rowBoxNumbers),
                   like(rowLots),
@@ -263,14 +253,7 @@ export async function searchWorkspaceData(
                 [row.partyName, fmtDay(row.date)]
                   .filter(Boolean)
                   .join(" \u00b7 ") || undefined,
-              badge:
-                row.challanType === "custom"
-                  ? row.customHeading || CHALLAN_TYPE_LABELS.custom
-                  : row.challanType
-                    ? CHALLAN_TYPE_LABELS[
-                        row.challanType as ChallanRecord["challanType"]
-                      ]
-                    : undefined,
+              badge: row.typeName ?? undefined,
               href: `/challans?task=view:${row.id}`,
             };
           });

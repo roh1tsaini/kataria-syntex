@@ -145,14 +145,14 @@ export function taskTabLabel(path: string, href: string): string | null {
   }
   if (path === "/challans") {
     if (top === "new") return "New challan";
-    if (top === "series") return "Challan series";
-    if (top.startsWith("view:")) return "Challan";
-    if (top.startsWith("edit:")) return "Edit challan";
+    if (top === "types") return "Challan types";
+    if (top === "type-new") return "Add challan type";
+    if (top.startsWith("type:")) return "Edit challan type";
+    if (/^(?:view|job):/.test(top)) return "Challan";
+    if (/^(?:edit|job-edit):/.test(top)) return "Edit challan";
     if (top.startsWith("draft:")) return "Challan draft";
   }
   if (path === "/job-work") {
-    if (top === "new") return "New challan";
-    if (top === "series") return "Challan series";
     if (top.startsWith("view:")) return "Job work";
     if (top.startsWith("edit:")) return "Edit job work";
   }

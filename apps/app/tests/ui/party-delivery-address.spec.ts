@@ -27,7 +27,7 @@ const FORMS = [
   },
   {
     name: "Job Work Challan",
-    path: "/job-work?task=new",
+    path: "/challans?task=new&type=job_work",
     page: "job-work-form",
     partyLabel: "Job worker",
     partyName: "Surat Dye Works",
@@ -251,7 +251,7 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
   await expect(challanDetail).toContainText("Shah Textiles Warehouse");
 
   // Job Work Challan
-  await page.goto("/job-work?task=new");
+  await page.goto("/challans?task=new&type=job_work");
   form = page.locator('[data-work-page="job-work-form"]');
   await expect(form).toBeVisible();
   await pickOption(
@@ -275,9 +275,12 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
   await form.getByLabel("Cones, lot 1, box 1").fill("5");
   await form.getByLabel("Gross weight, lot 1, box 1").fill("10");
   await form.getByLabel("Tare weight, lot 1, box 1").fill("0.5");
-  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await form.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(form).toBeHidden();
-  await page.getByRole("button", { name: /^Lot KS-JW-ADDR/ }).click();
+  await page
+    .getByRole("button", { name: /^Details for JW1-/ })
+    .first()
+    .click();
   const sendDetail = page.locator('[data-work-page="job-work-detail"]');
   await expect(sendDetail).toBeVisible();
   await expect(sendDetail).toContainText("Surat Dye Works Unit 2");
@@ -285,10 +288,8 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
     .getByRole("button", { name: "More job work actions", exact: true })
     .click();
   await page
-    .getByRole("menuitem", { name: "Print Job Work Challan", exact: true })
-    .or(
-      page.getByRole("button", { name: "Print Job Work Challan", exact: true }),
-    )
+    .getByRole("menuitem", { name: "Print", exact: true })
+    .or(page.getByRole("button", { name: "Print", exact: true }))
     .first()
     .click();
   await expect

@@ -470,6 +470,8 @@ describe("job work flow server concurrency and locking", () => {
                   data: JSON.stringify({
                     challanNo: "JW1-1",
                     makeChallan: true,
+                    typeId: "jw1",
+                    typeName: "Job Work Challan",
                     lots: [{ id: "lot-1", boxes: [] }],
                   }),
                 },
@@ -732,6 +734,8 @@ describe("job work flow server concurrency and locking", () => {
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: false,
+        typeId: null,
+        typeName: "",
         lots: [
           {
             key: "lot-key-1",
@@ -919,6 +923,7 @@ describe("job work flow server concurrency and locking", () => {
           deliveryLocationLabel: "",
           remarks: "",
           makeChallan: false,
+          typeId: null,
           lots: [
             {
               key: "lot-typed",
@@ -964,6 +969,7 @@ describe("job work flow server concurrency and locking", () => {
           deliveryLocationLabel: "",
           remarks: "",
           makeChallan: false,
+          typeId: null,
           lots: [
             {
               key: "lot-auto",

@@ -99,6 +99,8 @@ function mockRegisterRows() {
     deliveryLocationLabel: "",
     remarks: "",
     makeChallan: true,
+    typeId: "jw1",
+    typeName: "Job Work Challan",
     lots: [
       {
         key: "lot-1",
@@ -164,7 +166,7 @@ function mockRegisterRows() {
             "$.challanNo": "DC1-7",
             "$.partyName": "Yellow Traders",
             "$.challanType": "custom",
-            "$.customHeading": "Sample Pass",
+            "$.typeName": "Sample Pass",
           });
         return databaseReply();
       }

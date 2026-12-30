@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createSampleApi } from "../fixtures/sample-api";
+import { addChallanType, createSampleApi } from "../fixtures/sample-api";
 import { createSampleRecords } from "../fixtures/sample-records";
 
 describe("test search", () => {
@@ -119,8 +119,11 @@ test("finds a challan number with its series and row box number", async () => {
       fields: {
         companyId: "test-company",
         challanType: "custom",
-        seriesCode: "CH9",
-        customHeading: "Sample document",
+        typeId: await addChallanType(api, {
+          name: "Sample document",
+          challanType: "custom",
+          prefix: "CH9",
+        }),
         date: "2026-11-26",
         partyId: party.id,
         partyName: party.name,
@@ -163,7 +166,7 @@ test("finds a challan number with its series and row box number", async () => {
       href: `/challans?task=view:${challan.id}`,
     }),
   );
-  const bySeries = await search("ch9", "challans");
+  const bySeries = await search("sample document", "challans");
   expect(
     bySeries.challans.some((hit: { id: string }) => hit.id === challan.id),
   ).toBe(true);
@@ -487,7 +490,7 @@ test("a deleted recipe waits for its binned denier or color to be restored first
   expect(await restored.json()).toEqual({ status: "restored" });
 });
 
-test("BOX works as a custom challan series", async () => {
+test("a print-only challan takes any type the firm added", async () => {
   const api = createSampleApi();
   const json = { "Content-Type": "application/json" };
   const operationHeaders = () => ({
@@ -504,8 +507,10 @@ test("BOX works as a custom challan series", async () => {
       fields: {
         companyId: "test-company",
         challanType: "custom",
-        seriesCode: "BOX",
-        customHeading: "Box series pass",
+        typeId: await addChallanType(api, {
+          name: "Box pass",
+          challanType: "custom",
+        }),
         date: "2026-11-26",
         partyId: "test-owner",
         partyName: "Shah Textiles",
@@ -588,8 +593,11 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
       fields: {
         companyId: "test-company-2",
         challanType: "custom",
-        seriesCode: "CH1",
-        customHeading: "Firm B document",
+        typeId: await addChallanType(api, {
+          companyId: "test-company-2",
+          name: "Firm B document",
+          challanType: "custom",
+        }),
         date: "2026-11-26",
         partyId: "test-owner",
         partyName: "Shah Textiles",

@@ -1,6 +1,7 @@
 import {
   test,
   expect,
+  closeWork,
   registerRows,
   newOrder,
   orderFormPage,
@@ -740,7 +741,7 @@ test("a stale order link explains the missing order and returns to the register"
   await expect(
     missing.getByRole("heading", { name: "Order not found" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await closeWork(page);
   await expect(page).not.toHaveURL(/task=/);
 });
 

@@ -1,5 +1,4 @@
 import type { ApiCode } from "@kataria-syntex/shared/errors";
-import { isReservedSeriesCode } from "@kataria-syntex/shared/flow-core";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
@@ -40,30 +39,19 @@ export function assertCustomChallanStandalone(
   }
 }
 
-/**
- * Reserved counter codes (`LOT`, `JWBOX`, `DCBOX`) cannot be used as a
- * challan series code.
- */
-export function assertSeriesCodeAvailable(seriesCode: string) {
-  if (isReservedSeriesCode(seriesCode)) {
-    throw new RegisterError("invalid_request", 400);
-  }
-}
-
 export function buildChallanRecord(
   input: ChallanSave,
   previous: ChallanRecord | null,
   id: string,
   now: string,
-  number: string,
+  numbered: Pick<ChallanRecord, "challanNo" | "typeName">,
 ): ChallanRecord {
   const fields = input.fields;
   assertCustomChallanStandalone(fields);
-  assertSeriesCodeAvailable(fields.seriesCode);
   if (
     previous &&
     (!input.reason.trim() ||
-      previous.seriesCode !== fields.seriesCode ||
+      previous.typeId !== fields.typeId ||
       previous.challanType !== fields.challanType)
   ) {
     throw new RegisterError("operation_challan_reason_required", 400);
@@ -80,7 +68,8 @@ export function buildChallanRecord(
     updatedAt: now,
     revision: (previous?.revision ?? 0) + 1,
     reason: input.reason.trim(),
-    challanNo: number,
+    challanNo: numbered.challanNo,
+    typeName: numbered.typeName,
     finishLineIds: input.finishLineIds ?? [],
     totalRows: fields.rows.length,
     totalBags: fields.rows.reduce((total, row) => total + Number(row.bags), 0),

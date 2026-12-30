@@ -8,24 +8,10 @@
  */
 import { roundKg } from "./weight";
 
-/** Reserved `operation_sequences` counter codes (per firm, never reset, FY ""). */
+/** `operation_sequences` counter codes, one per firm, never restarted. */
 export const LOT_COUNTER = "LOT";
 export const JW_BOX_COUNTER = "JWBOX";
 export const DC_BOX_COUNTER = "DCBOX";
-
-export const RESERVED_COUNTER_CODES = [
-  LOT_COUNTER,
-  JW_BOX_COUNTER,
-  DC_BOX_COUNTER,
-] as const;
-
-export const RESERVED_SERIES_CODES: ReadonlySet<string> = new Set([
-  ...RESERVED_COUNTER_CODES,
-]);
-
-export function isReservedSeriesCode(code: string): boolean {
-  return RESERVED_SERIES_CODES.has(code.trim().toUpperCase());
-}
 
 export const NO_CHALLAN_LABEL = "No challan";
 export const UNCOUNTED_RETURN_LABEL = "Returned, not counted";

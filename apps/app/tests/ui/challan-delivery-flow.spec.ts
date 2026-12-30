@@ -97,6 +97,8 @@ async function createJobWorkAndReturn(
           deliveryLocationLabel: "",
           remarks: "",
           makeChallan: true,
+          typeId: "jw1",
+          typeName: "Job Work Challan",
           lots: [
             {
               key: crypto.randomUUID(),
@@ -390,7 +392,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
     .getByRole("button", { name: "Delete challan", exact: true })
     .click();
   const confirmDialog = page.getByRole("alertdialog", {
-    name: "Delete this challan entry?",
+    name: /^Delete .+\?$/,
   });
   await expect(confirmDialog).toContainText(
     "2 order rows finished by this challan will be reopened.",

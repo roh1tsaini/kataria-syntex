@@ -51,8 +51,8 @@ const sampleChallanRecord = {
   id: "ch-1",
   companyId,
   challanType: "custom" as const,
-  seriesCode: "SMP",
-  customHeading: "Sample Pass",
+  typeId: "smp",
+  typeName: "Sample Pass",
   date: "2026-11-26",
   partyId: "party-1",
   partyName: "Party",
@@ -113,6 +113,18 @@ function mockSql(
       status: "active",
       auth_version: 1,
       created_at: nowIso,
+    },
+    challan_types: {
+      id: "smp",
+      company_id: companyId,
+      name: "Sample Pass",
+      challan_type: "custom",
+      prefix: "SMP",
+      suffix: "",
+      terms: null,
+      reset_on_financial_year: 0,
+      created_at: nowIso,
+      updated_at: nowIso,
     },
     devices: {
       id: "device",
@@ -257,8 +269,8 @@ const validChallanBody = {
   fields: {
     companyId,
     challanType: "custom",
-    seriesCode: "SMP",
-    customHeading: "Sample Pass",
+    typeId: "smp",
+    typeName: "Sample Pass",
     date: "2026-11-26",
     partyId: "party-1",
     partyName: "Party",
@@ -403,99 +415,87 @@ describe("operation register HTTP routes", () => {
         databaseEnv,
       );
     expect(
-      (await attempt({ challanType: "return", seriesCode: "RT1" })).status,
+      (await attempt({ challanType: "return", typeId: "rt1" })).status,
     ).toBe(400);
-    const reservedCustom = await attempt({
-      challanType: "custom",
-      seriesCode: "LOT",
-      customHeading: "Gate pass",
-    });
-    expect(reservedCustom.status).toBe(400);
-    expect(await reservedCustom.json()).toMatchObject({
+    // The type says what it does, so a challan cannot claim otherwise.
+    const mismatched = await attempt({ challanType: "delivery" });
+    expect(mismatched.status).toBe(400);
+    expect(await mismatched.json()).toMatchObject({
       error: "invalid_request",
     });
     expect(
       (
         await attempt({
           challanType: "custom",
-          seriesCode: "CH1",
-          customHeading: "Gate pass",
+          typeId: "ch1",
+          typeName: "Gate pass",
           rows: [{ ...validChallanBody.fields.rows[0], orderId: "order-1" }],
         })
       ).status,
     ).toBe(400);
   });
 
-  test("challan staff read and save series settings", async () => {
+  test("challan staff read, add, change and delete challan types", async () => {
     const queries = mockSql();
-
-    const getSettings = await app.request(
-      `/api/challans/series-settings?company=${companyId}&date=2026-11-26`,
+    const read = await app.request(
+      `/api/challans/types?company=${companyId}&date=2026-11-26`,
       { headers: baseHeaders },
       databaseEnv,
     );
-    expect(getSettings.status).toBe(200);
-    const settingsBody = (await getSettings.json()) as {
-      settings: Array<{
-        series: string;
-        prefix: string;
-        suffix: string;
-        resetOnFinancialYear: boolean;
-        nextNumber: string;
-        financialYear: string;
-      }>;
-    };
-    expect(settingsBody.settings[0]).toMatchObject({
-      series: "DC1",
-      prefix: "DC1",
-      suffix: "",
-      nextNumber: "DC1-1",
-      financialYear: "FY 2026-27",
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual({
+      types: [
+        {
+          id: "smp",
+          name: "Sample Pass",
+          challanType: "custom",
+          prefix: "SMP",
+          suffix: "",
+          terms: "",
+          resetOnFinancialYear: false,
+          nextNumber: 1,
+          nextChallanNo: "SMP-1",
+        },
+      ],
     });
 
-    const putSettings = await app.request(
-      "/api/challans/series-settings",
-      {
-        method: "PUT",
-        headers: baseHeaders,
-        body: JSON.stringify({
-          companyId,
-          settings: [
-            {
-              series: "DC1",
-              resetOnFinancialYear: true,
-              prefix: "KS/",
-              suffix: "/26",
-            },
-          ],
-        }),
-      },
-      databaseEnv,
-    );
-    expect(putSettings.status).toBe(200);
-    const insert = queries.find((q) =>
-      /insert into `operation_series_settings`/.test(q),
-    );
-    expect(insert).toBeDefined();
-    expect(insert).toContain("`prefix`");
-    expect(insert).toContain("`suffix`");
+    const type = {
+      companyId,
+      name: "Outward",
+      challanType: "delivery",
+      prefix: "KS/",
+      suffix: "/26",
+      nextNumber: 41,
+    };
+    const send = (method: string, path: string, body: object) =>
+      app.request(
+        `/api/challans/types${path}`,
+        { method, headers: baseHeaders, body: JSON.stringify(body) },
+        databaseEnv,
+      );
+    expect((await send("POST", "", type)).status).toBe(201);
+    const insert = queries.find((q) => /insert into `challan_types`/.test(q));
     expect(insert).toContain("KS/");
     expect(insert).toContain("/26");
-    expect(insert).toContain("case when values(`prefix`) is null");
+    // The chosen first number starts both counters.
+    expect(
+      queries.find((q) => /insert into `operation_sequences`/.test(q)),
+    ).toContain("41");
 
-    const putRt1 = await app.request(
-      "/api/challans/series-settings",
-      {
-        method: "PUT",
-        headers: baseHeaders,
-        body: JSON.stringify({
-          companyId,
-          settings: [{ series: "LOT", resetOnFinancialYear: false }],
-        }),
-      },
-      databaseEnv,
+    expect((await send("POST", "", { ...type, name: " " })).status).toBe(400);
+    expect((await send("POST", "", { ...type, nextNumber: 0 })).status).toBe(
+      400,
     );
-    expect(putRt1.status).toBe(400);
-    expect(await putRt1.json()).toMatchObject({ error: "invalid_request" });
+    // What a type does is fixed once it exists.
+    expect((await send("PUT", "/smp", type)).status).toBe(400);
+    expect(
+      (
+        await app.request(
+          `/api/challans/types/smp?company=${companyId}`,
+          { method: "DELETE", headers: baseHeaders },
+          databaseEnv,
+        )
+      ).status,
+    ).toBe(204);
   });
 });

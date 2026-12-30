@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, registerRows, test } from "./fixtures/app";
+import { closeWork, expect, registerRows, test } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 async function pickOption(
@@ -113,7 +113,7 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
   const drafts = page.getByRole("region", { name: "Drafts", exact: true });
   await expect(drafts).toBeVisible();
   await expect(drafts).toContainText("Shah Textiles");
-  await expect(drafts).toContainText("Delivery challan");
+  await expect(drafts).toContainText("Delivery Challan");
   const draftCard = drafts
     .locator(".draft-row")
     .filter({ hasText: "Shah Textiles" });
@@ -180,7 +180,7 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
     .click();
   const details = page.locator('[data-work-page="challan-detail"]');
   await expect(details).toContainText("DRAFT-UI-2");
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await closeWork(page);
   await expect(details).toBeHidden();
 
   // Delete a second draft from the list.
@@ -199,7 +199,7 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
   });
   const deleteCard = deleteDrafts
     .locator(".draft-row")
-    .filter({ hasText: "Delivery challan draft" })
+    .filter({ hasText: "Unnamed draft" })
     .first();
   await expect(deleteCard).toBeVisible();
   await deleteCard.getByRole("button", { name: /^Delete draft/ }).click();
@@ -218,7 +218,7 @@ test("Job Work Challan drafts convert from Challans", async ({
   await expect(page.locator(".jw-page")).toBeVisible();
   await page
     .getByRole("button", {
-      name: isMobile ? "New challan" : "New Job Work Challan",
+      name: "New challan",
       exact: true,
     })
     .click();
@@ -265,7 +265,9 @@ test("Job Work Challan drafts convert from Challans", async ({
   await expect(
     jobDraft.getByRole("heading", { name: "Edit job work draft" }),
   ).toBeVisible();
-  await jobDraft.getByRole("button", { name: "Save", exact: true }).click();
+  await jobDraft
+    .getByRole("button", { name: "Save challan", exact: true })
+    .click();
   await expect(jobDraft).toBeHidden();
   await expect(
     page.getByRole("region", { name: "Drafts", exact: true }),

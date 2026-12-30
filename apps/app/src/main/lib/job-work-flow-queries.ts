@@ -27,8 +27,8 @@ import { appQueryClient, registerAccountKey } from "./query";
 
 const flowQueryKeys = {
   all: ["job-work-flow"] as const,
-  nextNumbers: (account: string | null, company: string, date?: string) =>
-    ["job-work-flow", account, company, "next-numbers", date ?? ""] as const,
+  nextNumbers: (account: string | null, company: string) =>
+    ["job-work-flow", account, company, "next-numbers"] as const,
   pastCones: (
     account: string | null,
     company: string,
@@ -62,11 +62,10 @@ const flowQueryKeys = {
 export function nextJobWorkNumbersQuery(
   account: string | null,
   company: string,
-  date?: string,
 ) {
   return queryOptions({
-    queryKey: flowQueryKeys.nextNumbers(account, company, date),
-    queryFn: ({ signal }) => readNextJobWorkNumbers(company, date, signal),
+    queryKey: flowQueryKeys.nextNumbers(account, company),
+    queryFn: ({ signal }) => readNextJobWorkNumbers(company, signal),
     staleTime: 10_000,
   });
 }

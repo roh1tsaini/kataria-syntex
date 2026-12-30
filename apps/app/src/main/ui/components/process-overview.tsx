@@ -4,6 +4,7 @@
  * count, the few earliest-due entries, one clear next action, and a See all
  * link.
  */
+import { newChallanHref } from "@/ui/lib/challan-handoff";
 import { useLayoutEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Check, Plus, Send, Truck } from "lucide-react";
@@ -18,7 +19,6 @@ import {
   orderRowIsOverdue,
   orderRowMetaFacts,
   orderRowStatusLine,
-  orderRowsHandoffHref,
 } from "./order-rows/order-row-helpers";
 import {
   HomeLaneLoading,
@@ -109,7 +109,7 @@ function HomeLaneRow({
       <div className="home-lane-row-action">
         {!canAct ? null : laneId === "to_send" ? (
           <Link
-            to={orderRowsHandoffHref("/job-work", [row.id])}
+            to={newChallanHref("job_work", { rowIds: [row.id] })}
             className={buttonClass({ variant: "outline", size: "xs" })}
           >
             <Send aria-hidden />
@@ -128,7 +128,7 @@ function HomeLaneRow({
           </Button>
         ) : (
           <Link
-            to={orderRowsHandoffHref("/challans", [row.id])}
+            to={newChallanHref("delivery", { rowIds: [row.id] })}
             className={buttonClass({ variant: "outline", size: "xs" })}
           >
             <Truck aria-hidden />

@@ -20,7 +20,7 @@ import {
   readJobWorkRecord,
 } from "@kataria-syntex/app-core/job-work-flow";
 import {
-  listOperationRegister,
+  listChallans,
   readOperationRecord,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -225,9 +225,14 @@ async function fetchTrackerStoryData(
     (entry.deliveredCones > 0 || entry.deliveredKg > 0) &&
     entry.lotNo
   ) {
-    const reg = await listOperationRegister(
-      "challan",
-      { company: companyId, q: entry.lotNo, sort: "date", direction: "desc" },
+    const reg = await listChallans(
+      {
+        company: companyId,
+        q: entry.lotNo,
+        challanType: "delivery",
+        sort: "date",
+        direction: "desc",
+      },
       undefined,
       signal,
     ).catch(() => null);

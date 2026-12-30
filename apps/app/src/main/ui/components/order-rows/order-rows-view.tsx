@@ -81,11 +81,11 @@ import {
   groupRowsByJobWorker,
   orderRowHeadline,
   orderRowPrimaryAction,
-  orderRowsHandoffHref,
   type OrderRowNeedFilter,
   type WorkerSendGroup,
 } from "./order-row-helpers";
 import { buildOrderRowActions, type OrderRowAllowed } from "./order-row-menu";
+import { newChallanHref } from "@/ui/lib/challan-handoff";
 import { useAccess } from "@/ui/hooks/use-access";
 import "@/ui/styles/order-rows.css";
 
@@ -572,10 +572,7 @@ export function OrderRowsView({
         return;
       }
       navigate(
-        orderRowsHandoffHref(
-          "/job-work",
-          targetRows.map((row) => row.id),
-        ),
+        newChallanHref("job_work", { rowIds: targetRows.map((row) => row.id) }),
       );
     },
     [navigate],
@@ -585,10 +582,7 @@ export function OrderRowsView({
     (targetRows: readonly OrderRowItem[]) => {
       if (targetRows.length === 0) return;
       navigate(
-        orderRowsHandoffHref(
-          "/challans",
-          targetRows.map((row) => row.id),
-        ),
+        newChallanHref("delivery", { rowIds: targetRows.map((row) => row.id) }),
       );
     },
     [navigate],
@@ -1091,10 +1085,9 @@ export function OrderRowsView({
                   onClick={() => {
                     setWorkerQueue(null);
                     navigate(
-                      orderRowsHandoffHref(
-                        "/job-work",
-                        group.rows.map((r) => r.id),
-                      ),
+                      newChallanHref("job_work", {
+                        rowIds: group.rows.map((r) => r.id),
+                      }),
                     );
                   }}
                 >

@@ -9,6 +9,8 @@
  * - Never allows counters to go backwards.
  * - Refuses any path inside the repository.
  */
+import { CHALLAN_TYPES } from "@kataria-syntex/shared/challan-core";
+import type { DevChallanType } from "./challan-types.ts";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { writeFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -156,13 +158,15 @@ const historyEntrySchema = z.object({
   ),
 });
 
-const seriesSettingSchema = z.object({
-  resetOnFinancialYear: z.boolean(),
-  label: z.string(),
-  challanType: z.string(),
+const challanTypeSchema = z.object({
+  id: z.string().min(1),
+  companyId: z.string().min(1),
+  name: z.string().min(1),
+  challanType: z.enum(CHALLAN_TYPES),
+  prefix: z.string(),
+  suffix: z.string(),
   terms: z.string(),
-  prefix: z.string().nullable(),
-  suffix: z.string().nullable(),
+  resetOnFinancialYear: z.boolean(),
 });
 
 export type DevStateSnapshot = {
@@ -178,7 +182,7 @@ export type DevStateSnapshot = {
   }[];
   drafts: ChallanDraftRecord[];
   operationNumbers: Record<string, number>;
-  seriesSettings: Record<string, z.infer<typeof seriesSettingSchema>>;
+  challanTypes: DevChallanType[];
   flowRecords: { record: JobWorkRecord; deletedAt: string | null }[];
   flowLots: z.infer<typeof devLotSchema>[];
   flowReturns: z.infer<typeof devReturnSchema>[];
@@ -406,22 +410,22 @@ export function validateStateSnapshot(
     }
   }
 
-  // 6. Operation numbers & series settings.
+  // 6. Challan types and their numbers.
   const operationNumbers: Record<string, number> = {};
   if (isObjectRecord(raw.operationNumbers)) {
     for (const [key, val] of Object.entries(raw.operationNumbers)) {
       if (typeof val === "number") bumpCounter(operationNumbers, key, val);
     }
   }
-  const seriesSettings: DevStateSnapshot["seriesSettings"] = {};
-  if (isObjectRecord(raw.seriesSettings)) {
-    for (const [key, val] of Object.entries(raw.seriesSettings)) {
-      const parsed = seriesSettingSchema.safeParse(val);
-      if (!parsed.success) {
-        bumpSkip("seriesSettings");
+  const challanTypes: DevChallanType[] = [];
+  if (Array.isArray(raw.challanTypes)) {
+    for (const item of raw.challanTypes) {
+      const parsed = challanTypeSchema.safeParse(item);
+      if (!parsed.success || !companyIds.has(parsed.data.companyId)) {
+        bumpSkip("challanTypes");
         continue;
       }
-      seriesSettings[key] = parsed.data;
+      challanTypes.push(parsed.data);
     }
   }
 
@@ -543,7 +547,7 @@ export function validateStateSnapshot(
       operationRecords,
       drafts,
       operationNumbers,
-      seriesSettings,
+      challanTypes,
       flowRecords,
       flowLots,
       flowReturns,

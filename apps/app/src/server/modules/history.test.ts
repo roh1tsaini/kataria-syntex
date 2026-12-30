@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { deleteChallanType, saveChallanType } from "./challan-types";
 import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import {
   challanRecordSchema,
@@ -36,7 +37,6 @@ import {
 import { deleteMaster, restoreMaster, saveMaster } from "./masters";
 import {
   changeOperationDeletion,
-  saveChallanSeriesSettings,
   saveOperationRecord,
 } from "./operation-records";
 import {
@@ -703,6 +703,8 @@ describe("History of job work", () => {
     updated_at: stamp,
     challanNo: "JW-7",
     makeChallan: 1,
+    typeId: "jw1",
+    typeName: "Job Work Challan",
   };
   const lot: FixtureRow = {
     id: "lot-1",
@@ -772,6 +774,8 @@ describe("History of job work", () => {
     deliveryLocationLabel: "",
     remarks: "",
     makeChallan: true,
+    typeId: "jw1",
+    typeName: "Job Work Challan",
     lots: [keptLot],
   };
   const edit = (next: typeof fields, request = operation()) => {
@@ -999,8 +1003,8 @@ describe("History of challans", () => {
   const fields = {
     companyId: "firm",
     challanType: "delivery" as const,
-    seriesCode: "DC1",
-    customHeading: "",
+    typeId: "dc1",
+    typeName: "Delivery Challan",
     date: "2026-11-03",
     partyId: "p1",
     partyName: "Ramesh Textiles",
@@ -1047,6 +1051,18 @@ describe("History of challans", () => {
     "orders.status": "open",
     number: 12,
   };
+  const storedType: FixtureRow = {
+    id: "dc1",
+    company_id: "firm",
+    name: "Delivery Challan",
+    challan_type: "delivery",
+    prefix: "KS/",
+    suffix: "",
+    terms: null,
+    reset_on_financial_year: 0,
+    created_at: stamp,
+    updated_at: stamp,
+  };
   const title = "Delivery Challan DC1-15";
   const firm: [RegExp, FixtureRow[]] = [/from `companies`/, [{ id: "firm" }]];
   const base: [RegExp, FixtureRow[]][] = [
@@ -1059,6 +1075,7 @@ describe("History of challans", () => {
       "user-ravi",
       answers([
         [/^select `next_number`/, [{ next_number: 15 }]],
+        [/from `challan_types`/, [{ ...storedType, prefix: "DC1" }]],
         [
           /^select .* from `order_lines` inner join `orders`.*in \('line-1'\).*<> 'cancelled'/,
           [finishing],
@@ -1183,42 +1200,70 @@ describe("History of challans", () => {
     ]);
   });
 
-  const series = (prefix: string, code = "DC1") => ({
+  const type = {
     companyId: "firm",
-    settings: [
-      {
-        series: code,
-        resetOnFinancialYear: false,
-        label: code === "DC1" ? "" : "Sample",
-        terms: "",
-        prefix,
-        suffix: "",
-      },
-    ],
-  });
-  const settings = () => historyDatabase("user-ravi", answers([firm]));
+    name: "Delivery Challan",
+    challanType: "delivery" as const,
+    prefix: "KS/",
+    suffix: "",
+    terms: "",
+    resetOnFinancialYear: false,
+  };
+  const withTypes = (printed: string[] = []) =>
+    historyDatabase(
+      "user-ravi",
+      answers([
+        firm,
+        [/from `challan_types`/, [storedType]],
+        [/from `operation_sequences`/, [{ next_number: 5 }]],
+        [
+          /from `operation_records`/,
+          printed.map((challanNo) => ({ "": challanNo, date: "2026-11-03" })),
+        ],
+      ]),
+    );
 
-  test("records only series settings that changed", async () => {
-    const changed = settings();
-    await saveChallanSeriesSettings(changed.db, ravi, series("G"));
-    expect(changed.history).toEqual([
+  test("records an added, a changed and a deleted challan type", async () => {
+    const added = withTypes();
+    await saveChallanType(added.db, ravi, { ...type, name: "Gate pass" }, null);
+    expect(added.history).toEqual([
       expect.objectContaining({
         area: "challans",
-        action: "edited",
-        title: "Delivery challan series",
+        action: "added",
+        title: "Gate pass challan type",
         companyId: "firm",
-        changes: [{ field: "Prefix", before: "DC1", after: "G" }],
       }),
     ]);
-    const same = settings();
-    await saveChallanSeriesSettings(same.db, ravi, series("DC1"));
+    const changed = withTypes();
+    await saveChallanType(changed.db, ravi, { ...type, prefix: "G/" }, "dc1");
+    expect(changed.history).toEqual([
+      expect.objectContaining({
+        action: "edited",
+        changes: [{ field: "Prefix", before: "KS/", after: "G/" }],
+      }),
+    ]);
+    const same = withTypes();
+    await saveChallanType(same.db, ravi, type, "dc1");
     expect(same.history).toEqual([]);
-    const added = settings();
-    await saveChallanSeriesSettings(added.db, ravi, series("S", "SMP"));
-    expect(added.history[0]).toMatchObject({
-      action: "added",
-      title: "Sample series",
-    });
+    const deleted = withTypes();
+    await deleteChallanType(deleted.db, ravi, "firm", "dc1");
+    expect(deleted.history).toEqual([
+      expect.objectContaining({
+        action: "deleted",
+        title: "Delivery Challan challan type",
+      }),
+    ]);
+  });
+
+  test("refuses a repeated type name", async () => {
+    await expect(
+      saveChallanType(
+        withTypes().db,
+        ravi,
+        { ...type, name: "delivery challan" },
+        null,
+      ),
+    ).rejects.toMatchObject({ code: "challan_type_taken" });
   });
 });
 

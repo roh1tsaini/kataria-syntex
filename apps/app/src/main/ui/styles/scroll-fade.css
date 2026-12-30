@@ -357,7 +357,7 @@
     }
   }
 
-  /* Settings, Order details and Challan series panes sit on `--background` with
+  /* Settings and Order details panes sit on `--background` with
      inner padding, so the sticky strips pull out to the pane edges with zero
      added height or scroll range. */
   .settings-dialog-pane {
@@ -383,17 +383,17 @@
 
   /* Flex-column panes add a `--space-4` gap after ::before and before ::after;
      absorb that gap so neither strip shifts the pane's content or scroll height. */
-  .settings-dialog-pane:is(.order-details-pane, .challan-series-pane) {
+  .settings-dialog-pane.order-details-pane {
     --scroll-fade-pane-pb: var(--space-6);
   }
 
-  .settings-dialog-pane:is(.order-details-pane, .challan-series-pane)::before {
+  .settings-dialog-pane.order-details-pane::before {
     margin-bottom: calc(
       var(--overlay-padding) - var(--scroll-fade-y) - var(--space-4)
     );
   }
 
-  .settings-dialog-pane:is(.order-details-pane, .challan-series-pane)::after {
+  .settings-dialog-pane.order-details-pane::after {
     margin-top: calc(
       var(--scroll-fade-pane-pb) - var(--scroll-fade-y) - var(--space-4)
     );

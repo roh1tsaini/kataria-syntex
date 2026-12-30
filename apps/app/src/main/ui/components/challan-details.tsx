@@ -36,7 +36,6 @@ import "./challan-delivery.css";
 
 type ChallanDetailsPageProps = {
   record: ChallanRecord;
-  typeTitle: string;
   onBack: () => void;
   onEdit: () => void;
   onPrint: () => void;
@@ -50,7 +49,6 @@ type ChallanDetailsPageProps = {
  */
 export function ChallanDetailsPage({
   record,
-  typeTitle,
   onBack,
   onEdit,
   onPrint,
@@ -64,9 +62,7 @@ export function ChallanDetailsPage({
   // Order numbers come from the order records, which need the Orders page.
   const ordersView = useAccess("orders").view;
   const financialYear = record.financialYear || financialYearLabel(record.date);
-  useWorkTabLabel(
-    record.challanType === "custom" ? "Custom challan" : "Delivery challan",
-  );
+  useWorkTabLabel(record.typeName);
 
   const groups = useMemo(() => groupChallanRows(record.rows), [record.rows]);
   const finishedLineSet = useMemo(
@@ -174,7 +170,7 @@ export function ChallanDetailsPage({
       id="challan-detail"
       width="compact"
       title={`${record.challanNo} · ${record.partyName}`}
-      description={`${typeTitle} · ${fmtDay(record.date)} · ${financialYearDisplay(financialYear)}`}
+      description={`${record.typeName} · ${fmtDay(record.date)} · ${financialYearDisplay(financialYear)}`}
       onBack={onBack}
       actions={actions}
       actionsClassName="job-detail-footer"

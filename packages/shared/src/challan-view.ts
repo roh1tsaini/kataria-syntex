@@ -6,7 +6,7 @@ import type {
 } from "./delivery-challan-html";
 import type { MasterRecord } from "./masters";
 import type { ChallanRecord, TareItemSnapshot } from "./challan";
-import { JOB_WORK_SERIES_LABELS, challanRowWeights } from "./challan-core";
+import { challanRowWeights } from "./challan-core";
 import type { TareRowInput } from "./challan-core";
 import { computeLotBoxNet } from "./flow-core";
 import type { JobWorkRecord } from "./job-work-flow";
@@ -105,23 +105,13 @@ function challanViewRows(
   });
 }
 
-/** Masthead title by challan type; a custom challan prints its own heading. */
-export function challanTitle(record: ChallanRecord): string {
-  switch (record.challanType) {
-    case "delivery":
-      return "Delivery Challan";
-    case "custom":
-      return record.customHeading || "Challan";
-  }
-}
-
 export type ChallanPrintSources = {
   company: MasterRecord | null | undefined;
   companyName: string;
   party: MasterRecord | null | undefined;
   colors: ReadonlyMap<string, ColorMaster>;
-  /** Per-series print terms; blank omits the terms block. */
-  seriesTerms?: string | null;
+  /** Print terms of the challan type; blank omits the terms block. */
+  typeTerms?: string | null;
 };
 
 function resolveDeliveryAddress(record: {
@@ -143,7 +133,7 @@ export function deliveryChallanView(
     ? ["Original", "Duplicate", "Triplicate"]
     : ["Original", "Duplicate"];
   const firm = firmFromMaster(sources.company, sources.companyName);
-  firm.terms = sources.seriesTerms?.trim() ?? "";
+  firm.terms = sources.typeTerms?.trim() ?? "";
   // Group rows by lot while preserving first-seen lot order so printed
   // delivery challans keep each lot's boxes together under one rule.
   const lotBuckets = new Map<string, typeof record.rows>();
@@ -155,7 +145,7 @@ export function deliveryChallanView(
   }
   const groupedRows = [...lotBuckets.values()].flat();
   return {
-    title: challanTitle(record),
+    title: record.typeName,
     number: record.challanNo,
     date: record.date,
     financialYear: record.financialYear || financialYearLabel(record.date),
@@ -173,8 +163,8 @@ export type JobWorkPrintSources = {
   companyName: string;
   jobWorker: MasterRecord | null | undefined;
   colors: ReadonlyMap<string, ColorMaster>;
-  /** Per-series print terms; blank omits the terms block. */
-  seriesTerms?: string | null;
+  /** Print terms of the challan type; blank omits the terms block. */
+  typeTerms?: string | null;
 };
 
 /**
@@ -196,7 +186,7 @@ export function jobWorkView(
     ? ["Original", "Duplicate", "Triplicate"]
     : ["Original", "Duplicate"];
   const firm = firmFromMaster(sources.company, sources.companyName);
-  firm.terms = sources.seriesTerms?.trim() ?? "";
+  firm.terms = sources.typeTerms?.trim() ?? "";
   const rows: DeliveryChallanView["rows"] = [];
   const orderNos = new Set<string>();
   for (const lot of record.lots) {
@@ -223,7 +213,7 @@ export function jobWorkView(
     }
   }
   return {
-    title: JOB_WORK_SERIES_LABELS.send,
+    title: record.typeName,
     number: record.challanNo,
     date: record.date,
     financialYear: record.financialYear || financialYearLabel(record.date),

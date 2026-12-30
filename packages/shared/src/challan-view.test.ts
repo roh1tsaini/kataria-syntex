@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { challanTitle, deliveryChallanView, jobWorkView } from "./challan-view";
+import { deliveryChallanView, jobWorkView } from "./challan-view";
 import { challanRecordSchema, type ChallanRecord } from "./challan";
 import type { JobWorkRecord } from "./job-work-flow";
 
@@ -15,6 +15,8 @@ const record: JobWorkRecord = {
   deliveryLocationLabel: "",
   remarks: "Dye deep",
   makeChallan: true,
+  typeId: "jw1",
+  typeName: "Job Work Challan",
   lots: [
     {
       key: "lot1",
@@ -132,6 +134,8 @@ describe("job work print view", () => {
       deliveryLocationLabel: "Unit 1, GIDC",
       remarks: "",
       makeChallan: true,
+      typeId: "jw1",
+      typeName: "Job Work Challan",
       id: "jw-1",
       revision: 1,
       updatedAt: "2026-01-02T00:00:00.000Z",
@@ -244,11 +248,11 @@ describe("job work print view", () => {
     expect(
       jobWorkView(record, {
         ...sources,
-        seriesTerms: "  Line one\nLine two  ",
+        typeTerms: "  Line one\nLine two  ",
       }).firm.terms,
     ).toBe("Line one\nLine two");
     expect(
-      jobWorkView(record, { ...sources, seriesTerms: "   " }).firm.terms,
+      jobWorkView(record, { ...sources, typeTerms: "   " }).firm.terms,
     ).toBe("");
     expect(jobWorkView(record, sources).firm.terms).toBe("");
   });
@@ -260,8 +264,8 @@ const challanRecord: ChallanRecord = challanRecordSchema.parse({
   updatedAt: "2026-01-02T00:00:00.000Z",
   companyId: "company",
   challanType: "delivery",
-  seriesCode: "DC1",
-  customHeading: "",
+  typeId: "dc1",
+  typeName: "Delivery Challan",
   date: "2026-01-02",
   partyId: "party-1",
   partyName: "Shree Textiles",
@@ -300,24 +304,12 @@ const challanRecord: ChallanRecord = challanRecordSchema.parse({
 });
 
 describe("delivery challan print view", () => {
-  test("prints the delivery and custom titles without a return type", () => {
-    expect(challanTitle(challanRecord)).toBe("Delivery Challan");
-    expect(
-      challanTitle({
-        ...challanRecord,
-        challanType: "custom",
-        seriesCode: "CH1",
-        customHeading: "Gate Pass",
-      }),
-    ).toBe("Gate Pass");
-    expect(
-      challanTitle({
-        ...challanRecord,
-        challanType: "custom",
-        seriesCode: "CH1",
-        customHeading: "",
-      }),
-    ).toBe("Challan");
+  test("prints the type's name as the title", () => {
+    const view = deliveryChallanView(
+      { ...challanRecord, challanType: "custom", typeName: "Gate Pass" },
+      { company: null, companyName: "Firm", party: null, colors: new Map() },
+    );
+    expect(view.title).toBe("Gate Pass");
   });
 
   test("applies saved header tare items and row base tare to loose rows", () => {
@@ -366,14 +358,14 @@ describe("delivery challan print view", () => {
       deliveryChallanView(challanRecord, {
         ...sources,
         party: null,
-        seriesTerms: "  Series terms  ",
+        typeTerms: "  Series terms  ",
       }).firm.terms,
     ).toBe("Series terms");
     expect(
       deliveryChallanView(challanRecord, {
         ...sources,
         party: null,
-        seriesTerms: "   ",
+        typeTerms: "   ",
       }).firm.terms,
     ).toBe("");
     expect(

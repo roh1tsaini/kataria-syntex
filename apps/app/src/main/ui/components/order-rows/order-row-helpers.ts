@@ -492,15 +492,6 @@ export function orderRowMetaFacts(row: {
   };
 }
 
-/** Contract handoff address: values are URI-encoded, row IDs joined by commas. */
-export function orderRowsHandoffHref(
-  target: "/job-work" | "/challans",
-  rowIds: readonly string[],
-): string {
-  const encoded = encodeURIComponent(rowIds.join(","));
-  return `${target}?task=new&rows=${encoded}`;
-}
-
 type SelectionActionState = {
   enabled: boolean;
   reason?: string;

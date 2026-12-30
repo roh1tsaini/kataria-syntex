@@ -3,8 +3,6 @@ import type {
   ChallanRecord,
 } from "@kataria-syntex/shared/challan";
 
-export type { ChallanType } from "@kataria-syntex/shared/challan-core";
-
 export type ChallanItemDraft = ChallanFields["rows"][number];
 export type ChallanDraft = ChallanRecord;
 

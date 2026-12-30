@@ -9,27 +9,25 @@ export {
 } from "./master-normalize";
 export { formatKgInput, parseKg, roundKg };
 
-export const CHALLAN_SERIES = {
-  delivery: "DC1",
-  custom: "CH1",
-} as const;
-export type ChallanType = keyof typeof CHALLAN_SERIES;
-
 /**
- * Series owned by the Job Work screen, never by a sales challan.
+ * What a challan type does. The firm names and numbers its own types; the app
+ * only needs to know which one sends yarn, which one delivers it and which one
+ * is paper alone (`custom`).
  */
-export const JOB_WORK_SERIES = { send: "JW1" } as const;
-export const JOB_WORK_SERIES_LABELS: Record<
-  keyof typeof JOB_WORK_SERIES,
-  string
-> = {
-  send: "Job Work Challan",
+export const CHALLAN_TYPES = ["job_work", "delivery", "custom"] as const;
+export type ChallanType = (typeof CHALLAN_TYPES)[number];
+/** The kinds stored as `challan` records; `job_work` has its own record. */
+export type DispatchChallanType = Exclude<ChallanType, "job_work">;
+
+export const CHALLAN_TYPE_LABELS: Readonly<Record<ChallanType, string>> = {
+  job_work: "Job work",
+  delivery: "Delivery",
+  custom: "Print only",
 };
 
-export const CHALLAN_SERIES_LABELS: Record<ChallanType, string> = {
-  delivery: "Delivery challan",
-  custom: "Custom challan",
-};
+export const MAX_CHALLAN_TYPE_NAME_LENGTH = 80;
+/** Highest starting number a type accepts, leaving room to count on. */
+export const MAX_CHALLAN_START_NUMBER = 999_999_999;
 
 export const MAX_SERIES_PREFIX_LENGTH = 24;
 export const MAX_SERIES_SUFFIX_LENGTH = 24;
@@ -41,13 +39,10 @@ export const MAX_SERIES_SUFFIX_LENGTH = 24;
 export const MAX_OPERATION_NUMBER_LENGTH = 80;
 
 /**
- * Formats an automatic operation number: the optional prefix, the plain
- * running number, then the optional trimmed suffix. A blank prefix prints the
- * bare number (`1`, `1/26`). A prefix without a trailing separator gets the
- * existing hyphen, so `DC1`, `1`, `""` and `DC1-`, `1`, `""` both print
- * `DC1-1`; a prefix ending in `-` or `/` appends the number directly
- * (`KS/1`), and suffix text prints directly after the number (`DC1-1A`,
- * `DC1-1/26`).
+ * Formats a challan number: the optional prefix, the running number, then the
+ * optional suffix. A blank prefix prints the bare number (`1`, `1/26`). A
+ * prefix that does not end in `-` or `/` gets a hyphen, so `KS` and `KS-` both
+ * print `KS-1`, and `KS/` prints `KS/1`.
  */
 export function formatOperationNumber(
   prefix: string,
@@ -59,35 +54,44 @@ export function formatOperationNumber(
   return `${head}${separator}${sequence}${suffix.trim()}`;
 }
 
-export type ChallanSeriesSetting = {
-  series: string;
-  challanType: ChallanType | null;
-  label: string;
-  /** Per-series print terms; blank omits the terms block. */
-  terms: string;
-  /**
-   * Printed before the running number; null defaults to the series code and
-   * blank prints plain numbers.
-   */
-  prefix: string | null;
-  /** Printed after the running number; blank adds nothing. */
+/**
+ * Reads the running number back out of a printed challan number, or null when
+ * the number was printed in another format.
+ */
+export function readOperationNumber(
+  challanNo: string,
+  prefix: string,
+  suffix = "",
+): number | null {
+  const [head, tail] = formatOperationNumber(
+    prefix,
+    0,
+    `\u0000${suffix}`,
+  ).split("0\u0000");
+  if (head === undefined || tail === undefined) return null;
+  if (!challanNo.startsWith(head) || !challanNo.endsWith(tail)) return null;
+  const middle = challanNo.slice(head.length, challanNo.length - tail.length);
+  if (!/^[1-9]\d*$/.test(middle)) return null;
+  const value = Number(middle);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+/** A challan type as the firm set it up, with the number it gives out next. */
+export type ChallanTypeSetting = {
+  id: string;
+  name: string;
+  challanType: ChallanType;
+  prefix: string;
   suffix: string;
-  /** True for a user-created series code, false for a built-in one. */
-  isCustom: boolean;
+  /** Printed under the rows; blank prints no terms block. */
+  terms: string;
   resetOnFinancialYear: boolean;
-  financialYear: string;
-  nextNumber: string;
+  /** The next running number for the asked date, and how it will print. */
+  nextNumber: number;
+  nextChallanNo: string;
 };
 
 export type ChallanSortKey = "date" | "challanNo" | "partyName" | "netKg";
-export const JOB_WORK_SORT_KEYS = [
-  "date",
-  "challanNo",
-  "jobWorkerName",
-  "netKg",
-] as const;
-export type JobWorkSortKey = (typeof JOB_WORK_SORT_KEYS)[number];
-
 export type OperationCursor = {
   scope: string;
   id: string;
@@ -102,36 +106,13 @@ export type ChallanSummary = {
   totalNetKg: number;
 };
 
-export type JobWorkSummary = {
-  total: number;
-  count: number;
-  totalLots: number;
-  totalBoxes: number;
-  totalCones: number;
-  totalNetKg: number;
-};
-
-/** The register summary each operation kind returns with its page. */
-export type OperationSummary = {
-  challan: ChallanSummary;
-  job_work: JobWorkSummary;
-};
-
-export type JobWorkRegisterCriteria = {
-  company: string;
-  q?: string;
-  first?: string;
-  last?: string;
-  worker?: string;
-  sort: JobWorkSortKey;
-  direction: "asc" | "desc";
-};
-
 export type ChallanRegisterCriteria = {
   company: string;
   q?: string;
   first?: string;
   last?: string;
+  /** One of the firm's own types. */
+  typeId?: string;
   challanType?: ChallanType;
   sort: ChallanSortKey;
   direction: "asc" | "desc";

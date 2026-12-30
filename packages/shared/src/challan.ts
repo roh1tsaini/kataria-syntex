@@ -15,15 +15,14 @@ import {
 import type { infer as ZodInfer } from "zod";
 import { TARE_APPLIES_TO } from "./master-normalize";
 import {
-  CHALLAN_SERIES,
-  JOB_WORK_SERIES,
+  CHALLAN_TYPES,
+  MAX_CHALLAN_START_NUMBER,
+  MAX_CHALLAN_TYPE_NAME_LENGTH,
   MAX_OPERATION_NUMBER_LENGTH,
   MAX_SERIES_PREFIX_LENGTH,
   MAX_SERIES_SUFFIX_LENGTH,
   challanRowWeights,
 } from "./challan-core";
-import type { ChallanType } from "./challan-core";
-import { isReservedSeriesCode } from "./flow-core";
 import { jobWorkLotInputSchema, type JobWorkRecord } from "./job-work-flow";
 import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
@@ -82,16 +81,12 @@ const challanItem = object({
   lotKey: text(36).nullable().optional(),
 });
 
-export const challanSeriesSchema = text(16)
-  .min(1)
-  .regex(/^[A-Za-z0-9/-]+$/)
-  .toUpperCase();
-
 const challan = object({
   companyId: id,
   challanType: zEnum(["delivery", "custom"]),
-  seriesCode: challanSeriesSchema,
-  customHeading: text(120),
+  typeId: id,
+  /** The type's name when the challan was made. The server fills it in. */
+  typeName: text(MAX_CHALLAN_TYPE_NAME_LENGTH).default(""),
   date: iso.date(),
   partyId: id,
   partyName: text(120).min(1),
@@ -103,33 +98,15 @@ const challan = object({
 });
 
 export const challanFieldsSchema = challan.refine((value) => {
-  if (isReservedSeriesCode(value.seriesCode)) return false;
-  if (value.challanType === "custom") {
-    if (
-      !value.customHeading ||
-      value.rows.some(
-        (row) =>
-          row.orderId !== null ||
-          row.orderLineId !== null ||
-          row.lotId !== null,
-      ) ||
-      Object.values(JOB_WORK_SERIES).some(
-        (code) => code === value.seriesCode,
-      ) ||
-      Object.entries(CHALLAN_SERIES).some(
-        ([kind, code]) => kind !== "custom" && code === value.seriesCode,
-      )
+  // Paper alone: a print-only challan never touches an order or a lot.
+  if (
+    value.challanType === "custom" &&
+    value.rows.some(
+      (row) =>
+        row.orderId !== null || row.orderLineId !== null || row.lotId !== null,
     )
-      return false;
-  } else if (
-    value.seriesCode !== CHALLAN_SERIES[value.challanType] &&
-    (Object.values(CHALLAN_SERIES).some((code) => code === value.seriesCode) ||
-      Object.values(JOB_WORK_SERIES).some((code) => code === value.seriesCode))
-  ) {
-    // A delivery challan takes its own built-in code or a custom series code,
-    // never a reserved code another sequence owns.
+  )
     return false;
-  }
   return (
     new Set(value.rows.map((row) => row.key)).size === value.rows.length &&
     value.rows.every(
@@ -189,6 +166,7 @@ export const challanRecordSchema = challan.extend({
   tareItems: array(storedTareItemSnapshotSchema).max(50),
   rows: array(storedChallanItem).min(1).max(100),
   ...record,
+  typeName: text(MAX_CHALLAN_TYPE_NAME_LENGTH).min(1),
   challanNo: text(MAX_OPERATION_NUMBER_LENGTH).min(1),
   financialYear: text(16),
   reason: text(1000),
@@ -197,63 +175,19 @@ export const challanRecordSchema = challan.extend({
   totalBags: zNumber(),
 });
 
-const optionalText = (max: number) => string().trim().max(max).default("");
-
-const BUILT_IN_SERIES_TYPES: ReadonlyMap<string, ChallanType> = new Map([
-  [CHALLAN_SERIES.delivery, "delivery"],
-  [CHALLAN_SERIES.custom, "custom"],
-  [JOB_WORK_SERIES.send, "custom"],
-]);
-
-export const challanSeriesSettingInputSchema = object({
-  // JW1 is the job-work series and keeps its own settings.
-  series: challanSeriesSchema,
-  resetOnFinancialYear: boolean(),
-  label: optionalText(80),
-  challanType: zEnum(["delivery", "custom"]).optional(),
-  terms: optionalText(4000),
-  prefix: string().trim().max(MAX_SERIES_PREFIX_LENGTH).optional(),
-  suffix: optionalText(MAX_SERIES_SUFFIX_LENGTH),
-}).superRefine((value, ctx) => {
-  if (isReservedSeriesCode(value.series)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["series"],
-      message: "That code is reserved for internal numbering.",
-    });
-  }
-  const builtIn = BUILT_IN_SERIES_TYPES.get(value.series);
-  if (builtIn === undefined) return;
-  // A built-in series keeps its own type and label; its terms, prefix, suffix
-  // and yearly-reset flag stay editable.
-  if (value.challanType !== undefined && value.challanType !== builtIn) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["challanType"],
-      message: "A built-in series keeps its own challan type.",
-    });
-  }
-  if (value.label) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["label"],
-      message: "A built-in series keeps its own label.",
-    });
-  }
-});
-
-export const challanSeriesSettingsSaveSchema = object({
+/** One challan type as its setup form saves it. */
+export const challanTypeSaveSchema = object({
   companyId: id,
-  settings: array(challanSeriesSettingInputSchema)
-    .max(50)
-    .refine(
-      (rows) => new Set(rows.map((row) => row.series)).size === rows.length,
-    ),
+  name: text(MAX_CHALLAN_TYPE_NAME_LENGTH).min(1),
+  challanType: zEnum(CHALLAN_TYPES),
+  prefix: text(MAX_SERIES_PREFIX_LENGTH).default(""),
+  suffix: text(MAX_SERIES_SUFFIX_LENGTH).default(""),
+  terms: text(4000).default(""),
+  resetOnFinancialYear: boolean().default(false),
+  /** Sent only when someone sets it, so a slow form never turns numbers back. */
+  nextNumber: zNumber().int().min(1).max(MAX_CHALLAN_START_NUMBER).optional(),
 });
-
-export type ChallanSeriesSettingsSave = ZodInfer<
-  typeof challanSeriesSettingsSaveSchema
->;
+export type ChallanTypeSave = ZodInfer<typeof challanTypeSaveSchema>;
 
 export const operationCursorSchema = strictObject({
   scope: string().min(1).max(128),
@@ -267,7 +201,8 @@ export const challanRegisterCriteriaSchema = object({
   q: text(1000).optional(),
   first: iso.date().optional(),
   last: iso.date().optional(),
-  challanType: zEnum(["delivery", "custom"]).optional(),
+  typeId: id.optional(),
+  challanType: zEnum(CHALLAN_TYPES).optional(),
   sort: zEnum(["date", "challanNo", "partyName", "netKg"]).default("date"),
   direction: zEnum(["asc", "desc"]).default("desc"),
 });
@@ -279,7 +214,10 @@ export type OperationRecords = {
   job_work: JobWorkRecord;
 };
 
-export const CHALLAN_DRAFT_TYPES = ["delivery", "custom", "job_work"] as const;
+/** One line of the Challans register: every kind of challan sits in one list. */
+export type ChallanRegisterRecord =
+  | ({ kind: "challan" } & ChallanRecord)
+  | ({ kind: "job_work" } & JobWorkRecord);
 
 const draftText = (max: number) => string().trim().max(max).default("");
 const draftNullableId = string()
@@ -309,9 +247,9 @@ const draftRow = object({
 
 export const challanDraftFieldsSchema = object({
   companyId: id.optional(),
-  challanType: zEnum(CHALLAN_DRAFT_TYPES).default("delivery"),
-  seriesCode: draftText(16),
-  customHeading: draftText(120),
+  challanType: zEnum(CHALLAN_TYPES).default("delivery"),
+  typeId: draftNullableId,
+  typeName: draftText(MAX_CHALLAN_TYPE_NAME_LENGTH),
   date: draftText(24),
   partyId: draftNullableId,
   partyName: draftText(120),

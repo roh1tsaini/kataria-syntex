@@ -370,11 +370,11 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
 }) => {
   test.skip(!isMobile, "Phone header title");
   await page.setViewportSize({ width: 320, height: 600 });
-  await page.goto("/job-work?task=new");
+  await page.goto("/challans?task=type:jw1");
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "New Job Work Challan",
+      name: "Edit Job Work Challan",
       exact: true,
     }),
   ).toHaveCount(1);
@@ -384,7 +384,7 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   const bar = page.locator(".mobile-shell-header");
   const topic = bar.locator(".shell-page-topic");
   const label = topic.locator(".shell-page-topic-label");
-  await expect(topic).toHaveText("New Job Work Challan");
+  await expect(topic).toHaveText("Edit Job Work Challan");
   expect(
     await label.evaluate(
       (element) => element.scrollWidth > element.clientWidth,
@@ -415,7 +415,7 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   // circles and hands them back on Close.
   await bar.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Job work", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Challans", exact: true }),
   ).toHaveCount(1);
   await page.keyboard.press("Control+k");
   await expect(bar).toHaveAttribute("data-search-open", "true");

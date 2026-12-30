@@ -1223,9 +1223,7 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
 });
 
 /** Small helper to format saved lot summary for the register list. */
-export function registerLotSummary(
-  rows: readonly { lotNo: string; cones: string; bags: string }[],
-): string {
+export function registerLotSummary(rows: readonly { lotNo: string }[]): string {
   const lots = [
     ...new Set(rows.map((row) => row.lotNo.trim()).filter(Boolean)),
   ];

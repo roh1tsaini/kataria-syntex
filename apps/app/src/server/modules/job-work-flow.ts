@@ -23,10 +23,6 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import {
-  JOB_WORK_SERIES,
-  formatOperationNumber,
-} from "@kataria-syntex/shared/challan-core";
 import { operationRequestResultSchema } from "@kataria-syntex/shared/challan";
 import {
   DC_BOX_COUNTER,
@@ -80,10 +76,7 @@ import {
   ORDER_STATUSES,
   type OrderStatus,
 } from "@kataria-syntex/shared/orders-core";
-import {
-  financialYearKey,
-  financialYearLabel,
-} from "@kataria-syntex/shared/print-format";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { roundKg } from "@kataria-syntex/shared/weight";
 import { businessTransaction } from "../auth/permissions";
@@ -98,8 +91,6 @@ import {
   jobWorkRedyes,
   jobWorkReturns,
   operationRecords,
-  operationSequences,
-  operationSeriesSettings,
   orderLineProgress,
   orderLines,
   orders,
@@ -116,6 +107,7 @@ import {
 import { executeStockOperation } from "../lib/stock-operation";
 import { generateId } from "../lib/token";
 import { lockDraftForConversion } from "./challan-drafts";
+import { takeChallanNumber } from "./challan-types";
 import {
   bumpReservedCounterPast,
   peekReservedCounter,
@@ -143,10 +135,6 @@ import { RegisterError } from "./operation-register-rules";
 type LotRow = typeof jobWorkLots.$inferSelect;
 type LotOrderRow = typeof jobWorkLotOrders.$inferSelect;
 type ReturnRow = typeof jobWorkReturns.$inferSelect;
-
-function todayIst(): string {
-  return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-}
 
 async function lockCompany(tx: Transaction, companyId: string): Promise<void> {
   const [row] = await tx
@@ -184,128 +172,17 @@ async function validateColorIds(
   return new Map(rows.map((row) => [row.id, row.name]));
 }
 
-async function peekSeriesChallan(
-  db: Db,
-  companyId: string,
-  date: string,
-): Promise<string> {
-  const [setting] = await db
-    .select({
-      reset: operationSeriesSettings.resetOnFinancialYear,
-      prefix: operationSeriesSettings.prefix,
-      suffix: operationSeriesSettings.suffix,
-    })
-    .from(operationSeriesSettings)
-    .where(
-      and(
-        eq(operationSeriesSettings.companyId, companyId),
-        eq(operationSeriesSettings.series, JOB_WORK_SERIES.send),
-      ),
-    )
-    .limit(1);
-  const reset = Boolean(setting?.reset);
-  const prefix = setting?.prefix ?? JOB_WORK_SERIES.send;
-  const suffix = setting?.suffix ?? "";
-  const fyBucket = reset ? financialYearKey(date) : "";
-  const [seq] = await db
-    .select({ next: operationSequences.nextNumber })
-    .from(operationSequences)
-    .where(
-      and(
-        eq(operationSequences.scope, companyId),
-        eq(operationSequences.series, JOB_WORK_SERIES.send),
-        eq(operationSequences.financialYear, fyBucket),
-      ),
-    )
-    .limit(1);
-  const next = seq?.next ?? 1;
-  return formatOperationNumber(prefix, next, suffix);
-}
-
-async function allocateJobWorkChallanNo(
-  tx: Transaction,
-  companyId: string,
-  date: string,
-): Promise<string> {
-  const [setting] = await tx
-    .select({
-      reset: operationSeriesSettings.resetOnFinancialYear,
-      prefix: operationSeriesSettings.prefix,
-      suffix: operationSeriesSettings.suffix,
-    })
-    .from(operationSeriesSettings)
-    .where(
-      and(
-        eq(operationSeriesSettings.companyId, companyId),
-        eq(operationSeriesSettings.series, JOB_WORK_SERIES.send),
-      ),
-    )
-    .limit(1)
-    .for("update");
-  const reset = Boolean(setting?.reset);
-  const prefix = setting?.prefix ?? JOB_WORK_SERIES.send;
-  const suffix = setting?.suffix ?? "";
-  const year = financialYearKey(date);
-  const fyBucket = reset ? year : "";
-
-  await tx
-    .insert(operationSequences)
-    .values({
-      scope: companyId,
-      series: JOB_WORK_SERIES.send,
-      financialYear: fyBucket,
-      nextNumber: 1,
-    })
-    .onDuplicateKeyUpdate({ set: { scope: companyId } });
-
-  const predicate = and(
-    eq(operationSequences.scope, companyId),
-    eq(operationSequences.series, JOB_WORK_SERIES.send),
-    eq(operationSequences.financialYear, fyBucket),
-  );
-  const [row] = await tx
-    .select({ next: operationSequences.nextNumber })
-    .from(operationSequences)
-    .where(predicate)
-    .for("update");
-  if (!row || row.next + 1 > 2_147_483_647) {
-    throw new RegisterError("operation_number_unavailable");
-  }
-  await tx
-    .update(operationSequences)
-    .set({ nextNumber: row.next + 1 })
-    .where(predicate);
-
-  const otherBucket = reset ? "" : year;
-  await tx
-    .insert(operationSequences)
-    .values({
-      scope: companyId,
-      series: JOB_WORK_SERIES.send,
-      financialYear: otherBucket,
-      nextNumber: row.next + 1,
-    })
-    .onDuplicateKeyUpdate({
-      set: {
-        nextNumber: sql`greatest(${operationSequences.nextNumber}, ${row.next + 1})`,
-      },
-    });
-  return formatOperationNumber(prefix, row.next, suffix);
-}
-
 /** Preview-only counter values for the Job Work and Delivery forms. */
 export async function getNextNumbers(
   db: Database,
   companyId: string,
-  date = todayIst(),
 ): Promise<NextNumbersPreview> {
-  const [lot, jobBox, deliveryBox, jobChallan] = await Promise.all([
+  const [lot, jobBox, deliveryBox] = await Promise.all([
     peekReservedCounter(db, companyId, LOT_COUNTER),
     peekReservedCounter(db, companyId, JW_BOX_COUNTER),
     peekReservedCounter(db, companyId, DC_BOX_COUNTER),
-    peekSeriesChallan(db, companyId, date),
   ]);
-  return { lot, jobBox, deliveryBox, jobChallan };
+  return { lot, jobBox, deliveryBox };
 }
 
 /** Up to 8 most frequently used box cone counts from recent active lots. */
@@ -1327,17 +1204,22 @@ export function saveJobWorkRecord(
           }
         }
 
-        // Challan numbering: only when makeChallan is true.
-        let challanNo: string | null = previous?.challanNo ?? null;
-        if (!fields.makeChallan) {
-          challanNo = null;
-        } else if (!challanNo) {
-          challanNo = await allocateJobWorkChallanNo(
-            tx,
-            companyId,
-            fields.date,
-          );
+        // A number is given once and kept; "No challan" gives it up.
+        if (previous?.challanNo && fields.makeChallan) {
+          if (previous.typeId !== fields.typeId)
+            throw new RegisterError("invalid_request", 400);
         }
+        const numbered = !fields.makeChallan
+          ? { challanNo: null, typeName: "" }
+          : previous?.challanNo
+            ? previous
+            : await takeChallanNumber(
+                tx,
+                companyId,
+                fields.typeId ?? "",
+                "job_work",
+                fields.date,
+              );
 
         const totals = recordTotals(savedLots);
         const record: JobWorkRecord = jobWorkRecordSchema.parse({
@@ -1349,10 +1231,12 @@ export function saveJobWorkRecord(
           deliveryLocationLabel: location.address,
           remarks: fields.remarks,
           makeChallan: fields.makeChallan,
+          typeId: fields.makeChallan ? fields.typeId : null,
+          typeName: numbered.typeName,
           id: recordId,
           revision: (previous?.revision ?? 0) + 1,
           updatedAt: now,
-          challanNo,
+          challanNo: numbered.challanNo,
           financialYear:
             previous?.financialYear || financialYearLabel(fields.date),
           reason: input.reason.trim(),

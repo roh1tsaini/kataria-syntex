@@ -2,7 +2,7 @@
  * Users: who can sign in and what each person may see. Managers only; the list
  * holds exactly the people this manager may change.
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, SearchX, UserRoundX, Users } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -50,6 +50,7 @@ import {
   userContact,
 } from "@/ui/components/users/user-text";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
+import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 import { WorkPage } from "@/ui/components/work-page";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
@@ -60,7 +61,6 @@ import { USER_NOUN } from "@/ui/lib/register-nouns";
 import {
   createWorkLayers,
   isWorkLayerId,
-  useWorkLayerMemory,
   useWorkLayers,
   WORK_LAYER_PARAM,
 } from "@/ui/lib/work-layers";
@@ -234,8 +234,6 @@ export function UsersPage() {
     [params],
   );
   const { appendLayer, closeLayers } = useWorkLayers(userLayers, setParams);
-  const rootRef = useRef<HTMLDivElement>(null);
-  useWorkLayerMemory(rootRef, layers.length);
   // Set by the row's Devices action, so the page it opens starts there.
   const [devicesFor, setDevicesFor] = useState<string | null>(null);
 
@@ -270,11 +268,67 @@ export function UsersPage() {
 
   return (
     <>
-      <div
-        ref={rootRef}
-        hidden={layers.length > 0}
-        inert={layers.length > 0}
-        className="work-page-host"
+      <WorkLayerStack
+        layers={layers.map((layer, index) => {
+          const back = () => closeLayers(index);
+          const user =
+            layer.kind === "new"
+              ? null
+              : (people?.find((item) => item.id === layer.id) ?? null);
+          return {
+            key: layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`,
+            content: (
+              <>
+                {layer.kind === "new" ? (
+                  <UserFormPage user={null} onBack={back} onSaved={back} />
+                ) : !user ? (
+                  !query.data && !query.isError ? (
+                    <WorkLayerSkeleton width="compact" onBack={back} />
+                  ) : (
+                    <WorkPage
+                      id="user-missing"
+                      width="compact"
+                      title="User"
+                      onBack={back}
+                    >
+                      <Empty>
+                        <EmptyHeader>
+                          <EmptyMedia variant="icon">
+                            {query.isError ? (
+                              <SearchX aria-hidden />
+                            ) : (
+                              <UserRoundX aria-hidden />
+                            )}
+                          </EmptyMedia>
+                          <EmptyTitle>
+                            {query.isError
+                              ? "Could not load this user"
+                              : "User not found"}
+                          </EmptyTitle>
+                        </EmptyHeader>
+                        <EmptyContent>
+                          <Button variant="outline" onClick={back}>
+                            Back to users
+                          </Button>
+                        </EmptyContent>
+                      </Empty>
+                    </WorkPage>
+                  )
+                ) : layer.kind === "view" ? (
+                  <UserDetailsPage
+                    user={user}
+                    actions={actions}
+                    focusDevices={devicesFor === user.id}
+                    onBack={back}
+                    onEdit={() => openEdit(user)}
+                  />
+                ) : (
+                  <UserFormPage user={user} onBack={back} onSaved={back} />
+                )}
+              </>
+            ),
+          };
+        })}
       >
         <PageLayout>
           <PageHeader title="Users" action={addAction} />
@@ -356,72 +410,7 @@ export function UsersPage() {
             </RegisterCard>
           </section>
         </PageLayout>
-      </div>
-
-      {layers.map((layer, index) => {
-        const visible = index === layers.length - 1;
-        const back = () => closeLayers(index);
-        const user =
-          layer.kind === "new"
-            ? null
-            : (people?.find((item) => item.id === layer.id) ?? null);
-        return (
-          <div
-            key={layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`}
-            data-work-layer={index}
-            hidden={!visible}
-            inert={!visible}
-            className="work-page-host"
-          >
-            {layer.kind === "new" ? (
-              <UserFormPage user={null} onBack={back} onSaved={back} />
-            ) : !user ? (
-              !query.data && !query.isError ? (
-                <WorkLayerSkeleton width="compact" onBack={back} />
-              ) : (
-                <WorkPage
-                  id="user-missing"
-                  width="compact"
-                  title="User"
-                  onBack={back}
-                >
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        {query.isError ? (
-                          <SearchX aria-hidden />
-                        ) : (
-                          <UserRoundX aria-hidden />
-                        )}
-                      </EmptyMedia>
-                      <EmptyTitle>
-                        {query.isError
-                          ? "Could not load this user"
-                          : "User not found"}
-                      </EmptyTitle>
-                    </EmptyHeader>
-                    <EmptyContent>
-                      <Button variant="outline" onClick={back}>
-                        Back to users
-                      </Button>
-                    </EmptyContent>
-                  </Empty>
-                </WorkPage>
-              )
-            ) : layer.kind === "view" ? (
-              <UserDetailsPage
-                user={user}
-                actions={actions}
-                focusDevices={devicesFor === user.id}
-                onBack={back}
-                onEdit={() => openEdit(user)}
-              />
-            ) : (
-              <UserFormPage user={user} onBack={back} onSaved={back} />
-            )}
-          </div>
-        );
-      })}
+      </WorkLayerStack>
       {actions.dialogs}
     </>
   );

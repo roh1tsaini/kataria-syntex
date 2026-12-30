@@ -37,18 +37,18 @@ describe("workspaceSearchCatalog", () => {
   });
 
   test("every signed-in user sees every page and action", () => {
-    expect(titlesFor("job work")).toContain("New Job Work Challan");
+    expect(titlesFor("job work")).toContain("New job work challan");
     expect(titlesFor("job work")).toContain("Open Job work");
     expect(titlesFor("job work")).toContain("Open Job work");
     expect(titlesFor("tracker")).toContain("Open Tracker");
     expect(titlesFor("recycle")).toContain("Recycle bin");
   });
 
-  test("job work hits point at the job work page", () => {
+  test("a new job work challan opens in Challans", () => {
     const hits = workspaceSearchCatalog("company-1", "job work");
-    const send = hits.find((hit) => hit.title === "New Job Work Challan");
+    const send = hits.find((hit) => hit.title === "New job work challan");
     expect(send?.category).toBe("actions");
-    expect(send?.href).toBe("/job-work?task=new");
+    expect(send?.href).toBe("/challans?task=new&type=job_work");
     expect(
       hits.find((hit) => hit.title === "Receive from job worker"),
     ).toBeUndefined();

@@ -2046,12 +2046,16 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
 });
 
 const SCROLL_HOLD_MS = 15_000;
+/** Checks in a row the pane must rest at its place: the loading frame can be
+ *  long enough too, and the page that replaces it would start at the top. */
+const SCROLL_SETTLED_TICKS = 10;
 
-/** Moves a pane to `goal` as its content grows, and stops as soon as it gets
- *  there or a person takes over. A timer, not frames: the window may be in the
+/** Moves a pane to `goal` as its content grows, and stops once it rests there
+ *  or a person takes over. A timer, not frames: the window may be in the
  *  tray, where no frame is drawn. */
 function holdScroll(pane: HTMLElement, goal: number, done: () => void) {
   const until = Date.now() + SCROLL_HOLD_MS;
+  let settled = 0;
   const stop = () => {
     window.clearInterval(timer);
     for (const type of ["wheel", "pointerdown", "keydown"])
@@ -2063,8 +2067,9 @@ function holdScroll(pane: HTMLElement, goal: number, done: () => void) {
   };
   const timer = window.setInterval(() => {
     const most = pane.scrollHeight - pane.clientHeight;
-    pane.scrollTop = Math.min(goal, most);
-    if (most >= goal || Date.now() > until) finish();
+    settled = most >= goal && pane.scrollTop === goal ? settled + 1 : 0;
+    if (settled === 0) pane.scrollTop = Math.min(goal, most);
+    if (settled >= SCROLL_SETTLED_TICKS || Date.now() > until) finish();
   }, 100);
   for (const type of ["wheel", "pointerdown", "keydown"])
     pane.addEventListener(type, finish, { passive: true });

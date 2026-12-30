@@ -176,11 +176,6 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
     view("job_work"),
   ],
   [
-    "GET /api/job-work/records",
-    "/api/job-work/records?company=firm",
-    view("job_work"),
-  ],
-  [
     "GET /api/job-work/records/:id",
     `/api/job-work/records/${id}?company=firm`,
     view("job_work"),
@@ -208,16 +203,24 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
     `/api/challans/operations/${id}`,
     view("challans"),
   ],
-  ["GET /api/challans", "/api/challans?company=firm", view("challans")],
   [
-    "GET /api/challans/series-settings",
-    "/api/challans/series-settings?company=firm",
+    "GET /api/challans",
+    "/api/challans?company=firm",
     view("challans", "job_work"),
   ],
   [
-    "PUT /api/challans/series-settings",
-    "/api/challans/series-settings",
-    edit("challans"),
+    "GET /api/challans/types",
+    "/api/challans/types?company=firm",
+    view("challans", "job_work"),
+  ],
+  ["POST /api/challans/types", "/api/challans/types", edit("challans")],
+  ["PUT /api/challans/types", "/api/challans/types", edit("challans")],
+  ["POST /api/challans/types/:id", "/api/challans/types/dc1", edit("challans")],
+  ["PUT /api/challans/types/:id", "/api/challans/types/dc1", edit("challans")],
+  [
+    "DELETE /api/challans/types/:id",
+    "/api/challans/types/dc1?company=firm",
+    remove("challans"),
   ],
   [
     "GET /api/challans/drafts",
@@ -685,22 +688,12 @@ describe("lists carry only what the person may see", () => {
     });
   });
 
-  test("Job Work alone reads only its own series settings", async () => {
-    const path = "/api/challans/series-settings?company=firm";
-    const jobWork = await call(jobWorkStaff, "GET", path);
-    const own = (await jobWork.response.json()) as {
-      settings: { series: string }[];
-    };
-    expect(own.settings.map((item) => item.series)).toEqual(["JW1"]);
-    const challans = await call(challanStaff, "GET", path);
-    const all = (await challans.response.json()) as {
-      settings: { series: string }[];
-    };
-    expect(all.settings.map((item) => item.series)).toEqual([
-      "DC1",
-      "CH1",
-      "JW1",
-    ]);
+  test("the Challans list reads only the kinds the person may see", async () => {
+    const path = "/api/challans?company=firm";
+    const kinds = async (staff: typeof jobWorkStaff) =>
+      (await call(staff, "GET", path)).queries.at(-1);
+    expect(await kinds(jobWorkStaff)).toContain("in ('job_work')");
+    expect(await kinds(challanStaff)).toContain("in ('challan')");
   });
 
   test("search reads only the areas the person can view", async () => {

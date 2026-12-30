@@ -1,0 +1,69 @@
+/* Challan types: the firm's own list, and the form that sets one up. */
+.challan-type-next {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  text-align: end;
+}
+
+.challan-type-next-label {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.challan-type-next-value {
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.challan-type-text {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-0-5);
+}
+
+.challan-type-hint {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.challan-type-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.challan-type-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-grid);
+}
+
+/* The number exactly as it will print, so nobody has to imagine it. */
+.challan-type-preview {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-grid);
+  border-radius: var(--radius-control);
+  background: var(--muted);
+}
+
+.challan-type-preview-value {
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: var(--leading-heading);
+  overflow-wrap: anywhere;
+}

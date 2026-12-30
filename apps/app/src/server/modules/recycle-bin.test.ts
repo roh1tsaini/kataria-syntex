@@ -117,6 +117,8 @@ describe("listRecycleBinPage", () => {
           deliveryLocationLabel: "",
           remarks: "",
           makeChallan: true,
+          typeId: "jw1",
+          typeName: "Job Work Challan",
           lots: [
             {
               key: `lot-k-${index}`,
@@ -262,6 +264,8 @@ describe("job work recycle items", () => {
       deliveryLocationLabel: "",
       remarks: "",
       makeChallan: true,
+      typeId: "jw1",
+      typeName: "Job Work Challan",
       lots: [
         {
           key: "lot-k1",
@@ -466,6 +470,8 @@ describe("firm scoping in the recycle bin", () => {
       deliveryLocationLabel: "",
       remarks: "",
       makeChallan: true,
+      typeId: "jw1",
+      typeName: "Job Work Challan",
       lots: [
         {
           key: "lot-a1",

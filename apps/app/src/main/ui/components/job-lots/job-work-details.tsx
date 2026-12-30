@@ -323,7 +323,7 @@ export function JobWorkDetails({
     ? [
         {
           id: "print",
-          label: "Print Job Work Challan",
+          label: "Print",
           icon: Printer,
           onSelect: () => handlePrint(false),
         },

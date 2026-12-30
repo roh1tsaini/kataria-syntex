@@ -5,9 +5,10 @@ import {
   type Page,
   type Route,
 } from "@playwright/test";
-import { createSampleApi } from "../fixtures/sample-api";
+import { addChallanType, createSampleApi } from "../fixtures/sample-api";
 import {
   closeTareBreakdown,
+  closeWork,
   colorRecipeTiles,
   expectLockedMutedNet,
   openTareBreakdown,
@@ -17,22 +18,6 @@ import {
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 let sampleApi: ReturnType<typeof createSampleApi>;
-
-/** Challans keeps its secondary page actions in one "More" menu. */
-async function openChallanAction(page: Page, name: string) {
-  await page
-    .getByRole("button", { name: "More challan actions", exact: true })
-    .click();
-  // Wide layouts open a menu; phone opens a sheet of buttons.
-  await page
-    .getByRole("menuitem", { name, exact: true })
-    .or(
-      page
-        .getByRole("dialog", { name: "More challan actions", exact: true })
-        .getByRole("button", { name, exact: true }),
-    )
-    .click();
-}
 
 test.beforeEach(async ({ page }) => {
   sampleApi = createSampleApi();
@@ -138,14 +123,12 @@ async function nextChallanNumber() {
   const now = new Date();
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const response = await sampleApi.request(
-    `http://localhost/api/challans/series-settings?company=${encodeURIComponent(companyId)}&date=${date}`,
+    `http://localhost/api/challans/types?company=${encodeURIComponent(companyId)}&date=${date}`,
   );
   const body = (await response.json()) as {
-    settings?: Array<{ series: string; nextNumber: string }>;
+    types?: Array<{ id: string; nextChallanNo: string }>;
   };
-  const number = body.settings?.find(
-    (item) => item.series === "DC1",
-  )?.nextNumber;
+  const number = body.types?.find((item) => item.id === "dc1")?.nextChallanNo;
   if (!number) throw new Error("Missing next challan number");
   return number;
 }
@@ -229,7 +212,7 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
   await expect(challanForm).toBeHidden();
   // A save returns to the page it came from: the challan's read-first page.
   await expect(page.locator('[data-work-page="challan-detail"]')).toBeVisible();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await closeWork(page);
   await expect(challanRow).toBeVisible();
 });
 
@@ -434,200 +417,6 @@ test("color recipes add, search, sort and edit denier, color and note records on
   ).toHaveCount(1);
 });
 
-test("the yearly reset setting for a series saves and is still set on reopen", async ({
-  page,
-}) => {
-  await page.goto("/challans");
-  await openChallanAction(page, "Challan series");
-  const seriesPage = page.locator('[data-work-page="challan-series"]');
-  await expect(seriesPage).toBeVisible();
-  const dcReset = seriesPage.getByLabel("Reset DC1 every 1 April", {
-    exact: true,
-  });
-  await expect(dcReset).not.toBeChecked();
-  await dcReset.click();
-  await expect(dcReset).toBeChecked();
-  await seriesPage
-    .getByRole("button", { name: "Save changes", exact: true })
-    .click();
-  await expect(seriesPage).toBeHidden();
-
-  await openChallanAction(page, "Challan series");
-  await expect(dcReset).toBeChecked();
-});
-
-test("series settings holds per-series terms and adds a custom numbering series", async ({
-  page,
-  isMobile,
-}) => {
-  await page.goto("/challans");
-  await openChallanAction(page, "Challan series");
-  const seriesPage = page.locator('[data-work-page="challan-series"]');
-  await expect(seriesPage).toBeVisible();
-
-  // Every series row carries Prefix and Suffix inputs with a live preview.
-  const dcPrefix = seriesPage.getByLabel("Prefix for DC1", { exact: true });
-  const dcSuffix = seriesPage.getByLabel("Suffix for DC1", { exact: true });
-  await expect(dcPrefix).toHaveValue("DC1");
-  await expect(dcSuffix).toHaveValue("");
-  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
-    "DC1-3",
-  );
-  if (isMobile) {
-    await seriesPage
-      .getByRole("combobox", { name: "Series", exact: true })
-      .click();
-    await page.getByRole("option", { name: /CH1 Custom challan/ }).click();
-  } else {
-    await seriesPage
-      .getByRole("button", { name: /CH1 Custom challan/ })
-      .click();
-  }
-  await expect(
-    seriesPage.getByLabel("Prefix for CH1", { exact: true }),
-  ).toHaveValue("CH1");
-  await expect(
-    seriesPage.getByLabel("Suffix for CH1", { exact: true }),
-  ).toHaveValue("");
-  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
-    "CH1-2",
-  );
-  if (isMobile) {
-    await seriesPage
-      .getByRole("combobox", { name: "Series", exact: true })
-      .click();
-    await page.getByRole("option", { name: /JW1 Job Work Challan/ }).click();
-  } else {
-    await seriesPage
-      .getByRole("button", { name: /JW1 Job Work Challan/ })
-      .click();
-  }
-  await expect(
-    seriesPage.getByRole("heading", {
-      name: "Job Work Challan",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    seriesPage.getByLabel("Prefix for JW1", { exact: true }),
-  ).toHaveValue("JW1");
-  await expect(
-    seriesPage.getByLabel("Suffix for JW1", { exact: true }),
-  ).toHaveValue("");
-  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
-    "JW1-4",
-  );
-  if (isMobile) {
-    await seriesPage
-      .getByRole("combobox", { name: "Series", exact: true })
-      .click();
-    await page.getByRole("option", { name: /DC1 Delivery challan/ }).click();
-  } else {
-    await seriesPage
-      .getByRole("button", { name: /DC1 Delivery challan/ })
-      .click();
-  }
-  await dcPrefix.fill("KS/");
-  await dcSuffix.fill("/26");
-  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
-    "KS/3/26",
-  );
-
-  // The selected series keeps its terms field beside the numbering controls.
-  await expect(seriesPage.getByText(/Surat/)).toHaveCount(0);
-  const dcTerms = seriesPage.getByLabel("Terms for DC1", { exact: true });
-  await expect(dcTerms).toBeVisible();
-  await dcTerms.fill("1. Check material on receipt.\n2. Surat jurisdiction.");
-
-  // Add a custom numbering series with its own prefix, suffix and terms.
-  await seriesPage
-    .getByRole("button", { name: "Add custom series", exact: true })
-    .click();
-  await seriesPage.getByLabel("Series code", { exact: true }).fill("EXP");
-  await seriesPage
-    .getByLabel("Name / heading", { exact: true })
-    .fill("Export challan");
-  await seriesPage.getByLabel("Prefix", { exact: true }).last().fill("EXP/");
-  await seriesPage.getByLabel("Suffix", { exact: true }).last().fill("/26");
-  await expect(
-    seriesPage.locator(".challan-series-preview-value").last(),
-  ).toHaveText("EXP/1/26");
-  await seriesPage
-    .getByLabel("Terms", { exact: true })
-    .last()
-    .fill("Export terms line.");
-  await seriesPage
-    .getByRole("button", { name: "Add series", exact: true })
-    .click();
-
-  // The new series is selected in the phone picker or the wide list.
-  if (isMobile) {
-    await expect(
-      seriesPage.getByRole("combobox", {
-        name: "Series",
-        exact: true,
-      }),
-    ).toContainText("EXP Export challan");
-  } else {
-    await expect(
-      seriesPage.getByRole("button", { name: /^EXP Export challan/ }),
-    ).toBeVisible();
-  }
-  await expect(
-    seriesPage.getByText("Export challan", { exact: true }).first(),
-  ).toBeVisible();
-  await expect(
-    seriesPage.locator(".challan-series-preview-value").first(),
-  ).toHaveText("EXP/1/26");
-  await expect(
-    seriesPage.getByText("New", { exact: true }).first(),
-  ).toBeVisible();
-
-  await seriesPage
-    .getByRole("button", { name: "Save changes", exact: true })
-    .click();
-  await expect(seriesPage).toBeHidden();
-
-  // Reopening shows the saved numbering and the custom series persisted.
-  await openChallanAction(page, "Challan series");
-  const reopened = page.locator('[data-work-page="challan-series"]');
-  await expect(reopened).toBeVisible();
-  await expect(
-    reopened.getByLabel("Prefix for DC1", { exact: true }),
-  ).toHaveValue("KS/");
-  await expect(
-    reopened.getByLabel("Suffix for DC1", { exact: true }),
-  ).toHaveValue("/26");
-  if (isMobile) {
-    await expect(
-      reopened.getByRole("combobox", {
-        name: "Series",
-        exact: true,
-      }),
-    ).toContainText("DC1 Delivery challan");
-    await reopened
-      .getByRole("combobox", { name: "Series", exact: true })
-      .click();
-  }
-  if (isMobile) {
-    await page.getByRole("option", { name: /EXP Export challan/ }).click();
-  } else {
-    await reopened.getByRole("button", { name: /EXP Export challan/ }).click();
-  }
-  await expect(
-    reopened.getByText("Export challan", { exact: true }).first(),
-  ).toBeVisible();
-  await expect(
-    reopened.getByLabel("Prefix for EXP", { exact: true }),
-  ).toHaveValue("EXP/");
-  await expect(
-    reopened.getByLabel("Suffix for EXP", { exact: true }),
-  ).toHaveValue("/26");
-  await expect(
-    reopened.locator(".challan-series-preview-value").first(),
-  ).toHaveText("EXP/1/26");
-});
-
 test("phone row sheet holds steady between pointerdown and click when tapping Tick straight after typing a weight", async ({
   page,
   isMobile,
@@ -712,23 +501,24 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   await expect(item1).toContainText("12.5 kg net");
 });
 
-test("a custom challan saves with its own heading and series code", async ({
+test("a print-only challan saves with its own type name and number", async ({
   page,
   isMobile,
 }) => {
   const { partyName } = await testParties();
+  await addChallanType(sampleApi, {
+    name: "Sample dispatch",
+    challanType: "custom",
+    prefix: "SMP",
+  });
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
   await challanForm
     .getByRole("combobox", { name: "Challan type", exact: true })
     .click();
   await page
-    .getByRole("option", { name: "Custom challan", exact: true })
+    .getByRole("option", { name: "Sample dispatch", exact: true })
     .click();
-  await challanForm
-    .getByLabel("Custom heading", { exact: true })
-    .fill("Sample dispatch");
-  await challanForm.getByLabel("Series code", { exact: true }).fill("SMP");
   await pickOption(
     page,
     challanForm,
@@ -766,9 +556,9 @@ test("a custom challan saves with its own heading and series code", async ({
     await sampleApi.request(
       `http://localhost/api/challans?company=${companyId}&q=KS-CUSTOM-1`,
     )
-  ).json()) as { records: { challanNo: string; customHeading: string }[] };
+  ).json()) as { records: { challanNo: string; typeName: string }[] };
   expect(saved.records).toHaveLength(1);
-  expect(saved.records[0]?.customHeading).toBe("Sample dispatch");
+  expect(saved.records[0]?.typeName).toBe("Sample dispatch");
   expect(saved.records[0]?.challanNo).toMatch(/^SMP-1$/);
   await expect(
     page.getByRole("button", {

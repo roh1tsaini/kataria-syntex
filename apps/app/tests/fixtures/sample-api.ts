@@ -59,6 +59,8 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
         deliveryLocationLabel: "",
         remarks: "Test lot out at worker",
         makeChallan: true,
+        typeId: "jw1",
+        typeName: "Job Work Challan",
         lots: [
           {
             key: "seed-l1",
@@ -113,6 +115,8 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
         deliveryLocationLabel: "",
         remarks: "Shared in-house batch",
         makeChallan: true,
+        typeId: "jw1",
+        typeName: "Job Work Challan",
         lots: [
           {
             key: "seed-l2",
@@ -211,6 +215,8 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
           deliveryLocationLabel: "",
           remarks: "Re-dye from Lot 102 rejects",
           makeChallan: false,
+          typeId: null,
+          typeName: "",
           lots: [
             {
               key: "seed-l4",
@@ -260,6 +266,8 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
           deliveryLocationLabel: "",
           remarks: "Cones-only uncounted test lot",
           makeChallan: true,
+          typeId: "jw1",
+          typeName: "Job Work Challan",
           lots: [
             {
               key: "seed-l5",
@@ -304,4 +312,22 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
 
   void jw1;
   // Note counters have bumped past 105 / 7 automatically!
+}
+
+/** Sets up a challan type the way its form does. Returns its id. */
+export async function addChallanType(
+  api: DevInstance["app"],
+  type: { companyId?: string; name: string; challanType: string } & Record<
+    string,
+    unknown
+  >,
+): Promise<string> {
+  const response = await api.request("/api/challans/types", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ companyId: "test-company", ...type }),
+  });
+  if (response.status !== 201)
+    throw new Error(`Challan type refused: ${await response.text()}`);
+  return ((await response.json()) as { id: string }).id;
 }

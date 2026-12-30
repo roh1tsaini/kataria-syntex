@@ -36,6 +36,7 @@ flowchart LR
 - One Job Work Challan can hold several colors, batches and orders. Making it must be easy.
 - Order rows with the same denier, color and job worker are sent together as one lot. The lot remembers how many cones are for each order.
 - The cone count suggests past entries in its drop-down. No batch size is saved on the job worker.
+- The challan itself is made and kept under Challans, where every challan lives. Job Work tracks the yarn. Rules: [spec.md](spec.md#challans-in-one-place).
 - Returning is simple: mark it as returned, or optionally enter the returned cones or weight for each row or batch.
 - Marking as returned closes the open job work. Counting is optional: a shortage in an uncounted return shows up when the order is packed and the Delivery Challan is made.
 - When a return is counted and cones are missing, they stay pending until marked as lost.
