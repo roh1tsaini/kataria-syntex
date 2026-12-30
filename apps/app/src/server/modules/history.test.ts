@@ -671,6 +671,8 @@ describe("History of job work", () => {
     date: "2026-11-02",
     jobWorkerId: "worker",
     jobWorkerName: "Dye Works",
+    typeId: "jw1",
+    typeName: "Job Work Challan",
     remarks: "",
     id: "record-1",
     revision: 1,
