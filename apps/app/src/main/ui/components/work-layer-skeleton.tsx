@@ -1,11 +1,12 @@
 import { useContext, type ReactNode } from "react";
-import { ChevronDown, Plus, Printer } from "lucide-react";
+import { ChevronDown, Ellipsis, Plus, Printer } from "lucide-react";
 import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton, TextBar } from "@/ui/components/motion";
 import { RegisterCard } from "@/ui/components/register-card";
 import { LoadingBadge } from "@/ui/components/register-loading";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
+import { Switch } from "@/ui/components/ui/switch";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { cn } from "@/ui/lib/cn";
 import { usePageHeading } from "@/ui/components/page-heading";
@@ -17,6 +18,7 @@ import {
   useWorkPresentation,
   type WorkPageWidth,
 } from "@/ui/lib/work-layer-context";
+import { loadingRows } from "@/ui/lib/loaded-shape";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
 // The work page geometry this placeholder borrows rides with it, so the page
 // header and body never paint unstyled while the route chunk loads.
@@ -48,8 +50,12 @@ function SkeletonBack({
   );
 }
 
+/** The name the loaded list is remembered under. */
+export const CHALLAN_TYPES_LIST = "Challan types";
+
 /** The firm's challan types while they load. */
 export function ChallanTypeRowsSkeleton() {
+  const rows = loadingRows(CHALLAN_TYPES_LIST, 2, 12);
   return (
     <RegisterCard>
       <div
@@ -57,7 +63,7 @@ export function ChallanTypeRowsSkeleton() {
         role="status"
         aria-label="Loading challan types…"
       >
-        {[0, 1].map((row) => (
+        {Array.from({ length: rows }, (_, row) => (
           <div key={row} className="draft-row" aria-hidden>
             <div className="register-record draft-row-text">
               <span className="record-link draft-row-title">
@@ -73,6 +79,15 @@ export function ChallanTypeRowsSkeleton() {
                 <TextBar className="w-14" />
               </span>
             </div>
+            <Button
+              variant="outline"
+              size="icon"
+              shape="circle"
+              className="register-more-button"
+              disabled
+            >
+              <Ellipsis aria-hidden />
+            </Button>
           </div>
         ))}
       </div>
@@ -156,11 +171,16 @@ export function ChallanTypeFormSkeleton({
               <p className="settings-list-title settings-list-main">
                 Start again from 1 every 1 April
               </p>
-              <Skeleton shape="pill" className="h-6 w-10" />
+              <Switch
+                checked={false}
+                disabled
+                aria-label="Start again from 1 every 1 April"
+                onCheckedChange={() => undefined}
+              />
             </div>
           </div>
         </section>
-        <FieldSkeleton label="Terms" area />
+        <FieldSkeleton label="Terms" area={4} />
       </div>
     </WorkLayerFrame>
   );
@@ -422,14 +442,15 @@ function FieldSkeleton({
   className,
 }: {
   label: string;
-  area?: boolean;
+  /** A text box, and how many lines it stands tall. */
+  area?: boolean | number;
   className?: string;
 }) {
   return (
     <Field className={className}>
       <FieldLabel>{label}</FieldLabel>
       {area ? (
-        <Textarea rows={2} disabled />
+        <Textarea rows={area === true ? 2 : area} disabled />
       ) : (
         <Skeleton shape="control" className="h-(--control-h) w-full" />
       )}

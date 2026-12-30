@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { PencilLine, Plus, ReceiptText, Trash } from "lucide-react";
 import {
   CHALLAN_TYPES,
@@ -22,6 +22,7 @@ import { useAccess } from "@/ui/hooks/use-access";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
+import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
@@ -44,6 +45,7 @@ import { focusFirstInvalid } from "./ui/row-sheet";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
 import {
+  CHALLAN_TYPES_LIST,
   ChallanTypeFormSkeleton,
   ChallanTypeRowsSkeleton,
 } from "./work-layer-skeleton";
@@ -74,6 +76,10 @@ export function ChallanTypesPage({
   const access = useAccess("challans");
   const { confirm, dialog } = useConfirm();
   const types = query.data?.types ?? [];
+  const held = query.data?.types.length;
+  useEffect(() => {
+    if (held !== undefined) rememberLoadedRows(CHALLAN_TYPES_LIST, held);
+  }, [held]);
 
   const remove = (type: ChallanTypeSetting) => {
     void confirm({

@@ -436,7 +436,9 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   const jwDetail = page.locator('[data-work-page="job-work-detail"]');
   await expect(jwDetail).toBeVisible();
   await jwDetail.getByRole("button", { name: "Return with count" }).click();
-  const lossDialog = page.locator('[data-slot="dialog-content"]').last();
+  const lossDialog = page
+    .locator('[data-slot="dialog-content"]')
+    .filter({ has: page.getByLabel("Cones back") });
   await expect(lossDialog).toBeVisible();
   await lossDialog.getByLabel("Cones back").fill("0");
   await expect(lossDialog.getByText("3 still with job worker")).toBeVisible();

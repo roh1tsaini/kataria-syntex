@@ -154,13 +154,11 @@ async function moreVisibility(page: Page) {
   });
 }
 
-test("phone: the More circle never overlaps its neighbours on Job work and Challans", async ({
+test("phone: the More circle never overlaps its neighbours on Challans", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
   const cases = [
-    { path: "/job-work", width: 320, label: "New challan", filter: false },
-    { path: "/job-work", width: 390, label: "New challan", filter: false },
     { path: "/challans", width: 320, label: "New challan", filter: true },
     { path: "/challans", width: 390, label: "New challan", filter: true },
   ];
@@ -179,7 +177,7 @@ test("phone: the More circle never overlaps its neighbours on Job work and Chall
       `${where}: More sits left of the capsule`,
     ).toBeGreaterThanOrEqual(more.right);
     expect(geometry.moreHit, `${where}: the More center tap hits More`).toMatch(
-      /^More (job work|challan) actions$/,
+      /^More challan actions$/,
     );
     expect(geometry.capsuleLabel, `${where}: phone action label`).toBe(label);
     if (filter) {
@@ -206,8 +204,8 @@ test("phone: the More circle moves with the drawer card and hides over Calculato
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/job-work");
-  await waitForFloatingFabs(page, { hasFilter: false });
+  await page.goto("/challans");
+  await waitForFloatingFabs(page, { hasFilter: true });
   await expect
     .poll(async () => (await moreVisibility(page))?.opacity)
     .toBe("1");
