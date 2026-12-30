@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
@@ -76,6 +77,12 @@ import {
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
+import {
+  listWidth,
+  measureEms,
+  rememberedListWidth,
+  rememberListWidth,
+} from "@/ui/lib/list-width";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
@@ -681,6 +688,33 @@ export function MastersPage() {
   );
   const phone = useFormFactor();
   const wide = useWideLayout();
+  // The list takes its width from its own words when it opens, and keeps it
+  // while it is searched, scrolled or edited. Only another list changes it.
+  const [openedWidth, setOpenedWidth] = useState<{
+    kind: MasterKind;
+    width: number;
+  } | null>(null);
+  const searched = search.trim() !== "" || searchQuery.trim() !== "";
+  if (records?.length && openedWidth?.kind !== kind && !searched)
+    setOpenedWidth({
+      kind,
+      width: listWidth(
+        records.map((record) => ({
+          name: record.name,
+          detail: detailsById.get(record.id)?.text,
+        })),
+        rowLayout.hasDetails,
+        measureEms,
+      ),
+    });
+  const width =
+    openedWidth?.kind === kind
+      ? openedWidth.width
+      : rememberedListWidth(list.label);
+  useEffect(() => {
+    if (openedWidth?.kind === kind)
+      rememberListWidth(list.label, openedWidth.width);
+  }, [openedWidth, kind, list.label]);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const revealStart = (
     <RegisterServerStart
@@ -918,7 +952,8 @@ export function MastersPage() {
             </ScreenNotice>
           )}
           <section
-            className="register-section"
+            className="register-section fitted-list"
+            style={{ "--fitted-list-w": width } as CSSProperties}
             inert={changingList || (records === null && !error)}
           >
             {wide && listNav}

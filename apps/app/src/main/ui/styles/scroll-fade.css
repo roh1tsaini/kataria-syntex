@@ -203,6 +203,14 @@
     scroll-padding-inline: max(var(--scroll-fade-x), var(--gutter));
   }
 
+  /* A wide chip row wraps and never scrolls, so it has nothing to fade, and a
+     mask would cut the focus ring off at the row's own edge. */
+  @media (width >= 768px) {
+    .section-chips.register-section-chips {
+      mask-image: none;
+    }
+  }
+
   @media (width < 768px) {
     .orders-stage-chips {
       mask-image: linear-gradient(

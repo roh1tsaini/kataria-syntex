@@ -877,12 +877,15 @@
 @media (width >= 768px) {
   .shell-page-frame {
     overflow-x: clip;
+    /* Room for the whole focus ring of a control on the page's own edge. */
+    margin-inline: calc(-1 * var(--focus-room));
+    padding-inline: var(--focus-room);
   }
 }
 /* Wide Back, title and actions share one parallel row. An action-bearing
    heading is the opaque sticky surface; its own padding replaces the gutter
    space it takes back with negative margins, so text keeps its original x/y
-   position while the fill and hairline run behind the whole header box. */
+   position while the fill runs behind the whole header box. */
 @media (width >= 768px) {
   .work-page .work-page-heading {
     flex-direction: row;
@@ -903,8 +906,17 @@
     z-index: var(--z-sticky);
     margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-grid)) 0;
     padding: var(--space-3) var(--space-grid);
-    border-bottom: var(--border-w) solid var(--border);
+    border-bottom: var(--border-w) solid transparent;
     background: var(--background);
+  }
+  /* The hairline stands on the content's own edges, not the wider fill's. */
+  .work-page .work-page-heading[data-work-page-actions="true"]::after {
+    position: absolute;
+    inset: auto var(--space-grid) calc(-1 * var(--border-w));
+    height: var(--border-w);
+    background: var(--border);
+    content: "";
+    pointer-events: none;
   }
   .work-page-heading[data-work-page-actions="true"] .page-header-main {
     flex-wrap: nowrap;

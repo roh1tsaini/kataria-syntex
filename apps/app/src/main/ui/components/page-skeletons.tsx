@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useRef } from "react";
+import { lazy, Suspense, useContext, useRef, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -49,6 +49,7 @@ import {
   TotalsStrip,
   TrackerViewSwitch,
 } from "@/ui/components/tracker/totals-strip";
+import { rememberedListWidth } from "@/ui/lib/list-width";
 import { loadingRows } from "@/ui/lib/loaded-shape";
 import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
 import {
@@ -881,7 +882,15 @@ function MastersSkeleton() {
   return (
     <PageLayout role="status" aria-label="Loading Masters…">
       <StaticPageHeader title="Masters" action={wide ? undefined : add} />
-      <section className="register-section" aria-hidden>
+      <section
+        className="register-section fitted-list"
+        style={
+          {
+            "--fitted-list-w": rememberedListWidth(list.label),
+          } as CSSProperties
+        }
+        aria-hidden
+      >
         {wide && masterNav}
         <PendingRegisterToolbar
           showFilters={false}
