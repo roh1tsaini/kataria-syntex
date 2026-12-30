@@ -4,6 +4,7 @@
  * across pages; the active company is a per-account preference, wiped with
  * every account reset (spec.md Section 13).
  */
+import { setLoadedShapeCompany } from "@/ui/lib/loaded-shape";
 import { create } from "zustand";
 
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
@@ -279,4 +280,11 @@ registerDataCache(() => {
     qualities: [],
     activeCompanyId: null,
   });
+});
+
+// Loading frames read each company's own list shapes, from the same moment the
+// app starts to show that company.
+useMasters.subscribe(({ activeCompanyId, companies }) => {
+  const open = companies.find((company) => company.id === activeCompanyId);
+  if (open) setLoadedShapeCompany(open.id, open.name);
 });

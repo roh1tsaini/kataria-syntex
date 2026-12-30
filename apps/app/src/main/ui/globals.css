@@ -357,7 +357,6 @@
   --duration-fast: 80ms;
   --duration-tab-reorder: 120ms;
   /* A page is ready within a frame, so its arrival only marks the change. */
-  --duration-page: 90ms;
   --duration-morph-open: 110ms;
   --duration-morph-exit: 70ms;
   --duration-sheet-exit: 120ms;
@@ -373,8 +372,11 @@
      instead of a jump, and it leaves faster than it arrived. */
   --duration-dialog: 130ms;
   --duration-dialog-exit: 80ms;
+  /* Android's own keyboard timing, so the page and the keys move as one. */
+  --duration-keyboard: 285ms;
   --duration-loading: 1000ms;
   --delay-loading-skeleton: 180ms;
+  --duration-skeleton-rise: 300ms;
   --duration-skeleton: 2000ms;
   /* Motion curves. Feedback is snappy for presses, hovers and small reveals;
      surface is the fluid deceleration a sheet, drawer, sidebar or page push
@@ -387,6 +389,7 @@
   --ease-spring: cubic-bezier(0.34, 1.22, 0.64, 1);
   --ease-out: var(--ease-feedback);
   --ease-drawer: cubic-bezier(0.2, 0.8, 0.25, 1);
+  --ease-keyboard: cubic-bezier(0.2, 0, 0, 1);
   --ease-morph: var(--ease-surface);
   --ease-theme: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-linear: linear;
@@ -1040,6 +1043,15 @@
   }
 }
 
+/* The bars keep their room from the first frame, and come up softly only once
+   the wait is long enough to notice. An answer that lands meanwhile finds
+   nothing to blink out. */
+@keyframes skeleton-wait {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes skeleton-shimmer {
   from {
     transform: translateX(-100%);
@@ -1058,7 +1070,12 @@
    the delay back to zero. The sheen's matching delay lives in
    primitives.css beside its own animation. */
 .ui-skeleton {
-  animation-delay: var(--skeleton-phase, 0ms);
+  animation:
+    pulse var(--duration-skeleton) var(--ease-pulse) var(--skeleton-phase, 0ms)
+      infinite,
+    skeleton-wait var(--skeleton-rise, var(--duration-skeleton-rise))
+      var(--ease-linear) var(--skeleton-wait, var(--delay-loading-skeleton))
+      backwards;
 }
 
 @utility rounded-full {
@@ -1424,6 +1441,15 @@
   transition-timing-function: var(--ease-exit);
 }
 
+/* A wide dialog and its dimming leave together (primitives.css). */
+@media (width >= 768px) {
+  :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]):not(
+      [data-presentation="fullscreen"]
+    )[data-ending-style] {
+    transition-duration: var(--duration-dialog-exit);
+  }
+}
+
 /* Base UI marks a closing popup with `data-closed` on the first exit frame,
    before `data-ending-style` on some popups. Naming the exit duration on both
    keeps the transition from starting on the open duration for a frame. */
@@ -1445,6 +1471,15 @@
   transform: translateY(8px);
 }
 
+/* A window that takes over from one on screen is simply there: its scrim and its
+   frame never leave, so nothing dims, blinks or rises a second time. */
+:is(
+    [data-slot="dialog-overlay"],
+    [data-slot="dialog-content"]
+  )[data-takeover]:not([data-ending-style], [data-closed]) {
+  transition: none !important;
+}
+
 /* A popup that mounts already open never gets Base UI's starting frame, and its
    scrim would then paint at full strength while the popup is still invisible:
    the page flashes dark and empty before the popup lands. The browser's own
@@ -1462,7 +1497,8 @@
       [data-slot="popover-content"],
       [data-slot="menu-content"],
       [data-slot="select-content"],
-      [data-slot="combobox-content"]
+      [data-slot="combobox-content"],
+      [data-slot="field-action-sheet-content"]
     ) {
       opacity: 0;
     }
@@ -1510,7 +1546,11 @@
    * restated here: the reduced-motion pulse keeps the same mid-cycle phase
    * continuity across skeleton handoffs as the full one. */
   .ui-skeleton {
-    animation-delay: var(--skeleton-phase, 0ms) !important;
+    animation:
+      reduced-spinner-pulse var(--duration-skeleton) var(--ease-pulse)
+        var(--skeleton-phase, 0ms) infinite,
+      skeleton-wait 1ms var(--ease-linear)
+        var(--skeleton-wait, var(--delay-loading-skeleton)) backwards !important;
   }
   /* The sheen sweep is dropped, not paused: the calm opacity pulse above is
    * the whole skeleton under reduced motion. */

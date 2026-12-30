@@ -21,6 +21,7 @@ import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
 import { saveUser } from "@/lib/users-queries";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { Skeleton, TextBar } from "@/ui/components/motion";
 import { Button } from "@/ui/components/ui/button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";

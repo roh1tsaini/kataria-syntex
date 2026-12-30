@@ -37,6 +37,20 @@
   transition-timing-function: var(--ease-drawer);
 }
 
+/* The keyboard lift glides beside the keyboard itself, on its own step. */
+[data-sheet-surface][data-slot]:not([data-ending-style]) {
+  transition-property: opacity, transform, translate;
+  transition-duration:
+    var(--duration-navigation), var(--duration-navigation),
+    var(--duration-keyboard);
+  transition-timing-function:
+    var(--ease-drawer), var(--ease-drawer), var(--ease-keyboard);
+}
+
+[data-sheet-surface][data-slot][data-ending-style] {
+  transition-property: opacity, transform, translate;
+}
+
 [data-sheet-surface][data-slot][data-ending-style],
 [data-sheet-scrim][data-slot][data-ending-style] {
   /* A tall island needs the family's own slightly longer exit so it clears the

@@ -372,7 +372,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
     await expect(
       isMobile
         ? detail.getByText(`Lot ${lot}`, { exact: true })
-        : detail.getByRole("cell", { name: lot, exact: true }),
+        : detail.locator(".br-lot-fact").filter({ hasText: `Lot ${lot}` }),
     ).toBeVisible();
   }
   await expect(detail).toContainText(`ORD-${order1.number}`);

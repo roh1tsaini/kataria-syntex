@@ -10,6 +10,7 @@ import {
   detectDownloadTarget,
   type DownloadTarget,
 } from "@/lib/platform-download";
+import { likelyDownloadTarget } from "@/lib/likely-download-target";
 import {
   AndroidGlyph,
   AppleGlyph,
@@ -284,7 +285,11 @@ export function DownloadPage() {
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [checked, setChecked] = useState(false);
-  const [target, setTarget] = useState<DownloadTargetKey | null>(null);
+  const [syncTarget] = useState(likelyDownloadTarget);
+  const [targetState, setTargetState] = useState<{
+    sure: boolean;
+    target: DownloadTargetKey | null;
+  }>(syncTarget);
   const inFlight = useRef(false);
   const isMounted = useRef(false);
 
@@ -309,11 +314,16 @@ export function DownloadPage() {
   useEffect(() => {
     isMounted.current = true;
 
-    void detectDownloadTarget().then((detected) => {
-      if (isMounted.current) {
-        setTarget(detected ? targetKeyFor(detected) : null);
-      }
-    });
+    if (!targetState.sure) {
+      void detectDownloadTarget().then((detected) => {
+        if (isMounted.current) {
+          setTargetState({
+            sure: true,
+            target: detected ? targetKeyFor(detected) : null,
+          });
+        }
+      });
+    }
 
     void loadRelease("initial");
     const revalidate = () => void loadRelease("focus");
@@ -328,6 +338,8 @@ export function DownloadPage() {
       window.removeEventListener("focus", revalidate);
       document.removeEventListener("visibilitychange", onVisibility);
     };
+    // Target resolution runs once on mount when the browser could not answer synchronously.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadRelease]);
 
   const hrefFor = (key: DownloadTargetKey): string | null => {
@@ -335,12 +347,18 @@ export function DownloadPage() {
     return path ? `${apiOrigin()}${path}` : null;
   };
 
+  // Hold the whole card group in its frame until both release and target are
+  // known, so nothing is inserted above a visible list after first paint.
+  const holdingFrame = loading || !targetState.sure;
+  const target = holdingFrame ? syncTarget.target : targetState.target;
   const publishedTargets = PLATFORM_GROUPS.flatMap((group) =>
-    group.targets.filter((key) => loading || hrefFor(key) !== null),
+    group.targets.filter((key) => holdingFrame || hrefFor(key) !== null),
   );
   const releaseMissing = checked && (!release || publishedTargets.length === 0);
   const primaryKey =
-    !releaseMissing && target !== null && (loading || hrefFor(target) !== null)
+    !releaseMissing &&
+    target !== null &&
+    (holdingFrame || hrefFor(target) !== null)
       ? target
       : null;
 
@@ -350,8 +368,8 @@ export function DownloadPage() {
         const builds = group.targets
           .filter((key) => key !== primaryKey)
           .flatMap((key) => {
-            const href = hrefFor(key);
-            return loading || href !== null ? [{ key, href }] : [];
+            const href = holdingFrame ? null : hrefFor(key);
+            return holdingFrame || href !== null ? [{ key, href }] : [];
           });
         return builds.length > 0 ? [{ group, builds }] : [];
       });
@@ -369,7 +387,7 @@ export function DownloadPage() {
         <PageHeader title="Download app" />
         {showVersion && (
           <div className="download-version" role="status">
-            {loading ? (
+            {holdingFrame ? (
               <Skeleton className="h-4 w-24" />
             ) : (
               `Version ${release?.version}`
@@ -395,7 +413,7 @@ export function DownloadPage() {
           Downloads are not available right now.
         </ScreenNotice>
       ) : (
-        <div className="download-cards" aria-busy={loading || undefined}>
+        <div className="download-cards" aria-busy={holdingFrame || undefined}>
           {primaryKey && primaryGroup && PrimaryIcon && (
             <Card className="download-primary">
               <div className="download-primary-main">
@@ -410,7 +428,7 @@ export function DownloadPage() {
                 </div>
               </div>
               <DownloadAction
-                href={hrefFor(primaryKey)}
+                href={holdingFrame ? null : hrefFor(primaryKey)}
                 label="Download"
                 ariaLabel={TARGET_META[primaryKey].ariaLabel}
                 primary

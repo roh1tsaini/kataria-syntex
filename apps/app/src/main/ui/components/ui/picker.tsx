@@ -34,6 +34,7 @@ import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { makeRoomBelow, whenReleased } from "@/ui/lib/keyboard-inset";
 import { cn } from "@/ui/lib/cn";
 import { foldSearch } from "@kataria-syntex/shared/format";
 
@@ -161,6 +162,12 @@ const PickerItem = memo(function PickerItem({
     </ComboboxItem>
   );
 });
+
+/** What an open list takes at the default text size: one row, the tallest the
+ *  list grows, and its padding with the gap to its field. */
+const LIST_ROW_PX = 48;
+const LIST_MAX_PX = 320;
+const LIST_FRAME_PX = 28;
 
 const VIRTUALIZE_OPTIONS_AT = 100;
 /** Phone choice islands show a search field above this many options. */
@@ -425,6 +432,20 @@ export function PickerField({
   // the keyboard over half the island. Search stays for long lists.
   const longList = options.length > SHEET_SEARCH_OVER;
   const focusableOptions = sheet && !longList;
+
+  // A phone list opens below its field and stays there when the keyboard comes,
+  // so the page makes that room first, in the same frame as the list.
+  const optionCount = optionIndex.entries.length;
+  useLayoutEffect(() => {
+    const field = anchorRef.current;
+    if (!open || !phone || sheet || !field) return;
+    return whenReleased(() =>
+      makeRoomBelow(
+        field,
+        Math.min(optionCount * LIST_ROW_PX, LIST_MAX_PX) + LIST_FRAME_PX,
+      ),
+    );
+  }, [open, phone, sheet, anchorRef, optionCount]);
 
   const renderOption = (id: string, index?: number) => {
     const size = index === undefined ? undefined : ids.length;

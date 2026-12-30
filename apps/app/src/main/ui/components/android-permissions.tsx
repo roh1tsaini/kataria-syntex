@@ -13,10 +13,8 @@ import {
   CircleCheck,
   Info,
   ListChecks,
-  PackageCheck,
   RotateCw,
   TriangleAlert,
-  type LucideIcon,
 } from "lucide-react";
 import {
   DEVICE_PERMISSIONS,
@@ -44,16 +42,15 @@ import {
   SettingsTile,
 } from "@/ui/components/settings-group";
 import { Skeleton } from "@/ui/components/motion";
+import {
+  PERMISSION_ICON,
+  PermissionRowSkeleton,
+} from "@/ui/components/settings-rows-skeleton";
 import "./android-permissions.css";
 
 const SETTINGS_PERMISSIONS_PATH = "/settings?section=permissions";
 
 type PermissionEntry = (typeof DEVICE_PERMISSIONS)[number];
-
-const PERMISSION_ICON: Record<DevicePermissionKey, LucideIcon> = {
-  camera: Camera,
-  install_packages: PackageCheck,
-};
 
 const STATUS_BADGE: Record<
   DevicePermissionStatus,
@@ -396,7 +393,7 @@ export function PermissionsSetupPage({ manual }: { manual: boolean }) {
                   {status ? (
                     <PermissionBadge status={status} wording="setup" />
                   ) : (
-                    <Skeleton className="h-5 w-28 rounded-(--radius-full)" />
+                    <Skeleton shape="pill" className="status-badge h-5 w-32" />
                   )}
                 </div>
               )}
@@ -680,31 +677,6 @@ function PermissionRow({
     </div>
   );
 }
-
-/**
- * One row while the device bridge reports its status. The permission's own
- * tile, title and summary never change, so they render for real; only the
- * status badge waits, exactly as the guided setup's status line does.
- */
-function PermissionRowSkeleton({ entry }: { entry: PermissionEntry }) {
-  const Icon = PERMISSION_ICON[entry.key];
-  return (
-    <div className="settings-list-row perm-row" data-permission={entry.key}>
-      <SettingsTile>
-        <Icon />
-      </SettingsTile>
-      <div className="settings-list-main">
-        <p className="perm-row-title">
-          <span className="settings-list-title">{entry.title}</span>
-          <Skeleton className="status-badge h-5 w-20" />
-        </p>
-        <p className="settings-list-meta">{entry.summary}</p>
-      </div>
-    </div>
-  );
-}
-
-// ── In-app prompt ───────────────────────────────────────────────────────────
 
 /**
  * Asks for one permission at the moment a feature needs it. Closes itself and

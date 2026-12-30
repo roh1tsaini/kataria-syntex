@@ -141,14 +141,13 @@ export function CalculatorPage({
       setPhase("open");
       return;
     }
-    let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => setPhase("open"));
-    });
-    return () => {
-      cancelAnimationFrame(outer);
-      if (inner) cancelAnimationFrame(inner);
-    };
+    // Flush the closed frame's computed style before scheduling the single
+    // animation frame that enters, avoiding an extra dead frame while keeping
+    // the entrance transition intact.
+    const element = rootRef.current;
+    if (element) void getComputedStyle(element).opacity;
+    const frame = requestAnimationFrame(() => setPhase("open"));
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
   // The exit ends on the transition that finishes it, with the shared settle

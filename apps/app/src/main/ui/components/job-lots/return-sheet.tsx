@@ -51,7 +51,7 @@ import {
 } from "@/ui/components/ui/dialog";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
-import { Skeleton } from "@/ui/components/motion";
+import { ReturnSheetBodySkeleton } from "@/ui/components/work-layer-skeleton";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import {
   formatSentQty,
@@ -224,30 +224,62 @@ export function useMarkReturned(companyId: string): UseMarkReturnedResult {
 export function ReturnSheet(props: {
   companyId: string;
   lotIds: readonly string[];
+  /** Already-fetched lot records, avoiding a duplicate request on open. */
+  initialLots?: readonly JobWorkLotStateRecord[];
   /** When set, saves by editing this existing return instead of adding a new one. */
   editReturnId?: string | null;
   onClose: () => void;
   onReturned?: () => void;
 }) {
-  const { companyId, lotIds, editReturnId = null, onClose, onReturned } = props;
+  const {
+    companyId,
+    lotIds,
+    initialLots,
+    editReturnId = null,
+    onClose,
+    onReturned,
+  } = props;
   const account = useAuth((state) => registerAccountKey(state.user));
   const canUndo = useAccess("job_work").remove;
-  const [lots, setLots] = useState<JobWorkLotStateRecord[] | null>(null);
+  const seedSingle = initialLots?.length === 1 ? initialLots[0] : null;
+  const seedExisting =
+    seedSingle && editReturnId
+      ? seedSingle.returns?.find((r) => r.id === editReturnId)
+      : undefined;
+  const [lots, setLots] = useState<JobWorkLotStateRecord[] | null>(() =>
+    initialLots ? [...initialLots] : null,
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [activeLotId, setActiveLotId] = useState<string | null>(
-    lotIds.length === 1 ? lotIds[0] : null,
+    seedSingle ? seedSingle.id : lotIds.length === 1 ? lotIds[0] : null,
   );
   const [editingId, setEditingId] = useState<string | null>(editReturnId);
 
   // Form state for counting a single lot.
-  const [date, setDate] = useState(() => todayIso());
-  const [conesText, setConesText] = useState("");
-  const [kgText, setKgText] = useState("");
-  const [rejectedConesText, setRejectedConesText] = useState("");
-  const [rejectedKgText, setRejectedKgText] = useState("");
-  const [note, setNote] = useState("");
-  const [restMode, setRestMode] = useState<ReturnRestMode>("pending");
+  const [date, setDate] = useState(() => seedExisting?.date ?? todayIso());
+  const [conesText, setConesText] = useState(() =>
+    seedExisting && seedExisting.cones !== null
+      ? String(seedExisting.cones)
+      : "",
+  );
+  const [kgText, setKgText] = useState(() =>
+    seedExisting && seedExisting.kg !== null ? String(seedExisting.kg) : "",
+  );
+  const [rejectedConesText, setRejectedConesText] = useState(() =>
+    seedExisting?.rejectedCones ? String(seedExisting.rejectedCones) : "",
+  );
+  const [rejectedKgText, setRejectedKgText] = useState(() =>
+    seedExisting?.rejectedKg ? String(seedExisting.rejectedKg) : "",
+  );
+  const [note, setNote] = useState(() => seedExisting?.note ?? "");
+  const [restMode, setRestMode] = useState<ReturnRestMode>(() =>
+    seedSingle &&
+    seedExisting &&
+    (seedSingle.lostCones > 0 || seedSingle.lostKg > 0)
+      ? "lost"
+      : "pending",
+  );
   const [saving, setSaving] = useState(false);
 
   const conesId = useId();
@@ -259,6 +291,7 @@ export function ReturnSheet(props: {
   const idsKey = lotIds.join(",");
 
   useEffect(() => {
+    if (initialLots && reloadTick === 0) return;
     const controller = new AbortController();
     setLots(null);
     setLoadError(null);
@@ -556,7 +589,9 @@ export function ReturnSheet(props: {
     ? lotTitleText(activeLot.lotNo, activeLot.colorLabel)
     : lots && lots.length > 1
       ? `Return ${fmtInt(openLots.length || lots.length)} lots`
-      : "Return with count";
+      : lots === null && lotIds.length > 1
+        ? `Return ${fmtInt(lotIds.length)} lots`
+        : "Return with count";
 
   const description = activeLot
     ? `${formatSentQty(activeLot)} sent`
@@ -570,6 +605,7 @@ export function ReturnSheet(props: {
 
   return (
     <Dialog
+      handoff="window"
       open
       onOpenChange={(open) => {
         if (!open && !saving) onClose();
@@ -598,14 +634,10 @@ export function ReturnSheet(props: {
               {loadError}
             </ScreenNotice>
           ) : lots === null ? (
-            <div
-              className="grid gap-(--space-2)"
-              role="status"
-              aria-label="Loading lots…"
-            >
-              <Skeleton className="h-12 w-full" />
-              <Skeleton className="h-10 w-full" />
-            </div>
+            <ReturnSheetBodySkeleton
+              count={lotIds.length}
+              multi={lotIds.length > 1}
+            />
           ) : lots.length === 0 ? (
             <ScreenNotice tone="info">
               These lots are no longer available. Refresh the list and try

@@ -45,6 +45,7 @@ import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
 import { appQueryClient } from "@/lib/query";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
@@ -100,6 +101,7 @@ export function preloadSearchDialog(): Promise<void> {
   loading.catch(() => {});
   return loading;
 }
+warmLater(preloadSearchDialog);
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { useTooltip } from "@/ui/components/ui/tooltip";
@@ -557,6 +559,26 @@ export function PageLauncher() {
       active = false;
     };
   }, [phone, current, dialogReady, dialogRetry]);
+  // While the wide dialog chunk is still loading after a press, mark the
+  // trigger button busy without opening a placeholder popup.
+  useLayoutEffect(() => {
+    const trigger = current?.trigger;
+    if (
+      phone ||
+      !trigger ||
+      dialogReady ||
+      searchDialogModule ||
+      dialogFailed
+    ) {
+      return;
+    }
+    const previous = trigger.getAttribute("aria-busy");
+    trigger.setAttribute("aria-busy", "true");
+    return () => {
+      if (previous === null) trigger.removeAttribute("aria-busy");
+      else trigger.setAttribute("aria-busy", previous);
+    };
+  }, [phone, current, dialogReady, dialogFailed]);
   // The launcher mounts its dialog already open so the popup's own starting
   // style carries it in on the first painted frame. A close that starts
   // outside the dialog (browser Back, a chosen row) has to close it through

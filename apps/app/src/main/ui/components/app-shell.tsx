@@ -7,7 +7,6 @@ import {
   Suspense,
   useCallback,
   useContext,
-  useDeferredValue,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -42,6 +41,7 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import {
   desktopWindow,
   hapticTap,
@@ -73,7 +73,7 @@ import {
 } from "@/ui/components/page-heading";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
 import { PhoneFilterActionHostContext } from "@/ui/components/phone-bottom-search";
-import { routeSkeleton } from "@/ui/components/page-skeletons";
+import { pageHasRegister, routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
   firstWorkPath,
@@ -94,6 +94,7 @@ import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
 import {
   getKeyboardInsetState,
+  isKeyboardGliding,
   subscribeKeyboardInsetState,
 } from "@/ui/lib/keyboard-inset";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
@@ -103,13 +104,11 @@ import {
   useSidebarOpen,
   useWideLayout,
 } from "@/ui/hooks/use-form-factor";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
   SettingsReturnContext,
   useOpenSettings,
 } from "@/ui/hooks/use-settings-navigation";
 import { refreshWhatsAppStill } from "@/ui/lib/whatsapp-still";
-import { clearLoadedShape } from "@/ui/lib/loaded-shape";
 import {
   clearWorkLayerScrollOffsets,
   OVERLAY_SHEET_PARAM,
@@ -396,6 +395,8 @@ const UpdateButton = lazyRoute(() =>
     default: module.UpdateButton,
   })),
 );
+warmLater(CalculatorPage.preload);
+warmLater(CalculatorDock.preload);
 function UpdateSlot({ collapsed }: { collapsed: boolean }) {
   return (
     <LazyLoadBoundary fallback={null}>
@@ -549,10 +550,8 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     // A stored scroll offset belongs to the account and company that scrolled
     // it, so a switch of either drops every one before this page is read
     // again: a visit to the same address starts at its own top instead of the
-    // previous session's place. The column widths a register painted belong to
-    // that scope too, so the next company measures its own.
+    // previous session's place.
     clearWorkLayerScrollOffsets();
-    clearLoadedShape();
     const params = new URLSearchParams(location.search);
     // Page layers and a floating sheet belong to the previous company or
     // account, so a scope change closes them together.
@@ -693,11 +692,13 @@ function WorkTabPagesHost({
   const phonePath = workTabPath(pathname);
   const phoneTab = useMemo<WorkTab | null>(() => {
     if (!workspacePhone) return null;
-    if (workTabs.permitted) {
-      if (!activeTab || isWhatsAppTab(activeTab)) return null;
-      return { ...activeTab, path: phonePath, href: currentHref };
-    }
-    return { id: `phone:${phonePath}`, path: phonePath, href: currentHref };
+    if (!activeTab || isWhatsAppTab(activeTab))
+      return workTabs.permitted
+        ? null
+        : { id: "phone", path: phonePath, href: currentHref };
+    // One identity on every page, Settings included, so moving between them
+    // never rebuilds the page host.
+    return { ...activeTab, path: phonePath, href: currentHref };
   }, [workspacePhone, workTabs.permitted, activeTab, phonePath, currentHref]);
   return (
     <WorkTabPages
@@ -1150,12 +1151,6 @@ function visibleWorkPageHeading(
 /** How close to the bottom edge a docked action bar has to sit. */
 const WORK_ACTIONS_PINNED_SLACK = 8;
 
-/** True when the page column holds receipt cards or a register loading frame:
- *  the shapes that need the floating action's clearance. */
-function hasRegisterContent(container: HTMLElement | null): boolean {
-  return container?.querySelector(".receipt-cards, .register-loading") !== null;
-}
-
 /**
  * Mirrors the visible page's sticky action bar onto the shell: on phone, one
  * attribute on `.app-shell-col` and the shell root says a bar is on screen, and
@@ -1172,7 +1167,7 @@ function PhoneWorkActionsSync({
   rootRef,
   pageRef,
   scrollRef,
-  deferredHref,
+  href,
   companySwitches,
 }: {
   phone: boolean;
@@ -1180,7 +1175,7 @@ function PhoneWorkActionsSync({
   rootRef: RefObject<HTMLDivElement | null>;
   pageRef: RefObject<HTMLDivElement | null>;
   scrollRef: RefObject<HTMLDivElement | null>;
-  deferredHref: string;
+  href: string;
   companySwitches: number;
 }) {
   // Run synchronous sync before paint on client navigation when the shell refs
@@ -1195,7 +1190,7 @@ function PhoneWorkActionsSync({
       root.style.removeProperty("--work-heading-h");
       setBoolAttr(column, "data-work-actions", bar !== null);
       setBoolAttr(root, "data-work-actions", bar !== null);
-      setBoolAttr(column, "data-register", hasRegisterContent(container));
+      setBoolAttr(column, "data-register", pageHasRegister(href));
     } else {
       const heading = visibleWorkPageHeading(container);
       if (heading) {
@@ -1206,15 +1201,7 @@ function PhoneWorkActionsSync({
       } else root.style.removeProperty("--work-heading-h");
       if (!tabbed) setBoolAttr(container, "data-work-actions", bar !== null);
     }
-  }, [
-    phone,
-    tabbed,
-    rootRef,
-    deferredHref,
-    companySwitches,
-    pageRef,
-    scrollRef,
-  ]);
+  }, [phone, tabbed, rootRef, href, companySwitches, pageRef, scrollRef]);
 
   // Attach observers after mount commit. An outer Suspense boundary can leave
   // the refs unset during the first effect pass, so retry only that attachment
@@ -1264,6 +1251,9 @@ function PhoneWorkActionsSync({
       // comes from the shared store, because a keyboard that resized the layout
       // keeps `--keyboard-inset` at 0 while moving the visible bottom up.
       const pinnedFrame = createLayoutFrame(() => {
+        // Mid-glide the bar's rect is a passing place; the store reports again
+        // once it has landed.
+        if (isKeyboardGliding()) return;
         const pinned =
           bar !== null &&
           bar.getBoundingClientRect().bottom >=
@@ -1282,7 +1272,7 @@ function PhoneWorkActionsSync({
           // column, so the one attribute they answer to is written on the shell
           // root as well, and no ancestor `:has()` scan is needed.
           setBoolAttr(root, "data-work-actions", bar !== null);
-          setBoolAttr(column, "data-register", hasRegisterContent(container));
+          setBoolAttr(column, "data-register", pageHasRegister(href));
           pinnedFrame.schedule();
         } else {
           if (!tabbed)
@@ -1348,15 +1338,7 @@ function PhoneWorkActionsSync({
       if (attachFrame !== null) cancelAnimationFrame(attachFrame);
       disconnect?.();
     };
-  }, [
-    phone,
-    tabbed,
-    rootRef,
-    deferredHref,
-    companySwitches,
-    pageRef,
-    scrollRef,
-  ]);
+  }, [phone, tabbed, rootRef, href, companySwitches, pageRef, scrollRef]);
   return null;
 }
 
@@ -2063,7 +2045,6 @@ function Shell({
   // drafts and its scroll position for a layout the CSS already paints.
   const workspaceKey = `company-${companySwitches}`;
   const workspaceHref = settingsWide ? lastWorkHref.current : currentHref;
-  const deferredHref = useDeferredValue(workspaceHref);
   useLayoutEffect(() => {
     if (!settingsWide || !workTabsAvailable || useWorkTabs.getState().activeId)
       return;
@@ -2434,9 +2415,9 @@ function Shell({
     // switch swaps the page under a slot that keeps its mount: this run clears
     // the fold and re-reads whether the new page can scroll. `workspaceKey`
     // covers the held form factor's remount, which rebuilds the slot and the
-    // scroll container, and `deferredHref` the route swap, which swaps the
+    // scroll container, and `workspaceHref` the route swap, which swaps the
     // page under that same slot.
-  }, [phone, workspaceKey, deferredHref, companySwitches]);
+  }, [phone, workspaceKey, workspaceHref, companySwitches]);
 
   const [phoneScrolled, setPhoneScrolled] = useState(false);
   useEffect(() => {
@@ -2968,7 +2949,7 @@ function Shell({
                   rootRef={rootRef}
                   pageRef={pageRef}
                   scrollRef={scrollRef}
-                  deferredHref={deferredHref}
+                  href={workspaceHref}
                   companySwitches={companySwitches}
                 />
                 <PhonePageActionSync
@@ -3145,44 +3126,26 @@ function Shell({
                                 />
                               ) : (
                                 <Suspense
-                                  fallback={
-                                    <DelayedSkeleton>
-                                      {routeSkeleton(location.pathname)}
-                                    </DelayedSkeleton>
-                                  }
+                                  fallback={routeSkeleton(location.pathname)}
                                 >
                                   <PageTransitionStage
                                     phone={phone}
-                                    href={deferredHref}
+                                    href={workspaceHref}
                                     scrollRef={scrollRef}
                                   >
                                     {renderPage
-                                      ? renderPage(deferredHref)
+                                      ? renderPage(workspaceHref)
                                       : (children ?? outlet)}
                                   </PageTransitionStage>
                                 </Suspense>
                               )}
                             </div>
+                            {/* Settings opens over the workspace as its own
+                                window, and so does its loading window. */}
                             {settingsWide && (
-                              <div
-                                className={
-                                  tabbed
-                                    ? "settings-task-workspace shell-scroll"
-                                    : undefined
-                                }
-                                hidden
-                                inert
-                              >
-                                <Suspense
-                                  fallback={
-                                    <DelayedSkeleton>
-                                      {routeSkeleton("/settings")}
-                                    </DelayedSkeleton>
-                                  }
-                                >
-                                  {children ?? outlet}
-                                </Suspense>
-                              </div>
+                              <Suspense fallback={routeSkeleton("/settings")}>
+                                {children ?? outlet}
+                              </Suspense>
                             )}
                           </div>
                         </main>

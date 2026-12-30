@@ -20,7 +20,7 @@ import {
   type HistoryEntry,
 } from "@kataria-syntex/shared/history";
 import { historyPageQuery } from "@/lib/history-queries";
-import { registerAccountKey } from "@/lib/query";
+import { keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -44,7 +44,6 @@ import {
 } from "@/ui/components/ui/empty";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { todayIso } from "@/ui/lib/date-iso";
 import { HISTORY_NOUN } from "@/ui/lib/register-nouns";
 import "@/ui/styles/history.css";
@@ -223,6 +222,9 @@ export function HistoryPage() {
   const history = useInfiniteQuery({
     ...historyPageQuery(account, criteria),
     enabled: account !== null,
+    placeholderData: keepRowsWhen(
+      ([dataset, owner]) => dataset === "history" && owner === account,
+    ),
   });
   const entries = useMemo(
     () => history.data?.pages.flatMap((page) => page.items) ?? [],
@@ -272,15 +274,10 @@ export function HistoryPage() {
         <RegisterToolbar
           srOnlyTitle
           title="History"
-          loading={history.isPending}
-          count={failed ? 0 : complete ? entries.length : undefined}
-          total={
-            failed
-              ? 0
-              : loaded && (!complete || (!entries.length && !hasCriteria))
-                ? entries.length
-                : undefined
-          }
+          loading={history.isPending && !failed}
+          error={failed}
+          count={loaded ? entries.length : undefined}
+          total={complete && !entries.length && !hasCriteria ? 0 : undefined}
           search={search}
           onSearchChange={setSearch}
           searchLabel="Search history"
@@ -333,11 +330,7 @@ export function HistoryPage() {
               </ScreenNotice>
             </div>
           ) : !loaded ? (
-            <DelayedSkeleton
-              reserve={<div className="register-loading-reserve" aria-hidden />}
-            >
-              <HistoryRowsSkeleton />
-            </DelayedSkeleton>
+            <HistoryRowsSkeleton />
           ) : entries.length === 0 ? (
             hasCriteria ? (
               <RegisterNoMatches onClear={clearAll} />
@@ -356,7 +349,7 @@ export function HistoryPage() {
               <HistoryList rows={rows} windowKey={JSON.stringify(criteria)} />
               <RegisterServerEnd
                 sentinelRef={sentinelRef}
-                active={history.hasNextPage}
+                active={history.hasNextPage && !history.isPlaceholderData}
                 loading={history.isFetchingNextPage}
                 error={history.isFetchNextPageError ? history.error : null}
                 load={history.fetchNextPage}

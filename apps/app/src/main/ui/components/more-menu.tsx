@@ -10,20 +10,26 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Ellipsis, type LucideIcon } from "lucide-react";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "./ui/button";
 import { LazyLoadBoundary } from "./ui/lazy-boundary";
+import { Spinner } from "./ui/spinner";
 import { useTooltip } from "./ui/tooltip";
 import { PhonePrimaryActionHostContext } from "./page-primary-action";
 import { useAnchorVisible } from "./phone-bottom-search";
 
+let moreMenuOverlayLoaded = false;
 const MoreMenuOverlay = lazyRoute(() =>
-  import("./more-menu-overlay").then((module) => ({
-    default: module.MoreMenuOverlay,
-  })),
+  import("./more-menu-overlay").then((module) => {
+    moreMenuOverlayLoaded = true;
+    return { default: module.MoreMenuOverlay };
+  }),
 );
+warmLater(MoreMenuOverlay.preload);
 
 const MORE_MENU_POPUP_CLASS =
   "ui-menu z-(--z-popover) flex max-h-(--available-height) min-w-48 flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none";
@@ -53,12 +59,15 @@ export function MoreMenu({
   items,
   label = "More actions",
   disabled = false,
+  loading = false,
   quiet = false,
   onPreload,
 }: {
   items: readonly MoreMenuItem[];
   label?: string;
   disabled?: boolean;
+  /** Shows pending work on the trigger, for example while a menu action opens a lazy dialog. */
+  loading?: boolean;
   /** No resting edge, for a menu inside a Settings row. */
   quiet?: boolean;
   /** Warms a sibling chunk the menu can open, such as Challan types. */
@@ -68,6 +77,15 @@ export function MoreMenu({
   const host = useContext(PhonePrimaryActionHostContext);
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [loadingOverlay, setLoadingOverlay] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const busy = loading || loadingOverlay;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const triggerId = useId();
@@ -113,10 +131,6 @@ export function MoreMenu({
 
   useMoreFabOffset(floating, host, triggerRef);
 
-  useEffect(() => {
-    if (open) setMounted(true);
-  }, [open]);
-
   const wasOpen = useRef(false);
   useEffect(() => {
     if (!phone && wasOpen.current && !open)
@@ -128,6 +142,32 @@ export function MoreMenu({
 
   const preload = () => {
     void MoreMenuOverlay.preload().catch(() => {});
+  };
+
+  const toggle = () => {
+    if (disabled || busy) return;
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    if (moreMenuOverlayLoaded) {
+      setMounted(true);
+      setOpen(true);
+      return;
+    }
+    setLoadingOverlay(true);
+    void MoreMenuOverlay.preload()
+      .then(() => {
+        if (!mountedRef.current) return;
+        setMounted(true);
+        setOpen(true);
+      })
+      .catch(() => {
+        if (mountedRef.current) toastError("Could not open menu. Try again.");
+      })
+      .finally(() => {
+        if (mountedRef.current) setLoadingOverlay(false);
+      });
   };
 
   const trigger = (
@@ -149,8 +189,9 @@ export function MoreMenu({
       aria-label={label}
       aria-haspopup="menu"
       aria-expanded={open}
+      aria-busy={busy || undefined}
       {...tooltip}
-      disabled={disabled}
+      disabled={disabled || busy}
       onPointerEnter={(event) => {
         tooltip.onPointerEnter(event);
         preload();
@@ -161,12 +202,9 @@ export function MoreMenu({
         preload();
         onPreload?.();
       }}
-      onClick={() => {
-        if (disabled) return;
-        setOpen((value) => !value);
-      }}
+      onClick={toggle}
     >
-      <Ellipsis aria-hidden />
+      {busy ? <Spinner aria-hidden /> : <Ellipsis aria-hidden />}
     </Button>
   );
 

@@ -1394,6 +1394,8 @@ test("phone menu keeps aligned rails, icon axis, text axis, centered page strip 
     await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
     const pageFilter = page.locator(".mobile-filter-circle");
     await expect(pageFilter).toBeVisible();
+    // The loading frame draws the same circle, disabled, in the same place.
+    await expect(pageFilter).toBeEnabled();
     const closedBottomLine = await pageFilter.evaluate(
       (el) => el.getBoundingClientRect().bottom,
     );

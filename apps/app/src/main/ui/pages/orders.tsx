@@ -24,19 +24,24 @@ import {
   Plus,
   RotateCcw,
 } from "lucide-react";
-import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQueries,
+  type InfiniteData,
+} from "@tanstack/react-query";
 import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
 import {
   formatOrderNumber,
   type OrderStatus,
 } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { appQueryClient, keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { changeOrderStatus } from "@/lib/business-api";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
@@ -80,7 +85,6 @@ import {
 } from "@/ui/components/register-sections";
 import { OrderRowsSkeleton } from "@/ui/components/order-rows/order-rows-skeleton";
 import { OrdersHeader } from "@/ui/components/order-rows/order-rows-header";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
   RegisterServerEnd,
   RegisterServerStart,
@@ -114,6 +118,7 @@ import {
 } from "@/ui/components/ui/empty";
 import {
   FormLayerSkeleton,
+  OrderDetailsPhoneSkeleton,
   OrderDetailsWindowSkeleton,
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
@@ -579,7 +584,7 @@ const OrdersTableList = memo(function OrdersTableList({
 export function OrdersPage() {
   const user = useAuth((s) => s.user);
   const companyId = useMasters((s) => s.activeCompanyId);
-  const loaded = useMasters((s) => s.loaded);
+  const companiesLoaded = useMasters((s) => s.companiesLoaded);
   const companies = useMasters((s) => s.companies);
   const parties = useMasters((s) => s.parties);
   const qualities = useMasters((s) => s.qualities);
@@ -628,9 +633,6 @@ export function OrdersPage() {
     "/orders:sort",
     sortOptions[0].sort,
   );
-  const [companyTotal, setCompanyTotal] = useState<number | undefined>(
-    undefined,
-  );
   const [mastersError, setMastersError] = useState<string | null>(null);
   const [statusPickerOrder, setStatusPickerOrder] =
     useState<OrderRecord | null>(null);
@@ -669,29 +671,46 @@ export function OrdersPage() {
   const criteriaKey = JSON.stringify(criteria);
   const accountId = registerAccountKey(user);
   const windowKey = JSON.stringify([accountId, criteriaKey]);
-  const previousCompany = useRef(companyId);
-  useEffect(() => {
-    if (previousCompany.current !== companyId) {
-      previousCompany.current = companyId;
-      setCompanyTotal(undefined);
-    }
-  }, [companyId]);
 
   const register = useInfiniteQuery({
     ...ordersPageQuery(accountId, criteria),
     enabled: Boolean(accountId && companyId && mode === "orders"),
-    placeholderData: (previous, nextQuery) =>
-      nextQuery?.queryKey[1] === accountId &&
-      nextQuery?.queryKey[2] === companyId
-        ? previous
-        : undefined,
+    placeholderData: keepRowsWhen(
+      ([dataset, owner, firm, kind]) =>
+        dataset === "orders" &&
+        owner === accountId &&
+        firm === companyId &&
+        kind === "list",
+    ),
   });
   const pages = register.data?.pages;
   const firstPage = pages?.[0];
-  useEffect(() => {
+  const companyTotal = (() => {
+    if (!accountId || !companyId) return undefined;
     if (!hasFilterCriteria && firstPage && !register.isPlaceholderData)
-      setCompanyTotal(firstPage.summary.totalMatching);
-  }, [firstPage, hasFilterCriteria, register.isPlaceholderData]);
+      return firstPage.summary.totalMatching;
+    const cached = appQueryClient.getQueriesData<
+      InfiniteData<{ summary: { totalMatching: number } }>
+    >({
+      queryKey: ["orders", accountId, companyId, "list"],
+    });
+    for (const [key, data] of cached) {
+      const queryCriteria = key[4] as
+        | { status?: string; partyId?: string; denier?: string; q?: string }
+        | undefined;
+      if (
+        queryCriteria &&
+        !queryCriteria.status &&
+        !queryCriteria.partyId &&
+        !queryCriteria.denier &&
+        !queryCriteria.q
+      ) {
+        const value = data?.pages[0]?.summary.totalMatching;
+        if (value !== undefined) return value;
+      }
+    }
+    return undefined;
+  })();
   const error =
     register.error &&
     !register.isFetchNextPageError &&
@@ -708,10 +727,24 @@ export function OrdersPage() {
     [layers],
   );
   const detailQueries = useQueries({
-    queries: detailIds.map((id) => ({
-      ...orderDetailQuery(accountId, companyId, id),
-      enabled: Boolean(accountId && companyId),
-    })),
+    queries: detailIds.map((id) => {
+      let listed: OrderRecord | undefined;
+      if (!register.isPlaceholderData) {
+        for (const page of pages ?? []) {
+          const found = page.orders.find((order) => order.id === id);
+          if (found) {
+            listed = found;
+            break;
+          }
+        }
+      }
+      return {
+        ...orderDetailQuery(accountId, companyId, id),
+        enabled: Boolean(accountId && companyId),
+        initialData: listed,
+        initialDataUpdatedAt: listed ? 0 : undefined,
+      };
+    }),
   });
   const detailById = useMemo(
     () => new Map(detailIds.map((id, index) => [id, detailQueries[index]])),
@@ -1203,51 +1236,55 @@ export function OrdersPage() {
                         {error}
                       </ScreenNotice>
                     </WorkPage>
+                  ) : !companyId ? (
+                    <FormLayerSkeleton
+                      form="order"
+                      title="New order"
+                      onBack={back}
+                    />
                   ) : (
-                    companyId && (
-                      <LazyLoadBoundary
+                    <LazyLoadBoundary
+                      fallback={
+                        <WorkPage
+                          id="order-form-error"
+                          width="standard"
+                          title="New order"
+                          onBack={back}
+                        >
+                          <ScreenNotice
+                            tone="error"
+                            action={
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={back}
+                              >
+                                Close
+                              </Button>
+                            }
+                          >
+                            This page could not load. Close it and try again.
+                          </ScreenNotice>
+                        </WorkPage>
+                      }
+                    >
+                      <Suspense
                         fallback={
-                          <WorkPage
-                            id="order-form-error"
-                            width="standard"
+                          <FormLayerSkeleton
+                            form="order"
                             title="New order"
                             onBack={back}
-                          >
-                            <ScreenNotice
-                              tone="error"
-                              action={
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={back}
-                                >
-                                  Close
-                                </Button>
-                              }
-                            >
-                              This page could not load. Close it and try again.
-                            </ScreenNotice>
-                          </WorkPage>
+                          />
                         }
                       >
-                        <Suspense
-                          fallback={
-                            <FormLayerSkeleton
-                              form="order"
-                              title="New order"
-                              onBack={back}
-                            />
-                          }
-                        >
-                          <OrderForm
-                            companyId={companyId}
-                            order={null}
-                            onBack={back}
-                            onSaved={saved}
-                          />
-                        </Suspense>
-                      </LazyLoadBoundary>
-                    )
+                        <OrderForm
+                          companyId={companyId}
+                          order={null}
+                          onBack={back}
+                          onSaved={saved}
+                        />
+                      </Suspense>
+                    </LazyLoadBoundary>
                   )}
                 </>
               ),
@@ -1257,9 +1294,37 @@ export function OrdersPage() {
           const record =
             detailData?.companyId === companyId ? detailData : undefined;
           const named = record ?? rows.find((row) => row.id === layer.id);
+          let cachedRowMatch: { orderNo: string; partyName: string } | null =
+            null;
+          if (!named && accountId && companyId) {
+            const rowEntries = appQueryClient.getQueriesData<{
+              pages?: { rows: OrderRowItem[] }[];
+            }>({ queryKey: ["orders", accountId, companyId, "rows"] });
+            for (const [, data] of rowEntries) {
+              for (const page of data?.pages ?? []) {
+                const match = page.rows.find(
+                  (item) => item.orderId === layer.id,
+                );
+                if (match) {
+                  cachedRowMatch = {
+                    orderNo: match.orderNo,
+                    partyName: match.partyName,
+                  };
+                  break;
+                }
+              }
+              if (cachedRowMatch) break;
+            }
+          }
+          const orderNoLabel = named
+            ? formatOrderNumber(named.number)
+            : cachedRowMatch?.orderNo;
           const rowTitle = named
             ? `${formatOrderNumber(named.number)} · ${named.partyName}`
-            : undefined;
+            : cachedRowMatch
+              ? `${cachedRowMatch.orderNo} · ${cachedRowMatch.partyName}`
+              : undefined;
+          const editTitle = orderNoLabel ? `Edit ${orderNoLabel}` : undefined;
           const recordFailure = detail?.error
             ? orderLoadFailure(detail.error)
             : null;
@@ -1339,14 +1404,18 @@ export function OrdersPage() {
                     wide ? (
                       <OrderDetailsWindowSkeleton title={rowTitle} />
                     ) : (
-                      <WorkLayerSkeleton
+                      <OrderDetailsPhoneSkeleton
                         title={rowTitle}
-                        actionLabel="Edit order"
                         onBack={back}
                       />
                     )
                   ) : (
-                    <FormLayerSkeleton form="order" editing onBack={back} />
+                    <FormLayerSkeleton
+                      form="order"
+                      title={editTitle}
+                      editing
+                      onBack={back}
+                    />
                   )
                 ) : layer.kind === "detail" ? (
                   <LazyLoadBoundary
@@ -1375,9 +1444,8 @@ export function OrdersPage() {
                         wide ? (
                           <OrderDetailsWindowSkeleton title={rowTitle} />
                         ) : (
-                          <WorkLayerSkeleton
+                          <OrderDetailsPhoneSkeleton
                             title={rowTitle}
-                            actionLabel="Edit order"
                             onBack={back}
                           />
                         )
@@ -1444,7 +1512,12 @@ export function OrdersPage() {
                   >
                     <Suspense
                       fallback={
-                        <FormLayerSkeleton form="order" editing onBack={back} />
+                        <FormLayerSkeleton
+                          form="order"
+                          title={editTitle}
+                          editing
+                          onBack={back}
+                        />
                       }
                     >
                       <OrderForm
@@ -1478,7 +1551,7 @@ export function OrdersPage() {
               )
             }
           />
-          {loaded && companies.length === 0 ? (
+          {companiesLoaded && companies.length === 0 ? (
             <RegisterCard>
               <Empty className="register-empty">
                 <EmptyHeader>
@@ -1505,7 +1578,11 @@ export function OrdersPage() {
               </Empty>
             </RegisterCard>
           ) : !companyId ? (
-            <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
+            companiesLoaded ? (
+              <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
+            ) : (
+              <OrderRowsSkeleton view={mode} />
+            )
           ) : (
             <>
               {phone && mode === "orders" && <div>{viewSwitch}</div>}
@@ -1513,7 +1590,6 @@ export function OrdersPage() {
                 <OrderRowsView
                   companyId={companyId}
                   viewControl={viewSwitch}
-                  onNewOrder={startNewOrder}
                   onOpenOrder={open}
                   onEditOrder={editOrder}
                   onRefreshOrders={refresh}
@@ -1545,14 +1621,11 @@ export function OrdersPage() {
                   >
                     <RegisterToolbar
                       loading={!firstPage && !error}
+                      error={Boolean(error && !firstPage)}
                       srOnlyTitle
                       title="Orders"
                       count={
-                        firstPage
-                          ? firstPage.summary.totalMatching
-                          : error
-                            ? 0
-                            : undefined
+                        firstPage ? firstPage.summary.totalMatching : undefined
                       }
                       total={
                         firstPage
@@ -1560,9 +1633,7 @@ export function OrdersPage() {
                             (hasFilterCriteria
                               ? undefined
                               : firstPage.summary.totalMatching))
-                          : error
-                            ? 0
-                            : undefined
+                          : undefined
                       }
                       search={search}
                       onSearchChange={setSearch}
@@ -1631,16 +1702,7 @@ export function OrdersPage() {
                         </div>
                       </RegisterCard>
                     ) : !firstPage ? (
-                      <DelayedSkeleton
-                        reserve={
-                          <div
-                            className="register-loading-reserve"
-                            aria-hidden
-                          />
-                        }
-                      >
-                        <OrderRowsSkeleton view="orders" />
-                      </DelayedSkeleton>
+                      <OrderRowsSkeleton view="orders" />
                     ) : firstPage && rows.length === 0 ? (
                       <RegisterCard>
                         {filters.length || status || search ? (
@@ -1653,14 +1715,6 @@ export function OrdersPage() {
                               </EmptyMedia>
                               <EmptyTitle>No orders yet</EmptyTitle>
                             </EmptyHeader>
-                            {canEdit && (
-                              <EmptyContent>
-                                <Button onClick={startNewOrder}>
-                                  <Plus aria-hidden />
-                                  New order
-                                </Button>
-                              </EmptyContent>
-                            )}
                           </Empty>
                         )}
                       </RegisterCard>

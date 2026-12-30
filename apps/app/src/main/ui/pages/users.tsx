@@ -2,6 +2,10 @@
  * Users: who can sign in and what each person may see. Managers only; the list
  * holds exactly the people this manager may change.
  */
+import {
+  UserDetailsSkeleton,
+  UserFormSkeleton,
+} from "@/ui/components/work-layer-skeleton";
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, SearchX, UserRoundX, Users } from "lucide-react";
@@ -30,7 +34,11 @@ import {
   SortableHeading,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import {
+  RegisterColumns,
+  RegisterRowsSkeleton,
+  registerTableStyle,
+} from "@/ui/components/register-loading";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
@@ -49,12 +57,10 @@ import {
   USER_STATUS,
   userContact,
 } from "@/ui/components/users/user-text";
-import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 import { WorkPage } from "@/ui/components/work-page";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { foldSearch } from "@kataria-syntex/shared/format";
 import { USER_NOUN } from "@/ui/lib/register-nouns";
@@ -142,8 +148,9 @@ function UserTable({
 }) {
   return (
     <RegisterTable label="Users">
-      <table className="data-table">
+      <table className="data-table" style={registerTableStyle("users")}>
         <caption className="sr-only">Users</caption>
+        <RegisterColumns kind="users" />
         <thead>
           <tr>
             <SortableHeading
@@ -283,7 +290,11 @@ export function UsersPage() {
                   <UserFormPage user={null} onBack={back} onSaved={back} />
                 ) : !user ? (
                   !query.data && !query.isError ? (
-                    <WorkLayerSkeleton width="compact" onBack={back} />
+                    layer.kind === "edit" ? (
+                      <UserFormSkeleton editing onBack={back} />
+                    ) : (
+                      <UserDetailsSkeleton onBack={back} />
+                    )
                   ) : (
                     <WorkPage
                       id="user-missing"
@@ -336,9 +347,10 @@ export function UsersPage() {
             <RegisterToolbar
               srOnlyTitle
               title="Users"
-              loading={query.isPending}
-              count={query.isError && !query.data ? 0 : users.length}
-              total={query.isError && !query.data ? 0 : total}
+              loading={!query.data && !query.isError}
+              error={query.isError && !query.data}
+              count={query.data ? users.length : undefined}
+              total={query.data ? total : undefined}
               search={search}
               onSearchChange={setSearch}
               searchLabel="Search users"
@@ -370,17 +382,11 @@ export function UsersPage() {
                   </ScreenNotice>
                 </div>
               ) : !query.data ? (
-                <DelayedSkeleton
-                  reserve={
-                    <div className="register-loading-reserve" aria-hidden />
-                  }
-                >
-                  <RegisterRowsSkeleton
-                    kind="users"
-                    list="Users"
-                    label="Loading users…"
-                  />
-                </DelayedSkeleton>
+                <RegisterRowsSkeleton
+                  kind="users"
+                  list="Users"
+                  label="Loading users…"
+                />
               ) : total === 0 ? (
                 <Empty className="register-empty">
                   <EmptyHeader>

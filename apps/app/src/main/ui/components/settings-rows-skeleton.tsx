@@ -1,20 +1,157 @@
 import type { ReactNode } from "react";
 import {
+  Camera,
   ChevronRight,
   Ellipsis,
+  Info,
   ListChecks,
   LogOut,
+  PackageCheck,
   QrCode,
+  RotateCw,
+  type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
 import { DEVICE_PERMISSIONS } from "@/lib/device-permissions";
+import { desktopBridge, supportsHaptics } from "@/lib/platform";
+import type { DevicePermissionKey } from "@/lib/platform";
+import { isHapticsEnabled } from "@/ui/lib/appearance";
 import { loadingRows } from "@/ui/lib/loaded-shape";
+import { useLiveReducedMotion } from "@/ui/lib/motion";
+import type { DesktopStartupSettings } from "../../../../electron/startup";
 import { Skeleton, TextBar } from "./motion";
 import { SettingsGroup, SettingsRow, SettingsTile } from "./settings-group";
 import { Button } from "./ui/button";
+import { Kbd } from "./ui/kbd";
+import { Switch } from "./ui/switch";
+import "./android-permissions.css";
 
 /** The name the signed-in devices keep their last row count under. */
 export const DEVICES_LIST = "Signed-in devices";
+
+/** Icons for each Android permission, shared between Permissions and its frame. */
+export const PERMISSION_ICON: Record<DevicePermissionKey, LucideIcon> = {
+  camera: Camera,
+  install_packages: PackageCheck,
+};
+
+const STARTUP_STORAGE_KEY = "desktop-startup-settings";
+
+/** Last known Desktop startup setting kept on this device so Controls never
+ *  paints unchecked and flips on after the IPC check resolves. */
+export function readRememberedStartup(): DesktopStartupSettings | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(STARTUP_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "supported" in parsed &&
+      "openAtLogin" in parsed &&
+      typeof parsed.supported === "boolean" &&
+      typeof parsed.openAtLogin === "boolean"
+    ) {
+      return {
+        supported: parsed.supported,
+        openAtLogin: parsed.openAtLogin,
+      };
+    }
+  } catch {
+    // Unreadable storage falls back to waiting for the bridge answer.
+  }
+  return null;
+}
+
+export function writeRememberedStartup(next: DesktopStartupSettings) {
+  try {
+    localStorage.setItem(STARTUP_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Memory state still reflects the current session.
+  }
+}
+
+export function startupHint(
+  settings: DesktopStartupSettings | null,
+  error: string | null,
+): string {
+  if (error) return error;
+  if (!settings) return "Checking…";
+  return settings.supported
+    ? "Opens minimized when you sign in to this computer."
+    : "Start with system is available on Windows and macOS.";
+}
+
+/** The four shortcuts the shell really answers (see `lib/work-shortcuts.ts`
+ *  and the page action's own N handler). A phone has no keyboard, so the card
+ *  appears only where one is likely. */
+export const KEYBOARD_SHORTCUTS = [
+  { label: "Search", keys: ["Ctrl", "K"] },
+  { label: "Sidebar", keys: ["Ctrl", "B"] },
+  { label: "Settings", keys: ["Ctrl", ","] },
+  { label: "New record", keys: ["N"] },
+] as const;
+
+export function KeyboardShortcutsGroup() {
+  return (
+    <SettingsGroup
+      id="setting-shortcuts"
+      title="Keyboard shortcuts"
+      hint="Ctrl is Cmd on an Apple keyboard."
+      className="settings-shortcuts"
+    >
+      {KEYBOARD_SHORTCUTS.map((shortcut) => (
+        <SettingsRow key={shortcut.label} label={shortcut.label}>
+          <span className="settings-shortcut-keys">
+            {shortcut.keys.map((key) => (
+              <Kbd key={key}>{key}</Kbd>
+            ))}
+          </span>
+        </SettingsRow>
+      ))}
+    </SettingsGroup>
+  );
+}
+
+/**
+ * One permission row while the device bridge reports its status (or while the
+ * pane chunk loads). The permission's own icon tile, title, summary and menu
+ * slot stay in place; only the status badge waits.
+ */
+export function PermissionRowSkeleton({
+  entry,
+}: {
+  entry: (typeof DEVICE_PERMISSIONS)[number];
+}) {
+  const Icon = PERMISSION_ICON[entry.key];
+  return (
+    <div className="settings-list-row perm-row" data-permission={entry.key}>
+      <SettingsTile>
+        <Icon />
+      </SettingsTile>
+      <div className="settings-list-main">
+        <p className="perm-row-title">
+          <span className="settings-list-title">{entry.title}</span>
+          <Skeleton className="status-badge h-5 w-20" />
+        </p>
+        <p className="settings-list-meta">{entry.summary}</p>
+      </div>
+      <div className="settings-list-actions" aria-hidden>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          shape="circle"
+          disabled
+        >
+          <Ellipsis aria-hidden />
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /** Signed-in devices while they load, on the loaded device row's own parts. */
 export function DeviceRowsSkeleton({
@@ -80,7 +217,6 @@ function ActionRowSkeleton({
 }
 
 const control = <Skeleton shape="pill" className="h-(--control-h) w-32" />;
-const toggle = <Skeleton shape="pill" className="h-6 w-10" />;
 
 export type SettingsPane =
   "appearance" | "controls" | "updates" | "permissions" | "devices" | "account";
@@ -89,6 +225,11 @@ export type SettingsPane =
  *  rows, with a bar only where a value or control will stand. */
 export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
   const user = useAuth((state) => state.user);
+  const hapticsEnabled = isHapticsEnabled();
+  const reducedMotion = useLiveReducedMotion();
+  const bridge = desktopBridge();
+  const rememberedStartup = bridge ? readRememberedStartup() : null;
+  const hapticsSupported = supportsHaptics();
   switch (pane) {
     case "appearance":
       return (
@@ -105,23 +246,57 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
       );
     case "controls":
       return (
-        <SettingsGroup title="This device">
-          <SettingsRow
-            label="Haptic feedback"
-            hint="Vibrates on taps, scans and alerts."
-          >
-            {toggle}
-          </SettingsRow>
-        </SettingsGroup>
+        <div className="settings-stack">
+          <SettingsGroup title="This device">
+            {bridge && (
+              <SettingsRow
+                label="Start with system"
+                hint={startupHint(rememberedStartup, null)}
+              >
+                <Switch
+                  aria-label="Start with system"
+                  checked={rememberedStartup?.openAtLogin ?? false}
+                  disabled
+                  onCheckedChange={() => undefined}
+                />
+              </SettingsRow>
+            )}
+            <SettingsRow
+              label="Haptic feedback"
+              hint={
+                !hapticsSupported
+                  ? "Not available in this browser or device."
+                  : reducedMotion
+                    ? "Light taps pause while the device asks for reduced motion; alerts still vibrate."
+                    : "Vibrates on taps, scans and alerts."
+              }
+            >
+              <Switch
+                aria-label="Haptic feedback"
+                checked={hapticsSupported && hapticsEnabled}
+                disabled
+                onCheckedChange={() => undefined}
+              />
+            </SettingsRow>
+          </SettingsGroup>
+          <KeyboardShortcutsGroup />
+        </div>
       );
     case "updates":
       return (
         <SettingsGroup>
           <SettingsRow label="Installed version">
-            <span className="settings-row-value">v{__APP_VERSION__}</span>
+            <span className="settings-row-value tabular-nums">
+              v{__APP_VERSION__}
+            </span>
           </SettingsRow>
           <SettingsRow label="Update status">
-            <Skeleton shape="pill" className="h-(--control-h-sm) w-40" />
+            <div className="settings-list-actions">
+              <Button size="sm" variant="outline" disabled>
+                <RotateCw aria-hidden />
+                Check for updates
+              </Button>
+            </div>
           </SettingsRow>
         </SettingsGroup>
       );
@@ -135,19 +310,24 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
               hint="Go through each permission step by step."
             />
           </SettingsGroup>
-          <SettingsGroup title="Access on this device">
-            {DEVICE_PERMISSIONS.map((entry) => (
-              <div key={entry.key} className="settings-list-row" aria-hidden>
-                <Skeleton shape="control" className="settings-tile" />
-                <div className="settings-list-main">
-                  <p className="settings-list-title">
-                    {entry.title} <TextBar className="w-16" />
-                  </p>
-                  <p className="settings-list-meta">{entry.summary}</p>
-                </div>
-              </div>
-            ))}
-          </SettingsGroup>
+          <section className="settings-group">
+            <div className="settings-group-head">
+              <h2 className="settings-group-title">Access on this device</h2>
+            </div>
+            <div className="settings-list" aria-hidden>
+              {DEVICE_PERMISSIONS.map((entry) => (
+                <PermissionRowSkeleton key={entry.key} entry={entry} />
+              ))}
+            </div>
+            <p className="perm-later-note">
+              <Info aria-hidden />
+              <span>
+                <strong>Later when needed.</strong> threads. asks right when you
+                use a feature that needs it, such as scanning a scale or
+                installing an update.
+              </span>
+            </p>
+          </section>
         </div>
       );
     case "devices":
@@ -168,27 +348,37 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
           </section>
         </div>
       );
-    case "account":
+    case "account": {
+      const details = user
+        ? [
+            ["Name", user.name],
+            ["Phone", user.phone],
+            ["Email", user.email],
+            ["Role", USER_ROLE_LABELS[user.role]],
+          ].filter((detail): detail is [string, string] => Boolean(detail[1]))
+        : null;
       return (
         <div className="settings-stack">
           <SettingsGroup>
-            {[
-              "Name",
-              ...(user?.phone ? ["Phone"] : []),
-              ...(user?.email ? ["Email"] : []),
-              "Role",
-            ].map((label) => (
-              <SettingsRow key={label} label={label}>
-                <span className="settings-row-value">
-                  <TextBar className="w-24" />
-                </span>
-              </SettingsRow>
-            ))}
+            {details
+              ? details.map(([label, value]) => (
+                  <SettingsRow key={label} label={label}>
+                    <span className="settings-row-value">{value}</span>
+                  </SettingsRow>
+                ))
+              : ["Name", "Role"].map((label) => (
+                  <SettingsRow key={label} label={label}>
+                    <span className="settings-row-value">
+                      <TextBar className="w-24" />
+                    </span>
+                  </SettingsRow>
+                ))}
           </SettingsGroup>
           <SettingsGroup>
             <ActionRowSkeleton icon={<LogOut />} label="Sign out" />
           </SettingsGroup>
         </div>
       );
+    }
   }
 }

@@ -1,6 +1,8 @@
 import {
   Suspense,
   useCallback,
+  useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -10,17 +12,16 @@ import {
   type ReactNode,
 } from "react";
 import { Ellipsis, type LucideIcon } from "lucide-react";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 import { Button } from "@/ui/components/ui/button";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { Spinner } from "@/ui/components/ui/spinner";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
-import {
-  registerKindForColumns,
-  type RegisterKind,
-} from "@/ui/components/register-loading";
-import { rememberColumnWidths } from "@/ui/lib/loaded-shape";
 export {
   CountPill,
   RegisterCard,
@@ -60,16 +61,19 @@ export type RegisterAction = {
  * action listed inside it, whatever the count, even a single one. Rohit's
  * rule: no labelled action buttons on the row.
  */
+let registerMoreMenuLoaded = false;
 const RegisterMoreMenu = lazyRoute(() =>
-  import("@/ui/components/register-more-menu").then((module) => ({
-    default: module.RegisterMoreMenu,
-  })),
+  import("@/ui/components/register-more-menu").then((module) => {
+    registerMoreMenuLoaded = true;
+    return { default: module.RegisterMoreMenu };
+  }),
 );
+warmLater(RegisterMoreMenu.preload);
 
 /**
- * The row's three-dot trigger renders immediately; the menu and phone sheet
- * chunk loads on hover, focus or the first press, so register pages never
- * carry the overlay menu family until a row menu opens.
+ * The row's three-dot trigger renders once and stays mounted; the menu and
+ * phone sheet chunk warms quietly and renders as a sibling anchored to the
+ * trigger, so opening never remounts or drops focus from the button.
  */
 function LazyRegisterMoreMenu({
   record,
@@ -79,44 +83,92 @@ function LazyRegisterMoreMenu({
   actions: readonly RegisterAction[];
 }) {
   const phone = useFormFactor();
-  const [ready, setReady] = useState(false);
-  const [opened, setOpened] = useState(false);
-  const load = useCallback(() => {
-    if (ready) return;
-    void RegisterMoreMenu.preload()
-      .then(() => setReady(true))
-      .catch(() => setOpened(false));
-  }, [ready]);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerId = useId();
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [pending, setPending] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const preload = useCallback(() => {
+    if (registerMoreMenuLoaded) return;
+    void RegisterMoreMenu.preload().catch(() => {});
+  }, []);
   const label = `More actions for ${record}`;
-  const fallback = (
-    <Button
-      type="button"
-      variant="outline"
-      size="icon"
-      shape="circle"
-      className="register-more-button"
-      aria-label={label}
-      aria-haspopup={phone ? "dialog" : "menu"}
-      aria-expanded={false}
-      onPointerEnter={load}
-      onFocus={load}
-      onClick={(event) => {
-        event.stopPropagation();
-        setOpened(true);
-        load();
-      }}
-    >
-      <Ellipsis aria-hidden />
-    </Button>
+  return (
+    <>
+      <Button
+        ref={triggerRef}
+        id={triggerId}
+        type="button"
+        variant="outline"
+        size="icon"
+        shape="circle"
+        className="register-more-button"
+        aria-label={label}
+        aria-haspopup={phone ? "dialog" : "menu"}
+        aria-expanded={open}
+        aria-busy={pending || undefined}
+        disabled={pending}
+        onPointerEnter={preload}
+        onFocus={preload}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (open) {
+            setOpen(false);
+            return;
+          }
+          if (registerMoreMenuLoaded) {
+            setMounted(true);
+            setOpen(true);
+            return;
+          }
+          if (pending) return;
+          setPending(true);
+          void RegisterMoreMenu.preload()
+            .then(() => {
+              if (!mountedRef.current) return;
+              setMounted(true);
+              setOpen(true);
+            })
+            .catch(() => {
+              if (mountedRef.current)
+                toastError("Could not open menu. Try again.");
+            })
+            .finally(() => {
+              if (mountedRef.current) setPending(false);
+            });
+        }}
+      >
+        {pending ? <Spinner aria-hidden /> : <Ellipsis aria-hidden />}
+      </Button>
+      {mounted && (
+        <LazyLoadBoundary
+          fallback={null}
+          onError={() => {
+            setMounted(false);
+            setOpen(false);
+          }}
+        >
+          <Suspense fallback={null}>
+            <RegisterMoreMenu
+              record={record}
+              actions={actions}
+              open={open}
+              onOpenChange={setOpen}
+              anchorRef={triggerRef}
+              triggerId={triggerId}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
+      )}
+    </>
   );
-  if (ready && opened) {
-    return (
-      <Suspense fallback={fallback}>
-        <RegisterMoreMenu record={record} actions={actions} defaultOpen />
-      </Suspense>
-    );
-  }
-  return fallback;
 }
 
 export function RegisterActions({
@@ -227,13 +279,6 @@ export function RegisterTable({
   // settled search never reads layout to learn where the table sits.
   const pageScroll = useRef(0);
   const previousCriteria = useRef(criteriaKey);
-  /**
-   * The register this table paints, resolved once from its own column labels:
-   * undefined until the first layout pass, null when the labels name no
-   * register. The skeleton keeps its column set beside that lookup.
-   */
-  const kind = useRef<RegisterKind | null | undefined>(undefined);
-
   // The register answers the frame's questions with attributes instead of a
   // `:has()` walk, which would re-check the register's whole ancestor chain
   // on every virtual window change.
@@ -341,8 +386,7 @@ export function RegisterTable({
         const tableHeight = table.offsetHeight;
         const headHeight = table.tHead?.offsetHeight ?? 0;
         const headRow = table.tHead?.rows[0] ?? null;
-        // One read of the header row serves the pinned columns below and the
-        // widths a skeleton keeps, and this pass runs on layout changes only.
+        // This pass runs on layout changes only.
         const headCells = headRow ? Array.from(headRow.cells) : [];
         const headWidths = headCells.map(
           (cell) => Math.round(cell.getBoundingClientRect().width * 100) / 100,
@@ -352,26 +396,6 @@ export function RegisterTable({
         // its width clear on focus: that is the room a focused cell in a
         // travelling column scrolls out from under.
         const actionCellWidth = headWidths.at(-1) ?? 0;
-        // A register that has painted its rows once keeps the widths those
-        // rows gave its columns, so the skeleton it shows next holds the same
-        // columns. The labels are also how the table names its register, since
-        // the skeleton and the rows share one column set.
-        if (kind.current === undefined) {
-          kind.current = registerKindForColumns(
-            headCells.map((cell) => cell.textContent?.trim() ?? ""),
-          );
-        }
-        if (
-          kind.current !== null &&
-          headWidths.length > 0 &&
-          headWidths.every((width) => width > 0)
-        ) {
-          rememberColumnWidths(
-            kind.current,
-            Math.round(element.getBoundingClientRect().width),
-            headWidths,
-          );
-        }
         // A table that fits is clipped instead of scrolled, so its header can
         // stick to the page. A wider one scrolls sideways and its header
         // follows the page through the scroll-linked rule in screens.css.

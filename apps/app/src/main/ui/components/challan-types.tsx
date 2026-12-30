@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PencilLine, Plus, ReceiptText, Trash } from "lucide-react";
 import {
   CHALLAN_TYPES,
@@ -46,6 +46,7 @@ import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
 import {
   CHALLAN_TYPES_LIST,
+  CHALLAN_TYPE_PURPOSE_HINTS,
   ChallanTypeFormSkeleton,
   ChallanTypeRowsSkeleton,
 } from "./work-layer-skeleton";
@@ -53,12 +54,6 @@ import { WorkPage } from "./work-page";
 import "@/ui/styles/masters.css";
 import "./settings-group.css";
 import "./challan-types.css";
-
-const PURPOSE_HINTS: Readonly<Record<ChallanType, string>> = {
-  job_work: "Sends yarn to a job worker and tracks what comes back.",
-  delivery: "Sends yarn to a party and updates their orders.",
-  custom: "Prints a challan. Orders and job work stay as they are.",
-};
 
 /** The firm's challan types. Tapping one opens its form. */
 export function ChallanTypesPage({
@@ -77,9 +72,9 @@ export function ChallanTypesPage({
   const { confirm, dialog } = useConfirm();
   const types = query.data?.types ?? [];
   const held = query.data?.types.length;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (held !== undefined) rememberLoadedRows(CHALLAN_TYPES_LIST, held);
-  }, [held]);
+  }, [held, companyId]);
 
   const remove = (type: ChallanTypeSetting) => {
     void confirm({
@@ -406,7 +401,7 @@ export function ChallanTypeForm({
             draft.challanType && (
               <p className="challan-type-hint">
                 {CHALLAN_TYPE_LABELS[draft.challanType]}:{" "}
-                {PURPOSE_HINTS[draft.challanType]}
+                {CHALLAN_TYPE_PURPOSE_HINTS[draft.challanType]}
               </p>
             )
           ) : (
@@ -437,7 +432,7 @@ export function ChallanTypeForm({
                         id={`${id}-${option}`}
                         className="challan-type-hint"
                       >
-                        {PURPOSE_HINTS[option]}
+                        {CHALLAN_TYPE_PURPOSE_HINTS[option]}
                       </span>
                     </span>
                   </label>
@@ -515,12 +510,6 @@ export function ChallanTypeForm({
               <span className="challan-type-hint">Next challan prints as</span>
               <span className="challan-type-preview-value">{preview}</span>
             </div>
-            {twin && (
-              <p className="challan-type-hint">
-                {twin.name} is numbered the same way, so both can print the same
-                number.
-              </p>
-            )}
             <div className="settings-list">
               <div className="settings-list-row">
                 <p
@@ -538,6 +527,12 @@ export function ChallanTypeForm({
                 />
               </div>
             </div>
+            {twin && (
+              <p className="challan-type-hint">
+                {twin.name} is numbered the same way, so both can print the same
+                number.
+              </p>
+            )}
           </section>
 
           <Field>

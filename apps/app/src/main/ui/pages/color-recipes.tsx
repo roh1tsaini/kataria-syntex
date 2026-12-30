@@ -31,6 +31,7 @@ import {
 } from "@kataria-syntex/shared/color-recipes";
 import { foldSearch } from "@kataria-syntex/shared/format";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/masters-api";
 import { colorPickerOptions } from "@/lib/master-options";
@@ -86,7 +87,6 @@ import { YarnSwatch } from "@/ui/components/yarn-swatch";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
@@ -99,6 +99,7 @@ const YarnColorScannerDialog = lazyRoute(() =>
     default: module.YarnColorScannerDialog,
   })),
 );
+warmLater(YarnColorScannerDialog.preload);
 const preloadScanner = () => {
   void YarnColorScannerDialog.preload().catch(() => {});
 };
@@ -934,8 +935,9 @@ export function ColorRecipesPage() {
               srOnlyTitle
               title="Color recipes"
               loading={loading && !failed}
-              count={failed ? 0 : loading ? undefined : filtered.length}
-              total={failed ? 0 : loading ? undefined : items.length}
+              error={failed}
+              count={failed || loading ? undefined : filtered.length}
+              total={failed || loading ? undefined : items.length}
               search={search}
               onSearchChange={setSearch}
               searchLabel="Search color recipes"
@@ -979,16 +981,11 @@ export function ColorRecipesPage() {
                   </ScreenNotice>
                 </div>
               ) : loading ? (
-                <DelayedSkeleton
-                  reserve={
-                    <div className="register-loading-reserve" aria-hidden />
-                  }
-                >
-                  <ColorRecipeGridSkeleton
-                    view={view}
-                    label="Loading color recipes…"
-                  />
-                </DelayedSkeleton>
+                <ColorRecipeGridSkeleton
+                  view={view}
+                  showActions={access.edit || access.remove}
+                  label="Loading color recipes…"
+                />
               ) : items.length === 0 ? (
                 <Empty className="register-empty">
                   <EmptyHeader>

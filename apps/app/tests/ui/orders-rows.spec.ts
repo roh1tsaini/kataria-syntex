@@ -237,7 +237,7 @@ test.describe("Orders row-by-row view", () => {
     ).toBeVisible();
   });
 
-  test("empty state shows helpful copy and New order button", async ({
+  test("the empty state leaves New order to the one button the page has", async ({
     page,
   }) => {
     await page.route("**/api/orders/rows*", (route) =>
@@ -265,7 +265,10 @@ test.describe("Orders row-by-row view", () => {
     await expect(empty.getByText("No orders yet")).toBeVisible();
     await expect(
       empty.getByRole("button", { name: "New order", exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "New order", exact: true }),
+    ).toHaveCount(1);
   });
 
   test("order details uses compact title, summary, rows with 4 steps and linked lots/challans", async ({

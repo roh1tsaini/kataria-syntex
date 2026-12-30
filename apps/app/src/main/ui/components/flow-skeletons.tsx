@@ -1,8 +1,27 @@
-import { Check, ChevronRight, Search, Send, Trash, Truck } from "lucide-react";
+import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
+import {
+  Check,
+  ChevronRight,
+  Plus,
+  Search,
+  Send,
+  Trash,
+  Truck,
+} from "lucide-react";
 import { TextBar } from "@/ui/components/motion";
-import { EmptyLoading, LoadingBadge } from "@/ui/components/register-loading";
+import {
+  EmptyLoading,
+  LoadingBadge,
+  type RegisterKind,
+} from "@/ui/components/register-loading";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import { Button } from "@/ui/components/ui/button";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/ui/components/ui/empty";
 import {
   InputGroup,
   InputGroupAddon,
@@ -15,7 +34,7 @@ import {
 } from "@/ui/components/register-chrome";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { loadingRows } from "@/ui/lib/loaded-shape";
+import { loadedRowHeights, loadingRows } from "@/ui/lib/loaded-shape";
 import "@/ui/components/job-lots/job-lots.css";
 import "@/ui/components/process-overview.css";
 import "@/ui/components/tracker/tracker.css";
@@ -56,11 +75,6 @@ export const HOME_LANES: readonly {
 /** The name each Home list keeps its last row count under. */
 export const homeLaneKey = (id: HomeLaneId) => `Home ${id}`;
 
-/** That list's last height, kept per layout. On a phone the lists stand under
- *  each other, so one that grows would push the next ones down. */
-export const homeLaneHeightKey = (id: HomeLaneId, phone: boolean) =>
-  `${homeLaneKey(id)} height ${phone ? "phone" : "wide"}`;
-
 /** One Home list's rows while they load. */
 export function HomeLaneLoading({
   id,
@@ -71,7 +85,7 @@ export function HomeLaneLoading({
 }) {
   const phone = useFormFactor();
   const rows = loadingRows(homeLaneKey(id), 3, 5);
-  const height = loadingRows(homeLaneHeightKey(id, phone), 0, Infinity);
+  const heights = loadedRowHeights(homeLaneKey(id), phone);
   const lane = HOME_LANES.find((item) => item.id === id);
   const label = `Loading ${lane?.title ?? "list"}…`;
   if (rows === 0) {
@@ -83,14 +97,14 @@ export function HomeLaneLoading({
   }
   const Icon = lane?.action.icon;
   return (
-    <div
-      className="home-lane-list"
-      role="status"
-      aria-label={label}
-      style={height > 0 ? { minHeight: `${height}px` } : undefined}
-    >
+    <div className="home-lane-list" role="status" aria-label={label}>
       {indexes(rows).map((row) => (
-        <div key={row} className="home-lane-row" aria-hidden>
+        <div
+          key={row}
+          className="home-lane-row"
+          style={{ minHeight: heights[row] }}
+          aria-hidden
+        >
           <div className="home-lane-row-main">
             <div className="home-lane-row-title">
               <span className="record-link">
@@ -126,14 +140,55 @@ export function HomeLaneLoading({
  */
 export function HomeLanesSkeleton({
   canAct,
+  start,
 }: {
   canAct: Record<HomeLaneId, boolean>;
+  start?: { addParty: boolean; addDenier: boolean; makeOrder: boolean };
 }) {
   if (HOME_LANES.every(({ id }) => loadingRows(homeLaneKey(id), 3, 5) === 0)) {
+    const canStart = Boolean(
+      start && (start.addParty || start.addDenier || start.makeOrder),
+    );
     return (
-      <section className="process-overview" aria-label="Home overview">
+      <section
+        className="process-overview"
+        aria-label="Home overview"
+        role="status"
+      >
+        <span className="sr-only">Loading Home…</span>
         <div className="home-lane">
-          <EmptyLoading />
+          <Empty
+            data-slot="empty-loading"
+            className="register-empty"
+            aria-hidden
+          >
+            <EmptyHeader>
+              <EmptyMedia variant="icon" />
+              <EmptyTitle>
+                <TextBar className="w-36" />
+              </EmptyTitle>
+            </EmptyHeader>
+            {canStart && (
+              <div className="home-empty-steps">
+                {start?.addParty && (
+                  <Button type="button" variant="outline" size="sm" disabled>
+                    Add a party
+                  </Button>
+                )}
+                {start?.addDenier && (
+                  <Button type="button" variant="outline" size="sm" disabled>
+                    Add a denier
+                  </Button>
+                )}
+                {start?.makeOrder && (
+                  <Button type="button" variant="default" size="sm" disabled>
+                    <Plus aria-hidden />
+                    Make an order
+                  </Button>
+                )}
+              </div>
+            )}
+          </Empty>
         </div>
       </section>
     );
@@ -175,10 +230,38 @@ const WORKER_COLUMNS = [
   "Still there",
 ] as const;
 
-/** The job worker totals above the lots; a firm with none keeps no room. */
+export type JobWorkTab = "out" | "returned" | "all" | "rejected";
+
+/** Remembered row count key for each Job work lots tab. */
+export function jobWorkListKey(tab: Exclude<JobWorkTab, "rejected">): string {
+  return tab === "out"
+    ? "Job work"
+    : tab === "returned"
+      ? "Job work returned"
+      : "Job work all";
+}
+
+/** Loading table/card shape for each Job work lots tab and edit permission. */
+export function jobWorkSkeletonKind(
+  tab: Exclude<JobWorkTab, "rejected">,
+  canEdit: boolean,
+): RegisterKind {
+  if (tab === "out") return canEdit ? "lots" : "lotsReadOnly";
+  if (!canEdit) return "lotsWithStateReadOnly";
+  return tab === "returned" ? "lotsReturned" : "lotsWithState";
+}
+
+const JOB_WORK_TABS: readonly { id: JobWorkTab; label: string }[] = [
+  { id: "out", label: "With job worker" },
+  { id: "returned", label: "Returned" },
+  { id: "all", label: "All" },
+  { id: "rejected", label: "Rejected" },
+];
+
+/** The job worker totals above the lots; a firm with none or not yet loaded keeps no room. */
 export function JobWorkersSkeleton() {
   const phone = useFormFactor();
-  const rows = loadingRows(JOB_WORKERS_LIST, 2, 50);
+  const rows = loadingRows(JOB_WORKERS_LIST, 0, 50);
   const height = loadingRows(jobWorkersHeightKey(phone), 0, Infinity);
   if (rows === 0) return null;
   return (
@@ -242,34 +325,35 @@ export function JobWorkersSkeleton() {
 }
 
 /** Job work's tabs and search before their figures arrive. */
-export function JobWorkBarSkeleton() {
+export function JobWorkBarSkeleton({ tab = "out" }: { tab?: JobWorkTab }) {
+  const tabsRef = useSectionChipsScroll(tab);
   return (
     <div className="jw-section-bar" aria-hidden>
-      <div className="section-chips">
-        {["With job worker", "Returned", "All", "Rejected"].map(
-          (label, index) => (
-            <span
-              key={label}
-              className="section-chip"
-              aria-current={index === 0 ? "page" : undefined}
-            >
-              {label}
-              <ChipCount />
-            </span>
-          ),
-        )}
+      <div ref={tabsRef} className="section-chips">
+        {JOB_WORK_TABS.map(({ id, label }) => (
+          <span
+            key={id}
+            className="section-chip"
+            aria-current={id === tab ? "page" : undefined}
+          >
+            {label}
+            <ChipCount />
+          </span>
+        ))}
       </div>
-      <InputGroup className="jw-search">
-        <InputGroupAddon align="inline-start">
-          <Search aria-hidden />
-        </InputGroupAddon>
-        <InputGroupInput
-          type="search"
-          aria-label="Search lots"
-          placeholder="Search lot, denier, color or worker"
-          disabled
-        />
-      </InputGroup>
+      {tab !== "rejected" && (
+        <InputGroup className="jw-search">
+          <InputGroupAddon align="inline-start">
+            <Search aria-hidden />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="search"
+            aria-label="Search lots"
+            placeholder="Search lot, denier, color or worker"
+            disabled
+          />
+        </InputGroup>
+      )}
     </div>
   );
 }
@@ -395,6 +479,17 @@ const TRACKER_COLUMNS = {
   ],
 } as const;
 
+function trackerCellHasKg(
+  view: keyof typeof TRACKER_COLUMNS,
+  column: string,
+  wide: boolean,
+): boolean {
+  if (column === "Weight diff") return false;
+  if (column === "Rejected") return view === "workers" && wide;
+  if (column === "Lost" && view === "workers" && !wide) return false;
+  return true;
+}
+
 /** Tracker's rows in each of its three views while they load. */
 export function TrackerRowsSkeleton({
   view = "orders",
@@ -459,9 +554,11 @@ export function TrackerRowsSkeleton({
                           <span className="tracker-cell-primary">
                             <TextBar className="w-10" />
                           </span>
-                          <span className="tracker-cell-kg">
-                            <TextBar className="w-12" />
-                          </span>
+                          {trackerCellHasKg(view, column, true) && (
+                            <span className="tracker-cell-kg">
+                              <TextBar className="w-12" />
+                            </span>
+                          )}
                         </>
                       )}
                     </td>
@@ -503,9 +600,11 @@ export function TrackerRowsSkeleton({
                 <span className="tracker-card-stat-value">
                   <TextBar className="w-8" />
                 </span>
-                <span className="tracker-card-stat-kg">
-                  <TextBar className="w-10" />
-                </span>
+                {trackerCellHasKg(view, column, false) && (
+                  <span className="tracker-card-stat-kg">
+                    <TextBar className="w-10" />
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -527,38 +626,46 @@ export function HistoryRowsSkeleton() {
   const rows = loadingRows("History", 6);
   return (
     <div
-      className="history-list register-loading"
+      className="register-loading"
       role="status"
       aria-label="Loading History…"
     >
       {rows === 0 ? (
         <EmptyLoading />
       ) : (
-        <>
-          <p className="history-day" aria-hidden>
-            <TextBar className="w-16" />
-          </p>
+        <ul className="history-list" aria-hidden>
+          <li data-kind="day">
+            <h2 className="history-day">
+              <TextBar className="w-16" />
+            </h2>
+          </li>
           {indexes(rows).map((row) => (
-            <div key={row} className="history-entry" aria-hidden>
-              <div className="history-entry-head">
-                <div className="history-entry-title">
-                  <LoadingBadge className="w-14" />
-                  <h3>
-                    <TextBar className="w-40" />
-                  </h3>
+            <li
+              key={row}
+              data-kind="entry"
+              data-last={row === rows - 1 ? "" : undefined}
+            >
+              <div className="history-entry">
+                <div className="history-entry-head">
+                  <div className="history-entry-title">
+                    <LoadingBadge className="w-14" />
+                    <h3>
+                      <TextBar className="w-40" />
+                    </h3>
+                  </div>
+                  <p className="history-entry-meta">
+                    <TextBar className="w-56" />
+                  </p>
                 </div>
-                <p className="history-entry-meta">
-                  <TextBar className="w-56" />
-                </p>
+                <div className="history-changes">
+                  <p>
+                    <TextBar className="w-48" />
+                  </p>
+                </div>
               </div>
-              <div className="history-changes">
-                <p>
-                  <TextBar className="w-48" />
-                </p>
-              </div>
-            </div>
+            </li>
           ))}
-        </>
+        </ul>
       )}
     </div>
   );

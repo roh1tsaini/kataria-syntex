@@ -43,7 +43,7 @@ test("empty orders register keeps a working New order action", async ({
   const empty = page.locator('[data-slot="empty"]').filter({ visible: true });
   await expect(empty).toHaveCount(1);
   await expect(empty.getByText("No orders yet", { exact: true })).toBeVisible();
-  const create = empty.getByRole("button", { name: "New order", exact: true });
+  const create = page.getByRole("button", { name: "New order", exact: true });
   await expect(create).toBeEnabled();
   await create.click();
   await expect(orderFormPage(page)).toBeVisible();

@@ -97,43 +97,50 @@ export function UpdateDialog() {
           title="Update required"
           description={copy.description}
         />
-        {statusLine && (
-          <p
-            role="status"
-            className="flex items-center justify-center gap-(--space-2) text-(length:--text-meta) text-muted-foreground"
-          >
-            <Spinner aria-hidden />
-            <span className="min-w-0">{statusLine}</span>
-          </p>
-        )}
-        {status === "downloading" && progress && (
-          <ProgressBar
-            percent={progress.percent}
-            totalBytes={progress.totalBytes}
-          />
-        )}
-        {/* One line at a time: what is running now, or what failed last. */}
-        {status === "error" && !staleInstallBlock && !statusLine && (
-          <p
-            role="status"
-            className="text-center text-(length:--text-meta) text-muted-foreground"
-          >
-            {failure ? UPDATE_FAILURE_COPY[failure] : "Try again."}
-          </p>
-        )}
-        {needsInstallAccess && (
-          <p className="text-center text-(length:--text-meta) text-muted-foreground">
-            {installEntry.settingsHint}
-          </p>
-        )}
-        {needsInstallAccess && installAccessError && (
-          <p
-            role="alert"
-            className="text-center text-(length:--text-meta) font-medium text-destructive"
-          >
-            {installAccessError}
-          </p>
-        )}
+        {/* Reserved status region keeps the dialog at one height while
+            checking, downloading, reporting an error or asking for install access. */}
+        <div
+          className="flex min-h-[calc(var(--leading-body)*var(--text-meta)*2+var(--space-4))] flex-col justify-center gap-(--space-2)"
+          aria-live="polite"
+        >
+          {statusLine && (
+            <p
+              role="status"
+              className="flex items-center justify-center gap-(--space-2) text-(length:--text-meta) text-muted-foreground"
+            >
+              <Spinner aria-hidden />
+              <span className="min-w-0">{statusLine}</span>
+            </p>
+          )}
+          {status === "downloading" && progress && (
+            <ProgressBar
+              percent={progress.percent}
+              totalBytes={progress.totalBytes}
+            />
+          )}
+          {/* One line at a time: what is running now, or what failed last. */}
+          {status === "error" && !staleInstallBlock && !statusLine && (
+            <p
+              role="status"
+              className="text-center text-(length:--text-meta) text-muted-foreground"
+            >
+              {failure ? UPDATE_FAILURE_COPY[failure] : "Try again."}
+            </p>
+          )}
+          {needsInstallAccess && (
+            <p className="text-center text-(length:--text-meta) text-muted-foreground">
+              {installEntry.settingsHint}
+            </p>
+          )}
+          {needsInstallAccess && installAccessError && (
+            <p
+              role="alert"
+              className="text-center text-(length:--text-meta) font-medium text-destructive"
+            >
+              {installAccessError}
+            </p>
+          )}
+        </div>
         <DialogFooter>
           {needsInstallAccess ? (
             <LoadingButton

@@ -31,12 +31,11 @@ import {
 import { fmtKg } from "@kataria-syntex/shared/format";
 import { deleteMasterRecord } from "@/lib/business-api";
 import { lazyRoute } from "@/lib/lazy-route";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { appQueryClient, keepRowsWhen, registerAccountKey } from "@/lib/query";
 import {
   masterDetailQuery,
   masterRegisterPageQuery,
 } from "@/lib/master-register-queries";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useMasters } from "@/store/masters";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { PageHeader } from "@/ui/components/page-header";
@@ -54,9 +53,12 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import {
+  RegisterColumns,
   RegisterRowsSkeleton,
+  registerTableStyle,
   masterListRowLayout,
 } from "@/ui/components/register-loading";
+import { MasterLoadingDialog } from "@/ui/components/work-layer-skeleton";
 import {
   RegisterActions,
   RegisterCard,
@@ -83,7 +85,6 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { CloseButton } from "@/ui/components/icon-button";
-import { Skeleton } from "@/ui/components/motion";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import {
   Dialog,
@@ -288,12 +289,14 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
 /** Owns the phone card virtualizer so scrolling never re-renders MastersPage chrome. */
 const MasterCardList = memo(function MasterCardList({
   records,
+  label,
   windowKey,
   detailsById,
   startForm,
   onDelete,
 }: {
   records: readonly MasterRecord[];
+  label: string;
   windowKey: string;
   detailsById: ReadonlyMap<string, MasterDetail | undefined>;
   startForm: ((record: MasterRecord | null) => void) | null;
@@ -304,6 +307,7 @@ const MasterCardList = memo(function MasterCardList({
     enabled: true,
     anchorIsList: true,
     windowKey,
+    list: label,
   });
   const cardsItems = cardsWindow.getVirtualItems();
   const cardsHeight = cardsWindow.getTotalSize();
@@ -363,20 +367,32 @@ const MasterTableList = memo(function MasterTableList({
     enabled: true,
     anchorIsList: true,
     windowKey,
+    list: label,
   });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
   const hasActions = Boolean(startForm || onDelete);
   const columnCount = 1 + (hasDetails ? 1 : 0) + (hasActions ? 1 : 0);
+  const kind = hasDetails
+    ? hasActions
+      ? "masters"
+      : "mastersReadOnly"
+    : hasActions
+      ? "mastersSimple"
+      : "mastersSimpleReadOnly";
   return (
     <RegisterTable
       label={`${label} records`}
       criteriaKey={windowKey}
       footer={footer}
     >
-      <table className="data-table master-table">
+      <table
+        className="data-table master-table"
+        style={registerTableStyle(kind)}
+      >
         <caption className="sr-only">{label}</caption>
+        <RegisterColumns kind={kind} />
         <thead>
           <tr>
             <SortableHeading
@@ -421,59 +437,6 @@ const MasterTableList = memo(function MasterTableList({
   );
 });
 
-/** A popup skeleton shown while a layer's record loads, with a working Close. */
-function MasterLoadingDialog({
-  title,
-  onBack,
-}: {
-  title: string;
-  onBack: () => void;
-}) {
-  const phone = useFormFactor();
-  return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) onBack();
-      }}
-    >
-      <DialogContent
-        presentation="form"
-        className="master-dialog"
-        showCloseButton={false}
-      >
-        {phone ? (
-          <SheetTopBar
-            title={title}
-            back={{ label: "Close", onClick: onBack }}
-          />
-        ) : (
-          <div className="master-dialog-header">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogClose
-              render={<CloseButton className="master-dialog-close" />}
-            />
-          </div>
-        )}
-        <div className="master-dialog-body" role="status" aria-label="Loading…">
-          <div className="work-loading-fields" aria-hidden>
-            {[0, 1, 2, 3].map((field) => (
-              <Skeleton
-                key={field}
-                className="h-(--control-h) w-full rounded-(--radius-control)"
-              />
-            ))}
-          </div>
-          <Skeleton
-            className="h-24 w-full rounded-(--radius-control)"
-            aria-hidden
-          />
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /** A popup error shown when a layer's record fails to load. */
 function MasterErrorDialog({
   message,
@@ -489,6 +452,7 @@ function MasterErrorDialog({
   const phone = useFormFactor();
   return (
     <Dialog
+      handoff="window"
       open
       onOpenChange={(next) => {
         if (!next) onBack();
@@ -557,12 +521,16 @@ export function MastersPage() {
   const query = useInfiniteQuery({
     ...masterRegisterPageQuery(account, requestedKind, registerCriteria),
     enabled: account !== null,
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === account ? previous : undefined,
+    placeholderData: keepRowsWhen(
+      ([dataset, owner, listKind]) =>
+        dataset === "master-register" &&
+        owner === account &&
+        listKind === requestedKind,
+    ),
   });
   const pages = query.data?.pages;
   const firstPage = pages?.[0];
-  const kind = firstPage?.kind ?? requestedKind;
+  const kind = requestedKind;
   const records = useMemo(
     () =>
       pages
@@ -576,21 +544,20 @@ export function MastersPage() {
         : null,
     [pages],
   );
-  const changingList = kind !== requestedKind;
   const error =
     query.error && !query.isFetchNextPageError
       ? friendlyError(query.error)
       : null;
   const list =
     MASTER_LISTS.find((item) => item.kind === kind) ?? MASTER_LISTS[0];
-  // One mapping owns the list's row shape for the table, the cards and the
-  // loading skeleton alike.
-  const rowLayout = masterListRowLayout(kind);
   // Firms are managed by managers only; every other list follows Masters.
   const access = useAccess("masters");
   const manager = useIsManager();
   const canEdit = kind === "company" ? manager : access.edit;
   const canDelete = kind === "company" ? manager : access.remove;
+  // One mapping owns the list's row shape for the table, the cards and the
+  // loading skeleton alike.
+  const rowLayout = masterListRowLayout(kind, canEdit || canDelete);
   const acceptRecord = useMasters((s) => s.acceptRecord);
   const removeRecord = useMasters((s) => s.removeRecord);
   const setActiveCompany = useMasters((s) => s.setActiveCompany);
@@ -626,10 +593,20 @@ export function MastersPage() {
     ...new Set(layers.flatMap((layer) => (layer.id ? [layer.id] : []))),
   ];
   const detailQueries = useQueries({
-    queries: detailIds.map((id) => ({
-      ...masterDetailQuery(account, requestedKind, id),
-      enabled: Boolean(account),
-    })),
+    queries: detailIds.map((id) => {
+      const listed =
+        kind === requestedKind
+          ? records?.find(
+              (item) => item.id === id && item.kind === requestedKind,
+            )
+          : undefined;
+      return {
+        ...masterDetailQuery(account, requestedKind, id),
+        enabled: Boolean(account),
+        initialData: listed ? { record: listed } : undefined,
+        initialDataUpdatedAt: listed ? 0 : undefined,
+      };
+    }),
   });
   const detailById = new Map(
     detailIds.map((id, index) => [id, detailQueries[index]]),
@@ -647,14 +624,14 @@ export function MastersPage() {
   // settled, so switching lists shows rows instead of a skeleton; the
   // active read always finishes first and is never competed with.
   useEffect(() => {
-    if (!account || !query.isSuccess || changingList) return;
+    if (!account || !query.isSuccess) return;
     for (const { kind: sibling } of MASTER_LISTS) {
       if (sibling !== kind)
         void appQueryClient.prefetchInfiniteQuery(
           masterRegisterPageQuery(account, sibling),
         );
     }
-  }, [account, changingList, kind, query.isSuccess]);
+  }, [account, kind, query.isSuccess]);
 
   // Chip hover/focus warms the sibling both at its default shape (what a
   // switch lands on, since switching resets search and sort) and at the
@@ -785,13 +762,15 @@ export function MastersPage() {
           onRetry={() => void detail.refetch()}
         />
       );
-    if ((layer.id && !record) || changingList) {
+    if (layer.id && !record) {
       // The heading of the layer being opened is static per list and mode,
       // so the loading popup already shows it.
       const loadingTitle = `${layer.id ? "Edit" : "Add"} ${list.singular}`;
       return (
         <MasterLoadingDialog
           key={`${layer.kind}:${index}`}
+          kind={kind}
+          editing={Boolean(layer.id)}
           title={loadingTitle}
           onBack={() => closeLayers(index)}
         />
@@ -813,6 +792,7 @@ export function MastersPage() {
           <Suspense
             fallback={
               <MasterLoadingDialog
+                kind={kind}
                 title={`Add ${list.singular}`}
                 onBack={() => closeLayers(index)}
               />
@@ -844,6 +824,8 @@ export function MastersPage() {
         <Suspense
           fallback={
             <MasterLoadingDialog
+              kind={kind}
+              editing
               title={`Edit ${list.singular}`}
               onBack={() => closeLayers(index)}
             />
@@ -862,7 +844,7 @@ export function MastersPage() {
   const addLabel = `Add ${list.singular}`;
   const addAction = canEdit && (
     <PagePrimaryAction
-      disabled={changingList || (records === null && !error)}
+      disabled={records === null && !error}
       onClick={() => startForm(null)}
       onPointerEnter={preloadMasterForm}
       onFocus={preloadMasterForm}
@@ -919,15 +901,16 @@ export function MastersPage() {
           )}
           <section
             className="register-section"
-            inert={changingList || (records === null && !error)}
+            inert={records === null && !error}
           >
             {wide && listNav}
             <RegisterToolbar
               srOnlyTitle
               title={list.label}
               loading={records === null && !error}
-              count={firstPage?.count ?? (error ? 0 : undefined)}
-              total={firstPage?.total ?? (error ? 0 : undefined)}
+              error={Boolean(error && records === null)}
+              count={firstPage?.count}
+              total={firstPage?.total}
               search={search}
               onSearchChange={setSearch}
               searchLabel={SEARCH_PLACEHOLDERS[kind]}
@@ -962,17 +945,11 @@ export function MastersPage() {
                   </ScreenNotice>
                 </div>
               ) : records === null ? (
-                <DelayedSkeleton
-                  reserve={
-                    <div className="register-loading-reserve" aria-hidden />
-                  }
-                >
-                  <RegisterRowsSkeleton
-                    kind={rowLayout.skeletonKind}
-                    list={list.label}
-                    label={`Loading ${list.label.toLowerCase()}…`}
-                  />
-                </DelayedSkeleton>
+                <RegisterRowsSkeleton
+                  kind={rowLayout.skeletonKind}
+                  list={list.label}
+                  label={`Loading ${list.label.toLowerCase()}…`}
+                />
               ) : firstPage?.total === 0 ? (
                 <Empty className="register-empty">
                   <EmptyHeader>
@@ -1006,6 +983,7 @@ export function MastersPage() {
                     />
                   ) : (
                     <MasterCardList
+                      label={list.label}
                       records={filtered}
                       windowKey={viewKey}
                       detailsById={detailsById}

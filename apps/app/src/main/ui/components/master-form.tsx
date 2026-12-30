@@ -146,6 +146,7 @@ export function MasterFormPage({
 
   return (
     <Dialog
+      handoff="window"
       open={open}
       onOpenChange={(next) => {
         if (!next) requestBack();

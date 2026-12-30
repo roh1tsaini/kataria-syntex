@@ -13,7 +13,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   Building2,
@@ -43,8 +43,9 @@ import {
   jobWorkLotsQuery,
   jobWorkRejectsQuery,
   jobWorkWorkersQuery,
+  sameJobWorkLotsList,
 } from "@/lib/job-work-flow-queries";
-import { registerAccountKey } from "@/lib/query";
+import { keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import {
@@ -56,7 +57,7 @@ import {
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
-import { useAccess } from "@/ui/hooks/use-access";
+import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import {
   RegisterActions,
   RegisterCard,
@@ -83,6 +84,7 @@ import { Button } from "@/ui/components/ui/button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -97,12 +99,21 @@ import {
 import {
   JOB_WORKERS_LIST,
   jobWorkersHeightKey,
+  jobWorkListKey,
+  jobWorkSkeletonKind,
   JobWorkersSkeleton,
   RejectRowsSkeleton,
+  type JobWorkTab,
 } from "@/ui/components/flow-skeletons";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import {
+  RegisterColumns,
+  RegisterRowsSkeleton,
+  registerTableStyle,
+  type RegisterKind,
+} from "@/ui/components/register-loading";
 import { ChipCount } from "@/ui/components/register-chrome";
-import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
+import { loadingRows, rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -154,17 +165,23 @@ const jobWorkLayers = createWorkLayers<JobWorkLayer>(
   (layer) => `${layer.kind}:${layer.id}`,
 );
 
-type LotFilter = "out" | "returned" | "all" | "rejected";
+type LotFilter = JobWorkTab;
 
 function WorkerSummarySection({
   workers,
   loading,
+  error,
+  retrying,
+  onRetry,
   selectedWorkerId,
   onSelect,
   phone,
 }: {
   workers: readonly JobWorkWorkerSummary[];
   loading: boolean;
+  error: string | null;
+  retrying: boolean;
+  onRetry: () => void;
   selectedWorkerId: string | null;
   onSelect: (workerId: string | null) => void;
   phone: boolean;
@@ -178,8 +195,18 @@ function WorkerSummarySection({
         jobWorkersHeightKey(phone),
         Math.round(section.getBoundingClientRect().height),
       );
-  }, [workers, phone]);
+  }, [workers, loading, phone]);
   if (loading) return <JobWorkersSkeleton />;
+  if (error) {
+    return (
+      <section className="jw-workers-section" aria-label="At job workers">
+        <div className="jw-workers-head">
+          <h2 className="section-title">At job workers</h2>
+        </div>
+        <LoadErrorNotice message={error} busy={retrying} onRetry={onRetry} />
+      </section>
+    );
+  }
   if (!workers.length) return null;
 
   return (
@@ -339,6 +366,8 @@ function WorkerSummarySection({
 const LotTableList = memo(function LotTableList({
   canEdit,
   lots,
+  kind,
+  listName,
   windowKey,
   showStateBadge,
   selectedIds,
@@ -353,6 +382,8 @@ const LotTableList = memo(function LotTableList({
   /** Without Edit a lot can only be looked at. */
   canEdit: boolean;
   lots: readonly JobWorkLotStateRecord[];
+  kind: RegisterKind;
+  listName: string;
   windowKey: string;
   showStateBadge: boolean;
   selectedIds: ReadonlySet<string>;
@@ -369,6 +400,7 @@ const LotTableList = memo(function LotTableList({
     enabled: true,
     anchorIsList: true,
     windowKey,
+    list: listName,
   });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
@@ -386,7 +418,8 @@ const LotTableList = memo(function LotTableList({
       criteriaKey={windowKey}
       footer={footer}
     >
-      <table className="data-table">
+      <table className="data-table" style={registerTableStyle(kind)}>
+        <RegisterColumns kind={kind} />
         <thead>
           <tr>
             {canEdit && (
@@ -567,6 +600,7 @@ const LotTableList = memo(function LotTableList({
 const LotCardList = memo(function LotCardList({
   canEdit,
   lots,
+  listName,
   windowKey,
   showStateBadge,
   selectedIds,
@@ -579,6 +613,7 @@ const LotCardList = memo(function LotCardList({
 }: {
   canEdit: boolean;
   lots: readonly JobWorkLotStateRecord[];
+  listName: string;
   windowKey: string;
   showStateBadge: boolean;
   selectedIds: ReadonlySet<string>;
@@ -594,6 +629,7 @@ const LotCardList = memo(function LotCardList({
     enabled: true,
     anchorIsList: true,
     windowKey,
+    list: listName,
   });
   const cardsItems = cardsWindow.getVirtualItems();
   const cardsHeight = cardsWindow.getTotalSize();
@@ -857,6 +893,9 @@ export function JobWorkPage() {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId);
+  const companiesLoaded = useMasters((state) => state.companiesLoaded);
+  const noCompany = companiesLoaded && !companyId;
+  const manager = useIsManager();
   const canEdit = useAccess("job_work").edit;
   const navigate = useNavigate();
 
@@ -922,6 +961,9 @@ export function JobWorkPage() {
   const lotsQuery = useInfiniteQuery({
     ...jobWorkLotsQuery(account, lotsCriteria),
     enabled: Boolean(account && companyId && filter !== "rejected"),
+    placeholderData: keepRowsWhen((queryKey) =>
+      sameJobWorkLotsList(queryKey, account, companyId ?? "", queryState),
+    ),
   });
 
   const lots = useMemo(
@@ -1068,23 +1110,55 @@ export function JobWorkPage() {
     [companyId, selectedWorkerId, queryState, debouncedSearch],
   );
 
-  const heldLots =
-    filter === "out" && !debouncedSearch && !selectedWorkerId
-      ? summary?.count
-      : undefined;
+  // On a device that has never loaded job workers for this company, hold the
+  // section and register together behind the loading frame until both settle.
+  const workersKnown = loadingRows(JOB_WORKERS_LIST, -1, 50) !== -1;
+  const workersPending = workersQuery.isPending && !workersQuery.isError;
+  const activeListPending =
+    filter === "rejected"
+      ? rejectsQuery.isPending && !rejectsQuery.isError
+      : lotsQuery.isPending && !lotsQuery.isError;
+  const waitingForInitialWorkers =
+    Boolean(companyId) &&
+    !workersKnown &&
+    (workersPending || activeListPending);
+
   const heldWorkers = workersQuery.data?.workers.length;
   const heldRejects = rejectsQuery.data?.rejects.length;
   useEffect(() => {
-    if (heldLots !== undefined) rememberLoadedRows("Job work", heldLots);
+    if (
+      summary &&
+      !lotsQuery.isPlaceholderData &&
+      !debouncedSearch &&
+      !selectedWorkerId
+    ) {
+      rememberLoadedRows(
+        jobWorkListKey("out"),
+        summary.outCount + summary.partialCount,
+      );
+      rememberLoadedRows(jobWorkListKey("returned"), summary.returnedCount);
+      rememberLoadedRows(jobWorkListKey("all"), summary.total);
+    }
     if (heldWorkers !== undefined)
       rememberLoadedRows(JOB_WORKERS_LIST, heldWorkers);
     if (heldRejects !== undefined) rememberLoadedRows("Rejected", heldRejects);
-  }, [heldLots, heldWorkers, heldRejects]);
+  }, [
+    summary,
+    lotsQuery.isPlaceholderData,
+    debouncedSearch,
+    selectedWorkerId,
+    heldWorkers,
+    heldRejects,
+  ]);
 
   const endFooter = (
     <RegisterServerEnd
       sentinelRef={sentinelRef}
-      active={Boolean(lotsQuery.hasNextPage && lots.length > 0)}
+      active={Boolean(
+        lotsQuery.hasNextPage &&
+        !lotsQuery.isPlaceholderData &&
+        lots.length > 0,
+      )}
       loading={lotsQuery.isFetchingNextPage}
       error={lotsQuery.isFetchNextPageError ? lotsQuery.error : null}
       load={lotsQuery.fetchNextPage}
@@ -1095,6 +1169,36 @@ export function JobWorkPage() {
 
   const openCount = (summary?.outCount ?? 0) + (summary?.partialCount ?? 0);
   const returnedCount = summary?.returnedCount ?? 0;
+  const totalLots = summary?.total ?? 0;
+  // Keep the last known tab counts for the same company and criteria so tab
+  // switches never blank the pills while the target tab loads.
+  const countsScope = `${account ?? ""}|${companyId ?? ""}|${selectedWorkerId ?? ""}|${debouncedSearch}`;
+  const [keptCounts, setKeptCounts] = useState<{
+    scope: string;
+    open: number;
+    returned: number;
+    total: number;
+  } | null>(null);
+  if (
+    summary &&
+    !lotsQuery.isPlaceholderData &&
+    (keptCounts?.scope !== countsScope ||
+      keptCounts.open !== openCount ||
+      keptCounts.returned !== returnedCount ||
+      keptCounts.total !== totalLots)
+  ) {
+    setKeptCounts({
+      scope: countsScope,
+      open: openCount,
+      returned: returnedCount,
+      total: totalLots,
+    });
+  }
+  const chipCounts = summary
+    ? { open: openCount, returned: returnedCount, total: totalLots }
+    : keptCounts?.scope === countsScope
+      ? keptCounts
+      : null;
   const lotFilters: RegisterActiveFilter[] = [
     ...(selectedWorkerId
       ? [
@@ -1119,7 +1223,6 @@ export function JobWorkPage() {
     setSelectedWorkerId(null);
     clearSelection();
   };
-  const totalLots = summary?.total ?? 0;
 
   const openLayers = companyId
     ? layers.map((layer, index) => {
@@ -1173,20 +1276,49 @@ export function JobWorkPage() {
           }
         />
 
-        {!companyId ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Building2 aria-hidden />
-              </EmptyMedia>
-              <EmptyTitle>Choose a company first</EmptyTitle>
-            </EmptyHeader>
-          </Empty>
+        {noCompany ? (
+          <RegisterCard>
+            <Empty className="register-empty">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Building2 aria-hidden />
+                </EmptyMedia>
+                <EmptyTitle>Add a company first</EmptyTitle>
+                {!manager && (
+                  <EmptyDescription>
+                    An admin needs to add a company.
+                  </EmptyDescription>
+                )}
+              </EmptyHeader>
+              {manager && (
+                <EmptyContent>
+                  <Button
+                    nativeButton={false}
+                    render={<Link to="/masters?list=company" />}
+                  >
+                    Add company
+                  </Button>
+                </EmptyContent>
+              )}
+            </Empty>
+          </RegisterCard>
+        ) : !companyId ? (
+          <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
         ) : (
           <div className="jw-page">
             <WorkerSummarySection
               workers={workers}
-              loading={workersQuery.isPending}
+              loading={workersPending || waitingForInitialWorkers}
+              error={
+                workersQuery.isError
+                  ? friendlyError(
+                      workersQuery.error,
+                      "Could not load job workers. Check your connection and try again.",
+                    )
+                  : null
+              }
+              retrying={workersQuery.isFetching}
+              onRetry={() => void workersQuery.refetch()}
               selectedWorkerId={selectedWorkerId}
               onSelect={(id) => {
                 setSelectedWorkerId(id);
@@ -1211,7 +1343,7 @@ export function JobWorkPage() {
                   }}
                 >
                   With job worker
-                  <ChipCount value={summary && openCount} />
+                  <ChipCount value={chipCounts?.open} />
                 </button>
                 <button
                   type="button"
@@ -1223,7 +1355,7 @@ export function JobWorkPage() {
                   }}
                 >
                   Returned
-                  <ChipCount value={summary && returnedCount} />
+                  <ChipCount value={chipCounts?.returned} />
                 </button>
                 <button
                   type="button"
@@ -1235,7 +1367,7 @@ export function JobWorkPage() {
                   }}
                 >
                   All
-                  <ChipCount value={summary && totalLots} />
+                  <ChipCount value={chipCounts?.total} />
                 </button>
                 <button
                   type="button"
@@ -1315,8 +1447,12 @@ export function JobWorkPage() {
               {...(filter === "rejected"
                 ? {
                     noun: REJECTED_LOT_NOUN,
-                    count: rejectsQuery.data?.rejects.length,
-                    loading: rejectsQuery.isPending,
+                    count: waitingForInitialWorkers
+                      ? undefined
+                      : rejectsQuery.data?.rejects.length,
+                    loading:
+                      (rejectsQuery.isPending && !rejectsQuery.isError) ||
+                      waitingForInitialWorkers,
                     filters: [],
                   }
                 : {
@@ -1326,10 +1462,17 @@ export function JobWorkPage() {
                         : filter === "returned" && !narrowed
                           ? RETURNED_LOT_NOUN
                           : LOT_NOUN,
-                    count: summary?.count,
-                    total:
-                      filter === "out" ? summary?.openTotal : summary?.total,
-                    loading: lotsQuery.isPending,
+                    count: waitingForInitialWorkers
+                      ? undefined
+                      : summary?.count,
+                    total: waitingForInitialWorkers
+                      ? undefined
+                      : filter === "out"
+                        ? summary?.openTotal
+                        : summary?.total,
+                    loading:
+                      (lotsQuery.isPending && !lotsQuery.isError) ||
+                      waitingForInitialWorkers,
                     search: debouncedSearch,
                     onSearchChange: setSearch,
                     filters: lotFilters,
@@ -1341,9 +1484,12 @@ export function JobWorkPage() {
               <RejectedListSection
                 canEdit={canEdit}
                 rejects={rejects}
-                loading={rejectsQuery.isPending}
+                loading={
+                  (rejectsQuery.isPending && !rejectsQuery.isError) ||
+                  waitingForInitialWorkers
+                }
                 error={
-                  rejectsQuery.isError
+                  rejectsQuery.isError && !waitingForInitialWorkers
                     ? friendlyError(rejectsQuery.error)
                     : null
                 }
@@ -1355,7 +1501,7 @@ export function JobWorkPage() {
               />
             ) : (
               <RegisterCard>
-                {lotsQuery.isError ? (
+                {lotsQuery.isError && !waitingForInitialWorkers ? (
                   <div className="m-3 md:m-4">
                     <ScreenNotice
                       tone="error"
@@ -1372,10 +1518,11 @@ export function JobWorkPage() {
                       {friendlyError(lotsQuery.error)}
                     </ScreenNotice>
                   </div>
-                ) : lotsQuery.isPending ? (
+                ) : (lotsQuery.isPending && !lotsQuery.isError) ||
+                  waitingForInitialWorkers ? (
                   <RegisterRowsSkeleton
-                    kind={canEdit ? "lots" : "lotsReadOnly"}
-                    list="Job work"
+                    kind={jobWorkSkeletonKind(filter, canEdit)}
+                    list={jobWorkListKey(filter)}
                     label="Loading job work lots…"
                   />
                 ) : lots.length === 0 &&
@@ -1401,6 +1548,8 @@ export function JobWorkPage() {
                     canEdit={canEdit}
                     lots={lots}
                     windowKey={windowKey}
+                    listName={jobWorkListKey(filter)}
+                    kind={jobWorkSkeletonKind(filter, canEdit)}
                     showStateBadge={filter !== "out"}
                     selectedIds={selectedLotIds}
                     onToggleSelect={toggleLotSelection}
@@ -1422,6 +1571,7 @@ export function JobWorkPage() {
                     canEdit={canEdit}
                     lots={lots}
                     windowKey={windowKey}
+                    listName={jobWorkListKey(filter)}
                     showStateBadge={filter !== "out"}
                     selectedIds={selectedLotIds}
                     onToggleSelect={toggleLotSelection}

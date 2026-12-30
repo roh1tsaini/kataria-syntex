@@ -29,6 +29,7 @@ import {
   CHALLAN_TYPE_LABELS,
   type ChallanSortKey,
 } from "@kataria-syntex/shared/challan-core";
+import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   deleteChallanDraft,
@@ -58,10 +59,10 @@ import {
 } from "@/ui/components/challan-delivery-groups";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import {
+  ChallanDetailsSkeleton,
   ChallanTypeFormSkeleton,
   ChallanTypesSkeleton,
   FormLayerSkeleton,
-  WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 
 const ChallanDetailsPage = lazyRoute(() =>
@@ -82,12 +83,16 @@ import {
   ChallanDraftsSkeleton,
   DRAFTS_LIST,
 } from "@/ui/components/flow-skeletons";
-import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { loadingRows, rememberLoadedRows } from "@/ui/lib/loaded-shape";
+import {
+  RegisterColumns,
+  RegisterRowsSkeleton,
+  registerTableStyle,
+} from "@/ui/components/register-loading";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useMasters } from "@/store/masters";
 import { challanRow, type ChallanRow } from "@/lib/challan-row";
-import { useChallanTypes } from "@/lib/challan-types";
+import { useChallanTypes, workFormForChallanType } from "@/lib/challan-types";
 import type {
   ChallanDraftRecord,
   ChallanRecord,
@@ -158,7 +163,6 @@ import { WorkPage } from "@/ui/components/work-page";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
   WORK_LAYER_PARAM,
@@ -225,27 +229,37 @@ function ChallanLoadError({
 function ChallanDraftLayer({
   companyId,
   id,
+  seed = null,
   onBack,
   onSaved,
   onPrintSaved,
 }: {
   companyId: string;
   id: string;
+  /** Full draft record already loaded by the drafts list, refreshed quietly. */
+  seed?: ChallanDraftRecord | null;
   onBack: () => void;
   onSaved: () => void;
   onPrintSaved: (id: string) => void;
 }) {
   const query = useChallanDraft(companyId, id);
-  if (query.isPending) {
-    return (
-      <FormLayerSkeleton
-        form="challan"
-        title="Edit challan draft"
-        onBack={onBack}
-      />
-    );
-  }
-  if (query.isError) {
+  const draft = query.data?.draft ?? (!query.isError ? seed : null);
+  const skeleton = (
+    <FormLayerSkeleton
+      form={workFormForChallanType(draft?.challanType)}
+      noChallan={Boolean(
+        draft?.challanType === "job_work" && !draft.makeChallan,
+      )}
+      title={
+        draft?.challanType === "job_work"
+          ? "Edit job work draft"
+          : "Edit challan draft"
+      }
+      onBack={onBack}
+    />
+  );
+  if (!draft) {
+    if (!query.isError) return skeleton;
     return (
       <WorkPage
         id="challan-draft"
@@ -259,27 +273,18 @@ function ChallanDraftLayer({
       </WorkPage>
     );
   }
-  const draft = query.data.draft;
   if (draft.challanType === "job_work") {
     return (
       <LazyLoadBoundary
         fallback={
           <ChallanLoadError
-            title="Edit challan draft"
+            title="Edit job work draft"
             width="wide"
             onBack={onBack}
           />
         }
       >
-        <Suspense
-          fallback={
-            <FormLayerSkeleton
-              form="jobWork"
-              title="Edit challan draft"
-              onBack={onBack}
-            />
-          }
-        >
+        <Suspense fallback={skeleton}>
           <JobWorkForm
             companyId={companyId}
             draft={draft}
@@ -300,15 +305,7 @@ function ChallanDraftLayer({
         />
       }
     >
-      <Suspense
-        fallback={
-          <FormLayerSkeleton
-            form="challan"
-            title="Edit challan draft"
-            onBack={onBack}
-          />
-        }
-      >
+      <Suspense fallback={skeleton}>
         <ChallanForm
           companyId={companyId}
           initialDraft={null}
@@ -371,6 +368,7 @@ const ChallanCardList = memo(function ChallanCardList({
     enabled: true,
     anchorIsList: true,
     windowKey,
+    list: "Challans",
   });
   const cardsItems = cardsWindow.getVirtualItems();
   const cardsHeight = cardsWindow.getTotalSize();
@@ -474,6 +472,7 @@ const ChallanTableList = memo(function ChallanTableList({
     enabled: true,
     anchorIsList: true,
     windowKey,
+    list: "Challans",
   });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
@@ -484,7 +483,8 @@ const ChallanTableList = memo(function ChallanTableList({
       criteriaKey={windowKey}
       footer={footer}
     >
-      <table className="data-table">
+      <table className="data-table" style={registerTableStyle("challan")}>
+        <RegisterColumns kind="challan" />
         <thead>
           <tr>
             <SortableHeading
@@ -661,7 +661,7 @@ export function ChallansPage() {
   const drafts = (draftsQuery.data?.drafts ?? []).filter((draft) =>
     draft.challanType === "job_work" ? jobWork.edit : access.edit,
   );
-  const heldDrafts = draftsQuery.data ? drafts.length : undefined;
+  const heldDrafts = canMake && draftsQuery.data ? drafts.length : undefined;
   useEffect(() => {
     if (heldDrafts !== undefined) rememberLoadedRows(DRAFTS_LIST, heldDrafts);
   }, [heldDrafts]);
@@ -669,55 +669,96 @@ export function ChallansPage() {
   const phone = useFormFactor();
   const [params, setParams] = useLiveSearchParams();
   const navigate = useNavigate();
-  const layers = useMemo(
-    () => challanLayers.parse(params.get(WORK_LAYER_PARAM)),
-    [params],
-  );
+  const recordParam = params.get("record");
+  const layers = useMemo(() => {
+    const stack = challanLayers.parse(params.get(WORK_LAYER_PARAM));
+    if (
+      recordParam &&
+      isWorkLayerId(recordParam) &&
+      !stack.some((layer) => "id" in layer && layer.id === recordParam)
+    ) {
+      return [...stack, { kind: "view" as const, id: recordParam }];
+    }
+    return stack;
+  }, [params, recordParam]);
   const { appendLayer, closeLayers, replaceLayers } = useWorkLayers(
     challanLayers,
     setParams,
   );
-  // A deep `?record` link opens the record's page as the top work layer.
+  // Normalize a deep `?record` link to `?task=view:<id>` without changing
+  // what the first frame already renders.
   useEffect(() => {
-    const record = params.get("record");
-    if (!record || !isWorkLayerId(record)) return;
+    if (!recordParam || !isWorkLayerId(recordParam)) return;
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
         next.delete("record");
         const stack = challanLayers.parse(next.get(WORK_LAYER_PARAM));
-        if (stack.some((layer) => "id" in layer && layer.id === record))
+        if (stack.some((layer) => "id" in layer && layer.id === recordParam))
           return next;
         return challanLayers.withLayers(next, [
           ...stack,
-          { kind: "view", id: record },
+          { kind: "view", id: recordParam },
         ]);
       },
       { replace: true },
     );
-  }, [params, setParams]);
+  }, [recordParam, setParams]);
 
-  // A task started elsewhere names what the new challan is for. Hold that for
-  // the form and drop it from the address, so a later New challan starts clean.
-  // Remember when we arrived from another page, so leaving goes back to it.
-  const [handoff, setHandoff] = useState<ChallanHandoff | null>(null);
-  const [returnToCaller, setReturnToCaller] = useState(false);
+  // A task started elsewhere names what the new challan is for. Capture it
+  // during render so the form starts with it on the very first frame, then drop
+  // it from the address so a later New challan starts clean.
   const creating = layers.some((layer) => layer.kind === "new");
   const arriving = creating ? readChallanHandoff(params) : null;
+  const handoffKey = creating
+    ? `${params.get("type") ?? ""}\0${params.get("rows") ?? ""}\0${params.get("redye") ?? ""}`
+    : "";
+  const [capturedHandoff, setCapturedHandoff] = useState<{
+    key: string;
+    handoff: ChallanHandoff;
+    returnToCaller: boolean;
+  } | null>(() => {
+    const initial = challanLayers
+      .parse(params.get(WORK_LAYER_PARAM))
+      .some((layer) => layer.kind === "new")
+      ? readChallanHandoff(params)
+      : null;
+    if (!initial) return null;
+    const historyIdx =
+      typeof window === "undefined"
+        ? undefined
+        : (window.history.state as { idx?: number } | null)?.idx;
+    return {
+      key: `${params.get("type") ?? ""}\0${params.get("rows") ?? ""}\0${params.get("redye") ?? ""}`,
+      handoff: initial,
+      returnToCaller: typeof historyIdx === "number" && historyIdx > 0,
+    };
+  });
+  if (creating && arriving && capturedHandoff?.key !== handoffKey) {
+    const historyIdx =
+      typeof window === "undefined"
+        ? undefined
+        : (window.history.state as { idx?: number } | null)?.idx;
+    setCapturedHandoff({
+      key: handoffKey,
+      handoff: arriving,
+      returnToCaller: typeof historyIdx === "number" && historyIdx > 0,
+    });
+  }
+  if (!creating && capturedHandoff !== null) {
+    setCapturedHandoff(null);
+  }
+  const handoff = creating
+    ? (arriving ?? capturedHandoff?.handoff ?? null)
+    : null;
+  const returnToCaller = creating
+    ? (capturedHandoff?.returnToCaller ?? false)
+    : false;
+  const hasArriving = Boolean(arriving);
   useEffect(() => {
-    if (!creating) return;
-    const next = readChallanHandoff(params);
-    if (!next) return;
-    setHandoff(next);
-    const historyIdx = (window.history.state as { idx?: number } | null)?.idx;
-    setReturnToCaller(typeof historyIdx === "number" && historyIdx > 0);
+    if (!hasArriving) return;
     setParams(withoutChallanHandoff, { replace: true });
-  }, [creating, params, setParams]);
-  useEffect(() => {
-    if (creating) return;
-    setHandoff(null);
-    setReturnToCaller(false);
-  }, [creating]);
+  }, [hasArriving, setParams]);
   const [editSeed, setEditSeed] = useState<JobWorkEditSeed | null>(null);
 
   const resetCompanyRef = useRef(companyId);
@@ -743,6 +784,25 @@ export function ChallansPage() {
   const summary = firstPage?.summary;
   const totalSaved = summary?.total ?? 0;
   const matchingCount = summary?.count ?? 0;
+  // On a device that has never loaded drafts for this company, wait behind the
+  // register's loading frame until both drafts and the first page settle so
+  // Drafts cannot pop in and push the register down.
+  const draftsKnown = loadingRows(DRAFTS_LIST, -1, 50) !== -1;
+  const waitingForBoth =
+    Boolean(companyId) &&
+    canMake &&
+    !draftsKnown &&
+    (draftsQuery.isPending || recordsQuery.isPending);
+  const showRegisterLoading =
+    Boolean(companyId) &&
+    ((recordsQuery.isPending && !recordsQuery.isError) || waitingForBoth);
+  const showMetricValues = !waitingForBoth && Boolean(summary);
+  const showDraftsError =
+    Boolean(companyId) &&
+    canMake &&
+    draftsQuery.isError &&
+    !recordsQuery.isError &&
+    !waitingForBoth;
 
   const typeOptions = useMemo(
     () => [
@@ -968,6 +1028,37 @@ export function ChallansPage() {
       <WorkLayerStack
         layers={layers.map((layer, index) => {
           const back = () => closeLayers(index);
+          const listedRecord =
+            "id" in layer
+              ? records.find((item) => item.id === layer.id)?.record
+              : undefined;
+          const listedChallan =
+            listedRecord?.kind === "challan" ? listedRecord : undefined;
+          const listedJobWork =
+            listedRecord?.kind === "job_work" ? listedRecord : undefined;
+          const challanViewSkeleton = (
+            <ChallanDetailsSkeleton
+              title={
+                listedChallan
+                  ? `${listedChallan.challanNo} · ${listedChallan.partyName}`
+                  : undefined
+              }
+              custom={listedChallan?.challanType === "custom"}
+              onBack={back}
+            />
+          );
+          const challanEditSkeleton = (
+            <FormLayerSkeleton
+              form={workFormForChallanType(listedChallan?.challanType)}
+              title={
+                listedChallan
+                  ? `Edit challan ${listedChallan.challanNo}`
+                  : undefined
+              }
+              editing
+              onBack={back}
+            />
+          );
           const lazy = (
             skeleton: ReactNode,
             title: string,
@@ -1034,6 +1125,13 @@ export function ChallansPage() {
                   <JobWorkViewLayer
                     companyId={companyId}
                     recordId={layer.id}
+                    title={
+                      listedJobWork
+                        ? `${listedJobWork.makeChallan && listedJobWork.challanNo ? listedJobWork.challanNo : NO_CHALLAN_LABEL} · ${listedJobWork.jobWorkerName}`
+                        : undefined
+                    }
+                    makeChallan={listedJobWork?.makeChallan}
+                    known={listedJobWork}
                     onBack={back}
                     onEdit={(seed) => {
                       setEditSeed(seed);
@@ -1051,6 +1149,16 @@ export function ChallansPage() {
                     companyId={companyId}
                     recordId={layer.id}
                     seed={editSeed}
+                    title={
+                      listedJobWork
+                        ? listedJobWork.challanNo
+                          ? `Edit ${listedJobWork.challanNo}`
+                          : "Edit job work"
+                        : undefined
+                    }
+                    noChallan={
+                      listedJobWork ? !listedJobWork.makeChallan : undefined
+                    }
                     onBack={back}
                   />
                 ) : layer.kind === "view" ? (
@@ -1058,10 +1166,9 @@ export function ChallansPage() {
                     kind="challan"
                     company={companyId}
                     id={layer.id}
+                    seed={listedChallan}
                     onBack={back}
-                    skeleton={
-                      <WorkLayerSkeleton hasDescription onBack={back} />
-                    }
+                    skeleton={challanViewSkeleton}
                   >
                     {(record) => (
                       <LazyLoadBoundary
@@ -1073,15 +1180,7 @@ export function ChallansPage() {
                           />
                         }
                       >
-                        <Suspense
-                          fallback={
-                            <WorkLayerSkeleton
-                              width="compact"
-                              hasDescription
-                              onBack={back}
-                            />
-                          }
-                        >
+                        <Suspense fallback={challanViewSkeleton}>
                           <ChallanDetailsPage
                             record={record}
                             onBack={back}
@@ -1110,10 +1209,9 @@ export function ChallansPage() {
                     kind="challan"
                     company={companyId}
                     id={layer.id}
+                    seed={listedChallan}
                     onBack={back}
-                    skeleton={
-                      <FormLayerSkeleton form="challan" editing onBack={back} />
-                    }
+                    skeleton={challanEditSkeleton}
                   >
                     {(record) => (
                       <LazyLoadBoundary
@@ -1125,15 +1223,7 @@ export function ChallansPage() {
                           />
                         }
                       >
-                        <Suspense
-                          fallback={
-                            <FormLayerSkeleton
-                              form="challan"
-                              editing
-                              onBack={back}
-                            />
-                          }
-                        >
+                        <Suspense fallback={challanEditSkeleton}>
                           <ChallanForm
                             companyId={companyId}
                             initialDraft={record}
@@ -1149,6 +1239,7 @@ export function ChallansPage() {
                   <ChallanDraftLayer
                     companyId={companyId}
                     id={layer.id}
+                    seed={drafts.find((item) => item.id === layer.id) ?? null}
                     onBack={back}
                     onSaved={() => closeLayers(index)}
                     onPrintSaved={printSavedChallan}
@@ -1223,253 +1314,252 @@ export function ChallansPage() {
             }
           />
 
-          <MetricStrip
-            className="register-summary"
-            label="Challan summary"
-            filtered={Boolean(search.trim() || activeFilters.length)}
-            pending={recordsQuery.isPlaceholderData}
-            metrics={[
-              {
-                label: "Total net",
-                value: companyId
-                  ? summary
-                    ? fmtKg(summary.totalNetKg)
-                    : recordsQuery.isError
-                      ? "-"
-                      : undefined
-                  : fmtKg(0),
-                unit:
-                  companyId && recordsQuery.isError && !summary
-                    ? undefined
-                    : "kg",
-              },
-              {
-                label: "Total boxes",
-                value: companyId
-                  ? summary
-                    ? fmtInt(summary.totalRows)
-                    : recordsQuery.isError
-                      ? "-"
-                      : undefined
-                  : "0",
-              },
-            ]}
-          />
-
-          {companyId && (
+          {noCompany ? (
+            <RegisterCard>
+              <Empty className="register-empty">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Building2 aria-hidden />
+                  </EmptyMedia>
+                  <EmptyTitle>Add a company first</EmptyTitle>
+                  {!manager && (
+                    <EmptyDescription>
+                      An admin needs to add a company.
+                    </EmptyDescription>
+                  )}
+                </EmptyHeader>
+                {manager && (
+                  <EmptyContent>
+                    <Button
+                      nativeButton={false}
+                      render={<Link to="/masters?list=company" />}
+                    >
+                      Add company
+                    </Button>
+                  </EmptyContent>
+                )}
+              </Empty>
+            </RegisterCard>
+          ) : !companyId ? (
+            <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
+          ) : (
             <>
-              {draftsQuery.isPending && <ChallanDraftsSkeleton />}
-              {(drafts.length > 0 ||
-                (canMake && draftsQuery.isError && !recordsQuery.isError)) && (
-                <section
-                  className="register-section"
-                  aria-labelledby="challan-drafts-title"
+              <MetricStrip
+                className="register-summary"
+                label="Challan summary"
+                filtered={Boolean(search.trim() || activeFilters.length)}
+                pending={recordsQuery.isPlaceholderData}
+                metrics={[
+                  {
+                    label: "Total net",
+                    value: showMetricValues
+                      ? fmtKg(summary?.totalNetKg ?? 0)
+                      : recordsQuery.isError && !waitingForBoth
+                        ? "-"
+                        : undefined,
+                    unit:
+                      recordsQuery.isError && !summary && !waitingForBoth
+                        ? undefined
+                        : "kg",
+                  },
+                  {
+                    label: "Total boxes",
+                    value: showMetricValues
+                      ? fmtInt(summary?.totalRows ?? 0)
+                      : recordsQuery.isError && !waitingForBoth
+                        ? "-"
+                        : undefined,
+                  },
+                ]}
+              />
+
+              {canMake && !waitingForBoth && (
+                <>
+                  {draftsQuery.isPending && <ChallanDraftsSkeleton />}
+                  {drafts.length > 0 && (
+                    <section
+                      className="register-section"
+                      aria-labelledby="challan-drafts-title"
+                    >
+                      <div className="register-heading">
+                        <h2 id="challan-drafts-title" className="section-title">
+                          Drafts
+                        </h2>
+                        <CountPill>{fmtInt(drafts.length)}</CountPill>
+                      </div>
+                      <RegisterCard>
+                        <ul className="draft-list">
+                          {drafts.map((draft) => (
+                            <li key={draft.id} className="draft-row">
+                              <div className="register-record draft-row-text">
+                                <button
+                                  type="button"
+                                  className="record-link draft-row-title text-left"
+                                  onClick={() => openDraft(draft)}
+                                >
+                                  {draftTitle(draft)}
+                                </button>
+                                <p className="register-record-secondary">
+                                  {draftTypeLabel(draft)} ·{" "}
+                                  {draft.date ? fmtDay(draft.date) : "No date"}{" "}
+                                  · Last saved{" "}
+                                  {fmtDay(draft.updatedAt.slice(0, 10))}
+                                </p>
+                              </div>
+                              <div className="draft-row-actions">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => openDraft(draft)}
+                                >
+                                  Open
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={`Delete draft ${draftTitle(draft)}`}
+                                  onClick={() => deleteDraft(draft)}
+                                >
+                                  <Trash aria-hidden />
+                                </Button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </RegisterCard>
+                    </section>
+                  )}
+                </>
+              )}
+
+              <section ref={registerSectionRef} className="register-section">
+                <RegisterToolbar
+                  loading={showRegisterLoading}
+                  error={recordsQuery.isError && !recordsQuery.data}
+                  srOnlyTitle
+                  title="Challans"
+                  count={summary && !waitingForBoth ? matchingCount : undefined}
+                  total={summary && !waitingForBoth ? totalSaved : undefined}
+                  search={search}
+                  onSearchChange={setSearch}
+                  searchLabel="Search challan entries"
+                  placeholder="Search challan no, party or lot"
+                  sort={sort}
+                  sortOptions={SORT_OPTIONS}
+                  onSortChange={setSort}
+                  filters={activeFilters}
+                  onClearFilters={() => setFilters(EMPTY_FILTERS)}
+                  onClearAll={clearAll}
+                  noun={CHALLAN_NOUN}
                 >
-                  <div className="register-heading">
-                    <h2 id="challan-drafts-title" className="section-title">
-                      Drafts
-                    </h2>
-                    {draftsQuery.isError ? null : (
-                      <CountPill>{fmtInt(drafts.length)}</CountPill>
-                    )}
-                  </div>
-                  {draftsQuery.isError ? (
-                    <LoadErrorNotice
-                      message={friendlyError(
-                        draftsQuery.error,
-                        "Could not load drafts. Check your connection and try again.",
-                      )}
-                      busy={draftsQuery.isFetching}
-                      onRetry={() => void draftsQuery.refetch()}
+                  <RegisterFilterField
+                    label="Challan type"
+                    value={filters.typeId}
+                    options={typeOptions}
+                    onChange={(typeId) =>
+                      setFilters((current) => ({ ...current, typeId }))
+                    }
+                  />
+                  <RegisterPeriodFilterField
+                    label="Challan date"
+                    value={filters.period}
+                    onChange={(period) =>
+                      setFilters((current) => ({ ...current, period }))
+                    }
+                  />
+                </RegisterToolbar>
+
+                <RegisterCard>
+                  {recordsQuery.isError && !waitingForBoth ? (
+                    <div className="m-3 md:m-4">
+                      <ScreenNotice
+                        tone="error"
+                        action={
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              void recordsQuery.refetch();
+                              if (draftsQuery.isError)
+                                void draftsQuery.refetch();
+                            }}
+                          >
+                            Try again
+                          </Button>
+                        }
+                      >
+                        Could not load the register. Check your connection and
+                        try again.
+                      </ScreenNotice>
+                    </div>
+                  ) : showRegisterLoading ? (
+                    <RegisterRowsSkeleton
+                      kind="challan"
+                      list="Challans"
+                      label="Loading challans…"
+                    />
+                  ) : totalSaved === 0 ? (
+                    <Empty className="register-empty">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <ReceiptText aria-hidden />
+                        </EmptyMedia>
+                        <EmptyTitle>No challans yet</EmptyTitle>
+                      </EmptyHeader>
+                    </Empty>
+                  ) : records.length === 0 ? (
+                    <RegisterNoMatches onClear={clearAll} />
+                  ) : phone ? (
+                    <ChallanCardList
+                      records={records}
+                      windowKey={windowKey}
+                      actionsFor={actionsFor}
+                      onOpen={openRow}
+                      footer={serverEnd}
                     />
                   ) : (
-                    <RegisterCard>
-                      <ul className="draft-list">
-                        {drafts.map((draft) => (
-                          <li key={draft.id} className="draft-row">
-                            <div className="register-record draft-row-text">
-                              <button
-                                type="button"
-                                className="record-link draft-row-title text-left"
-                                onClick={() => openDraft(draft)}
-                              >
-                                {draftTitle(draft)}
-                              </button>
-                              <p className="register-record-secondary">
-                                {draftTypeLabel(draft)} ·{" "}
-                                {draft.date ? fmtDay(draft.date) : "No date"} ·
-                                Last saved{" "}
-                                {fmtDay(draft.updatedAt.slice(0, 10))}
-                              </p>
-                            </div>
-                            <div className="draft-row-actions">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => openDraft(draft)}
-                              >
-                                Open
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                aria-label={`Delete draft ${draftTitle(draft)}`}
-                                onClick={() => deleteDraft(draft)}
-                              >
-                                <Trash aria-hidden />
-                              </Button>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </RegisterCard>
+                    <ChallanTableList
+                      records={records}
+                      windowKey={windowKey}
+                      sort={sort}
+                      onSortChange={setSort}
+                      actionsFor={actionsFor}
+                      onOpen={openRow}
+                      footer={serverEnd}
+                    />
                   )}
+                </RegisterCard>
+              </section>
+
+              {showDraftsError && (
+                <section
+                  className="register-section"
+                  aria-labelledby={
+                    drafts.length ? undefined : "challan-drafts-title"
+                  }
+                  aria-label={drafts.length ? "Drafts notice" : undefined}
+                >
+                  {drafts.length === 0 && (
+                    <div className="register-heading">
+                      <h2 id="challan-drafts-title" className="section-title">
+                        Drafts
+                      </h2>
+                    </div>
+                  )}
+                  <LoadErrorNotice
+                    message={friendlyError(
+                      draftsQuery.error,
+                      "Could not load drafts. Check your connection and try again.",
+                    )}
+                    busy={draftsQuery.isFetching}
+                    onRetry={() => void draftsQuery.refetch()}
+                  />
                 </section>
               )}
             </>
           )}
-
-          <section ref={registerSectionRef} className="register-section">
-            <RegisterToolbar
-              loading={recordsQuery.isPending && !recordsQuery.isError}
-              srOnlyTitle
-              title="Challans"
-              count={
-                companyId && summary
-                  ? matchingCount
-                  : recordsQuery.isError
-                    ? 0
-                    : undefined
-              }
-              total={
-                companyId && summary
-                  ? totalSaved
-                  : recordsQuery.isError
-                    ? 0
-                    : undefined
-              }
-              search={search}
-              onSearchChange={setSearch}
-              searchLabel="Search challan entries"
-              placeholder="Search challan no, party or lot"
-              sort={sort}
-              sortOptions={SORT_OPTIONS}
-              onSortChange={setSort}
-              filters={activeFilters}
-              onClearFilters={() => setFilters(EMPTY_FILTERS)}
-              onClearAll={clearAll}
-              noun={CHALLAN_NOUN}
-            >
-              <RegisterFilterField
-                label="Challan type"
-                value={filters.typeId}
-                options={typeOptions}
-                onChange={(typeId) =>
-                  setFilters((current) => ({ ...current, typeId }))
-                }
-              />
-              <RegisterPeriodFilterField
-                label="Challan date"
-                value={filters.period}
-                onChange={(period) =>
-                  setFilters((current) => ({ ...current, period }))
-                }
-              />
-            </RegisterToolbar>
-
-            <RegisterCard>
-              {companyId && recordsQuery.isError ? (
-                <div className="m-3 md:m-4">
-                  <ScreenNotice
-                    tone="error"
-                    action={
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          void recordsQuery.refetch();
-                          if (draftsQuery.isError) void draftsQuery.refetch();
-                        }}
-                      >
-                        Try again
-                      </Button>
-                    }
-                  >
-                    Could not load the register. Check your connection and try
-                    again.
-                  </ScreenNotice>
-                </div>
-              ) : companyId && recordsQuery.isPending ? (
-                <DelayedSkeleton
-                  reserve={
-                    <div className="register-loading-reserve" aria-hidden />
-                  }
-                >
-                  <RegisterRowsSkeleton
-                    kind="challan"
-                    list="Challans"
-                    label="Loading challans…"
-                  />
-                </DelayedSkeleton>
-              ) : !companyId || totalSaved === 0 ? (
-                <Empty className="register-empty">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      {noCompany ? (
-                        <Building2 aria-hidden />
-                      ) : (
-                        <ReceiptText aria-hidden />
-                      )}
-                    </EmptyMedia>
-                    <EmptyTitle>
-                      {noCompany
-                        ? "Add a company first"
-                        : companyId
-                          ? "No challans yet"
-                          : "Choose a company first"}
-                    </EmptyTitle>
-                    {noCompany && !manager && (
-                      <EmptyDescription>
-                        An admin needs to add a company.
-                      </EmptyDescription>
-                    )}
-                  </EmptyHeader>
-                  {noCompany && manager && (
-                    <EmptyContent>
-                      <Button
-                        nativeButton={false}
-                        render={<Link to="/masters?list=company" />}
-                      >
-                        Add company
-                      </Button>
-                    </EmptyContent>
-                  )}
-                </Empty>
-              ) : records.length === 0 ? (
-                <RegisterNoMatches onClear={clearAll} />
-              ) : phone ? (
-                <ChallanCardList
-                  records={records}
-                  windowKey={windowKey}
-                  actionsFor={actionsFor}
-                  onOpen={openRow}
-                  footer={serverEnd}
-                />
-              ) : (
-                <ChallanTableList
-                  records={records}
-                  windowKey={windowKey}
-                  sort={sort}
-                  onSortChange={setSort}
-                  actionsFor={actionsFor}
-                  onOpen={openRow}
-                  footer={serverEnd}
-                />
-              )}
-            </RegisterCard>
-          </section>
         </PageLayout>
       </WorkLayerStack>
     </>

@@ -114,8 +114,11 @@ function FullWorkPage({
     [registerPage, rowMotionRef],
   );
 
-  // A fresh page starts at its heading, like every route in the shell.
+  // A fresh page starts at its heading, like every route in the shell, unless
+  // the form already put the caret in the field the work starts at.
   useEffect(() => {
+    const page = localRef.current?.closest("[data-work-page]");
+    if (page?.contains(document.activeElement)) return;
     nearestScrollContainer(localRef.current)?.scrollTo({
       top: 0,
       behavior: "instant",

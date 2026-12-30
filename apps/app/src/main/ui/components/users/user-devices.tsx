@@ -13,7 +13,6 @@ import { SettingsTile } from "@/ui/components/settings-group";
 import { DeviceRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Button } from "@/ui/components/ui/button";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 
 /** The person's signed-in devices, in the Connected devices list pattern. */
 export function UserDevices({ user }: { user: ManagedUser }) {
@@ -47,12 +46,7 @@ export function UserDevices({ user }: { user: ManagedUser }) {
         onRetry={() => void query.refetch()}
       />
     );
-  if (!query.data)
-    return (
-      <DelayedSkeleton>
-        <DeviceRowsSkeleton rows={2} menu={false} />
-      </DelayedSkeleton>
-    );
+  if (!query.data) return <DeviceRowsSkeleton rows={2} menu={false} />;
   return (
     <>
       {query.data.length === 0 ? (

@@ -354,60 +354,42 @@ test("an Android WebView that resized under the IME never subtracts it twice", (
 
 test("an open keyboard zeroes the bottom safe area even at a zero inset", () => {
   expect(
-    keyboardRootEffect({
-      inset: 0,
-      animated: false,
-      visibleBottom: 544,
-      fixedBottom: 544,
-      keyboardOpen: true,
-    }),
-  ).toEqual({
-    keyboardOpen: true,
-    keyboardAttribute: "true",
-    bottomSafeArea: 0,
-  });
+    keyboardRootEffect(
+      { inset: 0, visibleBottom: 544, fixedBottom: 544, keyboardOpen: true },
+      true,
+      0,
+    ),
+  ).toEqual({ inset: 0, keyboardAttribute: "true", bottomSafeArea: 0 });
 
-  expect(
-    keyboardRootEffect({
-      inset: 300,
-      animated: false,
-      visibleBottom: 544,
-      fixedBottom: 844,
-    }),
-  ).toEqual({
-    keyboardOpen: true,
+  const open = { inset: 300, visibleBottom: 544, fixedBottom: 844 };
+  expect(keyboardRootEffect(open, true, 0)).toEqual({
+    inset: 300,
     keyboardAttribute: "true",
     bottomSafeArea: 0,
   });
 
   // Closed: the flag goes and env(safe-area-inset-bottom) resumes.
   expect(
-    keyboardRootEffect({
-      inset: 0,
-      animated: false,
-      visibleBottom: 844,
-      fixedBottom: 844,
-    }),
-  ).toEqual({
-    keyboardOpen: false,
-    keyboardAttribute: null,
-    bottomSafeArea: null,
-  });
+    keyboardRootEffect(
+      { inset: 0, visibleBottom: 844, fixedBottom: 844 },
+      true,
+      0,
+    ),
+  ).toEqual({ inset: 0, keyboardAttribute: null, bottomSafeArea: null });
+});
 
-  // Android reports native safe areas: they stay untouched.
-  expect(
-    keyboardRootEffect({
-      inset: 300,
-      animated: true,
-      visibleBottom: 544,
-      fixedBottom: 844,
-      keyboardOpen: true,
-      safeInsets: { top: 24, right: 0, bottom: 16, left: 0 },
-    }),
-  ).toEqual({
-    keyboardOpen: true,
+test("a keyboard that belongs to a sheet leaves the page at rest", () => {
+  const safeInsets = { top: 24, right: 0, bottom: 0, left: 0 };
+  const open = { inset: 300, visibleBottom: 544, fixedBottom: 844, safeInsets };
+  expect(keyboardRootEffect(open, false, 16)).toEqual({
+    inset: 0,
+    keyboardAttribute: null,
+    bottomSafeArea: 16,
+  });
+  expect(keyboardRootEffect(open, true, 16)).toEqual({
+    inset: 300,
     keyboardAttribute: "true",
-    bottomSafeArea: undefined,
+    bottomSafeArea: 0,
   });
 });
 

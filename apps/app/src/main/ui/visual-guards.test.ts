@@ -94,6 +94,68 @@ test("page transitions never start a visible frame from transparent", () => {
   }
 });
 
+/** Every component and page source under `ui/`. */
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return sources(path);
+    return /\.tsx?$/.test(name) && !/\.test\.ts$/.test(name) ? [path] : [];
+  });
+}
+
+test("a loading frame is on screen from the first frame", () => {
+  // Only a popup may wait for its code with nothing drawn, because the page
+  // under it stays in view. These files hold popups and nothing else that waits.
+  const popupHosts = [
+    "ui/App.tsx",
+    "ui/components/app-shell.tsx",
+    "ui/components/choice-page.tsx",
+    "ui/components/code-entry-form.tsx",
+    "ui/components/devices-panel.tsx",
+    "ui/components/more-menu.tsx",
+    "ui/components/page-skeletons.tsx",
+    "ui/components/register-card.tsx",
+    "ui/components/settings-page.tsx",
+    "ui/components/ui/date-field.tsx",
+    "ui/components/ui/theme-select.tsx",
+    "ui/components/whatsapp-toolbar.tsx",
+    "ui/components/work-tabs.tsx",
+    "ui/pages/color-recipes.tsx",
+  ];
+  const blank = sources(here)
+    .filter((path) => readFileSync(path, "utf8").includes("fallback={null}"))
+    .map((path) => relative(MAIN_DIR, path).replaceAll("\\", "/"));
+  expect(blank.filter((path) => !popupHosts.includes(path))).toEqual([]);
+});
+
+test("the page changes in the same frame as its menu row and its tab", () => {
+  for (const file of ["app-shell.tsx", "work-tabs.tsx"])
+    expect(read("components", file), file).not.toContain("useDeferredValue");
+});
+
+test("no list ever stands under another list's heading", () => {
+  const loose = sources(MAIN_DIR).filter((path) => {
+    const source = readFileSync(path, "utf8");
+    return [...source.matchAll(/placeholderData:\s*(\w+)?/g)].some(
+      ([, helper]) => helper !== "keepRowsWhen",
+    );
+  });
+  expect(loose.map((path) => relative(MAIN_DIR, path))).toEqual([]);
+});
+
+test("nothing on a page plays an entrance when it mounts", () => {
+  // A mount animation plays again on every tab return and every reload. Popups,
+  // notices of the toast stack and a freshly opened tab are the only arrivals.
+  const allowed =
+    /toast|work-tab|whatsapp|wa-|perm-|approval|auth-|spinner|progress|skeleton|pulse|scroll-fade|register-head|entry-actions|calculator|settings-anchor|mobile-glyph|ui-enter-scale|ui-error/;
+  const found = stylesheets(here).flatMap((path) =>
+    [...readFileSync(path, "utf8").matchAll(/@keyframes\s+([\w-]+)/g)]
+      .map(([, name = ""]) => name)
+      .filter((name) => !allowed.test(name)),
+  );
+  expect(found).toEqual([]);
+});
+
 test("every app page takes its fonts from the bundle, never a CDN", () => {
   for (const page of ["index.html", "whatsapp.html", "whatsapp-menu.html"]) {
     const html = read("..", "..", "..", page);
@@ -148,11 +210,8 @@ test("no page stands grey blocks in place of its rows", () => {
   const offenders = components(join(here, "pages")).filter((path) =>
     /<Skeleton\s+className="[^"]*\bw-full\b/.test(readFileSync(path, "utf8")),
   );
-  // The two that remain stand for form boxes and the QR card, not for rows.
-  expect(offenders.map(nameOf)).toEqual([
-    "ui/pages/masters.tsx",
-    "ui/pages/scan-approve.tsx",
-  ]);
+  // The one that remains stands for the QR card, not for rows.
+  expect(offenders.map(nameOf)).toEqual(["ui/pages/scan-approve.tsx"]);
 });
 
 test("a popup draws one Close button", () => {

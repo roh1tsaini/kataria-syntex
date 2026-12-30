@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
+import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 
 export function QrApproveDialog({
@@ -20,15 +21,16 @@ export function QrApproveDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const phone = useFormFactor();
+  const scanSupported = useCameraScanSupported();
   const busyRef = useRef(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
-  const [subStep, setSubStep] = useState(false);
+  const [subStep, setSubStep] = useState(!scanSupported);
   const [ready, setReady] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const formId = useId();
   const restart = () => {
-    setSubStep(false);
+    setSubStep(!scanSupported);
     setReady(false);
     setFormKey((value) => value + 1);
   };

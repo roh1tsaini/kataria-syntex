@@ -35,6 +35,7 @@ import { orderEnvelopeSchema } from "@kataria-syntex/shared/orders";
 import { registerAccountKey } from "@/lib/query";
 import { canOpenHref } from "@/ui/lib/route-access";
 import { CloseButton } from "@/ui/components/icon-button";
+import { TextBar } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -44,7 +45,6 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
-import { Spinner } from "@/ui/components/ui/spinner";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/masters.css";
 import {
@@ -57,6 +57,25 @@ import {
   type StoryDeliveryItem,
   type StoryEventKind,
 } from "./tracker-format";
+
+function estimateStorySteps(entry: TrackerEntry): StoryEventKind[] {
+  const steps: StoryEventKind[] = [];
+  if (entry.kind === "order_row") steps.push("order");
+  const hasSent =
+    entry.kind === "no_order_lot" ||
+    (entry.sentCones !== null && entry.sentCones > 0) ||
+    (entry.sentKg !== null && entry.sentKg > 0);
+  if (hasSent) steps.push("send");
+  const hasReturn =
+    !entry.counted ||
+    (entry.goodCones !== null && entry.goodCones > 0) ||
+    (entry.goodKg !== null && entry.goodKg > 0) ||
+    entry.rejectedCones > 0;
+  if (hasReturn) steps.push("return");
+  if (entry.lostCones > 0 || entry.lostKg > 0) steps.push("return");
+  if (entry.deliveredCones > 0 || entry.deliveredKg > 0) steps.push("delivery");
+  return steps.length > 0 ? steps : ["order"];
+}
 
 function eventIcon(kind: StoryEventKind) {
   switch (kind) {
@@ -457,13 +476,35 @@ export function TrackerStoryDialog({
           </div>
 
           {storyQuery.isLoading ? (
-            <div
-              className="flex items-center gap-(--space-2) py-(--space-4) text-(length:--text-dense) text-muted-foreground"
+            <ol
+              className="tracker-timeline"
               role="status"
+              aria-label="Loading story…"
             >
-              <Spinner aria-hidden />
-              Loading story…
-            </div>
+              {estimateStorySteps(entry).map((kind, index) => (
+                <li
+                  key={`${kind}:${index}`}
+                  className="tracker-event"
+                  data-kind={kind}
+                  aria-hidden
+                >
+                  <span className="tracker-event-dot">{eventIcon(kind)}</span>
+                  <div className="tracker-event-card">
+                    <div className="tracker-event-top">
+                      <span className="tracker-event-title">
+                        <TextBar className="w-36" />
+                      </span>
+                      <span className="tracker-event-date">
+                        <TextBar className="w-16" />
+                      </span>
+                    </div>
+                    <div className="tracker-event-detail">
+                      <TextBar className="w-44" />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
           ) : storyQuery.isError ? (
             <ScreenNotice
               tone="error"

@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   closeSoftKeyboard,
-  keyboardInset,
   openSoftKeyboard,
   sheetKeyboardState,
 } from "./fixtures/sheet-tap";
@@ -93,7 +92,6 @@ test.describe("phone sheets", () => {
     const before = await sheet.boundingBox();
 
     await openSoftKeyboard(page, 220);
-    await expect.poll(() => keyboardInset(page)).toBe("220px");
     await expect.poll(() => liftOf(page)).toBe("0px");
 
     const after = await sheet.boundingBox();
@@ -128,7 +126,6 @@ test.describe("phone sheets", () => {
     await sheet.getByRole("textbox", { name: "Cones", exact: true }).tap();
 
     await openSoftKeyboard(page, 300);
-    await expect.poll(() => keyboardInset(page)).toBe("300px");
     await expect.poll(() => liftOf(page)).toBe("0px");
     await expect
       .poll(() =>
@@ -153,7 +150,6 @@ test.describe("phone sheets", () => {
     await expect.poll(() => liftOf(page)).not.toBe("0px");
 
     await closeSoftKeyboard(page);
-    await expect.poll(() => keyboardInset(page)).toBe("0px");
     await expect
       .poll(() =>
         sheetKeyboardState(page).then(

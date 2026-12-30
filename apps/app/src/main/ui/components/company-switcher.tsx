@@ -8,13 +8,14 @@ import {
 } from "react";
 import { Building2, ChevronDown } from "lucide-react";
 
-import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
-
 import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { useTooltip } from "@/ui/components/ui/tooltip";
+import { TextBar } from "@/ui/components/motion";
+import { lastCompanyName } from "@/ui/lib/loaded-shape";
 import { cn } from "@/ui/lib/cn";
 
 // The company list menu (the select overlay family) mounts only when the
@@ -28,6 +29,7 @@ const loadCompanySelect = () =>
 // A dedicated warmup instance: prefetching must not consume the render
 // instance's one-shot lazy, which the retry below replaces with a fresh one.
 const companySelectWarmup = lazyRoute(loadCompanySelect);
+warmLater(companySelectWarmup.preload);
 const prefetchCompanySelect = () => {
   void companySelectWarmup.preload().catch(() => {});
 };
@@ -70,12 +72,13 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   );
 
   const active = companies.find((c) => c.id === activeCompanyId) ?? null;
-  const label = active?.name ?? (loaded ? "No company" : COMPANY_DETAILS.name);
+  // Until the list arrives the pill keeps the name it showed last time.
+  const label = active?.name ?? (loaded ? "No company" : lastCompanyName());
   const drawer = variant === "drawer";
   const rail = variant === "rail";
   // The pill truncates a long name, so the styled tooltip carries the full one
   // beside the accessible label, the way the wide sidebar toggles do.
-  const tooltip = useTooltip(`Company: ${label}`, {
+  const tooltip = useTooltip(label ? `Company: ${label}` : "Company", {
     placement: rail ? "right" : "auto",
   });
 
@@ -85,7 +88,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
       variant={drawer ? "outline" : "ghost"}
       shape="control"
       {...tooltip}
-      aria-label={`Company: ${label}`}
+      aria-label={label ? `Company: ${label}` : "Company"}
       // Until the select chunk lands this pill is the trigger, so it carries
       // the combobox contract the loaded trigger owns; the primitive takes
       // these over once it renders the same element.
@@ -132,7 +135,9 @@ export const CompanySwitcher = memo(function CompanySwitcher({
       {!rail && (
         <>
           <span className="company-switcher-text">
-            <span className="company-switcher-label">{label}</span>
+            <span className="company-switcher-label">
+              {label ?? <TextBar className="w-28" />}
+            </span>
             {note}
           </span>
           <ChevronDown className="company-switcher-chevron" aria-hidden />

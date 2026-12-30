@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -96,7 +97,7 @@ import {
   EMPTY_CHALLAN_TOTALS,
 } from "@/ui/components/challan-summary";
 import { PackSwitch } from "@/ui/components/pack-switch";
-import { registerAccountKey } from "@/lib/query";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/masters-api";
 import { useMasters } from "@/store/masters";
 import {
@@ -124,6 +125,7 @@ import { Textarea } from "@/ui/components/ui/textarea";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
 import { WorkPage } from "@/ui/components/work-page";
+import { FormLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { ChallanTypeField } from "@/ui/components/challan-type-field";
 import { useCleanLeave } from "@/ui/hooks/use-clean-leave";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -948,7 +950,7 @@ export function ChallanForm({
     reason?: string;
   }>({});
 
-  const { types: allTypes } = useChallanTypeChoices(
+  const { query: typeChoicesQuery, types: allTypes } = useChallanTypeChoices(
     companyId,
     date || todayIso(),
   );
@@ -974,6 +976,12 @@ export function ChallanForm({
   );
   const prefillActive = capturedRowIds.length > 0;
   const [prefillDone, setPrefillDone] = useState(!prefillActive);
+  const [editHydrationDone, setEditHydrationDone] = useState(
+    () =>
+      prefillActive ||
+      challanType !== "delivery" ||
+      !deliveryGroups.some((group) => Boolean(group.orderLineId)),
+  );
   const shouldFocusFirstGrossRef = useRef(prefillActive);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -995,11 +1003,12 @@ export function ChallanForm({
     let live = true;
     void (async () => {
       try {
-        const matched = await loadOrderRowsByIds(
-          companyId,
-          capturedRowIds,
-          controller.signal,
-        );
+        const [matched, partyData] = await Promise.all([
+          loadOrderRowsByIds(companyId, capturedRowIds, controller.signal),
+          appQueryClient
+            .ensureQueryData(masterListQuery(account, "party"))
+            .catch(() => undefined),
+        ]);
         if (!live) return;
         if (!matched.length) {
           setPrefillNotice("Could not find those order rows.");
@@ -1018,7 +1027,16 @@ export function ChallanForm({
         const firstLoc =
           sameParty.find((row) => row.deliveryLocationId)?.deliveryLocationId ??
           null;
-        if (firstLoc) setDeliveryLocationId(firstLoc);
+        if (firstLoc) {
+          setDeliveryLocationId(firstLoc);
+        } else if (firstPartyId) {
+          const partyRecord = partyData?.records.find(
+            (rec) => rec.kind === "party" && rec.id === firstPartyId,
+          );
+          if (partyRecord?.kind === "party") {
+            setDeliveryLocationId(partyRecord.locations[0]?.id ?? null);
+          }
+        }
         const groups = await Promise.all(
           sameParty.map((row) =>
             buildGroupFromOrderRow(
@@ -1046,17 +1064,21 @@ export function ChallanForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillActive, companyId]);
 
-  // Focus the first box's gross weight input once prefill settles.
-  useEffect(() => {
-    if (!prefillDone || !shouldFocusFirstGrossRef.current) return;
+  const waitingForDraftType = Boolean(
+    draftRecord && typeId && !chosenType && typeChoicesQuery.isPending,
+  );
+  const holdingFormFrame =
+    !prefillDone || !editHydrationDone || waitingForDraftType;
+
+  // Focus the first box's gross weight input before the prefilled form paints.
+  useLayoutEffect(() => {
+    if (holdingFormFrame || !shouldFocusFirstGrossRef.current) return;
     const firstGroup = deliveryGroups[0];
     const firstBox = firstGroup?.boxes[0];
     if (!firstGroup || !firstBox) return;
     shouldFocusFirstGrossRef.current = false;
-    requestAnimationFrame(() => {
-      focusBoxField(firstGroup.key, firstBox.key, "grossKg");
-    });
-  }, [prefillDone, deliveryGroups, focusBoxField]);
+    focusBoxField(firstGroup.key, firstBox.key, "grossKg");
+  }, [holdingFormFrame, deliveryGroups, focusBoxField]);
 
   // Hydrate live order row progress and returned lots when editing a saved challan
   // or reopening a draft whose rows link to order lines.
@@ -1122,8 +1144,10 @@ export function ChallanForm({
             };
           }),
         );
+        setEditHydrationDone(true);
       } catch {
         // Leave saved labels intact if live progress could not refresh.
+        if (live) setEditHydrationDone(true);
       }
     })();
     return () => {
@@ -1939,22 +1963,33 @@ export function ChallanForm({
     !draftRecord &&
     !addedStandalone &&
     !hasOrderRowsPicked &&
-    partyReadyRows.length > 0 &&
+    (partyReadyRowsQuery.isPending || partyReadyRows.length > 0) &&
     deliveryGroups.length === 1 &&
     isGroupBlankStandalone(deliveryGroups[0]);
   const visibleDeliveryGroups = hideBlankStarterCard ? [] : deliveryGroups;
+  const formTitle = initialDraft
+    ? `Edit challan ${initialDraft.challanNo}`
+    : draftRecord
+      ? "Edit challan draft"
+      : "New challan";
+
+  if (holdingFormFrame) {
+    return (
+      <FormLayerSkeleton
+        form={challanType === "custom" ? "custom" : "challan"}
+        editing={Boolean(initialDraft)}
+        title={formTitle}
+        nextNumber={chosenType?.nextChallanNo}
+        onBack={requestBack}
+      />
+    );
+  }
 
   return (
     <WorkPage
       id="challan-form"
       width="wide"
-      title={
-        initialDraft
-          ? `Edit challan ${initialDraft.challanNo}`
-          : draftRecord
-            ? "Edit challan draft"
-            : "New challan"
-      }
+      title={formTitle}
       description={
         initialDraft
           ? undefined

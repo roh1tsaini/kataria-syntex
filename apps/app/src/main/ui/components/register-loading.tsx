@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import type { ReactNode } from "react";
 import { Check, Ellipsis } from "lucide-react";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
@@ -17,18 +17,23 @@ import {
 } from "@/ui/components/register-chrome";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
-import { loadedColumnWidths, loadingRows } from "@/ui/lib/loaded-shape";
+import { loadedRowHeights, loadingRows } from "@/ui/lib/loaded-shape";
 import "@/ui/styles/color-recipes.css";
 import "@/ui/styles/masters.css";
 
 export type RegisterKind =
   | "masters"
   | "mastersSimple"
+  | "mastersReadOnly"
+  | "mastersSimpleReadOnly"
   | "recycle"
   | "challan"
   | "users"
   | "lots"
-  | "lotsReadOnly";
+  | "lotsReadOnly"
+  | "lotsWithState"
+  | "lotsReturned"
+  | "lotsWithStateReadOnly";
 
 /**
  * One column of a loading table: the loaded table's own label and cell
@@ -41,6 +46,11 @@ type LoadingColumn = {
   headClass?: string;
   cellClass?: string;
   cell: ReactNode;
+  /**
+   * The column's part of the table, or a fixed length. The loading table and
+   * the loaded one read the same number, so no column ever moves.
+   */
+  width: number | string;
 };
 
 const second = (width: string) => (
@@ -66,6 +76,7 @@ export function LoadingBadge({ className = "w-16" }: { className?: string }) {
 
 const ACTIONS: LoadingColumn = {
   label: "Actions",
+  width: "4.25rem",
   headClass: "register-col-actions text-right",
   cellClass: "register-col-actions",
   // One three-dot trigger, exactly as a loaded row renders it, disabled.
@@ -79,6 +90,7 @@ const ACTIONS: LoadingColumn = {
 const LOT_COLUMNS: readonly LoadingColumn[] = [
   {
     label: "Lot / Yarn",
+    width: 21,
     cell: (
       <>
         <TextBar className="w-40" />
@@ -86,9 +98,10 @@ const LOT_COLUMNS: readonly LoadingColumn[] = [
       </>
     ),
   },
-  { label: "Job worker", cell: <TextBar className="w-28" /> },
+  { label: "Job worker", width: 15, cell: <TextBar className="w-28" /> },
   {
     label: "Party / Order",
+    width: 19,
     cell: (
       <div className="text-(length:--text-dense)">
         <TextBar className="w-36" />
@@ -97,6 +110,7 @@ const LOT_COLUMNS: readonly LoadingColumn[] = [
   },
   {
     label: "Sent vs back",
+    width: 18,
     cell: (
       <>
         <TextBar className="w-28" />
@@ -106,6 +120,7 @@ const LOT_COLUMNS: readonly LoadingColumn[] = [
   },
   {
     label: "Date",
+    width: 15,
     headClass: "register-col-date",
     cellClass: "whitespace-nowrap",
     cell: <TextBar className="w-20" />,
@@ -119,21 +134,35 @@ const LOT_COLUMNS: readonly LoadingColumn[] = [
  */
 const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
   masters: [
-    { label: "Name", cell: <TextBar className="w-40" /> },
+    { label: "Name", width: 34, cell: <TextBar className="w-40" /> },
     {
       label: "Details",
+      width: 66,
       cellClass: "text-(length:--text-dense)",
       cell: <TextBar className="w-72" />,
     },
     ACTIONS,
   ],
   mastersSimple: [
-    { label: "Name", cell: <TextBar className="w-40" /> },
+    { label: "Name", width: 34, cell: <TextBar className="w-40" /> },
     ACTIONS,
+  ],
+  mastersReadOnly: [
+    { label: "Name", width: 34, cell: <TextBar className="w-40" /> },
+    {
+      label: "Details",
+      width: 66,
+      cellClass: "text-(length:--text-dense)",
+      cell: <TextBar className="w-72" />,
+    },
+  ],
+  mastersSimpleReadOnly: [
+    { label: "Name", width: 34, cell: <TextBar className="w-40" /> },
   ],
   recycle: [
     {
       label: "Record",
+      width: 20,
       cell: (
         <>
           <p className="record-owner-name font-medium">
@@ -147,12 +176,14 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
     },
     {
       label: "Deleted",
+      width: 20,
       headClass: "w-36",
       cellClass: "text-(length:--text-dense)",
       cell: <TextBar className="w-20" />,
     },
     {
       label: "Listed until",
+      width: 20,
       headClass: "w-40",
       cellClass: "text-(length:--text-dense)",
       cell: <TextBar className="w-20" />,
@@ -160,9 +191,19 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
     ACTIONS,
   ],
   challan: [
-    { label: "Challan / Party", cell: <TextBar className="w-44" /> },
+    {
+      label: "Challan / Party",
+      width: 28,
+      cell: (
+        <>
+          <TextBar className="w-44" />
+          {second("w-36")}
+        </>
+      ),
+    },
     {
       label: "Type / Date",
+      width: 24,
       cell: (
         <>
           <div>
@@ -174,6 +215,7 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
     },
     {
       label: "Items / Counts",
+      width: 30,
       cell: (
         <>
           <div>
@@ -185,6 +227,7 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
     },
     {
       label: "Net kg",
+      width: 18,
       headClass: "numeric register-col-weight",
       cellClass: "text-right",
       cell: (
@@ -197,22 +240,24 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
     ACTIONS,
   ],
   users: [
-    { label: "Name", cell: <TextBar className="w-32" /> },
-    { label: "Role", cell: <TextBar className="w-16" /> },
-    { label: "Phone or email", cell: <TextBar className="w-28" /> },
-    { label: "Status", cell: <LoadingBadge /> },
-    { label: "Last seen", cell: <TextBar className="w-20" /> },
+    { label: "Name", width: 34, cell: <TextBar className="w-32" /> },
+    { label: "Role", width: 14, cell: <TextBar className="w-16" /> },
+    { label: "Phone or email", width: 28, cell: <TextBar className="w-28" /> },
+    { label: "Status", width: 14, cell: <LoadingBadge /> },
+    { label: "Last seen", width: 18, cell: <TextBar className="w-20" /> },
     ACTIONS,
   ],
   lots: [
     {
       label: "",
+      width: "3.25rem",
       headClass: "w-10",
       cell: <Checkbox aria-label="Select" disabled />,
     },
     ...LOT_COLUMNS,
     {
       ...ACTIONS,
+      width: "12.25rem",
       cell: (
         <div className="register-row-actions jw-row-actions-group">
           <Button
@@ -231,11 +276,52 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
     },
   ],
   lotsReadOnly: [...LOT_COLUMNS, ACTIONS],
+  lotsWithState: [
+    {
+      label: "",
+      width: "3.25rem",
+      headClass: "w-10",
+      cell: <Checkbox aria-label="Select" disabled />,
+    },
+    ...LOT_COLUMNS.slice(0, -1),
+    { label: "State", width: 12, cell: <LoadingBadge /> },
+    LOT_COLUMNS[LOT_COLUMNS.length - 1],
+    {
+      ...ACTIONS,
+      width: "12.25rem",
+      cell: (
+        <div className="register-row-actions jw-row-actions-group">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="whitespace-nowrap shrink-0"
+            disabled
+          >
+            <Check aria-hidden />
+            Mark returned
+          </Button>
+          <LoadingMoreButton />
+        </div>
+      ),
+    },
+  ],
+  lotsReturned: [
+    { label: "", width: "3.25rem", headClass: "w-10", cell: null },
+    ...LOT_COLUMNS.slice(0, -1),
+    { label: "State", width: 12, cell: <LoadingBadge /> },
+    LOT_COLUMNS[LOT_COLUMNS.length - 1],
+    ACTIONS,
+  ],
+  lotsWithStateReadOnly: [
+    ...LOT_COLUMNS.slice(0, -1),
+    { label: "State", width: 12, cell: <LoadingBadge /> },
+    LOT_COLUMNS[LOT_COLUMNS.length - 1],
+    ACTIONS,
+  ],
 };
 
 /** Every kind, for the reverse lookup below. */
-const REGISTER_KINDS = Object.keys(COLUMNS) as RegisterKind[];
-
 /**
  * How one masters list paints its rows, read by the loaded page and by every
  * skeleton that stands for it so the two never drift. A list whose records
@@ -243,7 +329,10 @@ const REGISTER_KINDS = Object.keys(COLUMNS) as RegisterKind[];
  * and no details line on the phone card, so its skeleton kind is
  * `mastersSimple`.
  */
-export function masterListRowLayout(kind: MasterKind): {
+export function masterListRowLayout(
+  kind: MasterKind,
+  showActions = true,
+): {
   /** The wide table keeps a Details column and the phone card a details line. */
   hasDetails: boolean;
   /** The skeleton kind whose columns match the list's wide table. */
@@ -252,20 +341,56 @@ export function masterListRowLayout(kind: MasterKind): {
   const hasDetails = kind !== "color" && kind !== "quality";
   return {
     hasDetails,
-    skeletonKind: hasDetails ? "masters" : "mastersSimple",
+    skeletonKind: hasDetails
+      ? showActions
+        ? "masters"
+        : "mastersReadOnly"
+      : showActions
+        ? "mastersSimple"
+        : "mastersSimpleReadOnly",
   };
 }
 
-/** The register a loaded table's own column labels name, or null. */
-export function registerKindForColumns(
-  labels: readonly string[],
-): RegisterKind | null {
-  const key = labels.join("\u0000");
-  for (const kind of REGISTER_KINDS) {
-    if (COLUMNS[kind].map(({ label }) => label).join("\u0000") === key)
-      return kind;
-  }
-  return null;
+/** The narrowest a table gets before it scrolls sideways, in rem. */
+const TABLE_MIN: Partial<Record<RegisterKind, number>> = {
+  challan: 42,
+  recycle: 42,
+  users: 42,
+  lots: 52,
+  lotsReadOnly: 46,
+  lotsWithState: 60,
+  lotsReturned: 52,
+  lotsWithStateReadOnly: 52,
+};
+
+/** What a register table wears so its columns follow `RegisterColumns`. */
+export function registerTableStyle(kind: RegisterKind): CSSProperties {
+  return {
+    tableLayout: "fixed",
+    minWidth: `calc(${TABLE_MIN[kind] ?? 28}rem * var(--text-scale))`,
+  };
+}
+
+/** The column widths of a register, for its loading table and its loaded one. */
+export function RegisterColumns({ kind }: { kind: RegisterKind }) {
+  const columns = COLUMNS[kind];
+  const parts = columns.reduce(
+    (sum, { width }) => (typeof width === "number" ? sum + width : sum),
+    0,
+  );
+  return (
+    <colgroup>
+      {columns.map(({ label, width }) => (
+        <col
+          key={label}
+          style={{
+            width:
+              typeof width === "number" ? `${(width / parts) * 100}%` : width,
+          }}
+        />
+      ))}
+    </colgroup>
+  );
 }
 
 /**
@@ -319,9 +444,11 @@ const indexes = (count: number) => Array.from({ length: count }, (_, i) => i);
 export function ColorRecipeGridSkeleton({
   view = "list",
   label = "Loading color recipes…",
+  showActions = true,
 }: {
   view?: "list" | "grid";
   label?: string;
+  showActions?: boolean;
 }) {
   const rows = loadingRows("Color recipes", 6, view === "grid" ? 10 : 8);
   return (
@@ -347,12 +474,9 @@ export function ColorRecipeGridSkeleton({
                     </span>
                   </div>
                   <div className="color-recipe-tile-actions">
-                    <LoadingMoreButton />
+                    {showActions && <LoadingMoreButton />}
                   </div>
                 </div>
-                <p className="color-recipe-tile-note">
-                  <TextBar className="w-4/5" />
-                </p>
               </div>
             ))}
           </div>
@@ -366,6 +490,15 @@ const cardTitle = (width: string) => (
   <p className="receipt-title">
     <TextBar className={width} />
   </p>
+);
+
+/** One figure, with the line under it only where every card has one. */
+const cardCones = (
+  <div className="receipt-weight">
+    <span className="receipt-weight-value">
+      <TextBar className="w-16" />
+    </span>
+  </div>
 );
 
 const cardWeight = (
@@ -383,8 +516,12 @@ const cardWeight = (
 function LoadingCard({ kind }: { kind: RegisterKind }) {
   switch (kind) {
     case "masters":
-    case "mastersSimple": {
-      const info = kind === "masters" && (
+    case "mastersSimple":
+    case "mastersReadOnly":
+    case "mastersSimpleReadOnly": {
+      const hasDetails = kind === "masters" || kind === "mastersReadOnly";
+      const showActions = kind === "masters" || kind === "mastersSimple";
+      const info = hasDetails && (
         <p className="master-card-info">
           <TextBar className="w-2/3" />
         </p>
@@ -395,25 +532,37 @@ function LoadingCard({ kind }: { kind: RegisterKind }) {
             {cardTitle("w-40")}
             {info}
           </div>
-          <div className="receipt-card-head-actions">
-            <LoadingMoreButton />
-          </div>
+          {showActions && (
+            <div className="receipt-card-head-actions">
+              <LoadingMoreButton />
+            </div>
+          )}
         </div>
       );
     }
     case "lots":
     case "lotsReadOnly":
+    case "lotsWithState":
+    case "lotsReturned":
+    case "lotsWithStateReadOnly": {
+      const selectable = kind === "lots" || kind === "lotsWithState";
+      const hasState =
+        kind === "lotsWithState" ||
+        kind === "lotsReturned" ||
+        kind === "lotsWithStateReadOnly";
       return (
         <>
-          <RegisterCardHeader quantity={cardWeight}>
+          <RegisterCardHeader quantity={cardCones}>
             <div className="flex items-start gap-(--space-2)">
-              {kind === "lots" && <Checkbox aria-label="Select" disabled />}
+              {selectable && <Checkbox aria-label="Select" disabled />}
               {cardTitle("w-36")}
             </div>
           </RegisterCardHeader>
           {facts("w-11/12")}
-          <RegisterCardActions status={<span aria-hidden />}>
-            {kind === "lots" && (
+          <RegisterCardActions
+            status={hasState ? <LoadingBadge /> : <span aria-hidden />}
+          >
+            {selectable && (
               <Button type="button" variant="outline" size="sm" disabled>
                 Mark returned
               </Button>
@@ -422,6 +571,7 @@ function LoadingCard({ kind }: { kind: RegisterKind }) {
           </RegisterCardActions>
         </>
       );
+    }
     case "challan":
       return (
         <>
@@ -481,23 +631,7 @@ export function RegisterRowsSkeleton({
   const phone = useFormFactor();
   const columns = COLUMNS[kind];
   const rows = loadingRows(list);
-  const tableScrollRef = useRef<HTMLDivElement>(null);
-  // A table that has painted its rows once keeps the widths those rows gave
-  // its columns, so its next loading frame holds them. The read happens in
-  // this layout pass, never on a scroll path.
-  const [columnWidths, setColumnWidths] = useState<readonly number[] | null>(
-    null,
-  );
-  useLayoutEffect(() => {
-    const scroller = tableScrollRef.current;
-    if (!scroller) return;
-    setColumnWidths(
-      loadedColumnWidths(
-        kind,
-        Math.round(scroller.getBoundingClientRect().width),
-      ),
-    );
-  }, [kind, phone]);
+  const heights = loadedRowHeights(list, phone);
   return (
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>
@@ -506,26 +640,29 @@ export function RegisterRowsSkeleton({
       ) : phone ? (
         <div aria-hidden>
           {indexes(rows).map((row) => (
-            <div key={row} className="receipt-card register-loading-card">
+            <div
+              key={row}
+              className="receipt-card register-loading-card"
+              style={{ minHeight: heights[row] }}
+            >
               <LoadingCard kind={kind} />
             </div>
           ))}
         </div>
       ) : (
-        <div ref={tableScrollRef} className="register-table-scroll" aria-hidden>
+        <div className="register-table-scroll" aria-hidden>
           <table
-            className="data-table"
-            // The stored widths are this table's own colgroup, so a fixed
-            // layout hands each column exactly the width its rows painted.
-            style={columnWidths ? { tableLayout: "fixed" } : undefined}
-          >
-            {columnWidths && (
-              <colgroup>
-                {columnWidths.map((width, index) => (
-                  <col key={index} style={{ width: `${width}px` }} />
-                ))}
-              </colgroup>
+            className={cn(
+              "data-table",
+              (kind === "masters" ||
+                kind === "mastersSimple" ||
+                kind === "mastersReadOnly" ||
+                kind === "mastersSimpleReadOnly") &&
+                "master-table",
             )}
+            style={registerTableStyle(kind)}
+          >
+            <RegisterColumns kind={kind} />
             <thead>
               <tr>
                 {columns.map((column) => (
@@ -541,7 +678,7 @@ export function RegisterRowsSkeleton({
             </thead>
             <tbody>
               {indexes(rows).map((row) => (
-                <tr key={row}>
+                <tr key={row} style={{ height: heights[row] }}>
                   {columns.map((column) => (
                     <td
                       key={column.label}

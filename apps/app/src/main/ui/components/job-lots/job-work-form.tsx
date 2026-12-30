@@ -62,7 +62,7 @@ import {
   rememberChallanType,
   useChallanTypeChoices,
 } from "@/lib/challan-types";
-import { registerAccountKey } from "@/lib/query";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { useTareOptions } from "@/lib/tare-options";
 import {
   computeBoxMetrics,
@@ -99,6 +99,7 @@ import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { WorkPage } from "@/ui/components/work-page";
+import { FormLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import type { RedyeSelection } from "@/ui/lib/challan-handoff";
 import { useCleanLeave } from "@/ui/hooks/use-clean-leave";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -461,7 +462,10 @@ export function JobWorkForm({
     draft ? draft.typeId : (initialRecord?.typeId ?? startTypeId),
   );
   const [typeError, setTypeError] = useState<string>();
-  const { types: allTypes } = useChallanTypeChoices(companyId, date);
+  const { query: typeChoicesQuery, types: allTypes } = useChallanTypeChoices(
+    companyId,
+    date,
+  );
   const types = useMemo(
     () =>
       onSwitchType
@@ -504,26 +508,26 @@ export function JobWorkForm({
     enabled: Boolean(account && companyId),
   });
 
-  const nextLotNum = nextNumbersQuery.data?.lot ?? 1;
-  const nextBoxNum = nextNumbersQuery.data?.jobBox ?? 1;
+  const nextLotNum = nextNumbersQuery.data?.lot;
+  const nextBoxNum = nextNumbersQuery.data?.jobBox;
 
-  // Compute automatic lot and box number previews across the form.
+  // Compute automatic lot and box number previews once server numbers arrive.
   const autoNumbers = useMemo(() => {
-    let lotCursor = nextLotNum;
-    let boxCursor = nextBoxNum;
     const lotPreviews = new Map<string, string>();
     const boxPreviews = new Map<string, string>();
+    let lotCursor = nextLotNum;
+    let boxCursor = nextBoxNum;
     for (const lot of lots) {
       if (lot.lotNo.trim()) {
         lotPreviews.set(lot.key, lot.lotNo.trim());
-      } else {
+      } else if (lotCursor !== undefined) {
         lotPreviews.set(lot.key, String(lotCursor));
         lotCursor += 1;
       }
       for (const box of lot.boxes) {
         if (box.boxNo.trim()) {
           boxPreviews.set(box.key, box.boxNo.trim());
-        } else {
+        } else if (boxCursor !== undefined) {
           boxPreviews.set(box.key, String(boxCursor));
           boxCursor += 1;
         }
@@ -580,8 +584,16 @@ export function JobWorkForm({
     setPrefillError(null);
 
     if (hasOrderRowsPrefill) {
-      void loadOrderRowsByIds(companyId, orderRowIds, controller.signal)
-        .then((rows) => {
+      void Promise.all([
+        loadOrderRowsByIds(companyId, orderRowIds, controller.signal),
+        appQueryClient
+          .ensureQueryData(masterListQuery(account, "party"))
+          .catch(() => undefined),
+        appQueryClient
+          .ensureQueryData(nextJobWorkNumbersQuery(account, companyId))
+          .catch(() => undefined),
+      ])
+        .then(([rows, partyData]) => {
           if (controller.signal.aborted) return;
           if (!rows.length) {
             setPrefillError("No matching order rows were found.");
@@ -594,7 +606,15 @@ export function JobWorkForm({
           const first = builtQueue[0];
           if (first) {
             setJobWorkerId(first.jobWorkerId);
-            if (first.jobWorkerId) {
+            const workerRecord = first.jobWorkerId
+              ? partyData?.records.find(
+                  (rec) => rec.kind === "party" && rec.id === first.jobWorkerId,
+                )
+              : undefined;
+            if (workerRecord?.kind === "party") {
+              pendingDefaultWorkerRef.current = null;
+              setDeliveryLocationId(workerRecord.locations[0]?.id ?? null);
+            } else if (first.jobWorkerId) {
               pendingDefaultWorkerRef.current = first.jobWorkerId;
             }
             setLots(first.lots);
@@ -608,12 +628,28 @@ export function JobWorkForm({
           setPrefillLoading(false);
         });
     } else if (hasRedyePrefill) {
-      void listJobWorkRejects(companyId, controller.signal)
-        .then((res) => {
+      void Promise.all([
+        listJobWorkRejects(companyId, controller.signal),
+        appQueryClient
+          .ensureQueryData(masterListQuery(account, "party"))
+          .catch(() => undefined),
+        appQueryClient
+          .ensureQueryData(nextJobWorkNumbersQuery(account, companyId))
+          .catch(() => undefined),
+      ])
+        .then(([res, partyData]) => {
           if (controller.signal.aborted) return;
           const built = buildLotCardsFromRedye(redyeSelections, res.rejects);
           setJobWorkerId(built.jobWorkerId);
-          if (built.jobWorkerId) {
+          const workerRecord = built.jobWorkerId
+            ? partyData?.records.find(
+                (rec) => rec.kind === "party" && rec.id === built.jobWorkerId,
+              )
+            : undefined;
+          if (workerRecord?.kind === "party") {
+            pendingDefaultWorkerRef.current = null;
+            setDeliveryLocationId(workerRecord.locations[0]?.id ?? null);
+          } else if (built.jobWorkerId) {
             pendingDefaultWorkerRef.current = built.jobWorkerId;
           }
           setLots(built.lots);
@@ -1045,7 +1081,16 @@ export function JobWorkForm({
           );
           setQueueIndex(nextIndex);
           setJobWorkerId(nextItem.jobWorkerId);
-          if (nextItem.jobWorkerId) {
+          const nextWorkerRecord = nextItem.jobWorkerId
+            ? partyMastersQuery.data?.records.find(
+                (rec) =>
+                  rec.kind === "party" && rec.id === nextItem.jobWorkerId,
+              )
+            : undefined;
+          if (nextWorkerRecord?.kind === "party") {
+            pendingDefaultWorkerRef.current = null;
+            setDeliveryLocationId(nextWorkerRecord.locations[0]?.id ?? null);
+          } else if (nextItem.jobWorkerId) {
             pendingDefaultWorkerRef.current = nextItem.jobWorkerId;
           } else {
             setDeliveryLocationId(null);
@@ -1092,6 +1137,25 @@ export function JobWorkForm({
 
   const remarksId = useId();
   const reasonId = useId();
+
+  const waitingForDraftType = Boolean(
+    isDraft &&
+    makeChallan &&
+    typeId &&
+    !chosenType &&
+    typeChoicesQuery.isPending,
+  );
+  if ((prefillLoading && !prefillError) || waitingForDraftType) {
+    return (
+      <FormLayerSkeleton
+        form="jobWork"
+        noChallan={!makeChallan}
+        title={title}
+        nextNumber={chosenType?.nextChallanNo}
+        onBack={requestBack}
+      />
+    );
+  }
 
   const actions = (
     <>
@@ -1168,8 +1232,6 @@ export function JobWorkForm({
 
       {prefillError ? (
         <ScreenNotice tone="error">{prefillError}</ScreenNotice>
-      ) : prefillLoading ? (
-        <ScreenNotice tone="info">Loading selected rows…</ScreenNotice>
       ) : (
         <div className="grid gap-(--space-4)">
           <section className="jw-send-top">
@@ -1308,7 +1370,7 @@ export function JobWorkForm({
                     id={`${lot.key}-lot`}
                     type="text"
                     maxLength={60}
-                    placeholder={autoLot || "Auto"}
+                    placeholder={autoLot}
                     value={lot.lotNo}
                     disabled={locked}
                     aria-label={`Lot number, lot ${lotIndex + 1}`}

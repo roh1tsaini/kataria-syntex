@@ -16,6 +16,7 @@ import { homeLaneQuery } from "@/lib/job-work-flow-queries";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
+import { HomeLanesSkeleton } from "@/ui/components/flow-skeletons";
 import { useMarkReturned } from "@/ui/components/job-lots/return-sheet";
 import { sectionsFor } from "@/ui/components/nav-config";
 import { PageHeader } from "@/ui/components/page-header";
@@ -78,7 +79,6 @@ export function HomePage() {
   const accountKey = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId);
   const companies = useMasters((state) => state.companies);
-  const loaded = useMasters((state) => state.loaded);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const navigate = useNavigate();
 
@@ -231,7 +231,7 @@ export function HomePage() {
     ],
   );
 
-  const noCompany = loaded && companies.length === 0;
+  const noCompany = companiesLoaded && companies.length === 0;
 
   return (
     <>
@@ -304,7 +304,22 @@ export function HomePage() {
           ) : !orders.view ? (
             <PageShortcuts />
           ) : !companyId ? (
-            <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
+            companiesLoaded ? (
+              <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
+            ) : (
+              <HomeLanesSkeleton
+                canAct={{
+                  to_send: jobWork.edit,
+                  at_worker: jobWork.edit,
+                  ready: challans.edit,
+                }}
+                start={{
+                  addParty: masters.edit,
+                  addDenier: masters.edit,
+                  makeOrder: orders.edit,
+                }}
+              />
+            )
           ) : (
             <ProcessOverview
               lanes={lanes}

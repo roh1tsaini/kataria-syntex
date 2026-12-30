@@ -7,8 +7,9 @@ import {
   type ReactNode,
 } from "react";
 
+import { Link } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Info, RotateCcw, Trash } from "lucide-react";
+import { Building2, Info, RotateCcw, Trash } from "lucide-react";
 import {
   canDelete,
   isManager,
@@ -31,12 +32,15 @@ import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 
 import { invalidateOperations } from "@/lib/operation-queries";
 import { useMasters } from "@/store/masters";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { appQueryClient, keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { restoreRecycleItem } from "@/lib/business-api";
 import { recycleBinKeys, recycleBinPageQuery } from "@/lib/recycle-bin-queries";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import {
+  RegisterColumns,
+  RegisterRowsSkeleton,
+  registerTableStyle,
+} from "@/ui/components/register-loading";
 import { DELETED_NOUN } from "@/ui/lib/register-nouns";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -69,10 +73,13 @@ import {
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useIsManager } from "@/ui/hooks/use-access";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { Button } from "@/ui/components/ui/button";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -293,6 +300,7 @@ const RecycleCardList = memo(function RecycleCardList({
     enabled: true,
     anchorIsList: true,
     windowKey,
+    list: "Deleted records",
   });
   const cardsItems = cardsWindow.getVirtualItems();
   const cardsHeight = cardsWindow.getTotalSize();
@@ -344,6 +352,7 @@ const RecycleTableList = memo(function RecycleTableList({
     enabled: true,
     anchorIsList: true,
     windowKey,
+    list: "Deleted records",
   });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
@@ -355,8 +364,9 @@ const RecycleTableList = memo(function RecycleTableList({
       criteriaKey={windowKey}
       footer={footer}
     >
-      <table className="data-table">
+      <table className="data-table" style={registerTableStyle("recycle")}>
         <caption className="sr-only">Deleted records</caption>
+        <RegisterColumns kind="recycle" />
         <thead>
           <tr>
             <SortableHeading
@@ -446,6 +456,10 @@ function periodIsoBounds(period: RecycleFilters["period"]) {
 export function RecycleBinPage() {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
+  const companies = useMasters((state) => state.companies);
+  const companiesLoaded = useMasters((state) => state.companiesLoaded);
+  const manager = useIsManager();
+  const noCompany = companiesLoaded && companies.length === 0;
   const [search, setSearch] = useRestartState("/recycle-bin:search", "");
   const deferredSearch = useDebouncedValue(search);
   const [filters, setFilters] = useRestartState(
@@ -480,12 +494,10 @@ export function RecycleBinPage() {
   const query = useInfiniteQuery({
     ...recycleBinPageQuery(account, criteria),
     enabled: Boolean(account && companyId),
-    placeholderData: (previous, nextQuery) =>
-      nextQuery?.queryKey[0] === "recycle-bin" &&
-      nextQuery?.queryKey[1] === account &&
-      nextQuery?.queryKey[2] === companyId
-        ? previous
-        : undefined,
+    placeholderData: keepRowsWhen(
+      ([dataset, owner, company]) =>
+        dataset === "recycle-bin" && owner === account && company === companyId,
+    ),
   });
   const pages = query.data?.pages;
   const rows = useMemo(
@@ -615,8 +627,44 @@ export function RecycleBinPage() {
     <PageLayout>
       <PageHeader title="Recycle bin" />
 
-      {!companyId ? (
-        <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
+      {noCompany ? (
+        <RegisterCard>
+          <Empty className="register-empty">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Building2 aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>Add a company first</EmptyTitle>
+              {!manager && (
+                <EmptyDescription>
+                  An admin needs to add a company.
+                </EmptyDescription>
+              )}
+            </EmptyHeader>
+            {manager && (
+              <EmptyContent>
+                <Button
+                  nativeButton={false}
+                  render={<Link to="/masters?list=company" />}
+                >
+                  Add company
+                </Button>
+              </EmptyContent>
+            )}
+          </Empty>
+        </RegisterCard>
+      ) : !companyId ? (
+        companiesLoaded ? (
+          <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
+        ) : (
+          <RegisterCard>
+            <RegisterRowsSkeleton
+              kind="recycle"
+              list="Deleted records"
+              label="Loading deleted records…"
+            />
+          </RegisterCard>
+        )
       ) : (
         <>
           {loadError && query.data && (
@@ -640,10 +688,11 @@ export function RecycleBinPage() {
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
               loading={!query.data && !loadError}
+              error={Boolean(loadError && !query.data)}
               srOnlyTitle
               title="Deleted records"
-              count={summary?.count ?? (loadError ? 0 : rows.length)}
-              total={summary?.total ?? (loadError ? 0 : undefined)}
+              count={query.data ? (summary?.count ?? rows.length) : undefined}
+              total={query.data ? summary?.total : undefined}
               search={search}
               onSearchChange={setSearch}
               searchLabel="Search deleted records"
@@ -700,17 +749,11 @@ export function RecycleBinPage() {
                   </ScreenNotice>
                 </div>
               ) : !query.data ? (
-                <DelayedSkeleton
-                  reserve={
-                    <div className="register-loading-reserve" aria-hidden />
-                  }
-                >
-                  <RegisterRowsSkeleton
-                    kind="recycle"
-                    list="Deleted records"
-                    label="Loading deleted records…"
-                  />
-                </DelayedSkeleton>
+                <RegisterRowsSkeleton
+                  kind="recycle"
+                  list="Deleted records"
+                  label="Loading deleted records…"
+                />
               ) : (summary?.total ?? 0) === 0 ? (
                 <Empty className="register-empty">
                   <EmptyHeader>

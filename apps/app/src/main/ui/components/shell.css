@@ -1059,8 +1059,7 @@
     white-space: nowrap;
   }
   .shell-scroll,
-  .shell-tab-pane.shell-scroll,
-  .settings-task-workspace.shell-scroll {
+  .shell-tab-pane.shell-scroll {
     scroll-padding-top: calc(var(--work-heading-h, 0px) + var(--space-3));
   }
 }
@@ -1076,8 +1075,7 @@
   animation-play-state: paused !important;
 }
 
-.settings-retained-workspace,
-.settings-task-workspace {
+.settings-retained-workspace {
   grid-area: 1 / 1;
   min-width: 0;
   min-height: 0;
@@ -2203,10 +2201,10 @@
      --background fill and a top hairline over the scrolling fields. */
   .work-page-actions {
     position: sticky;
-    /* The bar rides above the soft keyboard instead of being covered by it:
-       edge-to-edge mode (setDecorFitsSystemWindows(false)) means the window
-       never resizes for the IME, and KeyboardInsetsPlugin exposes the occlusion
-       to the page through --keyboard-inset. */
+    /* The bar rests on the soft keyboard instead of being covered by it: the
+       window never resizes for the keyboard, so its end height comes through
+       --keyboard-inset, written once. keyboard-inset.ts glides the bar there
+       with a transform. */
     bottom: var(--keyboard-inset, 0px);
     z-index: var(--z-sticky);
     margin-inline: calc(-1 * max(var(--gutter), var(--safe-area-inset-left)))
@@ -2228,6 +2226,23 @@
     > [data-slot="button"]:not([data-shape="circle"], [data-size^="icon"]) {
     min-inline-size: fit-content;
     flex: 1 1 0;
+  }
+  /* While someone types, the form needs the room more than the second row of
+     buttons: the bar keeps its main button and gives the others back with the
+     keyboard. The strip under the bar hides the page in the one-frame seam
+     between the gliding bar and the keys. */
+  :root[data-keyboard-open="true"]
+    .work-page-actions:has(> [data-variant="default"])
+    > :not([data-variant="default"]) {
+    display: none;
+  }
+  .work-page-actions::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    block-size: var(--space-7);
+    background: var(--background);
+    pointer-events: none;
   }
   /* The floating action leaves only its marker span in the header on phone, so
      the action cell must not reserve a row below the page title. A floating
@@ -2817,11 +2832,9 @@
     gap: var(--space-2-5);
     pointer-events: auto;
   }
-  /* Where the platform reports the keyboard in one step, the bar follows it on
-     the shared morph curve instead of jumping; a platform that animates the
-     inset itself moves `translate` frame by frame already. */
-  :root[data-keyboard-animated="false"] .phone-search-bar {
-    transition: translate var(--duration-morph-open) var(--ease-morph);
+  /* The keyboard's end height arrives once; the bar glides there beside it. */
+  .phone-search-bar {
+    transition: translate var(--duration-keyboard) var(--ease-keyboard);
   }
   .phone-search-pill {
     display: flex;
@@ -3108,7 +3121,7 @@
     .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
       .mobile-nav-trigger[data-slot="button"],
     .mobile-shell-header-backdrop,
-    :root[data-keyboard-animated="false"] .phone-search-bar {
+    .phone-search-bar {
       transition: none;
     }
   }

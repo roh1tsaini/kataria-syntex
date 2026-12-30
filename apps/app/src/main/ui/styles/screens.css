@@ -219,27 +219,6 @@
   line-height: var(--leading-body);
 }
 
-/* A notice says something just changed, so it settles into place once instead
-   of blinking in. Opacity and transform only, on the shared enter timing, and
-   the animation ends at the element's resting style. */
-@media (prefers-reduced-motion: no-preference) {
-  .screen-notice {
-    animation: screen-notice-enter var(--duration-morph-open) var(--ease-morph)
-      backwards;
-  }
-}
-
-@keyframes screen-notice-enter {
-  from {
-    opacity: 0;
-    transform: translateY(calc(-1 * var(--space-1)));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 .screen-notice-error,
 .screen-notice[data-tone="error"] {
   border-color: color-mix(
@@ -581,19 +560,6 @@
 @media (width >= 768px) {
   .register-empty {
     margin: var(--space-4);
-  }
-}
-
-/* Floor for a register card whose rows are still behind the loading delay:
- * during the 180ms wait the card keeps real room instead of collapsing into
- * a border-only sliver that jumps when the skeleton paints. */
-.register-loading-reserve {
-  min-block-size: 14rem;
-}
-
-@media (width < 768px) {
-  .register-loading-reserve {
-    min-block-size: 12rem;
   }
 }
 
@@ -1298,27 +1264,9 @@
   gap: var(--space-unit);
 }
 
-@keyframes register-chip-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 .register-filter-chip {
   min-width: 0;
   text-align: left;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .register-filter-chip {
-    animation: register-chip-enter var(--duration-fast) var(--ease-out)
-      backwards;
-  }
 }
 
 .register-filter-chip > span {
@@ -2838,16 +2786,6 @@ button.receipt-title {
      frame, so a page transition transform never becomes its containing block.
      Measuring the single-line label width lets the pill morph smoothly between
      its exact width and a 1:1 icon circle on the shared morph curve. */
-  @keyframes page-primary-action-enter {
-    from {
-      opacity: 0;
-      transform: scale(0.95);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
   .page-primary-action {
     --fab-icon-size: calc(var(--icon-size) + 2px);
     contain: layout style;
@@ -2942,15 +2880,6 @@ button.receipt-title {
     white-space: nowrap;
   }
   @media (prefers-reduced-motion: no-preference) {
-    /* Only a page that had no floating action enters through the animation:
-       a route-to-route swap marks the incoming capsule with
-       data-fab-handoff (page-primary-action.tsx), so the outgoing pill
-       disappears and this one is already there at full opacity. */
-    .mobile-primary-action-host:not([data-search-open="true"])
-      > .page-primary-action:not([data-fab-handoff]) {
-      animation: page-primary-action-enter var(--duration-morph-open)
-        var(--ease-morph) backwards;
-    }
     .page-primary-action {
       transition:
         background-color var(--duration-fast) var(--ease-out),

@@ -520,12 +520,10 @@ export function watchAndroidResume(onResume: () => void): () => void {
 // ── Keyboard insets (soft keyboard occlusion) ─────────────────────────────────
 
 /** One keyboard observation from the host: how much of the layout viewport
- *  the soft keyboard covers, whether the platform already animates that
- *  coverage frame by frame, and where the visible area ends in layout
- *  viewport CSS px. Android also reports the system bar safe areas. */
+ *  the soft keyboard covers once it settles, and where the visible area ends
+ *  in layout viewport CSS px. Android also reports the system bar safe areas. */
 export type KeyboardInsetSample = {
   inset: number;
-  animated: boolean;
   visibleBottom: number;
   /** Bottom of the real fixed containing block in layout CSS px. */
   fixedBottom: number;
@@ -539,6 +537,7 @@ export type KeyboardInsetSample = {
  *  plus the safe areas, in CSS px. */
 type KeyboardInsetsState = {
   inset: number;
+  /** API 30+: the WebView keeps its full height under the keyboard. */
   animated: boolean;
   safeTop: number;
   safeRight: number;
@@ -731,7 +730,7 @@ type AndroidKeyboardInput = {
   baselineFixedBottom: number;
   baselineWidth: number;
   innerWidth: number;
-  /** True on API 30+, where the plugin animates padding and zeroes the IME
+  /** True on API 30+, where the plugin hands the WebView zeroed IME
    *  insets, so the WebView layout never shrinks for the keyboard. */
   animated?: boolean;
 };
@@ -897,7 +896,6 @@ function visualViewportKeyboardListener(
     keyboardWasOpen = reading.keyboardOpen;
     return {
       inset: reading.inset,
-      animated: false,
       visibleBottom: reading.visibleBottom,
       fixedBottom,
       keyboardOpen: reading.keyboardOpen,
@@ -942,11 +940,9 @@ export function subscribeKeyboardInset(
     return visualViewportKeyboardListener(onChange);
   }
   const probe = createFixedBottomProbe();
-  // An animated IME only moves native padding: this WebView's layout (and the
-  // probe) never changes between its 60-120Hz frames, so the read is cached
-  // and refreshed on window resize instead of forcing layout per frame. A
-  // stepped report or a closed keyboard still reads it, which keeps the
-  // double-subtraction guard exact on API 24-29.
+  // On API 30+ the keyboard never changes this WebView's layout, so the read
+  // is cached and refreshed on window resize. An older report or a closed
+  // keyboard still reads it, which keeps the double-subtraction guard exact.
   let cachedFixedBottom = probe.read();
   const refreshFixedBottom = () => {
     cachedFixedBottom = probe.read();
@@ -976,7 +972,6 @@ export function subscribeKeyboardInset(
     });
     return {
       inset: reading.inset,
-      animated: state.animated,
       visibleBottom: reading.visibleBottom,
       fixedBottom,
       keyboardOpen: reading.keyboardOpen,

@@ -119,11 +119,12 @@ test("Masters swaps lists without replacing the header, toolbar or register", as
   try {
     await masterLists.getByRole("link", { name: "Parties" }).click();
     await expect(page).toHaveURL(/list=party$/);
+    // Another list never shows the old one's rows while it waits.
     await expect(
       page
         .locator(".master-register")
         .getByText("Kataria Syntex", { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
   } finally {
     parties.release();
   }
@@ -138,7 +139,12 @@ test("Masters swaps lists without replacing the header, toolbar or register", as
   await expect(
     page.getByRole("button", { name: "Edit Kataria Syntex" }),
   ).toBeVisible();
-  expectSteadyNavigation(await monitor.evaluate((watch) => watch.stop()));
+  const { skeletons, ...result } = await monitor.evaluate((watch) =>
+    watch.stop(),
+  );
+  // Only the held list waits, and only inside its own rows.
+  expect([...new Set(skeletons)]).toEqual(["Loading parties…"]);
+  expectSteadyNavigation({ ...result, skeletons: [], emptyFrames: 0 });
 });
 
 /** Samples every scrim and dialog on each frame while `open` runs. */

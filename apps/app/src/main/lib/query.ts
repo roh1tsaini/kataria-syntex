@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, type QueryKey } from "@tanstack/react-query";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
@@ -55,3 +55,16 @@ registerDataCache(() => {
   void appQueryClient.cancelQueries().catch(() => undefined);
   appQueryClient.clear();
 });
+
+/**
+ * Keeps the rows on screen while a search, a filter or a sort asks for new
+ * ones, but only for the same list. Another tab, list or company never shows
+ * the old one's rows under its own heading: it shows its own loading frame.
+ */
+export function keepRowsWhen(sameList: (queryKey: QueryKey) => boolean) {
+  return <T>(
+    previous: T | undefined,
+    query: { queryKey: QueryKey } | undefined,
+  ): T | undefined =>
+    query && sameList(query.queryKey) ? previous : undefined;
+}

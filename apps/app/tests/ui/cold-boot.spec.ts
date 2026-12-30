@@ -160,7 +160,6 @@ for (const { path, hasSummary } of [
     // skeleton bars and the phone notes reserve must clear too: the boxes
     // below are measured against a strip holding real figures and notes.
     await expect(page.locator(".metric-strip .ui-skeleton")).toHaveCount(0);
-    await expect(page.locator(".register-loading-reserve")).toHaveCount(0);
 
     const loadedBoxes = await frameBoxes(page);
     expect(

@@ -996,18 +996,6 @@ export function OrderForm({
                 onInvalidChange={setInvalidDue}
               />
             </div>
-            {duplicates.length > 0 && (
-              <ScreenNotice tone="warning">
-                Possible duplicate:{" "}
-                {duplicates
-                  .map(
-                    (match) =>
-                      `${formatOrderNumber(match.orderNumber)} · ${match.denier}${match.colorName ? ` · ${match.colorName}` : ""}`,
-                  )
-                  .join(", ")}
-                . You can still save.
-              </ScreenNotice>
-            )}
             <div className="job-section">
               <h2 className="section-title">Items</h2>
               {phone ? (
@@ -1180,6 +1168,18 @@ export function OrderForm({
                 onChange={(event) => setNotes(event.target.value)}
               />
             </Field>
+            {duplicates.length > 0 && (
+              <ScreenNotice tone="warning">
+                Possible duplicate:{" "}
+                {duplicates
+                  .map(
+                    (match) =>
+                      `${formatOrderNumber(match.orderNumber)} · ${match.denier}${match.colorName ? ` · ${match.colorName}` : ""}`,
+                  )
+                  .join(", ")}
+                . You can still save.
+              </ScreenNotice>
+            )}
           </div>
         </fieldset>
       </form>

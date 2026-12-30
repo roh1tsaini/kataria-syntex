@@ -4,6 +4,7 @@ import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/ui/lib/cn";
 import { useDeferredOpen } from "@/ui/hooks/use-deferred-open";
+import { useWindowHandoff, type WindowRole } from "@/ui/lib/window-handoff";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import {
   SheetHostContext,
@@ -16,6 +17,9 @@ import { CloseButton } from "@/ui/components/icon-button";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 
+/** True for a dialog that took over from one already on screen. */
+const DialogTakeoverContext = React.createContext(false);
+
 /** Closes the choice shown inside an open phone form island, if any. */
 const DialogChoiceCloseContext = React.createContext<React.RefObject<
   (() => void) | null
@@ -25,42 +29,48 @@ function Dialog({
   onOpenChange,
   children,
   open,
-  instant = false,
+  handoff = "popup",
   ...props
 }: DialogPrimitive.Root.Props & {
-  /** Shows a dialog that mounts open in its first frame. For a window that
-   *  takes over from its own loading frame or from the window under it. */
-  instant?: boolean;
+  /** What this dialog is to the ones before and after it: a `loading` window
+   *  gives way to the real one, a `window` also takes over from the window it
+   *  was opened from. Taking over shows it at once (`useWindowHandoff`). */
+  handoff?: WindowRole;
 }) {
+  const takesOver = useWindowHandoff(handoff);
   // A dialog or sheet that mounts already open (a lazy action sheet, the
   // master form, a loading island) would otherwise skip Base UI's
   // `data-starting-style` frame and appear at rest with no enter motion.
-  const deferredOpen = useDeferredOpen(open === true && !instant);
+  const deferredOpen = useDeferredOpen(open === true && !takesOver);
   const closeChoice = React.useRef<(() => void) | null>(null);
   return (
-    <DialogChoiceCloseContext.Provider value={closeChoice}>
-      <DialogPrimitive.Root
-        data-slot="dialog"
-        {...(open === undefined ? {} : { open: instant ? open : deferredOpen })}
-        onOpenChange={(open, details) => {
-          // A tap on the backdrop while a field choice fills the island only
-          // goes back to the form; the form's draft stays.
-          if (
-            !open &&
-            details.reason === "outside-press" &&
-            closeChoice.current
-          ) {
-            details.cancel();
-            closeChoice.current();
-            return;
-          }
-          onOpenChange?.(open, details);
-        }}
-        {...props}
-      >
-        {children}
-      </DialogPrimitive.Root>
-    </DialogChoiceCloseContext.Provider>
+    <DialogTakeoverContext.Provider value={takesOver}>
+      <DialogChoiceCloseContext.Provider value={closeChoice}>
+        <DialogPrimitive.Root
+          data-slot="dialog"
+          {...(open === undefined
+            ? {}
+            : { open: takesOver ? open : deferredOpen })}
+          onOpenChange={(open, details) => {
+            // A tap on the backdrop while a field choice fills the island only
+            // goes back to the form; the form's draft stays.
+            if (
+              !open &&
+              details.reason === "outside-press" &&
+              closeChoice.current
+            ) {
+              details.cancel();
+              closeChoice.current();
+              return;
+            }
+            onOpenChange?.(open, details);
+          }}
+          {...props}
+        >
+          {children}
+        </DialogPrimitive.Root>
+      </DialogChoiceCloseContext.Provider>
+    </DialogTakeoverContext.Provider>
   );
 }
 
@@ -107,6 +117,7 @@ function DialogContent({
   overlayClassName?: string;
   keepMounted?: boolean;
 }) {
+  const takesOver = React.useContext(DialogTakeoverContext) || undefined;
   const phone = useFormFactor();
   const wide = useWideLayout();
   const sheet = phone && presentation === "form";
@@ -137,6 +148,9 @@ function DialogContent({
   const focusIslandTitle = React.useCallback(() => {
     const popup = popupNode.current;
     if (!popup) return true;
+    // The work inside may have put the caret where it starts already.
+    const active = document.activeElement;
+    if (active !== popup && popup.contains(active)) return false;
     return (
       popup.querySelector<HTMLElement>('[data-slot="dialog-title"]') ?? popup
     );
@@ -155,6 +169,7 @@ function DialogContent({
     <DialogPortal keepMounted={keepMounted}>
       <DialogOverlay
         forceRender={presentation !== "fullscreen"}
+        data-takeover={takesOver}
         data-presentation={presentation}
         className={overlayClassName}
         {...sheetScrim(sheetMotion)}
@@ -163,6 +178,7 @@ function DialogContent({
         ref={popupRef}
         initialFocus={resolvedInitialFocus}
         data-slot="dialog-content"
+        data-takeover={takesOver}
         data-presentation={presentation}
         {...sheetSurface(sheetMotion)}
         data-has-close={showCloseButton ? "true" : undefined}

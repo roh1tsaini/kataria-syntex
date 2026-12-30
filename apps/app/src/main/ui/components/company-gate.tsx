@@ -3,7 +3,6 @@ import { useLocation } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { ACCESS_AREAS, canView } from "@kataria-syntex/shared/access";
 import { useMasters } from "@/store/masters";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 
 const CompanyLoadError = lazy(() =>
@@ -57,7 +56,7 @@ export function CompanyGate({
   // hidden under a second one with a second floating button. A page that never
   // waited keeps the shell's boundary, which holds the previous page meanwhile.
   const [waited] = useState(pending);
-  const skeleton = <DelayedSkeleton>{routeSkeleton(pathname)}</DelayedSkeleton>;
+  const skeleton = routeSkeleton(pathname);
   if (!pending)
     return waited ? (
       <Suspense fallback={skeleton}>{children}</Suspense>

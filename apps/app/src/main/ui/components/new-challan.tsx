@@ -2,8 +2,10 @@ import { Suspense, useState } from "react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { ChallanTypeSetting } from "@kataria-syntex/shared/challan-core";
 import {
+  preferredChallanKind,
   preferredChallanType,
   useChallanTypeChoices,
+  workFormForChallanType,
 } from "@/lib/challan-types";
 import { lazyRoute } from "@/lib/lazy-route";
 import { useAccess } from "@/ui/hooks/use-access";
@@ -72,8 +74,11 @@ export function NewChallan({
 
   const loading = (
     <FormLayerSkeleton
-      form={(type?.challanType ?? use) === "job_work" ? "jobWork" : "challan"}
+      form={workFormForChallanType(
+        type?.challanType ?? use ?? preferredChallanKind(companyId, use),
+      )}
       title="New challan"
+      nextNumber={type?.nextChallanNo}
       onBack={onBack}
     />
   );
@@ -107,7 +112,9 @@ export function NewChallan({
       <LazyLoadBoundary
         fallback={failed("This page could not load. Close it and try again.")}
       >
-        <Suspense fallback={<ChallanTypeFormSkeleton onBack={onBack} />}>
+        <Suspense
+          fallback={<ChallanTypeFormSkeleton first use={use} onBack={onBack} />}
+        >
           <ChallanTypeForm
             companyId={companyId}
             first

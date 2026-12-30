@@ -207,35 +207,35 @@ describe("planPageTransition", () => {
 
   test("a route change arrives with a scroll reset on wide", () => {
     expect(planPageTransition("/orders", "/challans", wide)).toEqual({
-      kind: "enter",
+      kind: "instant",
       resetScroll: true,
     });
   });
 
   test("a route change arrives with a scroll reset on phone", () => {
     expect(planPageTransition("/orders", "/challans", phone)).toEqual({
-      kind: "enter",
+      kind: "instant",
       resetScroll: true,
     });
   });
 
   test("a route change wins over an open task layer", () => {
     expect(planPageTransition("/job-work?task=a", "/orders", phone)).toEqual({
-      kind: "enter",
+      kind: "instant",
       resetScroll: true,
     });
   });
 
   test("a wide task change arrives without a scroll reset", () => {
     expect(planPageTransition("/job-work", "/job-work?task=a", wide)).toEqual({
-      kind: "enter",
+      kind: "instant",
       resetScroll: false,
     });
     expect(
       planPageTransition("/job-work?task=a", "/job-work?task=b", wide),
-    ).toEqual({ kind: "enter", resetScroll: false });
+    ).toEqual({ kind: "instant", resetScroll: false });
     expect(planPageTransition("/job-work?task=a", "/job-work", wide)).toEqual({
-      kind: "enter",
+      kind: "instant",
       resetScroll: false,
     });
   });
@@ -256,7 +256,7 @@ describe("planPageTransition", () => {
   test("a wide entry change arrives", () => {
     expect(
       planPageTransition("/challans?entry=a", "/challans?entry=b", wide),
-    ).toEqual({ kind: "enter", resetScroll: false });
+    ).toEqual({ kind: "instant", resetScroll: false });
   });
 
   test("a phone task layer going deeper pushes", () => {
@@ -285,17 +285,17 @@ describe("planPageTransition", () => {
   test("a same-depth phone layer change arrives", () => {
     expect(
       planPageTransition("/job-work?task=a", "/job-work?task=b", phone),
-    ).toEqual({ kind: "enter", resetScroll: false });
+    ).toEqual({ kind: "instant", resetScroll: false });
     expect(
       planPageTransition("/challans?entry=a", "/challans?entry=b", phone),
-    ).toEqual({ kind: "enter", resetScroll: false });
+    ).toEqual({ kind: "instant", resetScroll: false });
     expect(
       planPageTransition(
         "/settings?section=profile",
         "/settings?section=account",
         phone,
       ),
-    ).toEqual({ kind: "enter", resetScroll: false });
+    ).toEqual({ kind: "instant", resetScroll: false });
   });
 
   test("a floating sheet is not a page layer on phone or wide", () => {
@@ -404,7 +404,7 @@ describe("planPageTransition", () => {
         "/orders",
         phone,
       ),
-    ).toEqual({ kind: "enter", resetScroll: true });
+    ).toEqual({ kind: "instant", resetScroll: true });
   });
 
   test("reduced motion always swaps instantly", () => {

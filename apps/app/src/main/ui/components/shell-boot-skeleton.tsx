@@ -10,19 +10,19 @@ import {
   X,
 } from "lucide-react";
 
-import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { ThreadsWordmark } from "@/ui/components/brand";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { sectionsFor } from "@/ui/components/nav-config";
+import { SECTIONS, sectionsFor } from "@/ui/components/nav-config";
 import { workTabPath } from "@/lib/work-route";
 import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { SidebarIcon } from "@/ui/components/icon-button";
 import { Button } from "@/ui/components/ui/button";
-import { routeSkeleton } from "@/ui/components/page-skeletons";
+import { pageHasRegister, routeSkeleton } from "@/ui/components/page-skeletons";
+import { TextBar } from "@/ui/components/motion";
+import { lastCompanyName } from "@/ui/lib/loaded-shape";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
-import { useSkeletonPresence } from "@/ui/hooks/use-loading-delay";
 import { cn } from "@/ui/lib/cn";
 import {
   useDocumentShellMounted,
@@ -51,13 +51,6 @@ import "@/ui/components/process-overview.css";
  * would add boot weight for labels nobody can hover.
  */
 
-/** Settings is the one boot skeleton without register content (it renders
- *  list rows); every other route, including the home fallback, holds a
- *  register, receipt cards or their loading frame. */
-function bootRouteHasRegister(pathname: string): boolean {
-  return (pathname.replace(/\/+$/, "") || "/") !== "/settings";
-}
-
 export function ShellBootSkeleton() {
   const phone = useFormFactor();
   const sidebarOpen = useSidebarOpen();
@@ -70,7 +63,8 @@ export function ShellBootSkeleton() {
   const navSections = sectionsFor(user, { downloads: !phone });
   // Mirrors the shell's own top bar: Settings' wide overlay is tabbed, and
   // every other tabbed route boots with the strip.
-  const tabRoute = navSections
+  // Before the device knows who is signed in, the page still has its strip.
+  const tabRoute = (user ? navSections : SECTIONS)
     .flatMap((section) => section.items)
     .find((item) => item.to === workTabPath(pathname));
   const tabbed =
@@ -95,7 +89,6 @@ export function ShellBootSkeleton() {
     (pathname === "/settings"
       ? { to: "/settings", label: "Settings", icon: SettingsIcon }
       : undefined);
-  useSkeletonPresence(true);
 
   return (
     <PhonePrimaryActionHostContext.Provider
@@ -169,7 +162,7 @@ export function ShellBootSkeleton() {
                           type="button"
                           variant="ghost"
                           shape="control"
-                          aria-label={`Company: ${COMPANY_DETAILS.name}`}
+                          aria-label="Company"
                           className="company-switcher company-switcher-sidebar"
                           disabled
                         >
@@ -178,7 +171,9 @@ export function ShellBootSkeleton() {
                           </span>
                           <span className="company-switcher-text">
                             <span className="company-switcher-label">
-                              {COMPANY_DETAILS.name}
+                              {lastCompanyName() ?? (
+                                <TextBar className="w-28" />
+                              )}
                             </span>
                           </span>
                           <ChevronDown
@@ -191,7 +186,7 @@ export function ShellBootSkeleton() {
                           type="button"
                           variant="ghost"
                           shape="control"
-                          aria-label={`Company: ${COMPANY_DETAILS.name}`}
+                          aria-label="Company"
                           className="company-switcher company-switcher-rail"
                           disabled
                         >
@@ -247,7 +242,7 @@ export function ShellBootSkeleton() {
             className="app-shell-col"
             data-topbar={!phone && topbar ? "true" : undefined}
             data-register={
-              phone && bootRouteHasRegister(pathname) ? "true" : undefined
+              phone && pageHasRegister(pathname) ? "true" : undefined
             }
           >
             {phone ? (
@@ -333,9 +328,7 @@ export function ShellBootSkeleton() {
                   className={cn("shell-page-stage", tabbed && "shell-tab-page")}
                   aria-hidden
                 >
-                  {/* A pathname outside the shell route set falls back to the
-                    home skeleton, exactly as the boot frame always has. */}
-                  {routeSkeleton(pathname) ?? routeSkeleton("/")}
+                  {routeSkeleton(pathname)}
                 </div>
               </main>
             </div>

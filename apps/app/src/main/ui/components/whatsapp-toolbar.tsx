@@ -7,18 +7,23 @@ import {
   type WhatsAppState,
 } from "@/lib/platform-whatsapp";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import { toast } from "@/ui/components/toast";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
+import { Spinner } from "@/ui/components/ui/spinner";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 
+let accountsDialogLoaded = false;
 const WhatsAppAccountsDialog = lazyRoute(() =>
-  import("./whatsapp-accounts-dialog").then((module) => ({
-    default: module.WhatsAppAccountsDialog,
-  })),
+  import("./whatsapp-accounts-dialog").then((module) => {
+    accountsDialogLoaded = true;
+    return { default: module.WhatsAppAccountsDialog };
+  }),
 );
+warmLater(WhatsAppAccountsDialog.preload);
 
 const PRIMARY_ACCOUNT_ID = "default";
 
@@ -92,10 +97,18 @@ export function WhatsAppToolbar({
   onTabOut,
 }: ToolbarProps) {
   const [accountsOpen, setAccountsOpen] = useState(false);
+  const [accountsPending, setAccountsPending] = useState(false);
   const [openedByKeyboard, setOpenedByKeyboard] = useState(false);
   const [accountsMounted, setAccountsMounted] = useState(false);
   const [accountsClosing, setAccountsClosing] = useState(false);
   const [accountsRetry, setAccountsRetry] = useState(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [reloading, setReloading] = useState(false);
   const [switching, setSwitching] = useState(false);
   const { confirm, dialog } = useConfirm();
@@ -140,12 +153,34 @@ export function WhatsAppToolbar({
   }, [loading]);
 
   function openAccounts(byKeyboard = false) {
-    if (!state) return;
+    if (!state || accountsPending) return;
     setOpenedByKeyboard(byKeyboard);
-    onCover(true);
-    setAccountsMounted(true);
-    setAccountsClosing(false);
-    setAccountsOpen(true);
+    if (accountsDialogLoaded) {
+      onCover(true);
+      setAccountsMounted(true);
+      setAccountsClosing(false);
+      setAccountsOpen(true);
+      return;
+    }
+    setAccountsPending(true);
+    void WhatsAppAccountsDialog.preload()
+      .then(() => {
+        if (!mountedRef.current) return;
+        onCover(true);
+        setAccountsMounted(true);
+        setAccountsClosing(false);
+        setAccountsOpen(true);
+      })
+      .catch(() => {
+        if (!mountedRef.current) return;
+        onCover(true);
+        setAccountsMounted(true);
+        setAccountsClosing(false);
+        setAccountsOpen(true);
+      })
+      .finally(() => {
+        if (mountedRef.current) setAccountsPending(false);
+      });
   }
 
   function onAccountsOpenChange(next: boolean) {
@@ -285,13 +320,14 @@ export function WhatsAppToolbar({
           aria-label={`WhatsApp account: ${activeLabel}, ${statusText}. Manage accounts`}
           aria-haspopup="dialog"
           aria-expanded={accountsOpen}
+          aria-busy={accountsPending || undefined}
           data-popup-open={accountsOpen ? "" : undefined}
           {...accountTooltip}
           onMouseEnter={preloadAccounts}
           onFocus={preloadAccounts}
           // A click made with Enter or Space carries no pointer detail.
           onClick={(event) => openAccounts(event.detail === 0)}
-          disabled={!state}
+          disabled={!state || accountsPending}
         >
           <span
             className="whatsapp-account-status"
@@ -299,7 +335,11 @@ export function WhatsAppToolbar({
             aria-hidden="true"
           />
           <span className="whatsapp-account-label">{activeLabel}</span>
-          <ChevronDown aria-hidden="true" />
+          {accountsPending ? (
+            <Spinner aria-hidden />
+          ) : (
+            <ChevronDown aria-hidden="true" />
+          )}
         </Button>
 
         <Button

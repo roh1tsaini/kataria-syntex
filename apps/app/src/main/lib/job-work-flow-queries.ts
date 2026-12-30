@@ -112,6 +112,45 @@ export function jobWorkLotsQuery(
   });
 }
 
+/** True when a cached lots query belongs to the same account, company and tab. */
+export function sameJobWorkLotsList(
+  queryKey: readonly unknown[],
+  account: string | null,
+  company: string,
+  state: JobWorkLotsQuery["state"],
+): boolean {
+  const criteria = queryKey[4];
+  return (
+    queryKey[0] === "job-work-flow" &&
+    queryKey[1] === account &&
+    queryKey[2] === company &&
+    queryKey[3] === "lots" &&
+    typeof criteria === "object" &&
+    criteria !== null &&
+    "state" in criteria &&
+    criteria.state === state
+  );
+}
+
+/** True when a cached Tracker query belongs to the same account, company and tab. */
+export function sameTrackerTab(
+  queryKey: readonly unknown[],
+  account: string | null,
+  company: string,
+  tab: TrackerQuery["tab"],
+): boolean {
+  const criteria = queryKey[3];
+  return (
+    queryKey[0] === "tracker" &&
+    queryKey[1] === account &&
+    queryKey[2] === company &&
+    typeof criteria === "object" &&
+    criteria !== null &&
+    "tab" in criteria &&
+    criteria.tab === tab
+  );
+}
+
 export function jobWorkWorkersQuery(account: string | null, company: string) {
   return queryOptions({
     queryKey: flowQueryKeys.workers(account, company),

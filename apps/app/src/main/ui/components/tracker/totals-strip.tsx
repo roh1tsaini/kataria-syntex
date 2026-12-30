@@ -29,6 +29,32 @@ export const TRACKER_ORDER_TOTALS: readonly TotalItem[] = [
   "Weight diff",
 ].map((label) => ({ label }));
 
+/** The figures the No order view totals, in their order on the strip. */
+export const TRACKER_NO_ORDER_TOTALS: readonly TotalItem[] = [
+  "Sent",
+  "Good",
+  "Rejected",
+  "Lost",
+  "Delivered",
+  "Weight diff",
+].map((label) => ({ label }));
+
+/** The figures the By job worker view totals, in their order on the strip. */
+export const TRACKER_WORKER_TOTALS: readonly TotalItem[] = [
+  "Sent",
+  "Good",
+  "Rejected",
+  "Lost",
+  "Still there",
+  "Weight diff",
+].map((label) => ({ label }));
+
+export function trackerTotalsForView(view: TrackerView): readonly TotalItem[] {
+  if (view === "workers") return TRACKER_WORKER_TOTALS;
+  if (view === "noOrder") return TRACKER_NO_ORDER_TOTALS;
+  return TRACKER_ORDER_TOTALS;
+}
+
 /**
  * Tracker's totals. Every figure keeps its own line and a kg line under it,
  * filled or not, so the strip has one height while loading, when empty and

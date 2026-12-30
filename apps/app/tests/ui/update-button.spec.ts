@@ -275,7 +275,10 @@ test("Settings opens again over the same tabs", async ({ page, isMobile }) => {
   await page.goto("/orders");
   await ready(page);
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.locator(".settings-nav-item", { hasText: "Controls" }).click();
+  await page
+    .getByRole("dialog")
+    .locator(".settings-nav-item", { hasText: "Controls" })
+    .click();
   await expect(page).toHaveURL(/section=controls/);
   await idle(page, 60, true);
   await page.clock.runFor(60_000);

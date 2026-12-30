@@ -21,7 +21,13 @@ import {
 } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ChartColumn, ChevronRight, Factory, SearchX } from "lucide-react";
+import {
+  Building2,
+  ChartColumn,
+  ChevronRight,
+  Factory,
+  SearchX,
+} from "lucide-react";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { roundKg } from "@kataria-syntex/shared/weight";
 import type {
@@ -29,11 +35,14 @@ import type {
   TrackerEntry,
   TrackerTotals,
 } from "@kataria-syntex/shared/job-work-flow";
-import { readTracker } from "@kataria-syntex/app-core/job-work-flow";
-import { useAccess } from "@/ui/hooks/use-access";
-import { jobWorkWorkersQuery, trackerQuery } from "@/lib/job-work-flow-queries";
+import { useAccess, useIsManager } from "@/ui/hooks/use-access";
+import {
+  jobWorkWorkersQuery,
+  sameTrackerTab,
+  trackerQuery,
+} from "@/lib/job-work-flow-queries";
 import { masterListQuery } from "@/lib/masters-api";
-import { registerAccountKey } from "@/lib/query";
+import { keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { useMasters } from "@/store/masters";
 import { TrackerRowsSkeleton } from "@/ui/components/flow-skeletons";
@@ -88,9 +97,11 @@ import {
 import {
   TotalsStrip,
   TrackerViewSwitch,
+  trackerTotalsForView,
   type TotalItem,
   type TrackerView,
 } from "@/ui/components/tracker/totals-strip";
+import { RegisterCard } from "@/ui/components/register-chrome";
 import { TrackerStoryDialog } from "@/ui/components/tracker/tracker-story";
 import "@/ui/components/tracker/tracker.css";
 
@@ -230,6 +241,15 @@ function buildWorkerTotals(
       muted: diff.muted,
     },
   ];
+}
+
+function buildErrorTotals(view: TrackerView): TotalItem[] {
+  return trackerTotalsForView(view).map((item) => ({
+    label: item.label,
+    primary: "-",
+    secondary: null,
+    muted: true,
+  }));
 }
 
 function QtyCell({
@@ -901,8 +921,11 @@ export function TrackerPage() {
   const user = useAuth((state) => state.user);
   const canOpenOrders = useAccess("orders").view;
   const canOpenJobWork = useAccess("job_work").view;
+  const manager = useIsManager();
   const account = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId) ?? "";
+  const companiesLoaded = useMasters((state) => state.companiesLoaded);
+  const noCompany = companiesLoaded && !companyId;
   const parties = useMasters((state) => state.parties);
   const qualities = useMasters((state) => state.qualities);
   const phone = useFormFactor();
@@ -973,44 +996,42 @@ export function TrackerPage() {
   const entriesQuery = useInfiniteQuery({
     ...trackerQuery(account, criteria),
     enabled: Boolean(account && companyId && view !== "workers"),
-    placeholderData: (previous, nextQuery) =>
-      nextQuery?.queryKey[1] === account && nextQuery?.queryKey[2] === companyId
-        ? previous
-        : undefined,
+    placeholderData: keepRowsWhen((queryKey) =>
+      sameTrackerTab(queryKey, account, companyId, trackerTab),
+    ),
   });
 
-  // Always fetch the lightweight no-order count so the "No order" tab shows
-  // how much advance yarn exists even on a huge order list.
-  const noOrderCountQuery = useQuery({
-    queryKey: [
-      "tracker",
-      account,
+  // Always fetch the no-order list with the same trackerQuery cache key so the
+  // "No order" tab hits the cache directly when direction is "desc", and keep
+  // the last known count while new filters load so the pill never blanks.
+  const noOrderCriteria = useMemo(
+    () => ({
+      company: companyId,
+      tab: "noOrder" as const,
+      worker: worker || undefined,
+      denier: denier || undefined,
+      color: color || undefined,
+      first: dateBounds?.first || undefined,
+      last: dateBounds?.last || undefined,
+      q: queryText || undefined,
+      direction: "desc" as const,
+    }),
+    [
       companyId,
-      "no-order-count",
       worker,
       denier,
       color,
-      dateBounds?.first ?? "",
-      dateBounds?.last ?? "",
+      dateBounds?.first,
+      dateBounds?.last,
       queryText,
     ],
-    enabled: Boolean(account && companyId),
-    queryFn: ({ signal }) =>
-      readTracker(
-        {
-          company: companyId,
-          tab: "noOrder",
-          worker: worker || undefined,
-          denier: denier || undefined,
-          color: color || undefined,
-          first: dateBounds?.first || undefined,
-          last: dateBounds?.last || undefined,
-          q: queryText || undefined,
-          direction: "desc",
-        },
-        undefined,
-        signal,
-      ),
+  );
+  const noOrderCountQuery = useInfiniteQuery({
+    ...trackerQuery(account, noOrderCriteria),
+    enabled: Boolean(account && companyId && view !== "noOrder"),
+    placeholderData: keepRowsWhen((queryKey) =>
+      sameTrackerTab(queryKey, account, companyId, "noOrder"),
+    ),
   });
 
   const workersQuery = useQuery({
@@ -1136,81 +1157,108 @@ export function TrackerPage() {
   const hasCriteria = Boolean(queryText) || activeFilters.length > 0;
 
   const isLoading =
-    view === "workers"
-      ? workersQuery.isLoading
-      : entriesQuery.isLoading && !firstPage;
+    Boolean(companyId) &&
+    (view === "workers"
+      ? workersQuery.isPending && !workersQuery.isError
+      : entriesQuery.isPending && !entriesQuery.isError && !firstPage);
   const isStale =
     view === "workers"
       ? workersQuery.isFetching && Boolean(workersQuery.data)
       : entriesQuery.isPlaceholderData ||
         (entriesQuery.isFetching && Boolean(firstPage));
-  const error = view === "workers" ? workersQuery.error : entriesQuery.error;
+  const error =
+    view === "workers"
+      ? workersQuery.error
+      : entriesQuery.isFetchNextPageError
+        ? null
+        : entriesQuery.error;
+  const totalsError =
+    view === "workers"
+      ? workersQuery.isError && !workersQuery.data
+      : Boolean(error && (!firstPage || entriesQuery.isPlaceholderData));
 
   const totalItems = useMemo<TotalItem[]>(() => {
+    if (totalsError) return buildErrorTotals(view);
     if (view === "workers") {
       return buildWorkerTotals(filteredWorkers);
     }
     if (firstPage) {
       return buildEntryTotals(firstPage.totals, trackerTab);
     }
-    return buildEntryTotals(
-      {
-        orderedCones: 0,
-        orderedKg: 0,
-        sentCones: 0,
-        sentKg: 0,
-        goodCones: 0,
-        goodKg: 0,
-        rejectedCones: 0,
-        rejectedOpenCones: 0,
-        lostCones: 0,
-        lostKg: 0,
-        deliveredCones: 0,
-        deliveredKg: 0,
-        leftCones: null,
-        leftKg: null,
-        weightDiffKg: null,
-      },
-      trackerTab,
-    );
-  }, [view, filteredWorkers, firstPage, trackerTab]);
+    return [...trackerTotalsForView(view)];
+  }, [totalsError, view, filteredWorkers, firstPage, trackerTab]);
 
   const count =
     view === "workers"
       ? workersQuery.data
         ? filteredWorkers.length
         : undefined
-      : firstPage
-        ? firstPage.count
-        : error
-          ? 0
-          : undefined;
+      : totalsError
+        ? undefined
+        : firstPage?.count;
 
   // The register answers with the filtered count alone, so the unfiltered one
-  // is read separately and only while something narrows the list.
-  const totalQuery = useQuery({
-    queryKey: ["tracker", account, companyId, "total", trackerTab],
+  // is read separately and only while something narrows the list. Reusing
+  // trackerQuery hits the cache when the unfiltered tab was already loaded.
+  const totalQuery = useInfiniteQuery({
+    ...trackerQuery(account, {
+      company: companyId,
+      tab: trackerTab,
+      direction: "desc",
+    }),
     enabled: Boolean(account && companyId && hasCriteria && view !== "workers"),
-    queryFn: ({ signal }) =>
-      readTracker(
-        { company: companyId, tab: trackerTab, direction: "desc" },
-        undefined,
-        signal,
-      ),
+    placeholderData: keepRowsWhen((queryKey) =>
+      sameTrackerTab(queryKey, account, companyId, trackerTab),
+    ),
   });
   const total =
     view === "workers"
       ? workersQuery.data?.workers.length
-      : hasCriteria
-        ? totalQuery.data?.count
-        : count;
+      : totalsError
+        ? undefined
+        : hasCriteria
+          ? totalQuery.data?.pages[0]?.count
+          : count;
+
+  const rawNoOrderCount =
+    view === "noOrder"
+      ? (firstPage?.count ?? noOrderCountQuery.data?.pages[0]?.count)
+      : noOrderCountQuery.data?.pages[0]?.count;
+  const noOrderScope = `${account ?? ""}|${companyId}`;
+  const [keptNoOrderCount, setKeptNoOrderCount] = useState<{
+    scope: string;
+    count: number;
+  } | null>(null);
+  const noOrderCountFresh =
+    view === "noOrder"
+      ? Boolean(firstPage && !entriesQuery.isPlaceholderData)
+      : Boolean(
+          noOrderCountQuery.data?.pages[0] &&
+          !noOrderCountQuery.isPlaceholderData,
+        );
+  if (
+    noOrderCountFresh &&
+    rawNoOrderCount !== undefined &&
+    (keptNoOrderCount?.scope !== noOrderScope ||
+      keptNoOrderCount.count !== rawNoOrderCount)
+  ) {
+    setKeptNoOrderCount({ scope: noOrderScope, count: rawNoOrderCount });
+  }
+  const noOrderCountLoading =
+    view === "noOrder" ? entriesQuery.isFetching : noOrderCountQuery.isFetching;
+  const noOrderCount =
+    rawNoOrderCount !== undefined
+      ? rawNoOrderCount
+      : noOrderCountLoading && keptNoOrderCount?.scope === noOrderScope
+        ? keptNoOrderCount.count
+        : undefined;
 
   const windowKey = JSON.stringify([account, companyId, criteria, sort]);
 
   const viewControl = (
     <TrackerViewSwitch
       value={view}
-      noOrderCount={noOrderCountQuery.data?.count}
+      noOrderCount={noOrderCount}
       onChange={setView}
     />
   );
@@ -1239,231 +1287,268 @@ export function TrackerPage() {
     <PageLayout width="wide" className="tracker-page">
       <PageHeader title="Tracker" />
 
-      <TotalsStrip
-        items={totalItems}
-        label={
-          view === "workers"
-            ? "Job worker totals"
-            : view === "noOrder"
-              ? "No order totals"
-              : "Filtered totals"
-        }
-        loading={isLoading}
-        stale={isStale}
-      />
-
-      <section className="register-section">
-        <RegisterToolbar
-          loading={isLoading}
-          srOnlyTitle
-          title="Tracker"
-          list={`Tracker ${view}`}
-          count={count}
-          total={total}
-          search={search}
-          onSearchChange={setSearch}
-          searchLabel="Search tracker"
-          placeholder={
-            view === "workers"
-              ? "Search job worker"
-              : view === "noOrder"
-                ? "Search lot, worker, denier or color"
-                : "Search party, order, denier or color"
-          }
-          sort={sort}
-          sortOptions={TRACKER_SORT_OPTIONS}
-          onSortChange={setSort}
-          filters={activeFilters}
-          onClearFilters={clearFilters}
-          onClearAll={clearAll}
-          viewControl={phone ? undefined : viewControl}
-          noun={
-            view === "workers"
-              ? JOB_WORKER_NOUN
-              : view === "noOrder"
-                ? NO_ORDER_LOT_NOUN
-                : ORDER_ROW_NOUN
-          }
-          lead={
-            phone && <div className="tracker-switch-row">{viewControl}</div>
-          }
-        >
-          {view === "orders" && (
-            <RegisterFilterField
-              label="Party"
-              value={party}
-              options={partyOptions}
-              onChange={setParty}
-            />
-          )}
-          <RegisterFilterField
-            label="Job worker"
-            value={worker}
-            options={workerOptions}
-            onChange={setWorker}
-          />
-          {view !== "workers" && (
-            <>
-              <RegisterFilterField
-                label="Denier"
-                value={denier}
-                options={denierOptions}
-                onChange={setDenier}
-              />
-              <RegisterFilterField
-                label="Color"
-                value={color}
-                options={colorOptions}
-                onChange={setColor}
-              />
-              <RegisterPeriodFilterField
-                label="Period"
-                value={period}
-                onChange={setPeriod}
-                showPhoneRange
-              />
-            </>
-          )}
-        </RegisterToolbar>
-
-        {error ? (
-          <ScreenNotice
-            tone="error"
-            action={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  void (view === "workers"
-                    ? workersQuery.refetch()
-                    : entriesQuery.refetch())
-                }
-              >
-                Try again
-              </Button>
-            }
-          >
-            Could not load Tracker records.
-          </ScreenNotice>
-        ) : isLoading ? (
-          <TrackerRowsSkeleton view={view} />
-        ) : view === "workers" ? (
-          filteredWorkers.length === 0 ? (
-            <Empty className="register-empty">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  {hasCriteria ? (
-                    <SearchX aria-hidden />
-                  ) : (
-                    <Factory aria-hidden />
-                  )}
-                </EmptyMedia>
-                <EmptyTitle>
-                  {hasCriteria
-                    ? "No matching job workers"
-                    : "Nothing sent to job workers yet"}
-                </EmptyTitle>
-              </EmptyHeader>
-              <EmptyContent>
-                {hasCriteria ? (
-                  <Button type="button" variant="outline" onClick={clearAll}>
-                    Clear all
-                  </Button>
-                ) : (
-                  canOpenJobWork && (
-                    <Button
-                      nativeButton={false}
-                      render={<Link to="/job-work" />}
-                      variant="outline"
-                    >
-                      Open Job work
-                    </Button>
-                  )
-                )}
-              </EmptyContent>
-            </Empty>
-          ) : (
-            <WorkersView
-              workers={filteredWorkers}
-              cards={!compactDesktop}
-              onPickWorker={handlePickWorker}
-              onOpenNoOrder={() => setView("noOrder")}
-            />
-          )
-        ) : entries.length === 0 ? (
+      {noCompany ? (
+        <RegisterCard>
           <Empty className="register-empty">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                {hasCriteria ? (
-                  <SearchX aria-hidden />
-                ) : (
-                  <ChartColumn aria-hidden />
-                )}
+                <Building2 aria-hidden />
               </EmptyMedia>
-              <EmptyTitle>
-                {hasCriteria
-                  ? "No matching rows"
-                  : view === "noOrder"
-                    ? "No yarn sent without an order"
-                    : "Nothing to track yet"}
-              </EmptyTitle>
-            </EmptyHeader>
-            <EmptyContent>
-              {hasCriteria ? (
-                <Button type="button" variant="outline" onClick={clearAll}>
-                  Clear all
-                </Button>
-              ) : (
-                <div className="flex flex-wrap justify-center gap-(--space-2)">
-                  {canOpenOrders && (
-                    <Button
-                      nativeButton={false}
-                      render={<Link to="/orders" />}
-                      variant="outline"
-                    >
-                      Open Orders
-                    </Button>
-                  )}
-                  {canOpenJobWork && (
-                    <Button
-                      nativeButton={false}
-                      render={<Link to="/job-work" />}
-                      variant="outline"
-                    >
-                      Open Job work
-                    </Button>
-                  )}
-                </div>
+              <EmptyTitle>Add a company first</EmptyTitle>
+              {!manager && (
+                <EmptyDescription>
+                  An admin needs to add a company.
+                </EmptyDescription>
               )}
-            </EmptyContent>
+            </EmptyHeader>
+            {manager && (
+              <EmptyContent>
+                <Button
+                  nativeButton={false}
+                  render={<Link to="/masters?list=company" />}
+                >
+                  Add company
+                </Button>
+              </EmptyContent>
+            )}
           </Empty>
-        ) : !compactDesktop ? (
-          <TrackerCardsList
-            entries={entries}
-            tab={trackerTab}
-            windowKey={windowKey}
-            selectedId={selectedEntry?.id ?? null}
-            onSelect={setSelectedEntry}
-            footer={footer}
+        </RegisterCard>
+      ) : !companyId ? (
+        <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
+      ) : (
+        <>
+          <TotalsStrip
+            items={totalItems}
+            label={
+              view === "workers"
+                ? "Job worker totals"
+                : view === "noOrder"
+                  ? "No order totals"
+                  : "Filtered totals"
+            }
+            loading={isLoading}
+            stale={isStale}
           />
-        ) : (
-          <TrackerOrdersTable
-            entries={entries}
-            tab={trackerTab}
-            windowKey={windowKey}
-            selectedId={selectedEntry?.id ?? null}
-            onSelect={setSelectedEntry}
-            footer={footer}
-          />
-        )}
-      </section>
 
-      <TrackerStoryDialog
-        companyId={companyId}
-        entry={selectedEntry}
-        onClose={() => setSelectedEntry(null)}
-      />
+          <section className="register-section">
+            <RegisterToolbar
+              loading={isLoading}
+              error={Boolean(error)}
+              srOnlyTitle
+              title="Tracker"
+              list={`Tracker ${view}`}
+              count={count}
+              total={total}
+              search={search}
+              onSearchChange={setSearch}
+              searchLabel="Search tracker"
+              placeholder={
+                view === "workers"
+                  ? "Search job worker"
+                  : view === "noOrder"
+                    ? "Search lot, worker, denier or color"
+                    : "Search party, order, denier or color"
+              }
+              sort={sort}
+              sortOptions={TRACKER_SORT_OPTIONS}
+              onSortChange={setSort}
+              filters={activeFilters}
+              onClearFilters={clearFilters}
+              onClearAll={clearAll}
+              viewControl={phone ? undefined : viewControl}
+              noun={
+                view === "workers"
+                  ? JOB_WORKER_NOUN
+                  : view === "noOrder"
+                    ? NO_ORDER_LOT_NOUN
+                    : ORDER_ROW_NOUN
+              }
+              lead={
+                phone && <div className="tracker-switch-row">{viewControl}</div>
+              }
+            >
+              {view === "orders" && (
+                <RegisterFilterField
+                  label="Party"
+                  value={party}
+                  options={partyOptions}
+                  onChange={setParty}
+                />
+              )}
+              <RegisterFilterField
+                label="Job worker"
+                value={worker}
+                options={workerOptions}
+                onChange={setWorker}
+              />
+              {view !== "workers" && (
+                <>
+                  <RegisterFilterField
+                    label="Denier"
+                    value={denier}
+                    options={denierOptions}
+                    onChange={setDenier}
+                  />
+                  <RegisterFilterField
+                    label="Color"
+                    value={color}
+                    options={colorOptions}
+                    onChange={setColor}
+                  />
+                  <RegisterPeriodFilterField
+                    label="Period"
+                    value={period}
+                    onChange={setPeriod}
+                    showPhoneRange
+                  />
+                </>
+              )}
+            </RegisterToolbar>
+
+            {error ? (
+              <ScreenNotice
+                tone="error"
+                action={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      void (view === "workers"
+                        ? workersQuery.refetch()
+                        : entriesQuery.refetch())
+                    }
+                  >
+                    Try again
+                  </Button>
+                }
+              >
+                Could not load Tracker records.
+              </ScreenNotice>
+            ) : isLoading ? (
+              <TrackerRowsSkeleton view={view} />
+            ) : view === "workers" ? (
+              filteredWorkers.length === 0 ? (
+                <Empty className="register-empty">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      {hasCriteria ? (
+                        <SearchX aria-hidden />
+                      ) : (
+                        <Factory aria-hidden />
+                      )}
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {hasCriteria
+                        ? "No matching job workers"
+                        : "Nothing sent to job workers yet"}
+                    </EmptyTitle>
+                  </EmptyHeader>
+                  <EmptyContent>
+                    {hasCriteria ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={clearAll}
+                      >
+                        Clear all
+                      </Button>
+                    ) : (
+                      canOpenJobWork && (
+                        <Button
+                          nativeButton={false}
+                          render={<Link to="/job-work" />}
+                          variant="outline"
+                        >
+                          Open Job work
+                        </Button>
+                      )
+                    )}
+                  </EmptyContent>
+                </Empty>
+              ) : (
+                <WorkersView
+                  workers={filteredWorkers}
+                  cards={!compactDesktop}
+                  onPickWorker={handlePickWorker}
+                  onOpenNoOrder={() => setView("noOrder")}
+                />
+              )
+            ) : entries.length === 0 ? (
+              <Empty className="register-empty">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    {hasCriteria ? (
+                      <SearchX aria-hidden />
+                    ) : (
+                      <ChartColumn aria-hidden />
+                    )}
+                  </EmptyMedia>
+                  <EmptyTitle>
+                    {hasCriteria
+                      ? "No matching rows"
+                      : view === "noOrder"
+                        ? "No yarn sent without an order"
+                        : "Nothing to track yet"}
+                  </EmptyTitle>
+                </EmptyHeader>
+                <EmptyContent>
+                  {hasCriteria ? (
+                    <Button type="button" variant="outline" onClick={clearAll}>
+                      Clear all
+                    </Button>
+                  ) : (
+                    <div className="flex flex-wrap justify-center gap-(--space-2)">
+                      {canOpenOrders && (
+                        <Button
+                          nativeButton={false}
+                          render={<Link to="/orders" />}
+                          variant="outline"
+                        >
+                          Open Orders
+                        </Button>
+                      )}
+                      {canOpenJobWork && (
+                        <Button
+                          nativeButton={false}
+                          render={<Link to="/job-work" />}
+                          variant="outline"
+                        >
+                          Open Job work
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </EmptyContent>
+              </Empty>
+            ) : !compactDesktop ? (
+              <TrackerCardsList
+                entries={entries}
+                tab={trackerTab}
+                windowKey={windowKey}
+                selectedId={selectedEntry?.id ?? null}
+                onSelect={setSelectedEntry}
+                footer={footer}
+              />
+            ) : (
+              <TrackerOrdersTable
+                entries={entries}
+                tab={trackerTab}
+                windowKey={windowKey}
+                selectedId={selectedEntry?.id ?? null}
+                onSelect={setSelectedEntry}
+                footer={footer}
+              />
+            )}
+          </section>
+
+          <TrackerStoryDialog
+            companyId={companyId}
+            entry={selectedEntry}
+            onClose={() => setSelectedEntry(null)}
+          />
+        </>
+      )}
     </PageLayout>
   );
 }

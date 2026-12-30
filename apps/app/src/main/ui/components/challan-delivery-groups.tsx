@@ -24,6 +24,7 @@ import {
 } from "@kataria-syntex/shared/weight";
 import { parseNumberField } from "@/store/draft-workspaces";
 import { BoxRows, type BoxRowItem } from "./box-rows";
+import { TextBar } from "./motion";
 import { withTareSkipped } from "./tare-controls";
 import { computeBoxMetrics, packingTareError } from "@/ui/lib/weight-field";
 import { Badge } from "./ui/badge";
@@ -556,7 +557,7 @@ export function ReadyOrderRowsPicker({
     >
       <div className="dc-ready-head">
         <h3 className="sub-title">
-          {readyRows.length > 0
+          {loading || readyRows.length > 0
             ? `Ready order rows for ${partyName}`
             : `Open order rows for ${partyName}`}
         </h3>
@@ -586,7 +587,27 @@ export function ReadyOrderRowsPicker({
         </div>
       </div>
       {loading ? (
-        <p className="dc-group-sub">Loading order rows…</p>
+        <ul
+          className="dc-ready-list"
+          role="status"
+          aria-label="Loading order rows…"
+        >
+          {[0, 1].map((index) => (
+            <li key={index} aria-hidden>
+              <div className="dc-ready-item">
+                <Checkbox checked={false} disabled onChange={() => undefined} />
+                <span className="dc-ready-item-text">
+                  <span className="dc-ready-item-title">
+                    <TextBar className="w-36" />
+                  </span>
+                  <span className="dc-ready-item-meta">
+                    <TextBar className="w-48" />
+                  </span>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : visibleRows.length === 0 ? (
         <p className="dc-group-sub">
           No returned rows ready yet. You can add yarn without an order or show
@@ -855,7 +876,7 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
       id={lotFieldId}
       aria-label={`Lot, ${titleText} ${groupIndex + 1}`}
       value={group.lotNo}
-      placeholder={previewLotNo ?? "Auto"}
+      placeholder={previewLotNo ?? ""}
       maxLength={60}
       className="tabular-nums dc-input-auto"
       onChange={(event) =>

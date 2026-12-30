@@ -12,7 +12,7 @@ import { fmtInt } from "@kataria-syntex/shared/format";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { HOME_LANE_LIMIT } from "@/lib/job-work-flow-queries";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
+import { rememberLoadedRows, rememberRowHeights } from "@/ui/lib/loaded-shape";
 import { todayIso } from "../lib/date-iso";
 import {
   orderRowHeadline,
@@ -23,7 +23,6 @@ import {
 import {
   HomeLaneLoading,
   HomeLanesSkeleton,
-  homeLaneHeightKey,
   homeLaneKey,
   type HomeLaneId,
 } from "./flow-skeletons";
@@ -164,11 +163,7 @@ export function ProcessOverview({
     for (const lane of lanes) {
       rememberLoadedRows(homeLaneKey(lane.id), lane.rows.length);
       const list = root.current?.querySelector(`[data-lane="${lane.id}"]`);
-      if (list)
-        rememberLoadedRows(
-          homeLaneHeightKey(lane.id, phone),
-          Math.round(list.getBoundingClientRect().height),
-        );
+      if (list) rememberRowHeights(homeLaneKey(lane.id), phone, list.children);
     }
   }, [lanes, anyLoading, anyError, phone]);
 
@@ -177,7 +172,7 @@ export function ProcessOverview({
   if (anyLoading && !anyError) {
     const canAct = { to_send: false, at_worker: false, ready: false };
     for (const lane of lanes) canAct[lane.id] = lane.canAct;
-    return <HomeLanesSkeleton canAct={canAct} />;
+    return <HomeLanesSkeleton canAct={canAct} start={start} />;
   }
 
   if (!anyLoading && !anyError && totalCount === 0) {

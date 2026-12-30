@@ -12,7 +12,14 @@ import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { SECTIONS, firstWorkPath } from "@/ui/components/nav-config";
 import { useMasters } from "@/store/masters";
+import { canEdit } from "@kataria-syntex/shared/access";
+import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
+import { ORDER_ROW_NEEDS } from "@kataria-syntex/shared/flow-core";
+import { todayIso } from "@/ui/lib/date-iso";
 import { lazyRoute } from "@/lib/lazy-route";
+import { startWarming } from "@/lib/warm-code";
+import { NoAccessPage } from "@/ui/pages/no-access";
+import { NotFoundPage } from "@/ui/pages/not-found";
 import { phoneLayoutNow } from "@/ui/hooks/use-form-factor";
 import { loadDrawerModule } from "@/ui/lib/phone-drawer-loader";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
@@ -37,9 +44,6 @@ const AppShell = lazyRoute(() =>
     phoneLayoutNow() ? loadDrawerModule().catch(() => null) : null,
   ]).then(([m]) => ({ default: m.AppShell })),
 );
-const NotFoundPage = lazyRoute(() =>
-  import("@/ui/pages/not-found").then((m) => ({ default: m.NotFoundPage })),
-);
 const PermissionsSetupPage = lazyRoute(() =>
   import("@/ui/components/android-permissions").then((m) => ({
     default: m.PermissionsSetupPage,
@@ -59,7 +63,7 @@ import {
 } from "@/ui/components/public-skeletons";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
 import { CompanyGate } from "@/ui/components/company-gate";
-import { type ShellRoute } from "@/ui/components/page-skeletons";
+import { TaskSkeleton, type ShellRoute } from "@/ui/components/page-skeletons";
 // Register styles stay eager: the boot frame's route skeletons wear them
 // before the shell chunk exists (see skeleton-first-paint.test.ts).
 import "@/ui/styles/screens.css";
@@ -116,10 +120,6 @@ const HistoryPage = lazyRoute(() =>
 const UsersPage = lazyRoute(() =>
   import("@/ui/pages/users").then((m) => ({ default: m.UsersPage })),
 );
-const NoAccessPage = lazyRoute(() =>
-  import("@/ui/pages/no-access").then((m) => ({ default: m.NoAccessPage })),
-);
-
 const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/": HomePage.preload,
   "/orders": OrdersPage.preload,
@@ -151,7 +151,10 @@ const NAV_ITEMS_BY_PATH = new Map(
  * one. Query modules are imported per route so none of them enters the eager
  * `App` chunk.
  */
-function seedRouteQuery(key: string, account: string) {
+function seedRouteQuery(href: string, account: string) {
+  const [pathname = "", search = ""] = href.split(/[?#]/);
+  const key = routeKey(pathname);
+  const params = new URLSearchParams(search);
   const company = useMasters.getState().activeCompanyId;
   // The chunk load is async: an account switch or company change in between
   // wipes the cache, and a stale prefetch must never write into the new one.
@@ -187,7 +190,9 @@ function seedRouteQuery(key: string, account: string) {
         .then(
           ([{ orderRowsQuery }, { ordersPageQuery }, { readSavedMode }]) => {
             if (!companyCurrent()) return;
-            return readSavedMode() === "orders"
+            const wanted = params.get("needs");
+            const needs = ORDER_ROW_NEEDS.find((need) => need === wanted);
+            return (params.get("view") ?? readSavedMode()) === "orders"
               ? appQueryClient.prefetchInfiniteQuery(
                   ordersPageQuery(account, {
                     companyId: company,
@@ -198,6 +203,7 @@ function seedRouteQuery(key: string, account: string) {
               : appQueryClient.prefetchInfiniteQuery(
                   orderRowsQuery(account, {
                     company,
+                    ...(needs ? { needs } : {}),
                     sort: "date",
                     direction: "desc",
                   }),
@@ -208,9 +214,22 @@ function seedRouteQuery(key: string, account: string) {
       return;
     case "/challans":
       if (!company) return;
-      void import("@/lib/operation-queries")
-        .then(({ challanRegisterQueryOptions }) => {
+      void import("@/lib/challan-types")
+        .then(({ challanTypesQuery }) => {
           if (!companyCurrent()) return;
+          return appQueryClient.prefetchQuery(
+            challanTypesQuery(account, company, todayIso()),
+          );
+        })
+        .catch(() => {});
+      void import("@/lib/operation-queries")
+        .then(({ challanRegisterQueryOptions, challanDraftsQuery }) => {
+          if (!companyCurrent()) return;
+          const user = useAuth.getState().user;
+          if (user && (canEdit(user, "challans") || canEdit(user, "job_work")))
+            void appQueryClient.prefetchQuery(
+              challanDraftsQuery(account, company),
+            );
           return appQueryClient.prefetchInfiniteQuery(
             challanRegisterQueryOptions(account, {
               company,
@@ -307,16 +326,20 @@ function seedRouteQuery(key: string, account: string) {
         })
         .catch(() => {});
       return;
-    case "/masters":
+    case "/masters": {
+      const wanted = params.get("list");
+      const list =
+        MASTER_LISTS.find(({ kind }) => kind === wanted)?.kind ?? "company";
       void import("@/lib/master-register-queries")
         .then(({ masterRegisterPageQuery }) => {
           if (!stillCurrent()) return;
           return appQueryClient.prefetchInfiniteQuery(
-            masterRegisterPageQuery(account, "company"),
+            masterRegisterPageQuery(account, list),
           );
         })
         .catch(() => {});
       return;
+    }
     default:
       return;
   }
@@ -383,20 +406,20 @@ export function cancelRouteDataPrefetch(pathname: string): void {
 }
 
 /**
- * Seeds the first query of the route a pathname lands on. Boot calls this once
+ * Seeds the first query of the page an address lands on, list and view included. Boot calls this once
  * `bootstrap()` has hydrated the cached profile, and sign-in calls it with the
  * landing route's chunk preload; hover intent reaches it only through the
  * dwell in `prefetchRouteDataSoon`.
  */
-export function prefetchRouteData(pathname: string): void {
+export function prefetchRouteData(href: string): void {
   const { user } = useAuth.getState();
   const account = registerAccountKey(user);
   if (!account) return;
-  const key = routeKey(pathname);
+  const key = routeKey(href.split(/[?#]/, 1)[0] ?? "/");
   if (!NAV_ITEMS_BY_PATH.has(workTabPath(key))) return;
   // A read the server would refuse is never worth sending.
   if (!canOpenPath(user, workTabPath(key))) return;
-  seedRouteQuery(key, account);
+  seedRouteQuery(href, account);
 }
 
 const WARM_START_MS = 600;
@@ -417,13 +440,20 @@ function useWarmWorkspace() {
       navigator as Navigator & { connection?: { saveData?: boolean } }
     ).connection;
     if (connection?.saveData) return;
+    // The loading frames of forms and records come first: a press on one before
+    // its page is here would have nothing to show.
+    void TaskSkeleton.preload().catch(() => undefined);
     const paths = [...NAV_ITEMS_BY_PATH.keys()].filter(
       (path) =>
         (path !== "/downloads" || isPlainBrowser()) && canOpenPath(user, path),
     );
     let timer = window.setTimeout(function step() {
       const path = paths.shift();
-      if (!path) return;
+      if (!path) {
+        // Every page is here: now the popups they open.
+        void startWarming();
+        return;
+      }
       prefetchRoute(path);
       prefetchRouteData(path);
       timer = window.setTimeout(step, WARM_STEP_MS);
@@ -658,25 +688,15 @@ export function App() {
   useWarmWorkspace();
   const signedInPrefetch = useRef(false);
   useEffect(() => {
-    if (status !== "authed" || signedInPrefetch.current) return;
+    if (status !== "authed") {
+      // The next sign-in on this device prefetches again.
+      signedInPrefetch.current = false;
+      return;
+    }
+    if (signedInPrefetch.current) return;
     signedInPrefetch.current = true;
     prefetchRoute(window.location.pathname);
-    prefetchRouteData(window.location.pathname);
-  }, [status]);
-
-  // An unknown URL lands on the lazy NotFoundPage inside the shell. Its
-  // chunk shares nothing with first paint, so it is not part of boot, but
-  // once the session is live, idle-preload it so a stale bookmark or typo
-  // paints the 404 screen instead of flashing the boot skeleton behind it.
-  useEffect(() => {
-    if (status !== "authed") return;
-    const preloadNotFound = () => void NotFoundPage.preload().catch(() => {});
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(preloadNotFound);
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = window.setTimeout(preloadNotFound, 1000);
-    return () => window.clearTimeout(timer);
+    prefetchRouteData(window.location.pathname + window.location.search);
   }, [status]);
 
   useEffect(() => {

@@ -89,6 +89,8 @@ export function SettingsActionRow({
   destructive = false,
   busy = false,
   onClick,
+  onPointerEnter,
+  onFocus,
 }: {
   id?: string;
   icon: ReactNode;
@@ -97,6 +99,8 @@ export function SettingsActionRow({
   destructive?: boolean;
   busy?: boolean;
   onClick: () => void;
+  onPointerEnter?: () => void;
+  onFocus?: () => void;
 }) {
   return (
     <button
@@ -107,6 +111,8 @@ export function SettingsActionRow({
       disabled={busy}
       aria-busy={busy || undefined}
       onClick={onClick}
+      onPointerEnter={onPointerEnter}
+      onFocus={onFocus}
     >
       <SettingsTile>{busy ? <Spinner aria-hidden /> : icon}</SettingsTile>
       <span className="settings-row-main">

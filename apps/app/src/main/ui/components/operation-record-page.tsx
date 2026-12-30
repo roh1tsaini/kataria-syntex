@@ -21,6 +21,7 @@ export function OperationRecordPage<K extends OperationKind>({
   kind,
   company,
   id,
+  seed,
   onBack,
   skeleton,
   children,
@@ -28,14 +29,17 @@ export function OperationRecordPage<K extends OperationKind>({
   kind: K;
   company: string;
   id: string;
+  /** Already-loaded full record from the register list, refreshed quietly. */
+  seed?: OperationRecords[K];
   onBack: () => void;
   /** The opened page's own loading frame. */
   skeleton: ReactNode;
   children: (record: OperationRecords[K]) => ReactNode;
 }) {
   const query = useOperationRecord(kind, company, id);
-  if (query.data) {
-    return children(query.data.record);
+  const record = query.data?.record ?? (!query.isError ? seed : undefined);
+  if (record) {
+    return children(record);
   }
   if (!query.isError) return skeleton;
   // A missing entry never loads on a second try, so it gets a calm empty

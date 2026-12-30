@@ -15,8 +15,8 @@ import com.getcapacitor.annotation.CapacitorPlugin
 /**
  * The APK shell's single IME inset channel. The window runs edge to edge
  * under adjustResize (AndroidManifest.xml): the soft-input mode keeps real
- * IME insets dispatching on API 24 to 29 and WindowInsetsAnimationCompat
- * progress on API 30 and above, while setDecorFitsSystemWindows(false)
+ * IME insets dispatching on every supported API, while
+ * setDecorFitsSystemWindows(false)
  * here, SystemBars insetsHandling "disable" (capacitor.config.ts) and the
  * zeroed insets handed back below keep the WebView full-height without
  * resizing. This plugin reads every window inset dispatch, publishes the
@@ -24,6 +24,10 @@ import com.getcapacitor.annotation.CapacitorPlugin
  * events (the page's platform adapter is the only writer of the CSS
  * variables), and hands the WebView zeroed insets so it keeps filling the
  * window instead of deriving env() safe areas or padding of its own.
+ *
+ * The page hears where the keyboard is going once, before it moves, and glides
+ * there on the system's own keyboard curve. A report per animation frame would
+ * make the WebView lay the whole page out up to 120 times a second.
  */
 @CapacitorPlugin(name = "KeyboardInsets")
 class KeyboardInsetsPlugin : Plugin() {
@@ -36,24 +40,17 @@ class KeyboardInsetsPlugin : Plugin() {
         val safeLeft: Int,
     )
 
-    /** API 30+ animates the IME inset per frame; below it, insets jump. */
+    /** API 30+ keeps the WebView full height; below it, the layout can shrink. */
     private val animated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
     private var installed = false
-    // The inset state is written on the main thread (insets dispatch and IME
-    // animation) and read by get() on a bridge worker thread, so every field
+    // The inset state is written on the main thread (insets dispatch) and read by get() on a bridge worker thread, so every field
     // get() publishes is volatile: without it the worker can be served a
     // stale value the compiler cached in a register.
     @Volatile private var inset = 0
     @Volatile private var safeTop = 0
     @Volatile private var safeRight = 0
     @Volatile private var safeBottom = 0
-    /** Display density in one read: the IME animation path runs at 60-120 Hz
-     *  and must not touch activity resources on every frame. */
     private var displayDensity = 1f
-
-    /** The most recent bottom safe area read with no keyboard showing, kept
-     *  so the animation frames restore it once the IME inset drops to 0. */
-    private var settledSafeBottom = 0
     @Volatile private var safeLeft = 0
 
     /** Last event payload, so identical dispatches never spam the page. */
@@ -96,8 +93,10 @@ class KeyboardInsetsPlugin : Plugin() {
             zeroInsetsForWebView(insets)
         }
         if (animated) {
-            // The settled dispatch only arrives after the animation, so the
-            // page tracks the keyboard frame by frame through onProgress.
+            // The insets dispatch above already carries the end state: Android
+            // sends it before the first animation frame. This callback only
+            // makes the system run the keyboard on its synced curve, and
+            // settles a keyboard a person dragged and let go of.
             ViewCompat.setWindowInsetsAnimationCallback(
                 decor,
                 object : WindowInsetsAnimationCompat.Callback(
@@ -106,21 +105,13 @@ class KeyboardInsetsPlugin : Plugin() {
                     override fun onProgress(
                         insets: WindowInsetsCompat,
                         runningAnimations: MutableList<WindowInsetsAnimationCompat>,
-                    ): WindowInsetsCompat {
-                        // The IME is the only animation this state tracks; a
-                        // system bar or cutout animation passes untouched.
-                        if (runningAnimations.none { isIme(it.typeMask) }) return insets
-                        inset = cssPx(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
-                        safeBottom = if (inset > 0) 0 else settledSafeBottom
-                        publish()
-                        return insets
-                    }
+                    ): WindowInsetsCompat = insets
 
                     override fun onEnd(animation: WindowInsetsAnimationCompat) {
-                        if (!isIme(animation.typeMask)) return
-                        // The final apply dispatch follows, but an interrupted
-                        // animation must still land its last sample.
-                        publish(force = true)
+                        if (animation.typeMask and WindowInsetsCompat.Type.ime() == 0) return
+                        val settled = ViewCompat.getRootWindowInsets(decor) ?: return
+                        readState(settled)
+                        publish()
                     }
                 },
             )
@@ -132,8 +123,8 @@ class KeyboardInsetsPlugin : Plugin() {
 
     /**
      * Detaches both insets hooks with the bridge. The decor outlives plugin
-     * teardown by a frame, and an insets dispatch or a last IME animation
-     * frame landing after it would publish to the WebView Capacitor has
+     * teardown by a frame, and an insets dispatch or the end of an IME
+     * animation landing after it would publish to the WebView Capacitor has
      * already destroyed. A null activity means the bridge is already gone and
      * there is no decor left to clean.
      */
@@ -165,19 +156,12 @@ class KeyboardInsetsPlugin : Plugin() {
         safeLeft = cssPx(bars.left)
         // The keyboard replaces the system bar as the bottom edge while it
         // shows; the published keyboard inset already carries that occlusion.
-        settledSafeBottom = cssPx(bars.bottom)
-        safeBottom = if (visible) 0 else settledSafeBottom
+        safeBottom = if (visible) 0 else cssPx(bars.bottom)
     }
-
-    /** True when an animation or type mask involves the IME. */
-    private fun isIme(mask: Int): Boolean =
-        mask and WindowInsetsCompat.Type.ime() != 0
 
     private fun cssPx(rawPx: Int): Int = Math.round(rawPx / displayDensity)
 
-    /** Re-reads the display density. A display or font-scale change arrives as
-     *  a settled insets dispatch, so that pass refreshes the cached value and
-     *  every animation frame in between reuses it. */
+    /** Re-reads the display density, which a display change can move. */
     private fun refreshDensity() {
         val density = getActivity()?.resources?.displayMetrics?.density
         if (density != null && density > 0f) displayDensity = density
@@ -208,9 +192,9 @@ class KeyboardInsetsPlugin : Plugin() {
 
     private fun sample() = Sample(inset, safeTop, safeRight, safeBottom, safeLeft)
 
-    private fun publish(force: Boolean = false) {
+    private fun publish() {
         val current = sample()
-        if (!force && current == last) return
+        if (current == last) return
         last = current
         val data = JSObject()
         data.put("inset", current.inset)

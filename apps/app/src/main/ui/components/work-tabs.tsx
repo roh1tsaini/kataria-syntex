@@ -4,7 +4,6 @@ import {
   memo,
   Suspense,
   useCallback,
-  useDeferredValue,
   useEffect,
   useId,
   useLayoutEffect,
@@ -77,6 +76,7 @@ import {
   appOverlayOpen,
 } from "@/ui/lib/app-overlays";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 const WhatsAppToolbar = lazyRoute(() =>
   import("./whatsapp-toolbar").then((module) => ({
     default: module.WhatsAppToolbar,
@@ -87,6 +87,7 @@ const WorkTabMenu = lazyRoute(() =>
     default: module.WorkTabMenu,
   })),
 );
+warmLater(WorkTabMenu.preload);
 import { blockTabNavigation } from "@/ui/lib/save-guard";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import {
@@ -102,7 +103,6 @@ import {
   workTabLabelFor,
 } from "@/ui/lib/work-tab-label";
 import { routeSkeleton } from "./page-skeletons";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { dragStyle, noDragStyle } from "./title-bar";
 import { ErrorBoundary } from "./error-boundary";
 import { usePointerDrag } from "@/ui/hooks/use-pointer-drag";
@@ -379,6 +379,11 @@ export function WorkTabBar({
   if (knownIds.current === null && tabs.length > 0) {
     knownIds.current = new Set(tabs.map((tab) => tab.id));
   }
+  // A workspace that starts over, on a company switch, replaces every tab at
+  // once. None of them was opened by hand, so none plays the opening motion.
+  const known = knownIds.current;
+  if (known && tabs.length > 0 && !tabs.some((tab) => known.has(tab.id)))
+    for (const tab of tabs) known.add(tab.id);
   const [closingGhosts, setClosingGhosts] = useState<ClosingTabGhost[]>([]);
   // The tab that replaces a closed lone tab mounts under the pointer that
   // just clicked Close. Its first frames carry `data-fresh`, which holds the
@@ -2108,7 +2113,6 @@ const WorkTabPage = memo(function WorkTabPage({
       goalPending.current = false;
     });
   }, [visible, scrollGoal, scrollName, tab.id]);
-  const deferredHref = useDeferredValue(tab.href);
   const pathname = tab.href.split(/[?#]/, 1)[0] ?? tab.path;
   const lastPath = useRef(pathname);
   useLayoutEffect(() => {
@@ -2147,18 +2151,14 @@ const WorkTabPage = memo(function WorkTabPage({
       >
         <Activity mode={visible ? "visible" : "hidden"}>
           <div className={phone ? "shell-tab-page-phone" : "shell-tab-page"}>
-            <Suspense
-              fallback={
-                <DelayedSkeleton>{routeSkeleton(pathname)}</DelayedSkeleton>
-              }
-            >
+            <Suspense fallback={routeSkeleton(pathname)}>
               <PageTransitionStage
-                href={deferredHref}
+                href={tab.href}
                 phone={phone}
                 scrollRef={phone ? (phoneScrollRef ?? scroll) : scroll}
               >
-                <ErrorBoundary resetOn={deferredHref}>
-                  {renderPage(deferredHref)}
+                <ErrorBoundary resetOn={tab.href}>
+                  {renderPage(tab.href)}
                 </ErrorBoundary>
               </PageTransitionStage>
             </Suspense>

@@ -3,12 +3,12 @@ import { useEffect, useState } from "react";
 type MotionKind =
   | "feedback"
   | "enter"
-  | "page"
   | "exit"
   | "navigation"
   | "theme"
   | "loading"
   | "sheet"
+  | "keyboard"
   | "spring";
 
 // globals.css is the single numeric authority; this module only reads it.
@@ -21,7 +21,6 @@ const MOTION_TOKENS: Record<
 > = {
   feedback: { duration: "--duration-fast", easing: "--ease-out" },
   enter: { duration: "--duration-morph-open", easing: "--ease-morph" },
-  page: { duration: "--duration-page", easing: "--ease-out" },
   // Leaving is not arriving backwards: every exit takes the exit curve, so a
   // closing layer accelerates away instead of easing in like an entrance.
   exit: { duration: "--duration-morph-exit", easing: "--ease-exit" },
@@ -31,6 +30,8 @@ const MOTION_TOKENS: Record<
   // A sheet leaves on its own longer step and the crisp exit curve, so a tall
   // island clears the screen before the portal unmounts.
   sheet: { duration: "--duration-sheet-exit", easing: "--ease-exit" },
+  // The page and its bars travel with the soft keyboard on its own curve.
+  keyboard: { duration: "--duration-keyboard", easing: "--ease-keyboard" },
   // The one tactile overshoot: a sliding indicator and a tiny pill land on
   // their resting box instead of merely arriving at it.
   spring: { duration: "--duration-morph-open", easing: "--ease-spring" },
@@ -175,10 +176,6 @@ export function getMotionTiming(kind: MotionKind): MotionTiming {
  */
 export function getCrossfadeTiming(kind: MotionKind): MotionTiming {
   return readTiming(kind);
-}
-
-export function getLoadingSkeletonDelay(): number {
-  return parseDurationMs(token("--delay-loading-skeleton")) ?? 0;
 }
 
 /**
@@ -397,7 +394,7 @@ export function parseTransitionLocation(href: string): TransitionLocation {
 
 /** A planned page transition: a swap, a quick arrival or a phone slide. */
 type PageTransitionPlan = {
-  kind: "instant" | "enter" | "push" | "pop";
+  kind: "instant" | "push" | "pop";
   resetScroll: boolean;
 };
 
@@ -426,9 +423,6 @@ export function planPageTransition(
     if (options.phone && next.depth !== prev.depth) {
       return { kind: next.depth > prev.depth ? "push" : "pop", resetScroll };
     }
-    if (!options.phone && next.pathname === "/settings") {
-      return { kind: "instant", resetScroll };
-    }
   }
-  return { kind: "enter", resetScroll };
+  return { kind: "instant", resetScroll };
 }

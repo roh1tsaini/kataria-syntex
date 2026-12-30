@@ -30,6 +30,8 @@ import {
   prewarmAndroidToken,
 } from "@/lib/platform";
 import { restoreAddress } from "@/lib/restart-memory";
+import { TaskSkeleton } from "@/ui/components/page-skeletons";
+import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
 import { prewarmDevicePermissions } from "@/lib/device-permissions";
 import { reloadOnStaleChunk } from "@/lib/lazy-route";
@@ -120,7 +122,7 @@ prewarmDevicePermissions();
 // Only the query is left to seed: the chunks above are already downloading,
 // and the profile bootstrap() just hydrated is what the landing route's first
 // query needs to run at all.
-prefetchRouteData(location.pathname);
+prefetchRouteData(location.pathname + location.search);
 // That seed runs before companies arrive, so a company-scoped landing route
 // (the overview, orders, job work, challans) stopped at
 // the missing company. The first company a load resolves is the earliest those
@@ -129,7 +131,7 @@ prefetchRouteData(location.pathname);
 // picked, and it is done after this one pass.
 const stopLandingSeed = onActiveCompanyReady(() => {
   stopLandingSeed();
-  prefetchRouteData(location.pathname);
+  prefetchRouteData(location.pathname + location.search);
 });
 if (useAuth.getState().user) {
   void useMasters
@@ -166,6 +168,11 @@ document.addEventListener("select", (event) => {
 window.addEventListener("vite:preloadError", (event) => {
   if (reloadOnStaleChunk(event.payload)) event.preventDefault();
 });
+
+// An address that opens a form or a record paints as that form or record. Its
+// loading frame is a small file of its own, so it lands before the first paint.
+if (new URLSearchParams(location.search).has(WORK_LAYER_PARAM))
+  await TaskSkeleton.preload().catch(() => undefined);
 
 root.render(
   <StrictMode>

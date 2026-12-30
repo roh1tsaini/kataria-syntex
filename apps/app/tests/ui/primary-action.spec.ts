@@ -368,13 +368,7 @@ test("empty registers keep their create actions accessible", async ({
         level: 1,
       }),
     ).toBeVisible();
-    if (register.path === "/challans") {
-      await expect(empty.getByRole("button")).toHaveCount(0);
-    } else {
-      await expect(
-        empty.getByRole("button", { name: "New order", exact: true }),
-      ).toBeVisible();
-    }
+    await expect(empty.getByRole("button")).toHaveCount(0);
     await expect(visiblePrimaryAction(page)).toHaveCount(1);
   }
 });

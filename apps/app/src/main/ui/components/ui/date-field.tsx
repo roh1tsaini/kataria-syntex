@@ -11,8 +11,12 @@ import { CalendarDays, X } from "lucide-react";
 
 import { fmtDay } from "@kataria-syntex/shared/format";
 
+import { toastError } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import { Button } from "@/ui/components/ui/button";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { Spinner } from "@/ui/components/ui/spinner";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -28,11 +32,14 @@ import { todayIso } from "../../lib/date-iso";
 
 export { todayIso } from "../../lib/date-iso";
 
+let datePopoverLoaded = false;
 const DateFieldPopover = lazyRoute(() =>
-  import("@/ui/components/ui/date-field-popover").then((module) => ({
-    default: module.DateFieldPopover,
-  })),
+  import("@/ui/components/ui/date-field-popover").then((module) => {
+    datePopoverLoaded = true;
+    return { default: module.DateFieldPopover };
+  }),
 );
+warmLater(DateFieldPopover.preload);
 
 /**
  * Date field and the shared calendar. The field is one button that opens the
@@ -119,29 +126,53 @@ export function DateField({
   const smallScreen = useSmallScreen();
   const selected = parseIso(value);
   const [open, setOpen] = useState(false);
-  const [popoverReady, setPopoverReady] = useState(false);
-  const [popoverOpened, setPopoverOpened] = useState(false);
+  const [popoverMounted, setPopoverMounted] = useState(false);
+  const [popoverPending, setPopoverPending] = useState(false);
   const [view, setView] = useState(() => selected ?? new Date());
   const [invalid, setInvalid] = useState(false);
   const effectiveInvalid = invalid || Boolean(error);
   const pickerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const preloadPopover = useCallback(() => {
-    if (smallScreen || popoverReady) return;
-    void DateFieldPopover.preload()
-      .then(() => setPopoverReady(true))
-      .catch(() => {});
-  }, [smallScreen, popoverReady]);
+    if (smallScreen || datePopoverLoaded) return;
+    void DateFieldPopover.preload().catch(() => {});
+  }, [smallScreen]);
   const openPopover = () => {
-    setOpen(true);
-    if (smallScreen) return;
-    setPopoverOpened(true);
-    if (popoverReady) return;
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setView(selected ?? new Date());
+    if (smallScreen) {
+      setOpen(true);
+      return;
+    }
+    if (datePopoverLoaded) {
+      setPopoverMounted(true);
+      setOpen(true);
+      return;
+    }
+    if (popoverPending) return;
+    setPopoverPending(true);
     void DateFieldPopover.preload()
-      .then(() => setPopoverReady(true))
+      .then(() => {
+        if (!mountedRef.current) return;
+        setPopoverMounted(true);
+        setOpen(true);
+      })
       .catch(() => {
-        setOpen(false);
-        setPopoverOpened(false);
+        if (mountedRef.current)
+          toastError("Could not open the calendar. Try again.");
+      })
+      .finally(() => {
+        if (mountedRef.current) setPopoverPending(false);
       });
   };
 
@@ -259,11 +290,18 @@ export function DateField({
         aria-invalid={effectiveInvalid || undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-busy={popoverPending || undefined}
+        data-popup-open={open ? "" : undefined}
+        disabled={popoverPending}
         onPointerEnter={preloadPopover}
         onFocus={preloadPopover}
         onClick={openPopover}
       >
-        <CalendarDays aria-hidden="true" className="date-field-icon" />
+        {popoverPending ? (
+          <Spinner aria-hidden className="date-field-icon" />
+        ) : (
+          <CalendarDays aria-hidden="true" className="date-field-icon" />
+        )}
         <span
           className="date-field-value"
           data-placeholder={displayText ? undefined : ""}
@@ -290,27 +328,28 @@ export function DateField({
       <FieldLabel id={labelId} htmlFor={inputId} required={required}>
         {label}
       </FieldLabel>
-      {!smallScreen && popoverReady && popoverOpened ? (
-        <Suspense fallback={triggerButton}>
-          <DateFieldPopover
-            open={open}
-            onOpenChange={handleOpenChange}
-            inputId={inputId}
-            label={label}
-            value={value}
-            displayText={displayText}
-            selected={Boolean(selected)}
-            required={required}
-            invalid={effectiveInvalid}
-            optional={optional}
-            onClear={clearDate}
-            initialFocus={focusSelectedDate}
-          >
-            {pickerContent}
-          </DateFieldPopover>
-        </Suspense>
-      ) : (
-        triggerButton
+      {triggerButton}
+      {!smallScreen && popoverMounted && (
+        <LazyLoadBoundary
+          fallback={null}
+          onError={() => {
+            setPopoverMounted(false);
+            setOpen(false);
+          }}
+        >
+          <Suspense fallback={null}>
+            <DateFieldPopover
+              open={open}
+              onOpenChange={handleOpenChange}
+              anchorRef={triggerRef}
+              triggerId={inputId}
+              label={label}
+              initialFocus={focusSelectedDate}
+            >
+              {pickerContent}
+            </DateFieldPopover>
+          </Suspense>
+        </LazyLoadBoundary>
       )}
       {smallScreen && (
         <FieldActionSheet

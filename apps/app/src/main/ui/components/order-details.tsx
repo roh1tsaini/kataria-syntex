@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Ban,
@@ -57,6 +57,7 @@ import {
 import { Field, FieldLabel } from "./ui/field";
 import { Textarea } from "./ui/textarea";
 import { WorkPage } from "./work-page";
+import { OrderLinkedRecordsSkeleton } from "./work-layer-skeleton";
 import {
   computeOrderRowStage,
   type OrderRowProgress,
@@ -202,6 +203,10 @@ export function OrderDetailsPage({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dialogTitleRef = useRef<HTMLHeadingElement>(null);
   const descriptionId = useId();
+  const scrolled = useRef(0);
+  const paneRef = useCallback((pane: HTMLElement | null) => {
+    if (pane) pane.scrollTop = scrolled.current;
+  }, []);
   const [returnLineIds, setReturnLineIds] = useState<string[] | null>(null);
   const quickReturn = useMarkReturned(order.companyId);
   const markLineReturned = async (line: OrderRecord["lines"][number]) => {
@@ -1080,6 +1085,7 @@ export function OrderDetailsPage({
     if (!visible) return null;
     return (
       <Dialog
+        handoff="window"
         open
         onOpenChange={(next) => {
           if (!next) onBack();
@@ -1115,8 +1121,12 @@ export function OrderDetailsPage({
           </header>
           <div className="order-details-body">
             <section
+              ref={paneRef}
               className="settings-dialog-pane order-details-pane"
               aria-label="Order details"
+              onScroll={(event) => {
+                scrolled.current = event.currentTarget.scrollTop;
+              }}
             >
               <p id={descriptionId} className="sr-only">
                 {orderTitle}
@@ -1134,9 +1144,7 @@ export function OrderDetailsPage({
               >
                 <h2 className="section-title">Linked lots and challans</h2>
                 {linkedQuery.isPending ? (
-                  <p className="order-details-empty">
-                    Loading linked lots and challans…
-                  </p>
+                  <OrderLinkedRecordsSkeleton wide />
                 ) : linkedQuery.isError ? (
                   <div className="order-details-empty-row">
                     <p className="order-details-empty">
@@ -1266,9 +1274,7 @@ export function OrderDetailsPage({
         <h2 className="section-title">Linked lots and challans</h2>
         <div className="order-detail-compact-summary">
           {linkedQuery.isPending ? (
-            <p className="job-detail-empty">
-              Loading linked lots and challans…
-            </p>
+            <OrderLinkedRecordsSkeleton wide={false} />
           ) : linkedQuery.isError ? (
             <div className="grid justify-items-start gap-2">
               <p className="job-detail-empty">

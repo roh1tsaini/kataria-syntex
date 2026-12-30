@@ -49,7 +49,7 @@ import {
   PhoneFilterActionHostContext,
   useAnchorVisible,
 } from "@/ui/components/phone-bottom-search";
-import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
+import { rememberRowHeights, rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { CountSkeleton } from "@/ui/components/register-chrome";
 import {
   RegisterFilterMenuFieldContext,
@@ -384,6 +384,7 @@ export function RegisterStatusLine({
   total,
   noun,
   loading = false,
+  error = false,
   search = "",
   onSearchChange,
   filters,
@@ -395,6 +396,8 @@ export function RegisterStatusLine({
   noun: RegisterNoun;
   /** Holds the count's place, so a stand-in zero never paints. */
   loading?: boolean;
+  /** Failed first load: leaves the count blank instead of showing zero. */
+  error?: boolean;
   search?: string;
   onSearchChange?: (value: string) => void;
   filters: readonly RegisterActiveFilter[];
@@ -405,13 +408,11 @@ export function RegisterStatusLine({
   const active = filters.length > 0 || words.length > 0;
   return (
     <div className="register-status-line">
-      {loading || count === undefined ? (
-        loading && (
-          <span className="register-result-count">
-            <CountSkeleton />
-          </span>
-        )
-      ) : (
+      {loading ? (
+        <span className="register-result-count">
+          <CountSkeleton />
+        </span>
+      ) : count === undefined || error ? null : (
         <span
           className="register-result-count"
           role="status"
@@ -550,6 +551,7 @@ export function RegisterToolbar<Key extends string>({
   total,
   noun,
   loading = false,
+  error = false,
   srOnlyTitle = false,
   search,
   onSearchChange,
@@ -583,6 +585,8 @@ export function RegisterToolbar<Key extends string>({
    * Counts that are still undefined imply the same state on their own.
    */
   loading?: boolean;
+  /** True when the initial load failed, so no false zero or skeleton shows. */
+  error?: boolean;
   /**
    * True when the page header or active tab already names the screen. The h2
    * stays mounted for assistive technology and is clipped to a 1px box.
@@ -680,10 +684,11 @@ export function RegisterToolbar<Key extends string>({
     .join("\u0000")}|${String(count !== 0)}`;
   // A register whose counts have not arrived is still loading, so the toolbar
   // never unmounts for the wait and pops back in when the data lands.
-  const pending = loading || (total === undefined && count === undefined);
+  const pending =
+    !error && (loading || (total === undefined && count === undefined));
   // The next loading frame of this register draws as many rows as it holds.
   const held =
-    pending || filters.length > 0 || search.length > 0
+    pending || error || filters.length > 0 || search.length > 0
       ? undefined
       : (total ?? count);
   useEffect(() => {
@@ -692,7 +697,10 @@ export function RegisterToolbar<Key extends string>({
   // No records and no criteria: the controls stay in place to be read, and
   // every one of them states that it cannot act yet.
   const idle =
-    !pending && total === 0 && filters.length === 0 && search.length === 0;
+    !pending &&
+    (total === 0 || (error && count === undefined)) &&
+    filters.length === 0 &&
+    search.length === 0;
   const controlsDisabled = pending || idle;
   const sortValue = sort ? `${sort.key}:${sort.direction}` : "";
   const needSortControls = Boolean(sort) && (!phone || filtersMounted);
@@ -1021,6 +1029,7 @@ export function RegisterToolbar<Key extends string>({
           total={total}
           noun={noun}
           loading={pending}
+          error={error}
           search={search}
           onSearchChange={onSearchChange}
           filters={filters}
@@ -1548,8 +1557,16 @@ export function useRegisterWindow<T extends { id: string }>(
     enabled = true,
     anchorIsList = false,
     windowKey,
-  }: { enabled?: boolean; anchorIsList?: boolean; windowKey?: string } = {},
+    list: listName,
+  }: {
+    enabled?: boolean;
+    anchorIsList?: boolean;
+    windowKey?: string;
+    /** The name its loading frame goes by, to remember its rows' heights. */
+    list?: string;
+  } = {},
 ) {
+  const phone = useFormFactor();
   // A register read hands over a new array whenever its payload reloads. The
   // rows it renders are usually the same ones, so the window, the derive maps
   // and the row keys work from the array that is already on screen. The write
@@ -1836,6 +1853,17 @@ export function useRegisterWindow<T extends { id: string }>(
     windowKey,
     windowRows,
   ]);
+  // The rows mount one pass after the list has found its scroller.
+  const drawn = virtualizer.getVirtualItems().length > 0;
+  useLayoutEffect(() => {
+    const body = sentinelRef.current;
+    if (listName && body)
+      rememberRowHeights(
+        listName,
+        phone,
+        body.querySelectorAll(":scope > [data-index]"),
+      );
+  }, [listName, phone, sentinelRef, windowRows, drawn]);
   return {
     getTotalSize: virtualizer.getTotalSize,
     measureElement: virtualizer.measureElement,

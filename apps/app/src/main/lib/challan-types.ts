@@ -8,7 +8,7 @@ import type {
   ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
 import { useAccess } from "@/ui/hooks/use-access";
-import { registerAccountKey } from "./query";
+import { keepRowsWhen, appQueryClient, registerAccountKey } from "./query";
 
 export function challanTypesQuery(
   account: string | null,
@@ -30,10 +30,9 @@ export function useChallanTypes(companyId: string | null, date: string) {
     ...challanTypesQuery(account, companyId ?? "", date),
     enabled: Boolean(account && companyId),
     // A new date keeps the list in place. Another firm's types never show.
-    placeholderData: (previous, held) =>
-      held?.queryKey[1] === account && held.queryKey[2] === companyId
-        ? previous
-        : undefined,
+    placeholderData: keepRowsWhen(
+      ([, owner, company]) => owner === account && company === companyId,
+    ),
   });
 }
 
@@ -57,6 +56,7 @@ export function useChallanTypeChoices(companyId: string | null, date: string) {
 
 const lastKey = (companyId: string, use: ChallanType | "any") =>
   `ks.challan-type.${companyId}.${use}`;
+const lastKindKey = (companyId: string) => `ks.challan-type-kind.${companyId}`;
 
 /** Remembered on this device only, so each person keeps their own habit. */
 export function rememberChallanType(
@@ -66,9 +66,58 @@ export function rememberChallanType(
   try {
     localStorage.setItem(lastKey(companyId, "any"), type.id);
     localStorage.setItem(lastKey(companyId, type.challanType), type.id);
+    localStorage.setItem(lastKindKey(companyId), type.challanType);
   } catch {
     // Without storage the first type opens instead.
   }
+}
+
+/** The last challan kind used on this device, so a cold link opens its own frame. */
+export function preferredChallanKind(
+  companyId: string | null,
+  use: ChallanType | null,
+): ChallanType | null {
+  if (use) return use;
+  if (!companyId) return null;
+  try {
+    const raw = localStorage.getItem(lastKindKey(companyId));
+    if (raw === "job_work" || raw === "delivery" || raw === "custom")
+      return raw;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Reads the remembered challan type synchronously from already-cached lists. */
+export function cachedChallanType(
+  account: string | null,
+  companyId: string | null,
+  use: ChallanType | null,
+  preferredDate?: string,
+): ChallanTypeSetting | null {
+  if (!account || !companyId) return null;
+  const entries = appQueryClient.getQueriesData<{
+    types: ChallanTypeSetting[];
+  }>({
+    queryKey: ["operations", account, companyId, "challan", "types"],
+  });
+  const dated = preferredDate
+    ? entries.find(([key]) => key[5] === preferredDate && key[1] === account)
+    : undefined;
+  const types = (dated ?? entries.find(([, data]) => data?.types.length))?.[1]
+    ?.types;
+  if (!types?.length) return null;
+  return preferredChallanType(companyId, types, use);
+}
+
+/** Maps a challan kind to the matching loading form variant. */
+export function workFormForChallanType(
+  type: ChallanType | null | undefined,
+): "challan" | "custom" | "jobWork" {
+  if (type === "job_work") return "jobWork";
+  if (type === "custom") return "custom";
+  return "challan";
 }
 
 /** The type last used for this kind of challan, else the first one added. */

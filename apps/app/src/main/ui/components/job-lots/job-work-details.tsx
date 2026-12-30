@@ -46,7 +46,7 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
-import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
+import { JobWorkDetailsSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { useAccess } from "@/ui/hooks/use-access";
 import {
@@ -118,6 +118,7 @@ function formatChainList(lots: readonly { lotNo: string }[]): string {
 export function JobWorkDetails({
   companyId,
   recordId,
+  known,
   onBack,
   onEdit,
   onOpenRecord,
@@ -125,6 +126,8 @@ export function JobWorkDetails({
 }: {
   companyId: string;
   recordId: string;
+  /** The record as the list holds it, for the frame shown while it is read. */
+  known?: JobWorkRecord;
   onBack: () => void;
   onEdit: (record: JobWorkRecord, lotStates: JobWorkLotStateRecord[]) => void;
   onOpenRecord?: (targetRecordId: string) => void;
@@ -158,6 +161,13 @@ export function JobWorkDetails({
     return [...ids].sort();
   }, [detailQuery.data]);
 
+  const chainEnabled = Boolean(
+    account &&
+    companyId &&
+    detailQuery.data &&
+    (sourceIds.length > 0 || currentLotIds.length > 0),
+  );
+
   const chainLotsQuery = useQuery({
     queryKey: [
       "job-work-flow",
@@ -168,12 +178,7 @@ export function JobWorkDetails({
       sourceIds.join(","),
       currentLotIds.join(","),
     ],
-    enabled: Boolean(
-      account &&
-      companyId &&
-      detailQuery.data &&
-      (sourceIds.length > 0 || currentLotIds.length > 0),
-    ),
+    enabled: chainEnabled,
     staleTime: 15_000,
     queryFn: async ({ signal }) => {
       const collected: JobWorkLotStateRecord[] = [];
@@ -230,12 +235,28 @@ export function JobWorkDetails({
     [chainLotsQuery.data],
   );
 
-  if (detailQuery.isPending) {
+  const waitingForChain = chainEnabled && chainLotsQuery.isPending;
+
+  if (detailQuery.isPending || waitingForChain) {
+    const knownRecord = detailQuery.data?.record ?? known;
+    const knownRef = knownRecord
+      ? knownRecord.makeChallan && knownRecord.challanNo
+        ? knownRecord.challanNo
+        : NO_CHALLAN_LABEL
+      : null;
+    const knownTitle =
+      knownRecord && knownRef
+        ? `${knownRef} · ${knownRecord.jobWorkerName}`
+        : "Job work";
+    const knownDescription = knownRecord
+      ? `Sent ${fmtDay(knownRecord.date)} · ${fmtInt(knownRecord.totalLots)} ${knownRecord.totalLots === 1 ? "lot" : "lots"} · ${fmtInt(knownRecord.totalBoxes)} ${knownRecord.totalBoxes === 1 ? "box" : "boxes"}`
+      : undefined;
     return (
-      <WorkLayerSkeleton
-        width="compact"
-        hasDescription
-        title="Job work"
+      <JobWorkDetailsSkeleton
+        title={knownTitle}
+        description={knownDescription}
+        makeChallan={knownRecord?.makeChallan}
+        record={knownRecord}
         onBack={onBack}
       />
     );

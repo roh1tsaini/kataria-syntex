@@ -1,7 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listJobWorkLots } from "@kataria-syntex/app-core/job-work-flow";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { fmtInt } from "@kataria-syntex/shared/format";
+import type { JobWorkLotStateRecord } from "@kataria-syntex/shared/job-work-flow";
+import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import {
   Dialog,
   DialogContent,
@@ -12,13 +16,53 @@ import {
 } from "@/ui/components/ui/dialog";
 import { Button } from "@/ui/components/ui/button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import { Skeleton } from "@/ui/components/motion";
+import { ReturnSheetBodySkeleton } from "@/ui/components/work-layer-skeleton";
 
-const LazyRealReturnSheet = lazy(() =>
+const LazyRealReturnSheet = lazyRoute(() =>
   import("../job-lots/return-sheet").then((mod) => ({
     default: mod.ReturnSheet,
   })),
 );
+warmLater(LazyRealReturnSheet.preload);
+
+function ReturnSheetFrameSkeleton({
+  title = "Return with count",
+  count = 1,
+  multi = false,
+  onClose,
+}: {
+  title?: string;
+  count?: number;
+  multi?: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      handoff="loading"
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent presentation="form" className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <div className="jw-return-body min-h-0 flex-1 overflow-y-auto">
+          <ReturnSheetBodySkeleton count={count} multi={multi} />
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="button" disabled>
+            {multi ? `Mark ${fmtInt(count)} returned` : "Mark returned"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function FallbackReturnDialog({
   onClose,
@@ -31,14 +75,15 @@ function FallbackReturnDialog({
 }) {
   return (
     <Dialog
+      handoff="window"
       open
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
     >
-      <DialogContent className="ui-compact-dialog">
+      <DialogContent presentation="form" className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Mark returned</DialogTitle>
+          <DialogTitle>Return with count</DialogTitle>
           <DialogDescription>{message}</DialogDescription>
         </DialogHeader>
         {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
@@ -56,14 +101,14 @@ function FallbackReturnDialog({
 }
 
 /**
- * Finds all currently open (not yet returned) lot IDs linked to the given
- * order line IDs. Shared by one-tap Mark returned and the counting sheet host.
+ * Finds all currently open (not yet returned) lots linked to the given order
+ * line IDs, keeping the full lot records so the return sheet skips a refetch.
  */
-export async function findOpenLotIdsForLines(
+export async function findOpenLotsForLines(
   companyId: string,
   orderLineIds: readonly string[],
   signal?: AbortSignal,
-): Promise<string[]> {
+): Promise<JobWorkLotStateRecord[]> {
   if (orderLineIds.length === 0) return [];
   const results = await Promise.all(
     orderLineIds.map((lineId) =>
@@ -79,20 +124,33 @@ export async function findOpenLotIdsForLines(
       ),
     ),
   );
-  return [
-    ...new Set(
-      results.flatMap((page) =>
-        page.lots
-          .filter((lot) => lot.state !== "returned")
-          .map((lot) => lot.id),
-      ),
-    ),
-  ];
+  const byId = new Map<string, JobWorkLotStateRecord>();
+  for (const page of results) {
+    for (const lot of page.lots) {
+      if (lot.state !== "returned" && !byId.has(lot.id)) {
+        byId.set(lot.id, lot);
+      }
+    }
+  }
+  return [...byId.values()];
+}
+
+/**
+ * Finds all currently open (not yet returned) lot IDs linked to the given
+ * order line IDs. Shared by one-tap Mark returned and the counting sheet host.
+ */
+export async function findOpenLotIdsForLines(
+  companyId: string,
+  orderLineIds: readonly string[],
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const lots = await findOpenLotsForLines(companyId, orderLineIds, signal);
+  return lots.map((lot) => lot.id);
 }
 
 /**
  * Loads open lots for the selected order rows and opens the shared ReturnSheet
- * from Job Work in place.
+ * from Job Work in place, reusing those loaded records.
  */
 export function OrderReturnSheetHost({
   companyId,
@@ -105,7 +163,7 @@ export function OrderReturnSheetHost({
   onClose: () => void;
   onReturned?: () => void;
 }) {
-  const [lotIds, setLotIds] = useState<string[] | null>(null);
+  const [lots, setLots] = useState<JobWorkLotStateRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -113,17 +171,17 @@ export function OrderReturnSheetHost({
     let live = true;
     const load = async () => {
       try {
-        const unique = await findOpenLotIdsForLines(
+        const unique = await findOpenLotsForLines(
           companyId,
           orderLineIds,
           controller.signal,
         );
         if (!live) return;
-        setLotIds(unique);
+        setLots(unique);
       } catch (cause) {
         if (!live || controller.signal.aborted) return;
         setError(friendlyError(cause, "Could not load open lots."));
-        setLotIds([]);
+        setLots([]);
       }
     };
     void load();
@@ -143,26 +201,18 @@ export function OrderReturnSheetHost({
     );
   }
 
-  if (lotIds === null) {
+  if (lots === null) {
     return (
-      <Dialog
-        open
-        onOpenChange={(next) => {
-          if (!next) onClose();
-        }}
-      >
-        <DialogContent className="ui-compact-dialog">
-          <DialogHeader>
-            <DialogTitle>Mark returned</DialogTitle>
-            <DialogDescription>Finding open lots…</DialogDescription>
-          </DialogHeader>
-          <Skeleton className="h-10 w-full rounded-(--radius-control)" />
-        </DialogContent>
-      </Dialog>
+      <ReturnSheetFrameSkeleton
+        title="Return with count"
+        count={orderLineIds.length}
+        multi={orderLineIds.length > 1}
+        onClose={onClose}
+      />
     );
   }
 
-  if (lotIds.length === 0) {
+  if (lots.length === 0) {
     return (
       <FallbackReturnDialog
         onClose={onClose}
@@ -171,28 +221,25 @@ export function OrderReturnSheetHost({
     );
   }
 
+  const lotIds = lots.map((lot) => lot.id);
+  const multi = lots.length > 1;
   return (
     <Suspense
       fallback={
-        <Dialog
-          open
-          onOpenChange={(next) => {
-            if (!next) onClose();
-          }}
-        >
-          <DialogContent className="ui-compact-dialog">
-            <DialogHeader>
-              <DialogTitle>Mark returned</DialogTitle>
-              <DialogDescription>Opening return sheet…</DialogDescription>
-            </DialogHeader>
-            <Skeleton className="h-10 w-full rounded-(--radius-control)" />
-          </DialogContent>
-        </Dialog>
+        <ReturnSheetFrameSkeleton
+          title={
+            multi ? `Return ${fmtInt(lots.length)} lots` : "Return with count"
+          }
+          count={lots.length}
+          multi={multi}
+          onClose={onClose}
+        />
       }
     >
       <LazyRealReturnSheet
         companyId={companyId}
         lotIds={lotIds}
+        initialLots={lots}
         onClose={onClose}
         onReturned={onReturned}
       />

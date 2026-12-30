@@ -31,6 +31,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import { desktopBridge, updateAction } from "@/lib/platform";
 import type { DesktopStartupSettings } from "../../../../electron/startup";
 import {
@@ -53,7 +54,13 @@ import { useConfirm } from "@/ui/components/confirm-dialog";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
-import { SettingsPaneSkeleton } from "@/ui/components/settings-rows-skeleton";
+import {
+  KeyboardShortcutsGroup,
+  readRememberedStartup,
+  SettingsPaneSkeleton,
+  startupHint,
+  writeRememberedStartup,
+} from "@/ui/components/settings-rows-skeleton";
 import {
   AppearanceSettings,
   HapticSettings,
@@ -75,7 +82,6 @@ import {
 import { Kbd } from "@/ui/components/ui/kbd";
 import { noDragStyle } from "@/ui/components/title-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { SettingsReturnContext } from "@/ui/hooks/use-settings-navigation";
 import { hasPendingSave } from "@/ui/lib/save-guard";
 import { Switch } from "@/ui/components/ui/switch";
@@ -86,11 +92,14 @@ const PermissionsPane = lazyRoute(() =>
     default: m.PermissionsPane,
   })),
 );
+let permissionSheetLoaded = false;
 const PermissionPromptSheet = lazyRoute(() =>
-  import("@/ui/components/android-permissions").then((m) => ({
-    default: m.PermissionPromptSheet,
-  })),
+  import("@/ui/components/android-permissions").then((m) => {
+    permissionSheetLoaded = true;
+    return { default: m.PermissionPromptSheet };
+  }),
 );
+warmLater(PermissionPromptSheet.preload);
 // Warming the sheet's chunk on hover or focus of the install action keeps an
 // Android permission ask from opening to a blank stall.
 const prefetchPermissionPromptSheet = () => {
@@ -102,11 +111,17 @@ const DevicesPanel = lazyRoute(() =>
     default: m.DevicesPanel,
   })),
 );
+let qrApproveLoaded = false;
 const QrApproveDialog = lazyRoute(() =>
-  import("@/ui/components/qr-approve-dialog").then((m) => ({
-    default: m.QrApproveDialog,
-  })),
+  import("@/ui/components/qr-approve-dialog").then((m) => {
+    qrApproveLoaded = true;
+    return { default: m.QrApproveDialog };
+  }),
 );
+warmLater(QrApproveDialog.preload);
+const prefetchQrApproveDialog = () => {
+  void QrApproveDialog.preload().catch(() => {});
+};
 type SectionId =
   "appearance" | "controls" | "updates" | "permissions" | "devices" | "account";
 
@@ -165,7 +180,9 @@ const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
 function DesktopStartupSettings() {
   const bridge = desktopBridge();
   const labelId = useId();
-  const [settings, setSettings] = useState<DesktopStartupSettings | null>(null);
+  const [settings, setSettings] = useState<DesktopStartupSettings | null>(() =>
+    bridge ? readRememberedStartup() : null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -175,6 +192,7 @@ function DesktopStartupSettings() {
     void bridge
       .getStartupSettings()
       .then((next) => {
+        writeRememberedStartup(next);
         if (active) setSettings(next);
       })
       .catch(() => {
@@ -192,7 +210,9 @@ function DesktopStartupSettings() {
     setBusy(true);
     setError(null);
     try {
-      setSettings(await bridge.setStartupOpenAtLogin(!settings.openAtLogin));
+      const next = await bridge.setStartupOpenAtLogin(!settings.openAtLogin);
+      writeRememberedStartup(next);
+      setSettings(next);
     } catch {
       setError("Could not change the startup setting");
     } finally {
@@ -206,14 +226,7 @@ function DesktopStartupSettings() {
       label="Start with system"
       labelId={labelId}
       tone={error ? "error" : undefined}
-      hint={
-        error ??
-        (settings === null
-          ? "Checking…"
-          : supported
-            ? "Opens minimized when you sign in to this computer."
-            : "Start with system is available on Windows and macOS.")
-      }
+      hint={startupHint(settings, error)}
     >
       <Switch
         aria-labelledby={labelId}
@@ -232,39 +245,8 @@ function ControlsPane() {
         <DesktopStartupSettings />
         <HapticSettings />
       </SettingsGroup>
-      <KeyboardShortcuts />
+      <KeyboardShortcutsGroup />
     </div>
-  );
-}
-
-/** The four shortcuts the shell really answers (see `lib/work-shortcuts.ts`
- *  and the page action's own N handler). A phone has no keyboard, so the card
- *  appears only where one is likely. */
-const KEYBOARD_SHORTCUTS = [
-  { label: "Search", keys: ["Ctrl", "K"] },
-  { label: "Sidebar", keys: ["Ctrl", "B"] },
-  { label: "Settings", keys: ["Ctrl", ","] },
-  { label: "New record", keys: ["N"] },
-] as const;
-
-function KeyboardShortcuts() {
-  return (
-    <SettingsGroup
-      id="setting-shortcuts"
-      title="Keyboard shortcuts"
-      hint="Ctrl is Cmd on an Apple keyboard."
-      className="settings-shortcuts"
-    >
-      {KEYBOARD_SHORTCUTS.map((shortcut) => (
-        <SettingsRow key={shortcut.label} label={shortcut.label}>
-          <span className="settings-shortcut-keys">
-            {shortcut.keys.map((key) => (
-              <Kbd key={key}>{key}</Kbd>
-            ))}
-          </span>
-        </SettingsRow>
-      ))}
-    </SettingsGroup>
   );
 }
 
@@ -307,6 +289,14 @@ function UpdateRow() {
   const staleInstallBlock =
     failure === "install_blocked" && installAccess === "granted";
   const [askInstall, setAskInstall] = useState(false);
+  const [askInstallPending, setAskInstallPending] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const installable = latestVersion !== null && status === "ready";
   const downloading = status === "downloading";
   const installing = status === "installing";
@@ -346,8 +336,25 @@ function UpdateRow() {
     action === "reload" ? "Reload" : "Restart",
   );
   const install = () => {
-    if (needsInstallAccess && !busy) setAskInstall(true);
-    else void installSafely();
+    if (needsInstallAccess && !busy) {
+      if (permissionSheetLoaded) {
+        setAskInstall(true);
+        return;
+      }
+      if (askInstallPending) return;
+      setAskInstallPending(true);
+      void PermissionPromptSheet.preload()
+        .then(() => {
+          if (mountedRef.current) setAskInstall(true);
+        })
+        .catch(() => {
+          if (mountedRef.current)
+            toastError("Could not open the permission prompt. Try again.");
+        })
+        .finally(() => {
+          if (mountedRef.current) setAskInstallPending(false);
+        });
+    } else void installSafely();
   };
 
   return (
@@ -381,7 +388,7 @@ function UpdateRow() {
             <LoadingButton
               size="sm"
               onClick={install}
-              loading={busy}
+              loading={busy || askInstallPending}
               onPointerEnter={prefetchPermissionPromptSheet}
               onFocus={prefetchPermissionPromptSheet}
             >
@@ -512,20 +519,50 @@ function AccountPane() {
  */
 function DevicesPane() {
   const [qrApproveOpen, setQrApproveOpen] = useState(false);
+  const [qrApprovePending, setQrApprovePending] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const openSignInDevice = () => {
+    if (qrApproveLoaded) {
+      setQrApproveOpen(true);
+      return;
+    }
+    if (qrApprovePending) return;
+    setQrApprovePending(true);
+    void QrApproveDialog.preload()
+      .then(() => {
+        if (mountedRef.current) setQrApproveOpen(true);
+      })
+      .catch(() => {
+        if (mountedRef.current)
+          toastError("Could not open device approval. Try again.");
+      })
+      .finally(() => {
+        if (mountedRef.current) setQrApprovePending(false);
+      });
+  };
   return (
     <>
-      <Suspense
-        fallback={
-          <DelayedSkeleton>
-            <SettingsPaneSkeleton pane="devices" />
-          </DelayedSkeleton>
-        }
-      >
-        <DevicesPanel onSignInDevice={() => setQrApproveOpen(true)} />
+      <Suspense fallback={<SettingsPaneSkeleton pane="devices" />}>
+        <DevicesPanel
+          onSignInDevice={openSignInDevice}
+          onSignInDevicePreload={prefetchQrApproveDialog}
+          signInDeviceBusy={qrApprovePending}
+        />
       </Suspense>
-      <Suspense fallback={null}>
-        <QrApproveDialog open={qrApproveOpen} onOpenChange={setQrApproveOpen} />
-      </Suspense>
+      {(qrApproveOpen || qrApproveLoaded) && (
+        <Suspense fallback={null}>
+          <QrApproveDialog
+            open={qrApproveOpen}
+            onOpenChange={setQrApproveOpen}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -540,13 +577,7 @@ function PaneBody({ id }: { id: SectionId }) {
       return <UpdatesPane />;
     case "permissions":
       return (
-        <Suspense
-          fallback={
-            <DelayedSkeleton>
-              <SettingsPaneSkeleton pane="permissions" />
-            </DelayedSkeleton>
-          }
-        >
+        <Suspense fallback={<SettingsPaneSkeleton pane="permissions" />}>
           <PermissionsPane />
         </Suspense>
       );
@@ -814,6 +845,7 @@ function SettingsWindow() {
   return (
     <>
       <Dialog
+        handoff="window"
         open={!closing}
         onOpenChange={(next) => {
           if (!next && !hasPendingSave()) setClosing(true);

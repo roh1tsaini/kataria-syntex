@@ -1,5 +1,6 @@
 import {
   infiniteQueryOptions,
+  queryOptions,
   useInfiniteQuery,
   useQuery,
 } from "@tanstack/react-query";
@@ -16,7 +17,7 @@ import type {
   ChallanRegisterCriteria,
   OperationKind,
 } from "@kataria-syntex/shared/challan-core";
-import { appQueryClient, registerAccountKey } from "./query";
+import { appQueryClient, keepRowsWhen, registerAccountKey } from "./query";
 
 export function challanRegisterQueryOptions(
   account: string | null,
@@ -50,10 +51,14 @@ export function useChallanRegister(
       company: company ?? "",
     }),
     enabled: Boolean(account && company),
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === account && query?.queryKey[2] === (company ?? "")
-        ? previous
-        : undefined,
+    placeholderData: keepRowsWhen(
+      (queryKey) =>
+        queryKey[0] === "operations" &&
+        queryKey[1] === account &&
+        queryKey[2] === (company ?? "") &&
+        queryKey[3] === "challan" &&
+        queryKey[4] === "list",
+    ),
   });
 }
 
@@ -72,12 +77,12 @@ export function useOperationRecord<K extends OperationKind>(
 }
 
 /** Server-stored challan drafts for one firm, optionally one kind. */
-export function useChallanDrafts(
+export function challanDraftsQuery(
+  account: string | null,
   companyId: string | null,
   kind?: "challan" | "job_work",
 ) {
-  const account = useAuth((state) => registerAccountKey(state.user));
-  return useQuery({
+  return queryOptions({
     queryKey: [
       "operations",
       account,
@@ -86,8 +91,18 @@ export function useChallanDrafts(
       "drafts",
       kind ?? "all",
     ],
-    enabled: Boolean(account && companyId),
     queryFn: ({ signal }) => listChallanDrafts(companyId ?? "", kind, signal),
+  });
+}
+
+export function useChallanDrafts(
+  companyId: string | null,
+  kind?: "challan" | "job_work",
+) {
+  const account = useAuth((state) => registerAccountKey(state.user));
+  return useQuery({
+    ...challanDraftsQuery(account, companyId, kind),
+    enabled: Boolean(account && companyId),
   });
 }
 

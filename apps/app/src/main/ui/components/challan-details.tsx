@@ -4,6 +4,8 @@ import { PencilLine, Printer, Trash } from "lucide-react";
 import { Link } from "react-router-dom";
 import { tareBreakdown } from "@kataria-syntex/shared/challan-core";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import {
   financialYearDisplay,
   financialYearLabel,
@@ -12,7 +14,7 @@ import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { orderDetailQuery } from "@/lib/orders-queries";
-import { registerAccountKey } from "@/lib/query";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   badgeForFinishedByChallan,
@@ -21,6 +23,7 @@ import {
 import { KgValue, MutedValue } from "./detail-values";
 import { useAccess } from "@/ui/hooks/use-access";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
+import { TextBar } from "./motion";
 import { SavedBoxTable } from "./saved-box-table";
 import { TareWorking, tareItemText, totalTareText } from "./tare-controls";
 import { computeBoxMetrics, sumBoxMetrics } from "@/ui/lib/weight-field";
@@ -76,21 +79,65 @@ export function ChallanDetailsPage({
     [record.rows],
   );
 
+  const cachedOrderNumbers = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!ordersView || !account || !record.companyId) return map;
+    for (const orderId of orderIds) {
+      const detail = appQueryClient.getQueryData<OrderRecord>([
+        "orders",
+        account,
+        record.companyId,
+        "detail",
+        orderId,
+      ]);
+      if (detail) map.set(orderId, formatOrderNumber(detail.number));
+    }
+    const listEntries = appQueryClient.getQueriesData<{
+      pages?: { orders: OrderRecord[] }[];
+    }>({ queryKey: ["orders", account, record.companyId, "list"] });
+    for (const [, data] of listEntries) {
+      for (const page of data?.pages ?? []) {
+        for (const order of page.orders) {
+          if (orderIds.includes(order.id) && !map.has(order.id)) {
+            map.set(order.id, formatOrderNumber(order.number));
+          }
+        }
+      }
+    }
+    const rowEntries = appQueryClient.getQueriesData<{
+      pages?: { rows: OrderRowItem[] }[];
+    }>({ queryKey: ["orders", account, record.companyId, "rows"] });
+    for (const [, data] of rowEntries) {
+      for (const page of data?.pages ?? []) {
+        for (const row of page.rows) {
+          if (orderIds.includes(row.orderId) && !map.has(row.orderId)) {
+            map.set(row.orderId, row.orderNo);
+          }
+        }
+      }
+    }
+    return map;
+  }, [account, orderIds, ordersView, record.companyId]);
+
+  const ordersQueryEnabled = Boolean(ordersView && account && record.companyId);
   const orderQueries = useQueries({
     queries: orderIds.map((orderId) => ({
       ...orderDetailQuery(account, record.companyId, orderId),
-      enabled: Boolean(ordersView && account && record.companyId && orderId),
+      enabled: ordersQueryEnabled && Boolean(orderId),
       staleTime: 60_000,
     })),
   });
-  const orderNoById = useMemo(() => {
-    const map = new Map<string, string>();
-    orderIds.forEach((orderId, idx) => {
-      const order = orderQueries[idx]?.data;
-      if (order) map.set(orderId, formatOrderNumber(order.number));
-    });
-    return map;
-  }, [orderIds, orderQueries]);
+  const orderLinkLabel = (orderId: string, fallback: string): ReactNode => {
+    const idx = orderIds.indexOf(orderId);
+    const loaded = idx >= 0 ? orderQueries[idx]?.data : undefined;
+    if (loaded) return formatOrderNumber(loaded.number);
+    const cached = cachedOrderNumbers.get(orderId);
+    if (cached) return cached;
+    if (ordersQueryEnabled && idx >= 0 && orderQueries[idx]?.isPending) {
+      return <TextBar className="w-16" />;
+    }
+    return fallback;
+  };
 
   const facts: { label: string; value: ReactNode }[] = [
     ...(record.tareItems.length > 0
@@ -113,10 +160,12 @@ export function ChallanDetailsPage({
                       className="record-link"
                       to={`/orders?task=detail:${encodeURIComponent(orderId)}`}
                     >
-                      {orderNoById.get(orderId) ??
-                        (orderIds.length === 1
+                      {orderLinkLabel(
+                        orderId,
+                        orderIds.length === 1
                           ? "Open order"
-                          : `Order ${idx + 1}`)}
+                          : `Order ${idx + 1}`,
+                      )}
                     </Link>
                     {idx < orderIds.length - 1 ? ", " : null}
                   </span>
@@ -253,7 +302,7 @@ export function ChallanDetailsPage({
                         className="record-link"
                         to={`/orders?task=detail:${encodeURIComponent(group.orderId)}`}
                       >
-                        {orderNoById.get(group.orderId) ?? "Order"}
+                        {orderLinkLabel(group.orderId, "Order")}
                       </Link>
                       {isFinished && badgeForFinishedByChallan()}
                     </span>
@@ -286,7 +335,7 @@ export function ChallanDetailsPage({
               .join(" · ");
             const showBags = group.rows.some((row) => Boolean(row.bags));
             const orderLabel = group.orderId
-              ? (orderNoById.get(group.orderId) ?? "Order")
+              ? orderLinkLabel(group.orderId, "Order")
               : null;
             const isFinished = Boolean(
               group.orderLineId && finishedLineSet.has(group.orderLineId),

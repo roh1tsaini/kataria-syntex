@@ -1,12 +1,5 @@
-import {
-  Fragment,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactElement,
-} from "react";
+import { Fragment, useEffect, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
-import { Ellipsis } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
@@ -20,8 +13,8 @@ import {
 } from "@/ui/lib/lazy-menu";
 import type { RegisterAction } from "@/ui/components/register-card";
 
-// The wide menu chunk warms on hover/focus of the row trigger on wide layouts
-// only; a phone never requests it because its branch renders the action sheet.
+// The wide menu chunk warms when this overlay chunk is preloaded on wide
+// layouts only; a phone never requests it because its branch renders the sheet.
 if (typeof window !== "undefined" && !phoneLayoutNow()) {
   void loadBaseUiMenu().catch(() => {});
 }
@@ -84,9 +77,8 @@ function RegisterSheetAction({
 }
 
 /**
- * The wide anchored menu. It mounts only after the Menu chunk lands, so the
- * `useDeferredOpen` closed frame runs on mount and Base UI still plays the
- * enter transition for a menu opened by the first trigger press.
+ * The wide anchored menu. Anchored to the always-mounted trigger in
+ * `register-card.tsx` so opening never remounts or drops focus from it.
  */
 function WideRegisterMenu({
   menu,
@@ -94,14 +86,16 @@ function WideRegisterMenu({
   onOpenChange,
   label,
   actions,
-  trigger,
+  anchorRef,
+  triggerId,
 }: {
   menu: BaseUiMenuModule["Menu"];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
   actions: readonly RegisterAction[];
-  trigger: ReactElement;
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  triggerId: string;
 }) {
   const menuOpen = useDeferredOpen(open);
   const dividerBefore = (index: number) =>
@@ -109,10 +103,24 @@ function WideRegisterMenu({
     Boolean(actions[index].destructive) &&
     !actions[index - 1].destructive;
   return (
-    <menu.Root open={menuOpen} onOpenChange={onOpenChange}>
-      <menu.Trigger render={trigger} />
+    <menu.Root
+      open={menuOpen}
+      onOpenChange={(next, details) => {
+        if (
+          !next &&
+          details.reason === "outside-press" &&
+          details.event.target instanceof Node &&
+          anchorRef.current?.contains(details.event.target)
+        ) {
+          return;
+        }
+        onOpenChange(next);
+      }}
+      triggerId={triggerId}
+    >
       <menu.Portal>
         <menu.Positioner
+          anchor={anchorRef}
           side="bottom"
           align="end"
           sideOffset={6}
@@ -123,6 +131,7 @@ function WideRegisterMenu({
             aria-label={label}
             data-slot="menu-content"
             className="register-menu-popover z-(--z-popover)"
+            finalFocus={anchorRef}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="register-menu">
@@ -143,22 +152,24 @@ function WideRegisterMenu({
 }
 
 /**
- * The single three-dot menu behind a record's actions. Wide viewports open an
- * anchored Base UI menu, the same menu family `MoreMenu` uses, so arrow keys,
- * Enter, Escape and Tab all behave the way every other app menu does; phones
- * open the field action sheet. Clicking the trigger or an item never reaches
- * the parent row: both stop propagation, and the wide popup is portalled
- * outside the row entirely.
+ * The overlay half behind a record's three-dot menu. Wide viewports open an
+ * anchored Base UI menu; phones open the field action sheet. The trigger lives
+ * outside this lazy chunk so it never remounts when the chunk lands.
  */
 export function RegisterMoreMenu({
   record,
   actions,
-  defaultOpen = false,
+  open,
+  onOpenChange,
+  anchorRef,
+  triggerId,
 }: {
   record: string;
   actions: readonly RegisterAction[];
-  /** Opens on mount when the lazy chunk lands from the first trigger press. */
-  defaultOpen?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  triggerId: string;
 }) {
   const phone = useFormFactor();
   const {
@@ -166,120 +177,64 @@ export function RegisterMoreMenu({
     failed: menuFailed,
     load: loadMenu,
   } = useBaseUiMenu(!phone);
-  const [open, setOpen] = useState(defaultOpen);
-  const [sheetMounted, setSheetMounted] = useState(defaultOpen);
-  const pendingOpen = useRef(false);
+  const [sheetMounted, setSheetMounted] = useState(open);
 
-  // Mount the phone action sheet only after the first tap, then flip `open`
-  // synchronously before paint so Base UI still runs its `[data-starting-style]`
-  // entrance animation; `onOpenChangeComplete(false)` unmounts it after exit.
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!phone) {
-      pendingOpen.current = false;
       setSheetMounted(false);
       return;
     }
-    if (!sheetMounted || !pendingOpen.current) return;
-    pendingOpen.current = false;
-    setOpen(true);
-  }, [phone, sheetMounted]);
-
-  const openPhoneSheet = () => {
-    if (sheetMounted) {
-      setOpen(true);
-    } else {
-      pendingOpen.current = true;
-      setSheetMounted(true);
-    }
-  };
+    if (open) setSheetMounted(true);
+  }, [phone, open]);
 
   const label = `More actions for ${record}`;
-  // The wide menu trigger supplies its own menu semantics through
-  // Menu.Trigger; only the phone sheet, a dialog, states its own here.
-  const trigger = (
-    <Button
-      type="button"
-      variant="outline"
-      size="icon"
-      shape="circle"
-      className="register-more-button"
-      aria-label={label}
-      {...(phone
-        ? { "aria-haspopup": "dialog" as const, "aria-expanded": open }
-        : {})}
-      onPointerEnter={() => {
-        if (!phone) loadMenu();
-      }}
-      onFocus={() => {
-        if (!phone) loadMenu();
-      }}
-      onClick={(event) => {
-        // The row behind the trigger opens the record on click; the menu
-        // never does. Base UI composes its own trigger handler with this one.
-        event.stopPropagation();
-        if (phone) openPhoneSheet();
-        else if (!menuModule) {
-          loadMenu();
-          setOpen(true);
-        }
-      }}
-    >
-      <Ellipsis aria-hidden />
-    </Button>
-  );
-
   const renderSheetItems = () => (
     <div className="action-sheet-options" role="group" aria-label={record}>
       {actions.map((action) => (
         <RegisterSheetAction
           key={action.label}
           action={action}
-          onDone={() => setOpen(false)}
+          onDone={() => onOpenChange(false)}
         />
       ))}
     </div>
   );
 
-  if (phone)
+  if (phone) {
+    if (!sheetMounted) return null;
     return (
-      <>
-        {trigger}
-        {sheetMounted && (
-          <FieldActionSheet
-            open={open}
-            onOpenChange={setOpen}
-            onOpenChangeComplete={(next) => {
-              if (!next && !pendingOpen.current) setSheetMounted(false);
-            }}
-            title={record}
-          >
-            {renderSheetItems()}
-          </FieldActionSheet>
-        )}
-      </>
+      <FieldActionSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        onOpenChangeComplete={(next) => {
+          if (!next) setSheetMounted(false);
+        }}
+        title={record}
+        returnFocusRef={anchorRef}
+      >
+        {renderSheetItems()}
+      </FieldActionSheet>
     );
-  if (!menuModule)
-    return (
-      <>
-        {trigger}
-        {menuFailed && open && (
-          <LazyOverlayError
-            open={open}
-            onOpenChange={setOpen}
-            title={label}
-            onRetry={loadMenu}
-          />
-        )}
-      </>
-    );
+  }
+  if (!menuModule) {
+    return menuFailed && open ? (
+      <LazyOverlayError
+        open={open}
+        onOpenChange={onOpenChange}
+        title={label}
+        onRetry={loadMenu}
+      />
+    ) : null;
+  }
   return (
     <WideRegisterMenu
       menu={menuModule.Menu}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       label={label}
       actions={actions}
-      trigger={trigger}
+      anchorRef={anchorRef}
+      triggerId={triggerId}
     />
   );
 }

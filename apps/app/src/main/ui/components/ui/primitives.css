@@ -821,14 +821,6 @@
   border-radius: var(--radius-overlay);
 }
 
-/* The lift rides the island's own drawer curve unless the platform animates
-   the keyboard itself; then `translate` follows the keyboard natively. The
-   keyboard module sets `data-keyboard-animated` to "false" only where the
-   platform delivers the inset in one step. */
-:root[data-keyboard-animated="false"] .ui-field-sheet {
-  transition-property: opacity, transform, translate;
-}
-
 /* The current value under a top bar title. */
 .ui-field-sheet-selection {
   color: var(--muted-foreground);
@@ -1604,21 +1596,8 @@
 }
 
 @media (width < 768px) {
-  /* The enter, exit and travel of a phone island live in sheet-motion.css.
-     Only the keyboard lift's own transition property stays here. The keyboard
-     lift rides the island's drawer curve unless the platform animates the
-     keyboard itself; then `translate` follows the keyboard natively instead
-     of lagging behind a transition. The keyboard module sets
-     `data-keyboard-animated` to "false" only where the inset arrives in one
-     step. */
-  :root[data-keyboard-animated="false"]
-    :is(
-      .ui-form-dialog[data-slot="dialog-content"],
-      .ui-alert-dialog[data-slot="alert-dialog-content"]
-    ) {
-    transition-property: opacity, transform, translate;
-  }
-
+  /* The enter, exit, travel and keyboard lift of a phone island live in
+     sheet-motion.css. */
   .ui-alert-dialog {
     top: auto;
     right: max(var(--sheet-island-gap), var(--safe-area-inset-right));

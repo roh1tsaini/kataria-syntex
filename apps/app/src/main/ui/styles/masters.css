@@ -232,10 +232,6 @@
   overflow-wrap: anywhere;
 }
 
-.master-table td:first-child {
-  width: 32%;
-}
-
 .master-card-info {
   margin-top: var(--space-unit);
   color: var(--muted-foreground);

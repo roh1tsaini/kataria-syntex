@@ -21,26 +21,6 @@
   outline: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .page-empty-stage,
-  .error-fallback {
-    animation: page-empty-enter var(--duration-morph-open) var(--ease-morph)
-      both;
-  }
-}
-
-@keyframes page-empty-enter {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-1-5));
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* Phone: full-width stacked actions within thumb reach. Wide: side by side. */
 .error-fallback-actions {
   flex-direction: column;

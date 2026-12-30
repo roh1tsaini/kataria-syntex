@@ -28,7 +28,8 @@ test("phone row More opens the action sheet without the wide menu chunks", async
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("button").first()).toBeVisible();
   const loaded = requests.join("\n");
-  expect(loaded).toMatch(/register-more-menu-/);
+  // The menu's code came in quietly beforehand, so the tap waits for nothing.
+  expect(loaded).not.toMatch(/more-menu/);
   expect(loaded).not.toMatch(WIDE_MENU_CHUNKS);
 });
 
@@ -50,6 +51,6 @@ test("phone page More opens the action sheet without the wide menu chunks", asyn
   const sheet = page.locator(".ui-field-sheet");
   await expect(sheet).toBeVisible();
   const loaded = requests.join("\n");
-  expect(loaded).toMatch(/more-menu-overlay-/);
+  expect(loaded).not.toMatch(/more-menu/);
   expect(loaded).not.toMatch(WIDE_MENU_CHUNKS);
 });

@@ -2,6 +2,7 @@ import {
   useCallback,
   useContext,
   useRef,
+  useState,
   type ReactNode,
   type Ref,
 } from "react";
@@ -50,12 +51,19 @@ export function WorkWindow({
     [rowMotionRef],
   );
   const focusInvalid = useFocusInvalid();
-  // One window at a time: the one underneath steps aside and keeps its place.
+  // One window at a time: the one underneath steps aside and comes back where it
+  // was scrolled to.
+  const scrolled = useRef(0);
+  const bodyRef = useCallback((body: HTMLDivElement | null) => {
+    if (body) body.scrollTop = scrolled.current;
+  }, []);
+  const [covered, setCovered] = useState(false);
+  if (!top && !covered) setCovered(true);
   if (!top) return null;
   return (
     <WorkPageElementRefContext value={elementRef}>
       <Dialog
-        instant
+        handoff={covered ? "return" : "window"}
         open
         onOpenChange={(open) => {
           if (!open && !backDisabled) onBack();
@@ -97,7 +105,11 @@ export function WorkWindow({
               )}
             </div>
             <div
+              ref={bodyRef}
               className="master-dialog-body work-window-body"
+              onScroll={(event) => {
+                scrolled.current = event.currentTarget.scrollTop;
+              }}
               onSubmitCapture={focusInvalid}
             >
               {children}

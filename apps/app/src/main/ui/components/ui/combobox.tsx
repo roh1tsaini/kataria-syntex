@@ -1,6 +1,12 @@
 import * as React from "react";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { cn } from "@/ui/lib/cn";
+import {
+  joinGlide,
+  keyboardPastViewport,
+  restingRect,
+  subscribeKeyboardInsetState,
+} from "@/ui/lib/keyboard-inset";
 
 import {
   InputGroup,
@@ -66,6 +72,9 @@ function ComboboxInput({
   );
 }
 
+/** The gap a list keeps from the window's edges. */
+const LIST_EDGE_GAP = 5;
+
 function ComboboxContent({
   className,
   side = "bottom",
@@ -77,8 +86,22 @@ function ComboboxContent({
 }: ComboboxPrimitive.Popup.Props &
   Pick<
     ComboboxPrimitive.Positioner.Props,
-    "side" | "align" | "sideOffset" | "alignOffset" | "anchor"
-  >) {
+    "side" | "align" | "sideOffset" | "alignOffset"
+  > & { anchor: React.RefObject<HTMLElement | null> }) {
+  const covered = React.useSyncExternalStore(
+    subscribeKeyboardInsetState,
+    keyboardPastViewport,
+  );
+  // The place the field rests, not the place it passes while the page glides.
+  const restingAnchor = React.useCallback(() => {
+    const field = anchor.current;
+    return field
+      ? {
+          contextElement: field,
+          getBoundingClientRect: () => restingRect(field),
+        }
+      : null;
+  }, [anchor]);
   return (
     <ComboboxPrimitive.Portal>
       <ComboboxPrimitive.Positioner
@@ -86,10 +109,17 @@ function ComboboxContent({
         sideOffset={sideOffset}
         align={align}
         alignOffset={alignOffset}
-        anchor={anchor}
+        anchor={restingAnchor}
+        collisionPadding={{
+          top: LIST_EDGE_GAP,
+          right: LIST_EDGE_GAP,
+          bottom: LIST_EDGE_GAP + covered,
+          left: LIST_EDGE_GAP,
+        }}
         className="isolate z-(--z-popover)"
       >
         <ComboboxPrimitive.Popup
+          ref={joinGlide}
           data-slot="combobox-content"
           className={cn(
             "ui-menu group/combobox-content relative isolate z-(--z-popover) max-h-(--available-height) w-(--anchor-width) origin-(--transform-origin) overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none",

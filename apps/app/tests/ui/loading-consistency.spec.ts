@@ -328,11 +328,10 @@ for (const [width, height] of [
       await page.goto(TABLE_REGISTER.path);
       await expect(page.locator(".register-loading")).toBeVisible();
       await expect(page.locator(".register-loading table thead")).toBeVisible();
-      // A session's first load has no widths to keep, so the skeleton paints
-      // its own layout instead of a stored colgroup.
+      // The loading table and the loaded one share one set of widths.
       await expect(
         page.locator(".register-loading table colgroup"),
-      ).toHaveCount(0);
+      ).toHaveCount(1);
       // The boot frame hands over to the register's own loading frame, so a
       // read that lands between the two finds no table yet.
       await expect.poll(() => tableColumns(page)).not.toBeNull();
@@ -417,7 +416,7 @@ test(`${TABLE_REGISTER.path} keeps the column widths its rows painted`, async ({
     page.getByRole("heading", { name: "Recycle bin", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".register-loading")).toHaveCount(0);
-  await expect(page.locator(".register-loading-reserve")).toHaveCount(0);
+
   await page.clock.fastForward(61 * 60 * 1000);
 
   const release = await requestGate(page, TABLE_REGISTER.request);

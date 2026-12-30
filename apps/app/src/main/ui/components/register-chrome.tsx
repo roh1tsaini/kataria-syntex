@@ -23,7 +23,6 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { hasOnScreenSkeleton } from "@/ui/hooks/use-loading-delay";
 import { cn } from "@/ui/lib/cn";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 
@@ -145,86 +144,17 @@ export function RegisterCardActions({
 }
 
 /**
- * Shared surface for table rows, cards and empty states. When a
- * register skeleton that was actually on screen gives way to real content, the
- * content fades in once so the swap does not snap. A fast load, where the
- * skeleton never appeared, and later data refreshes keep still. Rows and the
- * empty state that replace each other, such as deleting the last record or
- * clearing a filter, fade the same way.
+ * Shared surface for table rows, cards and empty states. Rows take the place of
+ * their own loading frame without a fade: the two are the same shape, so a
+ * second motion would only read as a blink.
  */
 export function RegisterCard({
   className,
   children,
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
-  const ref = useRef<HTMLDivElement>(null);
-  const showedSkeleton = useRef(false);
-  const firstRender = useRef(true);
-  // Which of the two contents the card holds, so replacing one with the other
-  // reads as a change rather than a first paint.
-  const contentMode = useRef<"rows" | "empty" | null>(null);
-  const lastRootChildren = useRef<Element[]>([]);
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root) return;
-    // Compare direct children of the card in place. Virtualized scroll ticks
-    // only mutate rows inside the list or table, leaving these structural
-    // children unchanged so scrolling skips both the array copy and DOM
-    // queries.
-    const domChildren = root.children;
-    const prevRoot = lastRootChildren.current;
-    let sameStructure = prevRoot.length === domChildren.length;
-    for (let index = 0; index < domChildren.length; index += 1) {
-      if (sameStructure && prevRoot[index] !== domChildren[index]) {
-        sameStructure = false;
-      }
-    }
-    if (
-      sameStructure &&
-      !firstRender.current &&
-      !showedSkeleton.current &&
-      contentMode.current !== null
-    ) {
-      return;
-    }
-    lastRootChildren.current = Array.from(domChildren);
-    // Every register skeleton renders `.register-loading`, and the delays keep
-    // it out of the DOM until it is actually on screen.
-    if (root.querySelector(".register-loading")) {
-      showedSkeleton.current = true;
-      firstRender.current = false;
-      return;
-    }
-    // Some registers swap their whole section, so the skeleton they replaced
-    // is known only by the shared presence handoff.
-    const handoff = firstRender.current && hasOnScreenSkeleton();
-    firstRender.current = false;
-    // Nothing painted yet, such as the delay before the skeleton appears.
-    if (!domChildren.length) {
-      contentMode.current = null;
-      return;
-    }
-    const hasEmpty = Boolean(root.querySelector('[data-slot="empty"]'));
-    const mode: "rows" | "empty" = hasEmpty ? "empty" : "rows";
-    const swapped =
-      contentMode.current !== null && contentMode.current !== mode;
-    contentMode.current = mode;
-    if (!showedSkeleton.current && !handoff && !swapped) return;
-    showedSkeleton.current = false;
-    if (typeof root.animate !== "function") return;
-    if (reducedMotionList()?.matches) return;
-    const { duration, easing } = getMotionTiming("enter");
-    if (duration === 0) return;
-    // Opacity only: a transform would make the card a containing block and
-    // break the sticky header's scroll-driven timeline. Real content settles
-    // in from near-visible instead of flashing through a blank surface.
-    for (const child of domChildren) {
-      child.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration, easing });
-    }
-  }, [children]);
   return (
     <div
-      ref={ref}
       className={cn(
         "ui-register min-w-0 overflow-clip rounded-(--radius-surface) border border-border bg-clip-padding bg-card",
         className,

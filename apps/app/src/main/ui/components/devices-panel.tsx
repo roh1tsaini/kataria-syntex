@@ -6,6 +6,7 @@ import { useAuth, type Device } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
 import { lazyRoute } from "@/lib/lazy-route";
+import { warmLater } from "@/lib/warm-code";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import {
@@ -23,15 +24,17 @@ import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { lastActive, platformIcon } from "./device-session-shared";
 
+let deviceInfoLoaded = false;
 const loadDeviceInfoDialog = () =>
-  import("@/ui/components/device-info-dialog").then((module) => ({
-    default: module.DeviceInfoDialog,
-  }));
+  import("@/ui/components/device-info-dialog").then((module) => {
+    deviceInfoLoaded = true;
+    return { default: module.DeviceInfoDialog };
+  });
 const DeviceInfoDialog = lazyRoute(loadDeviceInfoDialog);
+warmLater(DeviceInfoDialog.preload);
 const preloadDeviceInfoDialog = () => {
   void DeviceInfoDialog.preload().catch(() => {});
 };
@@ -92,6 +95,7 @@ function DeviceRow({
   onDelete,
   revoking,
   revokeLocked,
+  inspectPending,
   onInspect,
 }: {
   device: Device;
@@ -102,6 +106,8 @@ function DeviceRow({
   revoking: boolean;
   /** A revoke is in flight on another row; this one waits its turn. */
   revokeLocked: boolean;
+  /** Device details dialog code is still loading after pressing Details. */
+  inspectPending: boolean;
   onInspect: () => void;
 }) {
   const lastSeen = lastActive(device);
@@ -157,6 +163,7 @@ function DeviceRow({
             items={menuItems}
             label={`Actions for ${device.label}`}
             disabled={revoking}
+            loading={inspectPending}
             quiet
           />
         </span>
@@ -194,9 +201,13 @@ function deviceFocusTarget(
  */
 export function DevicesPanel({
   onSignInDevice,
+  onSignInDevicePreload,
+  signInDeviceBusy = false,
 }: {
   /** Wired by Settings to the QR approval dialog. */
   onSignInDevice?: () => void;
+  onSignInDevicePreload?: () => void;
+  signInDeviceBusy?: boolean;
 }) {
   const devices = useAuth((s) => s.devices);
   const refreshDevices = useAuth((s) => s.refreshDevices);
@@ -204,10 +215,45 @@ export function DevicesPanel({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [pendingInfoId, setPendingInfoId] = useState<string | null>(null);
   const [infoRetry, setInfoRetry] = useState(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const controller = useRevokeDevice();
   const { revoke, revokingId, dialog } = controller;
   const sectionRef = useRef<HTMLElement>(null);
+
+  const openDetails = useCallback(
+    (deviceId: string) => {
+      if (deviceInfoLoaded) {
+        setSelectedId(deviceId);
+        setInfoOpen(true);
+        return;
+      }
+      if (pendingInfoId !== null) return;
+      setPendingInfoId(deviceId);
+      void DeviceInfoDialog.preload()
+        .then(() => {
+          if (!mountedRef.current) return;
+          setSelectedId(deviceId);
+          setInfoOpen(true);
+        })
+        .catch(() => {
+          if (!mountedRef.current) return;
+          setSelectedId(deviceId);
+          setInfoOpen(true);
+        })
+        .finally(() => {
+          if (mountedRef.current) setPendingInfoId(null);
+        });
+    },
+    [pendingInfoId],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -253,6 +299,9 @@ export function DevicesPanel({
               icon={<QrCode />}
               label="Sign in device"
               hint="Scan its QR code or type its code."
+              busy={signInDeviceBusy}
+              onPointerEnter={onSignInDevicePreload}
+              onFocus={onSignInDevicePreload}
               onClick={onSignInDevice}
             />
           </SettingsGroup>
@@ -272,11 +321,7 @@ export function DevicesPanel({
               Signed-in devices
             </h2>
           </div>
-          {pendingFirstLoad && !loadError && (
-            <DelayedSkeleton>
-              <DeviceRowsSkeleton />
-            </DelayedSkeleton>
-          )}
+          {pendingFirstLoad && !loadError && <DeviceRowsSkeleton />}
           {loadError && (
             <LoadErrorNotice
               message={loadError}
@@ -298,15 +343,13 @@ export function DevicesPanel({
                   index={index}
                   revoking={revokingId === device.id}
                   revokeLocked={revokingId !== null}
+                  inspectPending={pendingInfoId === device.id}
                   onDelete={() => {
                     void revoke(device).then((revoked) => {
                       if (revoked) recoverRowFocus(device.id);
                     });
                   }}
-                  onInspect={() => {
-                    setSelectedId(device.id);
-                    setInfoOpen(true);
-                  }}
+                  onInspect={() => openDetails(device.id)}
                 />
               ))}
             </ul>

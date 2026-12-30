@@ -1,3 +1,12 @@
+import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
+import { useWindowHandoff } from "@/ui/lib/window-handoff";
+import { canOpenHref } from "@/ui/lib/route-access";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { NoAccessPage } from "@/ui/pages/no-access";
+import { NotFoundPage } from "@/ui/pages/not-found";
+import { lazyRoute } from "@/lib/lazy-route";
+import { likelyDownloadTarget } from "@/lib/likely-download-target";
+import { warmLater } from "@/lib/warm-code";
 import { lazy, Suspense, useContext, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -21,10 +30,17 @@ import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
-  ORDER_ROWS_LIST,
   OrderRowsSkeleton,
   PendingNeedChips,
+  orderRowsListKey,
+  parseOrderRowNeed,
 } from "@/ui/components/order-rows/order-rows-skeleton";
+import {
+  ORDER_ROW_NEED_DEFS,
+  type OrderRowNeedFilter,
+} from "@/ui/components/order-rows/order-row-helpers";
+import { keptView } from "@/lib/restart-views";
+import { WorkTabIdContext } from "@/ui/lib/tab-work-state";
 import { OrdersModeSwitch } from "@/ui/components/order-rows/orders-mode-switch";
 import { useOrdersMode } from "@/ui/components/order-rows/use-orders-mode";
 import { useShellBackAction } from "@/ui/components/shell-back";
@@ -42,12 +58,17 @@ import {
   HomeLanesSkeleton,
   JobWorkBarSkeleton,
   JobWorkersSkeleton,
+  RejectRowsSkeleton,
   TrackerRowsSkeleton,
+  jobWorkListKey,
+  jobWorkSkeletonKind,
+  type JobWorkTab,
 } from "@/ui/components/flow-skeletons";
 import {
-  TRACKER_ORDER_TOTALS,
   TotalsStrip,
   TrackerViewSwitch,
+  trackerTotalsForView,
+  type TrackerView,
 } from "@/ui/components/tracker/totals-strip";
 import { loadingRows } from "@/ui/lib/loaded-shape";
 import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
@@ -59,6 +80,7 @@ import {
 } from "@/ui/components/register-chrome";
 import {
   ColorRecipeGridSkeleton,
+  EmptyLoading,
   RegisterRowsSkeleton,
   masterListRowLayout,
 } from "@/ui/components/register-loading";
@@ -68,6 +90,12 @@ import { SettingsPaneSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Kbd } from "@/ui/components/ui/kbd";
 import { Button } from "@/ui/components/ui/button";
 import { Card } from "@/ui/components/ui/card";
+import {
+  AndroidGlyph,
+  AppleGlyph,
+  LinuxGlyph,
+  WindowsGlyph,
+} from "@/ui/components/brand-icons";
 import { Download } from "lucide-react";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
@@ -265,14 +293,25 @@ function HomeSkeleton() {
   const orders = useAccess("orders").view;
   const send = useAccess("job_work").edit;
   const deliver = useAccess("challans").edit;
+  const mastersEdit = useAccess("masters").edit;
+  const ordersEdit = useAccess("orders").edit;
   return (
     <div className="work-page-host">
       <PageLayout width="wide" role="status" aria-label="Loading Home…">
         <StaticPageHeader title="Home" />
-        {orders && (
+        {orders ? (
           <HomeLanesSkeleton
             canAct={{ to_send: send, at_worker: send, ready: deliver }}
+            start={{
+              addParty: mastersEdit,
+              addDenier: mastersEdit,
+              makeOrder: ordersEdit,
+            }}
           />
+        ) : (
+          <RegisterCard>
+            <EmptyLoading />
+          </RegisterCard>
         )}
       </PageLayout>
     </div>
@@ -294,21 +333,22 @@ function SettingsWindowSkeleton({
   sections: SettingsSectionId[];
   selected: SettingsSectionId;
 }) {
+  useWindowHandoff("loading");
   return (
     <>
       <div
         data-slot="dialog-overlay"
-        className="fixed inset-0 isolate z-50 bg-(--overlay-scrim)"
+        className="fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)"
         aria-hidden
       />
       <div
-        className="ui-dialog settings-dialog fixed z-50 rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
+        className="ui-dialog settings-dialog fixed z-(--z-overlay) rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
         aria-hidden
       >
         <header className="settings-dialog-header">
           <h2
             data-slot="dialog-title"
-            className="settings-dialog-title font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-section)"
+            className="settings-dialog-title font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-section)"
           >
             Settings
           </h2>
@@ -629,14 +669,25 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
 
 function OrdersSkeleton() {
   const phone = useFormFactor();
+  const [params] = useSearchParams();
+  const tabId = useContext(WorkTabIdContext);
   const { mode } = useOrdersMode();
   const orders = useAccess("orders").edit;
   const send = useAccess("job_work").edit;
   const deliver = useAccess("challans").edit;
-  const canSelect = orders || send || deliver;
+  const canSelect = send || deliver;
   const modeSwitch = <OrdersModeSwitch value={mode} disabled />;
   const newOrder = orders ? { icon: Plus, label: "New order" } : undefined;
   if (mode === "rows") {
+    const needParam = params.get("needs");
+    const hasNeedParam =
+      needParam !== null &&
+      ORDER_ROW_NEED_DEFS.some((def) => def.id === needParam);
+    const need = parseOrderRowNeed(
+      hasNeedParam
+        ? needParam
+        : keptView<OrderRowNeedFilter>(tabId, "/orders:need", "all_open"),
+    );
     return (
       <PageLayout role="status" aria-label="Loading orders…">
         <StaticPageHeader title="Orders" action={newOrder} />
@@ -644,7 +695,7 @@ function OrdersSkeleton() {
           {phone && (
             <div className="orders-phone-top-row">
               {modeSwitch}
-              {canSelect && loadingRows(ORDER_ROWS_LIST) > 0 && (
+              {canSelect && loadingRows(orderRowsListKey(need)) > 0 && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -663,13 +714,20 @@ function OrdersSkeleton() {
             searchLabel="Search order rows"
             placeholder="Search party, order, denier, color"
             sortChars={"Due date: earliest first".length}
-            lead={<PendingNeedChips />}
+            lead={<PendingNeedChips active={need} />}
           />
-          <OrderRowsSkeleton view="rows" />
+          <OrderRowsSkeleton view="rows" need={need} />
         </section>
       </PageLayout>
     );
   }
+  const rawStatus = keptView<string>(tabId, "/orders:status", "");
+  const activeStatus =
+    rawStatus === "open" ||
+    rawStatus === "completed" ||
+    rawStatus === "cancelled"
+      ? rawStatus
+      : "";
   return (
     <PageLayout role="status" aria-label="Loading orders…">
       <StaticPageHeader title="Orders" action={newOrder} />
@@ -694,18 +752,21 @@ function OrdersSkeleton() {
           lead={
             phone && (
               <div className="section-chips register-section-chips">
-                {["All", "Open", "Completed", "Cancelled"].map(
-                  (label, index) => (
-                    <span
-                      key={label}
-                      className="section-chip"
-                      aria-current={index === 0 ? "page" : undefined}
-                    >
-                      {label}
-                      <ChipCount />
-                    </span>
-                  ),
-                )}
+                {[
+                  { id: "", label: "All" },
+                  { id: "open", label: "Open" },
+                  { id: "completed", label: "Completed" },
+                  { id: "cancelled", label: "Cancelled" },
+                ].map(({ id, label }) => (
+                  <span
+                    key={label}
+                    className="section-chip"
+                    aria-current={id === activeStatus ? "page" : undefined}
+                  >
+                    {label}
+                    <ChipCount />
+                  </span>
+                ))}
               </div>
             )
           }
@@ -716,8 +777,20 @@ function OrdersSkeleton() {
   );
 }
 
+function keptJobWorkTab(tabId: string | null): JobWorkTab {
+  const saved = keptView<string>(tabId, "/job-work:filter", "out");
+  return saved === "out" ||
+    saved === "returned" ||
+    saved === "all" ||
+    saved === "rejected"
+    ? saved
+    : "out";
+}
+
 function JobWorkSkeleton() {
   const canEdit = useAccess("job_work").edit;
+  const tabId = useContext(WorkTabIdContext);
+  const tab = keptJobWorkTab(tabId);
   return (
     <PageLayout width="wide" role="status" aria-label="Loading job work…">
       <StaticPageHeader
@@ -726,29 +799,35 @@ function JobWorkSkeleton() {
       />
       <div className="jw-page">
         <JobWorkersSkeleton />
-        <JobWorkBarSkeleton />
+        <JobWorkBarSkeleton tab={tab} />
         <PendingStatusLine />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind={canEdit ? "lots" : "lotsReadOnly"}
-            list="Job work"
-            label="Loading job work lots…"
-          />
-        </RegisterCard>
+        {tab === "rejected" ? (
+          <RejectRowsSkeleton canEdit={canEdit} />
+        ) : (
+          <RegisterCard>
+            <RegisterRowsSkeleton
+              kind={jobWorkSkeletonKind(tab, canEdit)}
+              list={jobWorkListKey(tab)}
+              label="Loading job work lots…"
+            />
+          </RegisterCard>
+        )}
       </div>
     </PageLayout>
   );
 }
 
 function ChallansSkeleton() {
-  const dispatch = useAccess("challans").edit;
+  const challans = useAccess("challans");
+  const dispatch = challans.edit;
   const jobWork = useAccess("job_work").edit;
   const canEdit = dispatch || jobWork;
+  const hasMore = challans.view || challans.edit;
   return (
     <PageLayout role="status" aria-label="Loading challans…">
       <StaticPageHeader
         title="Challans"
-        more="More challan actions"
+        more={hasMore ? "More challan actions" : undefined}
         action={canEdit ? { icon: Plus, label: "New challan" } : undefined}
       />
       <MetricStrip
@@ -759,7 +838,7 @@ function ChallansSkeleton() {
           { label: "Total boxes", value: undefined },
         ]}
       />
-      <ChallanDraftsSkeleton />
+      {canEdit && <ChallanDraftsSkeleton />}
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Challans"
@@ -780,9 +859,30 @@ function ChallansSkeleton() {
   );
 }
 
+function keptTrackerView(tabId: string | null): TrackerView {
+  const saved = keptView<string>(tabId, "/tracker:view", "orders");
+  return saved === "orders" || saved === "workers" || saved === "noOrder"
+    ? saved
+    : "orders";
+}
+
 function TrackerSkeleton() {
   const phone = useFormFactor();
-  const views = <TrackerViewSwitch value="orders" />;
+  const tabId = useContext(WorkTabIdContext);
+  const view = keptTrackerView(tabId);
+  const views = <TrackerViewSwitch value={view} />;
+  const totalsLabel =
+    view === "workers"
+      ? "Job worker totals"
+      : view === "noOrder"
+        ? "No order totals"
+        : "Filtered totals";
+  const placeholder =
+    view === "workers"
+      ? "Search job worker"
+      : view === "noOrder"
+        ? "Search lot, worker, denier or color"
+        : "Search party, order, denier or color";
   return (
     <PageLayout
       width="wide"
@@ -791,17 +891,21 @@ function TrackerSkeleton() {
       aria-label="Loading tracker…"
     >
       <StaticPageHeader title="Tracker" />
-      <TotalsStrip items={TRACKER_ORDER_TOTALS} label="Totals" loading />
+      <TotalsStrip
+        items={trackerTotalsForView(view)}
+        label={totalsLabel}
+        loading
+      />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Tracker"
           srOnlyTitle
           searchLabel="Search tracker"
-          placeholder="Search party, order, denier or color"
-          viewControl={views}
+          placeholder={placeholder}
+          viewControl={phone ? undefined : views}
           lead={phone && <div className="tracker-switch-row">{views}</div>}
         />
-        <TrackerRowsSkeleton />
+        <TrackerRowsSkeleton view={view} />
       </section>
     </PageLayout>
   );
@@ -809,8 +913,13 @@ function TrackerSkeleton() {
 
 function ColorRecipesSkeleton() {
   const phone = useFormFactor();
-  const canEdit = useAccess("color_recipes").edit;
-  const viewControl = <ColorRecipeViewControl value="list" disabled />;
+  const tabId = useContext(WorkTabIdContext);
+  const { edit: canEdit, remove: canRemove } = useAccess("color_recipes");
+  const view: "list" | "grid" =
+    keptView<string>(tabId, "/color-recipes:view", "list") === "grid"
+      ? "grid"
+      : "list";
+  const viewControl = <ColorRecipeViewControl value={view} disabled />;
   return (
     <PageLayout role="status" aria-label="Loading color recipes…">
       <StaticPageHeader
@@ -831,7 +940,10 @@ function ColorRecipesSkeleton() {
           }
         />
         <RegisterCard>
-          <ColorRecipeGridSkeleton />
+          <ColorRecipeGridSkeleton
+            view={view}
+            showActions={canEdit || canRemove}
+          />
         </RegisterCard>
       </section>
     </PageLayout>
@@ -847,17 +959,24 @@ function MastersSkeleton() {
     MASTER_LISTS[0];
   // The route skeleton wears the row shape the addressed list paints, so the
   // handoff to the loaded page never changes the columns or the card layout.
-  const rowLayout = masterListRowLayout(list.kind);
   const wide = useWideLayout();
   const manager = useIsManager();
-  const mastersEdit = useAccess("masters").edit;
-  const add = (list.kind === "company" ? manager : mastersEdit)
+  const mastersAccess = useAccess("masters");
+  const canEdit = list.kind === "company" ? manager : mastersAccess.edit;
+  const canDelete = list.kind === "company" ? manager : mastersAccess.remove;
+  const rowLayout = masterListRowLayout(list.kind, canEdit || canDelete);
+  const add = canEdit
     ? { icon: Plus, label: `Add ${list.singular}` }
     : undefined;
   const actions = add && <StaticPageActions action={add} />;
+  // The chosen list is in view from the first frame, as on the loaded page.
+  const navRef = useSectionChipsScroll(list.kind);
   const masterNav = (
     <nav aria-hidden aria-label="Master lists">
-      <div className="section-chips register-section-chips master-list-nav">
+      <div
+        ref={navRef}
+        className="section-chips register-section-chips master-list-nav"
+      >
         {MASTER_LISTS.map((item) => (
           <span
             key={item.kind}
@@ -901,36 +1020,86 @@ const DOWNLOAD_SKELETON_ROWS = [
   {
     key: "windows",
     name: "Windows",
+    icon: WindowsGlyph,
     buttons: [
-      { label: "64-bit", ariaLabel: "Download for Windows, 64-bit" },
-      { label: "ARM", ariaLabel: "Download for Windows, ARM" },
+      {
+        key: "win-x64",
+        label: "64-bit",
+        detail: "64-bit",
+        ariaLabel: "Download for Windows, 64-bit",
+      },
+      {
+        key: "win-arm64",
+        label: "ARM",
+        detail: "ARM",
+        ariaLabel: "Download for Windows, ARM",
+      },
     ],
   },
   {
     key: "mac",
     name: "macOS",
+    icon: AppleGlyph,
     detail: "Apple Silicon",
     buttons: [
-      { label: "Download", ariaLabel: "Download for macOS, Apple Silicon" },
+      {
+        key: "mac-arm64",
+        label: "Download",
+        detail: "Apple Silicon",
+        ariaLabel: "Download for macOS, Apple Silicon",
+      },
     ],
   },
   {
     key: "linux",
     name: "Linux",
+    icon: LinuxGlyph,
     buttons: [
-      { label: "64-bit", ariaLabel: "Download for Linux, 64-bit" },
-      { label: "ARM", ariaLabel: "Download for Linux, ARM" },
+      {
+        key: "linux-x64",
+        label: "64-bit",
+        detail: "64-bit",
+        ariaLabel: "Download for Linux, 64-bit",
+      },
+      {
+        key: "linux-arm64",
+        label: "ARM",
+        detail: "ARM",
+        ariaLabel: "Download for Linux, ARM",
+      },
     ],
   },
   {
     key: "android",
     name: "Android",
+    icon: AndroidGlyph,
     detail: "APK",
-    buttons: [{ label: "Download", ariaLabel: "Download for Android, APK" }],
+    buttons: [
+      {
+        key: "android",
+        label: "Download",
+        detail: "APK",
+        ariaLabel: "Download for Android, APK",
+      },
+    ],
   },
 ] as const;
 
 function DownloadsSkeleton() {
+  const primaryKey = likelyDownloadTarget().target;
+  const primaryRow = primaryKey
+    ? (DOWNLOAD_SKELETON_ROWS.find((row) =>
+        row.buttons.some((button) => button.key === primaryKey),
+      ) ?? null)
+    : null;
+  const primaryButton = primaryRow?.buttons.find(
+    (button) => button.key === primaryKey,
+  );
+  const PrimaryIcon = primaryRow?.icon;
+  const listRows = DOWNLOAD_SKELETON_ROWS.flatMap((row) => {
+    const buttons = row.buttons.filter((button) => button.key !== primaryKey);
+    return buttons.length > 0 ? [{ row, buttons }] : [];
+  });
   return (
     <PageLayout width="download" role="status" aria-label="Loading downloads…">
       <div className="download-head" data-has-version="true">
@@ -940,40 +1109,68 @@ function DownloadsSkeleton() {
         </div>
       </div>
       <div className="download-cards" aria-hidden>
+        {primaryRow && primaryButton && PrimaryIcon && (
+          <Card className="download-primary">
+            <div className="download-primary-main">
+              <span className="download-icon-tile" aria-hidden="true">
+                <PrimaryIcon />
+              </span>
+              <div className="download-primary-copy">
+                <h2 className="section-title">{primaryRow.name}</h2>
+                <p className="download-meta">{primaryButton.detail}</p>
+              </div>
+            </div>
+            <Button
+              size="default"
+              disabled
+              aria-label={primaryButton.ariaLabel}
+              className="download-primary-action"
+            >
+              <Download aria-hidden />
+              Download
+            </Button>
+          </Card>
+        )}
         <Card className="download-list-card">
           <div className="download-list-head">
-            <h2 className="section-title">All devices</h2>
+            <h2 className="section-title">
+              {primaryKey ? "Other devices" : "All devices"}
+            </h2>
           </div>
           <ul className="download-rows">
-            {DOWNLOAD_SKELETON_ROWS.map((row) => (
-              <li key={row.key} className="download-row">
-                <div className="download-row-main">
-                  <span className="download-row-icon">
-                    <Skeleton shape="control" className="size-full" />
-                  </span>
-                  <div className="download-row-copy">
-                    <span className="download-row-name">{row.name}</span>
-                    {"detail" in row && (
-                      <span className="download-meta">{row.detail}</span>
-                    )}
+            {listRows.map(({ row, buttons }) => {
+              const Icon = row.icon;
+              const single = buttons.length === 1 ? buttons[0] : null;
+              return (
+                <li key={row.key} className="download-row">
+                  <div className="download-row-main">
+                    <span className="download-row-icon" aria-hidden="true">
+                      <Icon />
+                    </span>
+                    <div className="download-row-copy">
+                      <span className="download-row-name">{row.name}</span>
+                      {single && (
+                        <span className="download-meta">{single.detail}</span>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div className="download-row-actions">
-                  {row.buttons.map((button) => (
-                    <Button
-                      key={button.ariaLabel}
-                      variant="outline"
-                      size="sm"
-                      disabled
-                      aria-label={button.ariaLabel}
-                    >
-                      <Download aria-hidden />
-                      {button.label}
-                    </Button>
-                  ))}
-                </div>
-              </li>
-            ))}
+                  <div className="download-row-actions">
+                    {buttons.map((button) => (
+                      <Button
+                        key={button.ariaLabel}
+                        variant="outline"
+                        size="sm"
+                        disabled
+                        aria-label={button.ariaLabel}
+                      >
+                        <Download aria-hidden />
+                        {single ? "Download" : button.label}
+                      </Button>
+                    ))}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </Card>
       </div>
@@ -991,19 +1188,25 @@ function isShellRoute(pathname: string): pathname is ShellRoute {
   return SHELL_ROUTES.some((route) => route === pathname);
 }
 
-/** Loading frames for forms and records, with the form styles they need. Only
- *  an address that opens one asks for them, so an ordinary start and the
- *  sign-in page never download them. */
-const TaskSkeleton = lazy(() =>
+/** Loading frames for forms and records, with the form styles they need. A
+ *  start on such an address loads them before its first paint (main.tsx);
+ *  every other start fetches them quietly later. */
+export const TaskSkeleton = lazyRoute(() =>
   import("@/ui/components/task-skeleton").then((module) => ({
     default: module.TaskSkeleton,
   })),
 );
+warmLater(TaskSkeleton.preload);
 
 function RouteSkeleton({ route }: { route: ShellRoute }) {
   const [params] = useSearchParams();
   const task = params.get(WORK_LAYER_PARAM);
   const page = SHELL_SKELETONS[route];
+  const refused = useAuth(
+    ({ user }) =>
+      user !== null && !canOpenHref(user, `${route}?${params.toString()}`),
+  );
+  if (refused) return <NoAccessPage />;
   if (!task) return page;
   return (
     <Suspense fallback={null}>
@@ -1012,11 +1215,22 @@ function RouteSkeleton({ route }: { route: ShellRoute }) {
   );
 }
 
-/** Maps a shell pathname to the skeleton shaped like that screen, or like the
- * task its address opens. Outside the shell route set (standalone route, 404)
- * there is no page to shape, so nothing renders. */
+/**
+ * Maps a shell pathname to the skeleton shaped like that screen, or like the
+ * task its address opens. An address with no page, or one this person may not
+ * open, has nothing to wait for: it says so at once.
+ */
 export function routeSkeleton(pathname: string): React.ReactNode {
   const normalized = normalizePathname(pathname);
-  if (!isShellRoute(normalized)) return undefined;
+  if (!isShellRoute(normalized)) return <NotFoundPage />;
   return <RouteSkeleton route={normalized} />;
+}
+
+/** Pages that list records. Their last row clears the floating controls of a
+ *  phone, from the loading frame on. */
+const NO_REGISTER: readonly string[] = ["/", "/settings", "/downloads"];
+
+export function pageHasRegister(href: string): boolean {
+  const pathname = normalizePathname(href.split(/[?#]/, 1)[0] ?? "/");
+  return isShellRoute(pathname) && !NO_REGISTER.includes(pathname);
 }

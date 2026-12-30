@@ -44,13 +44,6 @@ export async function closeSoftKeyboard(page: Page) {
   });
 }
 
-/** The root keyboard inset the app last applied, "" before boot, "0px" closed. */
-export async function keyboardInset(page: Page): Promise<string> {
-  return page.evaluate(() =>
-    document.documentElement.style.getPropertyValue("--keyboard-inset").trim(),
-  );
-}
-
 /** The keyboard adjustments on the open phone island, "" where cleared. */
 export async function sheetKeyboardState(
   page: Page,

@@ -1,5 +1,12 @@
-import { useEffect, useRef } from "react";
-import { Ban, KeyRound, LockOpen, LogOut, PencilLine } from "lucide-react";
+import { useCallback } from "react";
+import {
+  Ban,
+  Ellipsis,
+  KeyRound,
+  LockOpen,
+  LogOut,
+  PencilLine,
+} from "lucide-react";
 import {
   ACCESS_AREAS,
   ACCESS_AREA_LABELS,
@@ -8,6 +15,9 @@ import {
 } from "@kataria-syntex/shared/access";
 import type { ManagedUser } from "@kataria-syntex/shared/users";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
+import { TextBar } from "@/ui/components/motion";
+import { LoadingBadge } from "@/ui/components/register-loading";
+import { DeviceRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import { WorkPage } from "@/ui/components/work-page";
@@ -30,22 +40,19 @@ export function UserDetailsPage({
   onBack: () => void;
   onEdit: () => void;
 }) {
-  const devicesRef = useRef<HTMLHeadingElement>(null);
   const blocked = user.status === "disabled";
   const status = USER_STATUS[user.status];
 
-  useEffect(() => {
-    if (!focusDevices) return;
-    // The work page focuses its own heading first; this runs after it.
-    const frame = requestAnimationFrame(() => {
-      devicesRef.current?.focus({ preventScroll: true });
-      devicesRef.current?.scrollIntoView({
-        block: "start",
-        behavior: "instant",
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focusDevices]);
+  // The heading takes the caret as it mounts, before the window looks for a
+  // place to start, so opening on the devices never shows the top first.
+  const startAtDevices = useCallback(
+    (heading: HTMLHeadingElement | null) => {
+      if (!heading || !focusDevices) return;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: "start", behavior: "instant" });
+    },
+    [focusDevices],
+  );
 
   const more: MoreMenuItem[] = blocked
     ? []
@@ -151,7 +158,7 @@ export function UserDetailsPage({
       <section className="job-section" aria-labelledby="user-devices-heading">
         <h2
           id="user-devices-heading"
-          ref={devicesRef}
+          ref={startAtDevices}
           tabIndex={-1}
           className="section-title"
         >

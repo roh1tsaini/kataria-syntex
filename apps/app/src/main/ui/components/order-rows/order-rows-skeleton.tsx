@@ -11,7 +11,10 @@ import { useAccess } from "@/ui/hooks/use-access";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { loadingRows } from "@/ui/lib/loaded-shape";
-import { ORDER_ROW_NEED_DEFS } from "./order-row-helpers";
+import {
+  ORDER_ROW_NEED_DEFS,
+  type OrderRowNeedFilter,
+} from "./order-row-helpers";
 import { OrderRowsHeader, OrdersHeader } from "./order-rows-header";
 import "@/ui/styles/order-rows.css";
 
@@ -20,6 +23,16 @@ const STEPS = ["Ordered", "Sent", "Returned", "Delivered"] as const;
 /** The list each Orders view keeps its last row count under. */
 export const ORDER_ROWS_LIST = "Order rows";
 export const ORDERS_LIST = "Orders";
+
+export function parseOrderRowNeed(value: string | null): OrderRowNeedFilter {
+  return value && ORDER_ROW_NEED_DEFS.some((def) => def.id === value)
+    ? (value as OrderRowNeedFilter)
+    : "all_open";
+}
+
+export function orderRowsListKey(need: OrderRowNeedFilter): string {
+  return need === "all_open" ? ORDER_ROWS_LIST : `Order rows ${need}`;
+}
 
 /** What the row's own button does is unknown until its stage is. */
 function LoadingRowAction() {
@@ -64,12 +77,33 @@ function StepTiles() {
  * Orders while it loads, in the exact frame the loaded list takes in the same
  * view: the bordered list where one-line rows fit, separate cards elsewhere.
  */
-export function OrderRowsSkeleton({ view }: { view: "rows" | "orders" }) {
+export function OrderRowsSkeleton({
+  view,
+  need = "all_open",
+}: {
+  view: "rows" | "orders";
+  need?: OrderRowNeedFilter;
+}) {
   const lines = useCompactDesktopList();
   const phone = useFormFactor();
-  const { edit } = useAccess("orders");
+  const { edit: ordersEdit } = useAccess("orders");
+  const { edit: jobWorkEdit } = useAccess("job_work");
+  const { edit: challansEdit } = useAccess("challans");
+  const selectable = jobWorkEdit || challansEdit;
+  const canAct =
+    need === "to_send" || need === "at_worker"
+      ? jobWorkEdit
+      : need === "ready"
+        ? challansEdit
+        : need === "finished" || need === "cancelled"
+          ? ordersEdit
+          : jobWorkEdit || challansEdit;
   const rows = Array.from(
-    { length: loadingRows(view === "rows" ? ORDER_ROWS_LIST : ORDERS_LIST) },
+    {
+      length: loadingRows(
+        view === "rows" ? orderRowsListKey(need) : ORDERS_LIST,
+      ),
+    },
     (_, index) => index,
   );
   if (rows.length === 0) {
@@ -91,12 +125,12 @@ export function OrderRowsSkeleton({ view }: { view: "rows" | "orders" }) {
         className="order-rows-list-frame register-loading"
         role="status"
         aria-label="Loading orders…"
-        data-actionless={view === "orders" && !edit ? "" : undefined}
+        data-actionless={view === "orders" && !ordersEdit ? "" : undefined}
       >
         {view === "rows" ? (
           <OrderRowsHeader />
         ) : (
-          <OrdersHeader showActions={edit} />
+          <OrdersHeader showActions={ordersEdit} />
         )}
         {rows.map((row) =>
           view === "rows" ? (
@@ -106,7 +140,7 @@ export function OrderRowsSkeleton({ view }: { view: "rows" | "orders" }) {
               aria-hidden
             >
               <div className="order-row-check-wrap">
-                <Checkbox aria-label="Select" disabled />
+                {selectable && <Checkbox aria-label="Select" disabled />}
               </div>
               <div className="order-row-line-item">
                 <span className="order-row-title">
@@ -131,7 +165,7 @@ export function OrderRowsSkeleton({ view }: { view: "rows" | "orders" }) {
                 </span>
               </div>
               <div className="order-row-line-actions">
-                <LoadingRowAction />
+                {canAct && <LoadingRowAction />}
                 <LoadingMoreButton />
               </div>
             </div>
@@ -161,7 +195,7 @@ export function OrderRowsSkeleton({ view }: { view: "rows" | "orders" }) {
               <div className="register-badges">
                 <LoadingBadge />
               </div>
-              {edit && (
+              {ordersEdit && (
                 <div className="order-row-line-actions">
                   <LoadingMoreButton />
                 </div>
@@ -182,7 +216,7 @@ export function OrderRowsSkeleton({ view }: { view: "rows" | "orders" }) {
         <div key={row} className="order-row-card" aria-hidden>
           <div className="order-row-top">
             <div className="order-row-lead">
-              {view === "rows" && !phone && (
+              {view === "rows" && !phone && selectable && (
                 <span className="order-row-check-wrap">
                   <Checkbox aria-label="Select" disabled />
                 </span>
@@ -203,8 +237,18 @@ export function OrderRowsSkeleton({ view }: { view: "rows" | "orders" }) {
               </div>
             </div>
             <div className="order-row-aside">
+              {view === "rows" && !phone && (
+                <div className="order-row-meta">
+                  <span>
+                    <TextBar className="w-20" />
+                  </span>
+                  <span>
+                    <TextBar className="w-16" />
+                  </span>
+                </div>
+              )}
               {view === "orders" && <LoadingBadge />}
-              <LoadingMoreButton />
+              {(view === "rows" || ordersEdit) && <LoadingMoreButton />}
             </div>
           </div>
           <StepTiles />
@@ -214,7 +258,7 @@ export function OrderRowsSkeleton({ view }: { view: "rows" | "orders" }) {
                 <TextBar className="w-28" />
               </p>
               <div className="order-row-foot-actions">
-                <LoadingRowAction />
+                {canAct && <LoadingRowAction />}
               </div>
             </div>
           )}
@@ -225,14 +269,18 @@ export function OrderRowsSkeleton({ view }: { view: "rows" | "orders" }) {
 }
 
 /** The need chips before their counts arrive. */
-export function PendingNeedChips() {
+export function PendingNeedChips({
+  active = "all_open",
+}: {
+  active?: OrderRowNeedFilter;
+}) {
   return (
     <div className="orders-stage-chips">
-      {ORDER_ROW_NEED_DEFS.map((def, index) => (
+      {ORDER_ROW_NEED_DEFS.map((def) => (
         <span
           key={def.id}
           className="section-chip"
-          aria-current={index === 0 ? "page" : undefined}
+          aria-current={def.id === active ? "page" : undefined}
         >
           {def.label}
           <ChipCount />

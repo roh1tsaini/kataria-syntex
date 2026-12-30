@@ -17,7 +17,7 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import {
   FormLayerSkeleton,
-  WorkLayerSkeleton,
+  JobWorkDetailsSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 
@@ -56,12 +56,19 @@ function LayerError({
 export function JobWorkViewLayer({
   companyId,
   recordId,
+  title,
+  known,
+  makeChallan,
   onBack,
   onEdit,
   onOpenRecord,
 }: {
   companyId: string;
   recordId: string;
+  title?: string;
+  makeChallan?: boolean;
+  /** The record as the list holds it. */
+  known?: JobWorkRecord;
   onBack: () => void;
   onEdit: (seed: JobWorkEditSeed) => void;
   onOpenRecord: (recordId: string) => void;
@@ -78,10 +85,10 @@ export function JobWorkViewLayer({
     >
       <Suspense
         fallback={
-          <WorkLayerSkeleton
-            width="compact"
-            hasDescription
-            title="Job work"
+          <JobWorkDetailsSkeleton
+            title={title ?? "Job work"}
+            makeChallan={makeChallan}
+            record={known}
             onBack={onBack}
           />
         }
@@ -89,6 +96,7 @@ export function JobWorkViewLayer({
         <JobWorkDetails
           companyId={companyId}
           recordId={recordId}
+          known={known}
           onBack={onBack}
           onEdit={(record, lotStates) => onEdit({ record, lotStates })}
           onOpenRecord={onOpenRecord}
@@ -104,11 +112,15 @@ export function JobWorkEditLayer({
   companyId,
   recordId,
   seed,
+  title,
+  noChallan,
   onBack,
 }: {
   companyId: string;
   recordId: string;
   seed: JobWorkEditSeed | null;
+  title?: string;
+  noChallan?: boolean;
   onBack: () => void;
 }) {
   const account = useAuth((state) => registerAccountKey(state.user));
@@ -120,7 +132,14 @@ export function JobWorkEditLayer({
   const skeleton = (
     <FormLayerSkeleton
       form="jobWork"
-      title="Edit job work"
+      noChallan={held ? !held.record.makeChallan : noChallan}
+      title={
+        held
+          ? held.record.challanNo
+            ? `Edit ${held.record.challanNo}`
+            : "Edit job work"
+          : (title ?? "Edit job work")
+      }
       editing
       onBack={onBack}
     />

@@ -67,7 +67,6 @@ function prepareGhostClone(source: HTMLElement): HTMLElement | null {
 
 type PageTransitionSnapshot =
   | { kind: "instant"; resetScroll: boolean }
-  | { kind: "enter"; resetScroll: boolean }
   | {
       kind: "push" | "pop";
       resetScroll: boolean;
@@ -87,21 +86,15 @@ type PageTransitionStageProps = {
   children: ReactNode;
 };
 
-/** How far an arriving page rises, as the app's `--space-1` step. */
-const PAGE_ENTER_RISE = "4px";
-
 /**
  * Coordinates page transitions without unmounting retained route state. The
  * outgoing page never overlaps the incoming one:
- * - `enter` (every route change, and a task opening or closing on wide): the
- *   outgoing page leaves in the same frame and the incoming page settles in
- *   with a small rise on the page step. It starts readable, at the
- *   same strength a loaded register settles from, so no frame is ever blank. Nothing is copied or measured, so a
- *   large page costs the same as a small one.
+ * - `instant` (every route change, and a task opening or closing on wide): the
+ *   new page simply replaces the old one in the same frame. A fade or a rise of
+ *   a whole page reads as a flicker, so it has neither.
  * - `push` / `pop` (phone task or Settings section depth change): iOS slide
  *   with underlay shift and dim. A page at or above the element cap
  *   (`SMALL_VIEW_NODES_PHONE`) is not copied and slides in alone.
- * - `instant`: a swap with no motion, always used under reduced motion.
  */
 export class PageTransitionStage extends Component<PageTransitionStageProps> {
   private readonly stageRef = createRef<HTMLDivElement>();
@@ -157,12 +150,9 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
       reduced: prefersReducedMotion(),
     });
     if (!plan) return null;
-    if (plan.kind === "instant" || plan.kind === "enter") {
-      // The closing phone drawer already slides the new page into view, so a
-      // second motion on the page itself would only cost frames.
-      const kind = this.drawerIsMoving() ? "instant" : plan.kind;
-      return { kind, resetScroll: plan.resetScroll };
-    }
+    // The closing phone drawer already slides the new page into view.
+    if (plan.kind === "instant" || this.drawerIsMoving())
+      return { kind: "instant", resetScroll: plan.resetScroll };
 
     const frame = this.frameRef.current;
     if (!frame || !frame.getClientRects().length) {
@@ -202,25 +192,6 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     const stage = this.stageRef.current;
     const ghostHost = this.ghostRef.current;
     if (!frame || !stage || typeof frame.animate !== "function") return;
-
-    if (snapshot.kind === "enter") {
-      const timing = getMotionTiming("page");
-      if (timing.duration <= 0) return;
-      const animation = frame.animate(
-        [
-          { opacity: 0.8, transform: `translate3d(0, ${PAGE_ENTER_RISE}, 0)` },
-          { opacity: 1, transform: "none" },
-        ],
-        timing,
-      );
-      this.animations.push(animation);
-      // Drop the finished motion, so no resting transform makes the page a
-      // containing block for its fixed or sticky parts.
-      animation.onfinish = () => {
-        if (this.animations.includes(animation)) this.clearTransition();
-      };
-      return;
-    }
 
     // A large outgoing page was not copied: the incoming page slides in at
     // full opacity, with no ghost under it. Fading it from transparent would

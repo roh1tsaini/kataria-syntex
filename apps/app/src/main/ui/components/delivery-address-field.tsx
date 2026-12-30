@@ -58,7 +58,7 @@ export function DeliveryAddressField({
   const resolvedPlaceholder = !partyId
     ? placeholder
     : loading && options.length === 0
-      ? "Loading addresses…"
+      ? ""
       : options.length === 0
         ? "No saved addresses"
         : "None";

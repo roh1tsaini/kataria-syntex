@@ -1,7 +1,6 @@
 import {
   memo,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -10,7 +9,7 @@ import {
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ClipboardList, Plus } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import type {
   OrderRowItem,
   OrderRowSortKey,
@@ -30,9 +29,11 @@ import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { OrderRowsHeader } from "@/ui/components/order-rows/order-rows-header";
 import {
-  ORDER_ROWS_LIST,
   OrderRowsSkeleton,
+  orderRowsListKey,
+  parseOrderRowNeed,
 } from "@/ui/components/order-rows/order-rows-skeleton";
+import { loadingRows } from "@/ui/lib/loaded-shape";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { OPEN_ORDER_ROW_NOUN, ORDER_ROW_NOUN } from "@/ui/lib/register-nouns";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -48,13 +49,10 @@ import {
 } from "@/ui/components/ui/dialog";
 import {
   Empty,
-  EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
   RegisterFilterField,
   RegisterNoMatches,
@@ -67,7 +65,7 @@ import { ChipCount } from "@/ui/components/register-chrome";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { todayIso } from "@/ui/components/ui/date-field";
-import { registerAccountKey } from "@/lib/query";
+import { keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { useMarkReturned } from "@/ui/components/job-lots/return-sheet";
 import { OrderRowCard, OrderRowLine } from "./order-row-card";
 import { OrderRowContextMenu } from "./order-row-context-menu";
@@ -274,14 +272,12 @@ const OrderRowsVirtualList = memo(function OrderRowsVirtualList({
 export function OrderRowsView({
   companyId,
   viewControl,
-  onNewOrder,
   onOpenOrder,
   onEditOrder,
   onRefreshOrders,
 }: {
   companyId: string;
   viewControl: ReactNode;
-  onNewOrder: () => void;
   onOpenOrder: (orderId: string) => void;
   onEditOrder: (orderId: string) => void;
   onRefreshOrders: () => void;
@@ -304,28 +300,38 @@ export function OrderRowsView({
   const { confirm, dialog } = useConfirm();
 
   const [searchParams] = useSearchParams();
-  const initialNeedParam = searchParams.get("needs");
-  const initialNeed: OrderRowNeedFilter =
-    initialNeedParam &&
-    ORDER_ROW_NEED_DEFS.some((def) => def.id === initialNeedParam)
-      ? (initialNeedParam as OrderRowNeedFilter)
-      : "all_open";
+  const needParam = searchParams.get("needs");
+  const urlNeed =
+    needParam !== null &&
+    ORDER_ROW_NEED_DEFS.some((def) => def.id === needParam)
+      ? parseOrderRowNeed(needParam)
+      : null;
   const [search, setSearch] = useRestartState("/orders:rows-search", "");
   const query = useDebouncedValue(search).trim();
-  const [need, setNeed] = useRestartState<OrderRowNeedFilter>(
+  const [savedNeed, setSavedNeed] = useRestartState<OrderRowNeedFilter>(
     "/orders:need",
-    initialNeed,
+    urlNeed ?? "all_open",
   );
-  // Only a new address picks the chip; the one it opened with already did.
-  const seenNeed = useRef(initialNeedParam);
-  useEffect(() => {
-    const param = searchParams.get("needs");
-    if (param === seenNeed.current) return;
-    seenNeed.current = param;
-    if (param && ORDER_ROW_NEED_DEFS.some((def) => def.id === param)) {
-      setNeed(param as OrderRowNeedFilter);
-    }
-  }, [searchParams, setNeed]);
+  // Keep the chip in sync with the address before paint and before fetching.
+  const [activeNeedParam, setActiveNeedParam] = useState(needParam);
+  // The address the page opened with is already the saved value's default, so
+  // a chip kept over an update restart wins.
+  const [overrideNeed, setOverrideNeed] = useState<OrderRowNeedFilter | null>(
+    null,
+  );
+  if (needParam !== activeNeedParam) {
+    setActiveNeedParam(needParam);
+    setOverrideNeed(urlNeed);
+    if (urlNeed) setSavedNeed(urlNeed);
+  }
+  const need = overrideNeed ?? savedNeed;
+  const setNeed = useCallback(
+    (next: OrderRowNeedFilter) => {
+      setOverrideNeed(null);
+      setSavedNeed(next);
+    },
+    [setSavedNeed],
+  );
   const [party, setParty] = useRestartState("/orders:rows-party", "");
   const [worker, setWorker] = useRestartState("/orders:worker", "");
   const [denier, setDenier] = useRestartState("/orders:rows-denier", "");
@@ -335,9 +341,16 @@ export function OrderRowsView({
     ROW_SORT_OPTIONS[0].sort,
   );
 
+  const selectionScopeKey = `${companyId}:${need}`;
+  const [selectionScope, setSelectionScope] = useState(selectionScopeKey);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [phoneSelectMode, setPhoneSelectMode] = useState(false);
-  const lastClickedIndex = useRef<number | null>(null);
+  if (selectionScope !== selectionScopeKey) {
+    setSelectionScope(selectionScopeKey);
+    setSelectedIds(new Set());
+    setPhoneSelectMode(false);
+  }
+  const lastClicked = useRef<{ scope: string; index: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -399,11 +412,16 @@ export function OrderRowsView({
   const register = useInfiniteQuery({
     ...orderRowsQuery(accountId, criteria),
     enabled: Boolean(accountId && companyId),
-    placeholderData: (previous, nextQuery) =>
-      nextQuery?.queryKey[1] === accountId &&
-      nextQuery?.queryKey[2] === companyId
-        ? previous
-        : undefined,
+    placeholderData: keepRowsWhen(
+      ([dataset, account, company, kind, queryCriteria]) =>
+        dataset === "orders" &&
+        account === accountId &&
+        company === companyId &&
+        kind === "rows" &&
+        typeof queryCriteria === "object" &&
+        queryCriteria !== null &&
+        (queryCriteria as { needs?: string }).needs === criteria.needs,
+    ),
   });
 
   const pages = register.data?.pages;
@@ -419,13 +437,6 @@ export function OrderRowsView({
         : [],
     [pages],
   );
-
-  // Drop selected rows that no longer appear after company/filter changes.
-  useEffect(() => {
-    setSelectedIds(new Set());
-    setPhoneSelectMode(false);
-    lastClickedIndex.current = null;
-  }, [companyId]);
 
   const selectedRows = useMemo(
     () => rows.filter((row) => selectedIds.has(row.id)),
@@ -451,7 +462,7 @@ export function OrderRowsView({
   const clearSelection = useCallback(() => {
     setSelectedIds(new Set());
     setPhoneSelectMode(false);
-    lastClickedIndex.current = null;
+    lastClicked.current = null;
   }, []);
 
   // The chosen chip is a place, not a filter, so clearing keeps it.
@@ -731,9 +742,13 @@ export function OrderRowsView({
     (row: OrderRowItem, index: number, shiftKey: boolean) => {
       setSelectedIds((prev) => {
         const next = new Set(prev);
-        if (shiftKey && lastClickedIndex.current !== null) {
-          const start = Math.min(lastClickedIndex.current, index);
-          const end = Math.max(lastClickedIndex.current, index);
+        const last =
+          lastClicked.current?.scope === selectionScopeKey
+            ? lastClicked.current.index
+            : null;
+        if (shiftKey && last !== null) {
+          const start = Math.min(last, index);
+          const end = Math.max(last, index);
           for (let i = start; i <= end; i++) {
             const target = rows[i];
             if (target) next.add(target.id);
@@ -744,9 +759,9 @@ export function OrderRowsView({
         }
         return next;
       });
-      lastClickedIndex.current = index;
+      lastClicked.current = { scope: selectionScopeKey, index };
     },
-    [rows],
+    [rows, selectionScopeKey],
   );
 
   const handleLongPressSelect = useCallback(
@@ -757,9 +772,9 @@ export function OrderRowsView({
         next.add(row.id);
         return next;
       });
-      lastClickedIndex.current = index;
+      lastClicked.current = { scope: selectionScopeKey, index };
     },
-    [],
+    [selectionScopeKey],
   );
 
   const handleContextMenu = useCallback(
@@ -784,6 +799,8 @@ export function OrderRowsView({
     />
   );
 
+  const activeListKey = orderRowsListKey(need);
+
   return (
     <section className="register-section">
       {/* On phone keep the single Rows/Orders switch and Select button on one
@@ -791,40 +808,45 @@ export function OrderRowsView({
       {phone && viewControl && (
         <div className="orders-phone-top-row">
           {viewControl}
-          {selectable && rows.length > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant={phoneSelectMode ? "default" : "outline"}
-              className="orders-select-toggle"
-              onClick={() => {
-                if (phoneSelectMode) {
-                  clearSelection();
-                } else {
-                  setPhoneSelectMode(true);
-                }
-              }}
-            >
-              {phoneSelectMode ? "Done" : "Select"}
-            </Button>
-          )}
+          {selectable &&
+            (firstPage
+              ? rows.length > 0
+              : !error && loadingRows(activeListKey) > 0) && (
+              <Button
+                type="button"
+                size="sm"
+                variant={phoneSelectMode ? "default" : "outline"}
+                className="orders-select-toggle"
+                disabled={!firstPage}
+                onClick={() => {
+                  if (phoneSelectMode) {
+                    clearSelection();
+                  } else {
+                    setPhoneSelectMode(true);
+                  }
+                }}
+              >
+                {phoneSelectMode ? "Done" : "Select"}
+              </Button>
+            )}
         </div>
       )}
 
       <RegisterToolbar
         loading={!firstPage && !error}
+        error={Boolean(error && !firstPage)}
         srOnlyTitle
         title="Orders"
-        list={need === "all_open" ? ORDER_ROWS_LIST : `Order rows ${need}`}
-        count={summary ? summary.count : error ? 0 : undefined}
+        list={activeListKey}
+        count={summary ? summary.count : undefined}
         total={
           summary
             ? need === "all_open"
               ? summary.openTotal
-              : summary.total
-            : error
-              ? 0
-              : undefined
+              : hasFilterCriteria
+                ? summary.total
+                : summary.count
+            : undefined
         }
         noun={need === "all_open" ? OPEN_ORDER_ROW_NOUN : ORDER_ROW_NOUN}
         lead={
@@ -913,11 +935,7 @@ export function OrderRowsView({
           </div>
         </RegisterCard>
       ) : !firstPage ? (
-        <DelayedSkeleton
-          reserve={<div className="register-loading-reserve" aria-hidden />}
-        >
-          <OrderRowsSkeleton view="rows" />
-        </DelayedSkeleton>
+        <OrderRowsSkeleton view="rows" need={need} />
       ) : rows.length === 0 ? (
         <RegisterCard>
           {hasFilterCriteria ? (
@@ -932,14 +950,6 @@ export function OrderRowsView({
                   {summary?.total === 0 ? "No orders yet" : NEED_EMPTY[need]}
                 </EmptyTitle>
               </EmptyHeader>
-              {allowed.edit && need === "all_open" && (
-                <EmptyContent>
-                  <Button onClick={onNewOrder}>
-                    <Plus aria-hidden />
-                    New order
-                  </Button>
-                </EmptyContent>
-              )}
             </Empty>
           )}
         </RegisterCard>

@@ -145,6 +145,18 @@
   height: var(--icon-size);
 }
 
+/* Keeps the lookup area at one steady height before a full code is entered,
+   while checking, on error and once the request facts arrive. */
+.device-approval-request-slot {
+  display: flex;
+  min-height: calc(
+    var(--leading-body) * var(--text-body) * 3 + var(--space-3) * 4 +
+      var(--border-w) * 2
+  );
+  flex-direction: column;
+  justify-content: center;
+}
+
 /* Request facts: one facts-list recipe, mirrored value for value by
    `.approval-details` in auth.css, so the same two facts read the same
    on the approval page and here. Label left, value right, and 62% is the width

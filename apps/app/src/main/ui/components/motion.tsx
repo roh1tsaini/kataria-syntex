@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { cn } from "@/ui/lib/cn";
+import { useSkeletonPresence } from "@/ui/lib/skeleton-presence";
 // The skeleton surface and its sheen ride with the component, so a Skeleton
 // never paints before its own CSS has loaded.
 import "@/ui/components/ui/primitives.css";
@@ -22,7 +23,11 @@ type SkeletonShape = keyof typeof SKELETON_SHAPES;
 /** One pulse-and-sheen cycle, kept in step with `--duration-skeleton`. */
 const SKELETON_CYCLE_MS = 2000;
 
-type SkeletonStyle = CSSProperties & { "--skeleton-phase"?: string };
+type SkeletonStyle = CSSProperties & {
+  "--skeleton-phase"?: string;
+  "--skeleton-wait"?: string;
+  "--skeleton-rise"?: string;
+};
 
 /**
  * The negative delay, read once per mount, starts the pulse and the sheen at
@@ -30,6 +35,10 @@ type SkeletonStyle = CSSProperties & { "--skeleton-phase"?: string };
  * sweeps the same cycle, so a remount across boot -> route -> in-page handoffs
  * joins mid-sweep and never jumps in brightness against the skeletons that are
  * already running.
+ *
+ * The frame around the bars is on screen at once, but the bars themselves wait
+ * `--delay-loading-skeleton`, so an answer that comes right away never flashes
+ * grey. Bars that take over from other bars do not wait.
  */
 function useSkeletonStyle(): SkeletonStyle {
   const [phase] = useState(() =>
@@ -37,7 +46,13 @@ function useSkeletonStyle(): SkeletonStyle {
       ? 0
       : -(performance.now() % SKELETON_CYCLE_MS),
   );
-  return { "--skeleton-phase": `${phase}ms` };
+  const { continues } = useSkeletonPresence();
+  return {
+    "--skeleton-phase": `${phase}ms`,
+    ...(continues
+      ? { "--skeleton-wait": "0ms", "--skeleton-rise": "0ms" }
+      : {}),
+  };
 }
 
 export function Skeleton({
