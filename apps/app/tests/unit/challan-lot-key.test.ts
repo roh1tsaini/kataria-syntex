@@ -45,6 +45,7 @@ async function saveDelivery(
           bags: "",
           packingTareKg: "",
           skipTareIds: [],
+          packType: "box",
           orderId: null,
           orderLineId: null,
           lotId: null,

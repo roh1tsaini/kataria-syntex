@@ -20,6 +20,7 @@ import {
   MAX_OPERATION_NUMBER_LENGTH,
   MAX_SERIES_PREFIX_LENGTH,
   MAX_SERIES_SUFFIX_LENGTH,
+  PACK_TYPES,
   challanRowWeights,
 } from "./challan-core";
 import { tareItemSnapshotSchema } from "./tare-item";
@@ -65,6 +66,7 @@ const challanItem = object({
   packingTareKg: weight.default(""),
   /** Tare items of the challan left out of this row. */
   skipTareIds: array(id).max(50).default([]),
+  packType: zEnum(PACK_TYPES).default("box"),
   orderId: id.nullable().default(null),
   orderLineId: id.nullable().default(null),
   lotId: id.nullable().default(null),
@@ -144,6 +146,7 @@ const record = {
 const storedChallanItem = challanItem.extend({
   packingTareKg: weight,
   skipTareIds: array(id).max(50),
+  packType: zEnum(PACK_TYPES),
   orderId: id.nullable(),
   orderLineId: id.nullable(),
   lotId: id.nullable(),
@@ -226,6 +229,7 @@ const draftRow = object({
   grossKg: draftText(24),
   packingTareKg: draftText(24),
   skipTareIds: array(id).max(50).default([]),
+  packType: zEnum(PACK_TYPES).default("box"),
   orderId: draftNullableId.default(null),
   orderLineId: draftNullableId.default(null),
   lotId: draftNullableId.default(null),

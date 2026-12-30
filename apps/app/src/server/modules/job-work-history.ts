@@ -1,4 +1,5 @@
 /** How Job Work reads in History. */
+import { PACK_TYPE_LABELS } from "@kataria-syntex/shared/challan-core";
 import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
 import type {
   JobWorkAllocation,
@@ -72,6 +73,7 @@ const boxFields = (
   tareItems: readonly TareItemSnapshot[],
 ): HistoryFields => ({
   "box number": box.boxNo,
+  "printed as": PACK_TYPE_LABELS[box.packType],
   cones: box.cones,
   "gross kg": box.grossKg,
   "packing tare kg": box.packingTareKg,

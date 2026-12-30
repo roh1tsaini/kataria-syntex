@@ -69,11 +69,8 @@ import {
   patchTareSkips,
   sumBoxMetrics,
 } from "@/ui/lib/weight-field";
-import {
-  TareBar,
-  boxLabel,
-  weightTotalsLine,
-} from "@/ui/components/tare-controls";
+import { ChallanFoot } from "@/ui/components/challan-summary";
+import { TareBar, boxLabel } from "@/ui/components/tare-controls";
 import { masterListQuery } from "@/lib/masters-api";
 import { useMasters } from "@/store/masters";
 import {
@@ -142,6 +139,7 @@ function makeEmptyBox(cones = ""): JobWorkBox {
     grossKg: "",
     packingTareKg: "",
     skipTareIds: [],
+    packType: "box",
   };
 }
 
@@ -791,30 +789,34 @@ export function JobWorkForm({
     setLots((current) => current.filter((lot) => lot.key !== lotKey));
   }, []);
 
-  const addBox = useCallback((lotKey: string, copyFrom?: { cones: string }) => {
-    const newBoxKey = randomId();
-    pendingFocusBoxRef.current = { lotKey, boxKey: newBoxKey };
-    setLots((current) =>
-      current.map((lot) => {
-        if (lot.key !== lotKey) return lot;
-        const last = copyFrom ?? lot.boxes.at(-1);
-        return {
-          ...lot,
-          boxes: [
-            ...lot.boxes,
-            {
-              key: newBoxKey,
-              boxNo: "",
-              cones: last?.cones ?? "",
-              grossKg: "",
-              packingTareKg: "",
-              skipTareIds: [],
-            },
-          ],
-        };
-      }),
-    );
-  }, []);
+  const addBox = useCallback(
+    (lotKey: string, copyFrom?: Pick<JobWorkBox, "cones" | "packType">) => {
+      const newBoxKey = randomId();
+      pendingFocusBoxRef.current = { lotKey, boxKey: newBoxKey };
+      setLots((current) =>
+        current.map((lot) => {
+          if (lot.key !== lotKey) return lot;
+          const last = copyFrom ?? lot.boxes.at(-1);
+          return {
+            ...lot,
+            boxes: [
+              ...lot.boxes,
+              {
+                key: newBoxKey,
+                boxNo: "",
+                cones: last?.cones ?? "",
+                grossKg: "",
+                packingTareKg: "",
+                skipTareIds: [],
+                packType: last?.packType ?? "box",
+              },
+            ],
+          };
+        }),
+      );
+    },
+    [],
+  );
 
   const updateBox = useCallback(
     (lotKey: string, boxKey: string, patch: Partial<JobWorkBox>) => {
@@ -891,6 +893,7 @@ export function JobWorkForm({
           grossKg: box.grossKg.trim(),
           packingTareKg: box.packingTareKg.trim(),
           skipTareIds: box.skipTareIds,
+          packType: box.packType,
         })),
       })),
     });
@@ -1302,6 +1305,7 @@ export function JobWorkForm({
                 );
                 const lotInput = (
                   <Input
+                    id={`${lot.key}-lot`}
                     type="text"
                     maxLength={60}
                     placeholder={autoLot || "Auto"}
@@ -1344,6 +1348,12 @@ export function JobWorkForm({
                       </span>
                     ))}
                   </div>
+                );
+                const lotField = (
+                  <Field className="br-lot-number">
+                    <FieldLabel htmlFor={`${lot.key}-lot`}>Lot</FieldLabel>
+                    {lotInput}
+                  </Field>
                 );
                 const progress = (
                   <div className="flex flex-wrap items-baseline gap-(--space-2)">
@@ -1407,9 +1417,11 @@ export function JobWorkForm({
                     onRemove={(boxKey) => removeBox(lot.key, boxKey)}
                     lead={
                       <>
-                        <td>{lotInput}</td>
-                        <td>{denierField}</td>
-                        <td>{colorField}</td>
+                        {lotField}
+                        {denierField}
+                        {colorField}
+                        {badges}
+                        {chips}
                       </>
                     }
                     groupProps={{
@@ -1420,15 +1432,7 @@ export function JobWorkForm({
                       removable ? () => removeLot(lot.key) : undefined
                     }
                     footerStart={
-                      phone ? (
-                        progress
-                      ) : badges || chips || showsTotals ? (
-                        <>
-                          {badges}
-                          {chips}
-                          {showsTotals && progress}
-                        </>
-                      ) : undefined
+                      phone ? progress : showsTotals ? progress : undefined
                     }
                   />
                 );
@@ -1458,13 +1462,10 @@ export function JobWorkForm({
                         )}
                       </div>
                     )}
-                    <div className="jw-lot-card-fields">
+                    <div className="dc-group-fields">
+                      {lotField}
                       {denierField}
                       {colorField}
-                      <Field>
-                        <FieldLabel>Lot number</FieldLabel>
-                        {lotInput}
-                      </Field>
                     </div>
                     {chips}
                     {boxRows}
@@ -1496,37 +1497,22 @@ export function JobWorkForm({
                 <Plus aria-hidden />
                 Add lot
               </Button>
-              {weights.grossKg > 0 && (
-                <p
-                  className="dc-totals-line"
-                  data-invalid={weights.hasNegativeNet || undefined}
-                  aria-live="polite"
-                >
-                  {weightTotalsLine(weights)}
-                  {weights.hasNegativeNet
-                    ? " · Tare exceeds gross on a box."
-                    : ""}
-                </p>
-              )}
             </div>
           </section>
 
-          <Field>
-            <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
-            <Textarea
-              id={remarksId}
-              rows={1}
-              maxLength={1000}
-              value={remarks}
-              disabled={locked}
-              className="jw-remarks-auto"
-              onChange={(event) => {
-                setRemarks(event.target.value);
-                event.currentTarget.style.height = "auto";
-                event.currentTarget.style.height = `${event.currentTarget.scrollHeight}px`;
-              }}
-            />
-          </Field>
+          <ChallanFoot totals={weights}>
+            <Field>
+              <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
+              <Textarea
+                id={remarksId}
+                rows={3}
+                maxLength={1000}
+                value={remarks}
+                disabled={locked}
+                onChange={(event) => setRemarks(event.target.value)}
+              />
+            </Field>
+          </ChallanFoot>
         </div>
       )}
 

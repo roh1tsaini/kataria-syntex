@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures/app";
+import { challanTotal, expect, test } from "./fixtures/app";
 
 const COMPANY = "test-company";
 
@@ -124,6 +124,7 @@ async function createJobWorkAndReturn(
                   grossKg: String(input.sentCones + 5),
                   packingTareKg: "5",
                   skipTareIds: [],
+                  packType: "box",
                 },
               ],
             },
@@ -487,7 +488,7 @@ test("without an order: pick party to see ready rows, or add standalone yarn wit
   // Leave color, lot, box, cones and tare blank -> still saves!
   await standalone.locator('input[data-dc-field="grossKg"]').first().fill("20");
   // Quiet one-line totals strip under the last card.
-  await expect(form.locator(".dc-totals-line")).toContainText("2 boxes");
+  await expect(challanTotal(form, "boxes")).toHaveText("2");
 
   await form.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(form).toBeHidden();

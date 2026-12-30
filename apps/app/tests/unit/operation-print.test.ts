@@ -96,6 +96,7 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
         grossKg: "40",
         packingTareKg: "3.35",
         skipTareIds: [],
+        packType: "box",
         orderId: null,
         orderLineId: null,
         lotId: null,
@@ -112,6 +113,7 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
         grossKg: "41.82",
         packingTareKg: "3.47",
         skipTareIds: [],
+        packType: "box",
         orderId: null,
         orderLineId: null,
         lotId: null,
@@ -309,6 +311,7 @@ describe("delivery challan", () => {
   test("totals count box rows once and loose rows by bags", () => {
     const rows: DeliveryChallanRow[] = [
       {
+        packType: "box",
         boxNo: "1",
         bags: null,
         cheese: 18,
@@ -320,6 +323,7 @@ describe("delivery challan", () => {
         lotNo: "",
       },
       {
+        packType: "box",
         boxNo: "",
         bags: 3,
         cheese: null,

@@ -561,6 +561,7 @@ const looseRow = (lotNo: string) => ({
   grossKg: "3",
   packingTareKg: "0.2",
   skipTareIds: [],
+  packType: "box",
 });
 
 describe("test job work and linked operations", () => {
@@ -599,6 +600,7 @@ describe("test job work and linked operations", () => {
               grossKg: "5",
               packingTareKg: "0.2",
               skipTareIds: [],
+              packType: "box",
             },
           ],
         },
@@ -996,6 +998,7 @@ describe("challan drafts", () => {
                 grossKg: "10",
                 packingTareKg: "0.2",
                 skipTareIds: [],
+                packType: "box",
               },
             ],
           },
@@ -1097,6 +1100,7 @@ describe("challan drafts", () => {
           grossKg: "10",
           packingTareKg: "0.2",
           skipTareIds: [],
+          packType: "box",
         },
       ],
     };
@@ -1420,6 +1424,7 @@ describe("blank Dev mode", () => {
               grossKg: "5",
               packingTareKg: "0.2",
               skipTareIds: [],
+              packType: "box",
             },
           ],
         },
@@ -1477,6 +1482,7 @@ describe("blank Dev mode", () => {
                   grossKg: "4",
                   packingTareKg: "0.1",
                   skipTareIds: [],
+                  packType: "box",
                 },
               ],
             },

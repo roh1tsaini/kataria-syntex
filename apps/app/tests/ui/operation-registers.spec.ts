@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { addChallanType, createSampleApi } from "../fixtures/sample-api";
 import {
+  challanTotal,
   closeTareWorking,
   closeWork,
   colorRecipeTiles,
@@ -166,9 +167,8 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
     yarn.getByRole("button", { name: /^Total tare, .*, 0\.25 kg$/ }),
   ).toBeVisible();
   await expect(yarn.locator(".br-net:not(.br-derived)")).toContainText("9.75");
-  await expect(challanForm.locator(".dc-totals-line")).toHaveText(
-    "1 box, 10 cones · Gross 10 · Tare 0.25 · Net 9.75 kg",
-  );
+  await expect(challanTotal(challanForm, "tare")).toHaveText("0.25 kg");
+  await expect(challanTotal(challanForm, "net")).toHaveText("9.75 kg");
 
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(challanForm).toBeHidden();

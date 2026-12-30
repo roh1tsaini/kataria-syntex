@@ -36,6 +36,7 @@ const view: DeliveryChallanView = {
   remarks: "",
   rows: [
     {
+      packType: "box",
       boxNo: "BOX-1596",
       bags: null,
       cheese: 12,

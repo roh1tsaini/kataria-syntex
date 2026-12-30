@@ -662,7 +662,11 @@ export function JobWorkDetails({
                         const net = metrics.netKg;
                         return (
                           <tr key={box.key}>
-                            <td>{box.boxNo || "-"}</td>
+                            <td>
+                              {box.boxNo
+                                ? `${box.packType === "bag" ? "Bag " : ""}${box.boxNo}`
+                                : "-"}
+                            </td>
                             <td>{box.cones || "-"}</td>
                             <td>
                               {box.grossKg ? fmtKg(Number(box.grossKg)) : "-"}
@@ -765,6 +769,7 @@ export function JobWorkDetails({
                 return {
                   key: box.key,
                   boxNo: box.boxNo,
+                  packType: box.packType,
                   cones: box.cones,
                   gross: box.grossKg ? fmtKg(Number(box.grossKg)) : "",
                   tare: boxTare(metrics, box.boxNo),

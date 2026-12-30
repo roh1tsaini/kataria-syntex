@@ -110,7 +110,7 @@ test("wide Challan and Job Work tables keep units in headings and fit their fram
         await page.getByRole("option", { name: "Custom challan" }).click();
       },
       table: page.locator(".challan-entry-table"),
-      headings: ["Gross (kg)", "Packing tare (kg)", "Net (kg)"],
+      headings: ["Gross (kg)", "Packing tare", "Net (kg)"],
     },
     {
       name: "Job Work Challan",

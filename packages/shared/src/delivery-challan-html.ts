@@ -13,6 +13,7 @@ import {
   printKg,
   printShortDate,
 } from "./print-format";
+import { PACK_TYPE_LABELS, type PackType } from "./challan-core";
 
 export type ChallanCopy = "Original" | "Duplicate" | "Triplicate";
 
@@ -34,6 +35,8 @@ export type PrintParty = {
 };
 
 export type DeliveryChallanRow = {
+  /** Whether the row prints as a box or a bag. */
+  packType: PackType;
   /** Printed carton number, or blank for a row sent out by weight. */
   boxNo: string;
   /** Packages on a row without a box number; counted in Total Box. */
@@ -122,19 +125,39 @@ function lines(text: string, perLine: number) {
   return wrapText(text, perLine).length;
 }
 
+/** One kind names the column once; a mix says Box or Bag beside each number. */
+function packPrint(rows: readonly DeliveryChallanRow[]) {
+  const kinds = new Set(rows.map((row) => row.packType));
+  const mixed = kinds.size > 1;
+  const kind = kinds.has("bag") ? "bag" : "box";
+  const label = mixed ? "Box / Bag" : PACK_TYPE_LABELS[kind];
+  return {
+    mixed,
+    heading: mixed ? label : `${label} No.`,
+    total: `Total ${label}`,
+    plural: mixed ? "packages" : kind === "bag" ? "bags" : "boxes",
+  };
+}
+
+const packCell = (row: DeliveryChallanRow, mixed: boolean) =>
+  boxCell(row.boxNo, row.bags, mixed ? row.packType : undefined);
+
 /** Characters per line in each wrapping column at the 6pt table size. */
-function rowLines(row: DeliveryChallanRow) {
+function rowLines(row: DeliveryChallanRow, mixed: boolean) {
   return Math.max(
-    lines(row.denier, 16),
+    lines(row.denier, mixed ? 13 : 16),
     lines(row.color, 12),
     lines(row.lotNo, 6),
-    lines(boxCell(row.boxNo, row.bags), 6),
+    lines(packCell(row, mixed), 6),
   );
 }
 
 /** Height of one table row on paper, in millimetres. */
-export function challanRowHeightMm(row: DeliveryChallanRow): number {
-  return ROW_PADDING_MM + rowLines(row) * ROW_LINE_MM;
+export function challanRowHeightMm(
+  row: DeliveryChallanRow,
+  mixed = false,
+): number {
+  return ROW_PADDING_MM + rowLines(row, mixed) * ROW_LINE_MM;
 }
 
 const ROW_LINE_MM = 2.55;
@@ -189,11 +212,12 @@ export function paginateChallanRows(
   rows: readonly DeliveryChallanRow[],
   spaceMm: number,
 ): DeliveryChallanRow[][] {
+  const { mixed } = packPrint(rows);
   const pages: DeliveryChallanRow[][] = [];
   let page: DeliveryChallanRow[] = [];
   let used = 0;
   for (const row of rows) {
-    const need = challanRowHeightMm(row);
+    const need = challanRowHeightMm(row, mixed);
     if (page.length && used + need > spaceMm) {
       pages.push(page);
       page = [];
@@ -206,14 +230,16 @@ export function paginateChallanRows(
   return pages;
 }
 
-const COLUMNS: { label: string; width: number; className?: string }[] = [
+type Column = { label: string; width: number; className?: string };
+
+const columnsFor = (pack: ReturnType<typeof packPrint>): Column[] => [
   { label: "Sr.", width: 4 },
-  { label: "Box No.", width: 7 },
+  { label: pack.heading, width: pack.mixed ? 10.5 : 7 },
   { label: "Cones", width: 7 },
   { label: "Gross Wt.", width: 11.5, className: "num" },
   { label: "Tare Wt.", width: 10, className: "num" },
   { label: "Net Wt.", width: 11.5, className: "num" },
-  { label: "Denier", width: 21.5, className: "text" },
+  { label: "Denier", width: pack.mixed ? 18 : 21.5, className: "text" },
   { label: "Color", width: 17.5, className: "text" },
   { label: "Lot No.", width: 10 },
 ];
@@ -243,6 +269,8 @@ function copyPage(
   totals: DeliveryChallanTotals,
 ) {
   const { firm } = view;
+  const pack = packPrint(view.rows);
+  const columns = columnsFor(pack);
   const extras = challanExtras(view);
   const pageTotals = challanTotals(pageRows);
   const terms = firm.terms.trim()
@@ -262,7 +290,8 @@ function copyPage(
     "<br>",
   );
   let left = 0;
-  const guides = COLUMNS.slice(0, -1)
+  const guides = columns
+    .slice(0, -1)
     .map((column) => {
       left += column.width;
       return `<i style="left:${left}%"></i>`;
@@ -273,11 +302,11 @@ function copyPage(
       const prev = index > 0 ? pageRows[index - 1] : null;
       const lotStart =
         Boolean(view.groupByLot) && prev !== null && prev.lotNo !== row.lotNo;
-      return `<tr${lotStart ? ' class="lot-start"' : ""}><td>${firstSr + index}</td><td>${escapeHtml(boxCell(row.boxNo, row.bags))}</td><td>${row.cheese ?? ""}</td><td class="num">${printKg(row.grossKg)}</td><td class="num">${printKg(row.lessKg)}</td><td class="num">${printKg(row.netKg)}</td><td class="text">${escapeHtml(row.denier)}</td><td class="text">${escapeHtml(row.color)}</td><td>${escapeHtml(row.lotNo)}</td></tr>`;
+      return `<tr${lotStart ? ' class="lot-start"' : ""}><td>${firstSr + index}</td><td>${escapeHtml(packCell(row, pack.mixed))}</td><td>${row.cheese ?? ""}</td><td class="num">${printKg(row.grossKg)}</td><td class="num">${printKg(row.lessKg)}</td><td class="num">${printKg(row.netKg)}</td><td class="text">${escapeHtml(row.denier)}</td><td class="text">${escapeHtml(row.color)}</td><td>${escapeHtml(row.lotNo)}</td></tr>`;
     })
     .join("");
   const totalsRows: [string, string, boolean][] = [
-    ["Total Box", String(totals.boxes), true],
+    [pack.total, String(totals.boxes), true],
     ["Total Cones", String(totals.cheese), true],
     ["Total Gross Wt.", printKg(totals.grossKg), false],
     ["Total Tare Wt.", printKg(totals.lessKg), false],
@@ -285,7 +314,7 @@ function copyPage(
   ];
   const pageNote =
     pageCount > 1
-      ? ` · This page: ${pageTotals.boxes} boxes · Net ${printKg(pageTotals.netKg)} kg`
+      ? ` · This page: ${pageTotals.boxes} ${pack.plural} · Net ${printKg(pageTotals.netKg)} kg`
       : "";
   const firmMobile = firm.mobile.trim();
   const contact = firmMobile ? `Contact No.: ${escapeHtml(firmMobile)}` : "";
@@ -294,7 +323,7 @@ function copyPage(
 <div class="frame">
 <div class="party-row">${partyBlock(view)}<div class="number"><span>Challan No.</span><b>${escapeHtml(view.number)}</b><span>Date</span><b>${escapeHtml(printShortDate(view.date))}</b><span class="fy">${escapeHtml(view.financialYear)}</span></div></div>
 ${extras.length ? `<dl class="extras">${extras.map((extra) => `<div><dt>${escapeHtml(extra.label)}:</dt><dd>${escapeHtml(extra.value)}</dd></div>`).join("")}</dl>` : ""}
-<div class="table-zone"><div class="guides" aria-hidden="true">${guides}</div><table class="lines"><colgroup>${COLUMNS.map((column) => `<col style="width:${column.width}%">`).join("")}</colgroup><thead><tr>${COLUMNS.map((column) => `<th scope="col"${column.className ? ` class="${column.className}"` : ""}>${column.label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
+<div class="table-zone"><div class="guides" aria-hidden="true">${guides}</div><table class="lines"><colgroup>${columns.map((column) => `<col style="width:${column.width}%">`).join("")}</colgroup><thead><tr>${columns.map((column) => `<th scope="col"${column.className ? ` class="${column.className}"` : ""}>${column.label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
 <div class="bottom"><div class="bottom-left">${registration ? `<p class="registration">${registration}</p>` : ""}<p class="remarks"><b>Remarks:</b> ${multiline(view.remarks)}</p></div><div class="totals"><p class="totals-caption">${pageCount > 1 ? "Challan totals · all pages" : "Challan totals"} · kg</p>${totalsRows.map(([label, value, strong]) => `<span${strong ? ' class="strong"' : ""}>${label}</span><b${strong ? ' class="strong"' : ""}>${value}</b>`).join("")}</div></div>
 <div class="signs${terms.length ? " has-terms" : ""}">${terms.length ? `<div class="terms"><b>Terms &amp; Conditions:</b><br>${terms.map(escapeHtml).join("<br>")}</div>` : ""}<div class="receiver">Receiver's Sign.</div><div class="authorised"><strong>For ${escapeHtml(firm.name)}</strong><span>AUTHORISED SIGNATORY</span></div></div>
 </div>

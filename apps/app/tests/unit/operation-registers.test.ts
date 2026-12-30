@@ -131,6 +131,7 @@ describe("operation register domain helpers", () => {
           grossKg: "10",
           packingTareKg: "",
           skipTareIds: [],
+          packType: "box",
           orderId: null,
           orderLineId: null,
           lotId: null,

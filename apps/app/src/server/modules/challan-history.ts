@@ -5,6 +5,7 @@ import type {
 } from "@kataria-syntex/shared/challan";
 import {
   CHALLAN_TYPE_LABELS,
+  PACK_TYPE_LABELS,
   type ChallanType,
 } from "@kataria-syntex/shared/challan-core";
 import {
@@ -87,6 +88,7 @@ export function challanChanges(
       name: (_row, index) => `Row ${index + 1}`,
       fields: (row) => ({
         box: row.boxNo,
+        "printed as": PACK_TYPE_LABELS[row.packType],
         lot: row.lotNo,
         denier: row.denier,
         color: row.colorLabel,

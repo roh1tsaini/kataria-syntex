@@ -1482,6 +1482,7 @@ test("order detail links job_work via job_work_lot_orders and delivery challans 
             grossKg: "32",
             packingTareKg: "2",
             skipTareIds: [],
+            packType: "box",
           },
           {
             key: "b2",
@@ -1490,6 +1491,7 @@ test("order detail links job_work via job_work_lot_orders and delivery challans 
             grossKg: "32",
             packingTareKg: "2",
             skipTareIds: [],
+            packType: "box",
           },
         ],
       },
@@ -1532,6 +1534,7 @@ test("order detail links job_work via job_work_lot_orders and delivery challans 
         grossKg: "31",
         packingTareKg: "1",
         skipTareIds: [],
+        packType: "box",
         orderId: "order",
         orderLineId: "line",
         lotId: "lot-1",

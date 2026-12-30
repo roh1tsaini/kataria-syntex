@@ -531,8 +531,11 @@
   /* The challan table carries eleven columns, so its tracks step down a
      little to keep the whole table inside the frame at 1440px while the
      order table keeps the wider picker track. */
+  .challan-entry-table .entry-col-pack {
+    min-width: calc(102px * var(--text-scale));
+  }
   .challan-entry-table .entry-col-code {
-    min-width: calc(100px * var(--text-scale));
+    min-width: calc(72px * var(--text-scale));
   }
   .challan-entry-table .entry-col-picker {
     min-width: calc(164px * var(--text-scale));

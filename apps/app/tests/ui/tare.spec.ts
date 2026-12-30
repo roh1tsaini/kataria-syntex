@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import {
+  challanTotal,
   closeTareWorking,
   expect,
   openTareWorking,
@@ -54,15 +55,17 @@ for (const type of ["delivery", "job_work"] as const)
     await boxField(form, "Cones", 1).fill("50");
     await boxField(form, "Gross weight", 1).fill("60");
     await boxField(form, "Packing tare", 1).fill("1");
-    const line = form.locator(".dc-totals-line");
-    await expect(line).toHaveText(
-      "1 box, 50 cones · Gross 60 · Tare 1 · Net 59 kg",
-    );
+    const summary = form.getByRole("region", { name: "Summary", exact: true });
+    await expect(challanTotal(form, "boxes")).toHaveText("1");
+    await expect(challanTotal(form, "cones")).toHaveText("50");
+    await expect(challanTotal(form, "gross")).toHaveText("60 kg");
+    await expect(challanTotal(form, "tare")).toHaveText("1 kg");
+    await expect(challanTotal(form, "net")).toHaveText("59 kg");
 
     await pickTareItems(page, form, [/Paper tube/], isMobile);
-    await expect(line).toHaveText(
-      "1 box, 50 cones · Gross 60 · Tare 2.25 (packing 1 + items 1.25) · Net 57.75 kg",
-    );
+    await expect(challanTotal(form, "tare")).toHaveText("2.25 kg");
+    await expect(summary).toContainText("Packing 1 + items 1.25");
+    await expect(challanTotal(form, "net")).toHaveText("57.75 kg");
 
     // A weight for this challan alone, flat on every box.
     await form.getByRole("button", { name: "Add tare", exact: true }).click();
@@ -107,9 +110,10 @@ for (const type of ["delivery", "job_work"] as const)
       .getByRole("button", { name: "Remove from challan", exact: true })
       .click();
     await expect(once).toHaveCount(0);
-    await expect(line).toHaveText(
-      "2 boxes, 100 cones · Gross 118 · Tare 3.5 (packing 1 + items 2.5) · Net 114.5 kg",
-    );
+    await expect(challanTotal(form, "boxes")).toHaveText("2");
+    await expect(challanTotal(form, "gross")).toHaveText("118 kg");
+    await expect(challanTotal(form, "tare")).toHaveText("3.5 kg");
+    await expect(challanTotal(form, "net")).toHaveText("114.5 kg");
     // Nothing runs past the edge of the screen.
     expect(
       await page.evaluate(

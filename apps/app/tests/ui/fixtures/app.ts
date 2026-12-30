@@ -309,3 +309,19 @@ export async function closeWork(page: Page): Promise<void> {
     .or(page.getByRole("button", { name: "Back", exact: true }))
     .click();
 }
+
+/** One figure in the Summary at the foot of a challan form. */
+export function challanTotal(
+  form: Locator,
+  name: "boxes" | "cones" | "gross" | "tare" | "net",
+) {
+  const label =
+    name === "boxes" || name === "cones"
+      ? `Total ${name}`
+      : `Total ${name} weight`;
+  return form
+    .getByRole("region", { name: "Summary", exact: true })
+    .locator("dl > div")
+    .filter({ hasText: label })
+    .locator("dd");
+}

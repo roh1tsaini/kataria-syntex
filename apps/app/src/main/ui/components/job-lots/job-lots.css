@@ -37,12 +37,6 @@
   min-width: 0;
 }
 
-.jw-remarks-auto {
-  min-height: var(--control-h);
-  resize: none;
-  overflow: hidden;
-}
-
 .jw-row-actions-group {
   display: inline-flex;
   align-items: center;
@@ -475,25 +469,6 @@ div.jw-reject-check {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
-}
-
-.jw-lot-card-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 9.5rem);
-  gap: var(--space-3);
-  align-items: start;
-}
-
-@container work-page (inline-size < 36rem) {
-  .jw-lot-card-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (width < 768px) {
-  .jw-lot-card-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .jw-lot-meta-list {

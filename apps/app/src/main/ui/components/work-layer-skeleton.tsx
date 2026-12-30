@@ -3,6 +3,10 @@ import { Ellipsis, Plus, Printer } from "lucide-react";
 import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton, TextBar } from "@/ui/components/motion";
+import {
+  ChallanFoot,
+  EMPTY_CHALLAN_TOTALS,
+} from "@/ui/components/challan-summary";
 import { RegisterCard } from "@/ui/components/register-card";
 import { LoadingBadge } from "@/ui/components/register-loading";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
@@ -461,10 +465,8 @@ function FieldSkeleton({
 type EntryColumn = { label: string; className?: string };
 
 const BOX_COLUMNS: readonly EntryColumn[] = [
-  { label: "Lot", className: "br-col-lot" },
-  { label: "Denier", className: "br-col-yarn" },
-  { label: "Color", className: "br-col-yarn" },
-  { label: "Box", className: "br-col-box" },
+  { label: "Box / Bag", className: "br-col-pack" },
+  { label: "Number", className: "br-col-box" },
   { label: "Cones", className: "entry-th-num br-col-count" },
   { label: "Gross kg", className: "entry-th-num br-col-weight" },
   { label: "Packing tare", className: "entry-th-num br-col-weight" },
@@ -480,13 +482,27 @@ const ORDER_COLUMNS: readonly EntryColumn[] = [
   { label: "Job worker", className: "entry-col-picker" },
 ];
 
+const LOT_HEADING = (
+  <div className="br-lot">
+    {["Lot", "Denier", "Color"].map((label) => (
+      <Field key={label} className={label === "Lot" ? "br-lot-number" : ""}>
+        <FieldLabel required={label === "Denier"}>{label}</FieldLabel>
+        <Skeleton shape="control" className="h-(--control-h)" />
+      </Field>
+    ))}
+  </div>
+);
+
 function EntryTableSkeleton({
   columns,
   className,
   actions = true,
+  lead,
 }: {
   columns: readonly EntryColumn[];
   className: string;
+  /** The first group's heading, across every column. */
+  lead?: ReactNode;
   actions?: boolean;
 }) {
   return (
@@ -507,6 +523,11 @@ function EntryTableSkeleton({
             </tr>
           </thead>
           <tbody>
+            {lead && (
+              <tr className="entry-row-sub br-lot-row">
+                <td colSpan={columns.length + 1}>{lead}</td>
+              </tr>
+            )}
             <tr>
               {columns.map((column) => (
                 <td key={column.label}>
@@ -649,28 +670,27 @@ export function FormLayerSkeleton({
             {phone ? (
               <div className="dc-groups">
                 <section className="dc-group-card">
-                  <div className="dc-group-head">
-                    <h3 className="dc-group-title">
-                      <TextBar className="w-20" />
-                    </h3>
-                  </div>
                   <div className="dc-group-fields">
+                    <FieldSkeleton label="Lot" />
                     <FieldSkeleton label="Denier" />
                     <FieldSkeleton label="Color" />
-                    <FieldSkeleton label="Lot" />
                   </div>
                 </section>
               </div>
             ) : (
-              <EntryTableSkeleton columns={BOX_COLUMNS} className="br-table" />
+              <EntryTableSkeleton
+                columns={BOX_COLUMNS}
+                className="br-table"
+                lead={LOT_HEADING}
+              />
             )}
             <div className="dc-groups-toolbar">
               <AddButton label="Add yarn without an order" size="sm" />
             </div>
           </div>
-          <div className="job-section">
-            <FieldSkeleton label="Remarks" area />
-          </div>
+          <ChallanFoot totals={EMPTY_CHALLAN_TOTALS}>
+            <FieldSkeleton label="Remarks" area={3} />
+          </ChallanFoot>
         </div>
       </WorkLayerFrame>
     );
@@ -712,20 +732,26 @@ export function FormLayerSkeleton({
           <AddButton label="Add tare" size="sm" />
           {phone ? (
             <div className="jw-lot-card">
-              <div className="jw-lot-card-fields">
+              <div className="dc-group-fields">
+                <FieldSkeleton label="Lot" />
                 <FieldSkeleton label="Denier" />
                 <FieldSkeleton label="Color" />
-                <FieldSkeleton label="Lot number" />
               </div>
             </div>
           ) : (
-            <EntryTableSkeleton columns={BOX_COLUMNS} className="br-table" />
+            <EntryTableSkeleton
+              columns={BOX_COLUMNS}
+              className="br-table"
+              lead={LOT_HEADING}
+            />
           )}
           <div>
             <AddButton label="Add lot" size="sm" />
           </div>
         </section>
-        <FieldSkeleton label="Remarks" />
+        <ChallanFoot totals={EMPTY_CHALLAN_TOTALS}>
+          <FieldSkeleton label="Remarks" area={3} />
+        </ChallanFoot>
       </div>
     </WorkLayerFrame>
   );

@@ -1,5 +1,5 @@
 /* Delivery challan yarn cards, ready-order picker, inline finish switch,
- * quiet totals line and grouped detail tables. Box row grid/cards live in
+ * toolbar and grouped detail tables. Box row grid/cards live in
  * box-rows.css. Uses shared design tokens only; flat, shadow-free, opaque. */
 
 .dc-groups {
@@ -86,29 +86,26 @@ section.dc-group-card {
   max-width: 16rem;
 }
 
+/* Phone: lot and denier share a line, color takes the next. */
 .dc-group-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 9rem);
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-2);
   align-items: start;
   min-width: 0;
+}
+
+.dc-group-fields > :last-child {
+  grid-column: 1 / -1;
+}
+
+:root[data-text-large] .dc-group-fields {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .dc-input-auto::placeholder {
   color: var(--muted-foreground);
   opacity: 1;
-}
-
-@container work-page (inline-size < 36rem) {
-  .dc-group-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (width < 768px) {
-  .dc-group-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* ── Live count, inline finish switch and calm over-delivery note ────────── */
@@ -307,18 +304,7 @@ section.dc-group-card {
   }
 }
 
-/* ── Quiet totals line and toolbar under the last yarn card ─────────────── */
-
-.dc-totals-line {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--text-body);
-  font-variant-numeric: tabular-nums;
-}
-
-.dc-totals-line[data-invalid="true"] {
-  color: var(--destructive);
-}
+/* ── Toolbar under the last yarn card ─────────────── */
 
 .dc-groups-toolbar {
   display: flex;

@@ -1,0 +1,127 @@
+/* The foot of a challan form: remarks beside the totals. */
+.challan-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: stretch;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.challan-foot-notes {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Remarks end level with the summary. */
+.challan-foot-notes > [data-slot="field"]:first-child {
+  flex: 1 1 auto;
+}
+
+.challan-foot-notes textarea {
+  min-height: calc(4.5rem * var(--text-scale));
+  flex: 1 1 auto;
+  resize: none;
+}
+
+.challan-summary {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+}
+
+.challan-summary[data-invalid] {
+  border-color: color-mix(
+    in srgb,
+    var(--destructive) var(--status-edge-mix),
+    var(--border)
+  );
+}
+
+.challan-summary dl {
+  display: grid;
+  margin: 0;
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.challan-summary dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+}
+
+.challan-summary dt {
+  min-width: 0;
+  color: var(--muted-foreground);
+}
+
+.challan-summary dd {
+  flex: none;
+  margin: 0;
+  color: var(--foreground);
+  font-weight: 500;
+  text-align: right;
+}
+
+.challan-summary-note {
+  display: block;
+  font-size: var(--text-meta);
+}
+
+.challan-summary-unit {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 400;
+}
+
+/* Net is what the challan is for: it closes the list and reads first. */
+.challan-summary dl > div:last-child {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.challan-summary dl > div:last-child dt {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.challan-summary dl > div:last-child dd {
+  font-size: var(--text-section);
+  font-weight: 600;
+}
+
+.challan-summary[data-invalid] dl > div:last-child dd {
+  color: var(--destructive);
+}
+
+.challan-summary-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--destructive);
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
+.challan-summary-warning svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  flex-shrink: 0;
+}
+
+@media (width < 768px) {
+  .challan-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

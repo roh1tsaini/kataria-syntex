@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { PackType } from "@kataria-syntex/shared/challan-core";
 import { MutedValue } from "./detail-values";
 import "@/ui/styles/job-work.css";
 import "./box-rows.css";
@@ -13,6 +14,7 @@ type SavedBoxGroup = {
   boxes: readonly {
     key: string;
     boxNo: string;
+    packType: PackType;
     bags?: string;
     cones: string;
     gross: ReactNode;
@@ -37,17 +39,13 @@ export function SavedBoxTable({
   groups: readonly SavedBoxGroup[];
 }) {
   const showBags = groups.some((group) => group.boxes.some((box) => box.bags));
-  const showNote = groups.some((group) => group.note);
+  const columns = showBags ? 6 : 5;
   return (
     <div className="entry-table-frame">
       <div className="entry-table-wrap">
         <table className="entry-table br-saved-table" aria-label={label}>
           <thead>
             <tr>
-              <th scope="col">Lot</th>
-              <th scope="col">Denier</th>
-              <th scope="col">Color</th>
-              {showNote && <th scope="col">Order</th>}
               <th scope="col">Box</th>
               {showBags && (
                 <th scope="col" className="entry-th-num">
@@ -70,19 +68,29 @@ export function SavedBoxTable({
           </thead>
           {groups.map((group) => (
             <tbody key={group.key}>
-              {group.boxes.map((box, index) => (
+              <tr className="entry-row-sub br-lot-row">
+                <td colSpan={columns}>
+                  <div className="br-lot">
+                    <span className="br-lot-fact">
+                      <span>Lot</span> {orDash(group.lotNo)}
+                    </span>
+                    <span className="br-lot-fact">
+                      <span>Denier</span> {orDash(group.denier)}
+                    </span>
+                    <span className="br-lot-fact">
+                      <span>Color</span> {orDash(group.color)}
+                    </span>
+                    {group.note}
+                  </div>
+                </td>
+              </tr>
+              {group.boxes.map((box) => (
                 <tr key={box.key}>
-                  {index === 0 ? (
-                    <>
-                      <td className="br-strong">{orDash(group.lotNo)}</td>
-                      <td className="br-strong">{orDash(group.denier)}</td>
-                      <td className="br-strong">{orDash(group.color)}</td>
-                      {showNote && <td>{orDash(group.note)}</td>}
-                    </>
-                  ) : (
-                    <td colSpan={showNote ? 4 : 3} />
-                  )}
-                  <td>{orDash(box.boxNo)}</td>
+                  <td>
+                    {box.boxNo && box.packType === "bag"
+                      ? `Bag ${box.boxNo}`
+                      : orDash(box.boxNo)}
+                  </td>
                   {showBags && <td className="br-num">{orDash(box.bags)}</td>}
                   <td className="br-num">{orDash(box.cones)}</td>
                   <td className="br-num">{orDash(box.gross)}</td>

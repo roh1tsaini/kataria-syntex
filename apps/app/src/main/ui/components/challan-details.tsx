@@ -263,6 +263,7 @@ export function ChallanDetailsPage({
                   return {
                     key: row.key,
                     boxNo: row.boxNo,
+                    packType: row.packType,
                     bags: row.bags,
                     cones: row.cones,
                     gross: fmtKg(weights.grossKg),
@@ -334,7 +335,7 @@ export function ChallanDetailsPage({
                           <tr key={row.key}>
                             <td>
                               {row.boxNo ? (
-                                row.boxNo
+                                `${row.packType === "bag" ? "Bag " : ""}${row.boxNo}`
                               ) : (
                                 <MutedValue>-</MutedValue>
                               )}

@@ -1,0 +1,28 @@
+/* The Box / Bag switch inside a challan row: as small as a table cell allows. */
+.pack-switch {
+  flex: none;
+}
+
+.pack-switch > [data-choice-item] {
+  padding-inline: var(--space-1-5);
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+@media (width >= 768px) {
+  .entry-table .pack-switch {
+    width: 100%;
+  }
+}
+
+/* A phone item sheet: the switch leads the number it names. */
+.pack-number {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pack-number > .ui-input {
+  flex: 1 1 0;
+  min-width: 0;
+}

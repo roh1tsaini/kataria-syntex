@@ -366,6 +366,8 @@ flowchart LR
 
 - Challan printed terms come only from the challan type.
 - No company-level terms and no default Surat lines.
+- Every box row has a **Box / Bag** switch. It only decides which word prints; nothing else changes. A new row copies the choice of the row above it.
+- A challan of one kind prints **Box No.** or **Bag No.** and **Total Box** or **Total Bag**. A challan with both prints the word beside each number.
 - Blank terms omits the entire Terms & Conditions section.
 - Blank Delivery At is omitted.
 - Blank `GSTIN`, `PAN`, contact phone and mobile values are omitted when printing.

@@ -8,10 +8,15 @@ import {
 } from "react";
 import { Plus, Trash } from "lucide-react";
 import { fmtKg } from "@kataria-syntex/shared/format";
-import type { TareBreakdown } from "@kataria-syntex/shared/challan-core";
+import {
+  PACK_TYPE_LABELS,
+  type PackType,
+  type TareBreakdown,
+} from "@kataria-syntex/shared/challan-core";
 import { Button } from "./ui/button";
 import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
+import { PackSwitch } from "./pack-switch";
 import { TareWorking } from "./tare-controls";
 import "./box-rows.css";
 
@@ -41,6 +46,7 @@ export type BoxRowItem = {
   cones: string;
   grossKg: string;
   packingTareKg: string;
+  packType: PackType;
   /** Total tare and how it adds up. */
   tare: TareBreakdown;
   /** Null until the box is weighed. */
@@ -71,30 +77,32 @@ type BoxRowsProps = {
   onChange: (
     key: string,
     change: Partial<
-      Pick<BoxRowItem, "boxNo" | "cones" | "grossKg" | "packingTareKg">
+      Pick<
+        BoxRowItem,
+        "boxNo" | "cones" | "grossKg" | "packingTareKg" | "packType"
+      >
     >,
   ) => void;
-  /** Called with the last row's cones, so the caller can copy them down. */
-  onAdd: (copyFrom?: Pick<BoxRowItem, "cones">) => void;
+  /** Called with what the new row copies from the last one. */
+  onAdd: (copyFrom?: Pick<BoxRowItem, "cones" | "packType">) => void;
   onRemove: (key: string) => void;
   /** Optional note rendered between the boxes and the footer row. */
   footerNote?: ReactNode;
   /** Optional content rendered on the left of the footer row beside Add box. */
   footerStart?: ReactNode;
   /**
-   * Wide layout: the lot's own cells (lot number, denier, color). They sit on
-   * the first box row; the lot's other boxes leave them blank.
+   * Wide layout: the lot's heading. Its lot number, denier, color and order
+   * stand once above all its boxes.
    */
   lead: ReactNode;
   /** Wide layout: attributes for the lot's row group. */
   groupProps?: { className?: string; [attribute: `data-${string}`]: string };
-  /** Wide layout: removes the whole lot from its only box row. */
+  /** Wide layout: removes the whole lot from its heading. */
   onRemoveGroup?: () => void;
 };
 
-/** Cells the lot itself takes before its box cells: lot, denier and color. */
-const LEAD_COLUMNS = 3;
-const TABLE_COLUMNS = LEAD_COLUMNS + 6;
+/** Box or bag, number, cones, gross, packing tare, net and actions. */
+const TABLE_COLUMNS = 7;
 /** Total tare, once the challan deducts any item. */
 const TARE_COLUMNS = 1;
 
@@ -118,17 +126,11 @@ export function BoxTable({
         >
           <thead>
             <tr>
-              <th scope="col" className="br-col-lot">
-                Lot
-              </th>
-              <th scope="col" className="br-col-yarn">
-                Denier
-              </th>
-              <th scope="col" className="br-col-yarn">
-                Color
+              <th scope="col" className="br-col-pack">
+                Box / Bag
               </th>
               <th scope="col" className="br-col-box">
-                Box
+                Number
               </th>
               <th scope="col" className="entry-th-num br-col-count">
                 Cones
@@ -223,7 +225,7 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
 
   const handleAdd = () => {
     const last = rows.at(-1);
-    onAdd(last ? { cones: last.cones } : undefined);
+    onAdd(last ? { cones: last.cones, packType: last.packType } : undefined);
   };
 
   const handleKeyDown = (
@@ -309,6 +311,15 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
       />
     );
 
+    const packSwitch = (
+      <PackSwitch
+        value={row.packType}
+        label={rowLabel}
+        disabled={disabled}
+        onChange={(packType) => onChange(row.key, { packType })}
+      />
+    );
+
     const working = (
       <TareWorking
         breakdown={row.tare}
@@ -327,8 +338,10 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
         <div key={row.key} className="br-card">
           <div className="br-card-head">
             <span className="br-card-title">
-              Box {row.boxNo.trim() || preview || rowIndex + 1}
+              {PACK_TYPE_LABELS[row.packType]}{" "}
+              {row.boxNo.trim() || preview || rowIndex + 1}
             </span>
+            {packSwitch}
             {rows.length > 1 && (
               <Button
                 type="button"
@@ -345,7 +358,7 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
           </div>
           <div className="br-card-fields">
             <Field>
-              <FieldLabel>Box no</FieldLabel>
+              <FieldLabel>Number</FieldLabel>
               <Input
                 ref={setInputRef(row.key, "boxNo")}
                 data-dc-group={groupId}
@@ -407,7 +420,7 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
 
     return (
       <tr key={row.key}>
-        {rowIndex === 0 ? lead : <td colSpan={LEAD_COLUMNS} />}
+        <td>{packSwitch}</td>
         <td>
           <Input
             ref={setInputRef(row.key, "boxNo")}
@@ -475,19 +488,13 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
                 <span className="br-add-text">Box</span>
               </Button>
             )}
-            {(rows.length > 1 || onRemoveGroup) && (
+            {rows.length > 1 && (
               <button
                 type="button"
                 className="entry-row-remove"
                 disabled={disabled}
-                aria-label={
-                  rows.length > 1
-                    ? `Remove ${rowLabel}`
-                    : `Remove ${groupLabel}`
-                }
-                onClick={() =>
-                  rows.length > 1 ? onRemove(row.key) : onRemoveGroup?.()
-                }
+                aria-label={`Remove ${rowLabel}`}
+                onClick={() => onRemove(row.key)}
               >
                 <Trash aria-hidden />
               </button>
@@ -499,6 +506,7 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
   });
 
   if (!phone) {
+    const columns = TABLE_COLUMNS + (hasTareItems ? TARE_COLUMNS : 0);
     return (
       <tbody
         {...groupProps}
@@ -507,10 +515,28 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
           rootRef.current = node;
         }}
       >
+        <tr className="entry-row-sub br-lot-row">
+          <td colSpan={columns}>
+            <div className="br-lot">
+              {lead}
+              {onRemoveGroup && (
+                <button
+                  type="button"
+                  className="entry-row-remove br-lot-remove"
+                  disabled={disabled}
+                  aria-label={`Remove ${groupLabel}`}
+                  onClick={onRemoveGroup}
+                >
+                  <Trash aria-hidden />
+                </button>
+              )}
+            </div>
+          </td>
+        </tr>
         {boxRows}
         {(footerStart || footerNote) && (
           <tr className="entry-row-sub">
-            <td colSpan={TABLE_COLUMNS + (hasTareItems ? TARE_COLUMNS : 0)}>
+            <td colSpan={columns}>
               <div className="br-meta">
                 {footerStart}
                 {footerNote}

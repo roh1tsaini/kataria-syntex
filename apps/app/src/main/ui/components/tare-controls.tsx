@@ -533,24 +533,3 @@ export function totalTareText({
     ? `${total} (packing ${fmtKg(packingTareKg)} + items ${fmtKg(itemsKg)})`
     : total;
 }
-
-/** The whole challan in one line: what it weighed, what came off, what is left. */
-export function weightTotalsLine(totals: {
-  boxes: number;
-  cones: number;
-  grossKg: number;
-  packingTareKg: number;
-  itemsKg: number;
-  netKg: number;
-}): string {
-  const count = [
-    `${fmtInt(totals.boxes)} ${totals.boxes === 1 ? "box" : "boxes"}`,
-    ...(totals.cones > 0
-      ? [`${fmtInt(totals.cones)} ${totals.cones === 1 ? "cone" : "cones"}`]
-      : []),
-  ].join(", ");
-  const { packingTareKg, itemsKg } = totals;
-  if (packingTareKg + itemsKg === 0)
-    return `${count} · ${fmtKg(totals.netKg)} kg`;
-  return `${count} · Gross ${fmtKg(totals.grossKg)} · Tare ${totalTareText(totals)} · Net ${fmtKg(totals.netKg)} kg`;
-}

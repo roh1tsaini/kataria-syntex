@@ -2,6 +2,7 @@ import { memo, useId, useState } from "react";
 import { ChevronDown, Info, Trash } from "lucide-react";
 import {
   tareBreakdown,
+  type PackType,
   type TareBreakdown,
 } from "@kataria-syntex/shared/challan-core";
 import {
@@ -57,6 +58,7 @@ export type DeliveryBoxDraft = {
   packingTareKg: string;
   /** Tare items left out of this box. */
   skipTareIds: string[];
+  packType: PackType;
   /** Preserved when editing records or drafts that already had bags. */
   bags: string;
 };
@@ -125,6 +127,7 @@ type SavedChallanGroup = {
     grossKg: string;
     packingTareKg: string;
     skipTareIds: string[];
+    packType: PackType;
     orderId: string | null;
     orderLineId: string | null;
     lotId: string | null;
@@ -724,6 +727,7 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
       cones: box.cones,
       grossKg: box.grossKg,
       packingTareKg: box.packingTareKg,
+      packType: box.packType,
       tare: metrics.tare,
       netKg: metrics.netKg,
       errors: {
@@ -859,6 +863,12 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
       }
     />
   );
+  const lotField = (
+    <Field className="br-lot-number">
+      <FieldLabel htmlFor={lotFieldId}>Lot</FieldLabel>
+      {lotInput}
+    </Field>
+  );
   const boxRows = (
     <BoxRows
       groupId={group.key}
@@ -883,39 +893,42 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
         if ("grossKg" in change) patch.grossKg = change.grossKg;
         if ("packingTareKg" in change)
           patch.packingTareKg = change.packingTareKg;
+        if ("packType" in change) patch.packType = change.packType;
         onPatchBox(group.key, boxKey, patch);
       }}
       onAdd={() => onAddBox(group.key)}
       onRemove={(boxKey) => onRemoveBox(group.key, boxKey)}
       footerNote={footerNote}
       footerStart={
-        phone ? (
-          footerStart
-        ) : isOrderGroup || group.boxes.length > 1 ? (
-          <>
-            {subParts.length > 0 && <span>{subParts.join(" · ")}</span>}
-            {footerStart}
-          </>
-        ) : undefined
+        phone
+          ? footerStart
+          : isOrderGroup || group.boxes.length > 1
+            ? footerStart
+            : undefined
       }
       lead={
-        isOrderGroup ? (
-          <>
-            <td>{lotNode}</td>
-            <td>
-              <span className="br-static">{group.denier}</span>
-            </td>
-            <td>
-              <span className="br-static">{group.colorLabel || "-"}</span>
-            </td>
-          </>
-        ) : (
-          <>
-            <td>{lotInput}</td>
-            <td>{denierField}</td>
-            <td>{colorField}</td>
-          </>
-        )
+        <>
+          {isOrderGroup ? (
+            <>
+              {lotNode}
+              <span className="br-lot-fact">
+                <span>Denier</span> {group.denier}
+              </span>
+              <span className="br-lot-fact">
+                <span>Color</span> {group.colorLabel || "-"}
+              </span>
+            </>
+          ) : (
+            <>
+              {lotField}
+              {denierField}
+              {colorField}
+            </>
+          )}
+          {subParts.length > 0 && (
+            <span className="br-lot-note">{subParts.join(" · ")}</span>
+          )}
+        </>
       }
       groupProps={{
         className: "dc-group-card",
@@ -935,39 +948,38 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
       data-group-key={group.key}
       aria-label={yarnName || `New yarn ${groupIndex + 1}`}
     >
-      <div className="dc-group-head">
-        <div className="dc-group-identity">
-          <h3 className="dc-group-title">{titleText}</h3>
-          {subParts.length > 0 && (
-            <p className="dc-group-sub">{subParts.join(" · ")}</p>
-          )}
+      {(isOrderGroup || canRemoveGroup) && (
+        <div className="dc-group-head">
+          <div className="dc-group-identity">
+            <h3 className="dc-group-title">{titleText}</h3>
+            {subParts.length > 0 && (
+              <p className="dc-group-sub">{subParts.join(" · ")}</p>
+            )}
+          </div>
+          <div className="dc-group-head-end">
+            {isOrderGroup && lotNode}
+            {canRemoveGroup && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                shape="circle"
+                disabled={locked}
+                aria-label={`Remove ${titleText}`}
+                onClick={() => onRemoveGroup(group.key)}
+              >
+                <Trash aria-hidden />
+              </Button>
+            )}
+          </div>
         </div>
-        <div className="dc-group-head-end">
-          {isOrderGroup && lotNode}
-          {canRemoveGroup && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              shape="circle"
-              disabled={locked}
-              aria-label={`Remove ${titleText}`}
-              onClick={() => onRemoveGroup(group.key)}
-            >
-              <Trash aria-hidden />
-            </Button>
-          )}
-        </div>
-      </div>
+      )}
 
       {!isOrderGroup && (
         <div className="dc-group-fields">
+          {lotField}
           {denierField}
           {colorField}
-          <Field>
-            <FieldLabel htmlFor={lotFieldId}>Lot</FieldLabel>
-            {lotInput}
-          </Field>
         </div>
       )}
 

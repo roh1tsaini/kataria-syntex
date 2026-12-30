@@ -27,6 +27,7 @@ const challanRow = {
   grossKg: "10",
   packingTareKg: "0.5",
   skipTareIds: [] as string[],
+  packType: "box",
 };
 
 const challan = {

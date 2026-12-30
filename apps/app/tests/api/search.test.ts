@@ -123,6 +123,7 @@ function mockRegisterRows() {
             grossKg: "20",
             packingTareKg: "0",
             skipTareIds: [],
+            packType: "box",
           },
         ],
       },

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  challanRowHeightMm,
   challanRowSpaceMm,
   challanTotals,
   deliveryChallanHtml,
@@ -28,6 +29,7 @@ const view: DeliveryChallanView = {
   remarks: "Handle with care",
   rows: [
     {
+      packType: "box",
       boxNo: "BOX-1596",
       bags: null,
       cheese: 12,
@@ -71,6 +73,29 @@ describe("delivery challan document", () => {
       "Line one &lt;b&gt;bold&lt;/b&gt;<br>Line two &amp; more",
     );
     expect(html).toContain("Ring Road &amp; Lane 2<br>Surat &lt;Gujarat&gt;");
+  });
+
+  test("prints Box or Bag once, and beside each number when a challan has both", () => {
+    const row = { ...view.rows[0], boxNo: "7" };
+    const bag = { ...row, packType: "bag" as const };
+    const boxes = deliveryChallanHtml({ ...view, rows: [row] });
+    expect(boxes).toContain(">Box No.<");
+    expect(boxes).toContain("Total Box<");
+    const bags = deliveryChallanHtml({ ...view, rows: [bag] });
+    expect(bags).toContain(">Bag No.<");
+    expect(bags).toContain("Total Bag<");
+    expect(bags).toContain("<td>7</td>");
+    expect(bags).not.toContain("Box");
+    const both = deliveryChallanHtml({ ...view, rows: [row, bag] });
+    expect(both).toContain("<td>Box 7</td>");
+    expect(both).toContain("<td>Bag 7</td>");
+    expect(both).toContain("Total Box / Bag<");
+    // "Box 1018" takes two printed lines, so its row is counted taller.
+    expect(challanRowHeightMm({ ...row, boxNo: "1018" }, true)).toBeGreaterThan(
+      challanRowHeightMm({ ...row, boxNo: "1018" }),
+    );
+    // Box 7 and Bag 7 are two packages.
+    expect(challanTotals([row, bag]).boxes).toBe(2);
   });
 
   test("leaves empty values blank instead of printing undefined or null", () => {

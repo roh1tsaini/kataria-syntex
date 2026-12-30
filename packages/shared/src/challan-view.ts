@@ -7,7 +7,7 @@ import type {
 import type { MasterRecord } from "./masters";
 import type { ChallanRecord, TareItemSnapshot } from "./challan";
 import { boxNetKg, challanRowWeights } from "./challan-core";
-import type { TareRowInput } from "./challan-core";
+import type { PackType, TareRowInput } from "./challan-core";
 import type { JobWorkRecord } from "./job-work-flow";
 import { financialYearLabel } from "./print-format";
 
@@ -78,6 +78,7 @@ type PrintableChallanRow = TareRowInput & {
   colorId: string | null;
   colorLabel: string;
   bags: string;
+  packType: PackType;
 };
 
 /** Printed table rows shared by sales challans and job-work slips. */
@@ -91,6 +92,7 @@ function challanViewRows(
     const bags = row.bags ? Number(row.bags) : null;
     const cones = row.cones ? Number(row.cones) : null;
     return {
+      packType: row.packType,
       boxNo: row.boxNo,
       bags,
       cheese: cones,
@@ -201,6 +203,7 @@ export function jobWorkView(
         ? challanRowWeights(box, record.tareItems).lessKg
         : null;
       rows.push({
+        packType: box.packType,
         boxNo: box.boxNo,
         bags: null,
         cheese: box.cones ? Number(box.cones) : null,

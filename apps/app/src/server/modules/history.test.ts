@@ -666,6 +666,7 @@ describe("History of job work", () => {
     grossKg: "30",
     packingTareKg: "0",
     skipTareIds: [],
+    packType: "box" as const,
   };
   const saved = jobWorkRecordSchema.parse({
     companyId: "firm",
@@ -1004,6 +1005,7 @@ describe("History of challans", () => {
     grossKg: "10",
     packingTareKg: "0",
     skipTareIds: [],
+    packType: "box" as const,
   };
   const rows = [row];
   const fields = {

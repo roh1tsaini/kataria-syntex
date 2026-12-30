@@ -3,6 +3,7 @@
  * and the sales challan report). Paper uses the trade's own
  * number and date shapes, which differ from the screen formatters on purpose.
  */
+import { PACK_TYPE_LABELS, type PackType } from "./challan-core";
 
 /** Escapes text for HTML element content and quoted attribute values. */
 export function escapeHtml(value: string | number | null | undefined): string {
@@ -64,22 +65,33 @@ export function financialYearDisplay(label: string): string {
   return label.replace(/^FY /, "FY\u00a0");
 }
 
-/** A carton may contain several lots. Count it once, plus any loose bags. */
+/**
+ * A carton may contain several lots. Count it once, plus any loose bags. Box 1
+ * and Bag 1 are two packages.
+ */
 export function packageCount(
-  rows: readonly { boxNo: string; bags: number | null }[],
+  rows: readonly { boxNo: string; bags: number | null; packType?: PackType }[],
 ): number {
   const boxes = new Set<string>();
   let bags = 0;
   for (const row of rows) {
-    if (row.boxNo) boxes.add(row.boxNo);
+    if (row.boxNo) boxes.add(`${row.packType ?? "box"} ${row.boxNo}`);
     else bags += row.bags ?? 0;
   }
   return boxes.size + bags;
 }
 
-/** Box No. cell: the carton number, or the bag count of a loose row. */
-export function boxCell(boxNo: string, bags: number | null): string {
-  return boxNo || (bags ? `${bags} ${bags === 1 ? "bag" : "bags"}` : "");
+/**
+ * Box No. cell: the carton number, or the bag count of a loose row. With
+ * `packType` the number says whether it is a box or a bag.
+ */
+export function boxCell(
+  boxNo: string,
+  bags: number | null,
+  packType?: PackType,
+): string {
+  if (boxNo) return packType ? `${PACK_TYPE_LABELS[packType]} ${boxNo}` : boxNo;
+  return bags ? `${bags} ${bags === 1 ? "bag" : "bags"}` : "";
 }
 
 /** Joins the filled parts with a separator and drops the blanks. */

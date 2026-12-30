@@ -19,20 +19,39 @@ describe("flow-core lot math", () => {
   test("lot totals keep unknown cones or weights as null", () => {
     expect(
       computeLotTotals(
-        [{ cones: "30", grossKg: "", packingTareKg: "", skipTareIds: [] }],
+        [
+          {
+            cones: "30",
+            grossKg: "",
+            packingTareKg: "",
+            skipTareIds: [],
+          },
+        ],
         [],
       ),
     ).toEqual({ sentCones: 30, sentKg: null });
     expect(
       computeLotTotals(
-        [{ cones: "", grossKg: "55", packingTareKg: "5", skipTareIds: [] }],
+        [
+          {
+            cones: "",
+            grossKg: "55",
+            packingTareKg: "5",
+            skipTareIds: [],
+          },
+        ],
         [],
       ),
     ).toEqual({ sentCones: null, sentKg: 50 });
     expect(
       computeLotTotals(
         [
-          { cones: "20", grossKg: "22", packingTareKg: "2", skipTareIds: [] },
+          {
+            cones: "20",
+            grossKg: "22",
+            packingTareKg: "2",
+            skipTareIds: [],
+          },
           {
             cones: "30",
             grossKg: "33.5",

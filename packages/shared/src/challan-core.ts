@@ -118,6 +118,14 @@ export type ChallanRegisterCriteria = {
   direction: "asc" | "desc";
 };
 
+/** What a row is called on the printed challan. It changes nothing else. */
+export const PACK_TYPES = ["box", "bag"] as const;
+export type PackType = (typeof PACK_TYPES)[number];
+export const PACK_TYPE_LABELS: Record<PackType, string> = {
+  box: "Box",
+  bag: "Bag",
+};
+
 /** What someone types for one box, and the tare items it leaves out. */
 export type TareRowInput = {
   cones: string | number;

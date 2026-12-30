@@ -17,6 +17,7 @@ import {
 import type { infer as ZodInfer, ZodType } from "zod";
 import { tareItemSnapshotSchema } from "./tare-item";
 import {
+  PACK_TYPES,
   boxNetKg,
   MAX_CHALLAN_TYPE_NAME_LENGTH,
   MAX_OPERATION_NUMBER_LENGTH,
@@ -100,6 +101,7 @@ export const jobWorkBoxSchema = object({
   packingTareKg: kgText.default(""),
   /** Tare items of the challan left out of this box. */
   skipTareIds: array(id).max(50).default([]),
+  packType: zEnum(PACK_TYPES).default("box"),
 });
 export type JobWorkBox = ZodInfer<typeof jobWorkBoxSchema>;
 

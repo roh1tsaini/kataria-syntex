@@ -366,6 +366,7 @@ export function createSampleRecords(): DevRecords {
     const rows = input.rows.map((row) => ({
       ...row,
       skipTareIds: [],
+      packType: "box" as const,
       orderId: input.challanType === "custom" ? null : (input.orderId ?? null),
       orderLineId: null,
       lotId: null,

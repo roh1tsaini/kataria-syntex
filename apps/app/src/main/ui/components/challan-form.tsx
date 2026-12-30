@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import {
   type ChallanTypeSetting,
+  type PackType,
   type DispatchChallanType,
 } from "@kataria-syntex/shared/challan-core";
 import {
@@ -62,7 +63,6 @@ import {
   TareBar,
   boxLabel,
   TareWorking,
-  weightTotalsLine,
   withTareSkipped,
 } from "@/ui/components/tare-controls";
 import { useTareOptions } from "@/lib/tare-options";
@@ -91,6 +91,11 @@ import {
   type DeliveryGroup,
 } from "@/ui/components/challan-delivery-groups";
 import { BoxTable } from "@/ui/components/box-rows";
+import {
+  ChallanFoot,
+  EMPTY_CHALLAN_TOTALS,
+} from "@/ui/components/challan-summary";
+import { PackSwitch } from "@/ui/components/pack-switch";
 import { registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/masters-api";
 import { useMasters } from "@/store/masters";
@@ -143,7 +148,7 @@ type RowMetrics = BoxMetrics & { bags: number };
 const EMPTY_ROW_ERRORS: RowErrors = {};
 const EMPTY_BOX_ERRORS: Record<string, DeliveryBoxErrors> = {};
 
-function createCustomItemRow(): ChallanItemDraft {
+function createCustomItemRow(packType: PackType = "box"): ChallanItemDraft {
   return {
     key: randomId(),
     boxNo: "",
@@ -156,6 +161,7 @@ function createCustomItemRow(): ChallanItemDraft {
     grossKg: "",
     packingTareKg: "",
     skipTareIds: [],
+    packType,
     orderId: null,
     orderLineId: null,
     lotId: null,
@@ -163,7 +169,7 @@ function createCustomItemRow(): ChallanItemDraft {
 }
 
 function createBlankDeliveryBox(
-  from?: Pick<DeliveryBoxDraft, "cones">,
+  from?: Partial<Pick<DeliveryBoxDraft, "cones" | "packType">>,
 ): DeliveryBoxDraft {
   return {
     key: randomId(),
@@ -172,6 +178,7 @@ function createBlankDeliveryBox(
     grossKg: "",
     packingTareKg: "",
     skipTareIds: [],
+    packType: from?.packType ?? "box",
     bags: "",
   };
 }
@@ -351,6 +358,7 @@ function groupsFromSavedRows(
       grossKg: row.grossKg,
       packingTareKg: row.packingTareKg,
       skipTareIds: row.skipTareIds,
+      packType: row.packType,
       bags: row.bags,
     }));
     let priorCones = 0;
@@ -413,15 +421,22 @@ function CustomChallanRowInputs({
       <div className="job-field-grid">
         <Field>
           <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
-          <Input
-            id={boxNoId}
-            value={row.boxNo}
-            enterKeyHint="next"
-            maxLength={32}
-            placeholder="Auto"
-            className="tabular-nums"
-            onChange={(event) => onChange({ boxNo: event.target.value })}
-          />
+          <div className="pack-number">
+            <PackSwitch
+              value={row.packType}
+              label="this item"
+              onChange={(packType) => onChange({ packType })}
+            />
+            <Input
+              id={boxNoId}
+              value={row.boxNo}
+              enterKeyHint="next"
+              maxLength={32}
+              placeholder="Auto"
+              className="tabular-nums"
+              onChange={(event) => onChange({ boxNo: event.target.value })}
+            />
+          </div>
         </Field>
         <Field data-invalid={Boolean(errors.lotNo) || undefined}>
           <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
@@ -590,6 +605,13 @@ const CustomEntryRow = memo(function CustomEntryRow({
     <tr className="entry-row" aria-label={itemLabel}>
       <td>
         <div className="entry-row-index">{index + 1}</div>
+      </td>
+      <td>
+        <PackSwitch
+          value={row.packType}
+          label={itemLabel}
+          onChange={(packType) => patch({ packType })}
+        />
       </td>
       <td>
         <Input
@@ -1316,22 +1338,12 @@ export function ChallanForm({
   }, [deliveryGroups, nextNumbersQuery.data]);
 
   const deliveryTotals = useMemo(
-    () => ({
-      ...sumBoxMetrics(
+    () =>
+      sumBoxMetrics(
         deliveryGroups.flatMap((group) =>
           group.boxes.map((box) => computeBoxMetrics(box, tareItems)),
         ),
       ),
-      hasAnyValue: deliveryGroups.some(
-        (group) =>
-          group.denier ||
-          group.orderLineId ||
-          group.lotNo.trim() ||
-          group.boxes.some(
-            (box) => box.grossKg.trim() || box.cones.trim() || box.boxNo.trim(),
-          ),
-      ),
-    }),
     [deliveryGroups, tareItems],
   );
 
@@ -1342,18 +1354,6 @@ export function ChallanForm({
     return {
       ...sumBoxMetrics(metrics),
       bags: metrics.reduce((sum, row) => sum + row.bags, 0),
-      hasAnyValue: customRows.some((row) =>
-        [
-          row.boxNo,
-          row.lotNo,
-          row.denier,
-          row.colorId ?? "",
-          row.bags,
-          row.cones,
-          row.grossKg,
-          row.packingTareKg,
-        ].some((text) => text.trim()),
-      ),
     };
   }, [customRows, tareItems]);
 
@@ -1637,7 +1637,11 @@ export function ChallanForm({
   const commitRowAndNext = () => {
     if (!rowSheet) return;
     if (!commitRowSheet()) return;
-    setRowSheet({ key: null, draft: createCustomItemRow(), errors: {} });
+    setRowSheet({
+      key: null,
+      draft: createCustomItemRow(rowSheet.draft.packType),
+      errors: {},
+    });
   };
 
   const flattenDeliveryRows = (forSave: boolean) => {
@@ -1666,6 +1670,7 @@ export function ChallanForm({
             ? packingTareToSave(box.packingTareKg)
             : box.packingTareKg,
           skipTareIds: box.skipTareIds,
+          packType: box.packType,
           orderId: group.orderId,
           orderLineId: group.orderLineId,
           lotId: group.lotId,
@@ -2114,67 +2119,6 @@ export function ChallanForm({
                 onChangeItems={handleChangeTareItems}
                 onSkip={handleSkipTare}
               />
-              {customTotals.hasAnyValue && (
-                <div
-                  className="draft-totals-bar"
-                  data-invalid={customTotals.hasNegativeNet ? "" : undefined}
-                  aria-live="polite"
-                  aria-label="Challan totals"
-                >
-                  <div className="draft-total-cell">
-                    <span className="draft-total-label">Items</span>
-                    <span className="draft-total-value">
-                      {fmtInt(customTotals.boxes)}
-                    </span>
-                  </div>
-                  <div className="draft-total-cell">
-                    <span className="draft-total-label">Bags</span>
-                    <span className="draft-total-value">
-                      {fmtInt(customTotals.bags)}
-                    </span>
-                  </div>
-                  <div className="draft-total-cell">
-                    <span className="draft-total-label">Cones</span>
-                    <span className="draft-total-value">
-                      {fmtInt(customTotals.cones)}
-                    </span>
-                  </div>
-                  <div className="draft-total-cell">
-                    <span className="draft-total-label">Gross</span>
-                    <span className="draft-total-value">
-                      {fmtKg(customTotals.grossKg)}{" "}
-                      <span className="draft-total-unit">kg</span>
-                    </span>
-                  </div>
-                  <div className="draft-total-cell">
-                    <span className="draft-total-label">Total tare</span>
-                    <span className="draft-total-value">
-                      {fmtKg(customTotals.packingTareKg + customTotals.itemsKg)}{" "}
-                      <span className="draft-total-unit">kg</span>
-                    </span>
-                  </div>
-                  <div className="draft-total-cell">
-                    <span className="draft-total-label">Total net</span>
-                    <span
-                      className="draft-total-value"
-                      data-invalid={
-                        customTotals.hasNegativeNet ? "" : undefined
-                      }
-                    >
-                      {fmtKg(customTotals.netKg)}{" "}
-                      <span className="draft-total-unit">kg</span>
-                    </span>
-                  </div>
-                  {customTotals.hasNegativeNet && (
-                    <p className="draft-totals-warning">
-                      <TriangleAlert aria-hidden />
-                      An item has more tare weight than gross weight. Check its
-                      weights.
-                    </p>
-                  )}
-                </div>
-              )}
-
               {phone ? (
                 customRows.map((row, index) => {
                   const metrics = computeCustomRowMetrics(row, tareItems);
@@ -2240,6 +2184,9 @@ export function ChallanForm({
                         <thead>
                           <tr>
                             <th scope="col">#</th>
+                            <th scope="col" className="entry-col-pack">
+                              Box / Bag
+                            </th>
                             <th scope="col" className="entry-col-code">
                               Box #
                             </th>
@@ -2323,7 +2270,9 @@ export function ChallanForm({
                       size="sm"
                       aria-invalid={rowsError ? true : undefined}
                       onClick={() => {
-                        const next = createCustomItemRow();
+                        const next = createCustomItemRow(
+                          customRows.at(-1)?.packType,
+                        );
                         setCustomRows((current) => [...current, next]);
                         setRowsError(null);
                       }}
@@ -2343,7 +2292,9 @@ export function ChallanForm({
                     size="sm"
                     aria-invalid={rowsError ? true : undefined}
                     onClick={() => {
-                      const next = createCustomItemRow();
+                      const next = createCustomItemRow(
+                        customRows.at(-1)?.packType,
+                      );
                       setRowSheet({ key: null, draft: next, errors: {} });
                     }}
                   >
@@ -2464,31 +2415,24 @@ export function ChallanForm({
                 <Plus aria-hidden />
                 Add yarn without an order
               </Button>
-              {visibleDeliveryGroups.length > 0 &&
-                deliveryTotals.hasAnyValue && (
-                  <p
-                    className="dc-totals-line"
-                    data-invalid={
-                      deliveryTotals.hasNegativeNet ? "true" : undefined
-                    }
-                    aria-live="polite"
-                  >
-                    {weightTotalsLine(deliveryTotals)}
-                    {deliveryTotals.hasNegativeNet
-                      ? " · Tare exceeds gross on a box."
-                      : ""}
-                  </p>
-                )}
             </div>
           </div>
         )}
 
-        <div className="job-section">
+        <ChallanFoot
+          totals={
+            challanType === "custom"
+              ? customTotals
+              : visibleDeliveryGroups.length > 0
+                ? deliveryTotals
+                : EMPTY_CHALLAN_TOTALS
+          }
+        >
           <Field>
             <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
             <Textarea
               id={remarksId}
-              rows={2}
+              rows={3}
               maxLength={500}
               value={remarks}
               placeholder="Delivery instructions or notes"
@@ -2518,7 +2462,7 @@ export function ChallanForm({
               />
             </Field>
           )}
-        </div>
+        </ChallanFoot>
 
         {phone && challanType === "custom" && (
           <RowSheetDialog

@@ -179,6 +179,7 @@ describe("test dev state persistence", () => {
                     grossKg: "102",
                     packingTareKg: "2",
                     skipTareIds: [],
+                    packType: "box",
                   },
                 ],
               },
@@ -240,6 +241,7 @@ describe("test dev state persistence", () => {
                         grossKg: "",
                         packingTareKg: "",
                         skipTareIds: [],
+                        packType: "box",
                       },
                     ],
                   },
@@ -563,6 +565,7 @@ describe("test dev state persistence", () => {
               grossKg: "5",
               packingTareKg: "0",
               skipTareIds: [],
+              packType: "box",
             },
           ],
         };

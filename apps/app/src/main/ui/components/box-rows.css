@@ -12,30 +12,12 @@
 
 @media (width >= 768px) {
   .entry-table.br-table {
-    min-width: calc(58rem * var(--text-scale));
+    min-width: calc(50rem * var(--text-scale));
     table-layout: fixed;
   }
-  .entry-table.br-table .br-col-lot {
-    width: 6.5rem;
-  }
-  .entry-table.br-table .br-col-box {
-    width: 5rem;
-  }
-  .entry-table.br-table .br-col-count {
-    width: 6rem;
-  }
-  .entry-table.br-table .br-col-weight {
-    width: 7.5rem;
-  }
-  /* Total tare joins the row once tare items are deducted. */
-  .entry-table.br-table[data-tare-items] {
-    min-width: calc(62rem * var(--text-scale));
-  }
-  .entry-table.br-table[data-tare-items] .br-col-count {
-    width: 5.25rem;
-  }
-  .entry-table.br-table[data-tare-items] .br-col-weight {
-    width: 6.5rem;
+  /* The number columns share what the switch and the actions leave. */
+  .entry-table.br-table .br-col-pack {
+    width: calc(7.5rem * var(--text-scale));
   }
   .entry-table.br-table thead th.entry-th-actions,
   .entry-table.br-table tbody tr > td.entry-cell-actions {
@@ -48,6 +30,48 @@
   .entry-table.br-table tbody tr + tr > td {
     border-top: 0;
     padding-top: 0;
+  }
+  .entry-table:is(.br-table, .br-saved-table) tbody tr.br-lot-row + tr > td {
+    padding-top: var(--space-2);
+  }
+  /* A heading or a note is as tall as its content, not a register row. */
+  .entry-table:is(.br-table, .br-saved-table) tbody tr {
+    height: auto;
+  }
+  /* The lot's heading: one band with what every box under it shares. */
+  .entry-table:is(.br-table, .br-saved-table) tbody tr.br-lot-row > td {
+    height: auto;
+    padding-block: var(--space-1-5);
+    background: color-mix(in srgb, var(--muted) 55%, var(--card));
+  }
+  .br-lot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1-5) var(--space-4);
+    min-width: 0;
+  }
+  .br-lot > [data-slot="field"] {
+    width: auto;
+    flex: 0 1 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .br-lot [data-slot="field-label"] {
+    width: auto;
+    flex: none;
+    color: var(--muted-foreground);
+    font-size: var(--text-meta);
+  }
+  .br-lot > [data-slot="field"] > :not([data-slot="field-label"]) {
+    width: calc(12rem * var(--text-scale));
+  }
+  .br-lot > .br-lot-number > :not([data-slot="field-label"]) {
+    width: calc(6.5rem * var(--text-scale));
+  }
+  .br-lot-remove {
+    margin-inline-start: auto;
   }
   .entry-table.br-table tbody + tbody > tr:first-child > td {
     border-top: var(--border-w) solid var(--border);
@@ -83,19 +107,10 @@
 /* A narrower window tightens every track before anything scrolls. */
 @container work-page (inline-size < 62rem) {
   .entry-table.br-table {
-    min-width: calc(46rem * var(--text-scale));
+    min-width: calc(40rem * var(--text-scale));
   }
-  .entry-table.br-table .br-col-lot {
-    width: 5rem;
-  }
-  .entry-table.br-table .br-col-box {
-    width: 3.75rem;
-  }
-  .entry-table.br-table .br-col-count {
-    width: 4.5rem;
-  }
-  .entry-table.br-table .br-col-weight {
-    width: 5.25rem;
+  .entry-table.br-table .br-col-pack {
+    width: calc(6.25rem * var(--text-scale));
   }
   .entry-table.br-table thead th.entry-th-actions,
   .entry-table.br-table tbody tr > td.entry-cell-actions {
@@ -103,6 +118,9 @@
   }
   .entry-table.br-table :is(thead th, tbody tr > td) {
     padding-inline: var(--space-1);
+  }
+  .entry-table.br-table thead th:first-child {
+    padding-inline-start: var(--space-3);
   }
   .br-add-text {
     display: none;
@@ -127,21 +145,24 @@
 .entry-table.br-table .br-meta .dc-progress-main {
   font-size: var(--text-dense);
 }
-.entry-table.br-table .dc-lot-pill {
-  margin-block: calc((var(--control-h) - 1.625rem) / 2);
-}
 .entry-table.br-table .entry-row-sub > td {
   height: auto;
   padding-bottom: var(--space-2);
 }
 
-/* Fixed yarn details of a row that came from an order. */
-.br-static {
-  display: flex;
-  align-items: center;
-  min-height: var(--control-h);
+/* Fixed yarn details of a lot that came from an order. */
+.br-lot-fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
   font-weight: 500;
   overflow-wrap: anywhere;
+}
+.br-lot-fact > span,
+.br-lot-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 400;
 }
 
 .br-actions {
