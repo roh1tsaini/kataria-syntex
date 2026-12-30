@@ -190,19 +190,20 @@ test("send form: keyboard entry copies cones and tare, focuses gross, saves with
     await expect(gross1).toBeFocused();
     await gross1.fill("104.5");
     await gross1.press("Enter");
-    const tare1 = page.getByLabel("Tare weight, lot 1, box 1");
+    const tare1 = page.getByLabel("Packing tare, lot 1, box 1");
     await expect(tare1).toBeFocused();
     await tare1.fill("4.5");
     await expect(page.locator(".br-net").first()).toHaveText("100");
 
-    // Enter on last field adds box copying cones & tare, focuses gross
+    // Enter on last field adds a box copying its cones, focuses gross
     await tare1.press("Enter");
     const cones2 = page.getByLabel("Cones, lot 1, box 2");
     const gross2 = page.getByLabel("Gross weight, lot 1, box 2");
-    const tare2 = page.getByLabel("Tare weight, lot 1, box 2");
+    const tare2 = page.getByLabel("Packing tare, lot 1, box 2");
     await expect(gross2).toBeFocused();
     await expect(cones2).toHaveValue("50");
-    await expect(tare2).toHaveValue("4.5");
+    await expect(tare2).toHaveValue("");
+    await tare2.fill("4.5");
     await gross2.fill("104.2");
   } else {
     const cones = page.locator('.br-card input[inputmode="numeric"]').first();
@@ -264,7 +265,8 @@ test("returns: one-tap mark returned with undo and add count editing same return
                 boxNo: "",
                 cones: "100",
                 grossKg: "204",
-                tareKg: "4",
+                packingTareKg: "4",
+                skipTareIds: [],
               },
             ],
           },
@@ -381,7 +383,8 @@ test("return with count menu opens sheet directly with shortage choice", async (
                 boxNo: "",
                 cones: "100",
                 grossKg: "204",
-                tareKg: "4",
+                packingTareKg: "4",
+                skipTareIds: [],
               },
             ],
           },
@@ -456,7 +459,8 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
                 boxNo: "",
                 cones: "80",
                 grossKg: "160",
-                tareKg: "0",
+                packingTareKg: "0",
+                skipTareIds: [],
               },
             ],
           },

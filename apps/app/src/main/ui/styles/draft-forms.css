@@ -402,9 +402,6 @@
     flex-wrap: wrap;
     overflow-wrap: anywhere;
   }
-  .challan-entry-table td .tare-input-wrap {
-    gap: var(--space-1);
-  }
   .challan-entry-table thead th.entry-th-actions,
   .challan-entry-table tbody tr > td.entry-cell-actions {
     width: 1%;

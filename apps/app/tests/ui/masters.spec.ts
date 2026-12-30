@@ -1944,28 +1944,30 @@ test("entry pickers list quality and color names, and the tare strip lists every
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // The shared Tare items list shows every tare item with its kg weight and
-  // applies-to.
-  const tareStrip = challanForm.getByRole("button", { name: /^Tare items/ });
-  await tareStrip.click();
+  // Add tare lists every tare item with its weight.
+  const addTare = challanForm.getByRole("button", {
+    name: "Add tare",
+    exact: true,
+  });
+  await addTare.click();
   for (const name of [
-    /^Paper tube · 0\.025 kg · Per cone$/,
-    /^PVC tube · 0\.042 kg · Per cone$/,
-    /^Carton · 1\.86 kg · Per row$/,
-    /^Blank tube · 0 kg · Per cone$/,
+    /^Paper tube 0\.025 kg per cone$/,
+    /^PVC tube 0\.042 kg per cone$/,
+    /^Carton 1\.86 kg per row$/,
+    /^Blank tube 0 kg per cone$/,
   ]) {
     await expect(page.getByRole("checkbox", { name })).toBeVisible();
   }
   if (isMobile) {
     await page
-      .getByRole("dialog", { name: "Tare items", exact: true })
+      .getByRole("dialog", { name: "Add tare", exact: true })
       .getByRole("button", { name: "Done", exact: true })
       .click();
   } else {
     await page.keyboard.press("Escape");
   }
 
-  // A tare item added through the simplified form joins the shared strip.
+  // A tare item added through the simplified form joins Add tare.
   await page.goto("/masters?list=tare_item");
   await page
     .getByRole("button", { name: "Add tare item", exact: true })
@@ -1996,12 +1998,12 @@ test("entry pickers list quality and color names, and the tare strip lists every
   await pickTareItems(
     page,
     nextForm,
-    [/^Test cone 42 · 0\.042 kg · Per cone$/],
+    [/^Test cone 42 0\.042 kg per cone$/],
     isMobile,
   );
   await expect(
-    nextForm.getByRole("button", { name: /^Tare items/ }),
-  ).toHaveText("Tare items (1)");
+    nextForm.getByRole("button", { name: /^Test cone 42/ }),
+  ).toContainText("0.042 kg per cone");
 });
 
 test("wide masters lists fill the page and the first tab keeps its whole focus ring", async ({

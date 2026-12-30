@@ -11,6 +11,8 @@ import {
   historyChanges,
   historyRowChanges,
   showDay,
+  showTareItems,
+  skippedTareNames,
   type HistoryFields,
   type HistoryRecord,
 } from "./history";
@@ -54,9 +56,7 @@ const recordFields = (record: ChallanRecord): HistoryFields => ({
   Party: record.partyName,
   "Delivery address": record.deliveryLocationLabel,
   Remarks: record.remarks,
-  "Tare items": record.tareItems
-    .map((item) => `${item.label} ${item.weightKg} kg`)
-    .join(", "),
+  "Tare items": showTareItems(record.tareItems),
 });
 
 export function challanChanges(
@@ -79,6 +79,7 @@ export function challanChanges(
         (row.colorId ? colors.get(row.colorId) : undefined) ?? row.colorLabel,
     })),
   };
+  const tareItems = [...before.tareItems, ...after.tareItems];
   return [
     ...historyChanges(recordFields(previous), recordFields(after)),
     ...historyRowChanges<Row>(previous.rows, after.rows, {
@@ -92,8 +93,8 @@ export function challanChanges(
         bags: row.bags,
         cones: row.cones,
         "gross kg": row.grossKg,
-        "tare kg": row.baseTareKg,
-        "less kg": row.lessKg,
+        "packing tare kg": row.packingTareKg,
+        "tare items left out": skippedTareNames(row, tareItems),
         order: orderRowName(row, names),
       }),
       summary: rowSummary,

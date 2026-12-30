@@ -11,6 +11,7 @@ import {
   NO_CHALLAN_LABEL,
   computeLotState,
   computeLotTotals,
+  jobWorkTotals,
   computeOrderRowProgress,
   computeOrderRowStage,
   computeReturnOutcome,
@@ -319,41 +320,6 @@ export function createDevJobWorkFlow(
     return false;
   }
 
-  function recordTotals(savedLots: readonly JobWorkLotRecord[]) {
-    let totalBoxes = 0;
-    let hasCones = false;
-    let totalCones = 0;
-    let hasGross = false;
-    let totalGross = 0;
-    let totalLess = 0;
-    let totalNet = 0;
-    for (const lot of savedLots) {
-      totalBoxes += lot.boxes.length;
-      for (const box of lot.boxes) {
-        if (box.cones && Number(box.cones) > 0) {
-          hasCones = true;
-          totalCones += Number(box.cones);
-        }
-        if (box.grossKg) {
-          hasGross = true;
-          const gross = Number(box.grossKg);
-          const tare = box.tareKg ? Number(box.tareKg) : 0;
-          totalGross += gross;
-          totalLess += tare;
-          totalNet += gross - tare;
-        }
-      }
-    }
-    return {
-      totalLots: savedLots.length,
-      totalBoxes,
-      totalCones: hasCones ? Math.round(totalCones) : null,
-      totalGrossKg: hasGross ? roundKg(totalGross) : null,
-      totalLessKg: hasGross ? roundKg(totalLess) : null,
-      totalNetKg: hasGross ? roundKg(totalNet) : null,
-    };
-  }
-
   function saveRecord(
     rawInput: unknown,
     id: string | null,
@@ -475,7 +441,7 @@ export function createDevJobWorkFlow(
           cones: alloc.cones,
         };
       });
-      const { sentCones, sentKg } = computeLotTotals(boxes);
+      const { sentCones, sentKg } = computeLotTotals(boxes, fields.tareItems);
       savedLots.push({
         key: lot.key,
         id: lotId,
@@ -583,6 +549,7 @@ export function createDevJobWorkFlow(
       makeChallan: fields.makeChallan,
       typeId: fields.makeChallan ? fields.typeId : null,
       typeName: numbered.typeName,
+      tareItems: fields.tareItems,
       id: recordId,
       revision: (previous?.revision ?? 0) + 1,
       updatedAt: now,
@@ -590,7 +557,7 @@ export function createDevJobWorkFlow(
       financialYear: previous?.financialYear || financialYearLabel(fields.date),
       reason: input.reason.trim(),
       lots: savedLots,
-      ...recordTotals(savedLots),
+      ...jobWorkTotals(savedLots, fields.tareItems),
     });
 
     records.set(recordId, { record, deletedAt: null });
@@ -721,8 +688,8 @@ export function createDevJobWorkFlow(
       lotId: string | null;
       cones: string;
       grossKg: string;
-      baseTareKg?: string;
-      lessKg: string | null;
+      packingTareKg?: string;
+      skipTareIds?: readonly string[];
       bags: string;
     }[],
     tareItems: Parameters<typeof challanRowWeights>[1],
@@ -733,15 +700,7 @@ export function createDevJobWorkFlow(
       if (del.recordId === recordId) deliveryLines.delete(key);
     }
     for (const row of rows) {
-      const weights = challanRowWeights(
-        {
-          cones: row.cones,
-          grossKg: row.grossKg,
-          baseTareKg: row.baseTareKg ?? "",
-          lessKg: row.lessKg,
-        },
-        tareItems,
-      );
+      const weights = challanRowWeights(row, tareItems);
       const id = crypto.randomUUID();
       deliveryLines.set(id, {
         id,

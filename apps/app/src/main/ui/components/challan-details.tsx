@@ -2,10 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { PencilLine, Printer, Trash } from "lucide-react";
 import { Link } from "react-router-dom";
-import {
-  challanRowWeights,
-  challanTareBreakdown,
-} from "@kataria-syntex/shared/challan-core";
+import { tareBreakdown } from "@kataria-syntex/shared/challan-core";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import {
   financialYearDisplay,
@@ -25,7 +22,8 @@ import { KgValue, MutedValue } from "./detail-values";
 import { useAccess } from "@/ui/hooks/use-access";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { SavedBoxTable } from "./saved-box-table";
-import { TareBreakdownTrigger } from "./tare-controls";
+import { TareWorking, tareItemText, totalTareText } from "./tare-controls";
+import { computeBoxMetrics, sumBoxMetrics } from "@/ui/lib/weight-field";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
@@ -95,6 +93,14 @@ export function ChallanDetailsPage({
   }, [orderIds, orderQueries]);
 
   const facts: { label: string; value: ReactNode }[] = [
+    ...(record.tareItems.length > 0
+      ? [
+          {
+            label: "Tare items",
+            value: record.tareItems.map(tareItemText).join(", "),
+          },
+        ]
+      : []),
     ...(ordersView && record.challanType !== "custom" && orderIds.length > 0
       ? [
           {
@@ -156,6 +162,13 @@ export function ChallanDetailsPage({
     </>
   );
 
+  const weightTotals = useMemo(
+    () =>
+      sumBoxMetrics(
+        record.rows.map((row) => computeBoxMetrics(row, record.tareItems)),
+      ),
+    [record],
+  );
   const summaryTailParts = [
     `${fmtInt(record.totalRows)} ${record.totalRows === 1 ? "box" : "boxes"}`,
   ];
@@ -193,7 +206,7 @@ export function ChallanDetailsPage({
             </div>
             <p className="text-(length:--text-meta) text-muted-foreground">
               Gross <KgValue kg={record.totalGrossKg} /> · Tare{" "}
-              <KgValue kg={record.totalLessKg} />
+              {totalTareText(weightTotals)} kg
             </p>
           </div>
         </div>
@@ -246,7 +259,7 @@ export function ChallanDetailsPage({
                     </span>
                   ) : undefined,
                 boxes: group.rows.map((row) => {
-                  const weights = challanRowWeights(row, record.tareItems);
+                  const weights = tareBreakdown(row, record.tareItems);
                   return {
                     key: row.key,
                     boxNo: row.boxNo,
@@ -254,12 +267,10 @@ export function ChallanDetailsPage({
                     cones: row.cones,
                     gross: fmtKg(weights.grossKg),
                     tare: (
-                      <TareBreakdownTrigger
-                        breakdown={challanTareBreakdown(row, record.tareItems)}
-                        label={`Tare breakdown, box ${row.boxNo || row.key}`}
-                      >
-                        {fmtKg(weights.lessKg)}
-                      </TareBreakdownTrigger>
+                      <TareWorking
+                        breakdown={weights}
+                        label={`Total tare, box ${row.boxNo || row.key}`}
+                      />
                     ),
                     net: fmtKg(weights.netKg),
                   };
@@ -318,14 +329,7 @@ export function ChallanDetailsPage({
                     </thead>
                     <tbody>
                       {group.rows.map((row) => {
-                        const weights = challanRowWeights(
-                          row,
-                          record.tareItems,
-                        );
-                        const breakdown = challanTareBreakdown(
-                          row,
-                          record.tareItems,
-                        );
+                        const weights = tareBreakdown(row, record.tareItems);
                         return (
                           <tr key={row.key}>
                             <td>
@@ -353,12 +357,10 @@ export function ChallanDetailsPage({
                             </td>
                             <td>{fmtKg(weights.grossKg)}</td>
                             <td>
-                              <TareBreakdownTrigger
-                                breakdown={breakdown}
-                                label={`Tare breakdown, box ${row.boxNo || row.key}`}
-                              >
-                                {fmtKg(weights.lessKg)}
-                              </TareBreakdownTrigger>
+                              <TareWorking
+                                breakdown={weights}
+                                label={`Total tare, box ${row.boxNo || row.key}`}
+                              />
                             </td>
                             <td className="font-semibold text-foreground">
                               {fmtKg(weights.netKg)}

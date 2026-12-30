@@ -27,6 +27,16 @@
   .entry-table.br-table .br-col-weight {
     width: 7.5rem;
   }
+  /* Total tare joins the row once tare items are deducted. */
+  .entry-table.br-table[data-tare-items] {
+    min-width: calc(62rem * var(--text-scale));
+  }
+  .entry-table.br-table[data-tare-items] .br-col-count {
+    width: 5.25rem;
+  }
+  .entry-table.br-table[data-tare-items] .br-col-weight {
+    width: 6.5rem;
+  }
   .entry-table.br-table thead th.entry-th-actions,
   .entry-table.br-table tbody tr > td.entry-cell-actions {
     width: 7.75rem;
@@ -162,26 +172,6 @@
   opacity: 1;
 }
 
-.br-input-auto-value {
-  background: var(--muted);
-  color: var(--muted-foreground);
-}
-
-.br-tare-cell {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 1.5rem;
-  gap: var(--space-1);
-  align-items: center;
-  min-width: 0;
-}
-
-.br-tare-cell-slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
-}
-
 .br-net {
   display: flex;
   align-items: center;
@@ -195,6 +185,16 @@
   font-size: var(--text-body);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* What the tare items add up to: quieter than the net it leads to. */
+.br-derived {
+  color: var(--muted-foreground);
+}
+
+.br-net-tare {
+  margin-inline-end: auto;
+  color: var(--muted-foreground);
 }
 
 .br-net[data-invalid="true"] {

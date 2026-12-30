@@ -28,7 +28,6 @@ import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import {
   NO_CHALLAN_LABEL,
   UNCOUNTED_RETURN_LABEL,
-  computeLotBoxNet,
 } from "@kataria-syntex/shared/flow-core";
 import type {
   JobWorkLotStateRecord,
@@ -50,6 +49,16 @@ import { Button } from "@/ui/components/ui/button";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { useAccess } from "@/ui/hooks/use-access";
+import {
+  TareWorking,
+  tareItemText,
+  totalTareText,
+} from "@/ui/components/tare-controls";
+import {
+  computeBoxMetrics,
+  sumBoxMetrics,
+  type BoxMetrics,
+} from "@/ui/lib/weight-field";
 import { AssignLotDialog } from "./assign-lot-dialog";
 import {
   formatQtyPair,
@@ -65,6 +74,18 @@ import { SavedBoxTable } from "@/ui/components/saved-box-table";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 import "./job-lots.css";
+
+/** A box with nothing weighed and nothing to deduct has no tare to show. */
+const boxTare = (metrics: BoxMetrics, boxNo: string) =>
+  metrics.netKg === null && metrics.tare.lessKg === 0 ? (
+    ""
+  ) : (
+    <TareWorking
+      breakdown={metrics.tare}
+      weighed={metrics.netKg !== null}
+      label={`Total tare, box ${boxNo || "without a number"}`}
+    />
+  );
 
 function buildChainMaps(lots: readonly JobWorkLotStateRecord[]) {
   const recordByLotId = new Map<string, string>();
@@ -350,6 +371,12 @@ export function JobWorkDetails({
     </>
   );
 
+  const weights = sumBoxMetrics(
+    record.lots.flatMap((lot) =>
+      lot.boxes.map((box) => computeBoxMetrics(box, record.tareItems)),
+    ),
+  );
+
   return (
     <WorkPage
       id="job-work-detail"
@@ -369,10 +396,24 @@ export function JobWorkDetails({
                 {formatQtyPair(record.totalCones, record.totalNetKg) ?? "-"}
               </span>
             </div>
+            {weights.grossKg > 0 && (
+              <p className="text-(length:--text-meta) text-muted-foreground">
+                Gross {fmtKg(weights.grossKg)} · Tare {totalTareText(weights)}{" "}
+                kg
+              </p>
+            )}
           </div>
         </div>
-        {(record.deliveryLocationLabel || record.remarks) && (
+        {(record.tareItems.length > 0 ||
+          record.deliveryLocationLabel ||
+          record.remarks) && (
           <dl className="job-facts">
+            {record.tareItems.length > 0 && (
+              <div>
+                <dt>Tare items</dt>
+                <dd>{record.tareItems.map(tareItemText).join(", ")}</dd>
+              </div>
+            )}
             {record.deliveryLocationLabel && (
               <div>
                 <dt>Address</dt>
@@ -614,7 +655,11 @@ export function JobWorkDetails({
                     </thead>
                     <tbody>
                       {lot.boxes.map((box) => {
-                        const net = computeLotBoxNet(box.grossKg, box.tareKg);
+                        const metrics = computeBoxMetrics(
+                          box,
+                          record.tareItems,
+                        );
+                        const net = metrics.netKg;
                         return (
                           <tr key={box.key}>
                             <td>{box.boxNo || "-"}</td>
@@ -622,9 +667,7 @@ export function JobWorkDetails({
                             <td>
                               {box.grossKg ? fmtKg(Number(box.grossKg)) : "-"}
                             </td>
-                            <td>
-                              {box.tareKg ? fmtKg(Number(box.tareKg)) : "-"}
-                            </td>
+                            <td>{boxTare(metrics, box.boxNo) || "-"}</td>
                             <td className="font-medium">
                               {net === null ? "-" : fmtKg(net)}
                             </td>
@@ -717,13 +760,14 @@ export function JobWorkDetails({
               denier: lot.denier,
               color: lot.colorLabel,
               boxes: lot.boxes.map((box) => {
-                const net = computeLotBoxNet(box.grossKg, box.tareKg);
+                const metrics = computeBoxMetrics(box, record.tareItems);
+                const net = metrics.netKg;
                 return {
                   key: box.key,
                   boxNo: box.boxNo,
                   cones: box.cones,
                   gross: box.grossKg ? fmtKg(Number(box.grossKg)) : "",
-                  tare: box.tareKg ? fmtKg(Number(box.tareKg)) : "",
+                  tare: boxTare(metrics, box.boxNo),
                   net: net === null ? "" : fmtKg(net),
                 };
               }),

@@ -256,7 +256,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
     await decimals.nth(1).fill("5");
   } else {
     await jwForm.getByLabel("Gross weight, lot 1, box 1").fill("105");
-    await jwForm.getByLabel("Tare weight, lot 1, box 1").fill("5");
+    await jwForm.getByLabel("Packing tare, lot 1, box 1").fill("5");
     await expect(jwForm.locator(".br-net").first()).toHaveText("100");
   }
   await jwForm
@@ -409,7 +409,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   await expect(group).toContainText(`Lot ${mainLot.lotNo}`);
   await group.locator('input[data-dc-field="cones"]').first().fill("44");
   await group.locator('input[data-dc-field="grossKg"]').first().fill("46");
-  await group.locator('input[data-dc-field="tareKg"]').first().fill("2");
+  await group.locator('input[data-dc-field="packingTareKg"]').first().fill("2");
   await expect(group).toContainText("44 of 44 cones ready");
   // Because 3 cones are still out with the job worker, Row finished stays OFF!
   await expect(group.getByRole("switch")).toHaveAttribute(

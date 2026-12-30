@@ -1,8 +1,8 @@
-import { memo, useId, useMemo, useState } from "react";
+import { memo, useId, useState } from "react";
 import { ChevronDown, Info, Trash } from "lucide-react";
 import {
-  challanTareBreakdown,
-  type ChallanTareBreakdown,
+  tareBreakdown,
+  type TareBreakdown,
 } from "@kataria-syntex/shared/challan-core";
 import {
   orderRowNeeds,
@@ -14,20 +14,17 @@ import type {
   JobWorkLotStateRecord,
   OrderRowItem,
 } from "@kataria-syntex/shared/job-work-flow";
-import {
-  TARE_APPLIES_TO_LABELS,
-  type TareItemSnapshot,
-} from "@kataria-syntex/shared/challan";
+import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  formatKgInput,
   isTooPreciseWeight,
   roundKg,
   weightPrecisionError,
 } from "@kataria-syntex/shared/weight";
 import { parseNumberField } from "@/store/draft-workspaces";
 import { BoxRows, type BoxRowItem } from "./box-rows";
-import { TareBreakdownTrigger } from "./tare-controls";
+import { withTareSkipped } from "./tare-controls";
+import { computeBoxMetrics, packingTareError } from "@/ui/lib/weight-field";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Switch } from "@/ui/components/ui/switch";
@@ -57,9 +54,9 @@ export type DeliveryBoxDraft = {
   boxNo: string;
   cones: string;
   grossKg: string;
-  baseTareKg: string;
-  /** Null uses the header tare formula; a string is a direct override. */
-  lessKg: string | null;
+  packingTareKg: string;
+  /** Tare items left out of this box. */
+  skipTareIds: string[];
   /** Preserved when editing records or drafts that already had bags. */
   bags: string;
 };
@@ -67,8 +64,7 @@ export type DeliveryBoxDraft = {
 export type DeliveryBoxErrors = {
   grossKg?: string;
   cones?: string;
-  lessKg?: string;
-  baseTareKg?: string;
+  packingTareKg?: string;
   netKg?: string;
 };
 
@@ -127,8 +123,8 @@ type SavedChallanGroup = {
     bags: string;
     cones: string;
     grossKg: string;
-    baseTareKg: string;
-    lessKg: string | null;
+    packingTareKg: string;
+    skipTareIds: string[];
     orderId: string | null;
     orderLineId: string | null;
     lotId: string | null;
@@ -136,58 +132,6 @@ type SavedChallanGroup = {
 };
 
 const KG_EPSILON = 0.0005;
-
-export function typedKg(text: string): number | null {
-  if (isTooPreciseWeight(text)) return null;
-  const value = parseNumberField(text);
-  return value === null || Number.isNaN(value) ? null : roundKg(value);
-}
-
-export function computeBoxMetrics(
-  box: DeliveryBoxDraft,
-  tareItems: readonly TareItemSnapshot[],
-): {
-  cones: number;
-  grossKg: number | null;
-  lessKg: number;
-  netKg: number | null;
-  negativeNet: boolean;
-  breakdown: ChallanTareBreakdown;
-} {
-  const rawCones = parseNumberField(box.cones);
-  const cones =
-    rawCones !== null && Number.isInteger(rawCones) && rawCones >= 0
-      ? rawCones
-      : 0;
-  const grossKg = typedKg(box.grossKg);
-  let lessKg: string | null = null;
-  if (box.lessKg !== null) {
-    if (!box.lessKg.trim()) {
-      lessKg = "";
-    } else {
-      const typed = typedKg(box.lessKg);
-      lessKg = typed === null ? "" : String(typed);
-    }
-  }
-  const breakdown = challanTareBreakdown(
-    {
-      cones: box.cones,
-      grossKg: grossKg === null ? "0" : String(grossKg),
-      baseTareKg: box.baseTareKg,
-      lessKg,
-    },
-    tareItems,
-  );
-  const netKg = grossKg !== null ? breakdown.netKg : null;
-  return {
-    cones,
-    grossKg,
-    lessKg: breakdown.lessKg,
-    netKg,
-    negativeNet: netKg !== null && netKg < 0,
-    breakdown,
-  };
-}
 
 export function validateDeliveryBox(
   box: DeliveryBoxDraft,
@@ -204,24 +148,8 @@ export function validateDeliveryBox(
   } else if (metrics.grossKg === null || metrics.grossKg <= 0) {
     issues.grossKg = "Enter a weight above zero.";
   }
-  if (isTooPreciseWeight(box.baseTareKg)) {
-    issues.baseTareKg = weightPrecisionError();
-  } else {
-    const rawBase = parseNumberField(box.baseTareKg);
-    if (rawBase !== null && (Number.isNaN(rawBase) || rawBase < 0)) {
-      issues.baseTareKg = "Enter zero or a valid base tare weight.";
-    }
-  }
-  if (box.lessKg !== null) {
-    if (isTooPreciseWeight(box.lessKg)) {
-      issues.lessKg = weightPrecisionError();
-    } else {
-      const rawLess = parseNumberField(box.lessKg);
-      if (rawLess !== null && (Number.isNaN(rawLess) || rawLess < 0)) {
-        issues.lessKg = "Enter zero or a valid tare weight.";
-      }
-    }
-  }
+  const packing = packingTareError(box.packingTareKg);
+  if (packing) issues.packingTareKg = packing;
   if (metrics.netKg !== null && metrics.netKg <= 0) {
     issues.netKg = "Net weight must be above zero.";
   }
@@ -507,152 +435,6 @@ function lotOptionLabel(lot: JobWorkLotStateRecord): string {
   return base;
 }
 
-/** Quiet one-line totals summary placed under the last yarn card. */
-export function quietTotalsLine(totals: {
-  totalBoxes: number;
-  totalCones: number;
-  totalNetKg: number;
-}): string {
-  const parts: string[] = [
-    `${fmtInt(totals.totalBoxes)} ${totals.totalBoxes === 1 ? "box" : "boxes"}`,
-  ];
-  if (totals.totalCones > 0) {
-    parts.push(
-      `${fmtInt(totals.totalCones)} ${totals.totalCones === 1 ? "cone" : "cones"}`,
-    );
-  }
-  parts.push(`${fmtKg(totals.totalNetKg)} kg`);
-  return parts.join(", ");
-}
-
-/** Compact inline Tare items button placed beside the Yarn section title. */
-export function TareItemsButton({
-  options,
-  selected,
-  phone,
-  disabled = false,
-  onChangeItems,
-}: {
-  options: readonly TareItemSnapshot[];
-  selected: readonly TareItemSnapshot[];
-  phone: boolean;
-  disabled?: boolean;
-  onChangeItems: (next: TareItemSnapshot[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const rows = useMemo(() => {
-    const list = [...options];
-    for (const item of selected) {
-      if (!list.some((option) => option.id === item.id)) list.push(item);
-    }
-    return list;
-  }, [options, selected]);
-
-  const label =
-    selected.length === 0
-      ? "Tare items"
-      : `Tare items (${fmtInt(selected.length)})`;
-  const toggle = (item: TareItemSnapshot) => {
-    const picked = selected.some((entry) => entry.id === item.id);
-    onChangeItems(
-      picked
-        ? selected.filter((entry) => entry.id !== item.id)
-        : [...selected, item],
-    );
-  };
-  const trigger = (
-    <Button
-      type="button"
-      variant={selected.length > 0 ? "outline" : "ghost"}
-      size="sm"
-      // The button holds its place before the tare items load, so the rows
-      // under this heading never move down.
-      disabled={disabled || rows.length === 0}
-      aria-haspopup={phone ? "dialog" : undefined}
-      aria-expanded={phone ? open : undefined}
-      onClick={phone ? () => setOpen(true) : undefined}
-    >
-      {label}
-      <ChevronDown aria-hidden />
-    </Button>
-  );
-  const list = (
-    <ul className="draft-pick-list">
-      {rows.map((item) => (
-        <li key={item.id}>
-          <label className="draft-pick-row">
-            <Checkbox
-              checked={selected.some((entry) => entry.id === item.id)}
-              disabled={disabled}
-              onChange={() => toggle(item)}
-            />
-            <span className="draft-pick-text">
-              <span className="draft-pick-name">
-                {`${item.label} · ${fmtKg(item.weightKg)} kg · ${TARE_APPLIES_TO_LABELS[item.appliesTo]}`}
-              </span>
-            </span>
-          </label>
-        </li>
-      ))}
-    </ul>
-  );
-  const clearButton =
-    selected.length > 0 ? (
-      <div className="draft-pick-actions">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={() => onChangeItems([])}
-        >
-          Clear
-        </Button>
-      </div>
-    ) : null;
-
-  if (phone) {
-    return (
-      <>
-        {trigger}
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent
-            presentation="form"
-            showCloseButton={false}
-            className="row-sheet"
-          >
-            <SheetTopBar
-              title="Tare items"
-              back={{ label: "Close", onClick: () => setOpen(false) }}
-              action={{ label: "Done", onClick: () => setOpen(false) }}
-            />
-            <div className="row-sheet-body">
-              <div className="row-sheet-fields ring-room">
-                {list}
-                {clearButton}
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-      </>
-    );
-  }
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={trigger} />
-      <PopoverContent
-        align="end"
-        collisionPadding={12}
-        className="draft-pick-popover"
-      >
-        <PopoverTitle className="sr-only">Tare items</PopoverTitle>
-        {list}
-        {clearButton}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 /** Accessible "Row finished" switch; plain inline unless in the ask state. */
 function FinishRowSwitch({
   checked,
@@ -933,59 +715,23 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
     label: lotOptionLabel(lot),
   }));
 
-  const showTareSlot =
-    tareItems.length > 0 ||
-    group.boxes.some((box) => {
-      const m = computeBoxMetrics(box, tareItems);
-      return (
-        (m.breakdown.mode === "direct" &&
-          (m.breakdown.lessKg > 0 || m.breakdown.formulaLessKg > 0)) ||
-        (m.breakdown.mode === "formula" &&
-          (m.breakdown.items.length > 0 || m.breakdown.baseTareKg > 0))
-      );
-    });
-
-  const boxRowItems: BoxRowItem[] = group.boxes.map((box, boxIndex) => {
+  const boxRowItems: BoxRowItem[] = group.boxes.map((box) => {
     const metrics = computeBoxMetrics(box, tareItems);
     const errors = boxErrors[box.key] ?? {};
-    const tareValue =
-      box.lessKg !== null
-        ? box.lessKg
-        : metrics.breakdown.mode === "formula" &&
-            metrics.breakdown.formulaLessKg > 0
-          ? formatKgInput(metrics.breakdown.formulaLessKg)
-          : "";
-    const isAutoTare =
-      box.lessKg === null &&
-      metrics.breakdown.mode === "formula" &&
-      metrics.breakdown.formulaLessKg > 0;
-    const boxLabel = `${titleText}, box ${boxIndex + 1}`;
     return {
       key: box.key,
       boxNo: box.boxNo,
       cones: box.cones,
       grossKg: box.grossKg,
-      tareKg: tareValue,
-      tareAuto: isAutoTare,
+      packingTareKg: box.packingTareKg,
+      tare: metrics.tare,
       netKg: metrics.netKg,
       errors: {
         cones: errors.cones,
         grossKg: errors.grossKg,
-        tareKg: errors.lessKg,
+        packingTareKg: errors.packingTareKg,
         netKg: errors.netKg,
       },
-      tareSlot: showTareSlot ? (
-        <TareBreakdownTrigger
-          breakdown={metrics.breakdown}
-          label={`Tare breakdown, ${boxLabel}`}
-          onResetFormula={
-            metrics.breakdown.mode === "direct" &&
-            metrics.breakdown.formulaLessKg > 0
-              ? () => onPatchBox(group.key, box.key, { lessKg: null })
-              : undefined
-          }
-        />
-      ) : undefined,
     };
   });
 
@@ -1122,13 +868,21 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
       phone={phone}
       disabled={locked}
       grossRequired
-      showTareSlot={showTareSlot}
+      hasTareItems={tareItems.length > 0}
+      onSkipTare={(boxKey, itemId, skip) => {
+        const box = group.boxes.find((entry) => entry.key === boxKey);
+        if (box)
+          onPatchBox(group.key, boxKey, {
+            skipTareIds: withTareSkipped(box.skipTareIds, itemId, skip),
+          });
+      }}
       onChange={(boxKey, change) => {
         const patch: Partial<DeliveryBoxDraft> = {};
         if ("boxNo" in change) patch.boxNo = change.boxNo;
         if ("cones" in change) patch.cones = change.cones;
         if ("grossKg" in change) patch.grossKg = change.grossKg;
-        if ("tareKg" in change) patch.lessKg = change.tareKg;
+        if ("packingTareKg" in change)
+          patch.packingTareKg = change.packingTareKg;
         onPatchBox(group.key, boxKey, patch);
       }}
       onAdd={() => onAddBox(group.key)}

@@ -7,11 +7,11 @@ import {
 } from "@playwright/test";
 import { addChallanType, createSampleApi } from "../fixtures/sample-api";
 import {
-  closeTareBreakdown,
+  closeTareWorking,
   closeWork,
   colorRecipeTiles,
   expectLockedMutedNet,
-  openTareBreakdown,
+  openTareWorking,
   pickTareItems,
   registerRows,
 } from "./fixtures/app";
@@ -152,24 +152,22 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
     new RegExp(partyName),
     isMobile,
   );
-  await pickTareItems(
-    page,
-    challanForm,
-    [/^Paper tube · 0\.025 kg · Per cone$/],
-    isMobile,
-  );
   const yarn = await fillYarn(page, challanForm, isMobile, {
     lotNo: "KS-LOCK-1",
     gross: "10",
     cones: "10",
   });
+  await pickTareItems(page, challanForm, [/Paper tube/], isMobile);
   // Paper tube 10 x 0.025 = 0.25 tare, 9.75 net.
-  await expect(yarn.locator('input[data-dc-field="tareKg"]')).toHaveValue(
-    "0.25",
-  );
-  await expect(yarn.locator(".br-net")).toContainText("9.75");
+  await expect(
+    yarn.locator('input[data-dc-field="packingTareKg"]'),
+  ).toHaveValue("");
+  await expect(
+    yarn.getByRole("button", { name: /^Total tare, .*, 0\.25 kg$/ }),
+  ).toBeVisible();
+  await expect(yarn.locator(".br-net:not(.br-derived)")).toContainText("9.75");
   await expect(challanForm.locator(".dc-totals-line")).toHaveText(
-    "1 box, 10 cones, 9.75 kg",
+    "1 box, 10 cones · Gross 10 · Tare 0.25 · Net 9.75 kg",
   );
 
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
@@ -568,7 +566,7 @@ test("a print-only challan saves with its own type name and number", async ({
   ).toBeVisible();
 });
 
-test("challan tare items drive custom rows with formula and direct overrides", async ({
+test("tare items deduct from print-only items and can be left out of one", async ({
   page,
   isMobile,
 }) => {
@@ -581,17 +579,8 @@ test("challan tare items drive custom rows with formula and direct overrides", a
   await page
     .getByRole("option", { name: "Custom challan", exact: true })
     .click();
-  await pickTareItems(
-    page,
-    challanForm,
-    [/^PVC tube · 0\.042 kg · Per cone$/, /^Carton · 1\.86 kg · Per row$/],
-    isMobile,
-  );
-  await expect(
-    challanForm.getByRole("button", { name: /^Tare items/ }),
-  ).toContainText("2 items");
-
-  // Direct row: 10 x 0.042 + 1.86 + 0.5 base = 2.78 kg tare, 7.22 kg net.
+  await pickTareItems(page, challanForm, [/PVC tube/, /Carton/], isMobile);
+  // 10 x 0.042 + 1.86 + 0.5 packing = 2.78 kg tare, 7.22 kg net.
   let rowScope: Locator;
   if (isMobile) {
     rowScope = await openRowSheet(
@@ -605,8 +594,7 @@ test("challan tare items drive custom rows with formula and direct overrides", a
   const suffix = isMobile ? "" : ", Item 1";
   const gross = rowScope.getByLabel(`Gross weight${suffix}`, { exact: true });
   const cones = rowScope.getByLabel(`Cones${suffix}`, { exact: true });
-  const base = rowScope.getByLabel(`Base tare${suffix}`, { exact: true });
-  const tare = rowScope.getByLabel(`Tare weight${suffix}`, { exact: true });
+  const packing = rowScope.getByLabel(`Packing tare${suffix}`, { exact: true });
   await rowScope
     .getByLabel(`Lot number${suffix}`, { exact: true })
     .fill("KS-CH-LOOSE");
@@ -620,36 +608,28 @@ test("challan tare items drive custom rows with formula and direct overrides", a
   );
   await gross.fill("10");
   await cones.fill("10");
-  await expect(base).toHaveAttribute("placeholder", "0");
-  await base.fill("0.5");
-  await expect(tare).toHaveValue("2.78");
+  await expect(packing).toHaveAttribute("placeholder", "0");
+  await packing.fill("0.5");
   const net = isMobile
     ? rowScope.locator("output.draft-derived-value").last()
-    : rowScope.locator("div.entry-cell-derived");
+    : rowScope.locator("div.entry-cell-derived").last();
   await expectLockedMutedNet(net, "7.22");
 
-  const breakdown = rowScope.getByRole("button", {
-    name: `Tare breakdown${suffix}`,
-    exact: true,
+  const total = rowScope.getByRole("button", {
+    name: new RegExp(`^Total tare${suffix}, `),
   });
-  let popover = await openTareBreakdown(page, breakdown, isMobile);
-  await expect(popover).toContainText("PVC tube (0.042 kg) x 10 = 0.42 kg");
-  await expect(popover).toContainText("Carton (1.86 kg, per row)");
-  await expect(popover).toContainText("Base tare (0.5 kg)");
-  await expect(popover).toContainText("Total = 2.78 kg");
-  await closeTareBreakdown(page, breakdown, popover, isMobile);
-
-  await tare.fill("1.5");
-  await expect(tare).toHaveValue("1.5");
-  await expect(net).toContainText("8.5");
-  popover = await openTareBreakdown(page, breakdown, isMobile);
-  await expect(popover).toContainText("Entered directly: 1.5 kg");
-  await popover
-    .getByRole("button", { name: "Use formula", exact: true })
-    .click();
-  await expect(popover).toBeHidden();
-  await expect(tare).toHaveValue("2.78");
-  await expect(net).toContainText("7.22");
+  await expect(total).toHaveText("2.78");
+  const popover = await openTareWorking(page, total, isMobile);
+  await expect(popover).toContainText("Gross10");
+  await expect(popover).toContainText("Packing tare0.5");
+  await expect(popover).toContainText("PVC tube 10 × 0.042");
+  await expect(popover).toContainText("Total tare2.78");
+  // Leaving the carton out of this item takes its 1.86 kg back.
+  await popover.getByRole("checkbox", { name: /Carton/ }).click();
+  await expect(popover).toContainText("left out");
+  await expect(popover).toContainText("Total tare0.92");
+  await closeTareWorking(page, total, popover, isMobile);
+  await expect(net).toContainText("9.08");
 
   if (isMobile) await saveRowSheet(rowScope, "Add item");
 });

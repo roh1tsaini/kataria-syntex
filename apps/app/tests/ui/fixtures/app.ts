@@ -229,20 +229,20 @@ export async function newOrder(page: Page, note?: string) {
   return form;
 }
 
-/** Picks tare items from the shared header strip, then closes its popup or sheet. */
+/** Ticks tare items under Add tare, then closes its popup or sheet. */
 export async function pickTareItems(
   page: Page,
   form: Locator,
   names: readonly RegExp[],
   isMobile: boolean,
 ) {
-  await form.getByRole("button", { name: /^Tare items/ }).click();
+  await form.getByRole("button", { name: "Add tare", exact: true }).click();
   for (const name of names) {
     await page.getByRole("checkbox", { name }).click();
   }
   if (isMobile) {
     await page
-      .getByRole("dialog", { name: "Tare items", exact: true })
+      .getByRole("dialog", { name: "Add tare", exact: true })
       .getByRole("button", { name: "Done", exact: true })
       .click();
   } else {
@@ -250,8 +250,8 @@ export async function pickTareItems(
   }
 }
 
-/** Opens a row's tare breakdown by hover on PC or tap on phone. */
-export async function openTareBreakdown(
+/** Opens the working behind a row's total tare by hover on PC or tap on phone. */
+export async function openTareWorking(
   page: Page,
   trigger: Locator,
   isMobile: boolean,
@@ -263,8 +263,8 @@ export async function openTareBreakdown(
   return popover;
 }
 
-/** Closes an open tare breakdown without dismissing a surrounding row sheet. */
-export async function closeTareBreakdown(
+/** Closes an open tare working without dismissing a surrounding row sheet. */
+export async function closeTareWorking(
   page: Page,
   trigger: Locator,
   popover: Locator,

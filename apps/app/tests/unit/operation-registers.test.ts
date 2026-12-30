@@ -3,10 +3,7 @@ import {
   challanDraftFieldsSchema,
   challanFieldsSchema,
   challanRecordSchema,
-  challanRowWeights,
   challanSaveSchema,
-  challanTareBreakdown,
-  tareBreakdown,
 } from "@kataria-syntex/shared";
 import { buildChallanRecord } from "../../src/server/modules/operation-register-rules";
 
@@ -40,8 +37,7 @@ function baseChallanSave() {
           bags: "1",
           cones: "10",
           grossKg: "10.6",
-          baseTareKg: "",
-          lessKg: "0.6",
+          packingTareKg: "0.6",
         },
       ],
     },
@@ -49,110 +45,6 @@ function baseChallanSave() {
 }
 
 describe("operation register domain helpers", () => {
-  test("computes box and challan weights rounded to 3 decimals", () => {
-    const tareItems = [
-      {
-        id: "tube-1",
-        label: "Paper tube",
-        weightKg: 0.02,
-        appliesTo: "cone" as const,
-      },
-      {
-        id: "box-1",
-        label: "Carton",
-        weightKg: 0.4,
-        appliesTo: "row" as const,
-      },
-    ];
-    const kgBox = tareBreakdown(
-      {
-        cones: "10",
-        grossKg: "10.6",
-        baseTareKg: "",
-        lessKg: null,
-      },
-      tareItems,
-    );
-    expect({
-      cones: kgBox.cones,
-      lessKg: kgBox.lessKg,
-      netKg: kgBox.netKg,
-    }).toEqual({
-      cones: 10,
-      lessKg: 0.6,
-      netKg: 10,
-    });
-    const directBox = tareBreakdown(
-      {
-        cones: "5",
-        grossKg: "5.4",
-        baseTareKg: "",
-        lessKg: "0.35",
-      },
-      tareItems,
-    );
-    expect({
-      cones: directBox.cones,
-      lessKg: directBox.lessKg,
-      netKg: directBox.netKg,
-    }).toEqual({
-      cones: 5,
-      lessKg: 0.35,
-      netKg: 5.05,
-    });
-    expect(
-      challanRowWeights(
-        {
-          cones: "10",
-          grossKg: "12.345",
-          baseTareKg: "",
-          lessKg: "0.345",
-        },
-        [],
-      ),
-    ).toEqual({ grossKg: 12.345, lessKg: 0.345, netKg: 12 });
-  });
-
-  test("computes challan tare from the header formula and row overrides", () => {
-    const row = {
-      cones: "20",
-      grossKg: "25",
-      baseTareKg: "0.2",
-      lessKg: null as string | null,
-    };
-    const tareItems = [
-      {
-        id: "tube-1",
-        label: "Paper tube",
-        weightKg: 0.1,
-        appliesTo: "cone" as const,
-      },
-    ];
-    expect(challanRowWeights(row, tareItems)).toEqual({
-      grossKg: 25,
-      lessKg: 2.2,
-      netKg: 22.8,
-    });
-    const breakdown = challanTareBreakdown(row, tareItems);
-    expect(breakdown.mode).toBe("formula");
-    expect(breakdown.items[0]?.totalKg).toBe(2);
-    expect(breakdown.baseTareKg).toBe(0.2);
-    expect(breakdown.formulaLessKg).toBe(2.2);
-    expect(breakdown.netKg).toBe(22.8);
-    expect(challanRowWeights({ ...row, lessKg: "2.5" }, tareItems)).toEqual({
-      grossKg: 25,
-      lessKg: 2.5,
-      netKg: 22.5,
-    });
-    expect(challanRowWeights({ ...row, lessKg: "" }, tareItems).lessKg).toBe(0);
-    expect(challanRowWeights({ ...row, lessKg: "0.6" }, tareItems)).toEqual({
-      grossKg: 25,
-      lessKg: 0.6,
-      netKg: 24.4,
-    });
-    expect(challanRowWeights({ ...row, baseTareKg: "" }, []).lessKg).toBe(0);
-  });
-
   test("validates challan input schemas strictly", () => {
     const validCustom = {
       ...baseChallanSave().fields,
@@ -183,8 +75,8 @@ describe("operation register domain helpers", () => {
           denier: "150D",
           cones: "10",
           grossKg: "12.345",
-          baseTareKg: "0.2",
-          lessKg: null,
+          packingTareKg: "0.2",
+          skipTareIds: ["tube"],
         },
       ],
     });
@@ -192,8 +84,8 @@ describe("operation register domain helpers", () => {
       boxNo: "BOX-1",
       cones: "10",
       grossKg: "12.345",
-      baseTareKg: "0.2",
-      lessKg: null,
+      packingTareKg: "0.2",
+      skipTareIds: ["tube"],
     });
   });
 
@@ -237,8 +129,8 @@ describe("operation register domain helpers", () => {
           bags: "1",
           cones: "10",
           grossKg: "10",
-          baseTareKg: "",
-          lessKg: "0",
+          packingTareKg: "",
+          skipTareIds: [],
           orderId: null,
           orderLineId: null,
           lotId: null,

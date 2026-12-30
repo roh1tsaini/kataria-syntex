@@ -10,8 +10,6 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import {
-  challanTareBreakdown,
-  type ChallanTareBreakdown,
   type ChallanTypeSetting,
   type DispatchChallanType,
 } from "@kataria-syntex/shared/challan-core";
@@ -61,23 +59,32 @@ import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
-  TareBreakdownTrigger,
-  TareHeaderStrip,
+  TareBar,
+  boxLabel,
+  TareWorking,
+  weightTotalsLine,
+  withTareSkipped,
 } from "@/ui/components/tare-controls";
+import { useTareOptions } from "@/lib/tare-options";
+import {
+  computeBoxMetrics,
+  packingTareError,
+  packingTareToSave,
+  parseWeightField,
+  patchTareSkips,
+  sumBoxMetrics,
+  type BoxMetrics,
+} from "@/ui/lib/weight-field";
 import {
   DeliveryGroupCard,
   ReadyOrderRowsPicker,
-  TareItemsButton,
-  computeBoxMetrics,
   defaultConesForOrderRow,
   groupChallanRows,
   groupProgressSummary,
   isOrderRowReady,
   pickDefaultReturnedLot,
-  quietTotalsLine,
   reopenCountForEdit,
   reopenWarningText,
-  typedKg,
   validateDeliveryBox,
   type DeliveryBoxDraft,
   type DeliveryBoxErrors,
@@ -127,20 +134,11 @@ type RowErrors = {
   bags?: string;
   cones?: string;
   grossKg?: string;
-  baseTareKg?: string;
-  lessKg?: string;
+  packingTareKg?: string;
   netKg?: string;
 };
 
-type RowMetrics = {
-  bags: number;
-  cones: number;
-  grossKg: number | null;
-  lessKg: number;
-  netKg: number | null;
-  negativeNet: boolean;
-  breakdown: ChallanTareBreakdown;
-};
+type RowMetrics = BoxMetrics & { bags: number };
 
 const EMPTY_ROW_ERRORS: RowErrors = {};
 const EMPTY_BOX_ERRORS: Record<string, DeliveryBoxErrors> = {};
@@ -156,8 +154,8 @@ function createCustomItemRow(): ChallanItemDraft {
     bags: "",
     cones: "",
     grossKg: "",
-    baseTareKg: "",
-    lessKg: null,
+    packingTareKg: "",
+    skipTareIds: [],
     orderId: null,
     orderLineId: null,
     lotId: null,
@@ -165,15 +163,15 @@ function createCustomItemRow(): ChallanItemDraft {
 }
 
 function createBlankDeliveryBox(
-  from?: Pick<DeliveryBoxDraft, "cones" | "lessKg" | "baseTareKg">,
+  from?: Pick<DeliveryBoxDraft, "cones">,
 ): DeliveryBoxDraft {
   return {
     key: randomId(),
     boxNo: "",
     cones: from?.cones ?? "",
     grossKg: "",
-    baseTareKg: from?.baseTareKg ?? "",
-    lessKg: from?.lessKg ?? null,
+    packingTareKg: "",
+    skipTareIds: [],
     bags: "",
   };
 }
@@ -207,8 +205,7 @@ function isGroupBlankStandalone(group: DeliveryGroup): boolean {
       !box.boxNo.trim() &&
       !box.cones.trim() &&
       !box.grossKg.trim() &&
-      !box.baseTareKg.trim() &&
-      !box.lessKg?.trim(),
+      !box.packingTareKg.trim(),
   );
 }
 
@@ -226,39 +223,7 @@ function computeCustomRowMetrics(
   const rawBags = parseNumberField(row.bags);
   const bags =
     rawBags !== null && Number.isInteger(rawBags) && rawBags >= 0 ? rawBags : 0;
-  const rawCones = parseNumberField(row.cones);
-  const cones =
-    rawCones !== null && Number.isInteger(rawCones) && rawCones >= 0
-      ? rawCones
-      : 0;
-  const grossKg = typedKg(row.grossKg);
-  let lessKg: string | null = null;
-  if (row.lessKg !== null) {
-    if (!row.lessKg.trim()) {
-      lessKg = "";
-    } else {
-      const typed = typedKg(row.lessKg);
-      lessKg = typed === null ? "" : String(typed);
-    }
-  }
-  const breakdown = challanTareBreakdown(
-    {
-      ...row,
-      grossKg: grossKg === null ? "0" : String(grossKg),
-      lessKg,
-    },
-    tareItems,
-  );
-  const netKg = grossKg !== null ? breakdown.netKg : null;
-  return {
-    bags,
-    cones,
-    grossKg,
-    lessKg: breakdown.lessKg,
-    netKg,
-    negativeNet: netKg !== null && netKg < 0,
-    breakdown,
-  };
+  return { bags, ...computeBoxMetrics(row, tareItems) };
 }
 
 function validateCustomRow(
@@ -283,24 +248,8 @@ function validateCustomRow(
   } else if (metrics.grossKg === null || metrics.grossKg <= 0) {
     issues.grossKg = "Enter a gross weight of at least 0.001 kg.";
   }
-  if (isTooPreciseWeight(row.baseTareKg)) {
-    issues.baseTareKg = weightPrecisionError();
-  } else {
-    const rawBase = parseNumberField(row.baseTareKg);
-    if (rawBase !== null && (Number.isNaN(rawBase) || rawBase < 0)) {
-      issues.baseTareKg = "Enter zero or a valid base tare weight.";
-    }
-  }
-  if (row.lessKg !== null) {
-    if (isTooPreciseWeight(row.lessKg)) {
-      issues.lessKg = weightPrecisionError();
-    } else {
-      const rawLess = parseNumberField(row.lessKg);
-      if (rawLess !== null && (Number.isNaN(rawLess) || rawLess < 0)) {
-        issues.lessKg = "Enter zero or a valid tare weight.";
-      }
-    }
-  }
+  const packing = packingTareError(row.packingTareKg);
+  if (packing) issues.packingTareKg = packing;
   if (metrics.netKg !== null && metrics.netKg <= 0) {
     issues.netKg = "Net weight must be above zero.";
   }
@@ -359,8 +308,6 @@ async function buildGroupFromOrderRow(
   const pickedLot = pickDefaultReturnedLot(returnedLots);
   const firstBox = createBlankDeliveryBox({
     cones: defaultConesForOrderRow(row),
-    lessKg: null,
-    baseTareKg: "",
   });
   const baseGroup: DeliveryGroup = {
     key: randomId(),
@@ -402,8 +349,8 @@ function groupsFromSavedRows(
       boxNo: row.boxNo,
       cones: row.cones,
       grossKg: row.grossKg,
-      baseTareKg: row.baseTareKg,
-      lessKg: row.lessKg,
+      packingTareKg: row.packingTareKg,
+      skipTareIds: row.skipTareIds,
       bags: row.bags,
     }));
     let priorCones = 0;
@@ -456,19 +403,10 @@ function CustomChallanRowInputs({
   const bagsId = useId();
   const conesId = useId();
   const grossId = useId();
-  const baseId = useId();
-  const lessId = useId();
+  const packingId = useId();
   const netId = useId();
   const metrics = computeCustomRowMetrics(row, tareItems);
-  const breakdown = metrics.breakdown;
-  const tareValue =
-    row.lessKg !== null
-      ? row.lessKg
-      : breakdown.mode === "formula" && breakdown.formulaLessKg > 0
-        ? formatKgInput(breakdown.formulaLessKg)
-        : "";
-  const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
-  const baseInvalid = Boolean(errors.baseTareKg);
+  const packingInvalid = Boolean(errors.packingTareKg);
 
   return (
     <div className="grid gap-(--space-grid)">
@@ -541,41 +479,36 @@ function CustomChallanRowInputs({
             onChange={(grossKg) => onChange({ grossKg })}
           />
         </Field>
-        <Field data-invalid={baseInvalid || undefined}>
-          <FieldLabel htmlFor={baseId}>Base tare</FieldLabel>
+        <Field data-invalid={packingInvalid || undefined}>
+          <FieldLabel htmlFor={packingId}>Packing tare</FieldLabel>
           <UnitSuffixInput
-            id={baseId}
+            id={packingId}
             suffix="kg"
             inputMode="decimal"
             placeholder="0"
-            value={row.baseTareKg}
-            aria-invalid={baseInvalid || undefined}
-            onChange={(baseTareKg) => onChange({ baseTareKg })}
+            value={row.packingTareKg}
+            aria-invalid={packingInvalid || undefined}
+            onChange={(packingTareKg) => onChange({ packingTareKg })}
           />
         </Field>
-        <Field data-invalid={lessInvalid || undefined}>
-          <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
-          <div className="tare-input-wrap">
-            <UnitSuffixInput
-              id={lessId}
-              suffix="kg"
-              inputMode="decimal"
-              placeholder="0"
-              value={tareValue}
-              aria-invalid={lessInvalid || undefined}
-              onChange={(lessKg) => onChange({ lessKg })}
-            />
-            <TareBreakdownTrigger
-              breakdown={breakdown}
-              label="Tare breakdown"
-              onResetFormula={
-                breakdown.mode === "direct" && breakdown.formulaLessKg > 0
-                  ? () => onChange({ lessKg: null })
-                  : undefined
-              }
-            />
-          </div>
-        </Field>
+        {tareItems.length > 0 && (
+          <Field>
+            <FieldLabel>Total tare</FieldLabel>
+            <output className="draft-derived-value">
+              <TareWorking
+                breakdown={metrics.tare}
+                weighed={metrics.grossKg !== null}
+                label="Total tare"
+                onSkip={(itemId, skip) =>
+                  onChange({
+                    skipTareIds: withTareSkipped(row.skipTareIds, itemId, skip),
+                  })
+                }
+              />
+              <span className="draft-derived-unit">kg</span>
+            </output>
+          </Field>
+        )}
       </div>
 
       <div className="draft-field-grid-3">
@@ -645,19 +578,10 @@ const CustomEntryRow = memo(function CustomEntryRow({
   const bagsId = useId();
   const conesId = useId();
   const grossId = useId();
-  const baseId = useId();
-  const lessId = useId();
+  const packingId = useId();
   const netId = useId();
   const metrics = computeCustomRowMetrics(row, tareItems);
-  const breakdown = metrics.breakdown;
-  const tareValue =
-    row.lessKg !== null
-      ? row.lessKg
-      : breakdown.mode === "formula" && breakdown.formulaLessKg > 0
-        ? formatKgInput(breakdown.formulaLessKg)
-        : "";
-  const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
-  const baseInvalid = Boolean(errors.baseTareKg);
+  const packingInvalid = Boolean(errors.packingTareKg);
 
   const itemLabel = `Item ${index + 1}`;
   const patch = (change: Partial<ChallanItemDraft>) => onPatch(row.key, change);
@@ -740,39 +664,32 @@ const CustomEntryRow = memo(function CustomEntryRow({
       </td>
       <td className="entry-cell-num">
         <Input
-          id={baseId}
-          aria-label={`Base tare, ${itemLabel}`}
+          id={packingId}
+          aria-label={`Packing tare, ${itemLabel}`}
           inputMode="decimal"
           placeholder="0"
-          value={row.baseTareKg}
-          aria-invalid={baseInvalid || undefined}
-          onChange={(event) => patch({ baseTareKg: event.target.value })}
+          value={row.packingTareKg}
+          aria-invalid={packingInvalid || undefined}
+          onChange={(event) => patch({ packingTareKg: event.target.value })}
           className="entry-cell-num"
         />
       </td>
-      <td className="entry-cell-num">
-        <div className="tare-input-wrap">
-          <Input
-            id={lessId}
-            aria-label={`Tare weight, ${itemLabel}`}
-            inputMode="decimal"
-            placeholder="0"
-            value={tareValue}
-            aria-invalid={lessInvalid || undefined}
-            onChange={(event) => patch({ lessKg: event.target.value })}
-            className="entry-cell-num"
-          />
-          <TareBreakdownTrigger
-            breakdown={breakdown}
-            label={`Tare breakdown, ${itemLabel}`}
-            onResetFormula={
-              breakdown.mode === "direct" && breakdown.formulaLessKg > 0
-                ? () => patch({ lessKg: null })
-                : undefined
-            }
-          />
-        </div>
-      </td>
+      {tareItems.length > 0 && (
+        <td className="entry-cell-num">
+          <div className="entry-cell-derived">
+            <TareWorking
+              breakdown={metrics.tare}
+              weighed={metrics.grossKg !== null}
+              label={`Total tare, ${itemLabel}`}
+              onSkip={(itemId, skip) =>
+                patch({
+                  skipTareIds: withTareSkipped(row.skipTareIds, itemId, skip),
+                })
+              }
+            />
+          </div>
+        </td>
+      )}
       <td className="entry-cell-num">
         <div
           className="entry-cell-derived"
@@ -876,10 +793,7 @@ export function ChallanForm({
     ...masterListQuery(account, "color"),
     enabled: Boolean(account),
   });
-  const taresQuery = useQuery({
-    ...masterListQuery(account, "tare_item"),
-    enabled: Boolean(account),
-  });
+  const tareOptions = useTareOptions();
 
   const partyOptions = useMemo<PickerOption[]>(() => {
     const options = [...parties]
@@ -922,21 +836,6 @@ export function ChallanForm({
     () => new Map(colorOptions.map((option) => [option.id, option.name])),
     [colorOptions],
   );
-  const tareOptions = useMemo<TareItemSnapshot[]>(() => {
-    const records = taresQuery.data?.records ?? [];
-    const options: TareItemSnapshot[] = [];
-    for (const record of records) {
-      if (record.kind !== "tare_item") continue;
-      options.push({
-        id: record.id,
-        label: record.name,
-        weightKg: record.weightKg ?? 0,
-        appliesTo: record.appliesTo,
-      });
-    }
-    return options;
-  }, [taresQuery.data]);
-
   const [challanType, setChallanType] = useState<DispatchChallanType>(
     draftFields
       ? draftFields.challanType === "custom"
@@ -1416,91 +1315,50 @@ export function ChallanForm({
     return { groupLotPreview, groupBoxPreviews };
   }, [deliveryGroups, nextNumbersQuery.data]);
 
-  const deliveryTotals = useMemo(() => {
-    let totalBoxes = 0;
-    let totalCones = 0;
-    let totalGrossKg = 0;
-    let totalLessKg = 0;
-    let totalNetKg = 0;
-    let hasNegativeNet = false;
-    let hasAnyValue = false;
-    for (const group of deliveryGroups) {
-      if (group.denier || group.orderLineId || group.lotNo.trim()) {
-        hasAnyValue = true;
-      }
-      for (const box of group.boxes) {
-        totalBoxes += 1;
-        const m = computeBoxMetrics(box, tareItems);
-        totalCones += m.cones;
-        if (box.grossKg.trim() || box.cones.trim() || box.boxNo.trim()) {
-          hasAnyValue = true;
-        }
-        if (m.grossKg === null) continue;
-        totalGrossKg += m.grossKg;
-        totalLessKg += m.lessKg;
-        totalNetKg += m.netKg ?? 0;
-        if (m.negativeNet) hasNegativeNet = true;
-      }
-    }
-    return {
-      totalGroups: deliveryGroups.length,
-      totalBoxes,
-      totalCones,
-      totalGrossKg: roundKg(totalGrossKg),
-      totalLessKg: roundKg(totalLessKg),
-      totalNetKg: roundKg(totalNetKg),
-      hasNegativeNet,
-      hasAnyValue,
-    };
-  }, [deliveryGroups, tareItems]);
+  const deliveryTotals = useMemo(
+    () => ({
+      ...sumBoxMetrics(
+        deliveryGroups.flatMap((group) =>
+          group.boxes.map((box) => computeBoxMetrics(box, tareItems)),
+        ),
+      ),
+      hasAnyValue: deliveryGroups.some(
+        (group) =>
+          group.denier ||
+          group.orderLineId ||
+          group.lotNo.trim() ||
+          group.boxes.some(
+            (box) => box.grossKg.trim() || box.cones.trim() || box.boxNo.trim(),
+          ),
+      ),
+    }),
+    [deliveryGroups, tareItems],
+  );
 
   const customTotals = useMemo(() => {
-    let totalBags = 0;
-    let totalCones = 0;
-    let totalGrossKg = 0;
-    let totalLessKg = 0;
-    let totalNetKg = 0;
-    let hasNegativeNet = false;
-    let hasAnyValue = false;
-    for (const row of customRows) {
-      if (
-        row.boxNo.trim() ||
-        row.lotNo.trim() ||
-        row.denier.trim() ||
-        row.colorId ||
-        row.bags.trim() ||
-        row.cones.trim() ||
-        row.grossKg.trim() ||
-        row.baseTareKg.trim() ||
-        row.lessKg?.trim()
-      ) {
-        hasAnyValue = true;
-      }
-      const m = computeCustomRowMetrics(row, tareItems);
-      totalBags += m.bags;
-      totalCones += m.cones;
-      if (m.grossKg === null) continue;
-      totalGrossKg += m.grossKg;
-      totalLessKg += m.lessKg;
-      totalNetKg += m.netKg ?? 0;
-      if (m.negativeNet) hasNegativeNet = true;
-    }
+    const metrics = customRows.map((row) =>
+      computeCustomRowMetrics(row, tareItems),
+    );
     return {
-      totalRows: customRows.length,
-      totalBags,
-      totalCones,
-      totalGrossKg: roundKg(totalGrossKg),
-      totalLessKg: roundKg(totalLessKg),
-      totalNetKg: roundKg(totalNetKg),
-      hasNegativeNet,
-      hasAnyValue,
+      ...sumBoxMetrics(metrics),
+      bags: metrics.reduce((sum, row) => sum + row.bags, 0),
+      hasAnyValue: customRows.some((row) =>
+        [
+          row.boxNo,
+          row.lotNo,
+          row.denier,
+          row.colorId ?? "",
+          row.bags,
+          row.cones,
+          row.grossKg,
+          row.packingTareKg,
+        ].some((text) => text.trim()),
+      ),
     };
   }, [customRows, tareItems]);
 
   const activeTotalsNetKg =
-    challanType === "delivery"
-      ? deliveryTotals.totalNetKg
-      : customTotals.totalNetKg;
+    challanType === "delivery" ? deliveryTotals.netKg : customTotals.netKg;
 
   const reopenCount = useMemo(
     () =>
@@ -1673,10 +1531,32 @@ export function ChallanForm({
     (next: TareItemSnapshot[]) => {
       setTareItems(next);
       setDeliveryGroups((current) =>
-        current.map((group) => applyAutoFinish(group, next)),
+        current.map((group) =>
+          applyAutoFinish(
+            { ...group, boxes: patchTareSkips(group.boxes, { keep: next }) },
+            next,
+          ),
+        ),
       );
+      setCustomRows((current) => patchTareSkips(current, { keep: next }));
     },
     [applyAutoFinish],
+  );
+
+  const handleSkipTare = useCallback(
+    (itemId: string, rowKeys: readonly string[], skip: boolean) => {
+      const change = { itemId, rowKeys, skip };
+      setDeliveryGroups((current) =>
+        current.map((group) =>
+          applyAutoFinish(
+            { ...group, boxes: patchTareSkips(group.boxes, change) },
+            tareItems,
+          ),
+        ),
+      );
+      setCustomRows((current) => patchTareSkips(current, change));
+    },
+    [applyAutoFinish, tareItems],
   );
 
   // Custom challan row handlers
@@ -1716,12 +1596,8 @@ export function ChallanForm({
         cleared.grossKg = undefined;
         cleared.netKg = undefined;
       }
-      if ("baseTareKg" in change) {
-        cleared.baseTareKg = undefined;
-        cleared.netKg = undefined;
-      }
-      if ("lessKg" in change) {
-        cleared.lessKg = undefined;
+      if ("packingTareKg" in change || "skipTareIds" in change) {
+        cleared.packingTareKg = undefined;
         cleared.netKg = undefined;
       }
       return {
@@ -1784,20 +1660,12 @@ export function ChallanForm({
           bags: box.bags,
           cones: box.cones.trim(),
           grossKg: forSave
-            ? formatKgInput(typedKg(box.grossKg) ?? 0)
+            ? formatKgInput(parseWeightField(box.grossKg) ?? 0)
             : box.grossKg,
-          baseTareKg: forSave
-            ? box.baseTareKg.trim() === ""
-              ? ""
-              : formatKgInput(typedKg(box.baseTareKg) ?? 0)
-            : box.baseTareKg,
-          lessKg: forSave
-            ? box.lessKg === null
-              ? null
-              : box.lessKg.trim() === ""
-                ? ""
-                : formatKgInput(typedKg(box.lessKg) ?? 0)
-            : box.lessKg,
+          packingTareKg: forSave
+            ? packingTareToSave(box.packingTareKg)
+            : box.packingTareKg,
+          skipTareIds: box.skipTareIds,
           orderId: group.orderId,
           orderLineId: group.orderLineId,
           lotId: group.lotId,
@@ -1959,17 +1827,8 @@ export function ChallanForm({
             orderId: null,
             orderLineId: null,
             lotId: null,
-            grossKg: formatKgInput(typedKg(row.grossKg) ?? 0),
-            baseTareKg:
-              row.baseTareKg.trim() === ""
-                ? ""
-                : formatKgInput(typedKg(row.baseTareKg) ?? 0),
-            lessKg:
-              row.lessKg === null
-                ? null
-                : row.lessKg.trim() === ""
-                  ? ""
-                  : formatKgInput(typedKg(row.lessKg) ?? 0),
+            grossKg: formatKgInput(parseWeightField(row.grossKg) ?? 0),
+            packingTareKg: packingTareToSave(row.packingTareKg),
             colorLabel: row.colorId
               ? (colorNameById.get(row.colorId) ?? row.colorLabel)
               : "",
@@ -2240,11 +2099,20 @@ export function ChallanForm({
           <>
             <div className="job-section">
               <h2 className="section-title">Challan items</h2>
-              <TareHeaderStrip
+              <TareBar
                 options={tareOptions}
-                selected={tareItems}
-                onChangeItems={handleChangeTareItems}
+                items={tareItems}
+                rows={customRows.map((row, index) => ({
+                  key: row.key,
+                  label: row.boxNo.trim()
+                    ? `Item ${index + 1}, box ${row.boxNo.trim()}`
+                    : `Item ${index + 1}`,
+                  skipTareIds: row.skipTareIds,
+                }))}
+                rowsName="items"
                 disabled={locked}
+                onChangeItems={handleChangeTareItems}
+                onSkip={handleSkipTare}
               />
               {customTotals.hasAnyValue && (
                 <div
@@ -2256,32 +2124,32 @@ export function ChallanForm({
                   <div className="draft-total-cell">
                     <span className="draft-total-label">Items</span>
                     <span className="draft-total-value">
-                      {fmtInt(customTotals.totalRows)}
+                      {fmtInt(customTotals.boxes)}
                     </span>
                   </div>
                   <div className="draft-total-cell">
                     <span className="draft-total-label">Bags</span>
                     <span className="draft-total-value">
-                      {fmtInt(customTotals.totalBags)}
+                      {fmtInt(customTotals.bags)}
                     </span>
                   </div>
                   <div className="draft-total-cell">
                     <span className="draft-total-label">Cones</span>
                     <span className="draft-total-value">
-                      {fmtInt(customTotals.totalCones)}
+                      {fmtInt(customTotals.cones)}
                     </span>
                   </div>
                   <div className="draft-total-cell">
                     <span className="draft-total-label">Gross</span>
                     <span className="draft-total-value">
-                      {fmtKg(customTotals.totalGrossKg)}{" "}
+                      {fmtKg(customTotals.grossKg)}{" "}
                       <span className="draft-total-unit">kg</span>
                     </span>
                   </div>
                   <div className="draft-total-cell">
-                    <span className="draft-total-label">Tare</span>
+                    <span className="draft-total-label">Total tare</span>
                     <span className="draft-total-value">
-                      {fmtKg(customTotals.totalLessKg)}{" "}
+                      {fmtKg(customTotals.packingTareKg + customTotals.itemsKg)}{" "}
                       <span className="draft-total-unit">kg</span>
                     </span>
                   </div>
@@ -2293,7 +2161,7 @@ export function ChallanForm({
                         customTotals.hasNegativeNet ? "" : undefined
                       }
                     >
-                      {fmtKg(customTotals.totalNetKg)}{" "}
+                      {fmtKg(customTotals.netKg)}{" "}
                       <span className="draft-total-unit">kg</span>
                     </span>
                   </div>
@@ -2392,16 +2260,18 @@ export function ChallanForm({
                             </th>
                             <th
                               scope="col"
-                              className="entry-th-num entry-col-num entry-col-base-tare"
-                            >
-                              Base tare (kg)
-                            </th>
-                            <th
-                              scope="col"
                               className="entry-th-num entry-col-num"
                             >
-                              Tare (kg)
+                              Packing tare
                             </th>
+                            {tareItems.length > 0 && (
+                              <th
+                                scope="col"
+                                className="entry-th-num entry-col-num"
+                              >
+                                Total tare
+                              </th>
+                            )}
                             <th
                               scope="col"
                               className="entry-th-num entry-col-num"
@@ -2486,16 +2356,7 @@ export function ChallanForm({
           </>
         ) : (
           <div className="job-section">
-            <div className="dc-section-head">
-              <h2 className="section-title">Yarn</h2>
-              <TareItemsButton
-                options={tareOptions}
-                selected={tareItems}
-                phone={phone}
-                disabled={locked}
-                onChangeItems={handleChangeTareItems}
-              />
-            </div>
+            <h2 className="section-title">Yarn</h2>
             {prefillNotice && (
               <ScreenNotice tone="warning">{prefillNotice}</ScreenNotice>
             )}
@@ -2523,6 +2384,24 @@ export function ChallanForm({
                   setShowOtherOpenRows((prev) => !prev)
                 }
                 onToggleRow={handleToggleOrderRow}
+              />
+            )}
+
+            {visibleDeliveryGroups.length > 0 && (
+              <TareBar
+                options={tareOptions}
+                items={tareItems}
+                rows={visibleDeliveryGroups.flatMap((group) => {
+                  const previews = autoPreviews.groupBoxPreviews.get(group.key);
+                  return group.boxes.map((box, index) => ({
+                    key: box.key,
+                    label: boxLabel(box.boxNo, previews?.[index], group.denier),
+                    skipTareIds: box.skipTareIds,
+                  }));
+                })}
+                disabled={locked}
+                onChangeItems={handleChangeTareItems}
+                onSkip={handleSkipTare}
               />
             )}
 
@@ -2558,7 +2437,12 @@ export function ChallanForm({
                 return phone ? (
                   <div className="dc-groups">{cards}</div>
                 ) : (
-                  <BoxTable label="Yarn and boxes">{cards}</BoxTable>
+                  <BoxTable
+                    label="Yarn and boxes"
+                    hasTareItems={tareItems.length > 0}
+                  >
+                    {cards}
+                  </BoxTable>
                 );
               })()}
 
@@ -2589,7 +2473,7 @@ export function ChallanForm({
                     }
                     aria-live="polite"
                   >
-                    {quietTotalsLine(deliveryTotals)}
+                    {weightTotalsLine(deliveryTotals)}
                     {deliveryTotals.hasNegativeNet
                       ? " · Tare exceeds gross on a box."
                       : ""}

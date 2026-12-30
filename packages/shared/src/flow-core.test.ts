@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   computeAvailableRejects,
-  computeLotBoxNet,
   computeLotState,
   computeLotTotals,
   computeOrderRowProgress,
@@ -17,25 +16,32 @@ import {
 } from "./flow-core";
 
 describe("flow-core lot math", () => {
-  test("box net weight keeps blank gross as null", () => {
-    expect(computeLotBoxNet("", "")).toBeNull();
-    expect(computeLotBoxNet("", "1.5")).toBeNull();
-    expect(computeLotBoxNet("32.5", "2.5")).toBe(30);
-    expect(computeLotBoxNet("10.123", "")).toBe(10.123);
-  });
-
   test("lot totals keep unknown cones or weights as null", () => {
     expect(
-      computeLotTotals([{ cones: "30", grossKg: "", tareKg: "" }]),
+      computeLotTotals(
+        [{ cones: "30", grossKg: "", packingTareKg: "", skipTareIds: [] }],
+        [],
+      ),
     ).toEqual({ sentCones: 30, sentKg: null });
     expect(
-      computeLotTotals([{ cones: "", grossKg: "55", tareKg: "5" }]),
+      computeLotTotals(
+        [{ cones: "", grossKg: "55", packingTareKg: "5", skipTareIds: [] }],
+        [],
+      ),
     ).toEqual({ sentCones: null, sentKg: 50 });
     expect(
-      computeLotTotals([
-        { cones: "20", grossKg: "22", tareKg: "2" },
-        { cones: "30", grossKg: "33.5", tareKg: "3.5" },
-      ]),
+      computeLotTotals(
+        [
+          { cones: "20", grossKg: "22", packingTareKg: "2", skipTareIds: [] },
+          {
+            cones: "30",
+            grossKg: "33.5",
+            packingTareKg: "3.5",
+            skipTareIds: [],
+          },
+        ],
+        [],
+      ),
     ).toEqual({ sentCones: 50, sentKg: 50 });
   });
 

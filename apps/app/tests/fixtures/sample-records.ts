@@ -340,8 +340,7 @@ export function createSampleRecords(): DevRecords {
     colorLabel: string;
     cones: string;
     grossKg: string;
-    lessKg: string;
-    baseTareKg?: string;
+    packingTareKg: string;
   }) => ({
     ...input,
     boxNo: "",
@@ -366,10 +365,7 @@ export function createSampleRecords(): DevRecords {
     const tareItems = input.tareItems ?? [];
     const rows = input.rows.map((row) => ({
       ...row,
-      baseTareKg:
-        "baseTareKg" in row && typeof row.baseTareKg === "string"
-          ? row.baseTareKg
-          : "",
+      skipTareIds: [],
       orderId: input.challanType === "custom" ? null : (input.orderId ?? null),
       orderLineId: null,
       lotId: null,
@@ -420,7 +416,7 @@ export function createSampleRecords(): DevRecords {
         colorLabel: "SKY 60L",
         cones: "10",
         grossKg: "9.5",
-        lessKg: "0.25",
+        packingTareKg: "0.25",
       }),
     ],
   });
@@ -443,7 +439,7 @@ export function createSampleRecords(): DevRecords {
         colorLabel: "",
         cones: "14",
         grossKg: "12.5",
-        lessKg: "0.4",
+        packingTareKg: "0.4",
       }),
     ],
   });
@@ -466,7 +462,7 @@ export function createSampleRecords(): DevRecords {
         colorLabel: "SKY 60L",
         cones: "10",
         grossKg: "10",
-        lessKg: "0.25",
+        packingTareKg: "0.25",
       }),
     ],
   });

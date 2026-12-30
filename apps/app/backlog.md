@@ -36,7 +36,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **Business rules and fields still to decide**
 
-- **Challans:** decide permitted fields on challan rows without a box; statutory challan fields and copy count (confirm with Rohit's adviser); remaining print-only challan details such as columns; whether someone with Job Work access but Challans hidden should open Challans and see only the job work challans, as the app does now.
+- **Challans:** decide permitted fields on challan rows without a box; statutory challan fields and copy count (confirm with Rohit's adviser); remaining print-only challan details such as columns.
 - **Challan non-tare deduction note (unreviewed):** confirm its business meaning, document or row scope, effect on weights, and whether and where it prints before adding it. No calculation or display rule is approved.
 - **Orders, board and dashboard:** decide the start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
 - **Reports:** decide party report remarks meaning and relation to delivery address.

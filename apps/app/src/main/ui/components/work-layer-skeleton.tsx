@@ -1,5 +1,5 @@
 import { useContext, type ReactNode } from "react";
-import { ChevronDown, Ellipsis, Plus, Printer } from "lucide-react";
+import { Ellipsis, Plus, Printer } from "lucide-react";
 import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton, TextBar } from "@/ui/components/motion";
@@ -467,7 +467,7 @@ const BOX_COLUMNS: readonly EntryColumn[] = [
   { label: "Box", className: "br-col-box" },
   { label: "Cones", className: "entry-th-num br-col-count" },
   { label: "Gross kg", className: "entry-th-num br-col-weight" },
-  { label: "Tare kg", className: "entry-th-num br-col-weight" },
+  { label: "Packing tare", className: "entry-th-num br-col-weight" },
   { label: "Net kg", className: "entry-th-num br-col-weight" },
 ];
 
@@ -644,13 +644,8 @@ export function FormLayerSkeleton({
             </div>
           </div>
           <div className="job-section">
-            <div className="dc-section-head">
-              <h2 className="section-title">Yarn</h2>
-              <Button type="button" variant="ghost" size="sm" disabled>
-                Tare items
-                <ChevronDown aria-hidden />
-              </Button>
-            </div>
+            <h2 className="section-title">Yarn</h2>
+            <AddButton label="Add tare" size="sm" />
             {phone ? (
               <div className="dc-groups">
                 <section className="dc-group-card">
@@ -714,6 +709,7 @@ export function FormLayerSkeleton({
           </div>
         </section>
         <section className="grid gap-(--space-3)">
+          <AddButton label="Add tare" size="sm" />
           {phone ? (
             <div className="jw-lot-card">
               <div className="jw-lot-card-fields">
@@ -726,7 +722,7 @@ export function FormLayerSkeleton({
             <EntryTableSkeleton columns={BOX_COLUMNS} className="br-table" />
           )}
           <div>
-            <AddButton label="Add lot" />
+            <AddButton label="Add lot" size="sm" />
           </div>
         </section>
         <FieldSkeleton label="Remarks" />

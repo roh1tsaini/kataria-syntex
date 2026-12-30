@@ -470,6 +470,7 @@ describe("job work flow server concurrency and locking", () => {
                   data: JSON.stringify({
                     challanNo: "JW1-1",
                     makeChallan: true,
+                    tareItems: [],
                     typeId: "jw1",
                     typeName: "Job Work Challan",
                     lots: [{ id: "lot-1", boxes: [] }],
@@ -734,6 +735,7 @@ describe("job work flow server concurrency and locking", () => {
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: false,
+        tareItems: [],
         typeId: null,
         typeName: "",
         lots: [
@@ -751,7 +753,8 @@ describe("job work flow server concurrency and locking", () => {
                 boxNo: "",
                 cones: "6",
                 grossKg: "30",
-                tareKg: "0",
+                packingTareKg: "0",
+                skipTareIds: [],
               },
             ],
           },
@@ -923,6 +926,7 @@ describe("job work flow server concurrency and locking", () => {
           deliveryLocationLabel: "",
           remarks: "",
           makeChallan: false,
+          tareItems: [],
           typeId: null,
           lots: [
             {
@@ -939,7 +943,8 @@ describe("job work flow server concurrency and locking", () => {
                   boxNo: "120",
                   cones: "10",
                   grossKg: "50",
-                  tareKg: "0",
+                  packingTareKg: "0",
+                  skipTareIds: [],
                 },
               ],
             },
@@ -969,6 +974,7 @@ describe("job work flow server concurrency and locking", () => {
           deliveryLocationLabel: "",
           remarks: "",
           makeChallan: false,
+          tareItems: [],
           typeId: null,
           lots: [
             {
@@ -985,7 +991,8 @@ describe("job work flow server concurrency and locking", () => {
                   boxNo: "",
                   cones: "10",
                   grossKg: "50",
-                  tareKg: "0",
+                  packingTareKg: "0",
+                  skipTareIds: [],
                 },
               ],
             },

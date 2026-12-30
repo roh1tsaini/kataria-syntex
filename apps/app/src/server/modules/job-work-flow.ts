@@ -30,6 +30,7 @@ import {
   LOT_COUNTER,
   computeLotState,
   computeLotTotals,
+  jobWorkTotals,
   computeOrderRowProgress,
   computeOrderRowStage,
   computeReturnOutcome,
@@ -238,41 +239,6 @@ export async function getPastCones(
     .slice(0, 8)
     .map(([cones]) => cones);
   return { cones: top };
-}
-
-function recordTotals(lots: readonly JobWorkLotRecord[]) {
-  let totalBoxes = 0;
-  let hasCones = false;
-  let totalCones = 0;
-  let hasGross = false;
-  let totalGross = 0;
-  let totalLess = 0;
-  let totalNet = 0;
-  for (const lot of lots) {
-    totalBoxes += lot.boxes.length;
-    for (const box of lot.boxes) {
-      if (box.cones && Number(box.cones) > 0) {
-        hasCones = true;
-        totalCones += Number(box.cones);
-      }
-      if (box.grossKg) {
-        hasGross = true;
-        const gross = Number(box.grossKg);
-        const tare = box.tareKg ? Number(box.tareKg) : 0;
-        totalGross += gross;
-        totalLess += tare;
-        totalNet += gross - tare;
-      }
-    }
-  }
-  return {
-    totalLots: lots.length,
-    totalBoxes,
-    totalCones: hasCones ? Math.round(totalCones) : null,
-    totalGrossKg: hasGross ? roundKg(totalGross) : null,
-    totalLessKg: hasGross ? roundKg(totalLess) : null,
-    totalNetKg: hasGross ? roundKg(totalNet) : null,
-  };
 }
 
 /** Loads order line metadata (orderNo, partyName) for allocations. */
@@ -1126,7 +1092,10 @@ export function saveJobWorkRecord(
             companyId,
             lot.allocations,
           );
-          const { sentCones, sentKg } = computeLotTotals(boxes);
+          const { sentCones, sentKg } = computeLotTotals(
+            boxes,
+            fields.tareItems,
+          );
           const colorLabel = lot.colorId
             ? lot.colorLabel.trim() || colorNameMap.get(lot.colorId) || ""
             : "";
@@ -1221,7 +1190,7 @@ export function saveJobWorkRecord(
                 fields.date,
               );
 
-        const totals = recordTotals(savedLots);
+        const totals = jobWorkTotals(savedLots, fields.tareItems);
         const record: JobWorkRecord = jobWorkRecordSchema.parse({
           companyId,
           date: fields.date,
@@ -1233,6 +1202,7 @@ export function saveJobWorkRecord(
           makeChallan: fields.makeChallan,
           typeId: fields.makeChallan ? fields.typeId : null,
           typeName: numbered.typeName,
+          tareItems: fields.tareItems,
           id: recordId,
           revision: (previous?.revision ?? 0) + 1,
           updatedAt: now,

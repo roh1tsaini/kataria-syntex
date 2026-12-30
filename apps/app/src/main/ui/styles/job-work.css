@@ -362,103 +362,9 @@
   }
 }
 
-/* Shared tare strip and breakdown popover. */
-.tare-header-strip {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-grid);
-  min-width: 0;
-}
-.job-field-grid > .tare-header-strip {
-  grid-column: 1 / -1;
-}
-.tare-header-strip > * {
-  min-width: 0;
-}
-.tare-items-trigger {
-  width: 100%;
-  min-width: 0;
-  justify-content: space-between;
-  gap: var(--space-inline);
-  text-align: left;
-}
-.tare-items-trigger > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tare-input-wrap {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  width: 100%;
-  min-width: 0;
-}
-.tare-input-wrap > :is(.ui-input-group, .ui-input) {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.tare-breakdown-btn {
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-}
-.tare-breakdown-anchor {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: var(--shape-sm);
-  background: transparent;
-  color: inherit;
-  font-family: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-  line-height: inherit;
-  font-variant-numeric: inherit;
-  letter-spacing: inherit;
-  text-align: inherit;
-  cursor: help;
-}
-.tare-breakdown-anchor:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-.tare-breakdown-popover.ui-popover {
-  width: min(20rem, calc(100vw - 2 * var(--gutter)));
-  gap: var(--space-2);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-}
-.tare-breakdown-line {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.tare-breakdown-divider {
-  width: 100%;
-  margin: 0;
-  border: 0;
-  border-top: var(--border-w) solid var(--border);
-}
-.tare-breakdown-total {
-  margin: 0;
-  color: var(--foreground);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.tare-breakdown-action {
-  align-self: flex-start;
-}
 @media (width < 768px) {
   .job-field-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .tare-breakdown-anchor {
-    min-width: var(--touch-min);
-    min-height: var(--touch-min);
   }
   .job-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -619,9 +525,6 @@
   .entry-col-num {
     min-width: calc(100px * var(--text-scale));
   }
-  .entry-col-base-tare {
-    min-width: calc(106px * var(--text-scale));
-  }
   .entry-col-count {
     min-width: calc(70px * var(--text-scale));
   }
@@ -636,9 +539,6 @@
   }
   .challan-entry-table .entry-col-num {
     min-width: calc(92px * var(--text-scale));
-  }
-  .challan-entry-table .entry-col-base-tare {
-    min-width: calc(108px * var(--text-scale));
   }
   .challan-entry-table .entry-col-count {
     min-width: calc(70px * var(--text-scale));
@@ -716,6 +616,10 @@
   }
   /* A derived value that fails validation (a negative net) reads in the
    * destructive ink, edge and soft fill, matching the inline FieldError. */
+  /* Lines up under the typed figures of the same table. */
+  .entry-cell-num > .entry-cell-derived {
+    justify-content: flex-end;
+  }
   .entry-cell-derived[data-invalid] {
     border-color: var(--destructive);
     background: var(--destructive-soft);

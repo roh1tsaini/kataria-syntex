@@ -8,18 +8,19 @@ import {
 } from "react";
 import { Plus, Trash } from "lucide-react";
 import { fmtKg } from "@kataria-syntex/shared/format";
-import { computeLotBoxNet } from "@kataria-syntex/shared/flow-core";
+import type { TareBreakdown } from "@kataria-syntex/shared/challan-core";
 import { Button } from "./ui/button";
 import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
+import { TareWorking } from "./tare-controls";
 import "./box-rows.css";
 
-export type BoxRowField = "boxNo" | "cones" | "grossKg" | "tareKg";
+export type BoxRowField = "boxNo" | "cones" | "grossKg" | "packingTareKg";
 
 export type BoxRowErrors = {
   cones?: string;
   grossKg?: string;
-  tareKg?: string;
+  packingTareKg?: string;
   netKg?: string;
 };
 
@@ -39,17 +40,12 @@ export type BoxRowItem = {
   boxNo: string;
   cones: string;
   grossKg: string;
-  tareKg: string;
-  /** True when tareKg is auto-derived (e.g. from a tare formula). */
-  tareAuto?: boolean;
-  /**
-   * Optional net weight override (kg, or null when blank). When omitted,
-   * net weight is derived as grossKg minus tareKg.
-   */
-  netKg?: number | null;
+  packingTareKg: string;
+  /** Total tare and how it adds up. */
+  tare: TareBreakdown;
+  /** Null until the box is weighed. */
+  netKg: number | null;
   errors?: BoxRowErrors;
-  /** Optional control rendered beside the Tare input (e.g. tare breakdown). */
-  tareSlot?: ReactNode;
   /** Optional custom Cones input (e.g. Job Work past-cones suggestions). */
   renderCones?: (props: BoxRowConesRenderProps) => ReactNode;
 };
@@ -67,18 +63,19 @@ type BoxRowsProps = {
   phone: boolean;
   disabled?: boolean;
   grossRequired?: boolean;
-  /**
-   * Reserve the trailing icon slot inside the Tare column on wide layouts so
-   * headings and inputs stay aligned when any row shows a tare popover button.
-   */
-  showTareSlot?: boolean;
+  /** The challan deducts tare items, so their sum and the total show too. */
+  hasTareItems: boolean;
+  /** Leaves a tare item out of one box, or puts it back. */
+  onSkipTare: (boxKey: string, itemId: string, skip: boolean) => void;
   addLabel?: string;
   onChange: (
     key: string,
-    change: Partial<Pick<BoxRowItem, "boxNo" | "cones" | "grossKg" | "tareKg">>,
+    change: Partial<
+      Pick<BoxRowItem, "boxNo" | "cones" | "grossKg" | "packingTareKg">
+    >,
   ) => void;
-  /** Called with the last row's cones & tare so the caller can copy them down. */
-  onAdd: (copyFrom?: Pick<BoxRowItem, "cones" | "tareKg">) => void;
+  /** Called with the last row's cones, so the caller can copy them down. */
+  onAdd: (copyFrom?: Pick<BoxRowItem, "cones">) => void;
   onRemove: (key: string) => void;
   /** Optional note rendered between the boxes and the footer row. */
   footerNote?: ReactNode;
@@ -98,19 +95,27 @@ type BoxRowsProps = {
 /** Cells the lot itself takes before its box cells: lot, denier and color. */
 const LEAD_COLUMNS = 3;
 const TABLE_COLUMNS = LEAD_COLUMNS + 6;
+/** Total tare, once the challan deducts any item. */
+const TARE_COLUMNS = 1;
 
 /** The one wide table every lot's box rows share, so headings print once. */
 export function BoxTable({
   label,
+  hasTareItems,
   children,
 }: {
   label: string;
+  hasTareItems: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="entry-table-frame">
       <div className="entry-table-wrap">
-        <table className="entry-table br-table" aria-label={label}>
+        <table
+          className="entry-table br-table"
+          data-tare-items={hasTareItems || undefined}
+          aria-label={label}
+        >
           <thead>
             <tr>
               <th scope="col" className="br-col-lot">
@@ -132,8 +137,13 @@ export function BoxTable({
                 Gross kg
               </th>
               <th scope="col" className="entry-th-num br-col-weight">
-                Tare kg
+                Packing tare
               </th>
+              {hasTareItems && (
+                <th scope="col" className="entry-th-num br-col-weight">
+                  Total tare
+                </th>
+              )}
               <th scope="col" className="entry-th-num br-col-weight">
                 Net kg
               </th>
@@ -153,13 +163,13 @@ const FIELD_ORDER: readonly BoxRowField[] = [
   "boxNo",
   "cones",
   "grossKg",
-  "tareKg",
+  "packingTareKg",
 ];
 
 /**
  * Shared weighed box-row editor for Delivery challans and Job Work send forms.
- * Enter advances across Box, Cones, Gross and Tare; Enter on Tare of the last
- * box adds a new box (copying cones and tare from the last box) and focuses
+ * Enter advances across Box, Cones, Gross and Packing tare; Enter on the last
+ * field of the last box adds a new box (copying its cones) and focuses
  * its Gross weight input.
  */
 export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
@@ -171,7 +181,8 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
     phone,
     disabled = false,
     grossRequired = false,
-    showTareSlot = false,
+    hasTareItems,
+    onSkipTare,
     addLabel = "Add box",
     onChange,
     onAdd,
@@ -212,7 +223,7 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
 
   const handleAdd = () => {
     const last = rows.at(-1);
-    onAdd(last ? { cones: last.cones, tareKg: last.tareKg } : undefined);
+    onAdd(last ? { cones: last.cones } : undefined);
   };
 
   const handleKeyDown = (
@@ -242,13 +253,10 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
 
   const boxRows = rows.map((row, rowIndex) => {
     const preview = boxPreviews?.[rowIndex] ?? "";
-    const net =
-      row.netKg !== undefined
-        ? row.netKg
-        : computeLotBoxNet(row.grossKg, row.tareKg);
+    const net = row.netKg;
     const errors = row.errors ?? {};
     const negative = net !== null && net < 0;
-    const tareInvalid = Boolean(errors.tareKg) || Boolean(errors.netKg);
+    const tareInvalid = Boolean(errors.packingTareKg) || Boolean(errors.netKg);
     const rowLabel = `${groupLabel}, box ${rowIndex + 1}`;
     const netText = net === null ? "-" : fmtKg(net);
     const isLast = rowIndex === rows.length - 1;
@@ -284,20 +292,33 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
 
     const tareInput = (
       <Input
-        ref={setInputRef(row.key, "tareKg")}
+        ref={setInputRef(row.key, "packingTareKg")}
         data-dc-group={groupId}
         data-dc-box={row.key}
-        data-dc-field="tareKg"
-        aria-label={`Tare weight, ${rowLabel}`}
+        data-dc-field="packingTareKg"
+        aria-label={`Packing tare, ${rowLabel}`}
         inputMode="decimal"
         enterKeyHint={isLast ? "done" : "next"}
         placeholder="0"
         disabled={disabled}
-        value={row.tareKg}
+        value={row.packingTareKg}
         aria-invalid={tareInvalid || undefined}
-        className={`br-input-num${row.tareAuto ? " br-input-auto br-input-auto-value" : ""}`}
-        onKeyDown={(e) => handleKeyDown(e, rowIndex, "tareKg")}
-        onChange={(e) => onChange(row.key, { tareKg: e.target.value })}
+        className="br-input-num"
+        onKeyDown={(e) => handleKeyDown(e, rowIndex, "packingTareKg")}
+        onChange={(e) => onChange(row.key, { packingTareKg: e.target.value })}
+      />
+    );
+
+    const working = (
+      <TareWorking
+        breakdown={row.tare}
+        weighed={net !== null}
+        label={`Total tare, ${rowLabel}`}
+        onSkip={
+          disabled
+            ? undefined
+            : (itemId, skip) => onSkipTare(row.key, itemId, skip)
+        }
       />
     );
 
@@ -365,15 +386,8 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
               />
             </Field>
             <Field data-invalid={tareInvalid || undefined}>
-              <FieldLabel>Tare kg</FieldLabel>
-              {showTareSlot ? (
-                <div className="br-tare-cell">
-                  {tareInput}
-                  <span className="br-tare-cell-slot">{row.tareSlot}</span>
-                </div>
-              ) : (
-                tareInput
-              )}
+              <FieldLabel>Packing tare</FieldLabel>
+              {tareInput}
             </Field>
           </div>
           <div
@@ -382,7 +396,10 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
             data-empty={net === null ? "true" : undefined}
             aria-live="polite"
           >
-            Net: {netText} kg
+            {hasTareItems && (
+              <span className="br-net-tare">Tare {working} kg</span>
+            )}
+            <span>Net {netText} kg</span>
           </div>
         </div>
       );
@@ -427,16 +444,12 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
             onChange={(e) => onChange(row.key, { grossKg: e.target.value })}
           />
         </td>
-        <td>
-          {showTareSlot ? (
-            <div className="br-tare-cell">
-              {tareInput}
-              <span className="br-tare-cell-slot">{row.tareSlot}</span>
-            </div>
-          ) : (
-            tareInput
-          )}
-        </td>
+        <td>{tareInput}</td>
+        {hasTareItems && (
+          <td>
+            <output className="br-net br-derived">{working}</output>
+          </td>
+        )}
         <td>
           <output
             className="br-net"
@@ -497,7 +510,7 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
         {boxRows}
         {(footerStart || footerNote) && (
           <tr className="entry-row-sub">
-            <td colSpan={TABLE_COLUMNS}>
+            <td colSpan={TABLE_COLUMNS + (hasTareItems ? TARE_COLUMNS : 0)}>
               <div className="br-meta">
                 {footerStart}
                 {footerNote}

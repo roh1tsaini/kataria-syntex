@@ -185,14 +185,16 @@ describe("job work flow end-to-end (test API)", () => {
                 boxNo: "",
                 cones: "50",
                 grossKg: "55",
-                tareKg: "5",
+                packingTareKg: "5",
+                skipTareIds: [],
               },
               {
                 key: "box-2",
                 boxNo: "",
                 cones: "50",
                 grossKg: "55",
-                tareKg: "5",
+                packingTareKg: "5",
+                skipTareIds: [],
               },
             ],
           },
@@ -213,7 +215,14 @@ describe("job work flow end-to-end (test API)", () => {
             ],
             redyeOf: [],
             boxes: [
-              { key: "box-3", boxNo: "", cones: "50", grossKg: "", tareKg: "" },
+              {
+                key: "box-3",
+                boxNo: "",
+                cones: "50",
+                grossKg: "",
+                packingTareKg: "",
+                skipTareIds: [],
+              },
             ],
           },
         ],
@@ -274,7 +283,8 @@ describe("job work flow end-to-end (test API)", () => {
                   boxNo: "",
                   cones: "10",
                   grossKg: "",
-                  tareKg: "",
+                  packingTareKg: "",
+                  skipTareIds: [],
                 },
               ],
             },
@@ -350,7 +360,8 @@ describe("job work flow end-to-end (test API)", () => {
                   boxNo: "",
                   cones: "11",
                   grossKg: "",
-                  tareKg: "",
+                  packingTareKg: "",
+                  skipTareIds: [],
                 },
               ],
             },
@@ -390,7 +401,8 @@ describe("job work flow end-to-end (test API)", () => {
                   boxNo: "",
                   cones: "10",
                   grossKg: "",
-                  tareKg: "",
+                  packingTareKg: "",
+                  skipTareIds: [],
                 },
               ],
             },
@@ -472,8 +484,8 @@ describe("job work flow end-to-end (test API)", () => {
               bags: "1",
               cones: "50",
               grossKg: "50",
-              baseTareKg: "",
-              lessKg: "0",
+              packingTareKg: "0",
+              skipTareIds: [],
               orderId: order.id,
               orderLineId: lineRed?.id,
               lotId: lot20?.id,
@@ -598,6 +610,80 @@ describe("job work flow end-to-end (test API)", () => {
     expect(orderRowsAfter.rows.find((r) => r.id === lineBlank?.id)?.stage).toBe(
       "ready",
     );
+  });
+
+  test("tare items reduce what a job work challan sent, box by box", async () => {
+    const api = createSampleApi();
+    const item = (id: string, weightKg: number, appliesTo: "cone" | "row") => ({
+      id,
+      label: id,
+      weightKg,
+      appliesTo,
+      oneTime: id === "once",
+    });
+    const box = (key: string, skipTareIds: string[]) => ({
+      key,
+      boxNo: "",
+      cones: "50",
+      grossKg: "60",
+      packingTareKg: "1",
+      skipTareIds,
+    });
+    const send = (grossKg: string) =>
+      api.request("/api/job-work/records", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Operation-Id": crypto.randomUUID(),
+          "X-Operation-Created-At": new Date().toISOString(),
+        },
+        body: JSON.stringify({
+          revision: null,
+          reason: "",
+          fields: {
+            companyId: "test-company",
+            date: "2026-12-21",
+            jobWorkerId: "test-owner",
+            jobWorkerName: "Shah Textiles",
+            deliveryLocationId: null,
+            deliveryLocationLabel: "",
+            remarks: "",
+            makeChallan: false,
+            typeId: null,
+            tareItems: [item("tube", 0.02, "cone"), item("once", 0.5, "row")],
+            lots: [
+              {
+                key: "lot",
+                lotNo: "",
+                denier: "150/48",
+                colorId: null,
+                colorLabel: "",
+                allocations: [],
+                redyeOf: [],
+                boxes: [{ ...box("a", []), grossKg }, box("b", ["once"])],
+              },
+            ],
+          },
+        }),
+      });
+    const saved = await send("60");
+    expect(saved.status).toBe(201);
+    const { id } = (await saved.json()) as { id: string };
+    const { record, lotStates } = (await (
+      await api.request(`/api/job-work/records/${id}?company=test-company`)
+    ).json()) as {
+      record: Record<string, unknown>;
+      lotStates: Array<{ sentKg: number }>;
+    };
+    // 1 + 50 x 0.02 + 0.5 = 2.5 on the first box, 2 on the second.
+    expect(record).toMatchObject({
+      totalGrossKg: 120,
+      totalLessKg: 4.5,
+      totalNetKg: 115.5,
+    });
+    expect(lotStates[0]?.sentKg).toBe(115.5);
+    // Tare above the gross weight is refused.
+    expect((await send("2")).status).toBe(400);
   });
 
   test("seeded test API covers every state including rejects, uncounted, no-order and In-House party", async () => {
@@ -729,7 +815,8 @@ describe("job work flow end-to-end (test API)", () => {
                       boxNo: "",
                       cones: "80",
                       grossKg: "80",
-                      tareKg: "0",
+                      packingTareKg: "0",
+                      skipTareIds: [],
                     },
                   ],
                 },
@@ -755,7 +842,8 @@ describe("job work flow end-to-end (test API)", () => {
                       boxNo: "",
                       cones: "100",
                       grossKg: "100",
-                      tareKg: "0",
+                      packingTareKg: "0",
+                      skipTareIds: [],
                     },
                   ],
                 },
@@ -919,7 +1007,8 @@ describe("job work flow end-to-end (test API)", () => {
                   boxNo: "",
                   cones: "6",
                   grossKg: "6",
-                  tareKg: "0",
+                  packingTareKg: "0",
+                  skipTareIds: [],
                 },
               ],
             },
@@ -976,7 +1065,8 @@ describe("job work flow end-to-end (test API)", () => {
                   boxNo: "",
                   cones: "5",
                   grossKg: "",
-                  tareKg: "",
+                  packingTareKg: "",
+                  skipTareIds: [],
                 },
               ],
             },
@@ -1032,8 +1122,8 @@ describe("job work flow end-to-end (test API)", () => {
               bags: "1",
               cones: "50",
               grossKg: "50",
-              baseTareKg: "",
-              lessKg: "0",
+              packingTareKg: "0",
+              skipTareIds: [],
               orderId: order.id,
               orderLineId: lineId,
               lotId: lot10?.id,

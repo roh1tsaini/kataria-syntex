@@ -274,7 +274,7 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
   await form.getByLabel("Lot number, lot 1").fill("KS-JW-ADDR");
   await form.getByLabel("Cones, lot 1, box 1").fill("5");
   await form.getByLabel("Gross weight, lot 1, box 1").fill("10");
-  await form.getByLabel("Tare weight, lot 1, box 1").fill("0.5");
+  await form.getByLabel("Packing tare, lot 1, box 1").fill("0.5");
   await form.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(form).toBeHidden();
   await page

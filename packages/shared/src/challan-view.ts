@@ -6,9 +6,8 @@ import type {
 } from "./delivery-challan-html";
 import type { MasterRecord } from "./masters";
 import type { ChallanRecord, TareItemSnapshot } from "./challan";
-import { challanRowWeights } from "./challan-core";
+import { boxNetKg, challanRowWeights } from "./challan-core";
 import type { TareRowInput } from "./challan-core";
-import { computeLotBoxNet } from "./flow-core";
 import type { JobWorkRecord } from "./job-work-flow";
 import { financialYearLabel } from "./print-format";
 
@@ -195,10 +194,12 @@ export function jobWorkView(
       if (alloc.orderNo.trim()) orderNos.add(alloc.orderNo.trim());
     }
     for (const box of lot.boxes) {
-      const netKg = computeLotBoxNet(box.grossKg, box.tareKg);
+      const netKg = boxNetKg(box, record.tareItems);
       const weighed = netKg !== null;
       const grossKg = weighed ? Number(box.grossKg) : null;
-      const lessKg = weighed ? Number(box.tareKg || 0) : null;
+      const lessKg = weighed
+        ? challanRowWeights(box, record.tareItems).lessKg
+        : null;
       rows.push({
         boxNo: box.boxNo,
         bags: null,

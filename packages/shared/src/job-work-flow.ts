@@ -15,7 +15,9 @@ import {
   null as zNull,
 } from "zod";
 import type { infer as ZodInfer, ZodType } from "zod";
+import { tareItemSnapshotSchema } from "./tare-item";
 import {
+  boxNetKg,
   MAX_CHALLAN_TYPE_NAME_LENGTH,
   MAX_OPERATION_NUMBER_LENGTH,
 } from "./challan-core";
@@ -24,7 +26,6 @@ import {
   ORDER_ROW_NEEDS,
   ORDER_ROW_STAGES,
   RETURN_REST_MODES,
-  computeLotBoxNet,
   type OrderRowNeeds,
   type OrderRowProgress,
 } from "./flow-core";
@@ -96,7 +97,9 @@ export const jobWorkBoxSchema = object({
   boxNo: text(32).default(""),
   cones: coneText.default(""),
   grossKg: kgText.default(""),
-  tareKg: kgText.default(""),
+  packingTareKg: kgText.default(""),
+  /** Tare items of the challan left out of this box. */
+  skipTareIds: array(id).max(50).default([]),
 });
 export type JobWorkBox = ZodInfer<typeof jobWorkBoxSchema>;
 
@@ -124,6 +127,7 @@ export const jobWorkFieldsSchema = object({
   makeChallan: boolean().default(true),
   /** The firm's own challan type; needed whenever a challan is made. */
   typeId: id.nullable().default(null),
+  tareItems: array(tareItemSnapshotSchema).max(50).default([]),
   lots: array(jobWorkLotInputSchema).min(1).max(50),
 }).superRefine((value, ctx) => {
   if (value.makeChallan && !value.typeId) {
@@ -166,11 +170,11 @@ export const jobWorkFieldsSchema = object({
       }
       boxKeys.add(box.key);
       const cones = box.cones ? Number(box.cones) : 0;
-      const net = computeLotBoxNet(box.grossKg, box.tareKg);
+      const net = boxNetKg(box, value.tareItems);
       if (box.grossKg && net !== null && net < 0) {
         ctx.addIssue({
           code: "custom",
-          path: ["lots", lotIndex, "boxes", boxIndex, "tareKg"],
+          path: ["lots", lotIndex, "boxes", boxIndex, "packingTareKg"],
           message: "Tare weight cannot exceed gross weight.",
         });
       }
@@ -214,6 +218,7 @@ export const jobWorkRecordSchema = object({
   typeId: id.nullable(),
   /** The type's name when the challan was made; blank without a challan. */
   typeName: text(MAX_CHALLAN_TYPE_NAME_LENGTH),
+  tareItems: array(tareItemSnapshotSchema).max(50),
   id,
   revision,
   updatedAt: iso.datetime(),

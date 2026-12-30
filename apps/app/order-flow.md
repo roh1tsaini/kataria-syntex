@@ -99,7 +99,7 @@ flowchart LR
 
 ## Agreed from the sample screens
 
-- **Making a Job Work Challan:** tick order rows, then Send. The app fills in job worker, color, denier, cones, lot and box numbers. Only weights are typed. Add box copies the last box's cones and tare.
+- **Making a Job Work Challan:** tick order rows, then Send. The app fills in job worker, color, denier, cones, lot and box numbers. Only weights are typed. Add box copies the last box's cones.
 - **Re-dyeing:** rejected cones show in one list inside Job Work. Tick them and the normal send form opens. They become a new lot. A reject can be removed from the list, for example when sold as scrap.
 
 ## Build order

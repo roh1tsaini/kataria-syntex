@@ -122,7 +122,8 @@ async function createJobWorkAndReturn(
                   boxNo: "",
                   cones: String(input.sentCones),
                   grossKg: String(input.sentCones + 5),
-                  tareKg: "5",
+                  packingTareKg: "5",
+                  skipTareIds: [],
                 },
               ],
             },
@@ -286,9 +287,9 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   const g1Gross = group1.locator('input[data-dc-field="grossKg"]').first();
   await expect(g1Gross).toBeFocused();
 
-  // Fill box 1 cones 50, gross 54.5, tare 4.5 -> net 50; press Enter on tare -> adds box 2 with cones 50 & tare 4.5 and focuses gross!
+  // Fill box 1 cones 50, gross 54.5, tare 4.5 -> net 50; press Enter on tare -> adds box 2 with cones 50, a blank packing tare, and focuses gross.
   const g1Cones = group1.locator('input[data-dc-field="cones"]').first();
-  const g1Tare = group1.locator('input[data-dc-field="tareKg"]').first();
+  const g1Tare = group1.locator('input[data-dc-field="packingTareKg"]').first();
   await g1Cones.fill("50");
   await g1Gross.fill("54.5");
   await g1Tare.fill("4.5");
@@ -299,8 +300,13 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
     group1.locator('input[data-dc-field="cones"]').nth(1),
   ).toHaveValue("50");
   await expect(
-    group1.locator('input[data-dc-field="tareKg"]').nth(1),
-  ).toHaveValue("4.5");
+    group1.locator('input[data-dc-field="packingTareKg"]').nth(1),
+  ).toHaveValue("");
+  await group1
+    .locator('input[data-dc-field="packingTareKg"]')
+    .nth(1)
+    .fill("4.5");
+  await group1.locator('input[data-dc-field="grossKg"]').nth(1).focus();
   await expect(
     group1.locator('input[data-dc-field="grossKg"]').nth(1),
   ).toBeFocused();

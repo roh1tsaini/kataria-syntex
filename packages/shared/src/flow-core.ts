@@ -6,6 +6,8 @@
  * cones, the same rules run in kg. Unknown values stay null and are never
  * shown as zero.
  */
+import { boxNetKg, challanRowWeights, type TareRowInput } from "./challan-core";
+import type { TareItemSnapshot } from "./tare-item";
 import { roundKg } from "./weight";
 
 /** `operation_sequences` counter codes, one per firm, never restarted. */
@@ -181,29 +183,12 @@ function parseOptionalNumber(
 }
 
 /**
- * Net weight of one job work box. Blank gross means no weight was taken (null),
- * never zero.
- */
-export function computeLotBoxNet(
-  grossKg: string | number | null | undefined,
-  tareKg: string | number | null | undefined,
-): number | null {
-  const gross = parseOptionalNumber(grossKg);
-  if (gross === null) return null;
-  const tare = parseOptionalNumber(tareKg) ?? 0;
-  return roundKg(gross - tare);
-}
-
-/**
  * Lot-level sent totals across its boxes. Unknown stays null when no box
  * records cones or no box records gross weight.
  */
 export function computeLotTotals(
-  boxes: readonly {
-    cones?: string | number | null;
-    grossKg?: string | number | null;
-    tareKg?: string | number | null;
-  }[],
+  boxes: readonly TareRowInput[],
+  tareItems: readonly TareItemSnapshot[],
 ): { sentCones: number | null; sentKg: number | null } {
   let hasCones = false;
   let conesSum = 0;
@@ -215,7 +200,7 @@ export function computeLotTotals(
       hasCones = true;
       conesSum += Math.round(cones);
     }
-    const net = computeLotBoxNet(box.grossKg, box.tareKg);
+    const net = boxNetKg(box, tareItems);
     if (net !== null) {
       hasKg = true;
       kgSum += net;
@@ -224,6 +209,30 @@ export function computeLotTotals(
   return {
     sentCones: hasCones ? Math.round(conesSum) : null,
     sentKg: hasKg ? roundKg(kgSum) : null,
+  };
+}
+
+/** What a whole job work record sent. Weights stay null when none was weighed. */
+export function jobWorkTotals(
+  lots: readonly { boxes: readonly TareRowInput[] }[],
+  tareItems: readonly TareItemSnapshot[],
+) {
+  const boxes = lots.flatMap((lot) => lot.boxes);
+  const { sentCones, sentKg } = computeLotTotals(boxes, tareItems);
+  const weighed = boxes
+    .filter((box) => boxNetKg(box, tareItems) !== null)
+    .map((box) => challanRowWeights(box, tareItems));
+  const sum = (pick: (row: (typeof weighed)[number]) => number) =>
+    weighed.length
+      ? roundKg(weighed.reduce((total, row) => total + pick(row), 0))
+      : null;
+  return {
+    totalLots: lots.length,
+    totalBoxes: boxes.length,
+    totalCones: sentCones,
+    totalGrossKg: sum((row) => row.grossKg),
+    totalLessKg: sum((row) => row.lessKg),
+    totalNetKg: sentKg,
   };
 }
 

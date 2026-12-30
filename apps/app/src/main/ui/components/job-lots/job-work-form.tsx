@@ -4,8 +4,8 @@
  * rejects for re-dyeing (`redye=`).
  *
  * Keyboard-first while weighing: Enter advances to the next field, pressing
- * Enter on the last field of a lot's last box adds a box copying cones and
- * tare from the last box and focuses gross weight.
+ * Enter on the last field of a lot's last box adds a box copying its cones
+ * and focuses gross weight.
  */
 import {
   useCallback,
@@ -32,6 +32,7 @@ import {
   type JobWorkRedyeRef,
   type OrderRowItem,
 } from "@kataria-syntex/shared/job-work-flow";
+import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
 import {
   challanDraftFieldsSchema,
   type ChallanDraftRecord,
@@ -62,6 +63,17 @@ import {
   useChallanTypeChoices,
 } from "@/lib/challan-types";
 import { registerAccountKey } from "@/lib/query";
+import { useTareOptions } from "@/lib/tare-options";
+import {
+  computeBoxMetrics,
+  patchTareSkips,
+  sumBoxMetrics,
+} from "@/ui/lib/weight-field";
+import {
+  TareBar,
+  boxLabel,
+  weightTotalsLine,
+} from "@/ui/components/tare-controls";
 import { masterListQuery } from "@/lib/masters-api";
 import { useMasters } from "@/store/masters";
 import {
@@ -122,13 +134,14 @@ type WorkerChallanQueueItem = {
   lots: LotDraft[];
 };
 
-function makeEmptyBox(copyFrom?: JobWorkBox): JobWorkBox {
+function makeEmptyBox(cones = ""): JobWorkBox {
   return {
     key: randomId(),
     boxNo: "",
-    cones: copyFrom?.cones ?? "",
+    cones,
     grossKg: "",
-    tareKg: copyFrom?.tareKg ?? "",
+    packingTareKg: "",
+    skipTareIds: [],
   };
 }
 
@@ -249,16 +262,11 @@ function buildQueueFromOrderRows(
         allocations: suggested.allocations,
         redyeOf: [],
         boxes: [
-          {
-            key: randomId(),
-            boxNo: "",
-            cones:
-              suggested.totalCones !== null && suggested.totalCones > 0
-                ? String(suggested.totalCones)
-                : "",
-            grossKg: "",
-            tareKg: "",
-          },
+          makeEmptyBox(
+            suggested.totalCones !== null && suggested.totalCones > 0
+              ? String(suggested.totalCones)
+              : "",
+          ),
         ],
         targetCones: suggested.totalCones,
         locked: false,
@@ -313,15 +321,7 @@ function buildLotCardsFromRedye(
         lotNo: entry.item.lotNo,
         cones: entry.cones,
       })),
-      boxes: [
-        {
-          key: randomId(),
-          boxNo: "",
-          cones: String(totalCones),
-          grossKg: "",
-          tareKg: "",
-        },
-      ],
+      boxes: [makeEmptyBox(String(totalCones))],
       targetCones: totalCones,
       locked: false,
     };
@@ -485,6 +485,21 @@ export function JobWorkForm({
     }
     return [makeEmptyLot()];
   });
+
+  const tareOptions = useTareOptions();
+  const [tareItems, setTareItems] = useState<TareItemSnapshot[]>(
+    () => draft?.tareItems ?? initialRecord?.tareItems ?? [],
+  );
+  const patchSkips = useCallback(
+    (change: Parameters<typeof patchTareSkips>[1]) =>
+      setLots((current) =>
+        current.map((lot) => ({
+          ...lot,
+          boxes: patchTareSkips(lot.boxes, change),
+        })),
+      ),
+    [],
+  );
 
   const nextNumbersQuery = useQuery({
     ...nextJobWorkNumbersQuery(account, companyId),
@@ -717,6 +732,7 @@ export function JobWorkForm({
       makeChallan,
       typeId,
       lots,
+      tareItems,
       reason,
     ],
     [
@@ -727,6 +743,7 @@ export function JobWorkForm({
       makeChallan,
       typeId,
       lots,
+      tareItems,
       reason,
     ],
   );
@@ -774,32 +791,30 @@ export function JobWorkForm({
     setLots((current) => current.filter((lot) => lot.key !== lotKey));
   }, []);
 
-  const addBox = useCallback(
-    (lotKey: string, copyFrom?: { cones: string; tareKg: string }) => {
-      const newBoxKey = randomId();
-      pendingFocusBoxRef.current = { lotKey, boxKey: newBoxKey };
-      setLots((current) =>
-        current.map((lot) => {
-          if (lot.key !== lotKey) return lot;
-          const last = copyFrom ?? lot.boxes.at(-1);
-          return {
-            ...lot,
-            boxes: [
-              ...lot.boxes,
-              {
-                key: newBoxKey,
-                boxNo: "",
-                cones: last?.cones ?? "",
-                grossKg: "",
-                tareKg: last?.tareKg ?? "",
-              },
-            ],
-          };
-        }),
-      );
-    },
-    [],
-  );
+  const addBox = useCallback((lotKey: string, copyFrom?: { cones: string }) => {
+    const newBoxKey = randomId();
+    pendingFocusBoxRef.current = { lotKey, boxKey: newBoxKey };
+    setLots((current) =>
+      current.map((lot) => {
+        if (lot.key !== lotKey) return lot;
+        const last = copyFrom ?? lot.boxes.at(-1);
+        return {
+          ...lot,
+          boxes: [
+            ...lot.boxes,
+            {
+              key: newBoxKey,
+              boxNo: "",
+              cones: last?.cones ?? "",
+              grossKg: "",
+              packingTareKg: "",
+              skipTareIds: [],
+            },
+          ],
+        };
+      }),
+    );
+  }, []);
 
   const updateBox = useCallback(
     (lotKey: string, boxKey: string, patch: Partial<JobWorkBox>) => {
@@ -857,6 +872,7 @@ export function JobWorkForm({
       remarks: remarks.trim(),
       makeChallan,
       typeId: makeChallan ? typeId : null,
+      tareItems,
       lots: lots.map((lot) => ({
         key: lot.key,
         ...(lot.id ? { id: lot.id } : {}),
@@ -873,7 +889,8 @@ export function JobWorkForm({
           boxNo: box.boxNo.trim(),
           cones: box.cones.trim(),
           grossKg: box.grossKg.trim(),
-          tareKg: box.tareKg.trim(),
+          packingTareKg: box.packingTareKg.trim(),
+          skipTareIds: box.skipTareIds,
         })),
       })),
     });
@@ -897,6 +914,7 @@ export function JobWorkForm({
     chosenType,
     initialRecord?.challanNo,
     lots,
+    tareItems,
     colorNameById,
   ]);
 
@@ -919,6 +937,7 @@ export function JobWorkForm({
       makeChallan,
       typeId: makeChallan ? typeId : null,
       typeName: makeChallan ? (chosenType?.name ?? "") : "",
+      tareItems,
       lots: lots.map((lot) => ({
         key: lot.key,
         lotNo: lot.lotNo.trim(),
@@ -1029,6 +1048,7 @@ export function JobWorkForm({
             setDeliveryLocationId(null);
           }
           setLots(nextItem.lots);
+          setTareItems([]);
           setRemarks("");
           prefillBaselineRef.current = true;
           return;
@@ -1050,6 +1070,12 @@ export function JobWorkForm({
       },
     );
   };
+
+  const weights = sumBoxMetrics(
+    lots.flatMap((lot) =>
+      lot.boxes.map((box) => computeBoxMetrics(box, tareItems)),
+    ),
+  );
 
   const title = isEditing
     ? initialRecord?.challanNo
@@ -1204,9 +1230,32 @@ export function JobWorkForm({
           </section>
 
           <section className="grid gap-(--space-3)" aria-label="Lots">
+            <TareBar
+              options={tareOptions}
+              items={tareItems}
+              rows={lots.flatMap((lot) =>
+                lot.boxes.map((box) => ({
+                  key: box.key,
+                  label: boxLabel(
+                    box.boxNo,
+                    autoNumbers.boxPreviews.get(box.key),
+                    lot.denier,
+                  ),
+                  skipTareIds: box.skipTareIds,
+                })),
+              )}
+              disabled={locked}
+              onChangeItems={(next) => {
+                setTareItems(next);
+                patchSkips({ keep: next });
+              }}
+              onSkip={(itemId, rowKeys, skip) =>
+                patchSkips({ itemId, rowKeys, skip })
+              }
+            />
             {(() => {
               const lotNodes = lots.map((lot, lotIndex) => {
-                const totals = computeLotTotals(lot.boxes);
+                const totals = computeLotTotals(lot.boxes, tareItems);
                 const autoLot = autoNumbers.lotPreviews.get(lot.key) ?? "";
                 const target = lot.targetCones;
                 const filledCones = totals.sentCones ?? 0;
@@ -1326,17 +1375,26 @@ export function JobWorkForm({
                     }}
                     groupId={lot.key}
                     groupLabel={`lot ${lotIndex + 1}`}
-                    rows={lot.boxes.map((box) => ({
-                      ...box,
-                      renderCones: (props) => (
-                        <ConesInputWithSuggestions
-                          {...props}
-                          companyId={companyId}
-                          denier={lot.denier}
-                          workerId={jobWorkerId}
-                        />
-                      ),
-                    }))}
+                    rows={lot.boxes.map((box) => {
+                      const { tare, netKg } = computeBoxMetrics(box, tareItems);
+                      return {
+                        ...box,
+                        tare,
+                        netKg,
+                        renderCones: (props) => (
+                          <ConesInputWithSuggestions
+                            {...props}
+                            companyId={companyId}
+                            denier={lot.denier}
+                            workerId={jobWorkerId}
+                          />
+                        ),
+                      };
+                    })}
+                    hasTareItems={tareItems.length > 0}
+                    onSkipTare={(boxKey, itemId, skip) =>
+                      patchSkips({ itemId, rowKeys: [boxKey], skip })
+                    }
                     boxPreviews={lot.boxes.map(
                       (box) => autoNumbers.boxPreviews.get(box.key) ?? "",
                     )}
@@ -1416,14 +1474,20 @@ export function JobWorkForm({
               return phone ? (
                 lotNodes
               ) : (
-                <BoxTable label="Lots and boxes">{lotNodes}</BoxTable>
+                <BoxTable
+                  label="Lots and boxes"
+                  hasTareItems={tareItems.length > 0}
+                >
+                  {lotNodes}
+                </BoxTable>
               );
             })()}
 
-            <div>
+            <div className="dc-groups-toolbar">
               <Button
                 type="button"
                 variant="outline"
+                size="sm"
                 disabled={locked}
                 onClick={() =>
                   setLots((current) => [...current, makeEmptyLot()])
@@ -1432,6 +1496,18 @@ export function JobWorkForm({
                 <Plus aria-hidden />
                 Add lot
               </Button>
+              {weights.grossKg > 0 && (
+                <p
+                  className="dc-totals-line"
+                  data-invalid={weights.hasNegativeNet || undefined}
+                  aria-live="polite"
+                >
+                  {weightTotalsLine(weights)}
+                  {weights.hasNegativeNet
+                    ? " · Tare exceeds gross on a box."
+                    : ""}
+                </p>
+              )}
             </div>
           </section>
 

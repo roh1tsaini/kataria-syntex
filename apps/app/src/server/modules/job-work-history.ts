@@ -1,4 +1,5 @@
 /** How Job Work reads in History. */
+import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
 import type {
   JobWorkAllocation,
   JobWorkLotRecord,
@@ -12,6 +13,8 @@ import {
   showCount,
   showDay,
   showKg,
+  showTareItems,
+  skippedTareNames,
   type HistoryFields,
   type HistoryRecord,
 } from "./history";
@@ -53,6 +56,7 @@ const recordFields = (record: JobWorkRecord): HistoryFields => ({
   "Job worker": record.jobWorkerName,
   "Delivery address": record.deliveryLocationLabel,
   Remarks: record.remarks,
+  "Tare items": showTareItems(record.tareItems),
   Challan: record.challanNo ?? "No challan",
 });
 
@@ -63,11 +67,15 @@ const lotFields = (lot: JobWorkLotRecord): HistoryFields => ({
   color: lot.colorLabel,
 });
 
-const boxFields = (box: Box): HistoryFields => ({
+const boxFields = (
+  box: Box,
+  tareItems: readonly TareItemSnapshot[],
+): HistoryFields => ({
   "box number": box.boxNo,
   cones: box.cones,
   "gross kg": box.grossKg,
-  "tare kg": box.tareKg,
+  "packing tare kg": box.packingTareKg,
+  "tare items left out": skippedTareNames(box, tareItems),
 });
 
 const boxSummary = (box: Box) =>
@@ -79,13 +87,17 @@ const cones = (count: number | null) =>
   count === null ? "Assigned" : `${showCount(count)} cones`;
 
 /** Boxes, order rows and re-dye sources inside one lot that stayed. */
-function lotDetailChanges(before: JobWorkLotRecord, after: JobWorkLotRecord) {
+function lotDetailChanges(
+  before: JobWorkLotRecord,
+  after: JobWorkLotRecord,
+  tareItems: readonly TareItemSnapshot[],
+) {
   const lot = `Lot ${after.lotNo}`;
   return [
     ...historyRowChanges<Box>(before.boxes, after.boxes, {
       id: (box) => box.key,
       name: (box) => `${lot}, box ${box.boxNo}`,
-      fields: boxFields,
+      fields: (box) => boxFields(box, tareItems),
       summary: boxSummary,
       order: `${lot}, box order`,
     }),
@@ -111,6 +123,7 @@ function lotDetailChanges(before: JobWorkLotRecord, after: JobWorkLotRecord) {
 }
 
 export function jobWorkChanges(before: JobWorkRecord, after: JobWorkRecord) {
+  const tareItems = [...before.tareItems, ...after.tareItems];
   const old = new Map(before.lots.map((lot) => [lot.id, lot]));
   // A record keeps names as they were when saved. A master renamed since is not
   // a change to this record.
@@ -146,7 +159,7 @@ export function jobWorkChanges(before: JobWorkRecord, after: JobWorkRecord) {
     }),
     ...after.lots.flatMap((lot) => {
       const earlier = old.get(lot.id);
-      return earlier ? lotDetailChanges(earlier, lot) : [];
+      return earlier ? lotDetailChanges(earlier, lot, tareItems) : [];
     }),
   ];
 }

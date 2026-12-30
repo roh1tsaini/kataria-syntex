@@ -223,8 +223,8 @@ test("challan tare controls, weight headings and suffixes fit every skin and lar
 }) => {
   await page.goto("/challans?task=new");
   const form = page.locator(`[data-work-page="challan-form"]`);
-  const tareStrip = form.getByRole("button", { name: /^Tare items/ });
-  await expect(tareStrip).toBeVisible();
+  const addTare = form.getByRole("button", { name: "Add tare", exact: true });
+  await expect(addTare).toBeVisible();
   const addonsIn = (scope: Locator) =>
     scope.locator('[data-slot="input-group-addon"]');
   const checkAcrossSkins = async (check: () => Promise<void>) => {
@@ -254,7 +254,7 @@ test("challan tare controls, weight headings and suffixes fit every skin and lar
     const boxLabels = form.locator('.br-card [data-slot="field-label"]');
     await expect(boxLabels.filter({ hasText: "Gross kg" })).toHaveCount(1);
     await checkAcrossSkins(async () => {
-      await expectTextFits(tareStrip);
+      await expectTextFits(addTare);
       for (const label of await boxLabels.all()) await expectTextFits(label);
     });
     // Custom challan rows carry the unit suffixes inside their sheet.
@@ -285,7 +285,7 @@ test("challan tare controls, weight headings and suffixes fit every skin and lar
     await expect(headings.filter({ hasText: "Gross kg" })).toHaveCount(1);
     await expect(headings.filter({ hasText: "Cones" })).toHaveCount(1);
     await checkAcrossSkins(async () => {
-      await expectTextFits(tareStrip);
+      await expectTextFits(addTare);
       for (const heading of await headings.all()) await expectTextFits(heading);
     });
   }

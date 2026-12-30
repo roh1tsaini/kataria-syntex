@@ -25,6 +25,7 @@ import {
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
+import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
 import { roundKg } from "@kataria-syntex/shared/weight";
 import type {
   JobWorkLotStateRecord,
@@ -205,11 +206,10 @@ async function fetchTrackerStoryData(
             hasCones = true;
             cones += Math.round(rowCones);
           }
-          const gross = Number(row.grossKg);
-          const tare = Number(row.lessKg ?? row.baseTareKg ?? "0");
-          if (Number.isFinite(gross)) {
-            netKg += Math.max(0, gross - (Number.isFinite(tare) ? tare : 0));
-          }
+          netKg += Math.max(
+            0,
+            challanRowWeights(row, detail.record.tareItems).netKg,
+          );
         }
         deliveries.push({
           challanId: link.id,
@@ -261,11 +261,10 @@ async function fetchTrackerStoryData(
             hasCones = true;
             cones += Math.round(rowCones);
           }
-          const gross = Number(row.grossKg);
-          const tare = Number(row.lessKg ?? row.baseTareKg ?? "0");
-          if (Number.isFinite(gross)) {
-            netKg += Math.max(0, gross - (Number.isFinite(tare) ? tare : 0));
-          }
+          netKg += Math.max(
+            0,
+            challanRowWeights(row, detail.record.tareItems).netKg,
+          );
         }
         deliveries.push({
           challanId: detail.record.id,

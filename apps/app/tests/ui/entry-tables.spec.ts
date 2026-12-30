@@ -100,7 +100,7 @@ test("wide Challan and Job Work tables keep units in headings and fit their fram
       name: "Delivery challan",
       open: () => page.goto("/challans?task=new"),
       table: page.getByRole("table", { name: "Yarn and boxes" }),
-      headings: ["Gross kg", "Tare kg", "Net kg"],
+      headings: ["Gross kg", "Packing tare", "Net kg"],
     },
     {
       name: "Custom challan",
@@ -110,13 +110,13 @@ test("wide Challan and Job Work tables keep units in headings and fit their fram
         await page.getByRole("option", { name: "Custom challan" }).click();
       },
       table: page.locator(".challan-entry-table"),
-      headings: ["Gross (kg)", "Base tare (kg)", "Tare (kg)", "Net (kg)"],
+      headings: ["Gross (kg)", "Packing tare (kg)", "Net (kg)"],
     },
     {
       name: "Job Work Challan",
       open: () => page.goto("/challans?task=new&type=job_work"),
       table: page.getByRole("table", { name: "Lots and boxes" }),
-      headings: ["Gross kg", "Tare kg", "Net kg"],
+      headings: ["Gross kg", "Packing tare", "Net kg"],
     },
   ];
   for (const { name, open, table, headings } of forms) {

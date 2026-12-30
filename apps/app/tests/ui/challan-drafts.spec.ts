@@ -1,5 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
-import { closeWork, expect, registerRows, test } from "./fixtures/app";
+import {
+  closeWork,
+  expect,
+  pickTareItems,
+  registerRows,
+  test,
+} from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 async function pickOption(
@@ -45,25 +51,12 @@ async function fillDraft(
     lotNo: string;
     grossKg: string;
     cones: string;
-    baseTareKg?: string;
     tareItem?: boolean;
     denier?: string;
   },
 ) {
   if (input.party) {
     await pickOption(page, form, "Party", "Shah", /Shah Textiles/, isMobile);
-  }
-  if (input.tareItem) {
-    await form.getByRole("button", { name: /^Tare items/ }).click();
-    await page.getByRole("checkbox", { name: /Paper tube/ }).click();
-    if (isMobile) {
-      await page
-        .getByRole("dialog", { name: "Tare items", exact: true })
-        .getByRole("button", { name: "Done", exact: true })
-        .click();
-    } else {
-      await page.keyboard.press("Escape");
-    }
   }
   await form
     .getByRole("button", { name: "Add yarn without an order", exact: true })
@@ -84,6 +77,7 @@ async function fillDraft(
     .locator('input[data-dc-field="grossKg"]')
     .first()
     .fill(input.grossKg);
+  if (input.tareItem) await pickTareItems(page, form, [/Paper tube/], isMobile);
 }
 
 test("draft saves on the server, reopens, converts once and deletes", async ({
@@ -97,16 +91,17 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
     lotNo: "DRAFT-UI-1",
     grossKg: "12.5",
     cones: "10",
-    baseTareKg: "0.2",
     tareItem: true,
     denier: "150/48",
   });
   // Paper tube 10 x 0.025 = 0.25; net 12.25.
   const firstGroup = form.locator(".dc-group-card").first();
   await expect(
-    firstGroup.locator('input[data-dc-field="tareKg"]').first(),
-  ).toHaveValue("0.25");
-  await expect(firstGroup.locator(".br-net").first()).toContainText("12.25");
+    firstGroup.getByRole("button", { name: /^Total tare, .*, 0\.25 kg$/ }),
+  ).toBeVisible();
+  await expect(firstGroup.locator(".br-net:not(.br-derived)")).toContainText(
+    "12.25",
+  );
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(form).toBeHidden();
 
@@ -246,7 +241,7 @@ test("Job Work Challan drafts convert from Challans", async ({
     await decimals.nth(1).fill("0.2");
   } else {
     await sendForm.getByLabel("Gross weight, lot 1, box 1").fill("5");
-    await sendForm.getByLabel("Tare weight, lot 1, box 1").fill("0.2");
+    await sendForm.getByLabel("Packing tare, lot 1, box 1").fill("0.2");
   }
   await sendForm
     .getByRole("button", { name: "Save draft", exact: true })

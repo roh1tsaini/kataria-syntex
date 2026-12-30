@@ -13,7 +13,6 @@ import {
   number as zNumber,
 } from "zod";
 import type { infer as ZodInfer } from "zod";
-import { TARE_APPLIES_TO } from "./master-normalize";
 import {
   CHALLAN_TYPES,
   MAX_CHALLAN_START_NUMBER,
@@ -23,10 +22,11 @@ import {
   MAX_SERIES_SUFFIX_LENGTH,
   challanRowWeights,
 } from "./challan-core";
+import { tareItemSnapshotSchema } from "./tare-item";
 import { jobWorkLotInputSchema, type JobWorkRecord } from "./job-work-flow";
-import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
 export { formatKgInput, tareBreakdown } from "./challan-core";
+export { tareItemSnapshotSchema, type TareItemSnapshot } from "./tare-item";
 export {
   TARE_APPLIES_TO,
   TARE_APPLIES_TO_LABELS,
@@ -51,17 +51,6 @@ const quantity = (max: number, whole = false) =>
 const count = quantity(1_000_000, true);
 const weight = quantity(100_000_000);
 
-export const tareItemSnapshotSchema = object({
-  id,
-  label: text(120).min(1),
-  weightKg: zNumber()
-    .nonnegative("Enter a weight of zero or more.")
-    .max(100_000)
-    .refine(hasAtMostThreeDecimals, weightPrecisionError()),
-  appliesTo: zEnum(TARE_APPLIES_TO).default("cone"),
-});
-export type TareItemSnapshot = ZodInfer<typeof tareItemSnapshotSchema>;
-
 const challanItem = object({
   key: id,
   boxNo: text(32),
@@ -72,8 +61,10 @@ const challanItem = object({
   bags: count,
   cones: count,
   grossKg: weight,
-  baseTareKg: weight.default(""),
-  lessKg: weight.nullable().default(null),
+  /** The box and its packing, weighed when it was packed; never the cones. */
+  packingTareKg: weight.default(""),
+  /** Tare items of the challan left out of this row. */
+  skipTareIds: array(id).max(50).default([]),
   orderId: id.nullable().default(null),
   orderLineId: id.nullable().default(null),
   lotId: id.nullable().default(null),
@@ -150,20 +141,16 @@ const record = {
   totalNetKg: zNumber(),
 };
 
-const storedTareItemSnapshotSchema = tareItemSnapshotSchema.extend({
-  appliesTo: zEnum(TARE_APPLIES_TO),
-});
-
 const storedChallanItem = challanItem.extend({
-  baseTareKg: weight,
-  lessKg: weight.nullable(),
+  packingTareKg: weight,
+  skipTareIds: array(id).max(50),
   orderId: id.nullable(),
   orderLineId: id.nullable(),
   lotId: id.nullable(),
 });
 
 export const challanRecordSchema = challan.extend({
-  tareItems: array(storedTareItemSnapshotSchema).max(50),
+  tareItems: array(tareItemSnapshotSchema).max(50),
   rows: array(storedChallanItem).min(1).max(100),
   ...record,
   typeName: text(MAX_CHALLAN_TYPE_NAME_LENGTH).min(1),
@@ -237,8 +224,8 @@ const draftRow = object({
   bags: draftText(24),
   cones: draftText(24),
   grossKg: draftText(24),
-  baseTareKg: draftText(24),
-  lessKg: string().trim().max(24).nullable().default(null),
+  packingTareKg: draftText(24),
+  skipTareIds: array(id).max(50).default([]),
   orderId: draftNullableId.default(null),
   orderLineId: draftNullableId.default(null),
   lotId: draftNullableId.default(null),

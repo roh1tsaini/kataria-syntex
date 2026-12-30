@@ -24,6 +24,7 @@
 - A user has a name, plus a phone number, an email or both. At least one of phone number and email is required.
 - Admins manage staff inside the app: add, edit, block and set access.
 - Each area is **Hidden**, **View** or **Edit** for each staff member. The areas are Orders, Job Work, Challans, Tracker, Color recipes and Masters.
+- Someone who can see Job Work but not Challans opens Challans too, and sees only the job work challans there.
 - Deleting is a separate switch for each staff member, off by default. It works only in areas where they have **Edit**, and restoring from the Recycle bin needs the same access.
 - New staff see nothing until an area is opened for them.
 - Staff with **Edit** can change any record in that area, not only their own.
@@ -295,7 +296,7 @@ flowchart LR
 - Saving a draft as a challan runs the normal validation for its challan type, assigns the challan number, applies its normal order effects, and removes the draft in one transaction. A draft cannot be converted twice.
 - Drafts are stored on the server per firm, so a draft made on a phone shows on the PC.
 - Anyone who can enter challans can create and edit drafts. Only those allowed to make challans can turn a draft into a challan.
-- Draft rows capture the same details as the challan rows they become: weights, base tare, cones, selected tare items (tubes), lot, box number, color and denier. They use the same automatic tare and net calculation as that challan type.
+- Draft rows capture the same details as the challan rows they become: weights, packing tare, cones, tare items, lot, box number, color and denier. They use the same automatic tare and net calculation as that challan type.
 - Box numbers are optional plain row details entered by the user. They have no automatic sequence, stock reservation or conflict check.
 
 ```mermaid
@@ -334,18 +335,32 @@ flowchart LR
 ## Weights and Tare
 
 - Every weight is in kilograms (kg) with up to 3 decimal places. There is no grams view or unit switch.
-- Field order everywhere: Gross -> Base tare -> Tare -> Net (read-only). Job Work Challan keeps Gross -> Tare -> Net.
-- **Net** stays auto-calculated and locked.
-- Blank or `0` Tare gives `Net = Gross`.
-- Read-only **Net** weight and other locked read-only fields sit in a distinct muted box with a thin softer border, not plain text on a line.
-- **Unified Tare** applies to Challan rows and Job Work Receive rows:
-  - One top `Tare items` multi-select strip picks the header items. Each option reads `Name · 0.1 kg · Per cone` or `Name · 0.35 kg · Per row`.
-  - Each row has optional `Base tare (kg)` (blank reads `0`) and editable `Tare (kg)`.
-  - Formula Tare = selected `Per cone` items x cones + selected `Per row` items + row `Base tare (kg)`.
-  - There is no `Manual` checkbox. Typing or clearing a row's Tare fixes it at that value (blank reads `0`) even when cones or header Tare items change; `Use formula` restores the formula.
-  - Hover on PC or tap on phone on a row's Tare opens the breakdown: each `Per cone` item with its cones and total, each `Per row` item, the row `Base tare`, and the total; `Entered directly` for fixed rows.
-  - Saved Challan detail headers show only the combined Tare total, with no `Tare items` or `Base tare` lines. Printed challans show only the combined `Tare Wt.` and `Total Tare Wt.`.
-- **Job Work Challan** keeps simple Gross -> Tare -> Net entry with a blank Tare reading `0`; it has no Tare items strip or Base tare.
+- The same rules apply to every challan type: job work, delivery and print only.
+
+### Packing tare and tare items
+
+- **Packing tare** is the weight of the box and its packing material, written down when that box is packed. It never includes the empty cones.
+- **Tare items** come from Masters. Each one is **Per cone** (multiplied by the row's cones) or **Per row** (one flat weight for the row).
+- A **one-time weight** works like a tare item for one challan only, per cone or per row. It is never added to Masters.
+- `Total tare = Packing tare + Per cone items x cones + Per row items`
+- `Net = Gross - Total tare`
+- Total tare and Net are always calculated. Nobody types over them. A blank Packing tare counts as `0`.
+- A chosen tare item applies to every row. It can be left out of any row, and that row's working shows it as left out.
+- Nothing is filled in beforehand: a new challan starts with no tare items, and a new box starts with a blank Packing tare.
+- A Per cone item deducts nothing from a row with no cones, and the row says so.
+- A saved challan keeps the tare items and weights it was made with, even when Masters change later.
+- Printed challans show only gross, total tare and net.
+
+```mermaid
+flowchart LR
+  Typed["Typed for each box: cones, gross, packing tare"] --> Sum["Total tare"]
+  Master["Tare items from Masters: per cone or per row"] --> Chosen["Chosen for the challan"]
+  Once["One-time weight: this challan only"] --> Chosen
+  Chosen --> Every{"Left out of this row?"}
+  Every -->|"No, the default"| Sum
+  Every -->|"Yes"| Skip["Not deducted here"]
+  Sum --> Net["Net = Gross - Total tare"]
+```
 
 ## Printing
 

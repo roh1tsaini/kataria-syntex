@@ -44,6 +44,7 @@
     "./stock-operation-core": "./src/stock-operation-core.ts",
     "./users": "./src/users.ts",
     "./validation": "./src/validation.ts",
+    "./tare-item": "./src/tare-item.ts",
     "./weight": "./src/weight.ts"
   },
   "scripts": {

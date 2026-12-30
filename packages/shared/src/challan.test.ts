@@ -11,8 +11,6 @@ import {
   MAX_OPERATION_NUMBER_LENGTH,
   MAX_SERIES_PREFIX_LENGTH,
   MAX_SERIES_SUFFIX_LENGTH,
-  challanRowWeights,
-  challanTareBreakdown,
   formatOperationNumber,
   readOperationNumber,
 } from "./challan-core";
@@ -27,8 +25,8 @@ const challanRow = {
   bags: "1",
   cones: "5",
   grossKg: "10",
-  baseTareKg: "",
-  lessKg: "0.5",
+  packingTareKg: "0.5",
+  skipTareIds: [] as string[],
 };
 
 const challan = {
@@ -219,7 +217,7 @@ describe("challan and job work links", () => {
   });
 });
 
-describe("challan tare formula", () => {
+describe("challan tare rules", () => {
   const looseRow = {
     key: "loose1",
     boxNo: "",
@@ -230,8 +228,7 @@ describe("challan tare formula", () => {
     bags: "1",
     cones: "20",
     grossKg: "25",
-    baseTareKg: "0.2",
-    lessKg: null as string | null,
+    packingTareKg: "0.2",
   };
   const tareItems = [
     {
@@ -242,164 +239,25 @@ describe("challan tare formula", () => {
     },
   ];
 
-  test("formula tare follows cones and header items", () => {
-    expect(challanRowWeights(looseRow, tareItems)).toEqual({
-      grossKg: 25,
-      lessKg: 2.2,
-      netKg: 22.8,
-    });
-    const breakdown = challanTareBreakdown(looseRow, tareItems);
-    expect(breakdown.mode).toBe("formula");
-    expect(breakdown.cones).toBe(20);
-    expect(breakdown.items).toEqual([
-      {
-        id: "tube-1",
-        label: "Paper tube",
-        weightKg: 0.1,
-        appliesTo: "cone",
-        totalKg: 2,
-      },
-    ]);
-    expect(breakdown.baseTareKg).toBe(0.2);
-    expect(breakdown.formulaLessKg).toBe(2.2);
-    expect(breakdown.lessKg).toBe(2.2);
-    expect(breakdown.netKg).toBe(22.8);
-  });
-
-  test("mixes per-cone and per-row items with the row base tare", () => {
-    const header = [
-      {
-        id: "tube-1",
-        label: "Paper tube",
-        weightKg: 0.1,
-        appliesTo: "cone" as const,
-      },
-      {
-        id: "tube-2",
-        label: "PVC tube",
-        weightKg: 0.042,
-        appliesTo: "cone" as const,
-      },
-      {
-        id: "box-1",
-        label: "Carton",
-        weightKg: 0.35,
-        appliesTo: "row" as const,
-      },
-    ];
-    const row = { ...looseRow, cones: "10", grossKg: "15", baseTareKg: "0.05" };
-    expect(challanRowWeights(row, header)).toEqual({
-      grossKg: 15,
-      lessKg: 1.82,
-      netKg: 13.18,
-    });
-    const breakdown = challanTareBreakdown(row, header);
-    expect(breakdown.items.map((item) => item.totalKg)).toEqual([
-      1, 0.42, 0.35,
-    ]);
-    expect(breakdown.baseTareKg).toBe(0.05);
-    expect(breakdown.formulaLessKg).toBe(1.82);
-  });
-
-  test("per-row items count with blank or zero cones while per-cone items read zero", () => {
-    const header = [
-      {
-        id: "tube-1",
-        label: "Paper tube",
-        weightKg: 0.1,
-        appliesTo: "cone" as const,
-      },
-      {
-        id: "box-1",
-        label: "Carton",
-        weightKg: 0.35,
-        appliesTo: "row" as const,
-      },
-    ];
-    for (const cones of ["", "0"]) {
-      const row = { ...looseRow, cones, baseTareKg: "" };
-      expect(challanRowWeights(row, header)).toEqual({
-        grossKg: 25,
-        lessKg: 0.35,
-        netKg: 24.65,
-      });
-      const breakdown = challanTareBreakdown(row, header);
-      expect(breakdown.mode).toBe("formula");
-      expect(breakdown.items.map((item) => item.totalKg)).toEqual([0, 0.35]);
-      expect(breakdown.formulaLessKg).toBe(0.35);
-    }
-  });
-
-  test("an empty header leaves the formula tare at zero", () => {
-    expect(challanRowWeights({ ...looseRow, baseTareKg: "" }, [])).toEqual({
-      grossKg: 25,
-      lessKg: 0,
-      netKg: 25,
-    });
-    expect(challanRowWeights(looseRow)).toEqual({
-      grossKg: 25,
-      lessKg: 0.2,
-      netKg: 24.8,
-    });
-    const breakdown = challanTareBreakdown({ ...looseRow, baseTareKg: "" }, []);
-    expect(breakdown.mode).toBe("zero");
-    expect(breakdown.items).toEqual([]);
-    expect(breakdown.formulaLessKg).toBe(0);
-  });
-
-  test("a typed row tare overrides the header formula but keeps it for edit mode", () => {
-    const direct = { ...looseRow, lessKg: "2.5" };
-    expect(challanRowWeights(direct, tareItems)).toEqual({
-      grossKg: 25,
-      lessKg: 2.5,
-      netKg: 22.5,
-    });
-    const directBreakdown = challanTareBreakdown(direct, tareItems);
-    expect(directBreakdown.mode).toBe("direct");
-    expect(directBreakdown.formulaLessKg).toBe(2.2);
-    expect(directBreakdown.lessKg).toBe(2.5);
-
-    const cleared = { ...looseRow, lessKg: "" };
-    expect(challanRowWeights(cleared, tareItems)).toEqual({
-      grossKg: 25,
-      lessKg: 0,
-      netKg: 25,
-    });
-    const clearedBreakdown = challanTareBreakdown(cleared, tareItems);
-    expect(clearedBreakdown.mode).toBe("direct");
-    expect(clearedBreakdown.formulaLessKg).toBe(2.2);
-    expect(clearedBreakdown.lessKg).toBe(0);
-
-    const zero = { ...looseRow, lessKg: "0" };
-    expect(challanRowWeights(zero, tareItems)).toEqual({
-      grossKg: 25,
-      lessKg: 0,
-      netKg: 25,
-    });
-    const zeroBreakdown = challanTareBreakdown(zero, tareItems);
-    expect(zeroBreakdown.mode).toBe("direct");
-    expect(zeroBreakdown.formulaLessKg).toBe(2.2);
-    expect(zeroBreakdown.lessKg).toBe(0);
-  });
-
-  test("challan schema defaults header tare and applies formula to null rows", () => {
+  test("a challan starts with no tare items and no row left out of any", () => {
     const parsed = challanFieldsSchema.parse({
       ...challan,
       rows: [looseRow],
     });
     expect(parsed.tareItems).toEqual([]);
-    expect(parsed.rows[0]?.baseTareKg).toBe("0.2");
-    expect(parsed.rows[0]?.lessKg).toBeNull();
+    expect(parsed.rows[0]?.packingTareKg).toBe("0.2");
+    expect(parsed.rows[0]?.skipTareIds).toEqual([]);
     const withFormula = challanFieldsSchema.parse({
       ...challan,
       tareItems,
       rows: [looseRow],
     });
-    expect(withFormula.tareItems).toEqual(tareItems);
-    expect(withFormula.rows[0]?.baseTareKg).toBe("0.2");
+    expect(withFormula.tareItems).toEqual([
+      { ...tareItems[0]!, oneTime: false },
+    ]);
   });
 
-  test("challan schema rejects a row whose header tare reaches its gross", () => {
+  test("challan schema rejects a row whose tare reaches its gross", () => {
     const tooHeavy = {
       ...challan,
       tareItems,

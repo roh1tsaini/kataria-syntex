@@ -3,6 +3,8 @@
  * reads. It is written in the transaction of the change it describes, is not a
  * version of the record, and is kept for HISTORY_RETENTION_DAYS.
  */
+import { TARE_APPLIES_TO_LABELS } from "@kataria-syntex/shared/challan-core";
+import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
 import { and, desc, eq, gte, lt, or } from "drizzle-orm";
 import {
   HISTORY_RETENTION_DAYS,
@@ -44,6 +46,28 @@ const MAX_FIELD_LENGTH = 80;
 const MAX_VALUE_LENGTH = 120;
 const MAX_NAME_LENGTH = 120;
 const MAX_TITLE_LENGTH = 200;
+
+/** Tare items as a person knows them, one-time weights included. */
+export const showTareItems = (items: readonly TareItemSnapshot[]): string =>
+  items
+    .map(
+      (item) =>
+        `${item.label} ${item.weightKg} kg ${TARE_APPLIES_TO_LABELS[item.appliesTo].toLowerCase()}`,
+    )
+    .join(", ");
+
+/** The tare items one row leaves out, by name. */
+export const skippedTareNames = (
+  row: { skipTareIds: readonly string[] },
+  items: readonly TareItemSnapshot[],
+): string =>
+  [
+    ...new Set(
+      items.flatMap((item) =>
+        row.skipTareIds.includes(item.id) ? [item.label] : [],
+      ),
+    ),
+  ].join(", ");
 
 /** A record's fields as shown to a person, in display order. Null is blank. */
 export type HistoryFields = Record<string, string | null>;

@@ -664,7 +664,8 @@ describe("History of job work", () => {
     boxNo: "1",
     cones: "10",
     grossKg: "30",
-    tareKg: "0",
+    packingTareKg: "0",
+    skipTareIds: [],
   };
   const saved = jobWorkRecordSchema.parse({
     companyId: "firm",
@@ -674,6 +675,7 @@ describe("History of job work", () => {
     typeId: "jw1",
     typeName: "Job Work Challan",
     remarks: "",
+    tareItems: [],
     id: "record-1",
     revision: 1,
     updatedAt: stamp,
@@ -776,6 +778,7 @@ describe("History of job work", () => {
     deliveryLocationLabel: "",
     remarks: "",
     makeChallan: true,
+    tareItems: [],
     typeId: "jw1",
     typeName: "Job Work Challan",
     lots: [keptLot],
@@ -999,7 +1002,8 @@ describe("History of challans", () => {
     bags: "1",
     cones: "10",
     grossKg: "10",
-    lessKg: "0",
+    packingTareKg: "0",
+    skipTareIds: [],
   };
   const rows = [row];
   const fields = {

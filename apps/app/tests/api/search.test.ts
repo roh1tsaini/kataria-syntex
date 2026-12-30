@@ -99,6 +99,7 @@ function mockRegisterRows() {
     deliveryLocationLabel: "",
     remarks: "",
     makeChallan: true,
+    tareItems: [],
     typeId: "jw1",
     typeName: "Job Work Challan",
     lots: [
@@ -120,7 +121,8 @@ function mockRegisterRows() {
             boxNo: "B-1",
             cones: "10",
             grossKg: "20",
-            tareKg: "0",
+            packingTareKg: "0",
+            skipTareIds: [],
           },
         ],
       },

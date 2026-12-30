@@ -559,7 +559,8 @@ const looseRow = (lotNo: string) => ({
   bags: "1",
   cones: "3",
   grossKg: "3",
-  lessKg: "0.2",
+  packingTareKg: "0.2",
+  skipTareIds: [],
 });
 
 describe("test job work and linked operations", () => {
@@ -596,7 +597,8 @@ describe("test job work and linked operations", () => {
               bags: "1",
               cones: "5",
               grossKg: "5",
-              lessKg: "0.2",
+              packingTareKg: "0.2",
+              skipTareIds: [],
             },
           ],
         },
@@ -992,8 +994,8 @@ describe("challan drafts", () => {
                 colorLabel: "Maroon 8016",
                 cones: "10",
                 grossKg: "10",
-                baseTareKg: "0.2",
-                lessKg: null,
+                packingTareKg: "0.2",
+                skipTareIds: [],
               },
             ],
           },
@@ -1004,14 +1006,14 @@ describe("challan drafts", () => {
     const { draft: edited } = (await updated.json()) as {
       draft: {
         revision: number;
-        rows: Array<{ boxNo: string; lotNo: string; baseTareKg: string }>;
+        rows: Array<{ boxNo: string; lotNo: string; packingTareKg: string }>;
       };
     };
     expect(edited.revision).toBe(2);
     expect(edited.rows[0]).toMatchObject({
       boxNo: "BOX-77",
       lotNo: "DRAFT-LOT-1",
-      baseTareKg: "0.2",
+      packingTareKg: "0.2",
     });
 
     const list = (await (
@@ -1093,8 +1095,8 @@ describe("challan drafts", () => {
           bags: "1",
           cones: "10",
           grossKg: "10",
-          baseTareKg: "0.2",
-          lessKg: null,
+          packingTareKg: "0.2",
+          skipTareIds: [],
         },
       ],
     };
@@ -1416,7 +1418,8 @@ describe("blank Dev mode", () => {
               bags: "1",
               cones: "1",
               grossKg: "5",
-              lessKg: "0.2",
+              packingTareKg: "0.2",
+              skipTareIds: [],
             },
           ],
         },
@@ -1472,7 +1475,8 @@ describe("blank Dev mode", () => {
                   boxNo: "",
                   cones: "2",
                   grossKg: "4",
-                  tareKg: "0.1",
+                  packingTareKg: "0.1",
+                  skipTareIds: [],
                 },
               ],
             },
