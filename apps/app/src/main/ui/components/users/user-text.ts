@@ -21,3 +21,18 @@ export function lastSeenText(at: string | null): string {
     ? fmtRelativeTime(at, { freshLabel: "Active now" }).text
     : "Never signed in";
 }
+
+/** The fields a refused save points at, in words. */
+export function userFieldErrors(
+  issues: { path: PropertyKey[]; message: string }[],
+) {
+  const errors: Partial<Record<"name" | "phone" | "email", string>> = {};
+  for (const issue of issues) {
+    const field = issue.path[0];
+    if (field === "name") errors.name = "Enter a name.";
+    else if (field === "email") errors.email = "Enter a valid email address.";
+    else if (issue.message === "phone_or_email_required")
+      errors.phone = "Give a phone number, an email or both.";
+  }
+  return errors;
+}

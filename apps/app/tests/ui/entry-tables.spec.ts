@@ -99,7 +99,9 @@ test("wide Challan and Job Work tables keep units in headings and fit their fram
     {
       name: "Delivery challan",
       open: () => page.goto("/challans?task=new"),
-      table: page.getByRole("table", { name: "Yarn and boxes" }),
+      table: page
+        .getByRole("group", { name: "Yarn and boxes" })
+        .getByRole("table"),
       headings: ["Gross kg", "Packing tare", "Net kg"],
     },
     {
@@ -115,7 +117,9 @@ test("wide Challan and Job Work tables keep units in headings and fit their fram
     {
       name: "Job Work Challan",
       open: () => page.goto("/challans?task=new&type=job_work"),
-      table: page.getByRole("table", { name: "Lots and boxes" }),
+      table: page
+        .getByRole("group", { name: "Lots and boxes" })
+        .getByRole("table"),
       headings: ["Gross kg", "Packing tare", "Net kg"],
     },
   ];

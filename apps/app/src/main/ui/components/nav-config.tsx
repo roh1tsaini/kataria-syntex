@@ -75,8 +75,8 @@ export const SECTIONS: NavSection[] = [
         icon: Trash,
       },
       {
-        to: "/history",
-        label: "History",
+        to: "/logs",
+        label: "Logs",
         icon: History,
       },
       {

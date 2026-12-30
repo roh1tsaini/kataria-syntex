@@ -40,23 +40,32 @@ export type ManagerRank =
   | { source: "app"; role: UserRole }
   | { source: "telegram"; trust: TelegramTrust };
 
-/** "details" is name, phone, email, reset, codes and devices; "authority" is role, access and blocking. */
-export type UserChange = "details" | "authority";
+/** "profile" is name, phone and email; "details" is reset, codes and devices; "authority" is role, access and blocking. */
+export type UserChange = "profile" | "details" | "authority";
 
 /**
  * In the app an admin manages staff and the developer manages admins and staff.
  * In Telegram both chats manage admins and staff. Only the developer's private
  * chat reaches the developer's account, and never its role, access or status.
+ * The developer changes their own name, phone and email in the app too. Nothing
+ * else about that account can be done there, so an open session cannot make
+ * itself a sign-in code.
  */
 export function mayManage(
   rank: ManagerRank,
   target: Readonly<{ role: UserRole }>,
   change: UserChange,
 ): boolean {
+  if (
+    rank.source === "app" &&
+    rank.role === "developer" &&
+    target.role === "developer"
+  )
+    return change === "profile";
   if (rank.source === "app")
     return canManageUser({ role: rank.role, access: NO_ACCESS }, target);
   if (target.role !== "developer") return true;
-  return rank.trust === "developer" && change === "details";
+  return rank.trust === "developer" && change !== "authority";
 }
 
 export type Authority = Readonly<{

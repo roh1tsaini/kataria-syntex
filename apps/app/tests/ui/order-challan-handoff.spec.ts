@@ -31,7 +31,9 @@ test("Make delivery challan on an order row opens a challan holding that row", a
   await expect(
     page
       .getByRole("menuitem", { name: "Reopen row", exact: true })
-      .or(page.getByRole("button", { name: "Reopen row", exact: true })),
+      .or(page.getByRole("button", { name: "Reopen row", exact: true }))
+      // On a PC the row behind the menu has the same button.
+      .first(),
   ).toBeVisible();
   await expect(
     page

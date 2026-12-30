@@ -20,7 +20,7 @@ const SCREENS: { name: string; path: string }[] = [
   { name: "Colors", path: "/masters?list=color" },
   { name: "Color recipes", path: "/color-recipes" },
   { name: "Recycle bin", path: "/recycle-bin" },
-  { name: "History", path: "/history" },
+  { name: "Logs", path: "/logs" },
   { name: "Users", path: "/users" },
   { name: "Connected devices", path: "/settings?section=devices" },
   { name: "New order", path: "/orders?task=new" },

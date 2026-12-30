@@ -94,6 +94,8 @@ describe("the app: who may change whom", () => {
       for (const [name, operation] of Object.entries(EVERY)) {
         // Access on an admin changes nothing, so there is nothing to refuse.
         if (name === "access" && PEOPLE[target].role !== "staff") continue;
+        // Their own account has its own rule, tested below.
+        if (manager === "developer" && target === "developer") continue;
         // An admin never makes anyone an admin.
         const ok =
           allowed[manager].includes(target) &&
@@ -114,7 +116,6 @@ describe("the app: who may change whom", () => {
   test.each([
     ["admin", "admin"],
     ["admin", "self"],
-    ["developer", "self"],
   ] as const)("a %s cannot change %s", async (manager, what) => {
     const t = world();
     const target = what === "self" ? manager : "admin2";
@@ -122,6 +123,23 @@ describe("the app: who may change whom", () => {
       await expect(
         operation(t, appManager(manager), target),
       ).rejects.toBeInstanceOf(AuthorizationError);
+  });
+
+  test("the developer changes only their own name, phone and email", async () => {
+    for (const [name, operation] of Object.entries(EVERY)) {
+      if (name === "access") continue;
+      const t = world();
+      const before = userRow(t, "developer");
+      const work = operation(t, appManager("developer"), "developer");
+      if (name === "rename" || name === "phone") {
+        await work;
+        expect(userRow(t, "developer")).not.toEqual(before);
+        expect(history(t).at(-1)?.action).toBe("edited");
+      } else {
+        await expect(work).rejects.toBeInstanceOf(AuthorizationError);
+        expect(userRow(t, "developer")).toEqual(before);
+      }
+    }
   });
 
   test.each([

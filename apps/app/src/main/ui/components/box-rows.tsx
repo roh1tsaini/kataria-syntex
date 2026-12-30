@@ -18,7 +18,7 @@ import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { PackSwitch } from "./pack-switch";
 import { TareWorking } from "./tare-controls";
-import "./box-rows.css";
+import { LotHead, LotTable, boxColumns, type LotCell } from "./box-table-parts";
 
 export type BoxRowField = "boxNo" | "cones" | "grossKg" | "packingTareKg";
 
@@ -90,76 +90,15 @@ type BoxRowsProps = {
   footerNote?: ReactNode;
   /** Optional content rendered on the left of the footer row beside Add box. */
   footerStart?: ReactNode;
-  /**
-   * Wide layout: the lot's heading. Its lot number, denier, color and order
-   * stand once above all its boxes.
-   */
-  lead: ReactNode;
+  /** Wide layout: lot number, denier and color, once above all its boxes. */
+  lotCells: readonly LotCell[];
+  /** Wide layout: the lot's order and badges, under its details. */
+  lotNote?: ReactNode;
   /** Wide layout: attributes for the lot's row group. */
   groupProps?: { className?: string; [attribute: `data-${string}`]: string };
   /** Wide layout: removes the whole lot from its heading. */
   onRemoveGroup?: () => void;
 };
-
-/** Box or bag, number, cones, gross, packing tare, net and actions. */
-const TABLE_COLUMNS = 7;
-/** Total tare, once the challan deducts any item. */
-const TARE_COLUMNS = 1;
-
-/** The one wide table every lot's box rows share, so headings print once. */
-export function BoxTable({
-  label,
-  hasTareItems,
-  children,
-}: {
-  label: string;
-  hasTareItems: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div className="entry-table-frame">
-      <div className="entry-table-wrap">
-        <table
-          className="entry-table br-table"
-          data-tare-items={hasTareItems || undefined}
-          aria-label={label}
-        >
-          <thead>
-            <tr>
-              <th scope="col" className="br-col-pack">
-                Box / Bag
-              </th>
-              <th scope="col" className="br-col-box">
-                Number
-              </th>
-              <th scope="col" className="entry-th-num br-col-count">
-                Cones
-              </th>
-              <th scope="col" className="entry-th-num br-col-weight">
-                Gross kg
-              </th>
-              <th scope="col" className="entry-th-num br-col-weight">
-                Packing tare
-              </th>
-              {hasTareItems && (
-                <th scope="col" className="entry-th-num br-col-weight">
-                  Total tare
-                </th>
-              )}
-              <th scope="col" className="entry-th-num br-col-weight">
-                Net kg
-              </th>
-              <th scope="col" className="entry-th-actions">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          {children}
-        </table>
-      </div>
-    </div>
-  );
-}
 
 const FIELD_ORDER: readonly BoxRowField[] = [
   "boxNo",
@@ -191,7 +130,8 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
     onRemove,
     footerNote,
     footerStart,
-    lead,
+    lotCells,
+    lotNote,
     groupProps,
     onRemoveGroup,
   },
@@ -475,19 +415,6 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
         </td>
         <td className="entry-cell-actions">
           <span className="br-actions">
-            {isLast && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={disabled}
-                aria-label={`${addLabel}, ${groupLabel}`}
-                onClick={handleAdd}
-              >
-                <Plus aria-hidden />
-                <span className="br-add-text">Box</span>
-              </Button>
-            )}
             {rows.length > 1 && (
               <button
                 type="button"
@@ -506,45 +433,56 @@ export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
   });
 
   if (!phone) {
-    const columns = TABLE_COLUMNS + (hasTareItems ? TARE_COLUMNS : 0);
+    const columns = boxColumns(hasTareItems);
     return (
-      <tbody
-        {...groupProps}
-        aria-label={groupLabel}
-        ref={(node) => {
+      <LotTable
+        label={groupLabel}
+        hasTareItems={hasTareItems}
+        frameProps={groupProps}
+        frameRef={(node) => {
           rootRef.current = node;
         }}
       >
-        <tr className="entry-row-sub br-lot-row">
-          <td colSpan={columns}>
-            <div className="br-lot">
-              {lead}
-              {onRemoveGroup && (
-                <button
-                  type="button"
-                  className="entry-row-remove br-lot-remove"
-                  disabled={disabled}
-                  aria-label={`Remove ${groupLabel}`}
-                  onClick={onRemoveGroup}
-                >
-                  <Trash aria-hidden />
-                </button>
-              )}
+        <LotHead
+          columns={columns}
+          cells={lotCells}
+          note={lotNote}
+          end={{
+            content: onRemoveGroup && (
+              <button
+                type="button"
+                className="entry-row-remove"
+                disabled={disabled}
+                aria-label={`Remove ${groupLabel}`}
+                onClick={onRemoveGroup}
+              >
+                <Trash aria-hidden />
+              </button>
+            ),
+          }}
+        />
+        {boxRows}
+        <tr className="entry-row-sub">
+          <td colSpan={columns.length + 1}>
+            <div className="br-meta">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="br-add"
+                disabled={disabled}
+                aria-label={`${addLabel}, ${groupLabel}`}
+                onClick={handleAdd}
+              >
+                <Plus aria-hidden />
+                {addLabel}
+              </Button>
+              {footerStart}
+              {footerNote}
             </div>
           </td>
         </tr>
-        {boxRows}
-        {(footerStart || footerNote) && (
-          <tr className="entry-row-sub">
-            <td colSpan={columns}>
-              <div className="br-meta">
-                {footerStart}
-                {footerNote}
-              </div>
-            </td>
-          </tr>
-        )}
-      </tbody>
+      </LotTable>
     );
   }
 

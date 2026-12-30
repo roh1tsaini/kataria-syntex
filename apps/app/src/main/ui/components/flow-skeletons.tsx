@@ -619,17 +619,13 @@ export function TrackerRowsSkeleton({
   );
 }
 
-/* History ------------------------------------------------------------------ */
+/* Logs --------------------------------------------------------------------- */
 
-/** History's day heading and change rows while they load. */
+/** The logs' day heading and change rows while they load. */
 export function HistoryRowsSkeleton() {
-  const rows = loadingRows("History", 6);
+  const rows = loadingRows("Logs", 6);
   return (
-    <div
-      className="register-loading"
-      role="status"
-      aria-label="Loading History…"
-    >
+    <div className="register-loading" role="status" aria-label="Loading logs…">
       {rows === 0 ? (
         <EmptyLoading />
       ) : (

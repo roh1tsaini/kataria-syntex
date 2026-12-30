@@ -301,6 +301,7 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
   ["GET /api/history", "/api/history", "manager"],
   ["GET /api/users", "/api/users", "manager"],
   ["POST /api/users", "/api/users", "manager"],
+  ["PUT /api/users/me", "/api/users/me", "manager"],
   ["PUT /api/users/:id", `/api/users/${id}`, "manager"],
   ["POST /api/users/:id/block", `/api/users/${id}/block`, "manager"],
   ["POST /api/users/:id/unblock", `/api/users/${id}/unblock`, "manager"],

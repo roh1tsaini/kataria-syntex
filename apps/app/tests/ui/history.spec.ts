@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 
 const phoneLayout = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 
-/** Two edits and a delete on shared masters, so History has all three. */
+/** Two edits and a delete on shared masters, so Logs has all three. */
 async function changeColors(
   sampleApi: Parameters<Parameters<typeof test>[2]>[0]["sampleApi"],
 ) {
@@ -63,7 +63,7 @@ test("shows changes by day with only the changed fields, and filters them", asyn
   sampleApi,
 }) => {
   const { first, second } = await changeColors(sampleApi);
-  await page.goto("/history");
+  await page.goto("/logs");
   const list = page.getByRole("list", { name: "Changes" });
   await expect(
     list.getByRole("heading", { name: "Today", exact: true }),
@@ -92,17 +92,17 @@ test("searches what changed and says when nothing has", async ({
   page,
   sampleApi,
 }) => {
-  await page.goto("/history");
+  await page.goto("/logs");
   await expect(page.getByText("No changes yet")).toBeVisible();
   if (phoneLayout(page)) return;
   await changeColors(sampleApi);
   await page.goto("/orders");
-  await page.goto("/history");
-  await page.getByRole("searchbox", { name: "Search history" }).fill("teal");
+  await page.goto("/logs");
+  await page.getByRole("searchbox", { name: "Search logs" }).fill("teal");
   const list = page.getByRole("list", { name: "Changes" });
   await expect(list.getByRole("article")).toHaveCount(1);
   await page
-    .getByRole("searchbox", { name: "Search history" })
+    .getByRole("searchbox", { name: "Search logs" })
     .fill("nothing like this");
   await expect(page.getByText("No matching records")).toBeVisible();
 });

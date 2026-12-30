@@ -7,6 +7,7 @@ import { uuid } from "zod";
 import { canManageUser, USER_ROLES } from "@kataria-syntex/shared/access";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import {
+  profileInputSchema,
   userInputSchema,
   type ManagedUser,
 } from "@kataria-syntex/shared/users";
@@ -68,6 +69,17 @@ usersRoute.post("/", async (c) => {
     body.data,
   );
   return c.json({ user: { ...user, lastSeenAt: null } });
+});
+
+/** Nobody else can change the developer's account, so it is their own here. */
+usersRoute.put("/me", async (c) => {
+  const body = profileInputSchema.safeParse(
+    await c.req.json().catch(() => null),
+  );
+  if (!body.success) return apiError(c, "invalid_request", 400);
+  const auth = c.get("auth");
+  await updateUser(getDb(c.env), appManager(auth), auth.userId, body.data);
+  return c.json({ ok: true });
 });
 
 usersRoute.put("/:id", async (c) => {

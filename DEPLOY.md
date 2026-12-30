@@ -186,7 +186,7 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 
 - Connection transport: the Worker uses TiDB's HTTPS SQL gateway; `migrate-db.ts` uses MySQL over TLS with certificate verification. Ensure the owner's machine and CI runner have network access to the instance.
 - Start empty: there is no live business data and no backward-compatibility requirement. Initial setup runs through the developer's private `/start` (or `/setup`) button flow on an empty database ([spec.md](apps/app/spec.md#people-access-and-telegram-control)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements).
-- Scheduled maintenance: the app Worker runs a daily cron (`30 20 * * *`, 02:00 India time) for diagnostics retention, auth state cleanup, stock operation cleanup and History entries older than 90 days. Keep it daily: each run wakes TiDB, which spends request units while awake.
+- Scheduled maintenance: the app Worker runs a daily cron (`30 20 * * *`, 02:00 India time) for diagnostics retention, auth state cleanup, stock operation cleanup and Logs entries older than 90 days. Keep it daily: each run wakes TiDB, which spends request units while awake.
 - Diagnostics D1 setup (live operation, paused until the owner authorizes the rollout): the prepared schema is `apps/app/diagnostics-migrations/0001_diagnostics.sql`, and the optional `DIAGNOSTICS_DB` binding stays unprovisioned until then.
 - Pre-production live verification (after authorized setup):
   - TiDB HTTP interactive transactions are marked experimental; local contract tests do not prove live database correctness.

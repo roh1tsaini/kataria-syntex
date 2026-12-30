@@ -8,93 +8,107 @@
   min-width: 0;
 }
 
-/* ── Wide: one entry table for the whole challan ─────────────────────────── */
+/* ── Wide: one card per lot, every card on the same columns ──────────────── */
+
+.br-lots {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
 
 @media (width >= 768px) {
-  .entry-table.br-table {
-    min-width: calc(50rem * var(--text-scale));
+  .entry-table:is(.br-table, .br-saved-table) {
     table-layout: fixed;
   }
-  /* The number columns share what the switch and the actions leave. */
-  .entry-table.br-table .br-col-pack {
-    width: calc(7.5rem * var(--text-scale));
+  .entry-table.br-table {
+    min-width: calc(50rem * var(--text-scale));
   }
-  .entry-table.br-table thead th.entry-th-actions,
-  .entry-table.br-table tbody tr > td.entry-cell-actions {
-    width: 7.75rem;
+  .entry-table.br-saved-table {
+    font-variant-numeric: tabular-nums;
   }
-  .entry-table.br-table tbody tr > td {
-    padding-block: var(--space-1-5);
+  .br-table .br-col-pack {
+    width: calc(9rem * var(--text-scale));
   }
-  /* Boxes of one lot read as one block: only lots are divided. */
-  .entry-table.br-table tbody tr + tr > td {
-    border-top: 0;
-    padding-top: 0;
+  .br-table .br-col-actions {
+    width: 3.25rem;
   }
-  .entry-table:is(.br-table, .br-saved-table) tbody tr.br-lot-row + tr > td {
-    padding-top: var(--space-2);
-  }
-  /* A heading or a note is as tall as its content, not a register row. */
+  /* A card is quiet: no bands, and one line between a lot and its boxes. */
   .entry-table:is(.br-table, .br-saved-table) tbody tr {
     height: auto;
   }
-  /* The lot's heading: one band with what every box under it shares. */
-  .entry-table:is(.br-table, .br-saved-table) tbody tr.br-lot-row > td {
+  .entry-table:is(.br-table, .br-saved-table) tbody tr > :is(td, th) {
     height: auto;
-    padding-block: var(--space-1-5);
-    background: color-mix(in srgb, var(--muted) 55%, var(--card));
-  }
-  .br-lot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1-5) var(--space-4);
-    min-width: 0;
-  }
-  .br-lot > [data-slot="field"] {
-    width: auto;
-    flex: 0 1 auto;
-    flex-direction: row;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .br-lot [data-slot="field-label"] {
-    width: auto;
-    flex: none;
-    color: var(--muted-foreground);
-    font-size: var(--text-meta);
-  }
-  .br-lot > [data-slot="field"] > :not([data-slot="field-label"]) {
-    width: calc(12rem * var(--text-scale));
-  }
-  .br-lot > .br-lot-number > :not([data-slot="field-label"]) {
-    width: calc(6.5rem * var(--text-scale));
-  }
-  .br-lot-remove {
-    margin-inline-start: auto;
-  }
-  .entry-table.br-table tbody + tbody > tr:first-child > td {
-    border-top: var(--border-w) solid var(--border);
-  }
-}
-
-/* A saved challan: the same table, read-only and tighter. */
-@media (width >= 768px) {
-  .entry-table.br-saved-table {
-    /* Equal columns, so the loading frame and the saved boxes line up. */
-    table-layout: fixed;
-    font-variant-numeric: tabular-nums;
-  }
-  .entry-table.br-saved-table tbody tr > td {
-    height: auto;
-    padding-block: var(--space-1-5);
-  }
-  .entry-table.br-saved-table tbody tr + tr > td {
     border-top: 0;
-    padding-top: 0;
+    padding: 0 var(--space-2) var(--space-2);
   }
-  .entry-table.br-saved-table tbody + tbody > tr:first-child > td {
+  .entry-table:is(.br-table, .br-saved-table)
+    tbody
+    tr
+    > :is(td, th):first-child {
+    padding-inline-start: var(--space-4);
+  }
+  .entry-table.br-saved-table tbody tr > :is(td, th):last-child {
+    padding-inline-end: var(--space-4);
+  }
+  .entry-table:is(.br-table, .br-saved-table) tbody tr:first-child > td {
+    padding-top: var(--space-4);
+  }
+  .entry-table:is(.br-table, .br-saved-table) tbody tr.br-lot-row > td {
+    padding-bottom: var(--space-4);
+  }
+  .entry-table:is(.br-table, .br-saved-table) tbody tr:last-child > td {
+    padding-bottom: var(--space-3);
+  }
+  .entry-table:is(.br-table, .br-saved-table) tbody tr.br-head-row > th {
     border-top: var(--border-w) solid var(--border);
+    padding-top: var(--space-3);
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: var(--text-dense);
+    font-weight: 400;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .entry-table:is(.br-table, .br-saved-table)
+    tbody
+    tr.br-head-row
+    > th.entry-th-num {
+    text-align: right;
+  }
+  /* A heading ends where the figures typed under it end. */
+  .entry-table.br-table tbody tr.br-head-row > th.entry-th-num {
+    padding-inline-end: calc(var(--space-2) * 2 + var(--border-w));
+  }
+  /* What the app works out is plain text, so only fields look like fields. */
+  .entry-table.br-table td .br-net {
+    border-color: transparent;
+    background: transparent;
+    padding-inline: var(--space-2);
+  }
+  .entry-table.br-table td .br-net:not(.br-derived) {
+    font-weight: 500;
+  }
+  /* Lot labels and box headings are one kind of text. */
+  .br-lot-row [data-slot="field"] {
+    gap: var(--space-1-5);
+  }
+  .br-lot-row [data-slot="field-label"] {
+    color: var(--muted-foreground);
+    font-size: var(--text-dense);
+    font-weight: 400;
+  }
+  .entry-table .br-lot-row .entry-row-remove {
+    margin-top: calc(
+      var(--text-dense) * var(--leading-body) + var(--space-1-5)
+    );
+  }
+  .entry-table.br-table td.entry-cell-actions {
+    text-align: end;
+  }
+  /* The plus stands on the card's own left edge. */
+  .br-add[data-slot="button"] {
+    margin-inline-start: calc(-1 * var(--space-4));
+    color: var(--primary);
   }
 }
 
@@ -111,21 +125,8 @@
   .entry-table.br-table {
     min-width: calc(40rem * var(--text-scale));
   }
-  .entry-table.br-table .br-col-pack {
-    width: calc(6.25rem * var(--text-scale));
-  }
-  .entry-table.br-table thead th.entry-th-actions,
-  .entry-table.br-table tbody tr > td.entry-cell-actions {
-    width: 5.25rem;
-  }
-  .entry-table.br-table :is(thead th, tbody tr > td) {
-    padding-inline: var(--space-1);
-  }
-  .entry-table.br-table thead th:first-child {
-    padding-inline-start: var(--space-3);
-  }
-  .br-add-text {
-    display: none;
+  .br-table .br-col-pack {
+    width: calc(7.75rem * var(--text-scale));
   }
 }
 
@@ -147,24 +148,19 @@
 .entry-table.br-table .br-meta .dc-progress-main {
   font-size: var(--text-dense);
 }
-.entry-table.br-table .entry-row-sub > td {
-  height: auto;
-  padding-bottom: var(--space-2);
-}
-
-/* Fixed yarn details of a lot that came from an order. */
+/* A fixed detail of a lot stands like a field: its name, then its value. */
 .br-lot-fact {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1-5);
-  font-weight: 500;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.br-lot-fact > span,
-.br-lot-note {
+.br-lot-label {
   color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-weight: 400;
+  font-size: var(--text-dense);
+}
+.br-lot-value {
+  font-weight: 500;
 }
 
 .br-actions {

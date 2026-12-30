@@ -91,7 +91,7 @@ import {
   type DeliveryBoxErrors,
   type DeliveryGroup,
 } from "@/ui/components/challan-delivery-groups";
-import { BoxTable } from "@/ui/components/box-rows";
+import { LotCards } from "@/ui/components/box-table-parts";
 import {
   ChallanFoot,
   EMPTY_CHALLAN_TOTALS,
@@ -2423,12 +2423,7 @@ export function ChallanForm({
                 return phone ? (
                   <div className="dc-groups">{cards}</div>
                 ) : (
-                  <BoxTable
-                    label="Yarn and boxes"
-                    hasTareItems={tareItems.length > 0}
-                  >
-                    {cards}
-                  </BoxTable>
+                  <LotCards label="Yarn and boxes">{cards}</LotCards>
                 );
               })()}
 

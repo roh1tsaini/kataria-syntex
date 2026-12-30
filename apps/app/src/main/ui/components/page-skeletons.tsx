@@ -89,6 +89,7 @@ import { SettingsTile } from "@/ui/components/settings-group";
 import { SettingsPaneSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Kbd } from "@/ui/components/ui/kbd";
 import { Button } from "@/ui/components/ui/button";
+import { DotsButton } from "@/ui/components/dots-button";
 import { Card } from "@/ui/components/ui/card";
 import {
   AndroidGlyph,
@@ -143,18 +144,13 @@ function BootMoreAction({ label }: { label: string }) {
   useMoreFabOffset(phone && host !== null, host, triggerRef);
   if (!phone || !host) return null;
   return createPortal(
-    <Button
+    <DotsButton
+      place="bar"
       ref={triggerRef}
-      type="button"
-      variant="outline"
-      size="icon"
-      shape="circle"
       className="more-menu-fab"
       aria-label={label}
       disabled
-    >
-      <Ellipsis aria-hidden />
-    </Button>,
+    />,
     host,
   );
 }
@@ -189,17 +185,13 @@ function StaticPageActions({
   if (!more) return capsule;
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        shape="circle"
+      <DotsButton
+        place="bar"
+
         aria-label={more}
         title={more}
         disabled
-      >
-        <Ellipsis aria-hidden />
-      </Button>
+      />
       {capsule}
     </div>
   );
@@ -576,14 +568,14 @@ function RecycleBinSkeleton() {
 
 function HistorySkeleton() {
   return (
-    <PageLayout role="status" aria-label="Loading History…">
-      <StaticPageHeader title="History" />
+    <PageLayout role="status" aria-label="Loading logs…">
+      <StaticPageHeader title="Logs" />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           showSort={false}
-          title="History"
+          title="Logs"
           srOnlyTitle
-          searchLabel="Search history"
+          searchLabel="Search logs"
           placeholder="Search what changed or who"
         />
         <RegisterCard>
@@ -643,7 +635,7 @@ export const SHELL_ROUTES = [
   "/tracker",
   "/color-recipes",
   "/recycle-bin",
-  "/history",
+  "/logs",
   "/users",
   "/downloads",
   "/settings",
@@ -660,7 +652,7 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/tracker": <TrackerSkeleton />,
   "/color-recipes": <ColorRecipesSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
-  "/history": <HistorySkeleton />,
+  "/logs": <HistorySkeleton />,
   "/users": <UsersSkeleton />,
   "/downloads": <DownloadsSkeleton />,
   "/settings": <SettingsSkeleton />,

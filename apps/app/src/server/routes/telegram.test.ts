@@ -307,7 +307,7 @@ describe("who the bot listens to", () => {
       "👥 People",
       "➕ Add staff",
       "🔑 Who is signing in",
-      "🕒 Recent changes",
+      "🕒 Logs",
       "💚 App health",
     ]);
     expect(fixture.last()).not.toContain("/add_user");
@@ -328,7 +328,9 @@ describe("first run setup", () => {
       fixture.t.sqlite.run(`delete from ${table}`);
 
     await fixture.say("/setup", "group");
-    expect(fixture.last()).toContain("only works in the owner's private chat");
+    expect(fixture.last()).toContain(
+      "only works in the main admin's private chat",
+    );
 
     await fixture.say("/start", "private");
     expect(fixture.last()).toContain("Welcome");
@@ -430,7 +432,7 @@ describe("the developer's account", () => {
     );
     await fixture.press("menu:users", "group");
     expect(fixture.lastCall()?.buttons.map((item) => item.text)).not.toContain(
-      "Rohit · Developer",
+      "Rohit · Main admin",
     );
     await fixture.press("menu:codes", "group");
     expect(fixture.last()).toContain("No one is waiting");
@@ -448,7 +450,7 @@ describe("the developer's account", () => {
       `revoke:${dev}:${telegramCompactId(deviceOf("developer"))}`,
     ]) {
       await fixture.press(data, "group");
-      expect(fixture.last()).toContain("owner's private chat");
+      expect(fixture.last()).toContain("managed only in their private chat");
     }
     expect(
       fixture.t.all("select nonce from telegram_pending_actions"),

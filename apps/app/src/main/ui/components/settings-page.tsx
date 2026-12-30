@@ -23,6 +23,7 @@ import {
   LogOut,
   MonitorSmartphone,
   Paintbrush,
+  PencilLine,
   RotateCw,
   Search,
   ShieldCheck,
@@ -111,6 +112,12 @@ const DevicesPanel = lazyRoute(() =>
     default: m.DevicesPanel,
   })),
 );
+const ProfileDialog = lazyRoute(() =>
+  import("@/ui/components/users/profile-dialog").then((m) => ({
+    default: m.ProfileDialog,
+  })),
+);
+warmLater(ProfileDialog.preload);
 let qrApproveLoaded = false;
 const QrApproveDialog = lazyRoute(() =>
   import("@/ui/components/qr-approve-dialog").then((m) => {
@@ -458,6 +465,7 @@ function AccountPane() {
   const logout = useAuth((state) => state.logout);
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { confirm, dialog } = useConfirm();
   if (!user) return null;
   const details = [
@@ -495,6 +503,14 @@ function AccountPane() {
             <span className="settings-row-value">{value}</span>
           </SettingsRow>
         ))}
+        {user.role === "developer" && (
+          <SettingsActionRow
+            id="setting-edit-profile"
+            icon={<PencilLine />}
+            label="Edit profile"
+            onClick={() => setEditing(true)}
+          />
+        )}
       </SettingsGroup>
       <SettingsGroup>
         <SettingsActionRow
@@ -507,6 +523,11 @@ function AccountPane() {
         />
       </SettingsGroup>
       {dialog}
+      {editing && (
+        <Suspense fallback={null}>
+          <ProfileDialog user={user} onClose={() => setEditing(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -42,8 +42,9 @@ export const ACCESS_LEVEL_LABELS: Readonly<Record<AccessLevel, string>> = {
   edit: "Edit",
 };
 
+/** `developer` is only the stored name of the role; people read Main admin. */
 export const USER_ROLE_LABELS: Readonly<Record<UserRole, string>> = {
-  developer: "Developer",
+  developer: "Main admin",
   admin: "Admin",
   staff: "Staff",
 };

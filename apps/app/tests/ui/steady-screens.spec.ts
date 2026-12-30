@@ -28,7 +28,7 @@ const PAGES = [
   ["Masters", "/masters"],
   ["Color recipes", "/color-recipes"],
   ["Recycle bin", "/recycle-bin"],
-  ["History", "/history"],
+  ["Logs", "/logs"],
   ["Users", "/users"],
 ] as const;
 

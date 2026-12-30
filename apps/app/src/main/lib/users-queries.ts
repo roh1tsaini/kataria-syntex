@@ -9,6 +9,7 @@ import type {
   IssuedCode,
   ManagedDevice,
   ManagedUser,
+  ProfileInput,
   UserInput,
 } from "@kataria-syntex/shared/users";
 import { appQueryClient } from "./query";
@@ -65,6 +66,13 @@ export function saveUser(input: UserInput, id: string | null) {
       method: id ? "PUT" : "POST",
       body: input,
     }),
+  );
+}
+
+/** The signed-in person's own name, phone and email. */
+export function saveOwnProfile(input: ProfileInput) {
+  return change(
+    api<{ ok: boolean }>("/users/me", { method: "PUT", body: input }),
   );
 }
 

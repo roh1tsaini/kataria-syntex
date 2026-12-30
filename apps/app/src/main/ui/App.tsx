@@ -131,7 +131,7 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/color-recipes": ColorRecipesPage.preload,
   "/masters": MastersPage.preload,
   "/recycle-bin": RecycleBinPage.preload,
-  "/history": HistoryPage.preload,
+  "/logs": HistoryPage.preload,
   "/users": UsersPage.preload,
   "/settings": SettingsRoute.preload,
   "/login/scan/": ScanApprovePage.preload,
@@ -308,7 +308,7 @@ function seedRouteQuery(href: string, account: string) {
         })
         .catch(() => {});
       return;
-    case "/history":
+    case "/logs":
       void import("@/lib/history-queries")
         .then(({ historyPageQuery }) => {
           if (!stillCurrent()) return;
@@ -497,7 +497,7 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
       <RecycleBinPage />
     </CompanyGate>
   ),
-  "/history": <HistoryPage />,
+  "/logs": <HistoryPage />,
   "/users": <UsersPage />,
   "/downloads": <DownloadRoute />,
   "/settings": <SettingsRoute />,

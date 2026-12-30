@@ -82,11 +82,11 @@ const entries: CatalogEntry[] = [
     keywords: "deleted restore trash",
   },
   {
-    id: "history",
+    id: "logs",
     category: "settings",
-    title: "History",
-    href: "/history",
-    keywords: "history changes changed who what log",
+    title: "Logs",
+    href: "/logs",
+    keywords: "logs history changes changed who what",
   },
   {
     id: "users",

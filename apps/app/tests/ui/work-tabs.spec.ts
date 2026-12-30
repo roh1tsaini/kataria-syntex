@@ -179,7 +179,7 @@ test("only choosing a work page from + creates a tab", async ({
     "Masters",
     "Color recipes",
     "Recycle bin",
-    "History",
+    "Logs",
     "Users",
     "Download app",
   ]);

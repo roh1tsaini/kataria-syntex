@@ -75,10 +75,10 @@ import { masterListQuery } from "@/lib/masters-api";
 import { useMasters } from "@/store/masters";
 import {
   BoxRows,
-  BoxTable,
   type BoxRowConesRenderProps,
   type BoxRowsHandle,
 } from "@/ui/components/box-rows";
+import { LotCards, TYPED_LOT_SPANS } from "@/ui/components/box-table-parts";
 import {
   DeliveryAddressField,
   type AddressOption,
@@ -1412,7 +1412,7 @@ export function JobWorkForm({
                   </div>
                 );
                 const lotField = (
-                  <Field className="br-lot-number">
+                  <Field>
                     <FieldLabel htmlFor={`${lot.key}-lot`}>Lot</FieldLabel>
                     {lotInput}
                   </Field>
@@ -1477,14 +1477,29 @@ export function JobWorkForm({
                     }
                     onAdd={(copyFrom) => addBox(lot.key, copyFrom)}
                     onRemove={(boxKey) => removeBox(lot.key, boxKey)}
-                    lead={
-                      <>
-                        {lotField}
-                        {denierField}
-                        {colorField}
-                        {badges}
-                        {chips}
-                      </>
+                    lotCells={[
+                      {
+                        key: "lot",
+                        span: TYPED_LOT_SPANS.lot,
+                        content: lotField,
+                      },
+                      {
+                        key: "denier",
+                        span: TYPED_LOT_SPANS.denier,
+                        content: denierField,
+                      },
+                      {
+                        key: "color",
+                        content: colorField,
+                      },
+                    ]}
+                    lotNote={
+                      badges || chips ? (
+                        <>
+                          {badges}
+                          {chips}
+                        </>
+                      ) : undefined
                     }
                     groupProps={{
                       className: "jw-lot-rows",
@@ -1537,12 +1552,7 @@ export function JobWorkForm({
               return phone ? (
                 lotNodes
               ) : (
-                <BoxTable
-                  label="Lots and boxes"
-                  hasTareItems={tareItems.length > 0}
-                >
-                  {lotNodes}
-                </BoxTable>
+                <LotCards label="Lots and boxes">{lotNodes}</LotCards>
               );
             })()}
 

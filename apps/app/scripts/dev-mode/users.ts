@@ -19,6 +19,7 @@ import {
   LOGIN_CODE_LENGTH,
 } from "@kataria-syntex/shared/auth-core";
 import {
+  profileInputSchema,
   userInputSchema,
   type ManagedUser,
 } from "@kataria-syntex/shared/users";
@@ -104,10 +105,7 @@ export function devUsersApi(
     return user;
   }
 
-  function parse(body: unknown) {
-    const parsed = userInputSchema.safeParse(body);
-    if (!parsed.success) throw new DevUserError(400, "invalid_request");
-    const { phone, email } = parsed.data;
+  function contact(phone: string | null, email: string | null) {
     const phoneValue = phone?.trim() ? detectIdentifier(phone) : null;
     const emailValue = email?.trim() ? normalizeEmail(email) : null;
     if (
@@ -115,11 +113,14 @@ export function devUsersApi(
       (email?.trim() && !emailValue)
     )
       throw new DevUserError(400, "invalid_identifier");
-    return {
-      ...parsed.data,
-      phone: phoneValue?.value ?? null,
-      email: emailValue,
-    };
+    return { phone: phoneValue?.value ?? null, email: emailValue };
+  }
+
+  function parse(body: unknown) {
+    const parsed = userInputSchema.safeParse(body);
+    if (!parsed.success) throw new DevUserError(400, "invalid_request");
+    const { phone, email } = parsed.data;
+    return { ...parsed.data, ...contact(phone, email) };
   }
 
   function assertFree(
@@ -175,6 +176,23 @@ export function devUsersApi(
     data.managedUsers.push(user);
     log("added", `User ${user.name}`, userChanges(null, user));
     return c.json({ user });
+  });
+
+  app.put("/me", async (c) => {
+    const parsed = profileInputSchema.safeParse(
+      await c.req.json().catch(() => null),
+    );
+    if (!parsed.success) throw new DevUserError(400, "invalid_request");
+    if (data.user.role !== "developer")
+      throw new DevUserError(403, "forbidden");
+    const { name, phone, email } = parsed.data;
+    const next = { name, ...contact(phone, email) };
+    assertFree(next, data.user.id);
+    const before = { ...data.user, lastSeenAt: null };
+    Object.assign(data.user, next);
+    const changes = userChanges(before, { ...data.user, lastSeenAt: null });
+    if (changes.length) log("edited", `User ${name}`, changes);
+    return c.json({ ok: true });
   });
 
   app.put("/:id", async (c) => {

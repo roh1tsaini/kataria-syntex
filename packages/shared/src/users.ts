@@ -19,6 +19,7 @@ import type { AuthUser } from "./auth-core";
  *
  * GET    /api/users                          { users: ManagedUser[] }
  * POST   /api/users                          UserInput   -> { user }
+ * PUT    /api/users/me                       ProfileInput -> { ok: true }
  * PUT    /api/users/:id                      UserInput   -> { user }
  * POST   /api/users/:id/block | unblock                  -> { user }
  * POST   /api/users/:id/reset                            -> { ok: true }
@@ -27,6 +28,7 @@ import type { AuthUser } from "./auth-core";
  * DELETE /api/users/:id/devices/:deviceId                -> { ok: true }
  *
  * Managers only. `canManageUser` decides every target; anything else is 403.
+ * `me` is the developer's own name, phone and email, which nobody else changes.
  */
 
 const level = zEnum(ACCESS_LEVELS);
@@ -40,17 +42,28 @@ export const staffAccessSchema = strictObject({
   delete: boolean(),
 } satisfies Record<AccessArea | "delete", unknown>);
 
-/** The server normalizes phone and email again before saving. */
-export const userInputSchema = strictObject({
+const identity = {
   name: string().trim().min(1).max(100),
   phone: string().trim().max(24).nullable(),
   email: zEmail().trim().max(200).nullable(),
+};
+const hasContact = (value: { phone: string | null; email: string | null }) =>
+  Boolean(value.phone || value.email);
+const CONTACT_ISSUE = { message: "phone_or_email_required", path: ["phone"] };
+
+/** The server normalizes phone and email again before saving. */
+export const userInputSchema = strictObject({
+  ...identity,
   role: zEnum(["admin", "staff"]),
   access: staffAccessSchema,
-}).refine((value) => Boolean(value.phone || value.email), {
-  message: "phone_or_email_required",
-  path: ["phone"],
-});
+}).refine(hasContact, CONTACT_ISSUE);
+
+/** A person's own details, without role or access. */
+export const profileInputSchema = strictObject(identity).refine(
+  hasContact,
+  CONTACT_ISSUE,
+);
+export type ProfileInput = ZodOutput<typeof profileInputSchema>;
 export type UserInput = ZodOutput<typeof userInputSchema>;
 
 export type ManagedUser = AuthUser & { lastSeenAt: string | null };

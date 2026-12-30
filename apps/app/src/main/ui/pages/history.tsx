@@ -1,5 +1,5 @@
 /**
- * History: who changed what, newest first, grouped by day. Managers only. It
+ * Logs: who changed what, newest first, grouped by day. Managers only. It
  * shows the changed fields and offers no way to restore anything.
  */
 import { memo, useMemo, useRef, useState } from "react";
@@ -204,10 +204,10 @@ const HistoryList = memo(function HistoryList({
 export function HistoryPage() {
   const account = useAuth((state) => registerAccountKey(state.user));
   const companies = useMasters((state) => state.companies);
-  const [search, setSearch] = useRestartState("/history:search", "");
+  const [search, setSearch] = useRestartState("/logs:search", "");
   const query = useDebouncedValue(search).trim();
   const [filters, setFilters] = useRestartState<Filters>(
-    "/history:filters",
+    "/logs:filters",
     NO_FILTERS,
   );
   const criteria = useMemo(
@@ -269,18 +269,18 @@ export function HistoryPage() {
 
   return (
     <PageLayout>
-      <PageHeader title="History" />
+      <PageHeader title="Logs" />
       <section className="register-section">
         <RegisterToolbar
           srOnlyTitle
-          title="History"
+          title="Logs"
           loading={history.isPending && !failed}
           error={failed}
           count={loaded ? entries.length : undefined}
           total={complete && !entries.length && !hasCriteria ? 0 : undefined}
           search={search}
           onSearchChange={setSearch}
-          searchLabel="Search history"
+          searchLabel="Search logs"
           placeholder="Search what changed or who"
           filters={chips}
           onClearFilters={() => setFilters(NO_FILTERS)}
@@ -326,7 +326,7 @@ export function HistoryPage() {
                   </LoadingButton>
                 }
               >
-                {friendlyError(history.error, "Could not load History.")}
+                {friendlyError(history.error, "Could not load the logs.")}
               </ScreenNotice>
             </div>
           ) : !loaded ? (

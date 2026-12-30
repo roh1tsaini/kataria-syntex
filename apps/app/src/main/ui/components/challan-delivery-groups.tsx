@@ -24,6 +24,7 @@ import {
 } from "@kataria-syntex/shared/weight";
 import { parseNumberField } from "@/store/draft-workspaces";
 import { BoxRows, type BoxRowItem } from "./box-rows";
+import { LotFact, ORDER_LOT_SPANS, TYPED_LOT_SPANS } from "./box-table-parts";
 import { TextBar } from "./motion";
 import { withTareSkipped } from "./tare-controls";
 import { computeBoxMetrics, packingTareError } from "@/ui/lib/weight-field";
@@ -885,7 +886,7 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
     />
   );
   const lotField = (
-    <Field className="br-lot-number">
+    <Field>
       <FieldLabel htmlFor={lotFieldId}>Lot</FieldLabel>
       {lotInput}
     </Field>
@@ -927,30 +928,46 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
             ? footerStart
             : undefined
       }
-      lead={
-        <>
-          {isOrderGroup ? (
-            <>
-              {lotNode}
-              <span className="br-lot-fact">
-                <span>Denier</span> {group.denier}
-              </span>
-              <span className="br-lot-fact">
-                <span>Color</span> {group.colorLabel || "-"}
-              </span>
-            </>
-          ) : (
-            <>
-              {lotField}
-              {denierField}
-              {colorField}
-            </>
-          )}
-          {subParts.length > 0 && (
-            <span className="br-lot-note">{subParts.join(" · ")}</span>
-          )}
-        </>
+      lotCells={
+        isOrderGroup
+          ? [
+              {
+                key: "lot",
+                span: ORDER_LOT_SPANS.lot,
+                content: hasMultipleReturnedLots ? (
+                  <LotFact label="Lot">{lotNode}</LotFact>
+                ) : (
+                  <LotFact label="Lot">
+                    {group.lotNo || previewLotNo || "Auto"}
+                  </LotFact>
+                ),
+              },
+              {
+                key: "denier",
+                span: ORDER_LOT_SPANS.denier,
+                content: <LotFact label="Denier">{group.denier}</LotFact>,
+              },
+              {
+                key: "color",
+                content: (
+                  <LotFact label="Color">{group.colorLabel || "-"}</LotFact>
+                ),
+              },
+            ]
+          : [
+              { key: "lot", span: TYPED_LOT_SPANS.lot, content: lotField },
+              {
+                key: "denier",
+                span: TYPED_LOT_SPANS.denier,
+                content: denierField,
+              },
+              {
+                key: "color",
+                content: colorField,
+              },
+            ]
       }
+      lotNote={subParts.length > 0 ? subParts.join(" · ") : undefined}
       groupProps={{
         className: "dc-group-card",
         "data-group-key": group.key,

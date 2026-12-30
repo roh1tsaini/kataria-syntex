@@ -389,7 +389,7 @@ export async function updateUser(
     managedTransaction(db, manager, userId, async (tx, authority) => {
       const target = lockedTarget(authority.users, userId);
       const before = toAuthUser(target);
-      authority.assert(before, "details");
+      authority.assert(before, "profile");
       const role = patch.role ?? before.role;
       const access = storedAccess(role, {
         ...before.access,

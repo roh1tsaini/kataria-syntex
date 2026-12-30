@@ -122,7 +122,7 @@ const TAB_MENU_ICONS: Record<string, WhatsAppMenuIconName> = {
   "/color-recipes": "color-recipes",
   "/masters": "masters",
   "/recycle-bin": "recycle-bin",
-  "/history": "history",
+  "/logs": "history",
   "/users": "users",
 };
 const paneId = (id: string) => `work-page-${encodeURIComponent(id)}`;

@@ -16,6 +16,7 @@ import { warmLater } from "@/lib/warm-code";
 import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "./ui/button";
+import { DotsButton } from "@/ui/components/dots-button";
 import { LazyLoadBoundary } from "./ui/lazy-boundary";
 import { Spinner } from "./ui/spinner";
 import { useTooltip } from "./ui/tooltip";
@@ -171,13 +172,12 @@ export function MoreMenu({
   };
 
   const trigger = (
-    <Button
+    <DotsButton
+      place={quiet ? "row" : "bar"}
+      busy={busy}
       ref={triggerRef}
       id={triggerId}
-      type="button"
       variant={quiet ? "ghost" : "outline"}
-      size="icon"
-      shape="circle"
       className={
         floating
           ? "more-menu-fab"
@@ -203,9 +203,7 @@ export function MoreMenu({
         onPreload?.();
       }}
       onClick={toggle}
-    >
-      {busy ? <Spinner aria-hidden /> : <Ellipsis aria-hidden />}
-    </Button>
+    />
   );
 
   const overlay = mounted ? (

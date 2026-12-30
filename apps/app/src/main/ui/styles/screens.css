@@ -359,17 +359,10 @@
   white-space: nowrap;
 }
 
-/* The one three-dot trigger every row and card shows, wearing the
- * same outline icon circle as the app's MoreMenu trigger. The class is the
- * hook the loading skeleton and the frame contexts below style. */
+/* The three-dot trigger every row and card shows (dots-button.tsx owns its
+ * look). The class is the hook the card footers below and the checks use. */
 .register-more-button {
   flex: 0 0 auto;
-}
-
-.register-more-button[aria-expanded="true"] {
-  border-color: var(--control-border-hover);
-  background: var(--surface-active);
-  color: var(--foreground);
 }
 
 /* The wide row-action menu: a solid opaque popover surface with a crisp
@@ -477,69 +470,13 @@
   flex-wrap: nowrap;
 }
 
-/* Wide row actions are one quiet three-dot circle, the way a Linear or Stripe
- * table states them: a faint hairline at rest that steps to the hover edge and
- * ink with the row, then fills on its own hover and keyboard focus.
- * Phone cards style the same trigger through their own footer rules below. */
-@media (width >= 768px) {
-  .register-row-actions > .ui-button {
-    border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
-    background: transparent;
-    box-shadow: none;
-    color: var(--muted-foreground);
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out),
-      scale var(--duration-fast) var(--ease-out);
-  }
-
-  @media (pointer: coarse) {
-    /* The trigger is the row's only control now, so it keeps the full touch
-     * box on touch screens. */
-    .register-row-actions > .register-more-button {
-      min-width: var(--touch-min);
-      min-height: var(--touch-min);
-    }
-  }
-
-  .data-table tr:focus-within .register-row-actions > .ui-button {
-    border-color: var(--control-border-hover);
-    color: var(--foreground);
-  }
-
-  .register-row-actions > .ui-button:focus-visible {
-    border-color: var(--control-border);
-    background: var(--muted);
-    color: var(--foreground);
-  }
-
-  /* Pressing matches Button variant="ghost". */
-  .register-row-actions > .ui-button:active {
-    border-color: var(--control-border-hover);
-    background: var(--surface-active);
-    color: var(--foreground);
-  }
-
-  /* The open menu keeps its trigger lit while the popup is up. */
-  .register-row-actions > .register-more-button[aria-expanded="true"] {
-    border-color: var(--control-border-hover);
-    background: var(--surface-active);
-    color: var(--foreground);
-  }
-
-  @media (hover: hover) {
-    .data-table tr:hover .register-row-actions > .ui-button {
-      border-color: var(--control-border-hover);
-      color: var(--foreground);
-    }
-
-    .register-row-actions > .ui-button:hover {
-      border-color: var(--control-border-hover);
-      background: var(--surface-hover);
-      color: var(--foreground);
-    }
-  }
+/* The dots stand in the middle of their column, right under its heading. */
+.data-table .register-row-actions {
+  justify-content: center;
+  margin-inline: auto;
+}
+.data-table :is(td[data-actions], th.register-col-actions) {
+  text-align: center;
 }
 
 .register-loading {
@@ -2403,8 +2340,7 @@ button.receipt-title {
   height: var(--icon-size-sm);
 }
 
-/* The card footer's three-dot trigger stays the crisp outline circle the
- * MoreMenu trigger wears, not a labelled pill: the shared footer rule above
+/* The card footer's three-dot trigger is never a labelled pill: the shared footer rule above
  * pads every button, so this exception clears that padding. */
 .receipt-card .receipt-actions > .register-more-button[data-slot="button"] {
   flex: 0 0 auto;

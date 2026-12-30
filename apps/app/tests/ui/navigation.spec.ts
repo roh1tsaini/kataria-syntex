@@ -235,7 +235,7 @@ const MANAGE_NAV = [
   ["Masters", "/masters"],
   ["Color recipes", "/color-recipes"],
   ["Recycle bin", "/recycle-bin"],
-  ["History", "/history"],
+  ["Logs", "/logs"],
   ["Users", "/users"],
 ] as const;
 
@@ -962,7 +962,7 @@ test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 
     (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
   );
   if (remaining > 1) {
-    await dragUpFromRow("History");
+    await dragUpFromRow("Logs");
     remaining = await scroller.evaluate(
       (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
     );

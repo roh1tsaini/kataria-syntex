@@ -280,6 +280,36 @@
   border-radius: var(--radius-full);
 }
 
+/* The three-dot button on a PC: a square like the controls around it. In a row
+   it is only the dots until it is pointed at, focused or open. */
+@media (width >= 768px) {
+  .ui-button.dots-button {
+    border-radius: var(--radius-control);
+  }
+  .ui-button.dots-button[data-place="row"] {
+    width: var(--control-h-sm);
+    height: var(--control-h-sm);
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+  @media (hover: hover) {
+    /* A step over the row's own highlight, whatever the row sits on. */
+    .ui-button.dots-button[data-place="row"]:hover {
+      background: color-mix(in srgb, var(--foreground) 10%, transparent);
+      color: var(--foreground);
+    }
+  }
+  .ui-button.dots-button[data-place="row"]:focus-visible {
+    border-color: var(--control-border);
+    color: var(--foreground);
+  }
+}
+.ui-button.dots-button[data-slot]:is(:active, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  color: var(--foreground);
+}
+
 /* Coarse pointers raise every control to the touch minimum height
    (globals.css). Raise the width with it so circles never become ovals. */
 @media (pointer: coarse) {

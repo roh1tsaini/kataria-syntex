@@ -15,7 +15,7 @@ Three layers, one owner each. Tokens carry geometry, density, type, color, layer
 - [process-overview.css](src/main/ui/components/process-overview.css): Home lanes.
 - [appearance-settings.css](src/main/ui/components/appearance-settings.css), [appearance.ts](src/main/ui/lib/appearance.ts) and [use-theme.ts](src/main/ui/hooks/use-theme.ts): Skins, color mode, text scale, contrast settings and persistence.
 - [masters.css](src/main/ui/styles/masters.css): Master lists and detail forms.
-- [users.css](src/main/ui/styles/users.css) and [history.css](src/main/ui/styles/history.css): The Users form and created code, and the History list.
+- [users.css](src/main/ui/styles/users.css) and [history.css](src/main/ui/styles/history.css): The Users form and created code, and the Logs list.
 - [job-work.css](src/main/ui/styles/job-work.css) and [draft-forms.css](src/main/ui/styles/draft-forms.css): Operation forms and the draft forms.
 - [tracker.css](src/main/ui/components/tracker/tracker.css): Tracker totals strip, sticky wide table, phone cards and chronological line story.
 - [android-permissions.css](src/main/ui/components/android-permissions.css): Android guided permission setup and the permission prompt.
@@ -85,6 +85,7 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 - What the app already knows is on screen at once. A record opened from a list never waits for what the list shows.
 - Zero and "nothing here" are answers. A list that failed to load shows neither.
 - Nothing plays an entrance because it mounted. A page, a card, a notice and a chip are simply there.
+- On a PC the three dots are never in a circle. A row shows plain dots, and a square highlight on hover.
 - Columns stand still: the loading table and the real one share one set of widths.
 - A popup and the dimming behind it appear in the same frame. Popups never flash, resize or scale open.
 - What lies behind a popup stays in view, dimmed. Opening a popup never blanks the screen under it, WhatsApp included.
@@ -115,6 +116,12 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 - Dark mode is black and shades of black, never tinted by the theme.
 - In light mode the sidebar and split panels carry a soft shade of the theme, never plain grey.
 - One theme and one Contrast setting drive every color together, so text, edges and states stay readable in every combination.
+
+**Tables** ([Challan rows and foot](#challan-rows-and-foot))
+
+- A table has one set of columns. Every heading, field and figure in it starts and ends on them, on every row, and a heading stands directly above what it names.
+- Different things stand apart. Two lots are two cards with space between them, never one long table.
+- Clean and simple wins. One line where one is enough, no tinted bands inside a card, and nothing drawn as a field that cannot be typed in.
 
 **Layout and controls** ([Settings](#settings), [Sign-in](#sign-in))
 
@@ -409,7 +416,7 @@ Use the app-owned components in [src/main/ui/components/ui](src/main/ui/componen
 
 Four families, all from [icon-button.tsx](src/main/ui/components/icon-button.tsx) or `Button` with a circle shape. A screen never restyles a family with its own CSS.
 
-- **Page**: outline on the card with a hairline input edge and no shadow, one control tall with a 24px back chevron, for page back buttons, torch and more.
+- **Page**: outline on the card with a hairline input edge and no shadow, one control tall with a 24px back chevron, for page back buttons, torch and the phone three-dot button.
 - **Overlay**: soft secondary fill with no edge and no shadow, one small control tall with a 22px back chevron, for back and close on sheets, dialogs and windows.
 - **Floating header**: the opaque `--card` surface with its hairline, one control tall, for the phone navigation toggle, back, and calculator circles.
 - **Quiet**: no fill until hover, either step, for the sidebar toggle, calendar arrows, search clear, toast dismiss and inline remove. The wide sidebar toggle uses a 36px square-rounded (`--radius-control`) quiet desktop button matching wide sidebar rows and work tabs, while the phone navigation toggle, back, calculator and search keep the 44px floating header circles.
@@ -612,7 +619,7 @@ Each recipe states the shape, the measurements and the one interaction contract 
 - **Under a 62rem table container,** tighten rather than wrap: clamp record names and secondary text to two lines, keep `.table-owner` and flex badge rows unclamped, keep dates and status badges single-line and nowrap, and keep owner names on one line in their own column.
 - Keep the single three-dot action and horizontal table scrolling on thin scrollbars with soft fades beside the pinned columns.
 - **Row actions** live inside one three-dot menu button on every data register row, phone card and Settings list row, at every container width and text size. No labelled inline action group paints at any width.
-- The three-dot trigger is a quiet outline circle: a faint hairline at rest that steps to the hover edge and foreground ink with the row, then fills on its own hover, keyboard focus and open state.
+- **The three-dot button** is one component ([dots-button.tsx](src/main/ui/components/dots-button.tsx)). On a PC it is never a circle. In a row it is only the dots, centered under the column's heading, with a `--radius-control` square fill on hover, keyboard focus and while its menu is open. Beside real buttons, in a page header or a window's footer, it is an outlined square of their height and corners. On a phone it is a circle, large enough to tap.
 - Toolbar Filter controls, active filter chips and dialog secondary buttons use the `outline` style.
 - **Phone card layout:** use 12px padding. Put the semibold name and any right-aligned quantity on one baseline, a muted secondary amount beneath it, then 4px to a middle-dot meta line of date, lot, denier, challan and owner. Keep a year range and its reference code on their own line so `2026-27` or `SY-267` cannot split at its hyphen.
 - **Phone card lines:** allow two lines by default and as text grows, then 12px before the footer, or 8px for an actions-only footer. Clip at that limit with no fade or vignette. Keep status badges beside the right-aligned 44px three-dot trigger.
@@ -720,7 +727,8 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 ### Challan rows and foot
 
-- **Lot heading:** a lot's number, denier and color stand once in a band above its boxes (`br-lot-row`), with its order, badges and remove button. The boxes under it carry only their own fields. On a phone the same fields lead the lot's card: lot and denier on one line, color on the next. Saved challans on a PC use the same heading. Print-only items keep these fields in each row, because each item has its own.
+- **Lot cards on a PC:** every lot is its own card (`LotTable` in `br-lots`) with `--space-5` between cards, so two lots never read as one table. A card holds four things and no more: the lot's number, denier and color, each under its own label, with its order and badges beneath; one hairline; the box headings (`br-head-row`) and the boxes; and **Add box** with the lot's count. No tinted band, no second line and no box around a figure the app works out: **Net kg** and the total tare are plain text, so only fields look like fields.
+- **Lot columns:** all cards share one set of column tracks. Lot, denier and color start and end where a box field below them does, and the color takes the columns that are left. The last column holds only remove buttons. Saved challans use the same cards, read-only. On a phone the lot's fields lead its card: lot and denier on one line, color on the next. Print-only items keep these fields in each row, because each item has its own.
 - **Box / Bag:** `PackSwitch` leads every row. It only decides the printed word ([spec.md](spec.md#printing)).
 - **Foot:** `ChallanFoot` puts **Remarks** on the left and the summary on the right, three parts to two, ending level. On a phone the summary follows Remarks.
 - **Summary:** total boxes, cones, gross weight, tare weight and, closing the list in stronger type, net weight. It is always there, at zero on an empty challan. Print-only challans add **Total bags** once a bag count is entered.
@@ -735,7 +743,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - Wide columns share spare width proportionally rather than pinning the record column, and the restore-until text wraps in the card footer under enlarged text.
 - One quiet note above the records explains retention in every bin state, including loading and empty, so the card keeps its place when data lands; the empty state only names the bin, and [spec.md](spec.md) owns the retention rule itself.
 
-### History
+### Logs
 
 - Managers only, in the sidebar **Manage** group beside **Recycle bin**. Newest first, grouped under day headings (**Today**, **Yesterday**, then the date).
 - One row for each change: an action badge (**Added**, **Edited**, **Deleted**, **Restored**) and the record's title, then who, the time, the firm and the area on one muted line. Changed fields follow as `Field: before → after`, with a blank value shown as **Blank**. Unchanged fields never appear.
@@ -747,11 +755,11 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 ### Users
 
-- Managers only, in the sidebar **Manage** group. The list holds the people the signed-in manager may change: staff for an admin, admins and staff for the developer.
+- Managers only, in the sidebar **Manage** group. The list holds the people the signed-in manager may change: staff for an admin, admins and staff for the main admin.
 - Register columns: **Name**, **Role**, **Phone or email**, **Status** (**Active**, **Blocked**), **Last seen** and the three-dot menu. Phone cards carry the same facts. Search covers name, phone and email.
 - Row menu: **Edit**, **Create code**, **Devices**, **Sign out everywhere** and **Block** or **Unblock**. A blocked person offers **Edit**, **Devices** and **Unblock**. **Block**, **Sign out everywhere** and signing out one device each ask first.
 - A name opens a detail page following the record detail actions: a facts card, **Access**, **Devices** (each with **Sign out**), and **Block** or **Unblock** alone at the end. **Devices** from the row menu opens the page at that list.
-- **Add** and **Edit** follow [Windows and pages](#windows-and-pages): **Name**, **Phone** and **Email** with one line saying at least one of the two is needed, **Role** (a **Staff** or **Admin** choice for the developer, a locked **Staff** for an admin), then **Access**.
+- **Add** and **Edit** follow [Windows and pages](#windows-and-pages): **Name**, **Phone** and **Email** with one line saying at least one of the two is needed, **Role** (a **Staff** or **Admin** choice for the main admin, a locked **Staff** for an admin), then **Access**.
 - **Access** is one row for each area with a segmented **Hidden**, **View**, **Edit** choice (Tracker has no **Edit**), one switch **Can delete and restore**, and the presets **View everything** and **Edit everything**. An admin has no access rows, only **Admins can do everything.**
 - Saving a changed phone number or email asks first, since it signs the person out everywhere.
 - **Create code** opens a dialog with the code large in two groups of four, **Copy**, its expiry time and one line: call the person on their saved number, they enter their phone or email as usual, then type this code. The code is gone when the dialog closes.
@@ -842,8 +850,9 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - A section with one group needs no group heading, because the section title already names it.
 - **Appearance** is one card: Color mode, Theme, Contrast and Text size.
 - **Account** shows the signed-in user's name, their phone number and email when set, and their role as one row each.
-- Settings holds no user, code or History panel: managers have the [Users](#users) and [History](#history) pages in the sidebar.
-- **Sign out** is a destructive action row in its own card at the end of **Account**. Connected devices opens as its own section inside Settings; the recycle bin, History and Users open from the sidebar's Manage group, not from Settings.
+- Settings holds no user, code or Logs panel: managers have the [Users](#users) and [Logs](#logs) pages in the sidebar.
+- **Edit profile** closes the main admin's name and contact card in **Account**. It opens a small window with **Name**, **Phone** and **Email**, and asks before a new phone or email signs them out everywhere.
+- **Sign out** is a destructive action row in its own card at the end of **Account**. Connected devices opens as its own section inside Settings; the recycle bin, Logs and Users open from the sidebar's Manage group, not from Settings.
 
 ### Android permissions
 

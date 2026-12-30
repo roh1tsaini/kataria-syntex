@@ -72,7 +72,7 @@ export async function setupDeveloper(
       if (anyone) throw new AuthFlowError("invalid_request");
       row = {
         id: generateId(),
-        name: "Developer",
+        name: manager.telegram.firstName.trim().slice(0, 100) || "Main admin",
         phone,
         email: null,
         role: "developer",
@@ -86,7 +86,7 @@ export async function setupDeveloper(
         area: "users",
         action: "added",
         entityId: row.id,
-        title: "Developer account",
+        title: "Main admin account",
       });
     }
     const user = toAuthUser(row);

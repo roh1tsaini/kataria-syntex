@@ -17,6 +17,7 @@ import { lazyRoute } from "@/lib/lazy-route";
 import { warmLater } from "@/lib/warm-code";
 import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 import { Button } from "@/ui/components/ui/button";
+import { DotsButton } from "@/ui/components/dots-button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -102,13 +103,11 @@ function LazyRegisterMoreMenu({
   const label = `More actions for ${record}`;
   return (
     <>
-      <Button
+      <DotsButton
+        place="row"
+        busy={pending}
         ref={triggerRef}
         id={triggerId}
-        type="button"
-        variant="outline"
-        size="icon"
-        shape="circle"
         className="register-more-button"
         aria-label={label}
         aria-haspopup={phone ? "dialog" : "menu"}
@@ -144,9 +143,7 @@ function LazyRegisterMoreMenu({
               if (mountedRef.current) setPending(false);
             });
         }}
-      >
-        {pending ? <Spinner aria-hidden /> : <Ellipsis aria-hidden />}
-      </Button>
+      />
       {mounted && (
         <LazyLoadBoundary
           fallback={null}

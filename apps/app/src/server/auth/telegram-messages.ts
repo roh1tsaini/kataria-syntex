@@ -383,7 +383,7 @@ export function historyMessage(entries: readonly HistoryEntry[]): Markup {
   if (!entries.length) return tg`No changes in the last 90 days.`;
   return tgJoin(
     [
-      tg`<b>Recent changes</b>`,
+      tg`<b>Logs</b>`,
       ...entries.map((entry) => {
         const more = entry.changes.length - SHOWN_CHANGES;
         return tgJoin([
@@ -616,7 +616,7 @@ const identityLines = (user: {
 
 export const proposals = {
   setup: (phone: string) =>
-    tg`<b>Set up your account with this number?</b>\nPhone: ${phone}\nThis creates your owner account and sends your first sign-in code here.`,
+    tg`<b>Set up your account with this number?</b>\nPhone: ${phone}\nThis creates your main admin account and sends your first sign-in code here.`,
   add: (user: { name: string; phone: string | null; email: string | null }) =>
     tg`<b>Add this staff member?</b>\n${identityLines(user)}\nThey see nothing until you choose what they can open.`,
   edit: (
@@ -707,21 +707,21 @@ export const replies = {
   noChanges: tg`Nothing changed.`,
   sameAsBefore: tg`That is the same as before. Nothing changed.`,
   nothingOpen: tg`Nothing is open right now.`,
-  alreadyDone: tg`This was already done. Check People or Recent changes.`,
+  alreadyDone: tg`This was already done. Check People or Logs.`,
   wasCancelled: tg`This was already cancelled. Nothing was changed.`,
   expired: tg`This confirmation expired after 5 minutes. Start again to see the latest details.`,
   notFoundConfirm: tg`This confirmation is no longer available. Start again to see the latest details.`,
   draftExpired: tg`That step timed out after 15 minutes. Nothing was saved.`,
   notYours: tg`Only the person who asked can confirm this.`,
-  notAllowed: tg`You cannot manage that account from this chat. The owner's account is managed only in the owner's private chat.`,
-  setupPrivate: tg`Account setup only works in the owner's private chat.`,
-  setupFirst: tg`Set up the owner account first in the owner's private chat.`,
+  notAllowed: tg`You cannot manage that account from this chat. The main admin's account is managed only in their private chat.`,
+  setupPrivate: tg`Account setup only works in the main admin's private chat.`,
+  setupFirst: tg`Set up the main admin account first in their private chat.`,
   setupRefused: tg`Account setup is already done. Use People and Give sign-in code to sign in.`,
   setupKeyboardCleared: (phone: string) =>
     tg`Got it: ${phone}. Please confirm below.`,
   setupKeyboardClosed: tg`Setup stopped. Nothing was changed.`,
   postAsYourself: tg`Please post as yourself to use this bot. Anonymous posts are not accepted.`,
-  uncertain: tg`Something went wrong and we could not confirm if this finished. Check People and Recent changes before trying again.`,
+  uncertain: tg`Something went wrong and we could not confirm if this finished. Check People and Logs before trying again.`,
   dbDown: tg`Cannot reach the app database right now. Wait a minute and try again, or check App health.`,
   staffOnlyAccess: tg`Admins already have access to everything. Only staff have per-area access.`,
 } as const;
@@ -747,7 +747,7 @@ export function failureMessage(code: ApiCode): Markup {
     case "user_blocked":
       return tg`Unblock this person first before giving them a sign-in code.`;
     case "auth_not_ready":
-      return tg`Sign-in is not ready yet. Make sure the owner account is set up and active.`;
+      return tg`Sign-in is not ready yet. Make sure the main admin account is set up and active.`;
     default:
       return tg`Could not finish that. Go back and try again.`;
   }

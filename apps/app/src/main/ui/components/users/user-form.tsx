@@ -37,6 +37,7 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
+import { userFieldErrors } from "./user-text";
 
 /** The server's role choice; the developer is never edited here. */
 type Role = UserInput["role"];
@@ -67,19 +68,6 @@ function draftOf(user: ManagedUser | null): Draft {
   };
 }
 
-/** The fields a refused save points at, in words. */
-function fieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
-  const errors: Partial<Record<"name" | "phone" | "email", string>> = {};
-  for (const issue of issues) {
-    const field = issue.path[0];
-    if (field === "name") errors.name = "Enter a name.";
-    else if (field === "email") errors.email = "Enter a valid email address.";
-    else if (issue.message === "phone_or_email_required")
-      errors.phone = "Give a phone number, an email or both.";
-  }
-  return errors;
-}
-
 export function UserFormPage({
   user,
   onBack,
@@ -94,7 +82,7 @@ export function UserFormPage({
   const developer = useAuth((state) => state.user?.role === "developer");
   const [draft, setDraft] = useState(() => draftOf(user));
   const [baseline] = useState(draft);
-  const [errors, setErrors] = useState(fieldErrors([]));
+  const [errors, setErrors] = useState(userFieldErrors([]));
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -124,7 +112,7 @@ export function UserFormPage({
       access: draft.role === "admin" ? NO_ACCESS : draft.access,
     });
     if (!parsed.success) {
-      const next = fieldErrors(parsed.error.issues);
+      const next = userFieldErrors(parsed.error.issues);
       setErrors(next);
       const messages = Object.values(next);
       notifyFormErrors(

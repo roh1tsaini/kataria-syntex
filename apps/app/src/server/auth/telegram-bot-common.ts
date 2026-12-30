@@ -203,7 +203,7 @@ export const BOT_MAIN_KEYBOARD: TelegramInlineButton[][] = [
   ],
   [
     { text: "🔑 Who is signing in", callback_data: "menu:codes" },
-    { text: "🕒 Recent changes", callback_data: "menu:history" },
+    { text: "🕒 Logs", callback_data: "menu:history" },
   ],
   [{ text: "💚 App health", callback_data: "menu:health" }],
 ];

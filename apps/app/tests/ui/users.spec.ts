@@ -243,3 +243,25 @@ test("an admin adds staff only and sees no other admins", async ({
     form(page).getByRole("button", { name: "Admin", exact: true }),
   ).toHaveCount(0);
 });
+
+test("the main admin edits their own profile in Settings", async ({ page }) => {
+  await page.goto("/settings?section=account");
+  const account = page.locator("#setting-account");
+  await expect(account).toContainText("Main admin");
+  await expect(page.getByText("Developer", { exact: true })).toHaveCount(0);
+  await account.getByRole("button", { name: "Edit profile" }).click();
+  const popup = page.getByRole("dialog", { name: "Edit profile" });
+  await popup.getByLabel("Name").fill("Rohit Kataria");
+  await popup.getByRole("button", { name: "Save changes" }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(account).toContainText("Rohit Kataria");
+
+  // A new number signs out everywhere, so it asks first.
+  await account.getByRole("button", { name: "Edit profile" }).click();
+  await popup.getByLabel("Phone").fill("9876501234");
+  await popup.getByRole("button", { name: "Save changes" }).click();
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toContainText("signs you out on every device");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(popup.getByLabel("Phone")).toHaveValue("9876501234");
+});

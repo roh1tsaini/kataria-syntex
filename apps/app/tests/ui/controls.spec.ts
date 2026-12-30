@@ -279,7 +279,8 @@ test("challan tare controls, weight headings and suffixes fit every skin and lar
   } else {
     // Wide keeps the units in the column headings and the weight inputs plain.
     const headings = form
-      .getByRole("table", { name: "Yarn and boxes" })
+      .getByRole("group", { name: "Yarn and boxes" })
+      .getByRole("table")
       .getByRole("columnheader")
       .filter({ hasNotText: "Actions" });
     await expect(headings.filter({ hasText: "Gross kg" })).toHaveCount(1);

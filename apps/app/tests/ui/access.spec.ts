@@ -201,7 +201,7 @@ test.describe("staff who may edit and delete", () => {
     await expect(
       page.getByRole("button", { name: /New (Job Work )?Challan/i }),
     ).toBeVisible();
-    await page.goto("/history");
+    await page.goto("/logs");
     await expect(noAccess(page)).toBeVisible();
     await page.goto("/users");
     await expect(noAccess(page)).toBeVisible();

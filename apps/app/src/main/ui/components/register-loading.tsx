@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Check, Ellipsis } from "lucide-react";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import { Button } from "@/ui/components/ui/button";
+import { DotsButton } from "@/ui/components/dots-button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import {
   Empty,
@@ -400,16 +401,12 @@ export function RegisterColumns({ kind }: { kind: RegisterKind }) {
  */
 export function LoadingMoreButton() {
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="icon"
-      shape="circle"
+    <DotsButton
+      place="row"
+
       className="register-more-button"
       disabled
-    >
-      <Ellipsis aria-hidden />
-    </Button>
+    />
   );
 }
 

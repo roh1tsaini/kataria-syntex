@@ -100,7 +100,7 @@ test("a search keeps the rows on screen until the new ones are in", async ({
   page,
 }) => {
   const rows = page.locator("[data-index]:visible");
-  for (const path of ["/job-work", "/history", "/tracker", "/challans"]) {
+  for (const path of ["/job-work", "/logs", "/tracker", "/challans"]) {
     await page.goto(path);
     await expect(page.locator("#main-content")).toBeVisible();
     await page.waitForLoadState("networkidle");

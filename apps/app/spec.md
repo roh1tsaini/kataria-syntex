@@ -14,9 +14,9 @@
 
 ### Who controls what
 
-- **Developer:** Rohit, the configured Telegram owner (`TELEGRAM_ADMIN_ID`). Full control in private Telegram chat, separate from the company owner, and full access in the app.
-- **Trusted group:** the configured Telegram group (`TELEGRAM_GROUP_ID`). It holds only people Rohit trusts, not app staff or all users. Every member has the same level of control as the developer, so they can do the work without him. The one exception is the developer's own account: only the developer can see its codes or change it.
-- **Admin:** the company owner role. Full access to the business in all firms. There can be more than one admin, all equal. Only the developer and the trusted group add or remove admins. An admin has no Telegram control unless they are in the trusted group.
+- **Main admin** (stored as `developer`, a word no screen or message shows): Rohit, the configured Telegram owner (`TELEGRAM_ADMIN_ID`). Full control in private Telegram chat, separate from the company owner, and full access in the app.
+- **Trusted group:** the configured Telegram group (`TELEGRAM_GROUP_ID`). It holds only people Rohit trusts, not app staff or all users. Every member has the same level of control as the main admin, so they can do the work without him. The one exception is the main admin's own account: only the main admin can see its codes or change it.
+- **Admin:** the company owner role. Full access to the business in all firms. There can be more than one admin, all equal. Only the main admin and the trusted group add or remove admins. An admin has no Telegram control unless they are in the trusted group.
 - **Staff:** only the access an admin gives them, in all firms.
 
 ### Users and staff access
@@ -32,8 +32,10 @@
 - An access change applies immediately.
 - A person who leaves is blocked and signed out everywhere. Their records stay.
 - Changing a phone number or email signs that person out everywhere.
+- The main admin changes their own name, phone number and email in **Settings**, **Account**, or in their private Telegram chat. Signing out everywhere and creating a code for that account stay in the private chat.
+- Admins and staff do not change their own name, phone number or email. The person who manages them does.
 - The last admin cannot be removed or blocked.
-- Everything about users, access, sign-in codes, devices and History that can be done in the app can also be done from Telegram. Firms, challan settings and other app settings stay in the app.
+- Everything about users, access, sign-in codes, devices and Logs that can be done in the app can also be done from Telegram. Firms, challan settings and other app settings stay in the app.
 - The Telegram bot works with buttons and one simple question at a time, with no typed command formats. Only `/start`, `/menu`, `/setup` (private chat only) and `/cancel` exist.
 - Unfinished bot flows and access drafts are saved in the database per person and chat and expire after 15 minutes of inactivity. Tapped buttons on old menus still work when tapped; typed messages must be at most 5 minutes old.
 - Every Telegram change has a single-use confirmation step that lasts 5 minutes.
@@ -42,7 +44,7 @@
 
 ```mermaid
 flowchart LR
-  Dev["Developer: private chat"] --> Bot["Telegram bot: buttons and one question at a time"]
+  Dev["Main admin: private chat"] --> Bot["Telegram bot: buttons and one question at a time"]
   Group["Trusted group: same control"] --> Bot
   Bot --> Draft["Draft state per person and chat (15 minutes)"]
   Draft --> Confirm["Single-use confirmation (5 minutes)"]
@@ -57,8 +59,8 @@ flowchart LR
 - Login uses one `Email or phone` input (no username) followed by an single-use, 5-minute code of 8 characters.
 - Codes mix capital letters and numbers and leave out look-alikes (0, O, 1, I and L). They show in two groups, for example `K7MP-4XRT`. Small letters, spaces and the dash are accepted when typing.
 - Every code comes to Telegram, clearly formatted with the person, device, time and expiry, so a trusted person can pass it on.
-- Staff and admin codes go to the trusted group. The developer's codes go only to the developer's private chat.
-- **Create code:** when someone cannot request a code, a trusted person can create one for them in the app or from Telegram. The developer and the trusted group can create one for admins and staff, and an admin for staff only. It works once, lasts 10 minutes, replaces any earlier created code and is recorded in History. The person enters their phone or email as usual, then types this code.
+- Staff and admin codes go to the trusted group. The main admin's codes go only to the main admin's private chat.
+- **Create code:** when someone cannot request a code, a trusted person can create one for them in the app or from Telegram. The main admin and the trusted group can create one for admins and staff, and an admin for staff only. It works once, lasts 10 minutes, replaces any earlier created code and is recorded in Logs. The person enters their phone or email as usual, then types this code.
 - Too many requests stop new messages for that person, but never stop them from entering a created code.
 - Telegram is the only connected delivery service. Each future SMS or email service lives in its own separate file and stays unconnected until Rohit asks. A failure in one never affects Telegram delivery.
 - An unknown phone number or email creates no code, and the screen does not reveal that it is unknown.
@@ -187,18 +189,18 @@ flowchart TB
   FirmB -->|"Delete"| FirmBinB["Firm B Recycle bin: deleted orders and operations"]
 ```
 
-## History
+## Logs
 
-- History sits beside the Recycle bin. History shows what changed. The Recycle bin holds deleted records and can restore them.
-- Only the developer and admins can see History.
-- History shows who changed what and when: records added, edited, deleted and restored, including changes to users and access.
-- An edit shows only the fields that changed. History keeps no full copies or versions of a record, and nothing is restored from it.
+- **Logs** sits beside the Recycle bin. It shows what changed. The Recycle bin holds deleted records and can restore them.
+- Only the main admin and admins can see Logs.
+- Logs show who changed what and when: records added, edited, deleted and restored, including changes to users and access.
+- An edit shows only the fields that changed. Logs keep no full copies or versions of a record, and nothing is restored from it.
 - Entries are kept for 90 days.
 
 ```mermaid
 flowchart LR
-  Save["Add, edit or delete"] --> History["History: who, when and only what changed"]
-  History -->|"After 90 days"| Gone["Entry removed"]
+  Save["Add, edit or delete"] --> Logs["Logs: who, when and only what changed"]
+  Logs -->|"After 90 days"| Gone["Entry removed"]
 ```
 
 ## Hosting cost
@@ -207,7 +209,7 @@ flowchart LR
 
 ## Navigation and screen memory
 
-- **Connected devices** lives inside **Settings**. **Recycle bin** and **History** have their own pages in the sidebar **Manage** group.
+- **Connected devices** lives inside **Settings**. **Recycle bin** and **Logs** have their own pages in the sidebar **Manage** group.
 - **Color recipes** sits in the sidebar **Manage** group, between **Masters** and **Recycle bin**.
 - **Download app** sits last in the wide sidebar **Manage** group (and wide Search and `+` new work tab menu) in a plain browser only. It never appears in the phone drawer, phone Search or the installed desktop or Android apps. Every signed-in user can open it, and `/downloads` remains reachable by address on a phone browser. Opening `/downloads` while signed out goes to sign-in and returns there after sign-in. Signed-out visitors in a browser always land on sign-in. Installer files remain served directly at their release URLs so app updates can fetch them without a session.
 - **Orders** remembers its **Rows** or **Orders** view locally on the device.

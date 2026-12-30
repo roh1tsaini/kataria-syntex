@@ -27,7 +27,7 @@ const PAGE_AREA: Readonly<Record<string, readonly AccessArea[]>> = {
  *  stays free of the layer code's React hooks. */
 const TASK_PARAM = "task";
 
-const MANAGER_PAGES: ReadonlySet<string> = new Set(["/history", "/users"]);
+const MANAGER_PAGES: ReadonlySet<string> = new Set(["/logs", "/users"]);
 
 /** Task layers that change records. Every other layer only shows one. */
 const EDIT_TASK = /^(?:new|form|form:.*|edit:.*|draft:.*)$/;

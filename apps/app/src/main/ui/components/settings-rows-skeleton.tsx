@@ -6,6 +6,7 @@ import {
   Info,
   ListChecks,
   LogOut,
+  PencilLine,
   PackageCheck,
   QrCode,
   RotateCw,
@@ -23,6 +24,7 @@ import type { DesktopStartupSettings } from "../../../../electron/startup";
 import { Skeleton, TextBar } from "./motion";
 import { SettingsGroup, SettingsRow, SettingsTile } from "./settings-group";
 import { Button } from "./ui/button";
+import { DotsButton } from "@/ui/components/dots-button";
 import { Kbd } from "./ui/kbd";
 import { Switch } from "./ui/switch";
 import "./android-permissions.css";
@@ -139,15 +141,12 @@ export function PermissionRowSkeleton({
         <p className="settings-list-meta">{entry.summary}</p>
       </div>
       <div className="settings-list-actions" aria-hidden>
-        <Button
-          type="button"
+        <DotsButton
+          place="row"
+
           variant="ghost"
-          size="icon"
-          shape="circle"
           disabled
-        >
-          <Ellipsis aria-hidden />
-        </Button>
+        />
       </div>
     </div>
   );
@@ -177,15 +176,12 @@ export function DeviceRowsSkeleton({
           </div>
           {menu && (
             <div className="settings-list-actions">
-              <Button
-                type="button"
+              <DotsButton
+                place="row"
+
                 variant="ghost"
-                size="icon"
-                shape="circle"
                 disabled
-              >
-                <Ellipsis aria-hidden />
-              </Button>
+              />
             </div>
           )}
         </div>
@@ -373,6 +369,9 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
                     </span>
                   </SettingsRow>
                 ))}
+            {user?.role === "developer" && (
+              <ActionRowSkeleton icon={<PencilLine />} label="Edit profile" />
+            )}
           </SettingsGroup>
           <SettingsGroup>
             <ActionRowSkeleton icon={<LogOut />} label="Sign out" />
