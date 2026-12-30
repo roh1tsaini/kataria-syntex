@@ -54,13 +54,17 @@ test("a cut-off filter submenu scrolls under its pinned search field", async ({
   const searchTop = await search.evaluate(
     (node) => node.getBoundingClientRect().top,
   );
-  await list.evaluate((node) => {
-    (node as HTMLElement).scrollTop = (node as HTMLElement).scrollHeight;
-  });
-  expect(
-    (await scrollState(list)).scroll,
-    "the rows really scrolled",
-  ).toBeGreaterThan(0);
+  // On a busy machine the list can still be opening at the first scroll.
+  await expect(async () => {
+    await list.evaluate((node) => {
+      (node as HTMLElement).scrollTop = (node as HTMLElement).scrollHeight;
+    });
+    await page.waitForTimeout(50);
+    expect(
+      (await scrollState(list)).scroll,
+      "the rows really scrolled",
+    ).toBeGreaterThan(0);
+  }).toPass();
   expect(
     await search.evaluate((node) => node.getBoundingClientRect().top),
     "the search stays pinned above the rows",

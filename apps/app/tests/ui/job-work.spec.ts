@@ -533,8 +533,8 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
   // Delete is refused clearly when lot has returns/re-dye
   await page.getByRole("button", { name: "Delete job work" }).click();
   await page
-    .locator('[role="alertdialog"], [data-slot="dialog-content"]')
-    .getByRole("button", { name: "Delete" })
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect(
     page
