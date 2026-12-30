@@ -228,35 +228,6 @@
   width: 100%;
 }
 
-/* A short list stands in the middle of the page, as wide as its own words need
-   (lib/list-width.ts), with its search and Add button on the same two edges.
-   Switching lists slides both edges on the navigation step. The tabs share the
-   middle, so they stay still while the list changes width. */
-@media (width >= 768px) {
-  .fitted-list > :is(.register-tools, .ui-register) {
-    inline-size: min(
-      100%,
-      calc(var(--fitted-list-w) * 1px * var(--text-scale))
-    );
-    margin-inline: auto;
-    transition: inline-size var(--duration-navigation) var(--ease-surface);
-  }
-  .fitted-list .section-chips {
-    justify-content: center;
-  }
-  /* The rows keep their full padding: the list is narrow by choice here, not
-     because the window is. */
-  .fitted-list .data-table {
-    --table-px: var(--table-cell-padding);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fitted-list > :is(.register-tools, .ui-register) {
-    transition: none;
-  }
-}
-
 .master-table td {
   overflow-wrap: anywhere;
 }

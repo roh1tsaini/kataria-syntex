@@ -1587,12 +1587,12 @@ test("wide masters puts the chips above one row of search, sort and Add; phone k
   // The page transition settles before the boxes are compared.
   await expect
     .poll(async () => {
-      const [listBox, searchBox] = await Promise.all([
-        card.boundingBox(),
+      const [chipsBox, searchBox] = await Promise.all([
+        chips.boundingBox(),
         searchField.boundingBox(),
       ]);
-      return listBox && searchBox
-        ? Math.abs(searchBox.x - listBox.x)
+      return chipsBox && searchBox
+        ? Math.abs(searchBox.x - chipsBox.x)
         : Number.POSITIVE_INFINITY;
     })
     .toBeLessThanOrEqual(1);
@@ -1616,9 +1616,9 @@ test("wide masters puts the chips above one row of search, sort and Add; phone k
   );
   for (const center of centers)
     expect(Math.abs(center - centers[0])).toBeLessThanOrEqual(1.5);
-  // The row shares the card's two edges: search starts on its left edge and
-  // Add ends on its right edge.
-  expect(Math.abs(searchBox.x - cardBox.x)).toBeLessThanOrEqual(1);
+  // The row aligns with the page content edge: search starts on the chips'
+  // left edge and Add ends on the card's right edge.
+  expect(Math.abs(searchBox.x - navBox.x)).toBeLessThanOrEqual(1);
   expect(
     Math.abs(addBox.x + addBox.width - (cardBox.x + cardBox.width)),
   ).toBeLessThanOrEqual(1);
@@ -2004,115 +2004,30 @@ test("entry pickers list quality and color names, and the tare strip lists every
   ).toHaveText("Tare items (1)");
 });
 
-test("a wide list is as wide as its words, keeps that while searched and slides on a switch", async ({
+test("wide masters lists fill the page and the first tab keeps its whole focus ring", async ({
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "Phone lists already fill the screen");
+  test.skip(isMobile, "Wide layout only");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  const card = page.locator(".master-register");
-  const width = async () => Math.round((await card.boundingBox())?.width ?? 0);
-  /** The width once it has stopped moving. */
-  const settled = async () => {
-    let last = -1;
-    await expect
-      .poll(async () => {
-        const now = await width();
-        const still = now === last;
-        last = now;
-        return still;
-      })
-      .toBe(true);
-    return last;
-  };
-  const open = async (name: string, row: string) => {
-    await page
-      .getByRole("navigation", { name: "Master lists" })
-      .getByRole("link", { name, exact: true })
-      .click();
-    await expect(
-      page.getByRole("button", { name: `Edit ${row}`, exact: true }),
-    ).toBeVisible();
-  };
   await page.goto("/masters?list=color");
   await expect(
     page.getByRole("button", { name: "Edit RED", exact: true }),
   ).toBeVisible();
-  const colors = await settled();
-  const room = (await page.locator(".master-list-nav").boundingBox())?.width;
+  const tabs = page.locator(".master-list-nav");
+  const [card, row, frame] = await Promise.all([
+    page.locator(".master-register").boundingBox(),
+    tabs.boundingBox(),
+    page.locator(".shell-page-frame").boundingBox(),
+  ]);
+  if (!card || !row || !frame) throw new Error("Expected the Masters boxes");
+  expect(Math.abs(card.width - row.width)).toBeLessThanOrEqual(1);
   expect(
-    colors,
-    "a one-word list leaves the page's far side empty",
-  ).toBeLessThan((room ?? 0) * 0.7);
-  await page.getByRole("searchbox", { name: "Search colors" }).fill("re");
-  await expect(page.locator(".data-table tbody tr[data-index]")).toHaveCount(1);
-  expect(await settled(), "searching never resizes it").toBe(colors);
-
-  // The edge slides: it passes through widths between the two lists.
-  await page.evaluate(() => {
-    const seen: number[] = [];
-    Object.assign(window, { __widths: seen });
-    const look = () => {
-      const node = document.querySelector(".master-register");
-      if (node) seen.push(Math.round(node.getBoundingClientRect().width));
-      if (seen.length < 60) requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  });
-  /** How far the list's middle and the first tab stand from the page's. */
-  const places = async () => {
-    const [list, row, tab] = await Promise.all([
-      card.boundingBox(),
-      page.locator(".master-list-nav").boundingBox(),
-      page.locator(".master-list-nav a").first().boundingBox(),
-    ]);
-    if (!list || !row || !tab) throw new Error("Expected the list and tabs");
-    return {
-      offCentre: Math.abs(list.x + list.width / 2 - row.x - row.width / 2),
-      tab: tab.x,
-    };
-  };
-  const before = await places();
-  expect(before.offCentre, "the list stands in the middle").toBeLessThan(1.5);
-  await open("Parties", "Shah Textiles");
-  const parties = await settled();
-  const after = await places();
-  expect(after.offCentre, "both edges move equally").toBeLessThan(1.5);
-  expect(Math.abs(after.tab - before.tab), "the tabs stay still").toBeLessThan(
-    1,
-  );
-  expect(parties, "phone, GSTIN and addresses need more room").toBeGreaterThan(
-    colors,
-  );
-  const seen = await page.evaluate(
-    () => (window as unknown as { __widths: number[] }).__widths,
-  );
-  expect(
-    seen.filter((value) => value > colors + 4 && value < parties - 4).length,
-    "the edge slides instead of jumping",
-  ).toBeGreaterThan(0);
-  const long = page.getByRole("button", {
-    name: "Edit Mahavir Polyester and Yarn Trading",
-    exact: true,
-  });
-  expect(
-    (await long.boundingBox())?.height,
-    "the longest name stays on one line",
-  ).toBeLessThan(30);
-  await open("Colors", "RED");
-  expect(await settled()).toBe(colors);
-
-  // The keyboard ring around a chip is whole.
-  expect(
-    await page
-      .locator(".master-list-nav")
-      .evaluate((node) => getComputedStyle(node).maskImage),
-  ).toBe("none");
-  const row = await page.locator(".master-list-nav").boundingBox();
-  const frame = await page.locator(".shell-page-frame").boundingBox();
-  expect(
-    (row?.x ?? 0) - (frame?.x ?? 0),
+    row.x - frame.x,
     "the page frame leaves room for the ring on its own edge",
   ).toBeGreaterThanOrEqual(5);
+  expect(
+    await tabs.evaluate((node) => getComputedStyle(node).maskImage),
+    "no mask cuts the ring",
+  ).toBe("none");
 });
