@@ -278,8 +278,7 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
   await form.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(form).toBeHidden();
   await page
-    .getByRole("button", { name: /^Details for JW1-/ })
-    .first()
+    .getByRole("button", { name: "Details for JW1-4", exact: true })
     .click();
   const sendDetail = page.locator('[data-work-page="job-work-detail"]');
   await expect(sendDetail).toBeVisible();
