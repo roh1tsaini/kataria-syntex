@@ -282,3 +282,20 @@ test("the count on a chosen chip swaps the chip's own two colors", () => {
   expect(rule?.[1]).toContain("background: var(--primary-foreground)");
   expect(rule?.[1]).toContain("color: var(--primary)");
 });
+
+test("only phone-field.tsx renders a raw phone input or the India flag", () => {
+  const rawPhoneInputs = sources(here)
+    .filter((path) => {
+      const source = readFileSync(path, "utf8");
+      return /type="tel"|inputMode="tel"/.test(source);
+    })
+    .map(nameOf);
+  expect(rawPhoneInputs).toEqual(["ui/components/phone-field.tsx"]);
+  expect(read("components", "phone-field.tsx")).toContain("IndiaFlagIcon");
+  const mapRefs = sources(MAIN_DIR)
+    .filter((path) =>
+      /IndiaMapIcon|india-map-icon/.test(readFileSync(path, "utf8")),
+    )
+    .map(nameOf);
+  expect(mapRefs).toEqual([]);
+});

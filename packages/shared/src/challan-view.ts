@@ -9,6 +9,7 @@ import type { ChallanRecord, TareItemSnapshot } from "./challan";
 import { boxNetKg, challanRowWeights } from "./challan-core";
 import type { PackType, TareRowInput } from "./challan-core";
 import type { JobWorkRecord } from "./job-work-flow";
+import { formatPhone } from "./phone";
 import { financialYearLabel } from "./print-format";
 
 type CompanyMaster = Extract<MasterRecord, { kind: "company" }>;
@@ -25,7 +26,7 @@ export function firmFromMaster(
     name: record?.name || fallbackName,
     address: record?.address ?? "",
     // Company phones are the only source; there is no separate mobile field.
-    mobile: record?.phones?.join(", ") ?? "",
+    mobile: record?.phones?.map(formatPhone).join(", ") ?? "",
     gstin: record?.gstin ?? "",
     pan: record?.pan ?? "",
     terms: "",
@@ -41,7 +42,7 @@ export function partyFromMaster(
   return {
     name: savedName || record?.name || "",
     address: chosenAddress.trim(),
-    mobile: record?.mobile ?? "",
+    mobile: record?.mobile ? formatPhone(record.mobile) : "",
     gstin: record?.gstin ?? "",
   };
 }

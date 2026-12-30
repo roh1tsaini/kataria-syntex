@@ -17,6 +17,7 @@ import {
   TARE_APPLIES_TO_LABELS,
 } from "@kataria-syntex/shared/masters";
 import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import {
   appSettings,
   colors,
@@ -76,12 +77,16 @@ function masterFields(record: MasterInput): HistoryFields {
         Address: record.address,
         GSTIN: record.gstin,
         PAN: record.pan,
-        Phones: record.phones.join(", "),
+        Phones: record.phones.map(formatPhone).join(", "),
         Email: record.email,
         Website: record.website,
       };
     case "party":
-      return { Name: record.name, GSTIN: record.gstin, Mobile: record.mobile };
+      return {
+        Name: record.name,
+        GSTIN: record.gstin,
+        Mobile: record.mobile ? formatPhone(record.mobile) : "",
+      };
     case "quality":
     case "color":
       return { Name: record.name };

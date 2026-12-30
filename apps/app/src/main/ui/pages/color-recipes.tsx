@@ -85,7 +85,7 @@ import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { YarnSwatch } from "@/ui/components/yarn-swatch";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -912,6 +912,14 @@ export function ColorRecipesPage() {
 
   const loading = recipesQuery.isPending;
   const failed = recipesQuery.isError;
+  const wide = useWideLayout();
+  const addAction = access.edit ? (
+    <PagePrimaryAction
+      onClick={openCreate}
+      icon={<Plus aria-hidden />}
+      label="Add recipe"
+    />
+  ) : undefined;
 
   return (
     <>
@@ -919,15 +927,7 @@ export function ColorRecipesPage() {
         <PageLayout>
           <PageHeader
             title="Color recipes"
-            action={
-              access.edit && (
-                <PagePrimaryAction
-                  onClick={openCreate}
-                  icon={<Plus aria-hidden />}
-                  label="Add recipe"
-                />
-              )
-            }
+            action={wide ? undefined : addAction}
           />
 
           <section className="register-section">
@@ -951,13 +951,14 @@ export function ColorRecipesPage() {
               viewControl={
                 <ColorRecipeViewControl value={view} onChange={setView} />
               }
+              actions={wide ? addAction : undefined}
               noun={RECIPE_NOUN}
-              lead={
-                phone && (
+              figures={
+                phone ? (
                   <div className="color-recipe-view-bar">
                     <ColorRecipeViewControl value={view} onChange={setView} />
                   </div>
-                )
+                ) : undefined
               }
             />
 

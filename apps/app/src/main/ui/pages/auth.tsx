@@ -8,7 +8,10 @@ import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { BrandLockup } from "@/ui/components/brand";
 import { LoginForm } from "@/ui/components/login-form";
 import { QrLoginPanel } from "@/ui/components/qr-login-panel";
-import { AuthSkeleton } from "@/ui/components/public-skeletons";
+import {
+  AuthIdentifierSkeleton,
+  AuthSkeleton,
+} from "@/ui/components/public-skeletons";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
@@ -121,18 +124,25 @@ export function AuthPage() {
       ) : (
         <div className="auth-form">
           {!error && (
-            <div className="auth-loading" role="status">
-              <Spinner aria-hidden />
-              <p>Loading sign-in settings…</p>
-            </div>
+            <>
+              <AuthIdentifierSkeleton />
+              <div className="auth-loading" role="status">
+                <Spinner aria-hidden />
+                <p>Loading sign-in settings…</p>
+              </div>
+            </>
           )}
           <div className="auth-actions">
-            {error && (
+            {error ? (
               <Button
                 size="lg"
                 onClick={() => setAttempt((value) => value + 1)}
               >
                 Try again
+              </Button>
+            ) : (
+              <Button size="lg" className="auth-primary-action" disabled>
+                Continue
               </Button>
             )}
             {devModeButton}

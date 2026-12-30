@@ -20,6 +20,7 @@ type Placement = {
   insidePageFrame: boolean;
   insideEmpty: boolean;
   inPageHeader: boolean;
+  inControlLine: boolean;
   position: string;
 } | null;
 
@@ -157,6 +158,9 @@ async function placement(page: Page): Promise<Placement> {
       ),
       insideEmpty: Boolean(button.closest('[data-slot="empty"]')),
       inPageHeader: Boolean(button.closest(".page-header")),
+      inControlLine: Boolean(
+        button.closest(".register-tools .register-heading-actions"),
+      ),
       position: window.getComputedStyle(button).position,
     };
   });
@@ -312,7 +316,7 @@ async function scrollSteps(page: Page, from: number, to: number, step: number) {
 const emptyChallanPage = {
   records: [],
   next: null,
-  summary: { total: 0, count: 0, totalRows: 0, totalNetKg: 0 },
+  summary: { total: 0, count: 0, totalRows: 0, totalNetKg: 0, types: [] },
 };
 
 /**
@@ -722,7 +726,7 @@ test.describe("phone floating primary action", () => {
     });
   });
 
-  test("wide layouts keep the action in the page header and support N", async ({
+  test("wide layouts keep the action on the control line and support N", async ({
     page,
   }) => {
     test.skip(phoneLayout(page), "Wide layout only");
@@ -740,7 +744,8 @@ test.describe("phone floating primary action", () => {
     await page.mouse.move(0, 0);
     await expect(page.locator(".ui-tooltip")).toHaveCount(0);
     const placed = await placement(page);
-    expect(placed?.inPageHeader).toBe(true);
+    expect(placed?.inPageHeader).toBe(false);
+    expect(placed?.inControlLine).toBe(true);
     expect(placed?.insideEmpty).toBe(false);
     expect(["fixed", "absolute", "sticky"]).not.toContain(placed?.position);
     await expect(visiblePrimaryAction(page)).toHaveCount(1);

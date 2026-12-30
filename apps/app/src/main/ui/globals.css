@@ -672,6 +672,11 @@
   --scanner-scrim: rgb(0 0 0 / 66%);
   /* The yarn scanner mask sits over arbitrary photos in both modes, so its
      dim, highlight tint and outline stay theme-invariant like the scrim. */
+  /* India's flag, in its official colors under every theme and mode. */
+  --flag-saffron: #ff671f;
+  --flag-white: #ffffff;
+  --flag-green: #046a38;
+  --flag-navy: #06038d;
   --yarn-scan-dim: rgb(0 0 0 / 46%);
   --yarn-scan-tint: rgb(255 255 255 / 12%);
   --yarn-scan-edge: rgb(255 255 255 / 72%);
@@ -808,13 +813,26 @@
 }
 
 /* The themes. Each one is an accent pair; everything else derives from it. */
+/* Teal is the default, so a page with no saved theme wears it. It stands first:
+   any chosen theme below then wins over `:root`. */
 :root,
+[data-skin="teal"] {
+  --primary: #0f7069;
+  --primary-foreground: #ffffff;
+}
+
+.dark:not([data-skin]),
+.dark[data-skin="teal"],
+.dark [data-skin="teal"] {
+  --primary: #5cc8bd;
+  --primary-foreground: #00211e;
+}
+
 [data-skin="indigo"] {
   --primary: #3c4baf;
   --primary-foreground: #ffffff;
 }
 
-.dark:not([data-skin]),
 .dark[data-skin="indigo"],
 .dark [data-skin="indigo"] {
   --primary: #889ef6;
@@ -830,17 +848,6 @@
 .dark [data-skin="blue"] {
   --primary: #6db0f4;
   --primary-foreground: #001b3a;
-}
-
-[data-skin="teal"] {
-  --primary: #0f7069;
-  --primary-foreground: #ffffff;
-}
-
-.dark[data-skin="teal"],
-.dark [data-skin="teal"] {
-  --primary: #5cc8bd;
-  --primary-foreground: #00211e;
 }
 
 [data-skin="green"] {
@@ -1106,9 +1113,27 @@
     scrollbar-width: thin;
     @apply font-sans;
   }
-  /* Records, totals, codes and notes are text a reader copies into a message,
-     a sheet or a support thread. Only the chrome around them refuses a
-     selection, so a drag on a pill never pulls a ghost of its label. */
+  /* The app is not a document: a drag or Select all must not paint its labels,
+     chips, headings and lists. Text can be selected only where it is typed, and
+     on an opened record, where a value is worth copying into a message. The
+     sign-in code and an error's details allow it in their own styles. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  [data-work-page*="detail"]
+    :is(
+      dd,
+      td,
+      .job-remarks p,
+      .job-summary-figure,
+      .page-title,
+      [data-slot="dialog-title"]
+    ),
+  #setting-account .settings-row-value {
+    -webkit-user-select: text;
+    user-select: text;
+  }
   :is(
     button,
     [role="button"],

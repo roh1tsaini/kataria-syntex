@@ -13,6 +13,7 @@ import {
   ACCESS_LEVEL_LABELS,
   USER_ROLE_LABELS,
 } from "@kataria-syntex/shared/access";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { ManagedUser } from "@kataria-syntex/shared/users";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { TextBar } from "@/ui/components/motion";
@@ -106,7 +107,7 @@ export function UserDetailsPage({
         {user.phone && (
           <div>
             <dt>Phone</dt>
-            <dd>{user.phone}</dd>
+            <dd>{formatPhone(user.phone)}</dd>
           </div>
         )}
         {user.email && (

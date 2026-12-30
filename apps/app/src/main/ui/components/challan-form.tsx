@@ -793,7 +793,7 @@ export function ChallanForm({
   /** Order line ids passed via `/challans?task=new&rows=<ids>`. */
   prefillRowIds?: readonly string[] | null;
   onBack: () => void;
-  onSaved: () => void;
+  onSaved: (savedTypeId?: string) => void;
   onPrintSaved?: (id: string) => void;
   /** Another type can need another form. Without this, job work types stay out. */
   onSwitchType?: (typeId: string) => void;
@@ -1912,7 +1912,9 @@ export function ChallanForm({
         const savedId = createdIdRef.current;
         if (chosenType && !initialDraft)
           rememberChallanType(companyId, chosenType);
-        leave(onSaved);
+        const savedTypeId =
+          chosenType?.id ?? initialDraft?.typeId ?? (typeId || undefined);
+        leave(() => onSaved(savedTypeId));
         void invalidateOperations(companyId).catch(() => undefined);
         void invalidateFlowQueries(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {

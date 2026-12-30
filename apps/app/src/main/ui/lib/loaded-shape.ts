@@ -11,6 +11,8 @@ import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
  */
 const STORAGE_KEY = "loaded-shape";
 
+export type LoadedLabel = { id: string; label: string };
+
 type LoadedShape = {
   /** The company the shapes below are read and written for. */
   company: string;
@@ -19,12 +21,22 @@ type LoadedShape = {
   rows: Record<string, number>;
   /** The height of each of a list's first rows, per layout. */
   heights: Record<string, readonly number[]>;
+  /** Last known item labels (such as chip ids and text) per list. */
+  labels: Record<string, readonly LoadedLabel[]>;
 };
 
 let shape: LoadedShape | null = null;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isLoadedLabel(value: unknown): value is LoadedLabel {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.label === "string"
+  );
 }
 
 function read(): LoadedShape {
@@ -34,6 +46,7 @@ function read(): LoadedShape {
     companyName: "",
     rows: {},
     heights: {},
+    labels: {},
   };
   try {
     const stored: unknown = JSON.parse(
@@ -54,6 +67,11 @@ function read(): LoadedShape {
             heights.every((height) => typeof height === "number")
           )
             next.heights[key] = heights;
+      }
+      if (isRecord(stored.labels)) {
+        for (const [key, items] of Object.entries(stored.labels))
+          if (Array.isArray(items) && items.every(isLoadedLabel))
+            next.labels[key] = items;
       }
     }
   } catch {
@@ -139,8 +157,29 @@ export function loadedRowHeights(
   return read().heights[heightsKey(list, phone)] ?? [];
 }
 
+/** Keeps a list's last known item labels (ids and display text) for this company. */
+export function rememberLabels(list: string, labels: readonly LoadedLabel[]) {
+  const current = read();
+  const key = keyOf(list);
+  const previous = current.labels[key];
+  if (
+    previous &&
+    previous.length === labels.length &&
+    previous.every(
+      (item, index) =>
+        item.id === labels[index]?.id && item.label === labels[index]?.label,
+    )
+  )
+    return;
+  write({ ...current, labels: { ...current.labels, [key]: labels } });
+}
+
+export function loadedLabels(list: string): readonly LoadedLabel[] {
+  return read().labels[keyOf(list)] ?? [];
+}
+
 export function clearLoadedShape() {
-  shape = { company: "", companyName: "", rows: {}, heights: {} };
+  shape = { company: "", companyName: "", rows: {}, heights: {}, labels: {} };
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {

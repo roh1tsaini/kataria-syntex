@@ -906,6 +906,112 @@ describe("test job work and linked operations", () => {
       new Set(["challan"]),
     );
   });
+
+  test("summary.types counts each visible series regardless of filters, skips deleted challans, and uses the newest name", async () => {
+    const api = createSampleApi();
+    const readSummary = async (
+      target: ReturnType<typeof createSampleApi>,
+      query = "",
+    ) => {
+      const response = await target.request(
+        `/api/challans?company=test-company${query}`,
+      );
+      expect(response.status).toBe(200);
+      return (
+        (await response.json()) as {
+          summary: {
+            total: number;
+            count: number;
+            types: { typeId: string; typeName: string; count: number }[];
+          };
+        }
+      ).summary;
+    };
+    const makeCustom = async (typeId: string, date: string) => {
+      const saved = await api.request("/api/challans", {
+        method: "POST",
+        headers: operationHeaders(),
+        body: JSON.stringify({
+          revision: null,
+          reason: "",
+          fields: {
+            companyId: "test-company",
+            challanType: "custom",
+            typeId,
+            date,
+            partyId: "test-owner",
+            partyName: "Shah Textiles",
+            deliveryLocationId: null,
+            deliveryLocationLabel: "",
+            remarks: "",
+            rows: [looseRow("LOT-SUM")],
+          },
+        }),
+      });
+      expect(saved.status).toBe(201);
+      return ((await saved.json()) as { id: string }).id;
+    };
+
+    const typeId = await addChallanType(api, {
+      name: "Old Pass",
+      challanType: "custom",
+      prefix: "OP/",
+    });
+    await makeCustom(typeId, "2026-12-10");
+    const renamed = await api.request(`/api/challans/types/${typeId}`, {
+      method: "PUT",
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        companyId: "test-company",
+        name: "Alpha Pass",
+        challanType: "custom",
+        prefix: "OP/",
+        suffix: "",
+        terms: "",
+        resetOnFinancialYear: false,
+      }),
+    });
+    expect(renamed.status).toBe(200);
+    await makeCustom(typeId, "2026-12-15");
+    const deletedId = await makeCustom(typeId, "2026-12-20");
+
+    const removed = await api.request(
+      `/api/challans/${deletedId}?company=test-company`,
+      {
+        method: "DELETE",
+        headers: jsonHeaders,
+        body: JSON.stringify({ revision: 1 }),
+      },
+    );
+    expect(removed.status).toBe(204);
+
+    const baseSummary = await readSummary(api);
+    const alpha = baseSummary.types.find((entry) => entry.typeId === typeId);
+    expect(alpha).toEqual({ typeId, typeName: "Alpha Pass", count: 2 });
+    // Order is by typeName then typeId.
+    const sorted = [...baseSummary.types].sort(
+      (a, b) =>
+        a.typeName.localeCompare(b.typeName) ||
+        a.typeId.localeCompare(b.typeId),
+    );
+    expect(baseSummary.types).toEqual(sorted);
+
+    // Search and typeId filters leave summary.types unchanged.
+    const filtered = await readSummary(
+      api,
+      `&q=no-such-match&typeId=${typeId}`,
+    );
+    expect(filtered.count).toBe(0);
+    expect(filtered.types).toEqual(baseSummary.types);
+
+    // A person who sees only job work gets only job work series.
+    const jwOnly = await readSummary(createSampleApi({ job_work: "view" }));
+    expect(jwOnly.types.length).toBeGreaterThan(0);
+    expect(jwOnly.types.every((entry) => entry.typeId !== typeId)).toBe(true);
+    expect(jwOnly.total).toBe(
+      jwOnly.types.reduce((sum, entry) => sum + entry.count, 0),
+    );
+  });
 });
 
 describe("challan drafts", () => {
@@ -1227,7 +1333,7 @@ describe("blank Dev mode", () => {
       id: "dev-user",
       name: "Dev mode",
       email: "dev@local.test",
-      phone: "+910000000000",
+      phone: "+919800000000",
       status: "active",
       authVersion: 1,
     });
@@ -1247,7 +1353,7 @@ describe("blank Dev mode", () => {
       id: "dev-user",
       name: "Dev mode",
       email: "dev@local.test",
-      phone: "+910000000000",
+      phone: "+919800000000",
     });
     const devices = (await (await api.request("/api/auth/devices")).json()) as {
       devices: Array<{ label: string; userAgent: string; isCurrent: boolean }>;

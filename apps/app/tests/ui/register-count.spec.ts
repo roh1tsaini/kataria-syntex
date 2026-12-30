@@ -6,7 +6,10 @@ const N = String.raw`\d[\d,]*`;
 const REGISTERS = [
   { path: "/orders", words: "open order rows?" },
   { path: "/job-work", words: "lots? with (?:a job worker|job workers)" },
-  { path: "/challans", words: "challans?" },
+  {
+    path: "/challans",
+    words: "challans? · [\\d,]+(?:\\.\\d+)? kg · \\d[\\d,]* box(?:es)?",
+  },
   { path: "/tracker", words: "order rows?" },
   { path: "/masters", words: "(?:company|companies)" },
   { path: "/masters?list=party", words: "(?:party|parties)" },
@@ -32,7 +35,7 @@ async function measureLine(page: Page) {
     const box = line.getBoundingClientRect();
     const above = [
       ...document.querySelectorAll<HTMLElement>(
-        ".register-toolbar, .register-lead, .jw-section-bar",
+        ".register-lead, .register-toolbar, .register-figures",
       ),
     ].filter((element) => element.getBoundingClientRect().height > 0);
     const owner = line.closest(".register-tools") ?? line;
@@ -141,7 +144,13 @@ test("a chosen Job work chip adds no filter for the same thing", async ({
 }) => {
   await page.goto("/job-work");
   const chips = page.getByRole("group", { name: "Filter job work" });
-  for (const name of [/^Returned/, /^All/, /^Rejected/, /^With job worker/]) {
+  for (const name of [
+    /^Returned/,
+    /^All/,
+    /^Rejected/,
+    /^Job workers/,
+    /^With job worker/,
+  ]) {
     await chips.getByRole("button", { name }).click();
     await expect(countOf(page)).toHaveText(/^\d+ /);
     await expect(

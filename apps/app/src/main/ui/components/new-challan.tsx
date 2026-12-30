@@ -55,7 +55,7 @@ export function NewChallan({
   companyId: string;
   handoff: ChallanHandoff | null;
   onBack: () => void;
-  onSaved: () => void;
+  onSaved: (savedTypeId?: string) => void;
   onPrintSaved: (id: string) => void;
 }) {
   const { query, types } = useChallanTypeChoices(companyId, todayIso());
@@ -141,7 +141,7 @@ export function NewChallan({
             orderRowIds={handoff?.rowIds}
             redyeSelections={handoff?.redye}
             onBack={onBack}
-            onSaved={onSaved}
+            onSaved={(_id, savedTypeId) => onSaved(savedTypeId)}
             onSwitchType={onSwitchType}
           />
         ) : (

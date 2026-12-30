@@ -1,10 +1,6 @@
-import { fmtInt } from "@kataria-syntex/shared/format";
 import { TextBar } from "@/ui/components/motion";
-import {
-  SlidingChoiceGroup,
-  SlidingChoiceIndicator,
-} from "@/ui/components/ui/sliding-choice";
-import { Button } from "@/ui/components/ui/button";
+import { ChipCount } from "@/ui/components/register-chrome";
+import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import "./tracker.css";
 
 export type TrackerView = "orders" | "workers" | "noOrder";
@@ -111,8 +107,8 @@ const VIEWS: readonly { id: TrackerView; label: string }[] = [
   { id: "noOrder", label: "No order" },
 ];
 
-/** Tracker's three views; `onChange` is left out while the page loads. */
-export function TrackerViewSwitch({
+/** Tracker's three view chips; `onChange` is left out while the page loads. */
+export function TrackerViewChips({
   value,
   noOrderCount,
   onChange,
@@ -121,32 +117,37 @@ export function TrackerViewSwitch({
   noOrderCount?: number;
   onChange?: (next: TrackerView) => void;
 }) {
+  const stripRef = useSectionChipsScroll(value);
   return (
-    <SlidingChoiceGroup
+    <div
+      ref={stripRef}
       role="group"
       aria-label="Tracker view"
-      className="register-view-choices segmented-choice tracker-mode-switch"
+      className="section-chips register-section-chips"
     >
-      {VIEWS.map((view) => (
-        <Button
-          key={view.id}
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-pressed={value === view.id}
-          data-choice-item=""
-          disabled={!onChange}
-          onClick={() => onChange?.(view.id)}
-        >
-          <SlidingChoiceIndicator active={value === view.id} />
-          {view.label}
-          {view.id === "noOrder" && (
-            <span className="tracker-tab-count">
-              {noOrderCount === undefined ? "\u2007" : fmtInt(noOrderCount)}
-            </span>
-          )}
-        </Button>
-      ))}
-    </SlidingChoiceGroup>
+      {VIEWS.map((view) =>
+        onChange ? (
+          <button
+            key={view.id}
+            type="button"
+            className="section-chip"
+            aria-pressed={value === view.id}
+            onClick={() => onChange(view.id)}
+          >
+            <span>{view.label}</span>
+            {view.id === "noOrder" && <ChipCount value={noOrderCount} />}
+          </button>
+        ) : (
+          <span
+            key={view.id}
+            className="section-chip"
+            aria-current={value === view.id ? "page" : undefined}
+          >
+            <span>{view.label}</span>
+            {view.id === "noOrder" && <ChipCount value={noOrderCount} />}
+          </span>
+        ),
+      )}
+    </div>
   );
 }

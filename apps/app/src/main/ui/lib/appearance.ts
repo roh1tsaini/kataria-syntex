@@ -19,14 +19,14 @@ export type Skin =
   | "slate"
   | "black";
 
-const DEFAULT_SKIN: Skin = "indigo";
+const DEFAULT_SKIN: Skin = "teal";
 export const SKINS: readonly {
   value: Skin;
   label: string;
 }[] = [
+  { value: "teal", label: "Teal" },
   { value: "indigo", label: "Indigo" },
   { value: "blue", label: "Blue" },
-  { value: "teal", label: "Teal" },
   { value: "green", label: "Green" },
   { value: "brown", label: "Brown" },
   { value: "orange", label: "Orange" },

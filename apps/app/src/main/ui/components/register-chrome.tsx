@@ -219,6 +219,7 @@ export function PendingRegisterToolbar({
   sortChars = sortLabel.length,
   actions,
   lead,
+  figures,
 }: {
   /** A screen-specific disabled view choice, such as List and Grid. */
   viewControl?: ReactNode;
@@ -246,8 +247,11 @@ export function PendingRegisterToolbar({
   sortChars?: number;
   /** Disabled page actions that sit at the toolbar row's end on wide. */
   actions?: ReactNode;
-  /** The loaded toolbar's own tabs, chips or note above the count line. */
+  /** Chips that sit above the control line at every width. */
   lead?: ReactNode;
+  /** Figures strip, summary table or one-line note between the control line
+   *  and the count line. */
+  figures?: ReactNode;
 }) {
   const phone = useFormFactor();
   // Phone holds the disabled Filter / Sort circle beside the bottom-left
@@ -282,7 +286,9 @@ export function PendingRegisterToolbar({
       aria-hidden
       data-title-hidden={srOnlyTitle ? "true" : undefined}
       data-has-actions={actions ? "true" : undefined}
+      data-has-lead={lead ? "true" : undefined}
     >
+      {lead && <div className="register-lead">{lead}</div>}
       <div
         className="register-heading"
         data-title-hidden={srOnlyTitle ? "true" : undefined}
@@ -374,7 +380,7 @@ export function PendingRegisterToolbar({
           {viewControl}
         </div>
       )}
-      {lead && <div className="register-lead">{lead}</div>}
+      {figures && <div className="register-figures">{figures}</div>}
       <PendingStatusLine />
     </div>
   );

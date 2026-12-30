@@ -706,7 +706,7 @@ export function RecycleBinPage() {
               noun={DELETED_NOUN}
               // The note is static policy copy, so it stays mounted in every
               // state and the card keeps its place when data lands.
-              lead={
+              figures={
                 <div className="register-note" role="note">
                   <Info aria-hidden />
                   <p>Restore a deleted record within 30 days.</p>

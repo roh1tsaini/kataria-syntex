@@ -145,7 +145,10 @@ test("browser Back returns through the task and Forward reopens it", async ({
 }) => {
   const wide = (page.viewportSize()?.width ?? 0) >= 768;
   // A shorter window lets the compact test rows scroll the page.
-  if (wide) await page.setViewportSize({ width: 1440, height: 480 });
+  await page.setViewportSize({
+    width: page.viewportSize()?.width ?? 1440,
+    height: wide ? 440 : 640,
+  });
   await page.goto("/orders");
   await page
     .getByRole("group", { name: "Rows or orders", exact: true })
@@ -173,7 +176,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
     .locator(
       ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
     )
-    .nth(wide ? 3 : 0)
+    .nth(wide ? 3 : 1)
     .getByRole("button", { name: /^Details for / })
     .click();
   const detail = orderDetail(page);

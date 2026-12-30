@@ -213,8 +213,8 @@ test("selected appearance choices are distinct from unselected ones and keyboard
 
   // The chosen color carries a ring and a tick, never a tint alone.
   const disc = (name: string) => view.skin(name).locator(".color-disc");
-  await expect(disc("indigo").locator("svg")).toHaveCount(1);
-  await expect(disc("indigo")).not.toHaveCSS("box-shadow", "none");
+  await expect(disc("teal").locator("svg")).toHaveCount(1);
+  await expect(disc("teal")).not.toHaveCSS("box-shadow", "none");
   await expect(disc("green").locator("svg")).toHaveCount(0);
   await expect(disc("green")).toHaveCSS("box-shadow", "none");
 

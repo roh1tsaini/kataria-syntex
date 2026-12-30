@@ -154,6 +154,10 @@ test("changing the type swaps the form and asks before losing work", async ({
 test("the Challans list opens every kind of challan", async ({ page }) => {
   await page.goto("/challans");
   await page
+    .getByRole("group", { name: "Challan lists" })
+    .getByRole("button", { name: /^Job Work Challan\b/ })
+    .click();
+  await page
     .getByRole("button", { name: "Details for JW1-1", exact: true })
     .click();
   await expect(
@@ -172,7 +176,8 @@ test("on a PC short work is a window over the page, and focus goes back", async 
     name: "Details for DC1-1",
     exact: true,
   });
-  const register = page.getByText("Total net").first();
+  // By class: a window over the page hides its roles, not the page itself.
+  const register = page.locator(".orders-stage-chips");
   await row.click();
   const detail = page.getByRole("dialog", { name: /^DC1-1 · / });
   await expect(detail).toBeVisible();

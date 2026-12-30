@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { canView } from "@kataria-syntex/shared/access";
+import { phoneSearchTerm } from "@kataria-syntex/shared/phone";
 import {
   formatOrderNumber,
   searchQuerySchema,
@@ -127,8 +128,23 @@ export function devSearchApi({
         tare_item: "Tare",
       } as const;
       const queryWords = query.trim().split(/\s+/).filter(Boolean);
+      const phoneTerm = phoneSearchTerm(q);
       const masterMatches = (master: MasterRecord) => {
         if (!queryWords.length) return false;
+        if (phoneTerm) {
+          const phones =
+            master.kind === "company"
+              ? master.phones
+              : master.kind === "party"
+                ? [master.mobile]
+                : [];
+          if (
+            phones.some((phone) =>
+              phone.replace(/[\s-]/g, "").includes(phoneTerm),
+            )
+          )
+            return true;
+        }
         const fields = (() => {
           switch (master.kind) {
             case "company":

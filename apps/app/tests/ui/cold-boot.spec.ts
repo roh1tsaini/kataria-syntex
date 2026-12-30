@@ -6,7 +6,6 @@ import { hold } from "./fixtures/hold";
 type Box = { top: number; left: number; height: number };
 type BootFrame = {
   pageTitle: Box | null;
-  metricStrip: Box | null;
   registerHeading: Box | null;
   toolbar: Box | null;
   register: Box | null;
@@ -27,7 +26,6 @@ async function frameBoxes(page: Page): Promise<BootFrame> {
     };
     return {
       pageTitle: box(".page-title"),
-      metricStrip: box(".metric-strip"),
       // The register's heading line carries the phone's compact Filter or Sort
       // button, so it holds its own row from the boot frame on.
       registerHeading: box(".register-status-line"),
@@ -61,20 +59,11 @@ function drift(
 /**
  * Cold boot holds its geometry. While the lazy app-shell chunk is in flight
  * the `ShellBootSkeleton` paints, styled only by the eager stylesheets; the
- * shell and register that replace it must land on the same boxes. The metric
- * strip's height is measured straight across the swap: the boot skeleton's
- * reserved strip (placeholder bars and its reserved notes line) against the
- * loaded strip holding real figures and notes.
- */
-/**
- * One cold-boot route with a metric strip and one without. A phone register
+ * shell and register that replace it must land on the same boxes. A phone register
  * paints no toolbar row: its Filter or Sort button floats beside Search, so
  * the count line is the frame to hold.
  */
-for (const { path, hasSummary } of [
-  { path: "/challans", hasSummary: true },
-  { path: "/orders", hasSummary: false },
-]) {
+for (const path of ["/challans", "/orders"]) {
   test(`cold boot on ${path} holds the boot frame until the loaded register`, async ({
     page,
   }) => {
@@ -156,10 +145,6 @@ for (const { path, hasSummary } of [
     chunk.release();
     await expect(boot).toHaveCount(0);
     await expect(page.locator(".register-loading")).toHaveCount(0);
-    // The register can mount before its figures land, so the strip's
-    // skeleton bars and the phone notes reserve must clear too: the boxes
-    // below are measured against a strip holding real figures and notes.
-    await expect(page.locator(".metric-strip .ui-skeleton")).toHaveCount(0);
 
     const loadedBoxes = await frameBoxes(page);
     expect(
@@ -180,16 +165,6 @@ for (const { path, hasSummary } of [
       ),
       "the loaded title keeps the boot skeleton's left edge",
     ).toBeLessThanOrEqual(2);
-    if (hasSummary)
-      expect(
-        drift(
-          ".metric-strip height",
-          bootBoxes.metricStrip,
-          loadedBoxes.metricStrip,
-          "height",
-        ),
-        "the loaded summary keeps the boot strip's height",
-      ).toBeLessThanOrEqual(2);
     expect(
       drift(
         ".register-status-line top",

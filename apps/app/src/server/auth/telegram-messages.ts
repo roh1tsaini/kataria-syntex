@@ -18,6 +18,7 @@ import {
 } from "@kataria-syntex/shared/auth-core";
 import type { ApiCode } from "@kataria-syntex/shared/errors";
 import type { HistoryEntry } from "@kataria-syntex/shared/history";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { ManagedDevice } from "@kataria-syntex/shared/users";
 import type { Notice, NoticePerson } from "../lib/delivery/index";
 import type { TelegramInlineButton } from "../lib/telegram";
@@ -89,7 +90,7 @@ function expiryLine(expiresAt: string) {
 function passOnLine(person: NoticePerson): Markup {
   if (person.role === "developer") return tg`<i>Never share this code.</i>`;
   return person.phone
-    ? tg`<i>Pass it on only after calling them on their saved number:</i> ${person.phone}`
+    ? tg`<i>Pass it on only after calling them on their saved number:</i> ${formatPhone(person.phone)}`
     : tg`<i>No phone number is saved for them. Make sure who is asking before passing it on.</i>`;
 }
 
@@ -268,7 +269,7 @@ export function userMessage(user: AuthUser, lastSeenAt?: string): Markup {
   return tgJoin([
     tg`<b>${user.name}</b>`,
     tg`Role: ${USER_ROLE_LABELS[user.role]}`,
-    tg`Phone: ${user.phone ?? "Not added"}`,
+    tg`Phone: ${user.phone ? formatPhone(user.phone) : "Not added"}`,
     tg`Email: ${user.email ?? "Not added"}`,
     tg`Sign-in: ${SIGN_IN_LABELS[user.status]}`,
     tg`Last active: ${lastSeenAt ? dateTime(lastSeenAt) : "Never"}`,
@@ -283,7 +284,7 @@ export function editMenuMessage(user: AuthUser): Markup {
   return tgJoin([
     tg`<b>Edit ${user.name}</b>`,
     tg`Name: ${user.name}`,
-    tg`Phone: ${user.phone ?? "Not added"}`,
+    tg`Phone: ${user.phone ? formatPhone(user.phone) : "Not added"}`,
     tg`Email: ${user.email ?? "Not added"}`,
     tg``,
     tg`What do you want to change? Changing a phone or email signs them out everywhere.`,
@@ -366,7 +367,7 @@ export function requestsMessage(
       tg`<b>Who is signing in</b>`,
       ...requests.map((request) =>
         tgJoin([
-          tg`<b>${request.name}</b> (${USER_ROLE_LABELS[request.role]})${request.phone ? `, ${request.phone}` : ""}`,
+          tg`<b>${request.name}</b> (${USER_ROLE_LABELS[request.role]})${request.phone ? `, ${formatPhone(request.phone)}` : ""}`,
           deviceLine(request.deviceLabel),
           tg`Asked ${clock(request.createdAt)}, expires ${clock(request.expiresAt)}`,
         ]),
@@ -527,7 +528,7 @@ export const prompts = {
     tgJoin([
       tg`<b>Add staff (3 of 3)</b>`,
       tg`Name: ${name}`,
-      tg`Phone: ${phone ?? "Skipped"}`,
+      tg`Phone: ${phone ? formatPhone(phone) : "Skipped"}`,
       error ? tg`${error}` : null,
       groupLead(
         trust,
@@ -545,7 +546,7 @@ export const prompts = {
     tgJoin([
       tg`<b>What do you want to change?</b>`,
       tg`Name: ${draft.name}`,
-      tg`Phone: ${draft.phone ?? "Not added"}`,
+      tg`Phone: ${draft.phone ? formatPhone(draft.phone) : "Not added"}`,
       tg`Email: ${draft.email ?? "Not added"}`,
     ]),
   editField: (
@@ -575,9 +576,15 @@ export const prompts = {
         : field === "phone"
           ? "type the new mobile number"
           : "type the new email address";
+    const shownValue =
+      currentValue === null
+        ? "Not added"
+        : field === "phone"
+          ? formatPhone(currentValue)
+          : currentValue;
     return tgJoin([
       tg`<b>${title}</b>`,
-      tg`Now: ${currentValue ?? "Not added"}`,
+      tg`Now: ${shownValue}`,
       field !== "name"
         ? tg`Warning: changing this signs them out everywhere.`
         : null,
@@ -612,11 +619,11 @@ const identityLines = (user: {
   phone: string | null;
   email: string | null;
 }) =>
-  tg`Name: ${user.name}\nPhone: ${user.phone ?? "Not added"}\nEmail: ${user.email ?? "Not added"}`;
+  tg`Name: ${user.name}\nPhone: ${user.phone ? formatPhone(user.phone) : "Not added"}\nEmail: ${user.email ?? "Not added"}`;
 
 export const proposals = {
   setup: (phone: string) =>
-    tg`<b>Set up your account with this number?</b>\nPhone: ${phone}\nThis creates your main admin account and sends your first sign-in code here.`,
+    tg`<b>Set up your account with this number?</b>\nPhone: ${formatPhone(phone)}\nThis creates your main admin account and sends your first sign-in code here.`,
   add: (user: { name: string; phone: string | null; email: string | null }) =>
     tg`<b>Add this staff member?</b>\n${identityLines(user)}\nThey see nothing until you choose what they can open.`,
   edit: (
@@ -687,7 +694,7 @@ export function setupDoneNote(phone: string, delivered: boolean): Markup {
   }
   return tgJoin([
     tg`Your first sign-in code was sent to this chat.`,
-    tg`Next: open the app, enter ${phone}, and type the code.`,
+    tg`Next: open the app, enter ${formatPhone(phone)}, and type the code.`,
   ]);
 }
 
@@ -718,7 +725,7 @@ export const replies = {
   setupFirst: tg`Set up the main admin account first in their private chat.`,
   setupRefused: tg`Account setup is already done. Use People and Give sign-in code to sign in.`,
   setupKeyboardCleared: (phone: string) =>
-    tg`Got it: ${phone}. Please confirm below.`,
+    tg`Got it: ${formatPhone(phone)}. Please confirm below.`,
   setupKeyboardClosed: tg`Setup stopped. Nothing was changed.`,
   postAsYourself: tg`Please post as yourself to use this bot. Anonymous posts are not accepted.`,
   uncertain: tg`Something went wrong and we could not confirm if this finished. Check People and Logs before trying again.`,

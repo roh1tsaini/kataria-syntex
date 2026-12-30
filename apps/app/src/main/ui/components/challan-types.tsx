@@ -407,7 +407,7 @@ export function ChallanTypeForm({
           ) : (
             <Field data-invalid={Boolean(errors.challanType) || undefined}>
               <FieldLabel id={`${id}-use`} required>
-                What it does
+                Type
               </FieldLabel>
               <div
                 role="radiogroup"

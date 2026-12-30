@@ -8,7 +8,9 @@ async function switchToOrdersMode(page: Page) {
     .getByRole("group", { name: "Rows or orders", exact: true })
     .getByRole("button", { name: "Orders", exact: true })
     .click();
-  await expect(page.getByLabel("Order summary", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Order sections", exact: true }),
+  ).toBeVisible();
 }
 
 function orderActionItem(page: Page, name: string) {
@@ -49,33 +51,32 @@ test("orders register navigation and views", async ({ page, isMobile }) => {
     page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
   ).toBeVisible();
   await switchToOrdersMode(page);
-  await expect(page.getByLabel("Order summary")).toBeVisible();
+  await expect(page.getByLabel("Order summary")).toHaveCount(0);
+  // The chip row above the control line owns status on both wide and phone.
+  const sections = page.getByRole("group", {
+    name: "Order sections",
+    exact: true,
+  });
+  await expect(sections).toBeVisible();
+  await expect(sections.getByRole("button", { name: /^All/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(sections.getByRole("button", { name: /^All/ })).toContainText(
+    "4",
+  );
+  // The strip sits above the register card at page level, never inside it.
+  expect(
+    await sections.evaluate(
+      (element) => element.closest(".ui-register") === null,
+    ),
+  ).toBe(true);
+  await expect(page.locator(".register-result-count")).toBeVisible();
   if (isMobile) {
-    await expect(page.locator(".register-result-count")).toBeVisible();
     await expect(page.locator(".register-result-count")).toContainText(
       /^\d+ orders$/,
     );
-    // The chip row above the card is phone's status control; the Filter and
-    // sort sheet keeps only the fields it still offers there.
-    const sections = page.getByRole("group", {
-      name: "Order sections",
-      exact: true,
-    });
-    await expect(sections).toBeVisible();
-    await expect(
-      sections.getByRole("button", { name: /^All/ }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(sections.getByRole("button", { name: /^All/ })).toContainText(
-      "4",
-    );
-    // The strip sits above the register card at page level, never inside it.
-    expect(
-      await sections.evaluate(
-        (element) => element.closest(".ui-register") === null,
-      ),
-    ).toBe(true);
   } else {
-    await expect(page.locator(".register-result-count")).toBeVisible();
     // Narrowing the list in place is the wide register's own field; phone
     // searches the Search page, so its list never narrows while typing.
     const search = page.getByRole("searchbox", { name: "Search orders" });
@@ -101,9 +102,9 @@ test("orders register navigation and views", async ({ page, isMobile }) => {
     await expect(sheet.getByText("Status", { exact: true })).toHaveCount(0);
     await closeFilterSheet(page);
   } else {
-    await expect(
-      page.getByText("Status", { exact: true }).last(),
-    ).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /^Status:/ })).toHaveCount(
+      0,
+    );
     await expect(page.getByText("Party", { exact: true }).last()).toBeVisible();
     await expect(
       page.getByText("Denier", { exact: true }).last(),

@@ -42,9 +42,10 @@ function wide(page: Page) {
   return (page.viewportSize()?.width ?? 0) >= 768;
 }
 
-/** Fills the one identifier box and continues to the code step. */
+/** Switches to Email when needed, fills the identifier, and continues to the code step. */
 async function startCodeStep(page: Page, identifier = "operator") {
-  await page.getByLabel("Email or phone", { exact: true }).fill(identifier);
+  await page.getByRole("button", { name: "Email", exact: true }).click();
+  await page.getByLabel("Email", { exact: true }).fill(identifier);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
 }
@@ -94,13 +95,18 @@ test("one sign-in screen signs in with the 8-character code", async ({
   ).toHaveCount(0);
   await expect(page.getByRole("link", { name: /download/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /download/i })).toHaveCount(0);
-  // The single identifier box is the primary action and takes focus first.
-  const identifier = page.getByLabel("Email or phone", {
-    exact: true,
-  });
+  // Phone number is chosen at first and takes focus right away.
+  await expect(
+    page.getByRole("button", { name: "Phone number", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const phoneField = page.getByLabel("Phone number", { exact: true });
+  await expect(phoneField).toBeVisible();
+  await expect(phoneField).toBeFocused();
+  await expectNeutralCopy(page);
+  await page.getByRole("button", { name: "Email", exact: true }).click();
+  const identifier = page.getByLabel("Email", { exact: true });
   await expect(identifier).toBeVisible();
   await expect(identifier).toBeFocused();
-  await expectNeutralCopy(page);
   await identifier.fill("operator");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   // The code step keeps the copy neutral and focuses the code field.
@@ -138,7 +144,7 @@ test("phone keeps the identifier box primary with no QR sign-in requester", asyn
     await route.fallback();
   });
   await page.goto("/auth");
-  const identifier = page.getByLabel("Email or phone", {
+  const identifier = page.getByLabel("Phone number", {
     exact: true,
   });
   await expect(identifier).toBeVisible();
@@ -187,7 +193,7 @@ test("wide paints the split screen with the QR already running beside the form",
   await expect(
     page
       .locator(".auth-split-form")
-      .getByLabel("Email or phone", { exact: true }),
+      .getByLabel("Phone number", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expectNeutralCopy(page);
@@ -314,7 +320,7 @@ test("start over returns to the identifier box with the entry kept", async ({
   await page.goto("/auth");
   await startCodeStep(page, "operator");
   await page.getByRole("button", { name: "Start over", exact: true }).click();
-  const identifier = page.getByLabel("Email or phone", {
+  const identifier = page.getByLabel("Email", {
     exact: true,
   });
   await expect(identifier).toBeVisible();
@@ -335,7 +341,8 @@ test("an uncertain start retries the same request identity", async ({
     return route.fallback();
   });
   await page.goto("/auth");
-  const identifier = page.getByLabel("Email or phone", {
+  await page.getByRole("button", { name: "Email", exact: true }).click();
+  const identifier = page.getByLabel("Email", {
     exact: true,
   });
   await identifier.fill("operator");

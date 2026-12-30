@@ -40,7 +40,7 @@
         ? stored === "dark"
         : window.matchMedia("(prefers-color-scheme: dark)").matches;
     var mode = dark ? "dark" : "light";
-    var selectedSkin = skins.indexOf(skin) >= 0 ? skin : "indigo";
+    var selectedSkin = skins.indexOf(skin) >= 0 ? skin : "teal";
     var root = document.documentElement;
     var savedSize = Number(textSize);
     var size =

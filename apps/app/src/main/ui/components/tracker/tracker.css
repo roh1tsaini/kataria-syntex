@@ -8,53 +8,6 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  overflow-x: clip;
-}
-
-/* ── View switch ("By order" | "By job worker" | "No order") ──────────────── */
-
-.tracker-switch-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  min-width: 0;
-}
-
-.tracker-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tracker-mode-switch::-webkit-scrollbar {
-  display: none;
-}
-
-.tracker-mode-switch [data-choice-item] {
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.tracker-tab-count {
-  margin-inline-start: var(--space-1-5);
-  padding: 0 var(--space-1-5);
-  border-radius: var(--radius-full);
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.4;
-  min-width: calc(1.25rem * var(--text-scale));
-  text-align: center;
-}
-
-.tracker-mode-switch [aria-pressed="true"] .tracker-tab-count {
-  background: var(--primary-active);
-  color: var(--primary-foreground);
 }
 
 /* ── Compact totals strip at top ──────────────────────────────────────────── */

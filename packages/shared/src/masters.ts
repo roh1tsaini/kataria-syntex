@@ -10,6 +10,7 @@ import {
 import type { infer as ZodInfer } from "zod";
 import type { MasterKind } from "./master-kinds";
 import { MASTER_NAME_MAX_LENGTH, TARE_APPLIES_TO } from "./master-normalize";
+import { PHONE_INCOMPLETE_MESSAGE, toIndianPhone } from "./phone";
 import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
 export {
@@ -45,27 +46,23 @@ const email = optionalText(254).refine(
   "Enter a valid email address",
 );
 /** One phone rule for party mobile and every entry of the company phone list. */
-const phonePattern = /^\+?[\d ()-]{7,24}$/;
-const validPhone = (s: string) => !s || phonePattern.test(s);
-const phones = array(
-  string().trim().max(24).refine(validPhone, "Enter a valid phone number."),
-)
+const optionalIndianPhone = string()
+  .trim()
+  .max(24)
+  .refine((s) => !s || toIndianPhone(s) !== null, PHONE_INCOMPLETE_MESSAGE)
+  .transform((s) => (s ? (toIndianPhone(s) ?? "") : ""));
+const phones = array(optionalIndianPhone)
   .max(10, "Keep at most 10 phone numbers.")
   .default([])
   .transform((rows) => {
     const seen = new Set<string>();
     return rows.filter((row) => {
-      if (!row) return false;
-      const key = row.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
+      if (!row || seen.has(row)) return false;
+      seen.add(row);
       return true;
     });
   });
-const mobile = optionalText(24).refine(
-  validPhone,
-  "Enter a valid mobile number.",
-);
+const mobile = optionalIndianPhone.default("");
 export const companySchema = object({
   kind: literal("company"),
   name,

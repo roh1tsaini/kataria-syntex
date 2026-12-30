@@ -7,6 +7,7 @@ import {
   type MasterInput,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
+import { formatPhone, phoneSearchTerm } from "@kataria-syntex/shared/phone";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import type { DevRecords } from "./records.ts";
 import {
@@ -55,7 +56,9 @@ function masterDescription(record: MasterRecord): string {
       return record.address.trim() || "No details filled in";
     case "party":
       return (
-        record.mobile.trim() || record.gstin.trim() || "No details filled in"
+        (record.mobile.trim() ? formatPhone(record.mobile) : "") ||
+        record.gstin.trim() ||
+        "No details filled in"
       );
     case "quality":
     case "color":
@@ -236,9 +239,27 @@ export function devMastersApi(data: DevRecords) {
     if (cursor === null) return c.json({ error: "invalid_request" }, 400);
     const all = records.filter((row) => row.kind === kind.data);
     const words = registerWords(criteria.data.q);
+    const phoneTerm =
+      kind.data === "company" || kind.data === "party"
+        ? phoneSearchTerm(criteria.data.q ?? "")
+        : null;
     const direction = criteria.data.direction === "asc" ? 1 : -1;
     const matching = all
       .filter((row) => {
+        if (phoneTerm) {
+          const phones =
+            row.kind === "company"
+              ? row.phones
+              : row.kind === "party"
+                ? [row.mobile]
+                : [];
+          if (
+            phones.some((phone) =>
+              phone.replace(/[\s-]/g, "").includes(phoneTerm),
+            )
+          )
+            return true;
+        }
         const text = masterSearchText(row).join(" ").toLowerCase();
         return words.every((word) => text.includes(word));
       })

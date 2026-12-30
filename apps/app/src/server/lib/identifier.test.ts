@@ -7,6 +7,19 @@ describe("login identifier normalization", () => {
       type: "phone",
       value: "+919876543210",
     });
+    expect(detectIdentifier("919876543210")).toEqual({
+      type: "phone",
+      value: "+919876543210",
+    });
+    expect(detectIdentifier("+91 98765 43210")).toEqual({
+      type: "phone",
+      value: "+919876543210",
+    });
+    // Foreign numbers and landlines are rejected for user sign-in.
+    expect(detectIdentifier("+1 555 123 4567")).toBeNull();
+    expect(detectIdentifier("+447700900077")).toBeNull();
+    expect(detectIdentifier("02612345678")).toBeNull();
+    expect(detectIdentifier("91987654321")).toBeNull();
   });
 
   test("autodetects an email and lowercases it", () => {

@@ -58,7 +58,6 @@ import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { toast } from "@/ui/components/toast";
-import { MetricStrip } from "@/ui/components/metric-strip";
 import {
   OrderReopenedError,
   orderLoadFailure,
@@ -179,17 +178,6 @@ const ORDER_STATUS_DEFS = [
   { id: "completed", label: "Completed" },
   { id: "cancelled", label: "Cancelled" },
 ] as const;
-
-const STATUS_OPTIONS: readonly {
-  value: OrderStatus | "";
-  label: string;
-}[] = [
-  { value: "", label: "All" },
-  ...ORDER_STATUS_DEFS.map((item) => ({
-    value: item.id,
-    label: item.label,
-  })),
-];
 
 const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
 
@@ -655,7 +643,7 @@ export function OrdersPage() {
       .catch((e: unknown) => setMastersError(friendlyError(e)));
   }, []);
 
-  const hasFilterCriteria = Boolean(status || party || denier || query);
+  const hasFilterCriteria = Boolean(party || denier || query);
   const criteria = useMemo(
     () => ({
       companyId: companyId ?? "",
@@ -947,26 +935,15 @@ export function OrdersPage() {
 
   const clear = useCallback(() => {
     setSearch("");
-    setStatus("");
     setParty("");
     setDenier("");
-  }, [setDenier, setParty, setSearch, setStatus]);
+  }, [setDenier, setParty, setSearch]);
   const clearFilters = useCallback(() => {
-    setStatus("");
     setParty("");
     setDenier("");
-  }, [setDenier, setParty, setStatus]);
+  }, [setDenier, setParty]);
   const filters = useMemo(
     () => [
-      ...(status && !phone
-        ? [
-            {
-              key: "status",
-              label: `Status: ${orderStatusLabel(status as OrderStatus)}`,
-              onRemove: () => setStatus(""),
-            },
-          ]
-        : []),
       ...(party
         ? [
             {
@@ -986,7 +963,7 @@ export function OrdersPage() {
           ]
         : []),
     ],
-    [status, phone, party, parties, denier, setStatus, setParty, setDenier],
+    [party, parties, denier, setParty, setDenier],
   );
 
   const rows = useMemo(
@@ -1033,36 +1010,6 @@ export function OrdersPage() {
   const tableCriteriaKey = useMemo(
     () => JSON.stringify([criteria, sort]),
     [criteria, sort],
-  );
-
-  const metrics = useMemo(
-    () => [
-      {
-        label: "Open",
-        value: firstPage
-          ? fmtInt(firstPage.summary.openCount)
-          : error
-            ? "-"
-            : undefined,
-      },
-      {
-        label: "Completed",
-        value: firstPage
-          ? fmtInt(firstPage.summary.completedCount)
-          : error
-            ? "-"
-            : undefined,
-      },
-      {
-        label: "Cancelled",
-        value: firstPage
-          ? fmtInt(firstPage.summary.cancelledCount)
-          : error
-            ? "-"
-            : undefined,
-      },
-    ],
-    [firstPage, error],
   );
 
   const open = useCallback(
@@ -1210,6 +1157,16 @@ export function OrdersPage() {
   );
 
   const viewSwitch = <OrdersModeSwitch value={mode} onChange={setMode} />;
+  const newOrderAction = canEdit ? (
+    <PagePrimaryAction
+      disabled={!companyId}
+      onClick={startNewOrder}
+      onPointerEnter={preloadOrderForm}
+      onFocus={preloadOrderForm}
+      icon={<Plus aria-hidden />}
+      label="New order"
+    />
+  ) : undefined;
 
   return (
     <>
@@ -1538,18 +1495,7 @@ export function OrdersPage() {
         <PageLayout>
           <PageHeader
             title="Orders"
-            action={
-              canEdit && (
-                <PagePrimaryAction
-                  disabled={!companyId}
-                  onClick={startNewOrder}
-                  onPointerEnter={preloadOrderForm}
-                  onFocus={preloadOrderForm}
-                  icon={<Plus aria-hidden />}
-                  label="New order"
-                />
-              )
-            }
+            action={wide && companyId ? undefined : newOrderAction}
           />
           {companiesLoaded && companies.length === 0 ? (
             <RegisterCard>
@@ -1585,11 +1531,11 @@ export function OrdersPage() {
             )
           ) : (
             <>
-              {phone && mode === "orders" && <div>{viewSwitch}</div>}
               {mode === "rows" ? (
                 <OrderRowsView
                   companyId={companyId}
                   viewControl={viewSwitch}
+                  actions={wide ? newOrderAction : undefined}
                   onOpenOrder={open}
                   onEditOrder={editOrder}
                   onRefreshOrders={refresh}
@@ -1608,13 +1554,6 @@ export function OrdersPage() {
                       {error}
                     </ScreenNotice>
                   )}
-                  <MetricStrip
-                    className="register-summary"
-                    label="Order summary"
-                    filtered={hasFilterCriteria}
-                    pending={register.isPlaceholderData}
-                    metrics={metrics}
-                  />
                   <section
                     ref={registerSectionRef}
                     className="register-section"
@@ -1646,29 +1585,27 @@ export function OrdersPage() {
                       onClearFilters={clearFilters}
                       onClearAll={clear}
                       viewControl={phone ? undefined : viewSwitch}
+                      actions={wide ? newOrderAction : undefined}
                       noun={ORDER_NOUN}
                       lead={
-                        phone && (
-                          <RegisterSectionChips
-                            label="Order sections"
-                            sections={sections}
-                            value={status || "all"}
-                            onChange={(next) =>
-                              setStatus(next === "all" ? "" : next)
-                            }
-                            allCount={sectionTotal}
-                          />
-                        )
+                        <RegisterSectionChips
+                          label="Order sections"
+                          sections={sections}
+                          value={status || "all"}
+                          onChange={(next) =>
+                            setStatus(next === "all" ? "" : next)
+                          }
+                          allCount={sectionTotal}
+                        />
+                      }
+                      figures={
+                        phone ? (
+                          <div className="orders-phone-top-row">
+                            {viewSwitch}
+                          </div>
+                        ) : undefined
                       }
                     >
-                      {!phone && (
-                        <RegisterFilterField
-                          label="Status"
-                          value={status}
-                          options={STATUS_OPTIONS}
-                          onChange={setStatus}
-                        />
-                      )}
                       <RegisterFilterField
                         label="Party"
                         value={party}

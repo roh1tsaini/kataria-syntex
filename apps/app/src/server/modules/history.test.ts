@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { deleteChallanType, saveChallanType } from "./challan-types";
+import { challanTypeHistory } from "./challan-history";
 import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import {
   challanRecordSchema,
@@ -268,7 +269,7 @@ describe("History of masters", () => {
     expect(fixture.history[0]).toMatchObject({
       title: "Party Ramesh Textiles",
       changes: [
-        { field: "Mobile", before: null, after: "9876543210" },
+        { field: "Mobile", before: null, after: "+91 98765 43210" },
         { field: "Address 1", before: "Plot 1", after: "Plot 9" },
         { field: "Address 2", before: "Plot 2", after: null },
       ],
@@ -1260,6 +1261,18 @@ describe("History of challans", () => {
         action: "deleted",
         title: "Delivery Challan challan type",
       }),
+    ]);
+  });
+
+  test("records challan type kind under the Type field label", () => {
+    const entry = challanTypeHistory(
+      "edited",
+      "firm",
+      { ...type, id: "dc1", challanType: "delivery" },
+      { ...type, id: "dc1", challanType: "custom" },
+    );
+    expect(entry.changes).toEqual([
+      { field: "Type", before: "Print only", after: "Delivery" },
     ]);
   });
 

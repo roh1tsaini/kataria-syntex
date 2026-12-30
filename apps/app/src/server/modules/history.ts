@@ -15,6 +15,7 @@ import {
   type HistoryQuery,
 } from "@kataria-syntex/shared/history";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { Actor } from "../auth/session";
 import { changeHistory } from "../db/change-history";
 import { companies } from "../db/schema";
@@ -234,6 +235,23 @@ function readCursor(cursor: string): { at: string; id: string } {
   return { at: time.toISOString(), id };
 }
 
+const PHONE_HISTORY_FIELDS = new Set(["Phone", "Mobile", "Phones"]);
+
+function formatHistoryValue(
+  field: string,
+  value: string | null,
+): string | null {
+  if (value === null || !PHONE_HISTORY_FIELDS.has(field)) return value;
+  if (field === "Phones") {
+    return value
+      .split(",")
+      .map((part) => formatPhone(part))
+      .filter(Boolean)
+      .join(", ");
+  }
+  return formatPhone(value);
+}
+
 /** Newest first. Entries past retention are never returned. */
 export async function listHistory(
   db: Database,
@@ -285,7 +303,11 @@ export async function listHistory(
       area: row.area as HistoryArea,
       action: row.action as HistoryAction,
       companyName: row.companyName ?? null,
-      changes: JSON.parse(row.changes) as HistoryChange[],
+      changes: (JSON.parse(row.changes) as HistoryChange[]).map((change) => ({
+        ...change,
+        before: formatHistoryValue(change.field, change.before),
+        after: formatHistoryValue(change.field, change.after),
+      })),
     })),
     nextCursor:
       last && rows.length > size ? writeCursor(last.at, last.id) : null,

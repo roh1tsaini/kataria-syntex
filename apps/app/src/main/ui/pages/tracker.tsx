@@ -96,7 +96,7 @@ import {
 } from "@/ui/components/tracker/tracker-format";
 import {
   TotalsStrip,
-  TrackerViewSwitch,
+  TrackerViewChips,
   trackerTotalsForView,
   type TotalItem,
   type TrackerView,
@@ -1255,8 +1255,8 @@ export function TrackerPage() {
 
   const windowKey = JSON.stringify([account, companyId, criteria, sort]);
 
-  const viewControl = (
-    <TrackerViewSwitch
+  const viewChips = (
+    <TrackerViewChips
       value={view}
       noOrderCount={noOrderCount}
       onChange={setView}
@@ -1317,19 +1317,6 @@ export function TrackerPage() {
         <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
       ) : (
         <>
-          <TotalsStrip
-            items={totalItems}
-            label={
-              view === "workers"
-                ? "Job worker totals"
-                : view === "noOrder"
-                  ? "No order totals"
-                  : "Filtered totals"
-            }
-            loading={isLoading}
-            stale={isStale}
-          />
-
           <section className="register-section">
             <RegisterToolbar
               loading={isLoading}
@@ -1355,7 +1342,6 @@ export function TrackerPage() {
               filters={activeFilters}
               onClearFilters={clearFilters}
               onClearAll={clearAll}
-              viewControl={phone ? undefined : viewControl}
               noun={
                 view === "workers"
                   ? JOB_WORKER_NOUN
@@ -1363,8 +1349,20 @@ export function TrackerPage() {
                     ? NO_ORDER_LOT_NOUN
                     : ORDER_ROW_NOUN
               }
-              lead={
-                phone && <div className="tracker-switch-row">{viewControl}</div>
+              lead={viewChips}
+              figures={
+                <TotalsStrip
+                  items={totalItems}
+                  label={
+                    view === "workers"
+                      ? "Job worker totals"
+                      : view === "noOrder"
+                        ? "No order totals"
+                        : "Filtered totals"
+                  }
+                  loading={isLoading}
+                  stale={isStale}
+                />
               }
             >
               {view === "orders" && (

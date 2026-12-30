@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
@@ -724,7 +725,10 @@ export async function listRecycleBinPage(
         entity: result.kind,
         id: row.id,
         title: row.name,
-        description: row.description ?? "No details filled in",
+        description:
+          result.kind === "party" && row.description
+            ? formatPhone(row.description)
+            : (row.description ?? "No details filled in"),
         companyName: null,
         deletedAt: row.deletedAt,
         purgeAt: toIso(

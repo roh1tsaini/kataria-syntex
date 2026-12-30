@@ -17,6 +17,7 @@ import {
   type ChallanDraftSave,
   type ChallanRecord,
   type ChallanRegisterRecord,
+  type ChallanSummary,
   type RecycleItem,
 } from "@kataria-syntex/shared";
 import { DC_BOX_COUNTER, LOT_COUNTER } from "@kataria-syntex/shared/flow-core";
@@ -549,7 +550,44 @@ export function devOperationRegisters(
   function summaryFor(
     all: ChallanRegisterRecord[],
     matching: ChallanRegisterRecord[],
-  ) {
+  ): ChallanSummary {
+    const byType = new Map<
+      string,
+      { typeName: string; count: number; date: string; id: string }
+    >();
+    for (const row of all) {
+      if (!row.typeId) continue;
+      const existing = byType.get(row.typeId);
+      if (!existing) {
+        byType.set(row.typeId, {
+          typeName: row.typeName,
+          count: 1,
+          date: row.date,
+          id: row.id,
+        });
+        continue;
+      }
+      existing.count += 1;
+      if (
+        row.date > existing.date ||
+        (row.date === existing.date && row.id > existing.id)
+      ) {
+        existing.typeName = row.typeName;
+        existing.date = row.date;
+        existing.id = row.id;
+      }
+    }
+    const types = [...byType.entries()]
+      .map(([typeId, entry]) => ({
+        typeId,
+        typeName: entry.typeName,
+        count: entry.count,
+      }))
+      .sort(
+        (a, b) =>
+          a.typeName.localeCompare(b.typeName) ||
+          a.typeId.localeCompare(b.typeId),
+      );
     return {
       total: all.length,
       count: matching.length,
@@ -561,6 +599,7 @@ export function devOperationRegisters(
       totalNetKg: roundKg(
         matching.reduce((sum, row) => sum + (row.totalNetKg ?? 0), 0),
       ),
+      types,
     };
   }
 

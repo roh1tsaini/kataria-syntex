@@ -296,7 +296,6 @@ const SKELETON_SURFACES = [
   ...readdirSync(here).filter((name) => /skeleton[\w-]*\.tsx$/.test(name)),
   "register-chrome.tsx",
   "register-loading.tsx",
-  "metric-strip.tsx",
   "page-layout.tsx",
   "motion.tsx",
   "ui/card.tsx",

@@ -394,7 +394,64 @@ describe("test tare weights and color recipes", () => {
     });
     expect(deleted.status).toBe(204);
     const item = masters.recycleItems().find((row) => row.id === party.id);
-    expect(item?.description).toBe("9876543210");
+    expect(item?.description).toBe("+91 98765 43210");
+  });
+
+  test("finds companies and parties by partial, bare, +91 and 0-prefixed phone queries", async () => {
+    const api = createSampleApi();
+    const companyRes = await api.request("/api/masters/company", {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        kind: "company",
+        name: "Phone Test Mill",
+        phones: ["98765 43210"],
+      }),
+    });
+    expect(companyRes.status).toBe(201);
+    const company = ((await companyRes.json()) as { record: { id: string } })
+      .record;
+    const partyRes = await api.request("/api/masters/party", {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        kind: "party",
+        name: "Phone Test Party",
+        mobile: "09876543210",
+      }),
+    });
+    expect(partyRes.status).toBe(201);
+    const party = ((await partyRes.json()) as { record: { id: string } })
+      .record;
+
+    for (const q of ["98765", "9876543210", "+91 98765 43210", "09876543210"]) {
+      const encoded = encodeURIComponent(q);
+      const companyReg = (await (
+        await api.request(`/api/masters/company/register?q=${encoded}`)
+      ).json()) as { records: { id: string }[] };
+      expect(
+        companyReg.records.some((r) => r.id === company.id),
+        q,
+      ).toBe(true);
+      const partyReg = (await (
+        await api.request(`/api/masters/party/register?q=${encoded}`)
+      ).json()) as { records: { id: string }[] };
+      expect(
+        partyReg.records.some((r) => r.id === party.id),
+        q,
+      ).toBe(true);
+      const search = (await (
+        await api.request(`/api/search?category=masters&q=${encoded}`)
+      ).json()) as { masters: { id: string }[] };
+      expect(
+        search.masters.some((r) => r.id === company.id),
+        q,
+      ).toBe(true);
+      expect(
+        search.masters.some((r) => r.id === party.id),
+        q,
+      ).toBe(true);
+    }
   });
 
   test("color recipes keep binned master names live and allow note edits on unchanged masters", async () => {

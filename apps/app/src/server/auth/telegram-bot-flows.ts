@@ -35,6 +35,7 @@ import {
 import { users } from "../db/schema";
 import { normalizeEmail } from "../lib/identifier";
 import { normalizePhone } from "../lib/phone";
+import { samePhone } from "@kataria-syntex/shared/phone";
 import type { TelegramInlineButton } from "../lib/telegram";
 import {
   BOT_HOME_ROW,
@@ -1622,7 +1623,7 @@ async function handleEditAnswer(
       );
       return true;
     }
-    same = phone === person.phone;
+    same = samePhone(phone, person.phone);
     patch = { phone };
   } else {
     const email = normalizeEmail(text);

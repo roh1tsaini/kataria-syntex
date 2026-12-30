@@ -7,7 +7,6 @@ import {
   memo,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,7 +27,12 @@ import {
   Trash,
   X,
 } from "lucide-react";
-import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import {
+  fmtDay,
+  fmtInt,
+  fmtKg,
+  foldSearch,
+} from "@kataria-syntex/shared/format";
 import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import type {
   JobWorkLotStateRecord,
@@ -49,6 +53,7 @@ import { keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import {
+  JOB_WORKER_NOUN,
   LOT_NOUN,
   OUT_LOT_NOUN,
   REJECTED_LOT_NOUN,
@@ -68,7 +73,7 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  RegisterStatusLine,
+  RegisterToolbar,
   type RegisterActiveFilter,
   RegisterVirtualSpacer,
   RegisterWindowRows,
@@ -98,7 +103,6 @@ import {
 } from "@/ui/components/ui/input-group";
 import {
   JOB_WORKERS_LIST,
-  jobWorkersHeightKey,
   jobWorkListKey,
   jobWorkSkeletonKind,
   JobWorkersSkeleton,
@@ -113,10 +117,11 @@ import {
 } from "@/ui/components/register-loading";
 import { ChipCount } from "@/ui/components/register-chrome";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
-import { loadingRows, rememberLoadedRows } from "@/ui/lib/loaded-shape";
+import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
+import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   WORK_LAYER_PARAM,
@@ -167,72 +172,69 @@ const jobWorkLayers = createWorkLayers<JobWorkLayer>(
 
 type LotFilter = JobWorkTab;
 
-function WorkerSummarySection({
+function JobWorkersListSection({
   workers,
+  hasSearch,
+  onClearSearch,
   loading,
   error,
   retrying,
   onRetry,
-  selectedWorkerId,
   onSelect,
   phone,
 }: {
   workers: readonly JobWorkWorkerSummary[];
+  hasSearch: boolean;
+  onClearSearch: () => void;
   loading: boolean;
   error: string | null;
   retrying: boolean;
   onRetry: () => void;
-  selectedWorkerId: string | null;
-  onSelect: (workerId: string | null) => void;
+  onSelect: (workerId: string) => void;
   phone: boolean;
 }) {
-  const ref = useRef<HTMLElement>(null);
-  // The next loading frame of this block stands at the height it has now.
-  useLayoutEffect(() => {
-    const section = ref.current;
-    if (section)
-      rememberLoadedRows(
-        jobWorkersHeightKey(phone),
-        Math.round(section.getBoundingClientRect().height),
-      );
-  }, [workers, loading, phone]);
-  if (loading) return <JobWorkersSkeleton />;
   if (error) {
     return (
-      <section className="jw-workers-section" aria-label="At job workers">
-        <div className="jw-workers-head">
-          <h2 className="section-title">At job workers</h2>
+      <RegisterCard>
+        <div className="m-3 md:m-4">
+          <LoadErrorNotice message={error} busy={retrying} onRetry={onRetry} />
         </div>
-        <LoadErrorNotice message={error} busy={retrying} onRetry={onRetry} />
-      </section>
+      </RegisterCard>
     );
   }
-  if (!workers.length) return null;
-
-  return (
-    <section
-      ref={ref}
-      className="jw-workers-section"
-      aria-label="At job workers"
-    >
-      <div className="jw-workers-head">
-        <h2 className="section-title">At job workers</h2>
-        {selectedWorkerId && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onSelect(null)}
-          >
-            <X aria-hidden />
-            Show all job workers
-          </Button>
+  if (loading) {
+    return phone ? (
+      <JobWorkersSkeleton />
+    ) : (
+      <RegisterCard>
+        <JobWorkersSkeleton />
+      </RegisterCard>
+    );
+  }
+  if (!workers.length) {
+    return (
+      <RegisterCard>
+        {hasSearch ? (
+          <RegisterNoMatches onClear={onClearSearch} />
+        ) : (
+          <Empty className="register-empty">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Factory aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>Nothing with job workers</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         )}
-      </div>
+      </RegisterCard>
+    );
+  }
 
-      {!phone ? (
+  if (!phone) {
+    return (
+      <RegisterCard>
         <div className="jw-workers-scroll">
-          <table className="jw-workers-table">
+          <table className="jw-workers-table" aria-label="Job workers">
             <thead>
               <tr>
                 <th scope="col">Job worker</th>
@@ -245,26 +247,23 @@ function WorkerSummarySection({
             </thead>
             <tbody>
               {workers.map((worker) => {
-                const active = selectedWorkerId === worker.jobWorkerId;
                 const uncounted = workerUncountedText(worker);
                 return (
                   <tr
                     key={worker.jobWorkerId}
                     className="jw-worker-row"
-                    data-active={active ? "true" : undefined}
-                    onClick={() => onSelect(active ? null : worker.jobWorkerId)}
+                    onClick={() => onSelect(worker.jobWorkerId)}
                   >
                     <td>
                       <button
                         type="button"
                         className="jw-worker-name-btn"
-                        aria-pressed={active}
                         onClick={(event) => {
                           event.stopPropagation();
-                          onSelect(active ? null : worker.jobWorkerId);
+                          onSelect(worker.jobWorkerId);
                         }}
                       >
-                        {worker.jobWorkerName}
+                        {worker.jobWorkerName || "Deleted job worker"}
                       </button>
                       {worker.conesOutNoOrder > 0 && (
                         <div className="jw-worker-sub">
@@ -310,56 +309,55 @@ function WorkerSummarySection({
             </tbody>
           </table>
         </div>
-      ) : (
-        <ul className="jw-workers-cards">
-          {workers.map((worker) => {
-            const active = selectedWorkerId === worker.jobWorkerId;
-            const uncounted = workerUncountedText(worker);
-            return (
-              <li key={worker.jobWorkerId}>
-                <button
-                  type="button"
-                  className="jw-worker-card"
-                  data-active={active ? "true" : undefined}
-                  aria-pressed={active}
-                  onClick={() => onSelect(active ? null : worker.jobWorkerId)}
-                >
-                  <div className="jw-worker-card-top">
-                    <span className="jw-worker-card-name">
-                      {worker.jobWorkerName}
-                    </span>
-                    <span className="jw-worker-card-pending">
-                      {fmtInt(worker.pendingCones)} cones
-                    </span>
-                  </div>
-                  <div className="jw-worker-card-stats">
-                    <span>Sent {fmtInt(worker.sentCones)}</span>
-                    <span>Good {fmtInt(worker.goodCones)}</span>
-                    {uncounted && <span>{uncounted}</span>}
-                    {worker.rejectedCones > 0 && (
-                      <span className="jw-bad-ink">
-                        Rejected {fmtInt(worker.rejectedCones)}
-                      </span>
-                    )}
-                    {worker.lostCones > 0 && (
-                      <span>Lost {fmtInt(worker.lostCones)}</span>
-                    )}
-                    {worker.pendingKg > 0 && (
-                      <span>{fmtKg(worker.pendingKg)} kg</span>
-                    )}
-                  </div>
-                  {worker.conesOutNoOrder > 0 && (
-                    <div className="jw-worker-sub">
-                      {fmtInt(worker.conesOutNoOrder)} sent in advance, no order
-                    </div>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+      </RegisterCard>
+    );
+  }
+
+  return (
+    <ul className="jw-workers-cards" aria-label="Job workers">
+      {workers.map((worker) => {
+        const uncounted = workerUncountedText(worker);
+        return (
+          <li key={worker.jobWorkerId}>
+            <button
+              type="button"
+              className="jw-worker-card"
+              onClick={() => onSelect(worker.jobWorkerId)}
+            >
+              <div className="jw-worker-card-top">
+                <span className="jw-worker-card-name">
+                  {worker.jobWorkerName || "Deleted job worker"}
+                </span>
+                <span className="jw-worker-card-pending">
+                  {fmtInt(worker.pendingCones)} cones
+                </span>
+              </div>
+              <div className="jw-worker-card-stats">
+                <span>Sent {fmtInt(worker.sentCones)}</span>
+                <span>Good {fmtInt(worker.goodCones)}</span>
+                {uncounted && <span>{uncounted}</span>}
+                {worker.rejectedCones > 0 && (
+                  <span className="jw-bad-ink">
+                    Rejected {fmtInt(worker.rejectedCones)}
+                  </span>
+                )}
+                {worker.lostCones > 0 && (
+                  <span>Lost {fmtInt(worker.lostCones)}</span>
+                )}
+                {worker.pendingKg > 0 && (
+                  <span>{fmtKg(worker.pendingKg)} kg</span>
+                )}
+              </div>
+              {worker.conesOutNoOrder > 0 && (
+                <div className="jw-worker-sub">
+                  {fmtInt(worker.conesOutNoOrder)} sent in advance, no order
+                </div>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -760,6 +758,8 @@ const LotCardList = memo(function LotCardList({
 function RejectedListSection({
   canEdit,
   rejects,
+  hasSearch,
+  onClearSearch,
   loading,
   error,
   onRetry,
@@ -770,6 +770,8 @@ function RejectedListSection({
 }: {
   canEdit: boolean;
   rejects: readonly JobWorkRejectItem[];
+  hasSearch: boolean;
+  onClearSearch: () => void;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -802,6 +804,7 @@ function RejectedListSection({
   }
   if (loading) return <RejectRowsSkeleton canEdit={canEdit} />;
   if (!rejects.length) {
+    if (hasSearch) return <RegisterNoMatches onClear={onClearSearch} />;
     return (
       <Empty className="register-empty">
         <EmptyHeader>
@@ -890,6 +893,7 @@ function RejectedListSection({
 export function JobWorkPage() {
   useIdlePreload(PAGE_LAYERS);
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId);
@@ -914,6 +918,7 @@ export function JobWorkPage() {
     "/job-work:filter",
     "out",
   );
+  const chipsRef = useSectionChipsScroll(filter);
   const [selectedWorkerId, setSelectedWorkerId] = useRestartState<
     string | null
   >("/job-work:selectedWorkerId", null);
@@ -935,7 +940,7 @@ export function JobWorkPage() {
   const [editSeed, setEditSeed] = useState<JobWorkEditSeed | null>(null);
 
   const queryState: "out" | "returned" | "all" =
-    filter === "rejected" ? "all" : filter;
+    filter === "rejected" || filter === "workers" ? "all" : filter;
 
   const workersQuery = useQuery({
     ...jobWorkWorkersQuery(account, companyId ?? ""),
@@ -960,7 +965,9 @@ export function JobWorkPage() {
 
   const lotsQuery = useInfiniteQuery({
     ...jobWorkLotsQuery(account, lotsCriteria),
-    enabled: Boolean(account && companyId && filter !== "rejected"),
+    enabled: Boolean(
+      account && companyId && filter !== "rejected" && filter !== "workers",
+    ),
     placeholderData: keepRowsWhen((queryKey) =>
       sameJobWorkLotsList(queryKey, account, companyId ?? "", queryState),
     ),
@@ -975,10 +982,32 @@ export function JobWorkPage() {
     () => workersQuery.data?.workers ?? [],
     [workersQuery.data],
   );
+  const filteredWorkers = useMemo(() => {
+    const words = foldSearch(debouncedSearch.trim())
+      .split(/\s+/)
+      .filter(Boolean);
+    if (!words.length) return workers;
+    return workers.filter((worker) => {
+      const haystack = foldSearch(worker.jobWorkerName);
+      return words.every((word) => haystack.includes(word));
+    });
+  }, [workers, debouncedSearch]);
   const rejects = useMemo(
     () => rejectsQuery.data?.rejects ?? [],
     [rejectsQuery.data],
   );
+  const filteredRejects = useMemo(() => {
+    const words = foldSearch(debouncedSearch.trim())
+      .split(/\s+/)
+      .filter(Boolean);
+    if (!words.length) return rejects;
+    return rejects.filter((item) => {
+      const haystack = foldSearch(
+        `${item.lotNo ?? ""} ${item.denier ?? ""} ${item.colorLabel ?? ""} ${item.jobWorkerName ?? ""}`,
+      );
+      return words.every((word) => haystack.includes(word));
+    });
+  }, [rejects, debouncedSearch]);
 
   const clearSelection = useCallback(() => {
     setSelectedLotIds(new Set());
@@ -1110,19 +1139,6 @@ export function JobWorkPage() {
     [companyId, selectedWorkerId, queryState, debouncedSearch],
   );
 
-  // On a device that has never loaded job workers for this company, hold the
-  // section and register together behind the loading frame until both settle.
-  const workersKnown = loadingRows(JOB_WORKERS_LIST, -1, 50) !== -1;
-  const workersPending = workersQuery.isPending && !workersQuery.isError;
-  const activeListPending =
-    filter === "rejected"
-      ? rejectsQuery.isPending && !rejectsQuery.isError
-      : lotsQuery.isPending && !lotsQuery.isError;
-  const waitingForInitialWorkers =
-    Boolean(companyId) &&
-    !workersKnown &&
-    (workersPending || activeListPending);
-
   const heldWorkers = workersQuery.data?.workers.length;
   const heldRejects = rejectsQuery.data?.rejects.length;
   useEffect(() => {
@@ -1206,7 +1222,7 @@ export function JobWorkPage() {
             key: "worker",
             label: `Job worker: ${
               workers.find((item) => item.jobWorkerId === selectedWorkerId)
-                ?.jobWorkerName ?? "Selected"
+                ?.jobWorkerName || "Deleted job worker"
             }`,
             onRemove: () => {
               setSelectedWorkerId(null);
@@ -1258,22 +1274,165 @@ export function JobWorkPage() {
       })
     : [];
 
+  const workersLoading = workersQuery.isPending && !workersQuery.isError;
+  const workersError = workersQuery.isError
+    ? friendlyError(
+        workersQuery.error,
+        "Could not load job workers. Check your connection and try again.",
+      )
+    : null;
+  const activeLoading =
+    filter === "rejected"
+      ? rejectsQuery.isPending && !rejectsQuery.isError
+      : filter === "workers"
+        ? workersLoading
+        : lotsQuery.isPending && !lotsQuery.isError;
+  const activeError =
+    filter === "rejected"
+      ? rejectsQuery.isError
+      : filter === "workers"
+        ? workersQuery.isError
+        : lotsQuery.isError;
+  const activeTotal =
+    filter === "rejected"
+      ? rejectsQuery.data?.rejects.length
+      : filter === "workers"
+        ? workersQuery.data?.workers.length
+        : filter === "out"
+          ? summary?.openTotal
+          : summary?.total;
+  const activeCount =
+    filter === "rejected"
+      ? rejectsQuery.data
+        ? filteredRejects.length
+        : undefined
+      : filter === "workers"
+        ? workersQuery.data
+          ? filteredWorkers.length
+          : undefined
+        : summary?.count;
+  const activeFilters =
+    filter === "rejected" || filter === "workers" ? [] : lotFilters;
+  const searchDisabled =
+    !activeError &&
+    (activeLoading ||
+      (activeTotal === undefined && activeCount === undefined) ||
+      ((activeTotal === 0 || (activeError && activeCount === undefined)) &&
+        activeFilters.length === 0 &&
+        search.length === 0));
+  const newChallanAction = canEdit ? (
+    <PagePrimaryAction
+      type="button"
+      icon={<Plus aria-hidden />}
+      label="New challan"
+      onClick={() => navigate(newChallanHref("job_work"))}
+      disabled={!companyId}
+    />
+  ) : undefined;
+  const jobWorkChips = (
+    <div
+      ref={chipsRef}
+      className="section-chips register-section-chips"
+      role="group"
+      aria-label="Filter job work"
+    >
+      <button
+        type="button"
+        className="section-chip"
+        aria-pressed={filter === "out"}
+        onClick={() => {
+          setFilter("out");
+          clearSelection();
+        }}
+      >
+        With job worker
+        <ChipCount value={chipCounts?.open} />
+      </button>
+      <button
+        type="button"
+        className="section-chip"
+        aria-pressed={filter === "returned"}
+        onClick={() => {
+          setFilter("returned");
+          clearSelection();
+        }}
+      >
+        Returned
+        <ChipCount value={chipCounts?.returned} />
+      </button>
+      <button
+        type="button"
+        className="section-chip"
+        aria-pressed={filter === "all"}
+        onClick={() => {
+          setFilter("all");
+          clearSelection();
+        }}
+      >
+        All
+        <ChipCount value={chipCounts?.total} />
+      </button>
+      <button
+        type="button"
+        className="section-chip"
+        aria-pressed={filter === "rejected"}
+        onClick={() => {
+          setFilter("rejected");
+          clearSelection();
+        }}
+      >
+        Rejected
+        <ChipCount value={rejectsQuery.data?.rejects.length} />
+      </button>
+      <button
+        type="button"
+        className="section-chip"
+        aria-pressed={filter === "workers"}
+        onClick={() => {
+          setFilter("workers");
+          clearSelection();
+        }}
+      >
+        Job workers
+        <ChipCount value={workersQuery.data?.workers.length} />
+      </button>
+    </div>
+  );
+  const phoneSearchField = phone ? (
+    <InputGroup className="register-search" role="search">
+      <InputGroupAddon align="inline-start">
+        <Search aria-hidden />
+      </InputGroupAddon>
+      <InputGroupInput
+        type="search"
+        aria-label="Search lots"
+        placeholder="Search lot, denier, color or worker"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        disabled={searchDisabled}
+      />
+      {search.length > 0 && (
+        <InputGroupButton
+          size="icon-sm"
+          shape="circle"
+          className="ui-search-clear"
+          aria-label="Clear search"
+          onClick={() => setSearch("")}
+        >
+          <X aria-hidden />
+        </InputGroupButton>
+      )}
+    </InputGroup>
+  ) : null;
+
   return (
     <WorkLayerStack layers={openLayers}>
       <PageLayout width="wide">
         <PageHeader
           title="Job work"
-          action={
-            canEdit && (
-              <PagePrimaryAction
-                type="button"
-                icon={<Plus aria-hidden />}
-                label="New challan"
-                onClick={() => navigate(newChallanHref("job_work"))}
-                disabled={!companyId}
-              />
-            )
-          }
+          action={wide && companyId ? undefined : newChallanAction}
         />
 
         {noCompany ? (
@@ -1305,191 +1464,112 @@ export function JobWorkPage() {
         ) : !companyId ? (
           <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
         ) : (
-          <div className="jw-page">
-            <WorkerSummarySection
-              workers={workers}
-              loading={workersPending || waitingForInitialWorkers}
-              error={
-                workersQuery.isError
-                  ? friendlyError(
-                      workersQuery.error,
-                      "Could not load job workers. Check your connection and try again.",
-                    )
-                  : null
+          <section className="register-section jw-page">
+            <RegisterToolbar
+              srOnlyTitle
+              title="Job work"
+              list={
+                filter === "rejected"
+                  ? "Rejected"
+                  : filter === "workers"
+                    ? JOB_WORKERS_LIST
+                    : jobWorkListKey(filter)
               }
-              retrying={workersQuery.isFetching}
-              onRetry={() => void workersQuery.refetch()}
-              selectedWorkerId={selectedWorkerId}
-              onSelect={(id) => {
-                setSelectedWorkerId(id);
+              loading={activeLoading}
+              error={activeError}
+              count={activeCount}
+              total={activeTotal}
+              noun={
+                filter === "rejected"
+                  ? REJECTED_LOT_NOUN
+                  : filter === "workers"
+                    ? JOB_WORKER_NOUN
+                    : filter === "out"
+                      ? OUT_LOT_NOUN
+                      : filter === "returned" && !narrowed
+                        ? RETURNED_LOT_NOUN
+                        : LOT_NOUN
+              }
+              search={search}
+              onSearchChange={setSearch}
+              searchLabel="Search lots"
+              placeholder="Search lot, denier, color or worker"
+              filters={activeFilters}
+              onClearFilters={() => {
+                setSelectedWorkerId(null);
                 clearSelection();
               }}
-              phone={phone}
+              onClearAll={
+                filter === "rejected" || filter === "workers"
+                  ? () => setSearch("")
+                  : clearLotFilters
+              }
+              actions={wide ? newChallanAction : undefined}
+              lead={jobWorkChips}
+              figures={phone ? phoneSearchField : undefined}
             />
 
-            <div className="jw-section-bar">
-              <div
-                className="section-chips"
-                role="group"
-                aria-label="Filter job work"
-              >
-                <button
-                  type="button"
-                  className="section-chip"
-                  aria-pressed={filter === "out"}
-                  onClick={() => {
-                    setFilter("out");
-                    clearSelection();
-                  }}
-                >
-                  With job worker
-                  <ChipCount value={chipCounts?.open} />
-                </button>
-                <button
-                  type="button"
-                  className="section-chip"
-                  aria-pressed={filter === "returned"}
-                  onClick={() => {
-                    setFilter("returned");
-                    clearSelection();
-                  }}
-                >
-                  Returned
-                  <ChipCount value={chipCounts?.returned} />
-                </button>
-                <button
-                  type="button"
-                  className="section-chip"
-                  aria-pressed={filter === "all"}
-                  onClick={() => {
-                    setFilter("all");
-                    clearSelection();
-                  }}
-                >
-                  All
-                  <ChipCount value={chipCounts?.total} />
-                </button>
-                <button
-                  type="button"
-                  className="section-chip"
-                  aria-pressed={filter === "rejected"}
-                  onClick={() => {
-                    setFilter("rejected");
-                    clearSelection();
-                  }}
-                >
-                  Rejected
-                  <ChipCount value={rejectsQuery.data?.rejects.length} />
-                </button>
-              </div>
-
-              {filter !== "rejected" && (
-                <InputGroup className="jw-search" role="search">
-                  <InputGroupAddon align="inline-start">
-                    <Search aria-hidden />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    type="search"
-                    aria-label="Search lots"
-                    placeholder="Search lot, denier, color or worker"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
-                  {search && (
-                    <InputGroupAddon align="inline-end">
-                      <InputGroupButton
-                        size="icon-xs"
-                        aria-label="Clear search"
-                        onClick={() => setSearch("")}
-                      >
-                        <X aria-hidden />
-                      </InputGroupButton>
-                    </InputGroupAddon>
-                  )}
-                </InputGroup>
-              )}
-            </div>
-
-            {filter !== "rejected" && selectedLotIds.size > 0 && (
-              <div className="jw-bulk-bar" role="status">
-                <span className="jw-bulk-count">
-                  {fmtInt(selectedLotIds.size)}{" "}
-                  {selectedLotIds.size === 1 ? "lot" : "lots"} selected
-                </span>
-                <div className="jw-bulk-actions">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={clearSelection}
-                  >
-                    Clear
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={oneTapReturn.isPending}
-                    onClick={() => {
-                      const ids = [...selectedLotIds];
-                      void oneTapReturn.markReturned(ids, {
-                        onReturned: clearSelection,
-                      });
-                    }}
-                  >
-                    <Check aria-hidden />
-                    Mark returned
-                  </Button>
+            {filter !== "rejected" &&
+              filter !== "workers" &&
+              selectedLotIds.size > 0 && (
+                <div className="jw-bulk-bar" role="status">
+                  <span className="jw-bulk-count">
+                    {fmtInt(selectedLotIds.size)}{" "}
+                    {selectedLotIds.size === 1 ? "lot" : "lots"} selected
+                  </span>
+                  <div className="jw-bulk-actions">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={clearSelection}
+                    >
+                      Clear
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={oneTapReturn.isPending}
+                      onClick={() => {
+                        const ids = [...selectedLotIds];
+                        void oneTapReturn.markReturned(ids, {
+                          onReturned: clearSelection,
+                        });
+                      }}
+                    >
+                      <Check aria-hidden />
+                      Mark returned
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            <RegisterStatusLine
-              {...(filter === "rejected"
-                ? {
-                    noun: REJECTED_LOT_NOUN,
-                    count: waitingForInitialWorkers
-                      ? undefined
-                      : rejectsQuery.data?.rejects.length,
-                    loading:
-                      (rejectsQuery.isPending && !rejectsQuery.isError) ||
-                      waitingForInitialWorkers,
-                    filters: [],
-                  }
-                : {
-                    noun:
-                      filter === "out"
-                        ? OUT_LOT_NOUN
-                        : filter === "returned" && !narrowed
-                          ? RETURNED_LOT_NOUN
-                          : LOT_NOUN,
-                    count: waitingForInitialWorkers
-                      ? undefined
-                      : summary?.count,
-                    total: waitingForInitialWorkers
-                      ? undefined
-                      : filter === "out"
-                        ? summary?.openTotal
-                        : summary?.total,
-                    loading:
-                      (lotsQuery.isPending && !lotsQuery.isError) ||
-                      waitingForInitialWorkers,
-                    search: debouncedSearch,
-                    onSearchChange: setSearch,
-                    filters: lotFilters,
-                  })}
-              onClearAll={clearLotFilters}
-            />
-
-            {filter === "rejected" ? (
+            {filter === "workers" ? (
+              <JobWorkersListSection
+                workers={filteredWorkers}
+                hasSearch={Boolean(debouncedSearch)}
+                onClearSearch={() => setSearch("")}
+                loading={workersLoading}
+                error={workersError}
+                retrying={workersQuery.isFetching}
+                onRetry={() => void workersQuery.refetch()}
+                onSelect={(workerId) => {
+                  setSelectedWorkerId(workerId);
+                  setSearch("");
+                  setFilter("out");
+                  clearSelection();
+                }}
+                phone={phone}
+              />
+            ) : filter === "rejected" ? (
               <RejectedListSection
                 canEdit={canEdit}
-                rejects={rejects}
-                loading={
-                  (rejectsQuery.isPending && !rejectsQuery.isError) ||
-                  waitingForInitialWorkers
-                }
+                rejects={filteredRejects}
+                hasSearch={Boolean(debouncedSearch)}
+                onClearSearch={() => setSearch("")}
+                loading={rejectsQuery.isPending && !rejectsQuery.isError}
                 error={
-                  rejectsQuery.isError && !waitingForInitialWorkers
+                  rejectsQuery.isError
                     ? friendlyError(rejectsQuery.error)
                     : null
                 }
@@ -1501,7 +1581,7 @@ export function JobWorkPage() {
               />
             ) : (
               <RegisterCard>
-                {lotsQuery.isError && !waitingForInitialWorkers ? (
+                {lotsQuery.isError ? (
                   <div className="m-3 md:m-4">
                     <ScreenNotice
                       tone="error"
@@ -1518,8 +1598,7 @@ export function JobWorkPage() {
                       {friendlyError(lotsQuery.error)}
                     </ScreenNotice>
                   </div>
-                ) : (lotsQuery.isPending && !lotsQuery.isError) ||
-                  waitingForInitialWorkers ? (
+                ) : lotsQuery.isPending && !lotsQuery.isError ? (
                   <RegisterRowsSkeleton
                     kind={jobWorkSkeletonKind(filter, canEdit)}
                     list={jobWorkListKey(filter)}
@@ -1590,7 +1669,7 @@ export function JobWorkPage() {
                 )}
               </RegisterCard>
             )}
-          </div>
+          </section>
         )}
 
         {oneTapReturn.sheet}

@@ -175,11 +175,11 @@
   min-width: 0;
 }
 
-/* A phone number is 10 to 12 digits, so the field stays compact on wide
-   layouts with the remove button right beside it. */
-.master-phone-entry > .ui-input {
-  flex: 0 1 15rem;
-  width: 15rem;
+/* A phone number is 10 digits beside the locked +91 box, so the field stays
+   compact on wide layouts with the remove button right beside it. */
+.master-phone-entry > .phone-field {
+  flex: 0 1 20rem;
+  width: 20rem;
   max-width: 100%;
   min-width: 0;
 }
@@ -254,7 +254,7 @@
   .master-fields {
     gap: var(--space-grid);
   }
-  .master-phone-entry > .ui-input {
+  .master-phone-entry > .phone-field {
     flex: 1 1 auto;
     width: auto;
   }

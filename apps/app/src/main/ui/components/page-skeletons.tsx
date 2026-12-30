@@ -50,13 +50,12 @@ import {
   PhonePrimaryActionHostContext,
 } from "@/ui/components/page-primary-action";
 import { BackButton, CloseButton } from "@/ui/components/icon-button";
-import { MetricStrip } from "@/ui/components/metric-strip";
 import { Skeleton } from "@/ui/components/motion";
 import {
-  ChallanDraftsSkeleton,
   HistoryRowsSkeleton,
   HomeLanesSkeleton,
-  JobWorkBarSkeleton,
+  JobWorkChipsSkeleton,
+  JobWorkPhoneSearchSkeleton,
   JobWorkersSkeleton,
   RejectRowsSkeleton,
   TrackerRowsSkeleton,
@@ -65,16 +64,21 @@ import {
   type JobWorkTab,
 } from "@/ui/components/flow-skeletons";
 import {
+  CHALLAN_CHIP_IN_USE,
+  CHALLAN_CHIPS_LIST,
+  PendingChallanChips,
+  challanListKey,
+} from "@/ui/components/challan-chips";
+import {
   TotalsStrip,
-  TrackerViewSwitch,
+  TrackerViewChips,
   trackerTotalsForView,
   type TrackerView,
 } from "@/ui/components/tracker/totals-strip";
-import { loadingRows } from "@/ui/lib/loaded-shape";
+import { loadedLabels, loadingRows } from "@/ui/lib/loaded-shape";
 import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
 import {
   ChipCount,
-  PendingStatusLine,
   RegisterCard,
   PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
@@ -547,7 +551,7 @@ function RecycleBinSkeleton() {
           sortChars={"Listed until: furthest first".length}
           // The retention note is constant policy copy, so it rides the
           // loading state as real text and the card keeps its place.
-          lead={
+          figures={
             <div className="register-note">
               <Info aria-hidden />
               <p>Restore a deleted record within 30 days.</p>
@@ -587,12 +591,11 @@ function HistorySkeleton() {
 }
 
 function UsersSkeleton() {
+  const wide = useWideLayout();
+  const add = { icon: Plus, label: "Add user" };
   return (
     <PageLayout role="status" aria-label="Loading users…">
-      <StaticPageHeader
-        title="Users"
-        action={{ icon: Plus, label: "Add user" }}
-      />
+      <StaticPageHeader title="Users" action={wide ? undefined : add} />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           showFilters={false}
@@ -601,6 +604,7 @@ function UsersSkeleton() {
           searchLabel="Search users"
           placeholder="Search name, phone or email"
           sortLabel="Name: A to Z"
+          actions={wide ? <StaticPageActions action={add} /> : undefined}
         />
         <RegisterCard>
           <RegisterRowsSkeleton
@@ -661,6 +665,7 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
 
 function OrdersSkeleton() {
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const [params] = useSearchParams();
   const tabId = useContext(WorkTabIdContext);
   const { mode } = useOrdersMode();
@@ -670,6 +675,16 @@ function OrdersSkeleton() {
   const canSelect = send || deliver;
   const modeSwitch = <OrdersModeSwitch value={mode} disabled />;
   const newOrder = orders ? { icon: Plus, label: "New order" } : undefined;
+  const rawStatus = keptView<string>(tabId, "/orders:status", "");
+  const activeStatus =
+    rawStatus === "open" ||
+    rawStatus === "completed" ||
+    rawStatus === "cancelled"
+      ? rawStatus
+      : "";
+  const statusChipsRef = useSectionChipsScroll(activeStatus);
+  const actions =
+    wide && newOrder ? <StaticPageActions action={newOrder} /> : undefined;
   if (mode === "rows") {
     const needParam = params.get("needs");
     const hasNeedParam =
@@ -682,85 +697,78 @@ function OrdersSkeleton() {
     );
     return (
       <PageLayout role="status" aria-label="Loading orders…">
-        <StaticPageHeader title="Orders" action={newOrder} />
+        <StaticPageHeader title="Orders" action={wide ? undefined : newOrder} />
         <section className="register-section" aria-hidden>
-          {phone && (
-            <div className="orders-phone-top-row">
-              {modeSwitch}
-              {canSelect && loadingRows(orderRowsListKey(need)) > 0 && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="orders-select-toggle"
-                  disabled
-                >
-                  Select
-                </Button>
-              )}
-            </div>
-          )}
           <PendingRegisterToolbar
             viewControl={modeSwitch}
+            actions={actions}
             title="Orders"
             srOnlyTitle
             searchLabel="Search order rows"
             placeholder="Search party, order, denier, color"
             sortChars={"Due date: earliest first".length}
             lead={<PendingNeedChips active={need} />}
+            figures={
+              phone ? (
+                <div className="orders-phone-top-row">
+                  {modeSwitch}
+                  {canSelect && loadingRows(orderRowsListKey(need)) > 0 && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="orders-select-toggle"
+                      disabled
+                    >
+                      Select
+                    </Button>
+                  )}
+                </div>
+              ) : undefined
+            }
           />
           <OrderRowsSkeleton view="rows" need={need} />
         </section>
       </PageLayout>
     );
   }
-  const rawStatus = keptView<string>(tabId, "/orders:status", "");
-  const activeStatus =
-    rawStatus === "open" ||
-    rawStatus === "completed" ||
-    rawStatus === "cancelled"
-      ? rawStatus
-      : "";
   return (
     <PageLayout role="status" aria-label="Loading orders…">
-      <StaticPageHeader title="Orders" action={newOrder} />
-      {phone && <div>{modeSwitch}</div>}
-      <MetricStrip
-        className="register-summary"
-        label="Order summary"
-        metrics={[
-          { label: "Open", value: undefined },
-          { label: "Completed", value: undefined },
-          { label: "Cancelled", value: undefined },
-        ]}
-      />
+      <StaticPageHeader title="Orders" action={wide ? undefined : newOrder} />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           viewControl={modeSwitch}
+          actions={actions}
           title="Orders"
           srOnlyTitle
           searchLabel="Search orders"
           placeholder="Search orders"
           sortChars={"Due date: earliest first".length}
           lead={
-            phone && (
-              <div className="section-chips register-section-chips">
-                {[
-                  { id: "", label: "All" },
-                  { id: "open", label: "Open" },
-                  { id: "completed", label: "Completed" },
-                  { id: "cancelled", label: "Cancelled" },
-                ].map(({ id, label }) => (
-                  <span
-                    key={label}
-                    className="section-chip"
-                    aria-current={id === activeStatus ? "page" : undefined}
-                  >
-                    {label}
-                    <ChipCount />
-                  </span>
-                ))}
-              </div>
-            )
+            <div
+              ref={statusChipsRef}
+              className="section-chips register-section-chips"
+            >
+              {[
+                { id: "", label: "All" },
+                { id: "open", label: "Open" },
+                { id: "completed", label: "Completed" },
+                { id: "cancelled", label: "Cancelled" },
+              ].map(({ id, label }) => (
+                <span
+                  key={label}
+                  className="section-chip"
+                  aria-current={id === activeStatus ? "page" : undefined}
+                >
+                  {label}
+                  <ChipCount />
+                </span>
+              ))}
+            </div>
+          }
+          figures={
+            phone ? (
+              <div className="orders-phone-top-row">{modeSwitch}</div>
+            ) : undefined
           }
         />
         <OrderRowsSkeleton view="orders" />
@@ -774,27 +782,51 @@ function keptJobWorkTab(tabId: string | null): JobWorkTab {
   return saved === "out" ||
     saved === "returned" ||
     saved === "all" ||
-    saved === "rejected"
+    saved === "rejected" ||
+    saved === "workers"
     ? saved
     : "out";
 }
 
 function JobWorkSkeleton() {
+  const phone = useFormFactor();
+  const wide = useWideLayout();
   const canEdit = useAccess("job_work").edit;
   const tabId = useContext(WorkTabIdContext);
   const tab = keptJobWorkTab(tabId);
+  const newChallan = canEdit ? { icon: Plus, label: "New challan" } : undefined;
   return (
     <PageLayout width="wide" role="status" aria-label="Loading job work…">
       <StaticPageHeader
         title="Job work"
-        action={canEdit ? { icon: Plus, label: "New challan" } : undefined}
+        action={wide ? undefined : newChallan}
       />
-      <div className="jw-page">
-        <JobWorkersSkeleton />
-        <JobWorkBarSkeleton tab={tab} />
-        <PendingStatusLine />
+      <section className="register-section jw-page" aria-hidden>
+        <PendingRegisterToolbar
+          title="Job work"
+          srOnlyTitle
+          showFilters={false}
+          showSort={false}
+          searchLabel="Search lots"
+          placeholder="Search lot, denier, color or worker"
+          actions={
+            wide && newChallan ? (
+              <StaticPageActions action={newChallan} />
+            ) : undefined
+          }
+          lead={<JobWorkChipsSkeleton tab={tab} />}
+          figures={phone ? <JobWorkPhoneSearchSkeleton /> : undefined}
+        />
         {tab === "rejected" ? (
           <RejectRowsSkeleton canEdit={canEdit} />
+        ) : tab === "workers" ? (
+          phone ? (
+            <JobWorkersSkeleton />
+          ) : (
+            <RegisterCard>
+              <JobWorkersSkeleton />
+            </RegisterCard>
+          )
         ) : (
           <RegisterCard>
             <RegisterRowsSkeleton
@@ -804,45 +836,81 @@ function JobWorkSkeleton() {
             />
           </RegisterCard>
         )}
-      </div>
+      </section>
     </PageLayout>
   );
 }
 
 function ChallansSkeleton() {
+  const wide = useWideLayout();
   const challans = useAccess("challans");
   const dispatch = challans.edit;
   const jobWork = useAccess("job_work").edit;
   const canEdit = dispatch || jobWork;
   const hasMore = challans.view || challans.edit;
+  const moreLabel = hasMore ? "More challan actions" : undefined;
+  const newChallan = canEdit ? { icon: Plus, label: "New challan" } : undefined;
+  const tabId = useContext(WorkTabIdContext);
+  const rawList = keptView<string>(
+    tabId,
+    "/challans:list",
+    loadedLabels(CHALLAN_CHIP_IN_USE)[0]?.id ?? "",
+  );
+  const series = loadedLabels(CHALLAN_CHIPS_LIST);
+  const activeList =
+    rawList === "drafts" && canEdit
+      ? "drafts"
+      : rawList &&
+          rawList !== "all" &&
+          series.some((item) => item.id === rawList)
+        ? rawList
+        : (series[0]?.id ?? "");
+  const isDrafts = activeList === "drafts";
+  const hasChips = canEdit || series.length > 0;
   return (
     <PageLayout role="status" aria-label="Loading challans…">
       <StaticPageHeader
         title="Challans"
-        more={hasMore ? "More challan actions" : undefined}
-        action={canEdit ? { icon: Plus, label: "New challan" } : undefined}
+        more={wide ? undefined : moreLabel}
+        action={wide ? undefined : newChallan}
       />
-      <MetricStrip
-        className="register-summary"
-        label="Challan summary"
-        metrics={[
-          { label: "Total net", value: undefined, unit: "kg" },
-          { label: "Total boxes", value: undefined },
-        ]}
-      />
-      {canEdit && <ChallanDraftsSkeleton />}
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Challans"
           srOnlyTitle
-          searchLabel="Search challan entries"
-          placeholder="Search challan no, party or lot"
-          sortChars={"Net kg: high to low".length}
+          searchLabel={isDrafts ? "Search drafts" : "Search challan entries"}
+          placeholder={
+            isDrafts
+              ? "Search party, type, lot or color"
+              : "Search challan no, party or lot"
+          }
+          sortLabel={
+            isDrafts ? "Last saved: newest first" : "Date: newest first"
+          }
+          sortChars={
+            isDrafts
+              ? "Last saved: newest first".length
+              : "Net kg: high to low".length
+          }
+          actions={
+            wide ? (
+              <StaticPageActions more={moreLabel} action={newChallan} />
+            ) : undefined
+          }
+          lead={
+            hasChips ? (
+              <PendingChallanChips
+                series={series}
+                canMake={canEdit}
+                active={activeList}
+              />
+            ) : undefined
+          }
         />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="challan"
-            list="Challans"
+            list={challanListKey(activeList)}
             label="Loading challan rows…"
           />
         </RegisterCard>
@@ -859,10 +927,8 @@ function keptTrackerView(tabId: string | null): TrackerView {
 }
 
 function TrackerSkeleton() {
-  const phone = useFormFactor();
   const tabId = useContext(WorkTabIdContext);
   const view = keptTrackerView(tabId);
-  const views = <TrackerViewSwitch value={view} />;
   const totalsLabel =
     view === "workers"
       ? "Job worker totals"
@@ -883,19 +949,20 @@ function TrackerSkeleton() {
       aria-label="Loading tracker…"
     >
       <StaticPageHeader title="Tracker" />
-      <TotalsStrip
-        items={trackerTotalsForView(view)}
-        label={totalsLabel}
-        loading
-      />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Tracker"
           srOnlyTitle
           searchLabel="Search tracker"
           placeholder={placeholder}
-          viewControl={phone ? undefined : views}
-          lead={phone && <div className="tracker-switch-row">{views}</div>}
+          lead={<TrackerViewChips value={view} />}
+          figures={
+            <TotalsStrip
+              items={trackerTotalsForView(view)}
+              label={totalsLabel}
+              loading
+            />
+          }
         />
         <TrackerRowsSkeleton view={view} />
       </section>
@@ -905,6 +972,7 @@ function TrackerSkeleton() {
 
 function ColorRecipesSkeleton() {
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const tabId = useContext(WorkTabIdContext);
   const { edit: canEdit, remove: canRemove } = useAccess("color_recipes");
   const view: "list" | "grid" =
@@ -912,12 +980,10 @@ function ColorRecipesSkeleton() {
       ? "grid"
       : "list";
   const viewControl = <ColorRecipeViewControl value={view} disabled />;
+  const add = canEdit ? { icon: Plus, label: "Add recipe" } : undefined;
   return (
     <PageLayout role="status" aria-label="Loading color recipes…">
-      <StaticPageHeader
-        title="Color recipes"
-        action={canEdit ? { icon: Plus, label: "Add recipe" } : undefined}
-      />
+      <StaticPageHeader title="Color recipes" action={wide ? undefined : add} />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           showFilters={false}
@@ -927,8 +993,11 @@ function ColorRecipesSkeleton() {
           placeholder="Search denier, color or note"
           sortLabel="Denier: A to Z"
           viewControl={viewControl}
-          lead={
-            phone && <div className="color-recipe-view-bar">{viewControl}</div>
+          actions={wide && add ? <StaticPageActions action={add} /> : undefined}
+          figures={
+            phone ? (
+              <div className="color-recipe-view-bar">{viewControl}</div>
+            ) : undefined
           }
         />
         <RegisterCard>
@@ -985,7 +1054,6 @@ function MastersSkeleton() {
     <PageLayout role="status" aria-label="Loading Masters…">
       <StaticPageHeader title="Masters" action={wide ? undefined : add} />
       <section className="register-section" aria-hidden>
-        {wide && masterNav}
         <PendingRegisterToolbar
           showFilters={false}
           title={list.label}
@@ -994,7 +1062,7 @@ function MastersSkeleton() {
           placeholder={MASTER_SEARCH[list.kind]}
           sortLabel="Name: A to Z"
           actions={wide ? actions : undefined}
-          lead={wide ? undefined : masterNav}
+          lead={masterNav}
         />
         <RegisterCard className="master-register">
           <RegisterRowsSkeleton

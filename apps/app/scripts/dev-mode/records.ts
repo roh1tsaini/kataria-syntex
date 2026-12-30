@@ -45,7 +45,7 @@ export function createBlankRecords() {
     id: "dev-user",
     name: "Dev mode",
     email: "dev@local.test",
-    phone: "+910000000000",
+    phone: "+919800000000",
     role: "developer",
     access: NO_ACCESS,
     status: "active",

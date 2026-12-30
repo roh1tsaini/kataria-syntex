@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import { DEVICE_PERMISSIONS } from "@/lib/device-permissions";
 import { desktopBridge, supportsHaptics } from "@/lib/platform";
 import type { DevicePermissionKey } from "@/lib/platform";
@@ -348,7 +349,7 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
       const details = user
         ? [
             ["Name", user.name],
-            ["Phone", user.phone],
+            ["Phone", user.phone ? formatPhone(user.phone) : null],
             ["Email", user.email],
             ["Role", USER_ROLE_LABELS[user.role]],
           ].filter((detail): detail is [string, string] => Boolean(detail[1]))

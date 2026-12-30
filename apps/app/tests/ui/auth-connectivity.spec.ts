@@ -110,8 +110,12 @@ test("a register load failure offers recovery without inventing successful stock
   );
   await expect(orderRows).toHaveCount(0);
   await page.unroute("**/api/orders/rows**");
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(orderRows.first()).toBeVisible();
+  // The list may also recover by itself before the press lands.
+  await expect(async () => {
+    const again = page.getByRole("button", { name: "Try again", exact: true });
+    if (await again.isVisible()) await again.click({ timeout: 1000 });
+    await expect(orderRows.first()).toBeVisible({ timeout: 2000 });
+  }).toPass();
 });
 
 test("a throttled stock save preserves the form and does not replay the write", async ({

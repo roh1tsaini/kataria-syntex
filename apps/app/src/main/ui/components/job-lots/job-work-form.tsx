@@ -404,7 +404,7 @@ export function JobWorkForm({
   /** The challan type a new form starts with. */
   typeId?: string | null;
   onBack: () => void;
-  onSaved: (savedId?: string) => void;
+  onSaved: (savedId?: string, savedTypeId?: string) => void;
   onPrintSaved?: (recordId: string) => void;
   /** Another type can need another form. Without this, only job work types show. */
   onSwitchType?: (typeId: string) => void;
@@ -1114,7 +1114,10 @@ export function JobWorkForm({
               : { description: "Find it on the Job work page." }),
           },
         );
-        leave(() => onSaved(savedId));
+        const savedTypeId = makeChallan
+          ? (chosenType?.id ?? initialRecord?.typeId ?? undefined)
+          : undefined;
+        leave(() => onSaved(savedId, savedTypeId));
       },
     );
   };

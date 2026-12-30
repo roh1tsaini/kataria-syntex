@@ -424,7 +424,7 @@ describe("what a change does", () => {
     expect(user).toMatchObject({ name: "Kiran Kumar", phone: "+919222222222" });
     expect(changesOf(t)).toEqual([
       { field: "Name", before: null, after: "Kiran Kumar" },
-      { field: "Phone", before: null, after: "+919222222222" },
+      { field: "Phone", before: null, after: "+91 92222 22222" },
       { field: "Role", before: null, after: "Staff" },
       { field: "Tracker", before: "Hidden", after: "View" },
     ]);

@@ -163,7 +163,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
     filters.getByText("Filter records", { exact: true }),
   ).toHaveCount(0);
   await expect(filters.getByRole("button", { name: "Done" })).toHaveCount(0);
-  const parent = filters.getByRole("menuitem", { name: /^Challan type:/ });
+  const parent = filters.getByRole("menuitem", { name: /^Challan date:/ });
   await expect(parent.locator(".register-filter-parent-chevron")).toBeVisible();
   await expect(
     filters.getByRole("menuitem", { name: "Clear filters" }),
@@ -172,7 +172,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   await parent.press("ArrowRight");
   await expect(parent).toHaveAttribute("aria-expanded", "true");
   const selected = page.getByRole("menuitemradio", {
-    name: "All types",
+    name: "Any date",
     exact: true,
   });
   await expect(selected).toHaveAttribute("aria-checked", "true");
@@ -185,7 +185,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   await expect(parent).toBeFocused();
   await parent.hover();
   await expect(selected).toBeVisible();
-  await choose(page, "Challan type", "Custom challan");
+  await choose(page, "Challan date", "Today");
   await expect(filters).toBeVisible();
   await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
   const clearFilters = filters.getByRole("menuitem", {
@@ -206,18 +206,14 @@ test("wide filters stay open while choosing several options in one visit", async
   test.skip(isPhoneViewport(page), "Wide menu presentation");
   await page.goto(ORDERS);
   await expect(orderRows(page)).toHaveCount(4);
+  await page
+    .getByRole("group", { name: "Order sections", exact: true })
+    .getByRole("button", { name: /^Open\b/ })
+    .click();
+  await expect(orderRows(page)).toHaveCount(2);
   await filterTrigger(page).click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
-  await choose(page, "Status", "Open");
-  await expect(filters).toBeVisible();
-  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", {
-      name: "Remove Status: Open filter",
-      exact: true,
-    }),
-  ).toBeVisible();
   await choose(page, "Party", "Shah Textiles");
   await expect(filters).toBeVisible();
   await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
@@ -236,7 +232,7 @@ test("wide filters stay open while choosing several options in one visit", async
       exact: true,
     }),
   ).toBeVisible();
-  await expect(filterTrigger(page, 3)).toBeVisible();
+  await expect(filterTrigger(page, 2)).toBeVisible();
   await expect(orderRows(page)).toHaveCount(2);
   await expect(orderRows(page).filter({ hasText: /ORD-[12]/ })).toHaveCount(2);
   await page.keyboard.press("Escape");
@@ -397,8 +393,8 @@ test("every filter-bearing register opens the shared cascading menu", async ({
   expect(deleted.ok).toBe(true);
   const cases = [
     { route: "/orders", field: "Party" },
-    { route: ORDERS, field: "Status" },
-    { route: "/challans", field: "Challan type" },
+    { route: ORDERS, field: "Denier" },
+    { route: "/challans", field: "Challan date" },
     { route: "/tracker", field: "Period" },
     { route: "/recycle-bin", field: "Deleted date" },
   ];
@@ -433,7 +429,7 @@ test("Clear filters uses the destructive action styling", async ({ page }) => {
   await filterTrigger(page).click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
-  await choose(page, "Challan type", "Custom challan");
+  await choose(page, "Challan date", "Today");
   const clear = isPhoneViewport(page)
     ? filters.getByRole("button", { name: "Clear filters", exact: true })
     : filters.getByRole("menuitem", { name: "Clear filters", exact: true });
@@ -505,18 +501,17 @@ test("search and filters combine, chips remove filters, and empty results can be
   // The register stays visible in context behind the filter popup/island.
   await expectRegisterInContext(page, search, orderRows(page));
   await expect(orderRows(page)).toHaveCount(2);
-  await choose(page, "Status", "Open");
   await choose(page, "Party", "Shah Textiles");
   await choose(page, "Denier", "150/48");
   await closeFilters(page);
   await expect(orderRows(page)).toHaveCount(2);
   await expect(orderRows(page).filter({ hasText: /ORD-[12]/ })).toHaveCount(2);
-  await expect(filterTrigger(page, 3)).toBeVisible();
+  await expect(filterTrigger(page, 2)).toBeVisible();
   await expectNoOverflow(page);
   await page
     .getByRole("button", { name: "Remove Denier: 150/48 filter", exact: true })
     .click();
-  await expect(filterTrigger(page, 2)).toBeVisible();
+  await expect(filterTrigger(page, 1)).toBeVisible();
   await search.fill("unmatched order");
   await expect(
     page.getByText("No matching records", { exact: true }),
@@ -561,7 +556,7 @@ test("a register heading sorts by date from a click and from the keyboard", asyn
   const sorted = page.locator("th[aria-sort]");
   await heading.click();
   await expect(sorted).toHaveAttribute("aria-sort", "ascending");
-  await expect(visibleRows(page).first()).toContainText("JW1-1");
+  await expect(visibleRows(page).first()).toContainText("DC1-1");
   await heading.press("Enter");
   await expect(sorted).toHaveAttribute("aria-sort", "descending");
   await expect(visibleRows(page).first()).toContainText("DC1-2");
@@ -1027,7 +1022,7 @@ test("an empty register state sits centred inside its card", async ({
     await route.fulfill({
       json: {
         records: [],
-        summary: { total: 0, count: 0, totalRows: 0, totalNetKg: 0 },
+        summary: { total: 0, count: 0, totalRows: 0, totalNetKg: 0, types: [] },
         next: null,
       },
     });

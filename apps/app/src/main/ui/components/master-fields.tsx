@@ -17,6 +17,7 @@ import { Radio } from "@/ui/components/ui/checkbox";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
+import { PhoneInput } from "@/ui/components/phone-field";
 import { WeightInput } from "@/ui/components/weight-input";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
@@ -201,23 +202,19 @@ function PhoneListField({
           return (
             <div key={index} className="master-phone-row">
               <div className="master-phone-entry">
-                <Input
+                <PhoneInput
                   ref={(element) => {
                     inputRefs.current[index] = element;
                   }}
                   id={inputId}
-                  type="tel"
                   value={phone}
-                  onChange={(event) => {
+                  onValueChange={(digits) => {
                     const next = rows.map((row, rowIndex) =>
-                      rowIndex === index ? event.target.value : row,
+                      rowIndex === index ? digits : row,
                     );
                     onChange(next);
                   }}
-                  maxLength={24}
-                  autoComplete="tel"
                   aria-label={`Phone number ${index + 1}`}
-                  placeholder="e.g. 98765 43210"
                   aria-invalid={Boolean(error)}
                 />
                 {rowCount > 1 && (
@@ -312,6 +309,7 @@ export function MasterFields({
   };
   const sectionId = useId();
   const appliesToId = useId();
+  const mobileId = useId();
   const addressRefs = useRef<Map<string, HTMLTextAreaElement | null>>(
     new Map(),
   );
@@ -406,14 +404,15 @@ export function MasterFields({
               spellCheck={false}
               error={errors.gstin}
             />
-            <TextField
-              label="Mobile number"
-              value={value.mobile}
-              onChange={fieldHandler("mobile")}
-              type="tel"
-              maxLength={24}
-              error={errors.mobile}
-            />
+            <Field data-invalid={Boolean(errors.mobile)}>
+              <FieldLabel htmlFor={mobileId}>Mobile number</FieldLabel>
+              <PhoneInput
+                id={mobileId}
+                value={value.mobile}
+                onValueChange={fieldHandler("mobile")}
+                aria-invalid={Boolean(errors.mobile)}
+              />
+            </Field>
           </div>
           <section
             className="master-fields"

@@ -100,7 +100,7 @@ describe("sign-in notice routing", () => {
       expect(text).toContain("Person: Ravi");
       expect(text).toContain("Expires:");
       expect(text).toContain("IST");
-      expect(text).toContain("saved number:</i> +919876543210");
+      expect(text).toContain("saved number:</i> +91 98765 43210");
       // A device label cannot add markup or lines of its own.
       expect(text).toContain(
         "Device: <code>Office &lt;browser&gt; Code: 0000</code>",

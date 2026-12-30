@@ -14,6 +14,14 @@ import {
   printShortDate,
 } from "./print-format";
 import { PACK_TYPE_LABELS, type PackType } from "./challan-core";
+import { formatPhone } from "./phone";
+
+const formatPhoneList = (value: string) =>
+  value
+    .split(",")
+    .map((part) => formatPhone(part))
+    .filter(Boolean)
+    .join(", ");
 
 export type ChallanCopy = "Original" | "Duplicate" | "Triplicate";
 
@@ -179,16 +187,26 @@ function challanExtras(view: DeliveryChallanView): Extra[] {
  */
 export function challanRowSpaceMm(view: DeliveryChallanView): number {
   const { firm, party } = view;
+  const firmMobile = formatPhoneList(firm.mobile);
+  const firmContact = firmMobile ? `Contact No.: ${firmMobile}` : "";
   const firmLines =
     (firm.address.trim() ? lines(firm.address, 48) : 0) +
-    (firm.mobile.trim() ? 1 : 0);
+    (firmContact ? lines(firmContact, 48) : 0);
   const longFirm = firm.name.length > 40;
   const nameLines = lines(firm.name, longFirm ? 29 : 18);
   const mast = 7.4 + (nameLines - 1) * (longFirm ? 3.8 : 5.6) + firmLines * 2.5;
+  const partyMobile = formatPhone(party.mobile);
+  const partyContact = joinFilled(
+    [
+      partyMobile && `Mobile: ${partyMobile}`,
+      party.gstin.trim() && `GSTIN: ${party.gstin.trim()}`,
+    ],
+    " · ",
+  );
   const partyLines =
     lines(party.name, 30) * 3.3 +
     (party.address.trim() ? lines(party.address, 48) * 2.5 : 0) +
-    (party.mobile.trim() || party.gstin.trim() ? 2.5 : 0);
+    (partyContact ? lines(partyContact, 45) * 2.5 : 0);
   const partyBlock = Math.max(14.2, 3 + partyLines);
   const extraLines = challanExtras(view).map(({ label, value }) =>
     lines(value, Math.max(10, 33 - label.length)),
@@ -250,7 +268,7 @@ function multiline(text: string) {
 
 function partyBlock(view: DeliveryChallanView) {
   const { party } = view;
-  const mobile = party.mobile.trim();
+  const mobile = formatPhone(party.mobile);
   const gstin = party.gstin.trim();
   const contact = joinFilled(
     [mobile && `Mobile: ${mobile}`, gstin && `GSTIN: ${gstin}`],
@@ -316,7 +334,7 @@ function copyPage(
     pageCount > 1
       ? ` · This page: ${pageTotals.boxes} ${pack.plural} · Net ${printKg(pageTotals.netKg)} kg`
       : "";
-  const firmMobile = firm.mobile.trim();
+  const firmMobile = formatPhoneList(firm.mobile);
   const contact = firmMobile ? `Contact No.: ${escapeHtml(firmMobile)}` : "";
   return `<section class="copy" data-copy="${copy}">
 <header class="mast"><div class="doc-title">${escapeHtml(view.title)}</div><div class="copy-mark">${copy.toUpperCase()}</div>${firmHeading(firm.name)}${firm.address || contact ? `<p class="firm-address">${joinFilled([multiline(firm.address), contact], "<br>")}</p>` : ""}</header>

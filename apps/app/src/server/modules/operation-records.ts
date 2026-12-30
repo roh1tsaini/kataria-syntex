@@ -208,7 +208,27 @@ export async function listChallans(
       )
     : undefined;
 
-  const [rows, totals, matched] = await Promise.all([
+  const typeIdExpr = jsonText("$.typeId");
+  const typeNameExpr = sql<string>`case when json_type(json_extract(${operationRecords.data}, '$.typeName')) = 'STRING' then ${jsonText("$.typeName")} else '' end`;
+  const seriesRows = db
+    .select({
+      typeId: sql<string>`${typeIdExpr}`.as("type_id"),
+      typeName: typeNameExpr.as("type_name"),
+      rn: sql<number>`row_number() over (partition by ${typeIdExpr} order by ${operationRecords.date} desc, ${operationRecords.id} desc)`.as(
+        "rn",
+      ),
+    })
+    .from(operationRecords)
+    .where(
+      and(
+        base,
+        sql`json_type(json_extract(${operationRecords.data}, '$.typeId')) = 'STRING'`,
+      ),
+    )
+    .as("series_rows");
+  const newestTypeName = sql<string>`coalesce(max(case when ${seriesRows.rn} = 1 then ${seriesRows.typeName} end), '')`;
+
+  const [rows, totals, matched, typeCounts] = await Promise.all([
     db
       .select({
         row: operationRecords,
@@ -235,6 +255,15 @@ export async function listChallans(
       })
       .from(operationRecords)
       .where(matching),
+    db
+      .select({
+        typeId: seriesRows.typeId,
+        typeName: newestTypeName,
+        count: count(),
+      })
+      .from(seriesRows)
+      .groupBy(seriesRows.typeId)
+      .orderBy(asc(newestTypeName), asc(seriesRows.typeId)),
   ]);
 
   const page = rows.slice(0, REGISTER_BATCH);
@@ -244,6 +273,11 @@ export async function listChallans(
     count: matched[0]?.count ?? 0,
     totalRows: matched[0]?.totalRows ?? 0,
     totalNetKg: matched[0]?.totalNetKg ?? 0,
+    types: typeCounts.map((entry) => ({
+      typeId: entry.typeId,
+      typeName: entry.typeName,
+      count: entry.count,
+    })),
   };
   return {
     records: page.flatMap((item): ChallanRegisterRecord[] => {

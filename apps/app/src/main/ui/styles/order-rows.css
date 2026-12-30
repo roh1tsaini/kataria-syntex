@@ -8,42 +8,11 @@
   align-items: center;
 }
 
-.orders-stage-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5);
-  margin-bottom: var(--space-3);
-}
-
-@media (width < 768px) {
-  .orders-stage-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: none;
-    margin-inline: calc(var(--gutter) * -1);
-    padding-inline: var(--gutter);
-    padding-block-end: var(--space-1);
-    margin-bottom: var(--space-2);
-  }
-
-  .orders-stage-chips .section-chip {
-    flex: none;
-    white-space: nowrap;
-  }
-
-  .orders-stage-chips::-webkit-scrollbar {
-    display: none;
-  }
-}
-
 .orders-phone-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-bottom: var(--space-2);
 }
 
 .orders-select-toggle {

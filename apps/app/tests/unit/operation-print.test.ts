@@ -162,7 +162,7 @@ describe("delivery challan", () => {
     expect(view.party).toMatchObject({
       name: "SHRI RAM EMBROIDERY",
       address: "Focal Point, Ludhiana",
-      mobile: "98140 00000",
+      mobile: "+91 98140 00000",
       gstin: "03ABCDE1234F1Z5",
     });
     expect("deliveryAt" in view).toBe(false);

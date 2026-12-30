@@ -79,7 +79,7 @@ test.describe("Orders row-by-row view", () => {
       .getByRole("button", { name: "Orders", exact: true })
       .click();
     await expect(
-      page.getByLabel("Order summary", { exact: true }),
+      page.getByRole("group", { name: "Order sections", exact: true }),
     ).toBeVisible();
     if (isMobile) {
       await expect(

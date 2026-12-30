@@ -114,7 +114,7 @@ type TypeFields = Pick<ChallanTypeSave, "name" | "prefix" | "suffix"> & {
 
 const typeFields = (type: TypeFields): HistoryFields => ({
   Name: type.name,
-  "What it does": CHALLAN_TYPE_LABELS[type.challanType as ChallanType],
+  Type: CHALLAN_TYPE_LABELS[type.challanType as ChallanType],
   Prefix: type.prefix,
   Suffix: type.suffix,
   "Restart each financial year": type.resetOnFinancialYear ? "Yes" : "No",

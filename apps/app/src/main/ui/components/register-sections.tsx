@@ -1,5 +1,4 @@
 import { ChipCount } from "@/ui/components/register-chrome";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 
 /** The chip that stands for the whole register, always first. */
@@ -17,9 +16,8 @@ export type RegisterSection = {
 };
 
 /**
- * The phone register's section chips: `All` first, then each section of the
- * rows with its count. Wide layouts filter through the toolbar instead, so this
- * renders only on phone. Picking a chip filters the register; `All` clears it.
+ * A register's section chips: `All` first, then each section of the rows with
+ * its count. Picking a chip filters the register; `All` clears it.
  */
 export function RegisterSectionChips({
   label,
@@ -35,9 +33,8 @@ export function RegisterSectionChips({
   onChange: (value: string) => void;
   allCount?: number;
 }) {
-  const phone = useFormFactor();
   const stripRef = useSectionChipsScroll(value);
-  if (!phone || sections.length === 0) return null;
+  if (sections.length === 0) return null;
   return (
     <div
       ref={stripRef}

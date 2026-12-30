@@ -116,6 +116,7 @@ test("the order toolbar lines up on wide and phone floating controls never overl
       page.getByRole("combobox", { name: "Sort records" }),
       page.getByRole("button", { name: "Filters", exact: true }),
       page.getByRole("group", { name: "Rows or orders", exact: true }),
+      create,
     ];
     const centers: number[] = [];
     for (const control of controls) {
@@ -385,7 +386,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   }
   await page.setViewportSize({
     width: page.viewportSize()?.width ?? 1440,
-    height: 500,
+    height: 420,
   });
   await page.goto("/orders");
   const initialWidth = page.viewportSize()?.width ?? 1440;
@@ -403,7 +404,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   const savedPosition = await parentScroll.evaluate(
     (element) => element.scrollTop,
   );
-  // The 500px-tall viewport leaves about 83px of scroll range on Orders.
+  // The 420px-tall viewport leaves about 94px of scroll range on Orders.
   expect(savedPosition).toBeGreaterThan(50);
   await (await companyControl(page)).click();
   // Even with >4 companies, Select opens as a bounded popup/island list rather

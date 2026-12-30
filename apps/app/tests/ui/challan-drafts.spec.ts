@@ -80,6 +80,30 @@ async function fillDraft(
   if (input.tareItem) await pickTareItems(page, form, [/Paper tube/], isMobile);
 }
 
+async function openDraftsChip(page: Page) {
+  const chip = page
+    .getByRole("group", { name: "Challan lists" })
+    .getByRole("button", { name: /^Drafts/ });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  return chip;
+}
+
+async function openRowMenu(page: Page, row: Locator, record: string) {
+  await row.getByRole("button", { name: `More actions for ${record}` }).click();
+}
+
+async function chooseMenuAction(page: Page, name: string) {
+  // The item is spoken with its record, such as "Open Shah Textiles".
+  const starts = new RegExp(`^${name}\\b`);
+  await page
+    .getByRole("menuitem", { name: starts })
+    .or(page.getByRole("button", { name: starts }))
+    .first()
+    .click();
+}
+
 test("draft saves on the server, reopens, converts once and deletes", async ({
   page,
   sampleApi,
@@ -105,17 +129,21 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(form).toBeHidden();
 
-  const drafts = page.getByRole("region", { name: "Drafts", exact: true });
-  await expect(drafts).toBeVisible();
-  await expect(drafts).toContainText("Shah Textiles");
-  await expect(drafts).toContainText("Delivery Challan");
-  const draftCard = drafts
-    .locator(".draft-row")
-    .filter({ hasText: "Shah Textiles" });
+  // Drafts live under their chip inside the Challans list, never as a separate block.
+  await expect(
+    page.getByRole("region", { name: "Drafts", exact: true }),
+  ).toHaveCount(0);
+  const draftsChip = await openDraftsChip(page);
+  await expect(draftsChip.locator(".section-chip-count")).toHaveText("1");
+  const draftCard = registerRows(page).filter({ hasText: "Shah Textiles" });
   await expect(draftCard).toHaveCount(1);
+  await expect(draftCard).toContainText("Delivery Challan");
+  await expect(draftCard).toContainText("12.25");
 
   // Reopen from the server, edit and save the draft again.
-  await draftCard.getByRole("button", { name: "Open", exact: true }).click();
+  await draftCard
+    .getByRole("button", { name: "Open draft Shah Textiles", exact: true })
+    .click();
   const reopened = page.locator('[data-work-page="challan-form"]');
   await expect(reopened).toBeVisible();
   await expect(
@@ -131,28 +159,28 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
     .getByRole("button", { name: "Save draft", exact: true })
     .click();
   await expect(reopened).toBeHidden();
-  await expect(
-    page
-      .getByRole("region", { name: "Drafts", exact: true })
-      .locator(".draft-row")
-      .filter({ hasText: "Shah Textiles" }),
-  ).toHaveCount(1);
+  await expect(draftCard).toHaveCount(1);
 
   // Convert: normal validation, number assigned, draft removed.
-  const beforeRows = await registerRows(page).count();
   await page
-    .getByRole("region", { name: "Drafts", exact: true })
-    .getByRole("button", { name: "Open", exact: true })
+    .getByRole("group", { name: "Challan lists" })
+    .getByRole("button", { name: /^Delivery Challan\b/ })
     .click();
+  const beforeRows = await registerRows(page).count();
+  await openDraftsChip(page);
+  await openRowMenu(page, draftCard, "Shah Textiles");
+  await chooseMenuAction(page, "Open");
   const convertForm = page.locator('[data-work-page="challan-form"]');
   await expect(convertForm).toBeVisible();
   await convertForm
     .getByRole("button", { name: "Save challan", exact: true })
     .click();
   await expect(convertForm).toBeHidden();
-  await expect(
-    page.getByRole("region", { name: "Drafts", exact: true }),
-  ).toHaveCount(0);
+  const deliveryChip = page
+    .getByRole("group", { name: "Challan lists" })
+    .getByRole("button", { name: /^Delivery Challan\b/ });
+  await expect(deliveryChip).toHaveAttribute("aria-pressed", "true");
+  await expect(draftsChip.locator(".section-chip-count")).toHaveText("0");
   await expect(registerRows(page)).toHaveCount(beforeRows + 1);
   const savedList = (await (
     await sampleApi.request(
@@ -178,7 +206,7 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
   await closeWork(page);
   await expect(details).toBeHidden();
 
-  // Delete a second draft from the list.
+  // Delete a second draft from its three-dot menu.
   const second = await openNewChallan(page);
   await fillDraft(page, second, isMobile, {
     party: false,
@@ -188,21 +216,19 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
   });
   await second.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(second).toBeHidden();
-  const deleteDrafts = page.getByRole("region", {
-    name: "Drafts",
-    exact: true,
-  });
-  const deleteCard = deleteDrafts
-    .locator(".draft-row")
+  await openDraftsChip(page);
+  const deleteCard = registerRows(page)
     .filter({ hasText: "Unnamed draft" })
     .first();
   await expect(deleteCard).toBeVisible();
-  await deleteCard.getByRole("button", { name: /^Delete draft/ }).click();
+  await openRowMenu(page, deleteCard, "Unnamed draft");
+  await chooseMenuAction(page, "Delete");
   await page
     .getByRole("alertdialog", { name: "Delete this draft?" })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
-  await expect(deleteDrafts).toHaveCount(0);
+  await expect(draftsChip.locator(".section-chip-count")).toHaveText("0");
+  await expect(page.getByText("No drafts", { exact: true })).toBeVisible();
 });
 
 test("Job Work Challan drafts convert from Challans", async ({
@@ -248,13 +274,15 @@ test("Job Work Challan drafts convert from Challans", async ({
     .click();
   await expect(sendForm).toBeHidden();
 
-  // The draft lives only in the Challans section.
+  // The draft lives only under the Drafts chip in Challans.
   await page.goto("/challans");
-  const drafts = page.getByRole("region", { name: "Drafts", exact: true });
-  await expect(drafts).toBeVisible();
-  await expect(drafts).toContainText("Surat Dye Works");
-  await expect(drafts).toContainText("Job Work Challan");
-  await drafts.getByRole("button", { name: "Open", exact: true }).click();
+  const draftsChip = await openDraftsChip(page);
+  await expect(draftsChip.locator(".section-chip-count")).toHaveText("1");
+  const draftRow = registerRows(page).filter({ hasText: "Surat Dye Works" });
+  await expect(draftRow).toContainText("Job Work Challan");
+  await draftRow
+    .getByRole("button", { name: "Open draft Surat Dye Works", exact: true })
+    .click();
   const jobDraft = page.locator('[data-work-page="job-work-form"]');
   await expect(jobDraft).toBeVisible();
   await expect(
@@ -264,7 +292,13 @@ test("Job Work Challan drafts convert from Challans", async ({
     .getByRole("button", { name: "Save challan", exact: true })
     .click();
   await expect(jobDraft).toBeHidden();
+  await expect(draftsChip.locator(".section-chip-count")).toHaveText("0");
   await expect(
-    page.getByRole("region", { name: "Drafts", exact: true }),
-  ).toHaveCount(0);
+    page
+      .getByRole("group", { name: "Challan lists" })
+      .getByRole("button", { name: /^Job Work Challan\b/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    registerRows(page).filter({ hasText: "Surat Dye Works" }).first(),
+  ).toBeVisible();
 });

@@ -179,7 +179,7 @@ describe("appearance values", () => {
     expect(resolveTheme("system", false)).toBe("light");
     expect(resolveTheme("light", true)).toBe("light");
     expect(parseSkin("green")).toBe("green");
-    expect(parseSkin("unknown")).toBe("indigo");
+    expect(parseSkin("unknown")).toBe("teal");
   });
 
   test("applyAppearance writes attributes in place and clears defaults", () => {

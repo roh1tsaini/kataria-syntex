@@ -215,4 +215,33 @@ describe("delivery challan document", () => {
     expect(html).not.toContain("Per cone");
     expect(html).not.toContain("Per row");
   });
+
+  test("formats printed phone numbers and reserves height for wrapped contact lines", () => {
+    const html = deliveryChallanHtml({
+      ...view,
+      firm: { ...view.firm, mobile: "+919375830760, 9000000000" },
+      party: { ...view.party, mobile: "9876543210" },
+    });
+    expect(html).toContain("Contact No.: +91 93758 30760, +91 90000 00000");
+    expect(html).toContain("Mobile: +91 98765 43210 · GSTIN: 24AAAAA0000A1Z5");
+
+    const singleSpace = challanRowSpaceMm({
+      ...view,
+      firm: { ...view.firm, mobile: "+919375830760" },
+      party: { ...view.party, mobile: "+919876543210", gstin: "" },
+    });
+    const multiSpace = challanRowSpaceMm({
+      ...view,
+      firm: {
+        ...view.firm,
+        mobile: "+919375830760, +919000000000, +919876543210",
+      },
+      party: {
+        ...view.party,
+        mobile: "+919876543210",
+        gstin: "24AAAAA0000A1Z5",
+      },
+    });
+    expect(multiSpace).toBeLessThan(singleSpace);
+  });
 });

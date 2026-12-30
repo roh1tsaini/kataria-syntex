@@ -65,7 +65,7 @@ describe("simplified master schemas", () => {
     expect(party.kind).toBe("party");
     if (party.kind === "party") {
       expect(party.gstin).toBe("24ABCDE1234F1Z5");
-      expect(party.mobile).toBe("98140 00000");
+      expect(party.mobile).toBe("+919814000000");
       expect("address" in party).toBe(false);
       expect("city" in party).toBe(false);
       expect("state" in party).toBe(false);

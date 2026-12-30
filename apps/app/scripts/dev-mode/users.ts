@@ -23,6 +23,7 @@ import {
   userInputSchema,
   type ManagedUser,
 } from "@kataria-syntex/shared/users";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import {
   detectIdentifier,
   normalizeEmail,
@@ -43,7 +44,7 @@ class DevUserError extends Error {
 
 const identity = (user: ManagedUser): Fields => ({
   Name: user.name,
-  Phone: user.phone,
+  Phone: user.phone ? formatPhone(user.phone) : null,
   Email: user.email,
   Role: USER_ROLE_LABELS[user.role],
 });

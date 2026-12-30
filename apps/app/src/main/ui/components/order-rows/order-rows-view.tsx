@@ -37,6 +37,7 @@ import { loadingRows } from "@/ui/lib/loaded-shape";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { OPEN_ORDER_ROW_NOUN, ORDER_ROW_NOUN } from "@/ui/lib/register-nouns";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -272,12 +273,14 @@ const OrderRowsVirtualList = memo(function OrderRowsVirtualList({
 export function OrderRowsView({
   companyId,
   viewControl,
+  actions,
   onOpenOrder,
   onEditOrder,
   onRefreshOrders,
 }: {
   companyId: string;
   viewControl: ReactNode;
+  actions?: ReactNode;
   onOpenOrder: (orderId: string) => void;
   onEditOrder: (orderId: string) => void;
   onRefreshOrders: () => void;
@@ -800,38 +803,30 @@ export function OrderRowsView({
   );
 
   const activeListKey = orderRowsListKey(need);
+  const chipsRef = useSectionChipsScroll(need);
+  const selectButton =
+    selectable &&
+    (firstPage ? rows.length > 0 : !error && loadingRows(activeListKey) > 0) ? (
+      <Button
+        type="button"
+        size="sm"
+        variant={phoneSelectMode ? "default" : "outline"}
+        className="orders-select-toggle"
+        disabled={!firstPage}
+        onClick={() => {
+          if (phoneSelectMode) {
+            clearSelection();
+          } else {
+            setPhoneSelectMode(true);
+          }
+        }}
+      >
+        {phoneSelectMode ? "Done" : "Select"}
+      </Button>
+    ) : null;
 
   return (
     <section className="register-section">
-      {/* On phone keep the single Rows/Orders switch and Select button on one
-          compact top row so order rows start higher on screen. */}
-      {phone && viewControl && (
-        <div className="orders-phone-top-row">
-          {viewControl}
-          {selectable &&
-            (firstPage
-              ? rows.length > 0
-              : !error && loadingRows(activeListKey) > 0) && (
-              <Button
-                type="button"
-                size="sm"
-                variant={phoneSelectMode ? "default" : "outline"}
-                className="orders-select-toggle"
-                disabled={!firstPage}
-                onClick={() => {
-                  if (phoneSelectMode) {
-                    clearSelection();
-                  } else {
-                    setPhoneSelectMode(true);
-                  }
-                }}
-              >
-                {phoneSelectMode ? "Done" : "Select"}
-              </Button>
-            )}
-        </div>
-      )}
-
       <RegisterToolbar
         loading={!firstPage && !error}
         error={Boolean(error && !firstPage)}
@@ -854,7 +849,8 @@ export function OrderRowsView({
           // wide because a row of 500 cones can be partly unsent, partly at a
           // job worker, and partly ready at the same time.
           <div
-            className="orders-stage-chips"
+            ref={chipsRef}
+            className="section-chips register-section-chips orders-stage-chips"
             role="group"
             aria-label="Order row filters"
           >
@@ -881,6 +877,14 @@ export function OrderRowsView({
             })}
           </div>
         }
+        figures={
+          phone && viewControl ? (
+            <div className="orders-phone-top-row">
+              {viewControl}
+              {selectButton}
+            </div>
+          ) : undefined
+        }
         search={search}
         onSearchChange={setSearch}
         searchLabel="Search order rows"
@@ -892,6 +896,7 @@ export function OrderRowsView({
         onClearFilters={clearFilters}
         onClearAll={clearAll}
         viewControl={phone ? undefined : viewControl}
+        actions={actions}
       >
         <RegisterFilterField
           label="Party"

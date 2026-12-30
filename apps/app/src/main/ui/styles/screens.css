@@ -1,210 +1,3 @@
-/* Registers place their summary above the toolbar. Wide layouts show a
- * bordered card of hairline-separated columns (label, tabular value, optional
- * note); phone layouts render the same <dl> as one compact value-first line
- * with spaced metric pairs, hiding per-tile notes. */
-.register-summary {
-  overflow: clip;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--card);
-}
-
-.register-summary .metric-strip-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.register-summary[data-count="1"] .metric-strip-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.register-summary[data-count="2"] .metric-strip-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.register-summary[data-count="4"] .metric-strip-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-/* Phone gathers factual notes here; wide shows them inside each tile. */
-.metric-strip-notes {
-  display: none;
-}
-
-/* The reserved notes slot exists only inside phone register summaries, so it
- * stays hidden on wide and everywhere else. */
-.metric-strip-notes-empty {
-  display: none;
-}
-
-/* A pending refetch keeps the figures that are already on screen, dimmed, so
- * they never read as the answer for the new criteria. Reduced motion removes
- * the fade through the global motion reset. */
-.metric-strip .metric-strip-grid,
-.metric-strip .metric-strip-notes {
-  transition: opacity var(--duration-fast) var(--ease-out);
-}
-
-.metric-strip[data-stale] .metric-strip-grid,
-.metric-strip[data-stale] .metric-strip-notes {
-  opacity: 0.6;
-}
-
-.register-summary .metric-strip-caption {
-  padding: var(--space-1-5) var(--space-4);
-  border-bottom: var(--border-w) solid var(--border);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-}
-
-.register-summary .metric {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  padding: var(--space-3) var(--space-4);
-}
-
-.register-summary .metric + .metric {
-  border-inline-start: var(--border-w) solid var(--border);
-}
-
-.register-summary .metric-label {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-}
-
-.register-summary .metric-value {
-  display: flex;
-  min-height: 1lh;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-unit);
-  margin-top: var(--space-1);
-  font-family: var(--font-sans);
-  font-size: var(--text-title);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: var(--leading-heading);
-}
-
-/* Keep the numeric value whole while allowing the unit to wrap onto its own
- * line inside the column when space is tight. */
-.register-summary .metric-value > span {
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-
-.register-summary .metric-value > span:not(.metric-unit) {
-  overflow-wrap: normal;
-  white-space: nowrap;
-}
-
-/* The placeholder bar centres on the figure's line instead of
- * baseline-aligning its own 1lh box: a bar's baseline is its bottom edge, so
- * aligning it to the figure's baseline would grow the row a few pixels while
- * the figures load and shrink it again as they land. */
-.metric-strip .metric-value .ui-skeleton {
-  align-self: center;
-}
-
-.register-summary .metric-unit {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-weight: 400;
-}
-
-/* A wide note holds one line beside its figure, so a tile never grows taller
- * than its neighbours. MetricStrip measures that line and moves every note
- * onto the strip's own notes row when one does not fit, so a note is never cut
- * with an ellipsis. */
-.register-summary .metric-detail {
-  margin-top: var(--space-unit);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* Wide tiles keep the note on the figure's own line, opposite it, so a note
- * never grows a tile or the strip: the summary keeps one fixed height and the
- * heading under it holds its place whether a note arrives with the data or
- * not. A note too long for that seat is never cut to an ellipsis: MetricStrip
- * measures the line, and states `data-notes="row"` so the notes gather on one
- * quiet line under the figures, where a phone strip shows them too. */
-@media (width >= 768px) {
-  .register-summary .metric {
-    display: grid;
-    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-    /* Bottom edges, not baselines: a placeholder bar's baseline is its own
-       bottom edge, so a baseline row would grow the tile while the figures
-       load and shrink it again as they land. */
-    align-items: end;
-    column-gap: var(--space-2);
-  }
-
-  .register-summary .metric-label {
-    grid-area: 1 / 1 / 2 / 3;
-    min-width: 0;
-    /* A long label wraps to a clean second line instead of truncating with an
-       ellipsis; the box cuts at the line boundary, so a cut never prints a
-       half line or an ellipsis after a word. */
-    display: block;
-    max-height: 2lh;
-    overflow: hidden;
-    overflow-wrap: break-word;
-    white-space: normal;
-  }
-
-  .register-summary .metric-value {
-    grid-area: 2 / 1;
-    min-width: 0;
-  }
-
-  .register-summary .metric-detail {
-    grid-area: 2 / 2;
-    min-width: 0;
-    margin-top: 0;
-    text-align: end;
-  }
-
-  /* The fallback reads as one caption of the whole grid: the tile drops its
-   * own note seat and the figure takes the full width of the tile. The tile
-   * then carries a wide inset above the label and a narrow one below the
-   * figure, which the reserved line on its own line balances: a strip of the
-   * same height whether a note lands or not, and no blank band at its foot. */
-  .register-summary[data-notes="row"] .metric {
-    grid-template-columns: minmax(0, 1fr);
-    padding-block: var(--space-7) var(--space-1);
-  }
-
-  .register-summary[data-notes="row"] .metric-detail {
-    display: none;
-  }
-
-  /* The line keeps only its own text and padding, so the reserved seat reads
-   * as the card's padding below the figures instead of a gap under them. */
-  .register-summary[data-notes="row"]
-    :is(.metric-strip-notes, .metric-strip-notes-empty) {
-    display: flex;
-    align-items: center;
-    padding-block: var(--space-1);
-    padding-inline: var(--space-4);
-    border-top: var(--border-w) solid var(--border);
-    color: var(--muted-foreground);
-    font-size: var(--text-meta);
-    line-height: var(--leading-body);
-  }
-
-  /* The reserved line keeps its place without showing anything, so a strip
-   * whose notes arrive with the data lands at the height it loaded at. */
-  .register-summary[data-notes="row"] .metric-strip-notes-empty {
-    visibility: hidden;
-  }
-}
-
 .screen-notice {
   display: flex;
   flex-wrap: wrap;
@@ -590,14 +383,20 @@
   white-space: nowrap;
 }
 
-/* Tabs, chips or a note between the toolbar and the count line. */
-.register-lead {
+/* Chips above the control line, and figures or a note below it. */
+.register-lead,
+.register-figures {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
 
-.register-lead > * {
+.register-figures {
+  gap: var(--surface-padding);
+}
+
+.register-lead > *,
+.register-figures > * {
   margin-block: 0;
 }
 
@@ -642,6 +441,11 @@
     row-gap: var(--surface-padding);
   }
 
+  .register-tools[data-title-hidden="true"] > .register-lead {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
   .register-tools[data-title-hidden="true"] > .register-toolbar {
     grid-column: 1;
     grid-row: 1;
@@ -653,8 +457,15 @@
     justify-self: end;
   }
 
+  .register-tools[data-title-hidden="true"][data-has-lead="true"]
+    > .register-toolbar,
+  .register-tools[data-title-hidden="true"][data-has-lead="true"]
+    > .register-heading {
+    grid-row: 2;
+  }
+
   .register-tools[data-title-hidden="true"]
-    > :is(.register-lead, .register-status-line) {
+    > :is(.register-figures, .register-status-line) {
     grid-column: 1 / -1;
   }
 
@@ -666,7 +477,7 @@
 
 /* When the register section is too narrow to hold the actions and the toolbar
    side by side, the actions sit above the full-width toolbar so no control
-   has to wrap its label. The tabs and the count line always follow. */
+   has to wrap its label. Chips always lead and figures and count follow. */
 @container register-section (width < 36.25em) {
   .register-tools[data-title-hidden="true"] {
     grid-template-columns: minmax(0, 1fr);
@@ -687,6 +498,16 @@
     > .register-toolbar {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .register-tools[data-title-hidden="true"][data-has-lead="true"][data-has-actions]
+    > .register-heading {
+    grid-row: 2;
+  }
+
+  .register-tools[data-title-hidden="true"][data-has-lead="true"][data-has-actions]
+    > .register-toolbar {
+    grid-row: 3;
   }
 }
 
@@ -966,7 +787,7 @@
  * beside the app-drawn .ui-search-clear and read as a second X. The native one
  * stays hidden wherever a field offers the shared clear button, including
  * search fields outside the register toolbars. */
-:is(.register-search, .jw-search) input::-webkit-search-cancel-button,
+.register-search input::-webkit-search-cancel-button,
 .ui-input-group:has(.ui-search-clear) input::-webkit-search-cancel-button {
   display: none;
 }
@@ -2447,148 +2268,6 @@ button.receipt-title {
 }
 
 @media (width < 768px) {
-  /* Phone states the summary as a raised card of its own instead of figures
-     floating on the page canvas: one rounded surface, one hairline grid. */
-  .register-summary {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    overflow: clip;
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-surface);
-    background: var(--card);
-  }
-  .register-summary .metric-strip-caption {
-    padding: var(--space-1-5) var(--space-3);
-    border-bottom: var(--border-w) solid var(--register-divider);
-    line-height: var(--leading-body);
-  }
-  /* The register heading already shows "1 result out of 9" while searching,
-     and an extra caption line here would shift the list under the person's
-     finger as they type. */
-  .register-summary[data-filtered] .metric-strip-caption {
-    display: none;
-  }
-  /* A fixed two-column grid gives every count a balanced row layout at every
-     phone width: three metrics promote the first into a full-width hero row
-     above the pair, and even counts read 2 + 2 (+ 2), in both skeleton and
-     loaded strips, so pairs never flip as figures arrive. */
-  .register-summary .metric-strip-grid,
-  .register-summary[data-count] .metric-strip-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 0;
-    column-gap: 0;
-  }
-  .register-summary[data-count="1"] .metric-strip-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  /* One stacked KPI cell: the figure on top and the words beneath it, so a
-     scan reads the number first and its name second. */
-  .register-summary .metric {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    gap: 2px;
-    max-width: 100%;
-    padding: var(--space-2-5) var(--space-3);
-    white-space: normal;
-  }
-  .register-summary .metric + .metric {
-    border-inline-start: 0;
-  }
-  .register-summary .metric:nth-child(even) {
-    border-inline-start: var(--border-w) solid var(--register-divider);
-  }
-  .register-summary .metric:nth-child(n + 3) {
-    border-top: var(--border-w) solid var(--register-divider);
-  }
-  .register-summary[data-count="3"] .metric:first-child {
-    grid-column: 1 / -1;
-  }
-  .register-summary[data-count="3"] .metric:nth-child(2),
-  .register-summary[data-count="3"] .metric:nth-child(3) {
-    border-top: var(--border-w) solid var(--register-divider);
-  }
-  .register-summary[data-count="3"] .metric:nth-child(2) {
-    border-inline-start: 0;
-  }
-  .register-summary[data-count="3"] .metric:nth-child(3) {
-    border-inline-start: var(--border-w) solid var(--register-divider);
-  }
-  .register-summary .metric-value {
-    order: 1;
-    display: flex;
-    min-height: 1lh;
-    flex-wrap: nowrap;
-    align-items: baseline;
-    gap: var(--space-1);
-    margin-top: 0;
-    color: var(--foreground);
-    font-size: calc(18px * var(--text-scale));
-    font-weight: 600;
-    line-height: 1.2;
-  }
-  /* A placeholder holds the loaded figure's own line box and roughly its
-     width, so the strip never resizes when the figures land. */
-  .metric-strip .metric-value .ui-skeleton {
-    width: calc(4ch + var(--space-4));
-    height: 1lh;
-    align-self: center;
-  }
-  /* The label keeps its own case: lowercasing mangled acronyms such as PVC
-     into "pvc", and the number above already carries the emphasis. A long
-     name wraps onto a second line inside its cell instead of truncating with
-     an ellipsis, so a word is never cut mid-way at 360px. */
-  .register-summary .metric-label {
-    order: 2;
-    min-width: 0;
-    max-width: 100%;
-    overflow-wrap: break-word;
-    white-space: normal;
-    font-size: var(--text-meta);
-    font-weight: 400;
-    line-height: 1.3;
-    text-transform: none;
-  }
-  .register-summary .metric-detail {
-    display: none;
-  }
-  /* Notes gather the facts the tiles keep quiet, on one quiet footer strip
-     inside the card, so they read as a caption of the whole grid. The strip
-     keeps one line at every phone width: a longer note scrolls sideways
-     rather than wrapping, so the reserved empty placeholder matches the
-     loaded height and the toolbar under the strip never shifts. No note is
-     cut with an ellipsis; the full text stays reachable by scrolling. */
-  .register-summary .metric-strip-notes {
-    display: block;
-    margin-top: 0;
-    padding: var(--space-1-5) var(--space-3);
-    border-top: var(--border-w) solid var(--register-divider);
-    background: color-mix(in srgb, var(--muted) 40%, var(--card));
-    color: var(--muted-foreground);
-    font-size: var(--text-meta);
-    line-height: var(--leading-body);
-    white-space: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-  .register-summary .metric-strip-notes::-webkit-scrollbar {
-    display: none;
-  }
-  /* A summary whose figures carry no note still reserves the same strip, so
-     the toolbar under it starts at one fixed height whether notes arrive
-     with the data or not. The placeholder is invisible and aria-hidden. */
-  .register-summary .metric-strip-notes-empty {
-    visibility: hidden;
-  }
-  :root[data-text-large] .register-summary .metric-label {
-    white-space: normal;
-    overflow-wrap: break-word;
-  }
   .section-chips {
     width: auto;
     flex-wrap: nowrap;
@@ -2612,11 +2291,6 @@ button.receipt-title {
     padding-block: var(--focus-room);
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
-  }
-  /* Masters' phone header leaves the page flow when it carries no header
-     control, so its strip supplies the full surface padding above itself. */
-  .section-chips.master-list-nav {
-    margin-block-start: calc(var(--surface-padding) - var(--focus-room));
   }
   /* Every section chip row now sits ABOVE the register card at page level,
      like the Job work and Masters strips, never inside `.ui-register`: the
@@ -2714,6 +2388,9 @@ button.receipt-title {
      list by a card's worth of padding. */
   .register-loading-card {
     padding: var(--surface-padding);
+    /* A card held at its last height keeps its spare room above the button
+       row, where the loaded card's wrapped facts stand. */
+    grid-template-rows: auto 1fr repeat(6, auto);
   }
   .ui-register :is([data-slot="empty"], [data-slot="empty-loading"]) {
     padding-block: var(--space-8);
@@ -2914,7 +2591,7 @@ button.receipt-title {
   }
 }
 
-/* Challan drafts sit inside the Challans section above its register. */
+/* Challan type list rows. */
 .draft-list {
   display: flex;
   flex-direction: column;
@@ -2943,13 +2620,6 @@ button.receipt-title {
   font-weight: 600;
   color: var(--foreground);
   overflow-wrap: anywhere;
-}
-
-.draft-row-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-1);
 }
 
 @media (width <= 480px) {

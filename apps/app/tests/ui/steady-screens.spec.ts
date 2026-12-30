@@ -147,8 +147,18 @@ const STEPS: {
       ["back to the list", (page) => page.goBack()],
       [
         "open a job work challan",
-        (page) =>
-          page.getByRole("button", { name: /^Details for JW1-1/ }).click(),
+        async (page) => {
+          // Another chip is another list, so it loads before the frames count.
+          await page
+            .getByRole("group", { name: "Challan lists" })
+            .getByRole("button", { name: /^Job Work Challan\b/ })
+            .click();
+          await settledFrames(page);
+          await startFrames(page);
+          await page
+            .getByRole("button", { name: /^Details for JW1-1/ })
+            .click();
+        },
       ],
       ["back to the list again", (page) => page.goBack()],
       [

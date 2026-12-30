@@ -104,6 +104,9 @@ export type ChallanSummary = {
   count: number;
   totalRows: number;
   totalNetKg: number;
+  /** Each series that holds a challan, before any search or filter. The name is
+   *  the one on its newest challan, for a type that has since been deleted. */
+  types: { typeId: string; typeName: string; count: number }[];
 };
 
 export type ChallanRegisterCriteria = {

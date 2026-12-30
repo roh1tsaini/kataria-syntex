@@ -378,7 +378,7 @@ describe("first run setup", () => {
     expect(codeMsg?.chat).toBe(String(fixture.developer));
     expect(codeMsg?.text).toMatch(/<code>[A-Z2-9]{4}-[A-Z2-9]{4}<\/code>/);
     expect(fixture.last()).toContain("open the app");
-    expect(fixture.last()).toContain("+919000000001");
+    expect(fixture.last()).toContain("+91 90000 00001");
     expect(fixture.last()).toContain("type the code");
     expect(fixture.t.all("select role, status from users")).toEqual([
       { role: "developer", status: "pending" },
@@ -510,7 +510,7 @@ describe("add staff, edit details, access draft and devices", () => {
     // Review screen with Confirm, Change something, Cancel.
     expect(fixture.last()).toContain("Add this staff member?");
     expect(fixture.last()).toContain("Kiran Shah");
-    expect(fixture.last()).toContain("+919222222222");
+    expect(fixture.last()).toContain("+91 92222 22222");
     const supersededConfirm = fixture.button("Confirm");
 
     // Change something cancels the superseded pending action and updates just name.
@@ -518,7 +518,7 @@ describe("add staff, edit details, access draft and devices", () => {
     await fixture.press(fixture.button("Name"), "private");
     await fixture.say("Kiran Patel", "private");
     expect(fixture.last()).toContain("Kiran Patel");
-    expect(fixture.last()).toContain("+919222222222");
+    expect(fixture.last()).toContain("+91 92222 22222");
     const latestConfirm = fixture.button("Confirm");
 
     // Old Confirm from before Change something cannot create the old user.

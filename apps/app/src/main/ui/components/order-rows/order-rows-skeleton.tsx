@@ -10,6 +10,7 @@ import { Checkbox } from "@/ui/components/ui/checkbox";
 import { useAccess } from "@/ui/hooks/use-access";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { loadingRows } from "@/ui/lib/loaded-shape";
 import {
   ORDER_ROW_NEED_DEFS,
@@ -274,8 +275,12 @@ export function PendingNeedChips({
 }: {
   active?: OrderRowNeedFilter;
 }) {
+  const stripRef = useSectionChipsScroll(active);
   return (
-    <div className="orders-stage-chips">
+    <div
+      ref={stripRef}
+      className="section-chips register-section-chips orders-stage-chips"
+    >
       {ORDER_ROW_NEED_DEFS.map((def) => (
         <span
           key={def.id}

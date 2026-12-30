@@ -214,30 +214,41 @@ function seedRouteQuery(href: string, account: string) {
       return;
     case "/challans":
       if (!company) return;
-      void import("@/lib/challan-types")
-        .then(({ challanTypesQuery }) => {
-          if (!companyCurrent()) return;
-          return appQueryClient.prefetchQuery(
-            challanTypesQuery(account, company, todayIso()),
-          );
-        })
-        .catch(() => {});
-      void import("@/lib/operation-queries")
-        .then(({ challanRegisterQueryOptions, challanDraftsQuery }) => {
-          if (!companyCurrent()) return;
-          const user = useAuth.getState().user;
-          if (user && (canEdit(user, "challans") || canEdit(user, "job_work")))
-            void appQueryClient.prefetchQuery(
-              challanDraftsQuery(account, company),
+      void Promise.all([
+        import("@/lib/challan-types"),
+        import("@/lib/operation-queries"),
+        import("@/ui/components/challan-chips"),
+      ])
+        .then(
+          async ([
+            { challanTypesQuery },
+            { challanRegisterQueryOptions, challanDraftsQuery },
+            { openingChallanType },
+          ]) => {
+            if (!companyCurrent()) return;
+            const user = useAuth.getState().user;
+            if (
+              user &&
+              (canEdit(user, "challans") || canEdit(user, "job_work"))
+            )
+              void appQueryClient.prefetchQuery(
+                challanDraftsQuery(account, company),
+              );
+            const { types } = await appQueryClient.fetchQuery(
+              challanTypesQuery(account, company, todayIso()),
             );
-          return appQueryClient.prefetchInfiniteQuery(
-            challanRegisterQueryOptions(account, {
-              company,
-              sort: "date",
-              direction: "desc",
-            }),
-          );
-        })
+            const typeId = openingChallanType(types);
+            if (!typeId || !companyCurrent()) return;
+            return appQueryClient.prefetchInfiniteQuery(
+              challanRegisterQueryOptions(account, {
+                company,
+                typeId,
+                sort: "date",
+                direction: "desc",
+              }),
+            );
+          },
+        )
         .catch(() => {});
       return;
     case "/job-work":

@@ -13,6 +13,7 @@ import {
   type HistoryQuery,
 } from "@kataria-syntex/shared/history";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { DevStateSnapshot } from "./state-store.ts";
 
 /** A stored entry keeps the firm id, so the firm filter can match it. */
@@ -67,14 +68,14 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
     if (record.kind === "company")
       Object.assign(fields, {
         Address: text(record.address),
-        Phones: text(record.phones.join(", ")),
+        Phones: text(record.phones.map(formatPhone).join(", ")),
         Email: text(record.email),
         GSTIN: text(record.gstin),
         PAN: text(record.pan),
       });
     if (record.kind === "party")
       Object.assign(fields, {
-        Phone: text(record.mobile),
+        Phone: text(record.mobile ? formatPhone(record.mobile) : ""),
         GSTIN: text(record.gstin),
         Addresses: text(record.locations.map((row) => row.address).join("; ")),
       });

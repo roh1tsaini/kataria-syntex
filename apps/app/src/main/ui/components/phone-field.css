@@ -1,0 +1,66 @@
+.phone-field {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.phone-field-code {
+  display: inline-flex;
+  height: var(--control-h);
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding-inline: var(--space-2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.phone-field > .ui-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.phone-field:is([data-invalid="true"], :has(> .ui-input[aria-invalid="true"]))
+  > .phone-field-code {
+  border-color: var(--destructive);
+}
+
+/* Dim only the code text when disabled so India's flag keeps its colors. */
+.phone-field:is([data-disabled="true"], :has(> .ui-input:disabled))
+  .phone-field-prefix {
+  opacity: 0.45;
+}
+
+.india-flag {
+  display: block;
+  width: calc(22px * var(--text-scale));
+  height: auto;
+  flex: 0 0 auto;
+  aspect-ratio: 3 / 2;
+  border-radius: 2px;
+  box-shadow: 0 0 0 var(--border-w) var(--border);
+  forced-color-adjust: none;
+}
+
+@media (forced-colors: active) {
+  .india-flag {
+    outline: var(--border-w) solid CanvasText;
+  }
+}
+
+@media (width < 360px) {
+  .phone-field > .ui-input {
+    padding-inline: var(--space-2);
+  }
+}

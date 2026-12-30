@@ -59,10 +59,11 @@ import {
 } from "@/ui/components/users/user-text";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 import { WorkPage } from "@/ui/components/work-page";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { foldSearch } from "@kataria-syntex/shared/format";
+import { nationalDigits, phoneSearchTerm } from "@kataria-syntex/shared/phone";
 import { USER_NOUN } from "@/ui/lib/register-nouns";
 import {
   createWorkLayers,
@@ -226,7 +227,10 @@ export function UsersPage() {
   );
   const users = useMemo(() => {
     const words = foldSearch(search.trim()).split(/\s+/).filter(Boolean);
+    const digits = phoneSearchTerm(search);
     const list = (people ?? []).filter((user) => {
+      if (digits && user.phone && nationalDigits(user.phone).includes(digits))
+        return true;
       const text = foldSearch(`${user.name} ${userContact(user)}`);
       return words.every((word) => text.includes(word));
     });
@@ -234,6 +238,7 @@ export function UsersPage() {
     return list.sort((a, b) => direction * a.name.localeCompare(b.name));
   }, [people, search, sort]);
   const phone = useFormFactor();
+  const wide = useWideLayout();
 
   const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
@@ -342,7 +347,7 @@ export function UsersPage() {
         })}
       >
         <PageLayout>
-          <PageHeader title="Users" action={addAction} />
+          <PageHeader title="Users" action={wide ? undefined : addAction} />
           <section className="register-section">
             <RegisterToolbar
               srOnlyTitle
@@ -361,6 +366,7 @@ export function UsersPage() {
               filters={[]}
               onClearFilters={() => undefined}
               onClearAll={() => setSearch("")}
+              actions={wide ? addAction : undefined}
               noun={USER_NOUN}
             />
             <RegisterCard>

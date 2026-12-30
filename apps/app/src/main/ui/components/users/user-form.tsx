@@ -15,12 +15,19 @@ import {
   type ManagedUser,
   type UserInput,
 } from "@kataria-syntex/shared/users";
+import {
+  nationalDigits,
+  PHONE_INCOMPLETE_MESSAGE,
+  samePhone,
+  toIndianPhone,
+} from "@kataria-syntex/shared/phone";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
 import { saveUser } from "@/lib/users-queries";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { PhoneInput } from "@/ui/components/phone-field";
 import { Skeleton, TextBar } from "@/ui/components/motion";
 import { Button } from "@/ui/components/ui/button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
@@ -61,7 +68,7 @@ function everywhere(level: AccessLevel, access: StaffAccess): StaffAccess {
 function draftOf(user: ManagedUser | null): Draft {
   return {
     name: user?.name ?? "",
-    phone: user?.phone ?? "",
+    phone: nationalDigits(user?.phone ?? ""),
     email: user?.email ?? "",
     role: user?.role === "admin" ? "admin" : "staff",
     access: user?.role === "staff" ? user.access : NO_ACCESS,
@@ -104,15 +111,18 @@ export function UserFormPage({
 
   async function submit() {
     if (pending.current) return;
+    const rawPhone = draft.phone.trim();
+    const normalizedPhone = rawPhone ? toIndianPhone(rawPhone) : null;
     const parsed = userInputSchema.safeParse({
       name: draft.name,
-      phone: draft.phone.trim() || null,
+      phone: rawPhone ? (normalizedPhone ?? rawPhone) : null,
       email: draft.email.trim() || null,
       role: draft.role,
       access: draft.role === "admin" ? NO_ACCESS : draft.access,
     });
-    if (!parsed.success) {
-      const next = userFieldErrors(parsed.error.issues);
+    if (!parsed.success || (rawPhone && !normalizedPhone)) {
+      const next = parsed.success ? {} : userFieldErrors(parsed.error.issues);
+      if (rawPhone && !normalizedPhone) next.phone = PHONE_INCOMPLETE_MESSAGE;
       setErrors(next);
       const messages = Object.values(next);
       notifyFormErrors(
@@ -127,7 +137,8 @@ export function UserFormPage({
       // A new phone number or email ends every session the person has.
       const signsOut =
         user !== null &&
-        (parsed.data.phone !== user.phone || parsed.data.email !== user.email);
+        (!samePhone(parsed.data.phone, user.phone) ||
+          parsed.data.email !== user.email);
       if (
         signsOut &&
         !(await confirm({
@@ -194,16 +205,12 @@ export function UserFormPage({
             <div className="job-field-grid">
               <Field data-invalid={contactInvalid}>
                 <FieldLabel htmlFor={`${id}-phone`}>Phone</FieldLabel>
-                <Input
+                <PhoneInput
                   id={`${id}-phone`}
-                  type="tel"
-                  inputMode="tel"
                   value={draft.phone}
-                  maxLength={24}
-                  autoComplete="off"
                   aria-invalid={contactInvalid}
                   aria-describedby={`${id}-contact`}
-                  onChange={(event) => set({ phone: event.target.value })}
+                  onValueChange={(phone) => set({ phone })}
                 />
               </Field>
               <Field data-invalid={Boolean(errors.email) || contactInvalid}>

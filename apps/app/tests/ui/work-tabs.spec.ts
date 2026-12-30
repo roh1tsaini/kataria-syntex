@@ -279,7 +279,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({
       width: page.viewportSize()?.width ?? 1440,
-      height: 420,
+      height: 380,
     });
     await page.goto("/orders");
     const search = page.getByRole("searchbox", {

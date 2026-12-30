@@ -5,6 +5,7 @@ import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { BackButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
 import { Skeleton } from "@/ui/components/motion";
+import { PhoneInputSkeleton } from "@/ui/components/phone-field";
 import { Button } from "@/ui/components/ui/button";
 import {
   Card,
@@ -14,6 +15,7 @@ import {
   CardTitle,
 } from "@/ui/components/ui/card";
 import { Spinner } from "@/ui/components/ui/spinner";
+import { readLoginMode } from "@/ui/lib/login-mode";
 import "@/ui/styles/auth.css";
 
 /**
@@ -50,6 +52,73 @@ function PublicHeaderSkeleton() {
   );
 }
 
+const STATIC_THUMB_CLASS =
+  "pointer-events-none absolute inset-0 -z-10 rounded-[inherit] border border-(--control-border) bg-clip-padding bg-(--sliding-thumb)";
+
+/**
+ * Mirrors LoginForm's switch and field without importing SlidingChoiceGroup
+ * (which belongs to ui-forms), so the first paint stays light and paints the
+ * remembered choice immediately.
+ */
+export function AuthIdentifierSkeleton() {
+  const mode = readLoginMode();
+  return (
+    <>
+      <div
+        role="group"
+        aria-label="Sign in with"
+        data-slot="sliding-choice-group"
+        className="relative segmented-choice auth-identifier-switch"
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-pressed={mode === "phone"}
+          data-choice-item=""
+          disabled
+        >
+          {mode === "phone" && (
+            <span
+              data-slot="sliding-choice-indicator"
+              aria-hidden="true"
+              className={STATIC_THUMB_CLASS}
+            />
+          )}
+          Phone number
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-pressed={mode === "email"}
+          data-choice-item=""
+          disabled
+        >
+          {mode === "email" && (
+            <span
+              data-slot="sliding-choice-indicator"
+              aria-hidden="true"
+              className={STATIC_THUMB_CLASS}
+            />
+          )}
+          Email
+        </Button>
+      </div>
+      <div className="flex w-full min-w-0 flex-col gap-(--space-stack)">
+        <span className="text-(length:--text-body) leading-snug font-medium select-none">
+          {mode === "phone" ? "Phone number" : "Email"}
+        </span>
+        {mode === "phone" ? (
+          <PhoneInputSkeleton />
+        ) : (
+          <Skeleton shape="control" className="h-(--control-h) w-full" />
+        )}
+      </div>
+    </>
+  );
+}
+
 /**
  * The sign-in loading frame. One screen for everyone: the brand row, the
  * card heading and the waiting block the loaded page paints while settings
@@ -69,6 +138,7 @@ export function AuthSkeleton() {
         </p>
       </header>
       <div className="auth-form">
+        <AuthIdentifierSkeleton />
         {/* The page's own waiting block. The frame's `main` already announces
          * the load, so this copy holds no second live region that would
          * re-announce it. */}
@@ -77,6 +147,9 @@ export function AuthSkeleton() {
           <p>Loading sign-in settings…</p>
         </div>
         <div className="auth-actions">
+          <Button size="lg" className="auth-primary-action" disabled>
+            Continue
+          </Button>
           {devMode && (
             <Button variant="outline" size="lg" disabled>
               Open dev mode

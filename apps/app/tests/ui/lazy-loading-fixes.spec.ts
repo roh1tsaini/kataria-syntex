@@ -56,7 +56,7 @@ for (const target of [
   });
 }
 
-test("challans cold load keeps the register still and hides an empty Drafts section", async ({
+test("challans cold load keeps the register still and shows Drafts as a chip", async ({
   page,
   isMobile,
 }) => {
@@ -67,6 +67,10 @@ test("challans cold load keeps the register still and hides an empty Drafts sect
   const cls = await readCls(page);
   expect(cls, "challans layout shift").toBeLessThan(isMobile ? 0.02 : 0.01);
   await expect(page.locator("#challan-drafts-title")).toHaveCount(0);
+  const draftsChip = page
+    .getByRole("group", { name: "Challan lists" })
+    .getByRole("button", { name: /^Drafts/ });
+  await expect(draftsChip.locator(".section-chip-count")).toHaveText("0");
 });
 
 test("wide Settings opens with the Appearance pane already settled", async ({
@@ -159,9 +163,16 @@ test("challans failure shows one register notice and one Try again", async ({
     page.getByRole("button", { name: "Try again", exact: true }),
   ).toHaveCount(1);
   await expect(page.locator("#challan-drafts-title")).toHaveCount(0);
+  const draftsChip = page
+    .getByRole("group", { name: "Challan lists" })
+    .getByRole("button", { name: /^Drafts/ });
+  await expect(draftsChip.locator(".section-chip-count")).toHaveAttribute(
+    "aria-hidden",
+    "true",
+  );
 });
 
-test("drafts-only failure keeps the register and shows one drafts notice", async ({
+test("drafts-only failure keeps the register and shows the notice under Drafts", async ({
   page,
 }) => {
   await page.route("**/api/challans/drafts*", (route) =>
@@ -173,9 +184,21 @@ test("drafts-only failure keeps the register and shows one drafts notice", async
   );
   await page.goto("/challans");
   await expect(registerRows(page).first()).toBeVisible();
-  await expect(page.locator("#challan-drafts-title")).toBeVisible();
+  await expect(page.locator(".screen-notice")).toHaveCount(0);
+  const draftsChip = page
+    .getByRole("group", { name: "Challan lists" })
+    .getByRole("button", { name: /^Drafts/ });
+  await expect(draftsChip.locator(".section-chip-count")).toHaveAttribute(
+    "aria-hidden",
+    "true",
+  );
+  await draftsChip.click();
   await expect(page.locator(".screen-notice")).toHaveCount(1);
+  await expect(page.locator(".screen-notice")).toContainText(
+    "Could not load drafts. Check your connection and try again.",
+  );
   await expect(
     page.getByRole("button", { name: "Try again", exact: true }),
   ).toHaveCount(1);
+  await expect(page.locator(".register-result-count")).toHaveCount(0);
 });

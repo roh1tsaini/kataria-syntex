@@ -133,7 +133,8 @@ test("signed-out visitors always land on sign-in and /downloads returns after si
   expect(downloadChunkRequests).toBe(0);
 
   await page.unroute("**/api/auth/me");
-  await page.getByLabel("Email or phone", { exact: true }).fill("operator");
+  await page.getByRole("button", { name: "Email", exact: true }).click();
+  await page.getByLabel("Email", { exact: true }).fill("operator");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Code", { exact: true }).fill(DEV_CODE);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

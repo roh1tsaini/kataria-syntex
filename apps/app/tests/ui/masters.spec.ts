@@ -1070,7 +1070,9 @@ test("company details validate, survive a failed save and update the switcher", 
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(form).not.toBeVisible();
   await expect(
-    page.getByText("9876543210, 9876543211 · accounts@katariasyntex.com"),
+    page.getByText(
+      "+91 98765 43210, +91 98765 43211 · accounts@katariasyntex.com",
+    ),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Edit Kataria Syntex Trading", exact: true })

@@ -115,6 +115,7 @@ export function JobWorkEditLayer({
   title,
   noChallan,
   onBack,
+  onSaved,
 }: {
   companyId: string;
   recordId: string;
@@ -122,6 +123,7 @@ export function JobWorkEditLayer({
   title?: string;
   noChallan?: boolean;
   onBack: () => void;
+  onSaved?: (savedTypeId?: string) => void;
 }) {
   const account = useAuth((state) => registerAccountKey(state.user));
   const held = seed?.record.id === recordId ? seed : null;
@@ -174,7 +176,9 @@ export function JobWorkEditLayer({
           initialRecord={data.record}
           lotStates={data.lotStates}
           onBack={onBack}
-          onSaved={onBack}
+          onSaved={(_id, savedTypeId) =>
+            onSaved ? onSaved(savedTypeId) : onBack()
+          }
         />
       </Suspense>
     </LazyLoadBoundary>

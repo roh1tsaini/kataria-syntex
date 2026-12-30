@@ -6,6 +6,10 @@ test("a lot heads its boxes once, and each box prints as a box or a bag", async 
   isMobile,
 }) => {
   await page.goto("/challans");
+  await page
+    .getByRole("group", { name: "Challan lists" })
+    .getByRole("button", { name: /^Job Work Challan\b/ })
+    .click();
   await page.getByRole("button", { name: /^Details for JW1-1\b/ }).click();
   const detail = page.locator('[data-work-page="job-work-detail"]');
   await expect(detail).toBeVisible();

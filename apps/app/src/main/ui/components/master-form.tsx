@@ -12,6 +12,7 @@ import {
   type MasterInput,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
+import { toIndianPhone } from "@kataria-syntex/shared/phone";
 import { saveMasterRecord } from "@/lib/business-api";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { MasterFields } from "@/ui/components/master-fields";
@@ -34,18 +35,25 @@ import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/masters.css";
 
-/** Company snapshot for dirty checks: blank rows, spacing and duplicates do not count. */
+/** Master snapshot for dirty checks: normalized phones, blank rows and duplicates do not count. */
 function comparableMaster(value: MasterInput): MasterInput {
+  if (value.kind === "party") {
+    const trimmed = value.mobile.trim();
+    return {
+      ...value,
+      mobile: trimmed ? (toIndianPhone(trimmed) ?? trimmed) : "",
+    };
+  }
   if (value.kind !== "company") return value;
   const phones: string[] = [];
   const seen = new Set<string>();
   for (const phone of value.phones) {
     const trimmed = phone.trim();
     if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
+    const key = toIndianPhone(trimmed) ?? trimmed;
     if (seen.has(key)) continue;
     seen.add(key);
-    phones.push(trimmed);
+    phones.push(key);
   }
   return { ...value, phones };
 }

@@ -1,6 +1,6 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
-import { CHALLAN_NOUN } from "@/ui/lib/register-nouns";
+import { CHALLAN_NOUN, DRAFT_NOUN } from "@/ui/lib/register-nouns";
 import {
   memo,
   Suspense,
@@ -14,20 +14,25 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import {
   Building2,
+  PencilLine,
   ReceiptText,
   Plus,
   Printer,
   Settings,
   Trash,
 } from "lucide-react";
+import { financialYearDisplay } from "@kataria-syntex/shared/print-format";
 import {
-  financialYearDisplay,
-  financialYearLabel,
-} from "@kataria-syntex/shared/print-format";
-import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import {
-  CHALLAN_TYPE_LABELS,
-  type ChallanSortKey,
+  fmtCount,
+  fmtDay,
+  fmtInt,
+  fmtKg,
+  foldSearch,
+} from "@kataria-syntex/shared/format";
+import type {
+  ChallanSortKey,
+  ChallanSummary,
+  ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
 import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -41,7 +46,6 @@ import {
   registerPeriodBounds,
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
-import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
 import { lazyRoute } from "@/lib/lazy-route";
 
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
@@ -80,18 +84,27 @@ const PAGE_LAYERS = [ChallanForm, ChallanDetailsPage, JobWorkForm];
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import {
-  ChallanDraftsSkeleton,
-  DRAFTS_LIST,
-} from "@/ui/components/flow-skeletons";
-import { loadingRows, rememberLoadedRows } from "@/ui/lib/loaded-shape";
+  CHALLAN_CHIP_IN_USE,
+  CHALLAN_CHIPS_LIST,
+  ChallanChips,
+  buildChallanSeriesChips,
+  challanListKey,
+  type ChallanChip,
+} from "@/ui/components/challan-chips";
+import { loadedLabels, rememberLabels } from "@/ui/lib/loaded-shape";
 import {
   RegisterColumns,
   RegisterRowsSkeleton,
   registerTableStyle,
 } from "@/ui/components/register-loading";
-import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useMasters } from "@/store/masters";
-import { challanRow, type ChallanRow } from "@/lib/challan-row";
+import {
+  challanDraftRow,
+  challanRow,
+  draftTitle,
+  type ChallanRow,
+  type SavedChallanRow,
+} from "@/lib/challan-row";
 import { useChallanTypes, workFormForChallanType } from "@/lib/challan-types";
 import type {
   ChallanDraftRecord,
@@ -117,11 +130,9 @@ import {
   type ChallanHandoff,
 } from "@/ui/lib/challan-handoff";
 import { todayIso } from "@/ui/components/ui/date-field";
-import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
-  CountPill,
   RegisterActions,
   RegisterCard,
   RegisterCardActions,
@@ -131,7 +142,6 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  RegisterFilterField,
   RegisterPeriodFilterField,
   registerPeriodLabel,
   RegisterNoMatches,
@@ -162,7 +172,7 @@ import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 import { WorkPage } from "@/ui/components/work-page";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
   WORK_LAYER_PARAM,
@@ -188,18 +198,6 @@ const challanLayers = createWorkLayers<ChallanLayer>(
   },
   (layer) => ("id" in layer ? `${layer.kind}:${layer.id}` : layer.kind),
 );
-
-function draftTypeLabel(draft: ChallanDraftRecord): string {
-  return draft.typeName || CHALLAN_TYPE_LABELS[draft.challanType];
-}
-
-function draftTitle(draft: ChallanDraftRecord): string {
-  return (
-    (draft.challanType === "job_work"
-      ? draft.jobWorkerName
-      : draft.partyName) || "Unnamed draft"
-  );
-}
 
 function ChallanLoadError({
   title,
@@ -239,7 +237,7 @@ function ChallanDraftLayer({
   /** Full draft record already loaded by the drafts list, refreshed quietly. */
   seed?: ChallanDraftRecord | null;
   onBack: () => void;
-  onSaved: () => void;
+  onSaved: (savedTypeId?: string) => void;
   onPrintSaved: (id: string) => void;
 }) {
   const query = useChallanDraft(companyId, id);
@@ -289,7 +287,7 @@ function ChallanDraftLayer({
             companyId={companyId}
             draft={draft}
             onBack={onBack}
-            onSaved={() => onSaved()}
+            onSaved={(_id, savedTypeId) => onSaved(savedTypeId)}
           />
         </Suspense>
       </LazyLoadBoundary>
@@ -321,17 +319,24 @@ function ChallanDraftLayer({
 
 type ChallanFilters = {
   period: RegisterPeriod;
-  /** One of the firm's types, or blank for all. */
-  typeId: string;
 };
 
 const EMPTY_FILTERS: ChallanFilters = {
   period: "all",
-  typeId: "",
 };
+
+const EMPTY_TYPES: readonly ChallanTypeSetting[] = [];
+
+type DraftSortKey = "updatedAt" | "partyName";
+type ChallanListSortKey = ChallanSortKey | DraftSortKey;
 
 const DEFAULT_SORT: RegisterSort<ChallanSortKey> = {
   key: "date",
+  direction: "desc",
+};
+
+const DEFAULT_DRAFT_SORT: RegisterSort<DraftSortKey> = {
+  key: "updatedAt",
   direction: "desc",
 };
 
@@ -349,16 +354,41 @@ const SORT_OPTIONS: RegisterSortOption<ChallanSortKey>[] = [
   { label: "Net kg: low to high", sort: { key: "netKg", direction: "asc" } },
 ];
 
+const DRAFT_SORT_OPTIONS: RegisterSortOption<DraftSortKey>[] = [
+  { label: "Last saved: newest first", sort: DEFAULT_DRAFT_SORT },
+  {
+    label: "Last saved: oldest first",
+    sort: { key: "updatedAt", direction: "asc" },
+  },
+  { label: "Party: A to Z", sort: { key: "partyName", direction: "asc" } },
+  { label: "Party: Z to A", sort: { key: "partyName", direction: "desc" } },
+];
+
+function isDraftSortKey(key: string): key is DraftSortKey {
+  return key === "updatedAt" || key === "partyName";
+}
+
+function isChallanSortKey(key: string): key is ChallanSortKey {
+  return (
+    key === "date" ||
+    key === "challanNo" ||
+    key === "partyName" ||
+    key === "netKg"
+  );
+}
+
 /** Owns the phone card virtualizer so scrolling never re-renders ChallansPage chrome. */
 const ChallanCardList = memo(function ChallanCardList({
   records,
   windowKey,
+  list,
   actionsFor,
   onOpen,
   footer,
 }: {
   records: readonly ChallanRow[];
   windowKey: string;
+  list: string;
   actionsFor: (row: ChallanRow) => readonly RegisterAction[];
   onOpen: (row: ChallanRow) => void;
   footer: ReactNode;
@@ -368,7 +398,7 @@ const ChallanCardList = memo(function ChallanCardList({
     enabled: true,
     anchorIsList: true,
     windowKey,
-    list: "Challans",
+    list,
   });
   const cardsItems = cardsWindow.getVirtualItems();
   const cardsHeight = cardsWindow.getTotalSize();
@@ -381,6 +411,8 @@ const ChallanCardList = memo(function ChallanCardList({
       >
         {cardsItems.map((virtualRow) => {
           const row = records[virtualRow.index];
+          const isDraft = row.kind === "draft";
+          const preload = isDraft ? preloadChallanForm : preloadChallanDetails;
           return (
             <li
               key={row.id}
@@ -414,29 +446,53 @@ const ChallanCardList = memo(function ChallanCardList({
                 <button
                   type="button"
                   className="receipt-title text-left"
-                  aria-label={`Details for ${row.challanNo}`}
-                  onPointerEnter={preloadChallanDetails}
-                  onFocus={preloadChallanDetails}
+                  aria-label={
+                    isDraft
+                      ? `Open draft ${row.partyName}`
+                      : `Details for ${row.challanNo}`
+                  }
+                  onPointerEnter={preload}
+                  onFocus={preload}
                   onClick={() => onOpen(row)}
                 >
-                  <span className="record-id">{row.challanNo}</span> ·{" "}
-                  {row.partyName}
+                  {isDraft ? (
+                    row.partyName
+                  ) : (
+                    <>
+                      <span className="record-id">{row.challanNo}</span> ·{" "}
+                      {row.partyName}
+                    </>
+                  )}
                 </button>
               </RegisterCardHeader>
               <RegisterCardFacts
-                facts={[
-                  fmtDay(row.date),
-                  financialYearDisplay(
-                    row.financialYear || financialYearLabel(row.date),
-                  ),
-                  row.typeName,
-                  registerLotSummary(row.lots) || null,
-                  row.cones > 0 ? fmtCount(row.cones, "cone", "cones") : null,
-                ]}
+                facts={
+                  isDraft
+                    ? [
+                        row.secondary || null,
+                        row.date ? fmtDay(row.date) : "No date",
+                        row.typeName,
+                        registerLotSummary(row.lots) || null,
+                        row.cones > 0
+                          ? fmtCount(row.cones, "cone", "cones")
+                          : null,
+                      ]
+                    : [
+                        fmtDay(row.date),
+                        row.financialYear
+                          ? financialYearDisplay(row.financialYear)
+                          : null,
+                        row.typeName,
+                        registerLotSummary(row.lots) || null,
+                        row.cones > 0
+                          ? fmtCount(row.cones, "cone", "cones")
+                          : null,
+                      ]
+                }
               />
               <RegisterCardActions>
                 <RegisterActions
-                  record={row.challanNo}
+                  record={isDraft ? row.partyName : row.challanNo}
                   actions={actionsFor(row)}
                 />
               </RegisterCardActions>
@@ -453,16 +509,24 @@ const ChallanCardList = memo(function ChallanCardList({
 const ChallanTableList = memo(function ChallanTableList({
   records,
   windowKey,
+  list,
+  draftsMode,
   sort,
+  draftSort,
   onSortChange,
+  onDraftSortChange,
   actionsFor,
   onOpen,
   footer,
 }: {
   records: readonly ChallanRow[];
   windowKey: string;
+  list: string;
+  draftsMode: boolean;
   sort: RegisterSort<ChallanSortKey>;
+  draftSort: RegisterSort<DraftSortKey>;
   onSortChange: (next: RegisterSort<ChallanSortKey>) => void;
+  onDraftSortChange: (next: RegisterSort<DraftSortKey>) => void;
   actionsFor: (row: ChallanRow) => readonly RegisterAction[];
   onOpen: (row: ChallanRow) => void;
   footer: ReactNode;
@@ -472,7 +536,7 @@ const ChallanTableList = memo(function ChallanTableList({
     enabled: true,
     anchorIsList: true,
     windowKey,
-    list: "Challans",
+    list,
   });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
@@ -487,30 +551,50 @@ const ChallanTableList = memo(function ChallanTableList({
         <RegisterColumns kind="challan" />
         <thead>
           <tr>
-            <SortableHeading
-              column="challanNo"
-              sort={sort}
-              onSortChange={onSortChange}
-            >
-              Challan / Party
-            </SortableHeading>
-            <SortableHeading
-              column="date"
-              sort={sort}
-              onSortChange={onSortChange}
-            >
-              Type / Date
-            </SortableHeading>
+            {draftsMode ? (
+              <SortableHeading
+                column="partyName"
+                sort={draftSort}
+                onSortChange={onDraftSortChange}
+              >
+                Challan / Party
+              </SortableHeading>
+            ) : (
+              <SortableHeading
+                column="challanNo"
+                sort={sort}
+                onSortChange={onSortChange}
+              >
+                Challan / Party
+              </SortableHeading>
+            )}
+            {draftsMode ? (
+              <th scope="col">Type / Date</th>
+            ) : (
+              <SortableHeading
+                column="date"
+                sort={sort}
+                onSortChange={onSortChange}
+              >
+                Type / Date
+              </SortableHeading>
+            )}
             <th scope="col">Items / Counts</th>
-            <SortableHeading
-              column="netKg"
-              sort={sort}
-              onSortChange={onSortChange}
-              numeric
-              className="register-col-weight text-right"
-            >
-              Net kg
-            </SortableHeading>
+            {draftsMode ? (
+              <th scope="col" className="register-col-weight text-right">
+                Net kg
+              </th>
+            ) : (
+              <SortableHeading
+                column="netKg"
+                sort={sort}
+                onSortChange={onSortChange}
+                numeric
+                className="register-col-weight text-right"
+              >
+                Net kg
+              </SortableHeading>
+            )}
             <th scope="col" className="register-col-actions text-right">
               Actions
             </th>
@@ -522,6 +606,10 @@ const ChallanTableList = memo(function ChallanTableList({
             colSpan={5}
             renderRow={(virtualRow) => {
               const row = records[virtualRow.index];
+              const isDraft = row.kind === "draft";
+              const preload = isDraft
+                ? preloadChallanForm
+                : preloadChallanDetails;
               return (
                 <tr
                   key={row.id}
@@ -537,16 +625,26 @@ const ChallanTableList = memo(function ChallanTableList({
                       <button
                         type="button"
                         className="record-link"
-                        aria-label={`Details for ${row.challanNo}`}
-                        onPointerEnter={preloadChallanDetails}
-                        onFocus={preloadChallanDetails}
+                        aria-label={
+                          isDraft
+                            ? `Open draft ${row.partyName}`
+                            : `Details for ${row.challanNo}`
+                        }
+                        onPointerEnter={preload}
+                        onFocus={preload}
                         onClick={() => onOpen(row)}
                       >
-                        <span className="record-id">{row.challanNo}</span> ·{" "}
-                        {row.partyName}
+                        {isDraft ? (
+                          row.partyName
+                        ) : (
+                          <>
+                            <span className="record-id">{row.challanNo}</span> ·{" "}
+                            {row.partyName}
+                          </>
+                        )}
                       </button>
-                      {row.address && (
-                        <div className="table-secondary">{row.address}</div>
+                      {row.secondary && (
+                        <div className="table-secondary">{row.secondary}</div>
                       )}
                     </div>
                   </td>
@@ -554,10 +652,10 @@ const ChallanTableList = memo(function ChallanTableList({
                     <div>{row.typeName}</div>
                     <RegisterCardFacts
                       facts={[
-                        fmtDay(row.date),
-                        financialYearDisplay(
-                          row.financialYear || financialYearLabel(row.date),
-                        ),
+                        row.date ? fmtDay(row.date) : "No date",
+                        row.financialYear
+                          ? financialYearDisplay(row.financialYear)
+                          : null,
                       ]}
                     />
                   </td>
@@ -596,7 +694,7 @@ const ChallanTableList = memo(function ChallanTableList({
                   <td className="register-col-actions" data-actions="">
                     <div className="register-row-actions">
                       <RegisterActions
-                        record={row.challanNo}
+                        record={isDraft ? row.partyName : row.challanNo}
                         actions={actionsFor(row)}
                       />
                     </div>
@@ -617,6 +715,17 @@ export function ChallansPage() {
   const companyId = useMasters((state) => state.activeCompanyId);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const noCompany = companiesLoaded && !companyId;
+  const [selectedList, setSelectedList] = useRestartState(
+    "/challans:list",
+    loadedLabels(CHALLAN_CHIP_IN_USE)[0]?.id ?? "",
+  );
+  const chooseList = useCallback(
+    (id: string) => {
+      rememberLabels(CHALLAN_CHIP_IN_USE, [{ id, label: "" }]);
+      setSelectedList(id);
+    },
+    [setSelectedList],
+  );
   const [search, setSearch] = useRestartState("/challans:search", "");
   const [filters, setFilters] = useRestartState<ChallanFilters>(
     "/challans:filters",
@@ -626,47 +735,190 @@ export function ChallansPage() {
     "/challans:sort",
     DEFAULT_SORT,
   );
+  const [draftSort, setDraftSort] = useRestartState<RegisterSort<DraftSortKey>>(
+    "/challans:draft-sort",
+    DEFAULT_DRAFT_SORT,
+  );
   const deferredSearch = useDebouncedValue(search);
   const periodBounds = useMemo(
     () => registerPeriodBounds(filters.period),
     [filters.period],
   );
+  const typesQuery = useChallanTypes(companyId, todayIso());
+  const access = useAccess("challans");
+  const jobWork = useAccess("job_work");
+  const canMake = access.edit || jobWork.edit;
+  const manager = useIsManager();
+  const draftsQuery = useChallanDrafts(canMake ? companyId : null);
+  // A draft opens in its form, so it shows only to someone who may save it.
+  const drafts = useMemo(
+    () =>
+      (draftsQuery.data?.drafts ?? []).filter((draft) =>
+        draft.challanType === "job_work" ? jobWork.edit : access.edit,
+      ),
+    [access.edit, draftsQuery.data?.drafts, jobWork.edit],
+  );
+  const [keptSummary, setKeptSummary] = useState<{
+    companyId: string;
+    summary: ChallanSummary;
+  } | null>(null);
+  const activeTypes = typesQuery.data?.types ?? EMPTY_TYPES;
+  const typesLoaded = Boolean(typesQuery.data);
+  const chipSummary =
+    keptSummary && keptSummary.companyId === companyId
+      ? keptSummary.summary
+      : null;
+  const summaryLoaded = Boolean(chipSummary);
+  const isKnownSeries = useCallback(
+    (id: string) =>
+      activeTypes.some((type) => type.id === id) ||
+      (chipSummary?.types.some((entry) => entry.typeId === id) ?? false),
+    [activeTypes, chipSummary],
+  );
+  const rememberedLabels = useMemo(
+    () => (companyId ? loadedLabels(CHALLAN_CHIPS_LIST) : []),
+    [companyId],
+  );
+  const seriesChips = useMemo(() => {
+    if (typesLoaded) {
+      const merged = buildChallanSeriesChips(activeTypes, chipSummary);
+      if (!chipSummary && rememberedLabels.length > 0) {
+        const knownIds = new Set(merged.map((chip) => chip.id));
+        const extra = rememberedLabels
+          .filter((item) => !knownIds.has(item.id))
+          .map((item) => ({
+            id: item.id,
+            label: item.label,
+            count: undefined,
+            deleted: true,
+          }));
+        return [...merged, ...extra];
+      }
+      return merged;
+    }
+    if (typesQuery.isError && chipSummary) {
+      return buildChallanSeriesChips(EMPTY_TYPES, chipSummary);
+    }
+    const counts = new Map(
+      (chipSummary?.types ?? []).map((entry) => [entry.typeId, entry.count]),
+    );
+    return rememberedLabels.map((item) => ({
+      id: item.id,
+      label: item.label,
+      count: chipSummary ? (counts.get(item.id) ?? 0) : undefined,
+      deleted: false,
+    }));
+  }, [
+    activeTypes,
+    chipSummary,
+    rememberedLabels,
+    typesLoaded,
+    typesQuery.isError,
+  ]);
+  const firstSeriesId = seriesChips[0]?.id ?? null;
+  const isSpecificSelected =
+    selectedList !== "" && selectedList !== "all" && selectedList !== "drafts";
+  const hasRememberedSelected =
+    isSpecificSelected &&
+    rememberedLabels.some((item) => item.id === selectedList);
+  const isSelectedActiveType =
+    isSpecificSelected && activeTypes.some((type) => type.id === selectedList);
+  const staleSelectedList =
+    isSpecificSelected &&
+    typesLoaded &&
+    (summaryLoaded
+      ? !isKnownSeries(selectedList)
+      : !isSelectedActiveType && !hasRememberedSelected);
+  const activeList =
+    selectedList === "drafts"
+      ? canMake
+        ? "drafts"
+        : (firstSeriesId ?? "")
+      : isSpecificSelected && !staleSelectedList
+        ? typesLoaded
+          ? isSelectedActiveType ||
+            (summaryLoaded && isKnownSeries(selectedList)) ||
+            (!summaryLoaded && hasRememberedSelected)
+            ? selectedList
+            : (firstSeriesId ?? "")
+          : hasRememberedSelected
+            ? selectedList
+            : (firstSeriesId ?? "")
+        : (firstSeriesId ?? "");
+  const isDrafts = activeList === "drafts";
+  const targetTypeId = isDrafts
+    ? (firstSeriesId ?? undefined)
+    : activeList || undefined;
+  const canQueryRegister = Boolean(
+    companyId && (typesLoaded || typesQuery.isError || Boolean(targetTypeId)),
+  );
   const criteria = useMemo(
     () => ({
-      q: deferredSearch.trim().slice(0, 1000) || undefined,
-      first: periodBounds?.first,
-      last: periodBounds?.last,
-      typeId: filters.typeId || undefined,
+      q: isDrafts
+        ? undefined
+        : deferredSearch.trim().slice(0, 1000) || undefined,
+      first: isDrafts ? undefined : periodBounds?.first,
+      last: isDrafts ? undefined : periodBounds?.last,
+      typeId: targetTypeId,
       sort: sort.key,
       direction: sort.direction,
     }),
     [
       deferredSearch,
+      isDrafts,
       periodBounds?.first,
       periodBounds?.last,
-      filters.typeId,
       sort.key,
       sort.direction,
+      targetTypeId,
     ],
   );
 
-  const recordsQuery = useChallanRegister(companyId, criteria);
-  const typesQuery = useChallanTypes(companyId, todayIso());
-  const draftsQuery = useChallanDrafts(companyId);
-  const access = useAccess("challans");
-  const jobWork = useAccess("job_work");
-  const canMake = access.edit || jobWork.edit;
-  const manager = useIsManager();
-  // A draft opens in its form, so it shows only to someone who may save it.
-  const drafts = (draftsQuery.data?.drafts ?? []).filter((draft) =>
-    draft.challanType === "job_work" ? jobWork.edit : access.edit,
+  const recordsQuery = useChallanRegister(
+    companyId,
+    criteria,
+    canQueryRegister,
   );
-  const heldDrafts = canMake && draftsQuery.data ? drafts.length : undefined;
+  const rawFirstSummary = recordsQuery.data?.pages[0]?.summary ?? null;
+  if (
+    companyId &&
+    rawFirstSummary &&
+    (keptSummary?.companyId !== companyId ||
+      keptSummary.summary !== rawFirstSummary)
+  ) {
+    setKeptSummary({ companyId, summary: rawFirstSummary });
+  }
+  if (!companyId && keptSummary !== null) {
+    setKeptSummary(null);
+  }
   useEffect(() => {
-    if (heldDrafts !== undefined) rememberLoadedRows(DRAFTS_LIST, heldDrafts);
-  }, [heldDrafts]);
+    if (staleSelectedList || selectedList === "all") {
+      setSelectedList(firstSeriesId ?? "");
+    }
+  }, [firstSeriesId, selectedList, setSelectedList, staleSelectedList]);
+  useEffect(() => {
+    if (!companyId || !typesLoaded || !chipSummary) return;
+    rememberLabels(
+      CHALLAN_CHIPS_LIST,
+      seriesChips.map(({ id, label }) => ({ id, label })),
+    );
+  }, [chipSummary, companyId, seriesChips, typesLoaded]);
+  const draftCount =
+    canMake && !draftsQuery.isError && draftsQuery.data
+      ? drafts.length
+      : undefined;
+  const chips = useMemo<ChallanChip[]>(
+    () => [
+      ...(canMake
+        ? [{ id: "drafts", label: "Drafts", count: draftCount }]
+        : []),
+      ...seriesChips.map(({ id, label, count }) => ({ id, label, count })),
+    ],
+    [canMake, draftCount, seriesChips],
+  );
   const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const [params, setParams] = useLiveSearchParams();
   const navigate = useNavigate();
   const recordParam = params.get("record");
@@ -767,90 +1019,145 @@ export function ChallansPage() {
     if (previous === companyId) return;
     resetCompanyRef.current = companyId;
     if (!previous) return;
+    setSelectedList(loadedLabels(CHALLAN_CHIP_IN_USE)[0]?.id ?? "");
     setSearch("");
     setFilters(EMPTY_FILTERS);
     setSort(DEFAULT_SORT);
-  }, [companyId, setFilters, setSearch, setSort]);
+    setDraftSort(DEFAULT_DRAFT_SORT);
+  }, [
+    companyId,
+    setDraftSort,
+    setFilters,
+    setSearch,
+    setSelectedList,
+    setSort,
+  ]);
 
   const pages = useMemo(
     () => recordsQuery.data?.pages ?? [],
     [recordsQuery.data?.pages],
   );
   const firstPage = pages[0];
-  const records = useMemo(
+  const records = useMemo<SavedChallanRow[]>(
     () => pages.flatMap((page) => page.records.map(challanRow)),
     [pages],
   );
   const summary = firstPage?.summary;
-  const totalSaved = summary?.total ?? 0;
+  const firmTotal = chipSummary?.total ?? 0;
+  const listTotal = summary
+    ? activeList && activeList !== "drafts"
+      ? (summary.types.find((entry) => entry.typeId === activeList)?.count ?? 0)
+      : summary.total
+    : undefined;
   const matchingCount = summary?.count ?? 0;
-  // On a device that has never loaded drafts for this company, wait behind the
-  // register's loading frame until both drafts and the first page settle so
-  // Drafts cannot pop in and push the register down.
-  const draftsKnown = loadingRows(DRAFTS_LIST, -1, 50) !== -1;
-  const waitingForBoth =
-    Boolean(companyId) &&
-    canMake &&
-    !draftsKnown &&
-    (draftsQuery.isPending || recordsQuery.isPending);
+  const draftRows = useMemo(() => drafts.map(challanDraftRow), [drafts]);
+  const filteredDraftRows = useMemo(() => {
+    const words = foldSearch(deferredSearch.trim())
+      .split(/\s+/)
+      .filter(Boolean);
+    const matched = draftRows.filter((row) => {
+      if (
+        words.length > 0 &&
+        !words.every((word) => row.searchText.includes(word))
+      )
+        return false;
+      if (periodBounds?.first && (!row.date || row.date < periodBounds.first))
+        return false;
+      if (periodBounds?.last && (!row.date || row.date > periodBounds.last))
+        return false;
+      return true;
+    });
+    const factor = draftSort.direction === "asc" ? 1 : -1;
+    return [...matched].sort((a, b) => {
+      if (draftSort.key === "partyName") {
+        const byName = a.partyName.localeCompare(b.partyName, undefined, {
+          sensitivity: "base",
+        });
+        if (byName !== 0) return byName * factor;
+        return b.draft.updatedAt.localeCompare(a.draft.updatedAt);
+      }
+      const bySaved = a.draft.updatedAt.localeCompare(b.draft.updatedAt);
+      if (bySaved !== 0) return bySaved * factor;
+      return b.id.localeCompare(a.id);
+    });
+  }, [
+    deferredSearch,
+    draftRows,
+    draftSort.direction,
+    draftSort.key,
+    periodBounds,
+  ]);
+  const activeRows: readonly ChallanRow[] = isDrafts
+    ? filteredDraftRows
+    : records;
   const showRegisterLoading =
     Boolean(companyId) &&
-    ((recordsQuery.isPending && !recordsQuery.isError) || waitingForBoth);
-  const showMetricValues = !waitingForBoth && Boolean(summary);
-  const showDraftsError =
+    (isDrafts
+      ? draftsQuery.isPending && !draftsQuery.isError
+      : !canQueryRegister || (recordsQuery.isPending && !recordsQuery.isError));
+  const showActiveError =
     Boolean(companyId) &&
-    canMake &&
-    draftsQuery.isError &&
-    !recordsQuery.isError &&
-    !waitingForBoth;
+    (isDrafts
+      ? draftsQuery.isError
+      : recordsQuery.isError && !recordsQuery.data);
+  const toolbarCount = isDrafts
+    ? draftsQuery.data && !draftsQuery.isError
+      ? filteredDraftRows.length
+      : undefined
+    : summary
+      ? matchingCount
+      : undefined;
+  const toolbarTotal = isDrafts
+    ? draftsQuery.data && !draftsQuery.isError
+      ? draftRows.length
+      : undefined
+    : listTotal;
+  const toolbarDetail =
+    !isDrafts && summary
+      ? `${fmtKg(summary.totalNetKg)} kg · ${fmtInt(summary.totalRows)} ${summary.totalRows === 1 ? "box" : "boxes"}`
+      : undefined;
+  const listKey = challanListKey(activeList);
 
-  const typeOptions = useMemo(
-    () => [
-      { value: "", label: "All types" },
-      ...(typesQuery.data?.types ?? []).map((type) => ({
-        value: type.id,
-        label: type.name,
-      })),
-    ],
-    [typesQuery.data],
+  const activeFilters = useMemo(
+    () =>
+      registerPeriodActive(filters.period)
+        ? [
+            {
+              key: "period",
+              label: `Date: ${registerPeriodLabel(filters.period)}`,
+              onRemove: () =>
+                setFilters((current) => ({ ...current, period: "all" })),
+            },
+          ]
+        : [],
+    [filters.period, setFilters],
   );
-  const activeFilters = [
-    ...(filters.typeId
-      ? [
-          {
-            key: "typeId",
-            label: `Type: ${
-              typeOptions.find((item) => item.value === filters.typeId)
-                ?.label ?? "Deleted type"
-            }`,
-            onRemove: () =>
-              setFilters((current) => ({ ...current, typeId: "" })),
-          },
-        ]
-      : []),
-    ...(registerPeriodActive(filters.period)
-      ? [
-          {
-            key: "period",
-            label: `Date: ${registerPeriodLabel(filters.period)}`,
-            onRemove: () =>
-              setFilters((current) => ({ ...current, period: "all" })),
-          },
-        ]
-      : []),
-  ];
 
-  const clearAll = () => {
+  const clearAll = useCallback(() => {
     setSearch("");
     setFilters(EMPTY_FILTERS);
-  };
+  }, [setFilters, setSearch]);
+
+  const handleToolbarSortChange = useCallback(
+    (next: RegisterSort<ChallanListSortKey>) => {
+      if (isDrafts) {
+        if (isDraftSortKey(next.key))
+          setDraftSort({ key: next.key, direction: next.direction });
+      } else if (isChallanSortKey(next.key)) {
+        setSort({ key: next.key, direction: next.direction });
+      }
+    },
+    [isDrafts, setDraftSort, setSort],
+  );
 
   const sentinelRef = useRef<HTMLDivElement>(null);
   const registerSectionRef = useRef<HTMLElement>(null);
-  const { recoverRowFocus } = useRowFocusRecovery(records, registerSectionRef, {
-    paused: layers.length > 0,
-  });
-  const serverEnd = (
+  const { recoverRowFocus } = useRowFocusRecovery(
+    activeRows,
+    registerSectionRef,
+    { paused: layers.length > 0 },
+  );
+  const serverEnd = isDrafts ? null : (
     <RegisterServerEnd
       sentinelRef={sentinelRef}
       active={Boolean(
@@ -866,32 +1173,64 @@ export function ChallansPage() {
     />
   );
   const windowKey = useMemo(
-    () => JSON.stringify([companyId, criteria]),
-    [companyId, criteria],
+    () =>
+      isDrafts
+        ? JSON.stringify([
+            companyId,
+            "drafts",
+            deferredSearch.trim(),
+            periodBounds?.first ?? "",
+            periodBounds?.last ?? "",
+            draftSort.key,
+            draftSort.direction,
+          ])
+        : JSON.stringify([companyId, criteria]),
+    [
+      companyId,
+      criteria,
+      deferredSearch,
+      draftSort.direction,
+      draftSort.key,
+      isDrafts,
+      periodBounds?.first,
+      periodBounds?.last,
+    ],
+  );
+  const openDraft = useCallback(
+    (draft: ChallanDraftRecord) => appendLayer({ kind: "draft", id: draft.id }),
+    [appendLayer],
   );
   const openRow = useCallback(
-    (row: ChallanRow) =>
+    (row: ChallanRow) => {
+      if (row.kind === "draft") {
+        openDraft(row.draft);
+        return;
+      }
       appendLayer({
         kind: row.record.kind === "job_work" ? "job" : "view",
         id: row.id,
-      }),
-    [appendLayer],
+      });
+    },
+    [appendLayer, openDraft],
   );
 
   // Print code loads on first use, keeping it out of the register chunk.
-  const printChallan = (record: ChallanRow["record"], triplicate: boolean) => {
-    void import("@/lib/operation-print")
-      .then(({ printChallanRecord, printJobWorkRecord }) =>
-        record.kind === "job_work"
-          ? printJobWorkRecord(record, { triplicate })
-          : printChallanRecord(record, { triplicate }),
-      )
-      .catch((error: unknown) =>
-        toast.error("Could not print the challan", {
-          description: friendlyError(error),
-        }),
-      );
-  };
+  const printChallan = useCallback(
+    (record: SavedChallanRow["record"], triplicate: boolean) => {
+      void import("@/lib/operation-print")
+        .then(({ printChallanRecord, printJobWorkRecord }) =>
+          record.kind === "job_work"
+            ? printJobWorkRecord(record, { triplicate })
+            : printChallanRecord(record, { triplicate }),
+        )
+        .catch((error: unknown) =>
+          toast.error("Could not print the challan", {
+            description: friendlyError(error),
+          }),
+        );
+    },
+    [],
+  );
   /** Print the challan a save just confirmed, before the register lists it. */
   const printSavedChallan = (id: string) => {
     if (!companyId) return;
@@ -926,101 +1265,180 @@ export function ChallansPage() {
 
   // Deletion is asked for here so the register row and the detail page share
   // one confirmation, one toast and one focus restore.
-  const deleteChallan = (row: ChallanRow["record"]) => {
-    if (!companyId) return;
-    const finishedCount = row.kind === "challan" ? row.finishLineIds.length : 0;
-    void confirm({
-      title: `Delete ${row.challanNo ?? "this challan"}?`,
-      description:
-        finishedCount > 0
-          ? reopenWarningText(finishedCount, "delete")
-          : row.kind === "job_work"
-            ? "It moves to the Recycle bin. A challan whose yarn has come back, been re-dyed or been delivered cannot be deleted."
-            : "It moves to the Recycle bin.",
-      confirmLabel: "Delete",
-      destructive: true,
-      onConfirm: async () => {
-        try {
-          if (row.kind === "job_work")
-            await deleteJobWorkRecord(companyId, row.id, row.revision);
-          else
-            await deleteOperationEntry(
-              "challan",
-              companyId,
-              row.id,
-              row.revision,
-            );
-          recoverRowFocus(row.id);
-          void invalidateOperations(companyId).catch(() => undefined);
-          void invalidateFlowQueries(companyId).catch(() => undefined);
-          toast.success("Moved to the Recycle bin");
-          // A deleted record never reads back, so the register takes over
-          // whether the delete came from a row or from the record's page.
-          closeLayers(0);
-        } catch (error) {
-          toast.error("Could not delete the challan", {
-            description: friendlyError(error),
-          });
-          throw error;
-        }
-      },
-    });
-  };
-
-  const openDraft = (draft: ChallanDraftRecord) =>
-    appendLayer({ kind: "draft", id: draft.id });
-
-  const deleteDraft = (draft: ChallanDraftRecord) => {
-    if (!companyId) return;
-    void confirm({
-      title: "Delete this draft?",
-      description: "It cannot be restored.",
-      confirmLabel: "Delete",
-      destructive: true,
-      onConfirm: async () => {
-        try {
-          await deleteChallanDraft(companyId, draft.id);
-          forgetChallanDraft(companyId, draft.id);
-          void invalidateOperations(companyId).catch(() => undefined);
-          toast.success("Draft deleted");
-        } catch (error) {
-          toast.error("Could not delete the draft", {
-            description: friendlyError(error),
-          });
-          throw error;
-        }
-      },
-    });
-  };
-
-  const actionsFor = (row: ChallanRow): RegisterAction[] => [
-    {
-      label: "Print",
-      name: "Print " + row.challanNo,
-      icon: Printer,
-      title: "Print Original and Duplicate",
-      onSelect: () => printChallan(row.record, false),
+  const deleteChallan = useCallback(
+    (row: SavedChallanRow["record"]) => {
+      if (!companyId) return;
+      const finishedCount =
+        row.kind === "challan" ? row.finishLineIds.length : 0;
+      void confirm({
+        title: `Delete ${row.challanNo ?? "this challan"}?`,
+        description:
+          finishedCount > 0
+            ? reopenWarningText(finishedCount, "delete")
+            : row.kind === "job_work"
+              ? "It moves to the Recycle bin. A challan whose yarn has come back, been re-dyed or been delivered cannot be deleted."
+              : "It moves to the Recycle bin.",
+        confirmLabel: "Delete",
+        destructive: true,
+        onConfirm: async () => {
+          try {
+            if (row.kind === "job_work")
+              await deleteJobWorkRecord(companyId, row.id, row.revision);
+            else
+              await deleteOperationEntry(
+                "challan",
+                companyId,
+                row.id,
+                row.revision,
+              );
+            recoverRowFocus(row.id);
+            void invalidateOperations(companyId).catch(() => undefined);
+            void invalidateFlowQueries(companyId).catch(() => undefined);
+            toast.success("Moved to the Recycle bin");
+            // A deleted record never reads back, so the register takes over
+            // whether the delete came from a row or from the record's page.
+            closeLayers(0);
+          } catch (error) {
+            toast.error("Could not delete the challan", {
+              description: friendlyError(error),
+            });
+            throw error;
+          }
+        },
+      });
     },
-    {
-      label: "Print 3 copies",
-      name: "Print 3 copies of " + row.challanNo,
-      icon: Printer,
-      title: "Print Original, Duplicate and Triplicate",
-      onSelect: () => printChallan(row.record, true),
+    [closeLayers, companyId, confirm, recoverRowFocus],
+  );
+
+  const deleteDraft = useCallback(
+    (draft: ChallanDraftRecord) => {
+      if (!companyId) return;
+      void confirm({
+        title: "Delete this draft?",
+        description: "It cannot be restored.",
+        confirmLabel: "Delete",
+        destructive: true,
+        onConfirm: async () => {
+          try {
+            await deleteChallanDraft(companyId, draft.id);
+            recoverRowFocus(draft.id);
+            forgetChallanDraft(companyId, draft.id);
+            void invalidateOperations(companyId).catch(() => undefined);
+            toast.success("Draft deleted");
+          } catch (error) {
+            toast.error("Could not delete the draft", {
+              description: friendlyError(error),
+            });
+            throw error;
+          }
+        },
+      });
     },
-    ...(companyId &&
-    (row.record.kind === "job_work" ? jobWork.remove : access.remove)
-      ? [
+    [companyId, confirm, recoverRowFocus],
+  );
+
+  const actionsFor = useCallback(
+    (row: ChallanRow): RegisterAction[] => {
+      if (row.kind === "draft") {
+        const title = draftTitle(row.draft);
+        return [
+          {
+            label: "Open",
+            name: `Open ${title}`,
+            icon: PencilLine,
+            onSelect: () => openDraft(row.draft),
+          },
           {
             label: "Delete",
-            name: "Delete " + row.challanNo,
+            name: `Delete ${title}`,
             icon: Trash,
             destructive: true,
-            onSelect: () => deleteChallan(row.record),
+            onSelect: () => deleteDraft(row.draft),
           },
-        ]
-      : []),
-  ];
+        ];
+      }
+      return [
+        {
+          label: "Print",
+          name: "Print " + row.challanNo,
+          icon: Printer,
+          title: "Print Original and Duplicate",
+          onSelect: () => printChallan(row.record, false),
+        },
+        {
+          label: "Print 3 copies",
+          name: "Print 3 copies of " + row.challanNo,
+          icon: Printer,
+          title: "Print Original, Duplicate and Triplicate",
+          onSelect: () => printChallan(row.record, true),
+        },
+        ...(companyId &&
+        (row.record.kind === "job_work" ? jobWork.remove : access.remove)
+          ? [
+              {
+                label: "Delete",
+                name: "Delete " + row.challanNo,
+                icon: Trash,
+                destructive: true,
+                onSelect: () => deleteChallan(row.record),
+              },
+            ]
+          : []),
+      ];
+    },
+    [
+      access.remove,
+      companyId,
+      deleteChallan,
+      deleteDraft,
+      jobWork.remove,
+      openDraft,
+      printChallan,
+    ],
+  );
+
+  const headerActions = (
+    <>
+      <MoreMenu
+        label="More challan actions"
+        onPreload={() => void ChallanTypesPage.preload().catch(() => {})}
+        items={[
+          ...(access.edit
+            ? [
+                {
+                  id: "types",
+                  label: "Challan types",
+                  icon: Settings,
+                  disabled: !companyId,
+                  onSelect: () => appendLayer({ kind: "types" }),
+                },
+              ]
+            : []),
+          ...(access.view
+            ? [
+                {
+                  id: "sales-report",
+                  label: "Sales report",
+                  icon: Printer,
+                  disabled: !companyId || firmTotal === 0 || reportPrinting,
+                  onSelect: printReport,
+                },
+              ]
+            : []),
+        ]}
+      />
+      {canMake && (
+        <PagePrimaryAction
+          disabled={!companyId}
+          onClick={() => appendLayer({ kind: "new" })}
+          onPointerEnter={preloadChallanForm}
+          onFocus={preloadChallanForm}
+          icon={<Plus aria-hidden />}
+          label="New challan"
+        />
+      )}
+    </>
+  );
 
   return (
     <>
@@ -1160,6 +1578,10 @@ export function ChallansPage() {
                       listedJobWork ? !listedJobWork.makeChallan : undefined
                     }
                     onBack={back}
+                    onSaved={(savedTypeId) => {
+                      if (savedTypeId) chooseList(savedTypeId);
+                      closeLayers(index);
+                    }}
                   />
                 ) : layer.kind === "view" ? (
                   <OperationRecordPage
@@ -1228,7 +1650,10 @@ export function ChallansPage() {
                             companyId={companyId}
                             initialDraft={record}
                             onBack={back}
-                            onSaved={() => closeLayers(index)}
+                            onSaved={(savedTypeId) => {
+                              if (savedTypeId) chooseList(savedTypeId);
+                              closeLayers(index);
+                            }}
                             onPrintSaved={printSavedChallan}
                           />
                         </Suspense>
@@ -1241,7 +1666,10 @@ export function ChallansPage() {
                     id={layer.id}
                     seed={drafts.find((item) => item.id === layer.id) ?? null}
                     onBack={back}
-                    onSaved={() => closeLayers(index)}
+                    onSaved={(savedTypeId) => {
+                      if (savedTypeId) chooseList(savedTypeId);
+                      closeLayers(index);
+                    }}
                     onPrintSaved={printSavedChallan}
                   />
                 ) : (
@@ -1252,9 +1680,13 @@ export function ChallansPage() {
                       if (returnToCaller) navigate(-1);
                       else back();
                     }}
-                    onSaved={() => {
-                      if (returnToCaller) navigate(-1);
-                      else back();
+                    onSaved={(savedTypeId) => {
+                      if (returnToCaller) {
+                        navigate(-1);
+                      } else {
+                        if (savedTypeId) chooseList(savedTypeId);
+                        back();
+                      }
                     }}
                     onPrintSaved={printSavedChallan}
                   />
@@ -1267,51 +1699,7 @@ export function ChallansPage() {
         <PageLayout>
           <PageHeader
             title="Challans"
-            action={
-              <>
-                <MoreMenu
-                  label="More challan actions"
-                  onPreload={() =>
-                    void ChallanTypesPage.preload().catch(() => {})
-                  }
-                  items={[
-                    ...(access.edit
-                      ? [
-                          {
-                            id: "types",
-                            label: "Challan types",
-                            icon: Settings,
-                            disabled: !companyId,
-                            onSelect: () => appendLayer({ kind: "types" }),
-                          },
-                        ]
-                      : []),
-                    ...(access.view
-                      ? [
-                          {
-                            id: "sales-report",
-                            label: "Sales report",
-                            icon: Printer,
-                            disabled:
-                              !companyId || totalSaved === 0 || reportPrinting,
-                            onSelect: printReport,
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-                {canMake && (
-                  <PagePrimaryAction
-                    disabled={!companyId}
-                    onClick={() => appendLayer({ kind: "new" })}
-                    onPointerEnter={preloadChallanForm}
-                    onFocus={preloadChallanForm}
-                    icon={<Plus aria-hidden />}
-                    label="New challan"
-                  />
-                )}
-              </>
-            }
+            action={wide && companyId ? undefined : headerActions}
           />
 
           {noCompany ? (
@@ -1343,222 +1731,126 @@ export function ChallansPage() {
           ) : !companyId ? (
             <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
           ) : (
-            <>
-              <MetricStrip
-                className="register-summary"
-                label="Challan summary"
-                filtered={Boolean(search.trim() || activeFilters.length)}
-                pending={recordsQuery.isPlaceholderData}
-                metrics={[
-                  {
-                    label: "Total net",
-                    value: showMetricValues
-                      ? fmtKg(summary?.totalNetKg ?? 0)
-                      : recordsQuery.isError && !waitingForBoth
-                        ? "-"
-                        : undefined,
-                    unit:
-                      recordsQuery.isError && !summary && !waitingForBoth
-                        ? undefined
-                        : "kg",
-                  },
-                  {
-                    label: "Total boxes",
-                    value: showMetricValues
-                      ? fmtInt(summary?.totalRows ?? 0)
-                      : recordsQuery.isError && !waitingForBoth
-                        ? "-"
-                        : undefined,
-                  },
-                ]}
-              />
+            <section ref={registerSectionRef} className="register-section">
+              <RegisterToolbar<ChallanListSortKey>
+                loading={showRegisterLoading}
+                error={showActiveError}
+                srOnlyTitle
+                title="Challans"
+                list={listKey}
+                count={toolbarCount}
+                total={toolbarTotal}
+                detail={toolbarDetail}
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel={
+                  isDrafts ? "Search drafts" : "Search challan entries"
+                }
+                placeholder={
+                  isDrafts
+                    ? "Search party, type, lot or color"
+                    : "Search challan no, party or lot"
+                }
+                sort={isDrafts ? draftSort : sort}
+                sortOptions={isDrafts ? DRAFT_SORT_OPTIONS : SORT_OPTIONS}
+                onSortChange={handleToolbarSortChange}
+                filters={activeFilters}
+                onClearFilters={() => setFilters(EMPTY_FILTERS)}
+                onClearAll={clearAll}
+                actions={wide ? headerActions : undefined}
+                noun={isDrafts ? DRAFT_NOUN : CHALLAN_NOUN}
+                lead={
+                  chips.length > 0 ? (
+                    <ChallanChips
+                      chips={chips}
+                      active={activeList}
+                      onSelect={chooseList}
+                    />
+                  ) : undefined
+                }
+              >
+                <RegisterPeriodFilterField
+                  label="Challan date"
+                  value={filters.period}
+                  onChange={(period) =>
+                    setFilters((current) => ({ ...current, period }))
+                  }
+                />
+              </RegisterToolbar>
 
-              {canMake && !waitingForBoth && (
-                <>
-                  {draftsQuery.isPending && <ChallanDraftsSkeleton />}
-                  {drafts.length > 0 && (
-                    <section
-                      className="register-section"
-                      aria-labelledby="challan-drafts-title"
-                    >
-                      <div className="register-heading">
-                        <h2 id="challan-drafts-title" className="section-title">
-                          Drafts
-                        </h2>
-                        <CountPill>{fmtInt(drafts.length)}</CountPill>
-                      </div>
-                      <RegisterCard>
-                        <ul className="draft-list">
-                          {drafts.map((draft) => (
-                            <li key={draft.id} className="draft-row">
-                              <div className="register-record draft-row-text">
-                                <button
-                                  type="button"
-                                  className="record-link draft-row-title text-left"
-                                  onClick={() => openDraft(draft)}
-                                >
-                                  {draftTitle(draft)}
-                                </button>
-                                <p className="register-record-secondary">
-                                  {draftTypeLabel(draft)} ·{" "}
-                                  {draft.date ? fmtDay(draft.date) : "No date"}{" "}
-                                  · Last saved{" "}
-                                  {fmtDay(draft.updatedAt.slice(0, 10))}
-                                </p>
-                              </div>
-                              <div className="draft-row-actions">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => openDraft(draft)}
-                                >
-                                  Open
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  aria-label={`Delete draft ${draftTitle(draft)}`}
-                                  onClick={() => deleteDraft(draft)}
-                                >
-                                  <Trash aria-hidden />
-                                </Button>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      </RegisterCard>
-                    </section>
-                  )}
-                </>
-              )}
-
-              <section ref={registerSectionRef} className="register-section">
-                <RegisterToolbar
-                  loading={showRegisterLoading}
-                  error={recordsQuery.isError && !recordsQuery.data}
-                  srOnlyTitle
-                  title="Challans"
-                  count={summary && !waitingForBoth ? matchingCount : undefined}
-                  total={summary && !waitingForBoth ? totalSaved : undefined}
-                  search={search}
-                  onSearchChange={setSearch}
-                  searchLabel="Search challan entries"
-                  placeholder="Search challan no, party or lot"
-                  sort={sort}
-                  sortOptions={SORT_OPTIONS}
-                  onSortChange={setSort}
-                  filters={activeFilters}
-                  onClearFilters={() => setFilters(EMPTY_FILTERS)}
-                  onClearAll={clearAll}
-                  noun={CHALLAN_NOUN}
-                >
-                  <RegisterFilterField
-                    label="Challan type"
-                    value={filters.typeId}
-                    options={typeOptions}
-                    onChange={(typeId) =>
-                      setFilters((current) => ({ ...current, typeId }))
-                    }
-                  />
-                  <RegisterPeriodFilterField
-                    label="Challan date"
-                    value={filters.period}
-                    onChange={(period) =>
-                      setFilters((current) => ({ ...current, period }))
-                    }
-                  />
-                </RegisterToolbar>
-
-                <RegisterCard>
-                  {recordsQuery.isError && !waitingForBoth ? (
-                    <div className="m-3 md:m-4">
-                      <ScreenNotice
-                        tone="error"
-                        action={
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
+              <RegisterCard>
+                {showActiveError ? (
+                  <div className="m-3 md:m-4">
+                    <ScreenNotice
+                      tone="error"
+                      action={
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            if (isDrafts) {
+                              void draftsQuery.refetch();
+                            } else {
                               void recordsQuery.refetch();
                               if (draftsQuery.isError)
                                 void draftsQuery.refetch();
-                            }}
-                          >
-                            Try again
-                          </Button>
-                        }
-                      >
-                        Could not load the register. Check your connection and
-                        try again.
-                      </ScreenNotice>
-                    </div>
-                  ) : showRegisterLoading ? (
-                    <RegisterRowsSkeleton
-                      kind="challan"
-                      list="Challans"
-                      label="Loading challans…"
-                    />
-                  ) : totalSaved === 0 ? (
-                    <Empty className="register-empty">
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <ReceiptText aria-hidden />
-                        </EmptyMedia>
-                        <EmptyTitle>No challans yet</EmptyTitle>
-                      </EmptyHeader>
-                    </Empty>
-                  ) : records.length === 0 ? (
-                    <RegisterNoMatches onClear={clearAll} />
-                  ) : phone ? (
-                    <ChallanCardList
-                      records={records}
-                      windowKey={windowKey}
-                      actionsFor={actionsFor}
-                      onOpen={openRow}
-                      footer={serverEnd}
-                    />
-                  ) : (
-                    <ChallanTableList
-                      records={records}
-                      windowKey={windowKey}
-                      sort={sort}
-                      onSortChange={setSort}
-                      actionsFor={actionsFor}
-                      onOpen={openRow}
-                      footer={serverEnd}
-                    />
-                  )}
-                </RegisterCard>
-              </section>
-
-              {showDraftsError && (
-                <section
-                  className="register-section"
-                  aria-labelledby={
-                    drafts.length ? undefined : "challan-drafts-title"
-                  }
-                  aria-label={drafts.length ? "Drafts notice" : undefined}
-                >
-                  {drafts.length === 0 && (
-                    <div className="register-heading">
-                      <h2 id="challan-drafts-title" className="section-title">
-                        Drafts
-                      </h2>
-                    </div>
-                  )}
-                  <LoadErrorNotice
-                    message={friendlyError(
-                      draftsQuery.error,
-                      "Could not load drafts. Check your connection and try again.",
-                    )}
-                    busy={draftsQuery.isFetching}
-                    onRetry={() => void draftsQuery.refetch()}
+                            }
+                          }}
+                        >
+                          Try again
+                        </Button>
+                      }
+                    >
+                      {isDrafts
+                        ? "Could not load drafts. Check your connection and try again."
+                        : "Could not load the register. Check your connection and try again."}
+                    </ScreenNotice>
+                  </div>
+                ) : showRegisterLoading ? (
+                  <RegisterRowsSkeleton
+                    kind="challan"
+                    list={listKey}
+                    label={isDrafts ? "Loading drafts…" : "Loading challans…"}
                   />
-                </section>
-              )}
-            </>
+                ) : toolbarTotal === 0 ? (
+                  <Empty className="register-empty">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <ReceiptText aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>
+                        {isDrafts ? "No drafts" : "No challans yet"}
+                      </EmptyTitle>
+                    </EmptyHeader>
+                  </Empty>
+                ) : activeRows.length === 0 ? (
+                  <RegisterNoMatches onClear={clearAll} />
+                ) : phone ? (
+                  <ChallanCardList
+                    records={activeRows}
+                    windowKey={windowKey}
+                    list={listKey}
+                    actionsFor={actionsFor}
+                    onOpen={openRow}
+                    footer={serverEnd}
+                  />
+                ) : (
+                  <ChallanTableList
+                    records={activeRows}
+                    windowKey={windowKey}
+                    list={listKey}
+                    draftsMode={isDrafts}
+                    sort={sort}
+                    draftSort={draftSort}
+                    onSortChange={setSort}
+                    onDraftSortChange={setDraftSort}
+                    actionsFor={actionsFor}
+                    onOpen={openRow}
+                    footer={serverEnd}
+                  />
+                )}
+              </RegisterCard>
+            </section>
           )}
         </PageLayout>
       </WorkLayerStack>

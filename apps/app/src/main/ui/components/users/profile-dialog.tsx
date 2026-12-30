@@ -1,12 +1,19 @@
 import { useId, useRef, useState } from "react";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import { profileInputSchema } from "@kataria-syntex/shared/users";
+import {
+  nationalDigits,
+  PHONE_INCOMPLETE_MESSAGE,
+  samePhone,
+  toIndianPhone,
+} from "@kataria-syntex/shared/phone";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastUpdate } from "@kataria-syntex/app-core/toast";
 import { saveOwnProfile } from "@/lib/users-queries";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { PhoneInput } from "@/ui/components/phone-field";
 import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
@@ -31,7 +38,7 @@ export function ProfileDialog({
   onClose: () => void;
 }) {
   const [name, setName] = useState(user.name);
-  const [phone, setPhone] = useState(user.phone ?? "");
+  const [phone, setPhone] = useState(() => nationalDigits(user.phone ?? ""));
   const [email, setEmail] = useState(user.email ?? "");
   const [errors, setErrors] = useState(userFieldErrors([]));
   const [saving, setSaving] = useState(false);
@@ -43,13 +50,16 @@ export function ProfileDialog({
 
   async function submit() {
     if (pending.current) return;
+    const rawPhone = phone.trim();
+    const normalizedPhone = rawPhone ? toIndianPhone(rawPhone) : null;
     const parsed = profileInputSchema.safeParse({
       name,
-      phone: phone.trim() || null,
+      phone: rawPhone ? (normalizedPhone ?? rawPhone) : null,
       email: email.trim() || null,
     });
-    if (!parsed.success) {
-      const next = userFieldErrors(parsed.error.issues);
+    if (!parsed.success || (rawPhone && !normalizedPhone)) {
+      const next = parsed.success ? {} : userFieldErrors(parsed.error.issues);
+      if (rawPhone && !normalizedPhone) next.phone = PHONE_INCOMPLETE_MESSAGE;
       setErrors(next);
       notifyFormErrors(
         Object.values(next).join(" ") || "Check the form fields.",
@@ -62,7 +72,8 @@ export function ProfileDialog({
     try {
       // A new phone number or email ends every session, this one included.
       const signsOut =
-        parsed.data.phone !== user.phone || parsed.data.email !== user.email;
+        !samePhone(parsed.data.phone, user.phone) ||
+        parsed.data.email !== user.email;
       if (
         signsOut &&
         !(await confirm({
@@ -125,15 +136,11 @@ export function ProfileDialog({
             </Field>
             <Field data-invalid={Boolean(errors.phone)}>
               <FieldLabel htmlFor={`${id}-phone`}>Phone</FieldLabel>
-              <Input
+              <PhoneInput
                 id={`${id}-phone`}
-                type="tel"
-                inputMode="tel"
                 value={phone}
-                maxLength={24}
-                autoComplete="tel"
                 aria-invalid={Boolean(errors.phone)}
-                onChange={(event) => setPhone(event.target.value)}
+                onValueChange={setPhone}
               />
             </Field>
             <Field data-invalid={Boolean(errors.email)}>

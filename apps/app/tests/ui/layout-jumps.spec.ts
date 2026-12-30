@@ -79,7 +79,7 @@ const landmarksOf = (page: Page) =>
     const spots: Record<string, [number, number]> = {};
     const seen = new Map<string, number>();
     for (const node of document.querySelectorAll<HTMLElement>(
-      "#main-content :is(h1, h2, h3, th, label, dt, .section-chip, .home-lane-title, .register-status-line, .register-toolbar, .jw-section-bar, .tracker-totals, .challan-type-next-label, [role='columnheader']), :is(.settings-dialog, .work-window) :is(h1, h2, h3, label, dt, .challan-type-next-label)",
+      "#main-content :is(h1, h2, h3, th, label, dt, .section-chip, .home-lane-title, .register-status-line, .register-toolbar, .register-figures, .tracker-totals, .challan-type-next-label, [role='columnheader']), :is(.settings-dialog, .work-window) :is(h1, h2, h3, label, dt, .challan-type-next-label)",
     )) {
       const box = node.getBoundingClientRect();
       if (!node.getClientRects().length || box.width < 2) continue;

@@ -170,7 +170,6 @@
   .work-tab-list:not([data-drag-unclipped="true"]),
   .section-chips,
   .register-status-line,
-  .tracker-mode-switch,
   .work-page-actions[data-placement="header"],
   .calculator-expression,
   .calculator-readout {
@@ -208,33 +207,6 @@
   @media (width >= 768px) {
     .section-chips.register-section-chips {
       mask-image: none;
-    }
-  }
-
-  @media (width < 768px) {
-    .orders-stage-chips {
-      mask-image: linear-gradient(
-        to right,
-        transparent 0,
-        var(--scroll-fade-a1) calc(var(--scroll-fade-start) * 0.28),
-        var(--scroll-fade-a2) calc(var(--scroll-fade-start) * 0.64),
-        black var(--scroll-fade-start),
-        black calc(100% - var(--scroll-fade-end)),
-        var(--scroll-fade-a2) calc(100% - var(--scroll-fade-end) * 0.64),
-        var(--scroll-fade-a1) calc(100% - var(--scroll-fade-end) * 0.28),
-        transparent 100%
-      );
-      mask-repeat: no-repeat;
-      mask-size: 100% 100%;
-      animation-name: scroll-fade-x-start, scroll-fade-x-end !important;
-      animation-duration: auto, auto !important;
-      animation-timing-function: linear, linear !important;
-      animation-fill-mode: both, both !important;
-      animation-timeline: scroll(self inline), scroll(self inline) !important;
-      animation-range:
-        0px var(--scroll-fade-travel),
-        calc(100% - var(--scroll-fade-travel)) 100% !important;
-      scroll-padding-inline: var(--scroll-fade-x);
     }
   }
 
@@ -628,11 +600,9 @@
     .work-tab-list,
     .section-chips,
     .register-status-line,
-    .tracker-mode-switch,
     .work-page-actions[data-placement="header"],
     .calculator-expression,
-    .calculator-readout,
-    .orders-stage-chips
+    .calculator-readout
   ) {
     mask-image: none !important;
     animation-name: none !important;
@@ -685,11 +655,9 @@
     .work-tab-list,
     .section-chips,
     .register-status-line,
-    .tracker-mode-switch,
     .work-page-actions[data-placement="header"],
     .calculator-expression,
-    .calculator-readout,
-    .orders-stage-chips
+    .calculator-readout
   ) {
   mask-image: none !important;
   animation-name: none !important;

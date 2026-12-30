@@ -407,6 +407,45 @@ describe("workspace search", () => {
     expect(challanQuery?.split("'$.challanNo'").length).toBe(3);
     expect(challanQuery?.split("'$.rows[*].boxNo'").length).toBe(2);
   });
+  test("normalizes phone queries when searching companies and parties", async () => {
+    for (const [input, expected] of [
+      ["98765", "98765"],
+      ["9876543210", "9876543210"],
+      ["+91 98765 43210", "9876543210"],
+      ["09876543210", "9876543210"],
+    ] as const) {
+      const queries: string[] = [];
+      spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(session())
+        .mockImplementation((async (
+          _url: string | URL | Request,
+          init?: RequestInit,
+        ) => {
+          const query = (
+            JSON.parse(String(init?.body ?? "{}")) as { query?: string }
+          ).query;
+          if (query) queries.push(query);
+          return databaseReply();
+        }) as unknown as typeof fetch);
+      const response = await app.request(
+        `/api/search?q=${encodeURIComponent(input)}&company=company`,
+        { headers },
+        databaseEnv,
+      );
+      expect(response.status).toBe(200);
+      const companySql = queries.find((query) =>
+        query.includes("from `companies`"),
+      );
+      const partySql = queries.find((query) =>
+        query.includes("from `parties`"),
+      );
+      expect(companySql, input).toContain("`companies`.`phones`");
+      expect(companySql, input).toContain(`%${expected}%`);
+      expect(partySql, input).toContain("`parties`.`mobile`");
+      expect(partySql, input).toContain(`%${expected}%`);
+      mock.restore();
+    }
+  });
   test("requires authentication", async () => {
     const response = await app.request(
       "/api/search?q=test",

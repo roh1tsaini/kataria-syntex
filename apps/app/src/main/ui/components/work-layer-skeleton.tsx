@@ -1,3 +1,4 @@
+import { PhoneInputSkeleton } from "@/ui/components/phone-field";
 import { Badge } from "@/ui/components/ui/badge";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
@@ -220,7 +221,7 @@ export function ChallanTypeFormSkeleton({
           </p>
         ) : (
           <Field>
-            <FieldLabel required>What it does</FieldLabel>
+            <FieldLabel required>Type</FieldLabel>
             <div className="tick-choice-list">
               {CHALLAN_TYPES.map((option) => (
                 <div key={option} className="tick-choice-row">
@@ -1034,10 +1035,7 @@ export function MasterLoadingDialog({
                   <div className="master-phone-list">
                     <div className="master-phone-row">
                       <div className="master-phone-entry">
-                        <Skeleton
-                          shape="control"
-                          className="h-(--control-h) w-full"
-                        />
+                        <PhoneInputSkeleton />
                       </div>
                     </div>
                   </div>
@@ -1059,7 +1057,10 @@ export function MasterLoadingDialog({
               <>
                 <div className="master-field-grid">
                   <FieldSkeleton label="GSTIN" />
-                  <FieldSkeleton label="Mobile number" />
+                  <Field>
+                    <FieldLabel>Mobile number</FieldLabel>
+                    <PhoneInputSkeleton />
+                  </Field>
                 </div>
                 <section className="master-fields">
                   <div className="master-section-head">
@@ -1105,7 +1106,10 @@ export function UserFormSkeleton({
         <FieldSkeleton label="Name" />
         <div className="user-contact">
           <div className="job-field-grid">
-            <FieldSkeleton label="Phone" />
+            <Field>
+              <FieldLabel>Phone</FieldLabel>
+              <PhoneInputSkeleton />
+            </Field>
             <FieldSkeleton label="Email" />
           </div>
           <p className="user-hint">

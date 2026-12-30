@@ -81,6 +81,16 @@
   gap: var(--space-4);
 }
 
+.segmented-choice.auth-identifier-switch {
+  display: flex;
+  width: 100%;
+}
+
+.segmented-choice.auth-identifier-switch > [data-choice-item] {
+  flex: 1 1 0;
+  white-space: nowrap;
+}
+
 .auth-actions {
   display: flex;
   flex-direction: column;

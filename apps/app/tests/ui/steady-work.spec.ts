@@ -42,6 +42,7 @@ const WORK: { name: string; path: string; steps: Step[] }[] = [
       ["to Returned", (page) => press(page, /^Returned/)],
       ["to All", (page) => press(page, /^All/)],
       ["to Rejected", (page) => press(page, /^Rejected/)],
+      ["to Job workers", (page) => press(page, /^Job workers/)],
       ["to With job worker", (page) => press(page, /^With job worker/)],
     ],
   },

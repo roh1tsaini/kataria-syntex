@@ -47,7 +47,7 @@ test("adds staff with presets, edits them and keeps the list searchable", async 
   await expect(registerRows(page)).toHaveCount(1);
   const row = registerRows(page).filter({ hasText: "Ravi Kumar" });
   await expect(row).toContainText("Staff");
-  await expect(row).toContainText("+919876543210");
+  await expect(row).toContainText("+91 98765 43210");
   await expect(row).toContainText("Active");
   await expect(row).toContainText("Never signed in");
 
@@ -79,7 +79,7 @@ test("adds staff with presets, edits them and keeps the list searchable", async 
   const ask = page.getByRole("alertdialog");
   await expect(ask).toContainText("Sign Ravi Kumar out everywhere?");
   await ask.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(row).toContainText("+919876500000");
+  await expect(row).toContainText("+91 98765 00000");
 
   if (!phoneLayout(page)) {
     await page.getByRole("searchbox", { name: "Search users" }).fill("nobody");

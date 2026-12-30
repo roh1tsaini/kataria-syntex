@@ -383,6 +383,7 @@ export function RegisterStatusLine({
   count,
   total,
   noun,
+  detail,
   loading = false,
   error = false,
   search = "",
@@ -394,6 +395,8 @@ export function RegisterStatusLine({
   count?: number;
   total?: number;
   noun: RegisterNoun;
+  /** Extra summary appended after the count with " · ". */
+  detail?: string;
   /** Holds the count's place, so a stand-in zero never paints. */
   loading?: boolean;
   /** Failed first load: leaves the count blank instead of showing zero. */
@@ -420,6 +423,7 @@ export function RegisterStatusLine({
           aria-atomic="true"
         >
           {registerCountLabel(noun, count, active ? total : undefined)}
+          {detail ? ` · ${detail}` : null}
         </span>
       )}
       {active && (
@@ -550,6 +554,7 @@ export function RegisterToolbar<Key extends string>({
   count,
   total,
   noun,
+  detail,
   loading = false,
   error = false,
   srOnlyTitle = false,
@@ -566,6 +571,7 @@ export function RegisterToolbar<Key extends string>({
   viewControl,
   actions,
   lead,
+  figures,
   children,
 }: {
   title: string;
@@ -579,6 +585,8 @@ export function RegisterToolbar<Key extends string>({
   total?: number;
   /** What the rows are, such as an order and orders. */
   noun: RegisterNoun;
+  /** Extra summary appended after the count with " · ". */
+  detail?: string;
   /**
    * True while the register's own figures load: the toolbar stays mounted in
    * place from the first frame instead of appearing once data arrives.
@@ -611,9 +619,11 @@ export function RegisterToolbar<Key extends string>({
   viewControl?: ReactNode;
   /** Page actions that sit at the toolbar row's end on wide layouts. */
   actions?: ReactNode;
-  /** Tabs, chips or a note that belong between the toolbar and the count
-   *  line, so that line always sits directly above the rows. */
+  /** Chips that sit above the control line at every width. */
   lead?: ReactNode;
+  /** Figures strip, summary table or one-line note between the control line
+   *  and the count line. */
+  figures?: ReactNode;
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
@@ -743,6 +753,7 @@ export function RegisterToolbar<Key extends string>({
   // One control opens sort and any filter fields. A register that only sorts
   // names it Sort; wide reads Filters and phone reads Filter and sort.
   const hasFilters = Boolean(children);
+  const hasControls = hasFilters || Boolean(sort);
   const filterName = phone
     ? hasFilters
       ? sort
@@ -905,7 +916,9 @@ export function RegisterToolbar<Key extends string>({
       ref={toolsRef}
       data-title-hidden={srOnlyTitle ? "true" : undefined}
       data-has-actions={actions ? "true" : undefined}
+      data-has-lead={lead ? "true" : undefined}
     >
+      {lead && <div className="register-lead">{lead}</div>}
       <RegisterHeading
         title={title}
         description={description}
@@ -914,36 +927,38 @@ export function RegisterToolbar<Key extends string>({
       />
       <>
         {phone ? (
-          <>
-            {/* The hidden anchor ties the floating Filter / Sort circle to
-                this page: the circle only portals into the shell's host while
-                the page holding the anchor is the one on screen, so a
-                background layer or a transition ghost never hijacks it. */}
-            <span
-              ref={filterAnchorRef}
-              className="mobile-filter-action-anchor"
-              aria-hidden="true"
-              hidden
-            />
-            {filterHost && filterVisible
-              ? createPortal(filterCircle, filterHost)
-              : null}
-            {filtersMounted && (
-              <FieldActionSheet
-                open={filtersOpen}
-                onOpenChange={setFiltersOpen}
-                onOpenChangeComplete={(next) => {
-                  if (!next && !pendingFiltersOpen.current)
-                    setFiltersMounted(false);
-                }}
-                title={filterName}
-                // Focus returns to the floating circle the sheet opened from.
-                returnFocusRef={filterCircleRef}
-              >
-                {filterContent}
-              </FieldActionSheet>
-            )}
-          </>
+          hasControls ? (
+            <>
+              {/* The hidden anchor ties the floating Filter / Sort circle to
+                  this page: the circle only portals into the shell's host while
+                  the page holding the anchor is the one on screen, so a
+                  background layer or a transition ghost never hijacks it. */}
+              <span
+                ref={filterAnchorRef}
+                className="mobile-filter-action-anchor"
+                aria-hidden="true"
+                hidden
+              />
+              {filterHost && filterVisible
+                ? createPortal(filterCircle, filterHost)
+                : null}
+              {filtersMounted && (
+                <FieldActionSheet
+                  open={filtersOpen}
+                  onOpenChange={setFiltersOpen}
+                  onOpenChangeComplete={(next) => {
+                    if (!next && !pendingFiltersOpen.current)
+                      setFiltersMounted(false);
+                  }}
+                  title={filterName}
+                  // Focus returns to the floating circle the sheet opened from.
+                  returnFocusRef={filterCircleRef}
+                >
+                  {filterContent}
+                </FieldActionSheet>
+              )}
+            </>
+          ) : null
         ) : (
           <div
             className="register-toolbar"
@@ -1023,11 +1038,12 @@ export function RegisterToolbar<Key extends string>({
             {viewControl}
           </div>
         )}
-        {lead && <div className="register-lead">{lead}</div>}
+        {figures && <div className="register-figures">{figures}</div>}
         <RegisterStatusLine
           count={count}
           total={total}
           noun={noun}
+          detail={detail}
           loading={pending}
           error={error}
           search={search}

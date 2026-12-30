@@ -29,6 +29,7 @@ import {
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
 import { fmtKg } from "@kataria-syntex/shared/format";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import { deleteMasterRecord } from "@/lib/business-api";
 import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, keepRowsWhen, registerAccountKey } from "@/lib/query";
@@ -153,14 +154,14 @@ function details(record: MasterRecord): MasterDetail | undefined {
   switch (record.kind) {
     case "company":
       return facts([
-        record.phones.join(", "),
+        record.phones.map(formatPhone).join(", "),
         record.email,
         record.gstin,
         record.address,
       ]);
     case "party":
       return facts([
-        record.mobile,
+        record.mobile ? formatPhone(record.mobile) : "",
         record.gstin,
         record.locations.length
           ? `${record.locations.length} address${record.locations.length === 1 ? "" : "es"}`
@@ -903,7 +904,6 @@ export function MastersPage() {
             className="register-section"
             inert={records === null && !error}
           >
-            {wide && listNav}
             <RegisterToolbar
               srOnlyTitle
               title={list.label}
@@ -923,7 +923,7 @@ export function MastersPage() {
               onClearAll={() => setSearch("")}
               actions={wide ? addAction : undefined}
               noun={MASTER_NOUNS[kind]}
-              lead={wide ? undefined : listNav}
+              lead={listNav}
             />
             <RegisterCard className="master-register">
               {error && records === null ? (

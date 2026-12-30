@@ -76,7 +76,7 @@ test("shows changes by day with only the changed fields, and filters them", asyn
     list.getByRole("article", { name: `Color ${second.name}` }),
   ).toContainText("Deleted");
   await expect(list.getByRole("article", { name: "User Ravi" })).toContainText(
-    "Phone: Blank → +919876543210",
+    "Phone: Blank → +91 98765 43210",
   );
   await expect(page.getByRole("button", { name: /restore/i })).toHaveCount(0);
 

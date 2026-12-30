@@ -973,7 +973,7 @@ describe("company master details persistence", () => {
     expect(records[0]).toMatchObject({
       id: "comp-1",
       kind: "company",
-      phones: ["+91 98765 43210", "+91 90000 00000"],
+      phones: ["+919876543210", "+919000000000"],
       email: "office@kataria.example",
       website: "https://kataria.example",
     });
@@ -1008,7 +1008,7 @@ describe("company master details persistence", () => {
     );
     expect(saved).toMatchObject({
       kind: "company",
-      phones: ["+91 98765 43210", "+91 90000 00000"],
+      phones: ["+919876543210", "+919000000000"],
       email: "office@kataria.example",
       website: "https://kataria.example",
     });
@@ -1020,8 +1020,8 @@ describe("company master details persistence", () => {
     expect(insert).not.toContain("`terms`");
     expect(insert).not.toContain("`mobile`");
     const storedPhones = JSON.stringify([
-      "+91 98765 43210",
-      "+91 90000 00000",
+      "+919876543210",
+      "+919000000000",
     ]).replaceAll('"', '\\"');
     expect(insert).toContain(storedPhones);
     expect(insert).toContain("office@kataria.example");

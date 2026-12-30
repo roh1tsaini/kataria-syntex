@@ -24,10 +24,33 @@ describe("company master details", () => {
       email: " info@katariastex.example ",
       website: " https://katariastex.example ",
     });
-    expect(company.phones).toEqual(["+91 98765 43210", "+91 90000 00000"]);
+    expect(company.phones).toEqual(["+919876543210", "+919000000000"]);
     expect("mobile" in company).toBe(false);
     expect(company.email).toBe("info@katariastex.example");
     expect(company.website).toBe("https://katariastex.example");
+  });
+
+  test("accepts Indian landlines and rejects foreign numbers", () => {
+    const company = companySchema.parse({
+      kind: "company",
+      name: "Surat Mill",
+      phones: ["0261-2345678"],
+    });
+    expect(company.phones).toEqual(["+912612345678"]);
+    expect(
+      companySchema.safeParse({
+        kind: "company",
+        name: "Foreign",
+        phones: ["+1 555 123 4567"],
+      }).success,
+    ).toBe(false);
+    const party = masterInputSchema.parse({
+      kind: "party",
+      name: "Surat Party",
+      mobile: "02612345678",
+    });
+    expect(party.kind).toBe("party");
+    if (party.kind === "party") expect(party.mobile).toBe("+912612345678");
   });
 
   test("keeps phones optional and drops blank entries", () => {
@@ -81,7 +104,7 @@ describe("company master details", () => {
     expect(invalid.success).toBe(false);
     if (!invalid.success) {
       expect(invalid.error.issues[0]?.message).toBe(
-        "Enter a valid phone number.",
+        "Enter all 10 digits of the phone number.",
       );
     }
     expect(

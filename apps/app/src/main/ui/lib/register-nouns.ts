@@ -33,6 +33,7 @@ export const JOB_WORKER_NOUN: RegisterNoun = {
   many: "job workers",
 };
 export const CHALLAN_NOUN: RegisterNoun = { one: "challan", many: "challans" };
+export const DRAFT_NOUN: RegisterNoun = { one: "draft", many: "drafts" };
 export const USER_NOUN: RegisterNoun = { one: "user", many: "users" };
 export const HISTORY_NOUN: RegisterNoun = { one: "change", many: "changes" };
 export const RECIPE_NOUN: RegisterNoun = {

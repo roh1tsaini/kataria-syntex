@@ -460,7 +460,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // reaches the browser inside this one chunk instead of four
                 // more requests.
                 name: "shell-shared",
-                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|platform-whatsapp|masters-api|device-permissions|work-route|lazy-route|warm-code)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|keyboard-inset|work-shortcuts|session-hint|document-tabbed|overlay-registry|choice-open|cn|skeleton-presence|window-handoff|loaded-shape|date-iso)|hooks[\\/](?:use-theme|use-form-factor)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config|ui[\\/]lazy-boundary)))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|platform-whatsapp|masters-api|device-permissions|work-route|lazy-route|warm-code)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|keyboard-inset|work-shortcuts|session-hint|document-tabbed|overlay-registry|choice-open|cn|skeleton-presence|window-handoff|loaded-shape|date-iso|login-mode)|hooks[\\/](?:use-theme|use-form-factor)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|phone-field|india-flag-icon|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config|ui[\\/]lazy-boundary)))\./,
                 priority: 30,
               },
               {

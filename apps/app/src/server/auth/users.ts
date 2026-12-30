@@ -22,6 +22,7 @@ import {
   type AuthUser,
 } from "@kataria-syntex/shared/auth-core";
 import type { HistoryChange } from "@kataria-syntex/shared/history";
+import { formatPhone, samePhone } from "@kataria-syntex/shared/phone";
 import {
   staffAccessSchema,
   userInputSchema,
@@ -222,7 +223,7 @@ type Snapshot = {
 
 const identityFields = (user: Snapshot): HistoryFields => ({
   Name: user.name,
-  Phone: user.phone,
+  Phone: user.phone ? formatPhone(user.phone) : null,
   Email: user.email,
   Role: USER_ROLE_LABELS[user.role],
 });
@@ -405,7 +406,7 @@ export async function updateUser(
       if (!next.phone && !next.email)
         throw new AuthFlowError("invalid_request");
       const signsOut =
-        next.phone !== before.phone || next.email !== before.email;
+        !samePhone(next.phone, before.phone) || next.email !== before.email;
       const authorityChanged =
         role !== before.role ||
         JSON.stringify(access) !== JSON.stringify(before.access);

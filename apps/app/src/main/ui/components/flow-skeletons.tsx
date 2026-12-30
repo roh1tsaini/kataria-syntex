@@ -27,11 +27,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
-import {
-  ChipCount,
-  CountPill,
-  RegisterCard,
-} from "@/ui/components/register-chrome";
+import { ChipCount } from "@/ui/components/register-chrome";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { loadedRowHeights, loadingRows } from "@/ui/lib/loaded-shape";
@@ -216,10 +212,6 @@ export function HomeLanesSkeleton({
 /* Job work ----------------------------------------------------------------- */
 
 export const JOB_WORKERS_LIST = "At job workers";
-/** That block's last height, kept per layout: a worker's row grows with its
- *  notes, and everything under the block stands on its height. */
-export const jobWorkersHeightKey = (phone: boolean) =>
-  `${JOB_WORKERS_LIST} height ${phone ? "phone" : "wide"}`;
 
 const WORKER_COLUMNS = [
   "Job worker",
@@ -230,10 +222,12 @@ const WORKER_COLUMNS = [
   "Still there",
 ] as const;
 
-export type JobWorkTab = "out" | "returned" | "all" | "rejected";
+export type JobWorkTab = "out" | "returned" | "all" | "rejected" | "workers";
 
 /** Remembered row count key for each Job work lots tab. */
-export function jobWorkListKey(tab: Exclude<JobWorkTab, "rejected">): string {
+export function jobWorkListKey(
+  tab: Exclude<JobWorkTab, "rejected" | "workers">,
+): string {
   return tab === "out"
     ? "Job work"
     : tab === "returned"
@@ -243,7 +237,7 @@ export function jobWorkListKey(tab: Exclude<JobWorkTab, "rejected">): string {
 
 /** Loading table/card shape for each Job work lots tab and edit permission. */
 export function jobWorkSkeletonKind(
-  tab: Exclude<JobWorkTab, "rejected">,
+  tab: Exclude<JobWorkTab, "rejected" | "workers">,
   canEdit: boolean,
 ): RegisterKind {
   if (tab === "out") return canEdit ? "lots" : "lotsReadOnly";
@@ -256,105 +250,118 @@ const JOB_WORK_TABS: readonly { id: JobWorkTab; label: string }[] = [
   { id: "returned", label: "Returned" },
   { id: "all", label: "All" },
   { id: "rejected", label: "Rejected" },
+  { id: "workers", label: "Job workers" },
 ];
 
-/** The job worker totals above the lots; a firm with none or not yet loaded keeps no room. */
+/** Job workers summary list while it loads, in the same frame as loaded rows. */
 export function JobWorkersSkeleton() {
   const phone = useFormFactor();
-  const rows = loadingRows(JOB_WORKERS_LIST, 0, 50);
-  const height = loadingRows(jobWorkersHeightKey(phone), 0, Infinity);
-  if (rows === 0) return null;
+  const rows = loadingRows(JOB_WORKERS_LIST, 2, 50);
+  if (rows === 0) {
+    return (
+      <div
+        className="register-loading"
+        role="status"
+        aria-label="Loading job workers…"
+      >
+        <EmptyLoading />
+      </div>
+    );
+  }
+  if (phone) {
+    return (
+      <ul
+        className="jw-workers-cards"
+        role="status"
+        aria-label="Loading job workers…"
+      >
+        {indexes(rows).map((row) => (
+          <li key={row} className="jw-worker-card" aria-hidden>
+            <div className="jw-worker-card-top">
+              <span className="jw-worker-card-name">
+                <TextBar className="w-32" />
+              </span>
+              <span className="jw-worker-card-pending">
+                <TextBar className="w-20" />
+              </span>
+            </div>
+            <div className="jw-worker-card-stats">
+              <span>
+                <TextBar className="w-48" />
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
-    <section
-      className="jw-workers-section"
-      style={height > 0 ? { minHeight: `${height}px` } : undefined}
+    <div
+      className="jw-workers-scroll"
       role="status"
       aria-label="Loading job workers…"
     >
-      <div className="jw-workers-head">
-        <h2 className="section-title">At job workers</h2>
-      </div>
-      {phone ? (
-        <div className="jw-workers-cards" aria-hidden>
+      <table className="jw-workers-table" aria-hidden>
+        <thead>
+          <tr>
+            {WORKER_COLUMNS.map((column) => (
+              <th key={column} scope="col">
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
           {indexes(rows).map((row) => (
-            <div key={row} className="jw-worker-card">
-              <div className="jw-worker-card-top">
-                <span className="jw-worker-card-name">
-                  <TextBar className="w-32" />
-                </span>
-                <span className="jw-worker-card-pending">
-                  <TextBar className="w-20" />
-                </span>
-              </div>
-              <div className="jw-worker-card-stats">
-                <span>
-                  <TextBar className="w-48" />
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="jw-workers-scroll" aria-hidden>
-          <table className="jw-workers-table">
-            <thead>
-              <tr>
-                {WORKER_COLUMNS.map((column) => (
-                  <th key={column} scope="col">
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {indexes(rows).map((row) => (
-                <tr key={row}>
-                  {WORKER_COLUMNS.map((column, index) => (
-                    <td key={column}>
-                      <TextBar className={index === 0 ? "w-36" : "w-14"} />
-                    </td>
-                  ))}
-                </tr>
+            <tr key={row}>
+              {WORKER_COLUMNS.map((column, index) => (
+                <td key={column}>
+                  <TextBar className={index === 0 ? "w-36" : "w-14"} />
+                </td>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-/** Job work's tabs and search before their figures arrive. */
-export function JobWorkBarSkeleton({ tab = "out" }: { tab?: JobWorkTab }) {
+/** Job work's section chips before their figures arrive. */
+export function JobWorkChipsSkeleton({ tab = "out" }: { tab?: JobWorkTab }) {
   const tabsRef = useSectionChipsScroll(tab);
   return (
-    <div className="jw-section-bar" aria-hidden>
-      <div ref={tabsRef} className="section-chips">
-        {JOB_WORK_TABS.map(({ id, label }) => (
-          <span
-            key={id}
-            className="section-chip"
-            aria-current={id === tab ? "page" : undefined}
-          >
-            {label}
-            <ChipCount />
-          </span>
-        ))}
-      </div>
-      {tab !== "rejected" && (
-        <InputGroup className="jw-search">
-          <InputGroupAddon align="inline-start">
-            <Search aria-hidden />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label="Search lots"
-            placeholder="Search lot, denier, color or worker"
-            disabled
-          />
-        </InputGroup>
-      )}
+    <div ref={tabsRef} className="section-chips register-section-chips">
+      {JOB_WORK_TABS.map(({ id, label }) => (
+        <span
+          key={id}
+          className="section-chip"
+          aria-current={id === tab ? "page" : undefined}
+        >
+          {label}
+          <ChipCount />
+        </span>
+      ))}
     </div>
+  );
+}
+
+/** Job work's phone search field directly below the chips while loading. */
+export function JobWorkPhoneSearchSkeleton() {
+  return (
+    <InputGroup className="register-search" role="search">
+      <InputGroupAddon align="inline-start">
+        <Search aria-hidden />
+      </InputGroupAddon>
+      <InputGroupInput
+        type="search"
+        aria-label="Search lots"
+        placeholder="Search lot, denier, color or worker"
+        value=""
+        onChange={() => {}}
+        disabled
+      />
+    </InputGroup>
   );
 }
 
@@ -396,52 +403,6 @@ export function RejectRowsSkeleton({ canEdit }: { canEdit: boolean }) {
         </div>
       )}
     </div>
-  );
-}
-
-/* Challans ----------------------------------------------------------------- */
-
-export const DRAFTS_LIST = "Challan drafts";
-
-/** The drafts above the challans, only where this device held some before. */
-export function ChallanDraftsSkeleton() {
-  const rows = loadingRows(DRAFTS_LIST, 0, 50);
-  if (rows === 0) return null;
-  return (
-    <section
-      className="register-section"
-      role="status"
-      aria-label="Loading drafts…"
-    >
-      <div className="register-heading">
-        <h2 className="section-title">Drafts</h2>
-        <CountPill>{"\u2007"}</CountPill>
-      </div>
-      <RegisterCard>
-        <div className="draft-list" aria-hidden>
-          {indexes(rows).map((row) => (
-            <div key={row} className="draft-row">
-              <div className="register-record draft-row-text">
-                <span className="record-link draft-row-title">
-                  <TextBar className="w-40" />
-                </span>
-                <p className="register-record-secondary">
-                  <TextBar className="w-56" />
-                </p>
-              </div>
-              <div className="draft-row-actions">
-                <Button type="button" size="sm" variant="outline" disabled>
-                  Open
-                </Button>
-                <Button type="button" size="sm" variant="ghost" disabled>
-                  <Trash aria-hidden />
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </RegisterCard>
-    </section>
   );
 }
 

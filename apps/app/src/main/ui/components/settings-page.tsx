@@ -43,6 +43,7 @@ import {
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
+import { formatPhone } from "@kataria-syntex/shared/phone";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import {
   UPDATE_ACTION_COPY,
@@ -470,7 +471,7 @@ function AccountPane() {
   if (!user) return null;
   const details = [
     ["Name", user.name],
-    ["Phone", user.phone],
+    ["Phone", user.phone ? formatPhone(user.phone) : null],
     ["Email", user.email],
     ["Role", USER_ROLE_LABELS[user.role]],
   ].filter((detail): detail is [string, string] => Boolean(detail[1]));

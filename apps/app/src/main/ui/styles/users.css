@@ -63,6 +63,7 @@
   letter-spacing: var(--tracking-code);
   line-height: var(--leading-heading);
   text-align: center;
+  -webkit-user-select: all;
   user-select: all;
 }
 

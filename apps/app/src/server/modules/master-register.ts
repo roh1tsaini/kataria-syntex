@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import { phoneSearchTerm } from "@kataria-syntex/shared/phone";
 import type {
   MasterRegisterCriteria,
   MasterRegisterCursor,
@@ -97,9 +98,31 @@ export async function masterRegister(
   const table = tables[kind];
   const name = sql<string>`lower(${table.name})`;
   const reverse = Boolean(cursor && cursor.edge === "prev");
-  const matching = and(
+  const phoneTerm =
+    kind === "company" || kind === "party"
+      ? phoneSearchTerm(criteria.q ?? "")
+      : null;
+  const wordMatching = and(
     ...registerWords(criteria.q).map((word) => searchWord(db, kind, word)),
   );
+  const matching =
+    phoneTerm && kind === "company"
+      ? or(
+          containsWord(
+            phoneTerm,
+            sql`replace(replace(${companies.phones}, '-', ''), ' ', '')`,
+          ),
+          wordMatching,
+        )
+      : phoneTerm && kind === "party"
+        ? or(
+            containsWord(
+              phoneTerm,
+              sql`replace(replace(${parties.mobile}, '-', ''), ' ', '')`,
+            ),
+            wordMatching,
+          )
+        : wordMatching;
   const [rows, counts] = await Promise.all([
     db
       .select({ id: table.id, name: name.as("register_name") })

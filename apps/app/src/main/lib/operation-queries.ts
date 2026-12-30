@@ -43,6 +43,7 @@ export function challanRegisterQueryOptions(
 export function useChallanRegister(
   company: string | null,
   criteria: Omit<ChallanRegisterCriteria, "company">,
+  enabled = true,
 ) {
   const account = useAuth((state) => registerAccountKey(state.user));
   return useInfiniteQuery({
@@ -50,15 +51,22 @@ export function useChallanRegister(
       ...criteria,
       company: company ?? "",
     }),
-    enabled: Boolean(account && company),
-    placeholderData: keepRowsWhen(
-      (queryKey) =>
+    enabled: Boolean(account && company && enabled),
+    placeholderData: keepRowsWhen((queryKey) => {
+      const queryCriteria = queryKey[5];
+      return (
         queryKey[0] === "operations" &&
         queryKey[1] === account &&
         queryKey[2] === (company ?? "") &&
         queryKey[3] === "challan" &&
-        queryKey[4] === "list",
-    ),
+        queryKey[4] === "list" &&
+        typeof queryCriteria === "object" &&
+        queryCriteria !== null &&
+        (queryCriteria as ChallanRegisterCriteria).typeId === criteria.typeId &&
+        (queryCriteria as ChallanRegisterCriteria).challanType ===
+          criteria.challanType
+      );
+    }),
   });
 }
 

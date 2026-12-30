@@ -302,15 +302,11 @@ test("returns: one-tap mark returned with undo and add count editing same return
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add count" })).toBeVisible();
 
-  // Worker summary shows uncounted cones so Sent vs Good + Still there adds up
-  const workerSummary = page
-    .locator(".jw-worker-row, button.jw-worker-card")
-    .filter({ hasText: workerA.name });
-  await expect(workerSummary.getByText("100 not counted")).toBeVisible();
-
   // Undo toast puts it back at job worker
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByText("Lot 501").first()).toBeVisible();
+  await expect(
+    lot501.getByRole("button", { name: "Mark returned" }),
+  ).toBeVisible();
 
   // Mark returned one-tap again, then "Add count" edits that SAME return
   await lot501.getByRole("button", { name: "Mark returned" }).click();
@@ -320,6 +316,18 @@ test("returns: one-tap mark returned with undo and add count editing same return
   await page.getByRole("button", { name: "Add count" }).click();
   const countDialog = page.locator('[data-slot="dialog-content"]');
   await expect(countDialog).toBeVisible();
+  // Behind the count, the Job workers chip already holds the uncounted cones,
+  // so Sent against Good and Still there adds up.
+  const workers = await page.evaluate(async () => {
+    const answer = await fetch("/api/job-work/workers?company=test-company");
+    return (await answer.json()) as {
+      workers: { jobWorkerName: string; uncountedLots: number }[];
+    };
+  });
+  expect(
+    workers.workers.find((item) => item.jobWorkerName === workerA.name)
+      ?.uncountedLots,
+  ).toBe(1);
   await expect(countDialog.getByText(/100 cones.*sent/)).toBeVisible();
   await expect(countDialog.getByLabel("Cones back")).toBeVisible();
   await expect(
@@ -497,6 +505,17 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
   await rejChip.click();
   const rejectRow = page.locator(".jw-reject-row").filter({ hasText: "598" });
   await expect(rejectRow.getByText("20 rejected")).toBeVisible();
+  const width = page.viewportSize()?.width ?? 1440;
+  const rejectSearch = page.getByRole("searchbox", { name: "Search lots" });
+  await expect(rejectSearch).toBeVisible();
+  await rejectSearch.fill("no-such-reject");
+  await expect(page.getByText("No matching records")).toBeVisible();
+  await rejectSearch.fill(`598 ${workerA.name.split(" ")[0]}`);
+  await expect(rejectRow).toBeVisible();
+  await rejectSearch.fill("");
+  if (width >= 768) {
+    await expect(rejectRow.getByText("20 rejected")).toBeVisible();
+  }
 
   // Remove 5 with undo
   await rejectRow.getByRole("button", { name: "Remove" }).click();

@@ -22,6 +22,7 @@
 ### Users and staff access
 
 - A user has a name, plus a phone number, an email or both. At least one of phone number and email is required.
+- **Phone numbers are Indian numbers everywhere in the app.** The person types only the 10 digits. The country code `+91` stands beside the field, locked, and is saved with the number. A number pasted with `+91`, `91` or a leading `0` keeps only its 10 digits. Every number reads the same way wherever it shows: `+91 98765 43210`.
 - Admins manage staff inside the app: add, edit, block and set access.
 - Each area is **Hidden**, **View** or **Edit** for each staff member. The areas are Orders, Job Work, Challans, Tracker, Color recipes and Masters.
 - Someone who can see Job Work but not Challans opens Challans too, and sees only the job work challans there.
@@ -56,7 +57,7 @@ flowchart LR
 
 ## Sign-in, OTP and anti-abuse security
 
-- Login uses one `Email or phone` input (no username) followed by an single-use, 5-minute code of 8 characters.
+- Login uses one field (no username) with a sliding switch above it, **Phone number** or **Email**, followed by an single-use, 5-minute code of 8 characters.
 - Codes mix capital letters and numbers and leave out look-alikes (0, O, 1, I and L). They show in two groups, for example `K7MP-4XRT`. Small letters, spaces and the dash are accepted when typing.
 - Every code comes to Telegram, clearly formatted with the person, device, time and expiry, so a trusted person can pass it on.
 - Staff and admin codes go to the trusted group. The main admin's codes go only to the main admin's private chat.
@@ -76,7 +77,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  Start["Email or phone"] --> Turnstile["Turnstile on plain browser"]
+  Start["Phone number or email"] --> Turnstile["Turnstile on plain browser"]
   Turnstile --> Issue["8-character random code, hashed, 5-minute expiry"]
   Issue --> Telegram["Telegram: person, device, time and expiry"]
   Telegram --> Claim["Single-use claim, attempt limit 5"]
@@ -269,20 +270,24 @@ flowchart LR
 - Every challan of every type is made, listed, searched, printed and edited under **Challans**.
 - **Job Work** is for tracking yarn: what is lying with each job worker, returns, rejects and re-dyeing. Its **New challan** button is a shortcut into Challans.
 - A job work challan is one record. Challans shows its paper and Job Work shows its yarn, and nothing is entered twice.
+- **One chip for each name:** the list splits by chips, **Drafts** first, then one for every challan name the firm has set up. There is no chip for all of them together, so the list always shows one name. It opens on the chip used last, or on the first challan name, never on Drafts by itself. The names stand in the order Delivery, Job work, Print only, then by name. A chip shows how many challans it holds, and a search or a date filter does not change that number.
+- **Drafts** is always there for anyone who can make challans, also when it is empty. Drafts show in the same list as challans.
+- A deleted type keeps its chip for as long as it holds challans.
+- The line above the list gives the number of challans, their net weight and their boxes, for the chosen chip and whatever is searched. Drafts are counted but never weighed there.
 
 ### Challan types
 
 - Nothing is predefined. A firm starts with no challan types, no codes and no prefixes, and adds each type itself.
 - Each firm has its own types and its own numbers.
 - The first time a challan is made and no type fits, the app asks to set one up right there, once. The challan opens after that.
-- A type has a name, what it does, a prefix, a suffix, a starting number, an optional restart every 1 April, and printed terms. The name prints at the top of the challan.
+- A challan type has a **Type**, which is what it does, and a **Name** of the firm's own choice. It also has a prefix, a suffix, a starting number, an optional restart every 1 April, and printed terms. The name prints at the top of the challan.
 - A firm can have several types that do the same thing, such as two delivery types with different prefixes. New challan opens on the type used last.
 
-| What it does | Effect                                                                                    |
-| ------------ | ----------------------------------------------------------------------------------------- |
-| Job work     | Sends yarn to a job worker. The yarn shows on the Job Work page until it is back          |
-| Delivery     | Sends yarn to a party. Its rows can link to an Order and count toward what was dispatched |
-| Print only   | Prints a challan. It never changes Orders or Job Work                                     |
+| Type       | Effect                                                                                    |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| Job work   | Sends yarn to a job worker. The yarn shows on the Job Work page until it is back          |
+| Delivery   | Sends yarn to a party. Its rows can link to an Order and count toward what was dispatched |
+| Print only | Prints a challan. It never changes Orders or Job Work                                     |
 
 - Renaming a type, or changing its prefix, suffix or numbers, affects new challans only. Challans already made keep the name and number they were printed with.
 - Challan and Job Work Receive rows are entered directly. There is no Packaging workflow, screen, navigation entry, API, record kind, stock pool, carton sequence or import.
@@ -290,7 +295,7 @@ flowchart LR
 ### Challan drafts
 
 - A challan being filled can be saved as a draft. Drafts work for every challan type.
-- Drafts appear only inside the Challans section. There is no separate Drafts tab in the main navigation.
+- Drafts appear only inside the Challans section, under their own chip. There is no separate Drafts tab in the main navigation.
 - A draft may be incomplete: any field can be empty, including date, party, job worker, rows, weights and remarks.
 - A draft takes no challan number and has no effect on stock, job work balances, orders, reports, exports, dashboards, register counts or numbering.
 - A draft cannot be printed as a challan.

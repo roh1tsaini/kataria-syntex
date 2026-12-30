@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm";
 import { fmtDay } from "@kataria-syntex/shared/format";
 import { canView, type AccessHolder } from "@kataria-syntex/shared/access";
+import { phoneSearchTerm } from "@kataria-syntex/shared/phone";
 import { searchResponseSchema } from "@kataria-syntex/shared/search";
 import type {
   SearchHit,
@@ -60,6 +61,9 @@ export async function searchWorkspaceData(
       ? sql`${column} ILIKE ${likePattern(word)} ESCAPE '\\\\'`
       : sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;
   const queryWords = query.q.trim().split(/\s+/).filter(Boolean);
+  const phoneTerm = phoneSearchTerm(query.q);
+  const compactPhone = (column: SQLWrapper) =>
+    sql`REPLACE(REPLACE(${column}, '-', ''), ' ', '')`;
   const allowed = (category: ServerSearchCategory) =>
     (!query.category || query.category === category) && canView(auth, category);
   const orderNumber = query.q.match(/^(?:ord[\s-]*)?(\d+)$/i)?.[1];
@@ -267,10 +271,16 @@ export async function searchWorkspaceData(
           const qualityMatch = queryWords.length
             ? and(...queryWords.map((word) => wordLike(qualities.name, word)))
             : like(qualities.name);
-          const companyMatch = queryWords.length
+          const companyWordMatch = queryWords.length
             ? and(...queryWords.map((word) => wordLike(companies.name, word)))
             : like(companies.name);
-          const partyMatch = queryWords.length
+          const companyMatch = phoneTerm
+            ? or(
+                wordLike(compactPhone(companies.phones), phoneTerm),
+                companyWordMatch,
+              )
+            : companyWordMatch;
+          const partyWordMatch = queryWords.length
             ? and(
                 ...queryWords.map((word) =>
                   or(
@@ -292,6 +302,12 @@ export async function searchWorkspaceData(
                 ),
               )
             : like(parties.name);
+          const partyMatch = phoneTerm
+            ? or(
+                wordLike(compactPhone(parties.mobile), phoneTerm),
+                partyWordMatch,
+              )
+            : partyWordMatch;
           const tareWeight = sql`concat(coalesce(${tareItems.weightKg}, 0), ' kg')`;
           const tareAppliesTo = sql`case when ${tareItems.appliesTo} = 'row' then 'Per row' else 'Per cone' end`;
           const tareMatch = queryWords.length
