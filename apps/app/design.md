@@ -130,6 +130,7 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 
 **Layout and controls** ([Settings](#settings), [Sign-in](#sign-in))
 
+- A notification never covers a tab, Save or a page's main button on a PC. Only the newest shows; the rest tuck behind it and open on hover. Its close is a small circle on the card's top right corner.
 - The phone menu slides over the page and takes about 85 percent of the width. The page behind it never moves, shrinks or becomes a card.
 - In the phone menu the name and company stay at the top, Settings and Search stay at the bottom, and only the pages between them scroll.
 - On and off is always the shared switch, and a value in steps is always minus, value, plus.
@@ -581,10 +582,26 @@ Overflowing scroll containers soften only the edges that still hold content beyo
 
 ### 3.3 Notifications
 
-- **Where it starts.** On wide layouts (`768px` and up), notifications sit at the **top right**, starting below the work tab row and the work-area border (`safe-area` or traffic-light inset plus `--app-bar-h`, the border and `8px`), inset from the right edge by `--gutter`, so they clear the work tabs and the native window buttons. On phones (below `768px`), notifications sit at the **top middle**, centered horizontally and starting cleanly below the floating header circles (`--shell-header-padding-top` plus `--control-h` and `8px`), staying clear of the top header controls, the bottom floating pair, the sticky save bar and the soft keyboard.
-- **A notice never blocks the control it covers.** The notice itself takes no pointer events, so only its own buttons and links answer a tap and every other pixel reaches the control beneath it; the expanded list, opened from **+N more** or by hovering the deck, is the one part that takes the pointer, so its own scroll still works.
-- **Width and alignment.** A card is at most `384px` wide, fitting inside the phone gutters when narrower. On wide layouts the stack aligns to the top right; only on phones does it center in the top middle. The Desktop WhatsApp tab still docks its notices in the toolbar row: a docked notice grows to `480px` and is exactly one dock tall, so it never moves the row.
-- **Stacked, not piled.** Up to three visible notices stay open in the corner stack (one at a time when docked in the WhatsApp toolbar). Extra notices fold into up to two deck layers whose cards peek 8px apart (`--toast-peek`, or 4px when docked) and drop their own content, while each deck step insets another 12px from both sides (`--toast-deck-step`).
+- **Where it starts.** On wide layouts (`768px` and up), notifications rest at the **top right**, in the empty band every page keeps between the tab row and its first line of controls: `--space-1` below the work-area border, inset by `--gutter` plus `--space-3` so the card ends on the page's own right edge. They cover no work tab, native window button, Save or main button. On phones (below `768px`), they sit at the **top middle**, `--space-inline` below the floating header circles, clear of the bottom floating pair, the sticky save bar and the soft keyboard.
+- **A notice never blocks the control it covers.** The notice itself takes no pointer events, so only its own buttons and links answer a tap and every other pixel reaches the control beneath it. The open list is the one part that takes the pointer, so its own scroll works.
+- **Width and shape.** A card is at most `384px` wide (`--toast-w`), fitting inside the phone gutters when narrower. A wide card is slim: a `--space-7` badge, the words, and its actions beside them, dropping to their own line only when they do not fit. A phone keeps its actions below the words. The Desktop WhatsApp tab docks its notices in the toolbar row: a docked notice grows to `480px` and is exactly one dock tall, so it never moves the row.
+- **Close.** Wide layouts put the close in a `24px` bordered circle on the card's top right corner, `--space-1-5` past both edges, with a 44px target where a finger is possible. Phones and the docked notice keep it inside the card.
+- **Stacked, not piled.** Only the newest notice is open. Up to two older ones show as thin edges beneath it (`--toast-peek`: 8px on a phone, 4px wide and docked), each inset another `--toast-deck-step`; the rest wait out of sight. On a PC, hovering the card opens every notice, and leaving folds them again. With touch, and in the WhatsApp toolbar, **+N more** opens them and **Show less** folds them. **Clear all** is there whenever the list is open.
+- **Time on screen.** Success, information and update stay 4 seconds, a warning 6, an error 8, and a loading notice until its work ends. Plain news counts down even while folded, so a burst clears together. An error, a warning or a notice with an action waits its turn and counts only once it is in front. Hovering, keyboard focus, an open list, a swipe and a hidden window hold every countdown, and afterwards each notice keeps at least 2 seconds.
+- **Coming forward.** A folded notice that repeats, or whose work finishes, moves to the front.
+- **Movement.** The first notice slides in from the right. One that joins others settles in from just above, and a folded edge never moves on its own. An open list stays open under a still mouse while notices arrive or are closed.
+
+```mermaid
+flowchart TD
+  New["New notice"] --> Front["Shown in front, older ones fold behind it"]
+  Front -->|"PC: hover, touch: +N more"| Open["Every notice open, countdowns held"]
+  Open -->|"Mouse leaves, or Show less"| Front
+  Front -->|"Time ends, X or swipe"| Next{"Another one waiting?"}
+  Next -->|"Yes"| Front
+  Next -->|"No"| Empty["Nothing on screen"]
+  Open -->|"Clear all"| Empty
+```
+
 - **Live region.** The region announces polite notices politely and a blocking notice assertively, each atomically.
 - **Tone.** A card sits on the opaque `--popover` with `--border` (switching to `--toast-accent` at any raised contrast and OS high contrast), one muted badge tile tinted with its status glyph, a title, an optional description and at most two actions. Under forced colors it paints the system canvas with a system border.
 - **Validation errors.** An invalid submission or failed field check shows one error notification with the first specific message as its title and any remaining messages as its description. Fields keep their red invalid highlight and focus moves to the first invalid control; no inline error text appears under fields, so forms never shift. Repeated attempts update the same notification in place.

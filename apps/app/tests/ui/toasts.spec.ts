@@ -42,8 +42,51 @@ async function hoverStack(page: Page) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/**
+ * Checks whether the wide resting card sits in the empty band between the tab
+ * row and the given action button, for both title-only and title + one-line
+ * description notices.
+ */
+async function expectFitsInTopBand(
+  page: Page,
+  buttonName: string,
+  kind: "title" | "description",
+) {
+  await page.evaluate((mode) => {
+    const toast = (window as unknown as Win).__toast;
+    toast.dismiss();
+    toast.info(
+      "Saved draft",
+      mode === "description"
+        ? { duration: 0, description: "Order details updated." }
+        : { duration: 0 },
+    );
+  }, kind);
+  const card = front(page).first().locator(".toast-card");
+  await expect(card).toBeVisible();
+  // Let the slide-in settle before measuring.
+  await page.waitForTimeout(300);
+  const bar = await page.locator(".shell-topbar").boundingBox();
+  const button = await page
+    .getByRole("button", { name: buttonName, exact: true })
+    .boundingBox();
+  const box = await card.boundingBox();
+  if (!bar || !button || !box) {
+    throw new Error(`Missing geometry on ${buttonName} (${kind})`);
+  }
+  const barBottom = bar.y + bar.height;
+  expect(
+    box.y,
+    `${buttonName} (${kind}): card top ${box.y} >= topbar bottom ${barBottom}`,
+  ).toBeGreaterThanOrEqual(barBottom);
+  expect(
+    box.y + box.height,
+    `${buttonName} (${kind}): card bottom ${box.y + box.height} <= button top ${button.y}`,
+  ).toBeLessThanOrEqual(button.y);
+}
+
 test.describe("notification stack", () => {
-  test("keeps only three notices open and folds the rest into a deck that expands on demand", async ({
+  test("keeps only one notice open and folds the rest into a deck that expands on demand", async ({
     page,
     isMobile,
   }) => {
@@ -54,28 +97,268 @@ test.describe("notification stack", () => {
         toast.info(`Notice ${index}`, { duration: 0 });
       }
     });
-    await expect(front(page)).toHaveCount(3);
+    await expect(front(page)).toHaveCount(1);
     await expect(front(page).first()).toContainText("Notice 6");
     await expect(page.locator('.toast-slot[data-tier="deck"]')).toHaveCount(2);
     await expect(page.locator('.toast-slot[data-tier="hidden"]')).toHaveCount(
-      1,
+      3,
     );
     const more = page.getByRole("button", {
-      name: /Show 3 more notifications/,
+      name: /Show 5 more notifications/,
     });
-    await expect(more).toHaveText("+3 more");
 
-    if (isMobile) await more.click();
-    else await hoverStack(page);
-    await expect(front(page)).toHaveCount(6);
+    if (isMobile) {
+      await expect(more).toBeVisible();
+      await expect(more).toHaveText("+5 more");
+      await more.click();
+      await expect(front(page)).toHaveCount(6);
+      await expect(page.locator(".toast-stack")).toHaveAttribute(
+        "data-expanded",
+        "true",
+      );
+      const showLess = page.getByRole("button", { name: "Show less" });
+      const clearAll = page.getByRole("button", { name: "Clear all" });
+      await expect(showLess).toBeVisible();
+      await expect(clearAll).toBeVisible();
+
+      await showLess.click();
+      await expect(front(page)).toHaveCount(1);
+      await expect(more).toBeVisible();
+
+      await more.click();
+      await clearAll.click();
+      await expect(slots(page)).toHaveCount(0);
+    } else {
+      // With a mouse, "+N more" stays hidden and hovering the card opens all.
+      await expect(more).toBeHidden();
+      await hoverStack(page);
+      await expect(front(page)).toHaveCount(6);
+      await expect(page.locator(".toast-stack")).toHaveAttribute(
+        "data-expanded",
+        "true",
+      );
+      await expect(page.getByRole("button", { name: "Show less" })).toHaveCount(
+        0,
+      );
+      const clearAll = page.getByRole("button", { name: "Clear all" });
+      await expect(clearAll).toBeVisible();
+
+      await page.mouse.move(10, 500);
+      await expect(front(page)).toHaveCount(1);
+      await expect(page.locator(".toast-stack")).toHaveAttribute(
+        "data-expanded",
+        "false",
+      );
+
+      await hoverStack(page);
+      await expect(clearAll).toBeVisible();
+      await clearAll.click();
+      await expect(slots(page)).toHaveCount(0);
+    }
+  });
+
+  test("leaving the open list folds it and notices go away by themselves", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Pointer hover");
+    await page.clock.install();
+    await openApp(page);
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.success("First auto", { duration: 4000 });
+      toast.success("Second auto", { duration: 4000 });
+      toast.success("Third auto", { duration: 4000 });
+    });
+    await hoverStack(page);
+    await page.clock.runFor(200);
     await expect(page.locator(".toast-stack")).toHaveAttribute(
       "data-expanded",
       "true",
     );
-
-    await page.getByRole("button", { name: "Show less" }).click();
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-paused",
+      "true",
+    );
     await expect(front(page)).toHaveCount(3);
-    await expect(more).toBeVisible();
+
+    await page.mouse.move(10, 500);
+    await page.clock.runFor(250);
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-expanded",
+      "false",
+    );
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-paused",
+      "false",
+    );
+    await expect(front(page)).toHaveCount(1);
+
+    await page.clock.runFor(4_500);
+    await expect(slots(page)).toHaveCount(0);
+  });
+
+  test("after a hold ends, a notice keeps at least two seconds or its own duration if shorter", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await openApp(page);
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+
+    // Duration longer than 2000 ms: topped up to 2000 ms after hold ends.
+    await page.evaluate(() => {
+      (window as unknown as Win).__toast.success("Longer", { duration: 4000 });
+    });
+    await page.clock.runFor(3_500);
+    await expect(slots(page)).toHaveCount(1);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-paused",
+      "true",
+    );
+    await page.clock.runFor(3_000);
+    await expect(slots(page)).toHaveCount(1);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => false,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-paused",
+      "false",
+    );
+    await page.clock.runFor(1_500);
+    await expect(slots(page)).toHaveCount(1);
+    await page.clock.runFor(800);
+    await expect(slots(page)).toHaveCount(0);
+
+    // Duration shorter than 2000 ms: capped at its own duration after hold.
+    await page.evaluate(() => {
+      (window as unknown as Win).__toast.success("Shorter", { duration: 900 });
+    });
+    await page.clock.runFor(500);
+    await expect(slots(page)).toHaveCount(1);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-paused",
+      "true",
+    );
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => false,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-paused",
+      "false",
+    );
+    await page.clock.runFor(600);
+    await expect(slots(page)).toHaveCount(1);
+    await page.clock.runFor(500);
+    await expect(slots(page)).toHaveCount(0);
+  });
+
+  test("a folded notice comes to the front when it repeats, changes kind by id, or finishes a promise", async ({
+    page,
+  }) => {
+    await openApp(page);
+    // Repeat brings folded notice to front with updated count.
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Folded repeat", { duration: 0 });
+      toast.info("Top blocker", { duration: 0 });
+    });
+    await expect(front(page).first()).toContainText("Top blocker");
+    await page.evaluate(() => {
+      (window as unknown as Win).__toast.info("Folded repeat", { duration: 0 });
+    });
+    await expect(front(page).first()).toContainText("Folded repeat");
+    await expect(
+      front(page).first().locator("[data-toast-count]"),
+    ).toContainText("×2");
+
+    // Same id and same kind stays folded; kind change brings it to front.
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.dismiss();
+      toast.info("Working", { id: "job", duration: 0 });
+      toast.info("Other", { duration: 0 });
+    });
+    await expect(front(page).first()).toContainText("Other");
+    await page.evaluate(() => {
+      (window as unknown as Win).__toast.info("Still working", {
+        id: "job",
+        duration: 0,
+      });
+    });
+    await expect(front(page).first()).toContainText("Other");
+    await page.evaluate(() => {
+      (window as unknown as Win).__toast.success("Job finished", {
+        id: "job",
+        duration: 0,
+      });
+    });
+    await expect(front(page).first()).toContainText("Job finished");
+
+    // Promise settling while folded brings it to front (resolve and reject).
+    await page.evaluate(() => {
+      const win = window as unknown as Win;
+      win.__toast.dismiss();
+      const work = new Promise<string>((resolve) => {
+        win.__resolve = resolve;
+      });
+      win.__toast
+        .promise(work, {
+          loading: "Uploading...",
+          success: (value) => `Uploaded ${value}`,
+          error: "Upload failed",
+        })
+        .catch(() => undefined);
+      win.__toast.info("Distraction", { duration: 0 });
+    });
+    await expect(front(page).first()).toContainText("Distraction");
+    await page.evaluate(() =>
+      (window as unknown as Win).__resolve?.("order 42"),
+    );
+    await expect(front(page).first()).toContainText("Uploaded order 42");
+
+    await page.evaluate(() => {
+      const win = window as unknown as Win;
+      win.__toast.dismiss();
+      const work = new Promise<string>((_resolve, reject) => {
+        win.__reject = reject;
+      });
+      win.__toast
+        .promise(work, {
+          loading: "Deleting...",
+          success: "Deleted",
+          error: "Delete failed",
+        })
+        .catch(() => undefined);
+      win.__toast.info("Another distraction", { duration: 0 });
+    });
+    await expect(front(page).first()).toContainText("Another distraction");
+    await page.evaluate(() =>
+      (window as unknown as Win).__reject?.(new Error("Boom")),
+    );
+    await expect(front(page).first()).toContainText("Delete failed");
   });
 
   test("never drops an error to make room for quieter notices", async ({
@@ -214,7 +497,7 @@ test.describe("notification stack", () => {
     await page.evaluate(() => {
       const toast = (window as unknown as Win).__toast;
       toast.dismiss();
-      toast.loading("Loading kind", { duration: 0 });
+      toast.loading("Loading kind");
       toast.update("Update kind");
       toast.info("Info kind");
       toast.warning("Warning kind");
@@ -236,21 +519,75 @@ test.describe("notification stack", () => {
     // Six kinds give six distinct icon accents.
     expect(icons.size).toBe(6);
 
-    // Only the three newest count down, each for its kind's time; older ones
-    // wait in the deck.
+    // Plain success/info/update count down even when folded (4s each).
+    // Error (8s) and warning (6s) wait folded and count only when in front.
+    // Loading never expires.
     const open = (kind: string) =>
       page.locator(
         `.toast-slot:not([data-closing="true"]) .toast-card[data-kind="${kind}"]`,
       );
+    await page.clock.runFor(3_500);
+    for (const kind of kinds) {
+      await expect(open(kind)).toHaveCount(1);
+    }
+    await page.clock.runFor(1_000);
+    await expect(open("success")).toHaveCount(0);
+    await expect(open("info")).toHaveCount(0);
+    await expect(open("update")).toHaveCount(0);
+    await expect(open("error")).toHaveCount(1);
+    await expect(open("warning")).toHaveCount(1);
+    await expect(open("loading")).toHaveCount(1);
+
+    // Error moved to front at 4s and lasts 8s (closes at 12s).
+    await page.clock.runFor(7_000);
+    await expect(open("error")).toHaveCount(1);
+    await expect(open("warning")).toHaveCount(1);
+    await expect(open("loading")).toHaveCount(1);
+    await page.clock.runFor(1_000);
+    await expect(open("error")).toHaveCount(0);
+    await expect(open("warning")).toHaveCount(1);
+    await expect(open("loading")).toHaveCount(1);
+
+    // Warning moved to front at 12s and lasts 6s (closes at 18s).
+    await page.clock.runFor(5_000);
+    await expect(open("warning")).toHaveCount(1);
+    await expect(open("loading")).toHaveCount(1);
+    await page.clock.runFor(1_200);
+    await expect(open("warning")).toHaveCount(0);
+    await expect(open("loading")).toHaveCount(1);
+
+    // Loading stays on screen indefinitely.
+    await page.clock.runFor(30_000);
+    await expect(open("loading")).toHaveCount(1);
+
+    // Plain kinds with an action wait folded until they reach the front.
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.dismiss();
+      toast.success("Success with action", {
+        action: { label: "Undo", onClick: () => {} },
+      });
+      toast.info("Info with action", {
+        action: { label: "View", onClick: () => {} },
+      });
+      toast.update("Update with action", {
+        secondaryAction: { label: "Revert", onClick: () => {} },
+      });
+      toast.loading("Top blocker");
+    });
+    await page.clock.runFor(10_000);
+    await expect(open("update")).toHaveCount(1);
+    await expect(open("info")).toHaveCount(1);
+    await expect(open("success")).toHaveCount(1);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.dismiss();
+      toast.success("Success action front", {
+        action: { label: "Undo", onClick: () => {} },
+      });
+    });
     await page.clock.runFor(4_500);
     await expect(open("success")).toHaveCount(0);
-    await expect(open("warning")).toHaveCount(1);
-    await expect(open("error")).toHaveCount(1);
-    await page.clock.runFor(2_000);
-    await expect(open("warning")).toHaveCount(0);
-    await expect(open("error")).toHaveCount(1);
-    await page.clock.runFor(2_000);
-    await expect(open("error")).toHaveCount(0);
   });
 
   test("a hidden window holds every countdown", async ({ page }) => {
@@ -322,7 +659,181 @@ test.describe("notification stack", () => {
     await expect(page.locator(".toast-slot")).toHaveCount(0, { timeout: 4000 });
   });
 
-  test("the close button dismisses one notice and meets the touch minimum", async ({
+  test("shrinking an open hovered list out from under an unmoved mouse releases the hold", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Pointer hover");
+    await openApp(page);
+    const ids = await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      return [1, 2, 3, 4, 5].map((index) =>
+        toast.info(`Shrink ${index}`, { duration: 0 }),
+      );
+    });
+    await hoverStack(page);
+    const stack = page.locator(".toast-stack");
+    await expect(stack).toHaveAttribute("data-expanded", "true");
+    await expect(stack).toHaveAttribute("data-paused", "true");
+
+    // Move to the bottom-most card in the open list.
+    const bottomBox = await front(page).last().boundingBox();
+    if (!bottomBox) throw new Error("Expected bottom notice in open list");
+    await page.mouse.move(
+      bottomBox.x + bottomBox.width / 2,
+      bottomBox.y + bottomBox.height / 2,
+    );
+    await expect(stack).toHaveAttribute("data-paused", "true");
+
+    // Remove the bottom notices without moving the mouse so the list shrinks
+    // above the pointer.
+    await page.evaluate(
+      (removeIds) => {
+        const toast = (window as unknown as Win).__toast;
+        for (const id of removeIds) toast.dismiss(id);
+      },
+      ids.slice(0, 3),
+    );
+    await expect(stack).toHaveAttribute("data-paused", "false");
+  });
+
+  test("an open list stays open under a still mouse while notices come and go", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Pointer hover");
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      for (let index = 1; index <= 4; index += 1)
+        toast.info(`Still ${index}`, { duration: 0 });
+    });
+    await page.waitForTimeout(300);
+    await hoverStack(page);
+    const stack = page.locator(".toast-stack");
+    await expect(stack).toHaveAttribute("data-expanded", "true");
+    await page.evaluate(() =>
+      (window as unknown as Win).__toast.info("Late", { duration: 0 }),
+    );
+    await expect(front(page)).toHaveCount(5);
+    await page.waitForTimeout(400);
+    await expect(stack).toHaveAttribute("data-expanded", "true");
+    // The next card moves up under the mouse, so X works down the list.
+    for (const left of [4, 3, 2]) {
+      await front(page).first().locator(".toast-close").click();
+      await expect(page.locator(".toast-slot")).toHaveCount(left);
+      await page.waitForTimeout(300);
+      await expect(stack).toHaveAttribute("data-expanded", "true");
+      await expect(stack).toHaveAttribute("data-paused", "true");
+    }
+  });
+
+  test("a notice revived while it is leaving comes back into view", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.evaluate(async () => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Going", { id: "again", duration: 0 });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      toast.dismiss("again");
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      toast.error("Back", { id: "again", duration: 0 });
+    });
+    await page.waitForTimeout(500);
+    const slot = slots(page).first();
+    await expect(slot).toContainText("Back");
+    await expect(slot).toHaveCSS("opacity", "1");
+    await expect(slot).toHaveCSS("transform", "none");
+  });
+
+  test("a notice folded in the middle of a swipe holds no countdown", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "Touch swipe");
+    await openApp(page);
+    await page.evaluate(() =>
+      (window as unknown as Win).__toast.info("Swiped", { duration: 0 }),
+    );
+    await page.waitForTimeout(300);
+    const box = await page.locator(".toast-card").boundingBox();
+    if (!box) throw new Error("Missing card");
+    const cdp = await page.context().newCDPSession(page);
+    const y = box.y + box.height / 2;
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+    await touch("touchStart", box.x + 60);
+    await touch("touchMove", box.x + 75);
+    await touch("touchMove", box.x + 95);
+    const stack = page.locator(".toast-stack");
+    await expect(stack).toHaveAttribute("data-paused", "true");
+    await page.evaluate(() =>
+      (window as unknown as Win).__toast.info("Newer", { duration: 0 }),
+    );
+    await touch("touchEnd", box.x + 95);
+    await expect(stack).toHaveAttribute("data-paused", "false");
+    await expect(page.locator(".toast-card", { hasText: "Swiped" })).toHaveCSS(
+      "translate",
+      "none",
+    );
+  });
+
+  test("closing notices from the keyboard never loses the focus", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Keyboard");
+    await openApp(page);
+    const search = page.getByRole("searchbox", { name: "Search orders" });
+    await search.focus();
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Older", { duration: 0 });
+      toast.info("Newer", { duration: 0 });
+    });
+    await page.keyboard.press("F6");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".toast-slot")).toHaveCount(1);
+    await expect(front(page).locator(".toast-close")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".toast-slot")).toHaveCount(0);
+    await expect(search).toBeFocused();
+  });
+
+  test("hovering the Save order button below a resting notice does not pause it", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Pointer hover");
+    await openApp(page);
+    await page.getByRole("button", { name: "New order", exact: true }).click();
+    const save = page.getByRole("button", {
+      name: "Save order",
+      exact: true,
+    });
+    await expect(save).toBeVisible();
+    await page.evaluate(() => {
+      (window as unknown as Win).__toast.info("Draft note", { duration: 0 });
+    });
+    const card = front(page).first().locator(".toast-card");
+    await expect(card).toBeVisible();
+    await page.waitForTimeout(300);
+    const saveBox = await save.boundingBox();
+    if (!saveBox) throw new Error("Expected Save order button");
+    await page.mouse.move(saveBox.x + saveBox.width / 2, saveBox.y + 4);
+    await page.waitForTimeout(300);
+    const stack = page.locator(".toast-stack");
+    await expect(stack).toHaveAttribute("data-paused", "false");
+
+    await hoverStack(page);
+    await expect(stack).toHaveAttribute("data-paused", "true");
+  });
+
+  test("the close button dismisses one notice and matches layout sizing", async ({
     page,
     isMobile,
   }) => {
@@ -333,11 +844,46 @@ test.describe("notification stack", () => {
       toast.info("Second", { duration: 0 });
     });
     const close = page.getByRole("button", { name: "Dismiss notification" });
-    await expect(close).toHaveCount(2);
-    const box = await close.first().boundingBox();
-    expect(box?.width ?? 0).toBeGreaterThanOrEqual(isMobile ? 43.5 : 31.5);
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(isMobile ? 43.5 : 31.5);
-    await close.first().click();
+    // Only the front card exposes a visible close button when folded.
+    await expect(close).toHaveCount(1);
+    const card = front(page).first().locator(".toast-card");
+    await page.waitForTimeout(300);
+    const closeBox = await close.boundingBox();
+    const cardBox = await card.boundingBox();
+    const viewport = page.viewportSize();
+    if (!closeBox || !cardBox || !viewport) {
+      throw new Error("Missing close button or card geometry");
+    }
+    if (isMobile) {
+      expect(closeBox.width).toBeGreaterThanOrEqual(43.5);
+      expect(closeBox.height).toBeGreaterThanOrEqual(43.5);
+      expect(closeBox.x).toBeGreaterThanOrEqual(cardBox.x - 1);
+      expect(closeBox.y).toBeGreaterThanOrEqual(cardBox.y - 1);
+      expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(
+        cardBox.x + cardBox.width + 1,
+      );
+      expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(
+        cardBox.y + cardBox.height + 1,
+      );
+    } else {
+      expect(closeBox.width).toBeCloseTo(24, 0);
+      expect(closeBox.height).toBeCloseTo(24, 0);
+      // Sticks out past the card's top and right edges (about 6px from the
+      // padding box, 5px past the 1px outer border).
+      const topOut = cardBox.y - closeBox.y;
+      const rightOut =
+        closeBox.x + closeBox.width - (cardBox.x + cardBox.width);
+      expect(topOut).toBeGreaterThanOrEqual(4);
+      expect(topOut).toBeLessThanOrEqual(7);
+      expect(rightOut).toBeGreaterThanOrEqual(4);
+      expect(rightOut).toBeLessThanOrEqual(7);
+      // Fully inside the viewport.
+      expect(closeBox.x).toBeGreaterThanOrEqual(0);
+      expect(closeBox.y).toBeGreaterThanOrEqual(0);
+      expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(viewport.width);
+      expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(viewport.height);
+    }
+    await close.click();
     await expect(slots(page)).toHaveCount(1);
     await expect(slots(page).first()).toContainText("First");
   });
@@ -475,6 +1021,7 @@ test.describe("notification stack", () => {
 
   test("wraps long content inside the card without overflowing the page", async ({
     page,
+    isMobile,
   }) => {
     await openApp(page);
     await page.evaluate(() => {
@@ -490,20 +1037,46 @@ test.describe("notification stack", () => {
     });
     const card = page.locator(".toast-card");
     await expect(card).toBeVisible();
-    const metrics = await page.evaluate(() => {
+    const metrics = await page.evaluate((mobile) => {
       const element = document.querySelector<HTMLElement>(".toast-card");
+      const body = document.querySelector<HTMLElement>(".toast-body");
       const description =
         document.querySelector<HTMLElement>(".toast-description");
-      if (!element || !description) throw new Error("Missing toast");
+      const actions = document.querySelector<HTMLElement>(".toast-actions");
+      const close = document.querySelector<HTMLElement>(".toast-close");
+      if (!element || !body || !description || !actions) {
+        throw new Error("Missing toast");
+      }
+      const cardRect = element.getBoundingClientRect();
+      const borderRight =
+        Number.parseFloat(getComputedStyle(element).borderRightWidth) || 0;
+      const innerRight = cardRect.right - borderRight;
+      // On wide, the corner close circle intentionally overhangs the padding
+      // box by 6px, which contributes to scrollWidth. Content itself must stay
+      // strictly inside the card.
+      const closeOverhang = close
+        ? Math.max(
+            0,
+            Math.ceil(close.getBoundingClientRect().right - innerRight),
+          )
+        : 0;
+      const allowedOverhang = mobile ? 0 : Math.min(closeOverhang, 7);
       return {
-        width: element.getBoundingClientRect().width,
+        width: cardRect.width,
         overflowX: element.scrollWidth - element.clientWidth,
+        allowedOverhang,
+        bodyOverflowX: body.scrollWidth - body.clientWidth,
+        bodyOutside: body.getBoundingClientRect().right - innerRight,
+        actionsOutside: actions.getBoundingClientRect().right - innerRight,
         descriptionHeight: description.getBoundingClientRect().height,
         pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
       };
-    });
+    }, isMobile);
     expect(metrics.width).toBeLessThanOrEqual(385);
-    expect(metrics.overflowX).toBeLessThanOrEqual(0);
+    expect(metrics.overflowX).toBeLessThanOrEqual(metrics.allowedOverhang);
+    expect(metrics.bodyOverflowX).toBeLessThanOrEqual(0);
+    expect(metrics.bodyOutside).toBeLessThanOrEqual(0.5);
+    expect(metrics.actionsOutside).toBeLessThanOrEqual(0.5);
     expect(metrics.pageOverflow).toBeLessThanOrEqual(0);
     // Three clamped lines of meta text, not the whole paragraph.
     expect(metrics.descriptionHeight).toBeLessThan(70);
@@ -565,6 +1138,23 @@ test.describe("notification stack", () => {
       expect(box.x).toBeGreaterThan(viewport.width / 2);
       expect(box.width).toBeLessThanOrEqual(385);
     }
+  });
+
+  test("wide resting notices sit between the tab row and the first control line", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Wide band placement");
+    await openApp(page);
+    await expectFitsInTopBand(page, "New order", "title");
+    await expectFitsInTopBand(page, "New order", "description");
+
+    await page.getByRole("button", { name: "New order", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Save order", exact: true }),
+    ).toBeVisible();
+    await expectFitsInTopBand(page, "Save order", "title");
+    await expectFitsInTopBand(page, "Save order", "description");
   });
 
   test("a notice never blocks the control under it", async ({

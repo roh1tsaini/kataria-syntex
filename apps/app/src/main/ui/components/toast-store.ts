@@ -58,9 +58,10 @@ type ToastState = {
 };
 
 /** Notices fully shown at once; older ones collapse into the deck. */
-export const MAX_VISIBLE_TOASTS = 3;
-/** Notices fully shown while the stack is docked in a toolbar row. */
-export const MAX_DOCKED_TOASTS = 1;
+export const MAX_VISIBLE_TOASTS = 1;
+/** The least a notice still has on screen once a hold ends, so one that was
+ *  nearly over does not vanish the moment the pointer leaves it. */
+const MIN_AFTER_HOLD_MS = 2000;
 /** Notices kept at all; the least important oldest one leaves first. */
 const MAX_STORED = 8;
 /** Safety net: a closing notice is removed even if no exit animation reports in. */
@@ -113,15 +114,23 @@ function isLive(notice: ToastNotice) {
   return !notice.closing;
 }
 
-function visibleLimit() {
-  return state.docked ? MAX_DOCKED_TOASTS : MAX_VISIBLE_TOASTS;
+/** Losing one of these unseen costs the person something: a problem to fix or
+ *  an offer such as Undo. */
+function needsAttention(notice: ToastNotice) {
+  return (
+    notice.kind === "error" ||
+    notice.kind === "warning" ||
+    notice.action !== undefined ||
+    notice.secondaryAction !== undefined
+  );
 }
 
-/** Only the notices fully on screen count down, so none expires unseen. */
+/** Plain news counts down wherever it is, so a burst clears together. A
+ *  notice that needs attention waits in the deck until it is in front. */
 function shouldRun(notice: ToastNotice, rank: number) {
   return (
     isLive(notice) &&
-    rank < visibleLimit() &&
+    (rank < MAX_VISIBLE_TOASTS || !needsAttention(notice)) &&
     Number.isFinite(notice.duration) &&
     pauseReasons.size === 0
   );
@@ -155,7 +164,11 @@ function syncTimers() {
       continue;
     }
     if (running.has(notice.id)) continue;
-    const left = remaining.get(notice.id) ?? notice.duration;
+    const held = remaining.get(notice.id);
+    const left =
+      held === undefined
+        ? notice.duration
+        : Math.min(notice.duration, Math.max(held, MIN_AFTER_HOLD_MS));
     const id = notice.id;
     running.set(id, {
       endsAt: Date.now() + left,
@@ -179,11 +192,10 @@ function setPaused(reason: PauseReason, on: boolean) {
 }
 
 /** Docks the stack into the Desktop WhatsApp toolbar row, or returns it to
- *  its usual place. Folded notices hold their countdowns while docked. */
+ *  its usual place. */
 export function setToastsDocked(docked: boolean) {
   if (state.docked === docked) return;
   commit({ docked });
-  syncTimers();
 }
 
 /** Hovering, focusing or touching the stack holds every countdown. */
@@ -303,13 +315,23 @@ function triggerToastHaptic(kind: ToastKind) {
   else if (kind === "warning") hapticWarning();
 }
 
+/** Swaps a notice for its new version: in place when it is in front, brought to
+ *  the front when it was folded into the deck. */
+function replaceInView(old: ToastNotice, next: ToastNotice) {
+  const rank = state.items.filter(isLive).reverse().indexOf(old);
+  return rank < MAX_VISIBLE_TOASTS
+    ? state.items.map((notice) => (notice === old ? next : notice))
+    : [...state.items.filter((notice) => notice !== old), next];
+}
+
 function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
   const { id: requestedId, duration, ...content } = options;
   const total = duration ?? DEFAULT_DURATION[kind];
   const fullDuration = total > 0 ? total : Infinity;
   const base = { ...content, kind, title, duration: fullDuration };
 
-  // Same id: change that notice where it is, and keep it at the same place.
+  // Same id: change that notice where it is. One folded into the deck comes
+  // forward when its kind changes, so a finished save is not missed.
   const existing =
     requestedId === undefined
       ? undefined
@@ -325,7 +347,10 @@ function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
       closing: false,
     };
     commit({
-      items: state.items.map((notice) => (notice === existing ? next : notice)),
+      items:
+        existing.kind !== kind
+          ? replaceInView(existing, next)
+          : state.items.map((notice) => (notice === existing ? next : notice)),
       // A new look at the same words stays silent; a new message is announced.
       ...(existing.kind !== kind || existing.title !== title
         ? announce(next)
@@ -359,13 +384,7 @@ function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
     };
     // One that was folded into the deck comes forward so the repeat is seen;
     // one already showing stays put, so nothing else has to move.
-    const rank = state.items.filter(isLive).reverse().indexOf(twin);
-    commit({
-      items:
-        rank < visibleLimit()
-          ? state.items.map((notice) => (notice === twin ? next : notice))
-          : [...state.items.filter((notice) => notice !== twin), next],
-    });
+    commit({ items: replaceInView(twin, next) });
     syncTimers();
     return twin.id;
   }

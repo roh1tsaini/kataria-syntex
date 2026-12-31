@@ -24,32 +24,28 @@
 
 @media (width >= 768px) {
   .toast-region {
-    /* Wide: the tab row and the work-area border are the chrome above, and
-       the page header action row sits one page-top-gap beneath them. The
-       stack starts below that action row so a notice never covers Save. The
-       gutter inset clears the work tabs and the native window
-       buttons. */
+    /* Wide: every page keeps an empty band between the tab row and its first
+       line of controls. The stack rests inside that band, so it never covers
+       a tab, the native window buttons, Save or the page's main button. */
     --toast-top: calc(
       max(var(--safe-area-inset-top), var(--tl-inset)) + var(--app-bar-h) +
-        var(--border-w) + var(--page-top-gap) +
-        max(var(--control-h), calc(var(--text-page) * 1.15))
+        var(--border-w) + var(--space-1)
     );
-    right: max(var(--gutter), var(--safe-area-inset-right));
+    --toast-edge: calc(
+      max(var(--gutter), var(--safe-area-inset-right)) + var(--space-3)
+    );
+    right: var(--toast-edge);
     left: auto;
     translate: none;
     width: min(var(--toast-w), calc(100vw - var(--gutter) * 2));
     transition: right var(--duration-navigation) var(--ease-surface);
   }
   :root[data-calculator-right="true"] .toast-region:not([data-docked]) {
-    right: calc(
-      max(var(--gutter), var(--safe-area-inset-right)) +
-        var(--calculator-dock-w)
-    );
+    right: calc(var(--toast-edge) + var(--calculator-dock-w));
     width: min(
       var(--toast-w),
       calc(
-        100vw - var(--calculator-dock-w) - var(--sidebar-collapsed-w) -
-          var(--gutter) * 2
+        100vw - var(--calculator-dock-w) - var(--sidebar-w) - var(--toast-edge)
       )
     );
   }
@@ -132,6 +128,10 @@
   position: absolute;
   right: var(--toast-bleed);
   left: var(--toast-bleed);
+}
+
+.toast-slot[data-closing="true"] :is(a, button) {
+  pointer-events: none;
 }
 
 .toast-slot[data-tier="hidden"] {
@@ -243,6 +243,7 @@
 }
 
 .toast-body {
+  grid-column: 2;
   display: flex;
   min-width: 0;
   min-height: var(--toast-tile);
@@ -288,6 +289,8 @@
 }
 
 .toast-actions {
+  grid-column: 2 / -1;
+  grid-row: 2;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -301,7 +304,97 @@
   max-width: none;
   height: var(--touch-min);
   min-height: 0;
+  grid-column: 3;
+  grid-row: 1;
   margin: calc((var(--toast-tile) - var(--touch-min)) / 2);
+}
+
+/* Wide: a slim card whose actions sit beside the words, with the close circle
+   on its top right corner. Actions drop to their own line only when they and
+   the words cannot share one. */
+@media (width >= 768px) {
+  .toast-region:not([data-docked]) {
+    --toast-tile: var(--space-7);
+    --toast-peek: var(--space-1);
+    --toast-close-size: 24px;
+    --toast-close-out: var(--space-1-5);
+  }
+  .toast-region:not([data-docked]) .toast-list {
+    gap: var(--space-2-5);
+  }
+  .toast-region:not([data-docked]) .toast-slot[data-tier="deck"] {
+    margin-top: calc(-1 * var(--space-2-5));
+  }
+  .toast-region:not([data-docked])
+    .toast-slot:not([data-tier="deck"])
+    .toast-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1-5) var(--space-2-5);
+    /* The right side keeps words and actions clear of the corner circle. */
+    padding: var(--space-1-5)
+      calc(var(--toast-close-size) - var(--toast-close-out) + var(--space-1))
+      var(--space-1-5) var(--space-2);
+  }
+  .toast-region:not([data-docked]) .toast-body {
+    flex: 1 1 128px;
+  }
+  .toast-region:not([data-docked]) .toast-description {
+    margin-top: 0;
+    line-height: var(--leading-heading);
+  }
+  .toast-region:not([data-docked]) .toast-actions {
+    max-width: 100%;
+    margin-block: 0;
+    margin-inline-start: auto;
+  }
+  .toast-region:not([data-docked]) .toast-close[data-slot="button"] {
+    position: absolute;
+    top: calc(-1 * var(--toast-close-out));
+    right: calc(-1 * var(--toast-close-out));
+    width: var(--toast-close-size);
+    min-width: 0;
+    height: var(--toast-close-size);
+    margin: 0;
+    border: var(--border-w) solid var(--control-border);
+    background: var(--popover);
+    color: var(--muted-foreground);
+  }
+  .toast-region:not([data-docked]) .toast-close[data-slot="button"]:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+  .toast-region:not([data-docked]) .toast-close[data-slot="button"] svg {
+    width: 14px;
+    height: 14px;
+  }
+  .toast-region:not([data-docked]) .toast-footer {
+    justify-content: flex-end;
+  }
+}
+
+/* A finger needs the full touch target around the small corner circle. */
+@media (width >= 768px) and (any-pointer: coarse) {
+  .toast-region:not([data-docked]) {
+    /* Room for that target inside the scrolling open list. */
+    --toast-bleed: var(--space-4);
+  }
+  .toast-region:not([data-docked]) .toast-close[data-slot="button"]::after {
+    position: absolute;
+    inset: calc((var(--toast-close-size) - 44px) / 2);
+    content: "";
+  }
+}
+
+/* With a mouse, hovering the deck opens it, so the button that opens it by tap
+   would only cover more of the page. */
+@media (width >= 768px) and (hover: hover) and (not (any-pointer: coarse)) {
+  .toast-region:not([data-docked])
+    .toast-stack:not([data-expanded="true"])
+    .toast-footer {
+    display: none;
+  }
 }
 
 .toast-footer {

@@ -29,7 +29,6 @@ import {
 import {
   dismissNewestToast,
   finishToastExit,
-  MAX_DOCKED_TOASTS,
   MAX_VISIBLE_TOASTS,
   setToastPaused,
   toast,
@@ -70,6 +69,9 @@ const OFFSCREEN = "translateX(calc(100% + var(--gutter)))";
 /** Docked in a toolbar row, a notice only drifts in, so it never sweeps
  *  across the toolbar's own buttons. */
 const DOCKED_OFFSET = "translateX(16px)";
+/** With other notices already there, a card settles in from just above, so the
+ *  one it covers is never bare while it crosses the screen. */
+const STACKED_OFFSET = "translateY(calc(-1 * var(--space-3)))";
 /** Moving this far, or flicking this fast, to the right dismisses a notice. */
 const SWIPE_DISTANCE = 72;
 const SWIPE_VELOCITY = 0.5;
@@ -87,19 +89,15 @@ type Tier = "front" | "deck" | "hidden";
 type Placed = { notice: ToastNotice; tier: Tier; level: number };
 
 /** Newest first. Leaving notices keep their place but stop counting. */
-function place(
-  items: readonly ToastNotice[],
-  expanded: boolean,
-  limit: number,
-): Placed[] {
+function place(items: readonly ToastNotice[], expanded: boolean): Placed[] {
   let rank = 0;
   return [...items].reverse().map((notice) => {
     if (notice.closing) return { notice, tier: "front", level: 0 };
     const current = rank++;
-    if (expanded || current < limit) {
+    if (expanded || current < MAX_VISIBLE_TOASTS) {
       return { notice, tier: "front", level: 0 };
     }
-    const level = current - limit + 1;
+    const level = current - MAX_VISIBLE_TOASTS + 1;
     return { notice, tier: level <= DECK_LAYERS ? "deck" : "hidden", level };
   });
 }
@@ -147,6 +145,11 @@ const ToastCard = memo(function ToastCard({
     moved: boolean;
   } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  // Stable, so a re-render never looks like the slot left and came back.
+  const slotRef = useCallback(
+    (element: HTMLLIElement | null) => register(notice.id, element),
+    [notice.id, register],
+  );
   const action = notice.action;
   const secondaryAction = notice.secondaryAction;
 
@@ -178,6 +181,7 @@ const ToastCard = memo(function ToastCard({
   // moves the newest notice away.
   useEffect(() => {
     if (tier !== "front" || notice.closing) return;
+    const slotCard = cardRef.current;
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length !== 1) return;
       const card = cardRef.current;
@@ -271,6 +275,14 @@ const ToastCard = memo(function ToastCard({
       window.removeEventListener("touchmove", onTouchMove, true);
       window.removeEventListener("touchend", endSwipe, true);
       window.removeEventListener("touchcancel", endSwipe, true);
+      // A newer notice can fold this one mid-swipe, and then no touchend is
+      // heard: end the hold and put the card back where it belongs.
+      if (swipe.current?.active) {
+        setToastPaused("drag", false);
+        slotCard?.style.removeProperty("translate");
+        slotCard?.style.removeProperty("opacity");
+      }
+      swipe.current = null;
     };
   }, [tier, notice.closing, notice.id, reduced]);
 
@@ -286,7 +298,7 @@ const ToastCard = memo(function ToastCard({
 
   return (
     <li
-      ref={(element) => register(notice.id, element)}
+      ref={slotRef}
       className="toast-slot"
       data-tier={tier}
       data-closing={notice.closing ? "true" : undefined}
@@ -321,29 +333,29 @@ const ToastCard = memo(function ToastCard({
           {notice.description && (
             <div className="toast-description">{notice.description}</div>
           )}
-          {(action || secondaryAction) && (
-            <div className="toast-actions">
-              {action && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => runAction(notice, action)}
-                >
-                  {action.label}
-                </Button>
-              )}
-              {secondaryAction && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => runAction(notice, secondaryAction)}
-                >
-                  {secondaryAction.label}
-                </Button>
-              )}
-            </div>
-          )}
         </div>
+        {(action || secondaryAction) && (
+          <div className="toast-actions">
+            {action && (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => runAction(notice, action)}
+              >
+                {action.label}
+              </Button>
+            )}
+            {secondaryAction && (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => runAction(notice, secondaryAction)}
+              >
+                {secondaryAction.label}
+              </Button>
+            )}
+          </div>
+        )}
         <Button
           size="icon-xs"
           variant="ghost"
@@ -370,6 +382,7 @@ export const Toaster = memo(function Toaster() {
   const [touched, setTouched] = useState(0);
   const regionRef = useRef<HTMLElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const lastMotionKey = useRef<string | null>(null);
   const slots = useRef(new Map<ToastId, HTMLLIElement>());
   const tops = useRef(new Map<ToastId, number>());
@@ -387,18 +400,18 @@ export const Toaster = memo(function Toaster() {
   // Whether the pointer is over the stack right now. The notices take no
   // pointer events, so this is read from the window instead of from `:hover`.
   const hoverInside = useRef(false);
+  const lastMouse = useRef<{ x: number; y: number } | null>(null);
   const enterTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
 
-  const limit = docked ? MAX_DOCKED_TOASTS : MAX_VISIBLE_TOASTS;
   const live = items.filter((notice) => !notice.closing);
-  const hasDeck = live.length > limit;
+  const hasDeck = live.length > MAX_VISIBLE_TOASTS;
   // Docked, the open stack reaches past its row, so only a deliberate
   // "+N more" opens it; hovering or tabbing through never does.
   const expanded =
     hasDeck && !foldedByUser && (docked ? pinned : hover || focus || pinned);
-  const placed = place(items, expanded, limit);
+  const placed = place(items, expanded);
   const motionKey = JSON.stringify([
     expanded,
     docked,
@@ -416,10 +429,10 @@ export const Toaster = memo(function Toaster() {
       notice.secondaryAction?.label ?? "",
     ]),
   ]);
-  const hiddenCount = Math.max(live.length - limit, 0);
+  const hiddenCount = Math.max(live.length - MAX_VISIBLE_TOASTS, 0);
   const hiddenErrors = [...live]
     .reverse()
-    .slice(limit)
+    .slice(MAX_VISIBLE_TOASTS)
     .filter((notice) => notice.kind === "error").length;
 
   // The hold is two stores (this component's own flag and the toast store's
@@ -436,6 +449,23 @@ export const Toaster = memo(function Toaster() {
   const holdPinned = useCallback((next: boolean) => {
     setPinned(next);
     setToastPaused("pinned", next);
+  }, []);
+  // The resting stack answers only from its cards: the bleed around them can
+  // reach the page's own Save button. The open list takes the pointer itself,
+  // so there the whole surface counts, gaps and footer included.
+  const pointerOverStack = useCallback(() => {
+    const stack = stackRef.current;
+    const mouse = lastMouse.current;
+    const surface =
+      stack?.dataset.expanded === "true" ? stack : listRef.current;
+    if (!surface || !mouse) return false;
+    const rect = surface.getBoundingClientRect();
+    return (
+      mouse.x >= rect.left &&
+      mouse.x <= rect.right &&
+      mouse.y >= rect.top &&
+      mouse.y <= rect.bottom
+    );
   }, []);
   // Never leave a hold behind if the stack unmounts mid-hover.
   useEffect(
@@ -458,14 +488,8 @@ export const Toaster = memo(function Toaster() {
     const over = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return false;
       if (performance.now() - lastTouchEndRef.current < 600) return false;
-      const rect = stackRef.current?.getBoundingClientRect();
-      if (!rect) return false;
-      return (
-        event.clientX >= rect.left &&
-        event.clientX <= rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY <= rect.bottom
-      );
+      lastMouse.current = { x: event.clientX, y: event.clientY };
+      return pointerOverStack();
     };
     const release = () => {
       hoverInside.current = false;
@@ -495,23 +519,49 @@ export const Toaster = memo(function Toaster() {
     return () => {
       window.removeEventListener("pointermove", onPointerMove, true);
       window.removeEventListener("pointerout", onPointerOut);
-      hoverInside.current = false;
     };
-  }, [items.length, holdPointer]);
+  }, [items.length, holdPointer, pointerOverStack]);
 
   // Removing the element under the pointer or focus sends no leave or blur
   // event, so a hold would stay on forever. Check the real state after changes.
   useEffect(() => {
     const region = regionRef.current;
+    // A keyboard press can remove the very button that holds focus. Move on to
+    // the notice in front, else back to where the person came from.
+    if (focus && document.activeElement === document.body) {
+      const next =
+        region?.querySelector<HTMLElement>(
+          '.toast-slot[data-tier="front"]:not([data-closing="true"]) .toast-close',
+        ) ?? returnFocus.current;
+      if (next instanceof HTMLElement) next.focus();
+    }
     if (items.length === 0) {
+      hoverInside.current = false;
+      clearTimeout(enterTimer.current);
       holdPointer(false);
       holdFocus(false);
       holdPinned(false);
       return;
     }
     if (focus && !region?.contains(document.activeElement)) holdFocus(false);
-    if (hover && !hoverInside.current) holdPointer(false);
-  }, [items, focus, hover, holdPointer, holdFocus, holdPinned]);
+    // Dismissing notices one by one shrinks the open list away from a mouse
+    // that has not moved, so no move event ends the hold.
+    if (hoverInside.current && !pointerOverStack()) {
+      hoverInside.current = false;
+      clearTimeout(enterTimer.current);
+      clearTimeout(leaveTimer.current);
+      leaveTimer.current = setTimeout(() => holdPointer(false), LEAVE_DELAY);
+    }
+  }, [
+    items,
+    expanded,
+    focus,
+    hover,
+    holdPointer,
+    holdFocus,
+    holdPinned,
+    pointerOverStack,
+  ]);
   // A modal dialog marks everything outside its portal aria-hidden, including
   // this fixed stack. The notices sit above the overlay and stay usable, so
   // keep the region in the accessibility tree while it holds notices.
@@ -579,8 +629,9 @@ export const Toaster = memo(function Toaster() {
     slots.current.forEach((element, id) => {
       if (element.dataset.closing !== "true" || exiting.current.has(id)) return;
       exiting.current.add(id);
-      // A notice that was never on screen leaves at once; it has no place to slide from.
-      if (tiers.current.get(id) === "hidden") {
+      // A folded notice shows at most a thin edge, so it leaves at once instead
+      // of growing into a full card to slide away.
+      if (tiers.current.get(id) !== "front") {
         finishToastExit(id);
         return;
       }
@@ -604,6 +655,9 @@ export const Toaster = memo(function Toaster() {
 
     const nextTops = new Map<ToastId, number>();
     const nextTiers = new Map<ToastId, Tier>();
+    placed.forEach(({ notice, tier }) => {
+      if (!notice.closing) nextTiers.set(notice.id, tier);
+    });
     const stackTop = stack.getBoundingClientRect().top;
     const scrolled = stack.scrollTop;
     // Measure every live slot before starting or changing any live animation.
@@ -619,7 +673,6 @@ export const Toaster = memo(function Toaster() {
     positions.forEach(({ notice, tier, element, current, top }) => {
       const before = tops.current.get(notice.id);
       nextTops.set(notice.id, top);
-      nextTiers.set(notice.id, tier);
 
       if (before === undefined) {
         // A notice revived by id while it was still leaving reuses its slot:
@@ -636,15 +689,29 @@ export const Toaster = memo(function Toaster() {
             card.style.removeProperty("opacity");
           }
         }
+        // An edge coming out from under the deck is simply there.
+        if (tier === "deck") return;
+        const from =
+          live.length > 1 && !docked
+            ? STACKED_OFFSET
+            : `${offscreen} scale(0.96)`;
         element.animate(
           reduced
             ? [{ opacity: 0 }, { opacity: 1 }]
             : [
-                { opacity: 0, transform: `${offscreen} scale(0.96)` },
+                { opacity: 0, transform: from },
                 { opacity: 1, transform: "none" },
               ],
           { duration: slide.duration, easing: slide.easing },
         );
+        return;
+      }
+      // A folded card is a bare edge. Moving it would show it as an empty box,
+      // so it takes its place at once under the card in front.
+      if (tier === "deck") {
+        element.getAnimations().forEach((animation) => {
+          if (animation.id === "toast-flip") animation.cancel();
+        });
         return;
       }
       const delta = before + current - top;
@@ -675,7 +742,7 @@ export const Toaster = memo(function Toaster() {
   });
 
   const showMore = () => {
-    clearTimeout(leaveTimer.current);
+    setFoldedByUser(false);
     holdPinned(true);
     setTouched((count) => count + 1);
   };
@@ -770,8 +837,11 @@ export const Toaster = memo(function Toaster() {
           onFocus={(event) => {
             // Only keyboard focus opens the deck; a tap on Close must not.
             if (!event.target.matches(":focus-visible")) return;
+            // No related target means focus was moved here after its button
+            // left, so the place to return to still stands.
             if (
-              !regionRef.current?.contains(event.relatedTarget as Node | null)
+              event.relatedTarget &&
+              !regionRef.current?.contains(event.relatedTarget as Node)
             ) {
               returnFocus.current = event.relatedTarget;
             }
@@ -791,7 +861,7 @@ export const Toaster = memo(function Toaster() {
             data-expanded={expanded}
             data-paused={paused}
           >
-            <ol className="toast-list" aria-label="Notifications">
+            <ol ref={listRef} className="toast-list" aria-label="Notifications">
               {placed.map(({ notice, tier, level }, index) => (
                 <ToastCard
                   key={notice.id}
@@ -809,17 +879,20 @@ export const Toaster = memo(function Toaster() {
               <div className="toast-footer">
                 {expanded ? (
                   <>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      aria-expanded="true"
-                      onClick={() => {
-                        holdPinned(false);
-                        setFoldedByUser(true);
-                      }}
-                    >
-                      Show less
-                    </Button>
+                    {/* A list opened by hover or focus closes by leaving it. */}
+                    {pinned && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        aria-expanded="true"
+                        onClick={() => {
+                          holdPinned(false);
+                          setFoldedByUser(true);
+                        }}
+                      >
+                        Show less
+                      </Button>
+                    )}
                     <Button
                       size="xs"
                       variant="outline"
