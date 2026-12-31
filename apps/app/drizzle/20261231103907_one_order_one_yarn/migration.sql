@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS `job_work_lot_orders` (
 	`order_id` varchar(36) NOT NULL,
 	`cones` int,
 	`position` int NOT NULL,
-	CONSTRAINT `PRIMARY` PRIMARY KEY(`lot_id`,`position`),
+	CONSTRAINT PRIMARY KEY(`lot_id`,`position`),
 	INDEX `idx_jw_lot_orders_order` (`order_id`)
 );--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `delivery_lines` (

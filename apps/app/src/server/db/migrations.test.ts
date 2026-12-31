@@ -701,3 +701,11 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
     }
   });
 });
+
+test("no migration names a constraint PRIMARY, which TiDB refuses", () => {
+  for (const migration of readMigrationFiles({
+    migrationsFolder: DRIZZLE_FOLDER,
+  }))
+    for (const statement of migration.sql)
+      expect(statement).not.toMatch(/CONSTRAINT\s+`PRIMARY`/i);
+});
