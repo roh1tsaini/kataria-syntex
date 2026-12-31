@@ -89,6 +89,14 @@ type SetAuthState = (
   partial: Partial<AuthState> | ((state: AuthState) => Partial<AuthState>),
 ) => void;
 
+/**
+ * The server accepted the session but this build cannot read the profile: the
+ * app is out of date. It is never a 401, which would sign the person out.
+ */
+function unreadableProfile(): ApiError {
+  return new ApiError(426, "update_required");
+}
+
 async function applySession(
   set: SetAuthState,
   payload: SessionPayload,
@@ -98,7 +106,8 @@ async function applySession(
   // "loading" with nothing left to reconcile it.
   const user = parseAuthUser(payload.user);
   const { token } = payload;
-  if (!user || !/^[A-Za-z0-9_-]{43}$/.test(token))
+  if (!user) throw unreadableProfile();
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token))
     throw new ApiError(401, "unauthorized");
   // A fresh login supersedes any in-flight bootstrap reconciliation.
   const generation = ++bootstrapGeneration;
@@ -190,7 +199,7 @@ async function reconcileSession(generation: number): Promise<void> {
     const me = await api<MePayload>("/auth/me", {});
     if (generation !== bootstrapGeneration) return;
     const user = parseAuthUser(me.user);
-    if (!user) throw new ApiError(401, "unauthorized");
+    if (!user) throw unreadableProfile();
     const previous = useAuth.getState().user;
     if (previous && sameProfile(previous, user)) return;
     // A role or access change wipes the rows too: what was read under the old

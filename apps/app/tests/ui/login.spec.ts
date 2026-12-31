@@ -360,3 +360,26 @@ test("an uncertain start retries the same request identity", async ({
   expect(requests).toHaveLength(2);
   expect(requests[0]).toEqual(requests[1]);
 });
+
+test("an app too old to sign in is asked to update, not signed out", async ({
+  page,
+}, info) => {
+  await guest(page);
+  await page.route("**/api/auth/login/start", (route) =>
+    route.fulfill({
+      status: 426,
+      json: { error: "update_required", minVersion: "9999.0" },
+    }),
+  );
+  await page.goto("/auth");
+  await page.getByRole("button", { name: "Email", exact: true }).click();
+  await page.getByLabel("Email", { exact: true }).fill("operator");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Update required" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button")).toHaveCount(1);
+  await expect(page.getByText("Your session expired")).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("update-required.png") });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: info.outputPath("update-required-dark.png") });
+});

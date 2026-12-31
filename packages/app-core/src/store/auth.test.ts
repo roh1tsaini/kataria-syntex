@@ -142,6 +142,23 @@ test("bootstrap clears a cached session only after an explicit 401", async () =>
   expect(tokenWrites).toEqual([null]);
 });
 
+test("a profile this build cannot read never ends the session", async () => {
+  const { values, tokenWrites } = configureSessionCache();
+  spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({ user: { ...cachedUser, access: { orders: "view" } } }),
+  );
+
+  await useAuth.getState().bootstrap();
+
+  expect(useAuth.getState()).toMatchObject({
+    status: "authed",
+    user: cachedUser,
+    endedReason: null,
+  });
+  expect(values.has("offline.session.v1")).toBe(true);
+  expect(tokenWrites).toEqual([]);
+});
+
 test("a cold 401 stays a plain signed-out visit", async () => {
   const { values, tokenWrites } = configureSessionCache(false);
   spyOn(globalThis, "fetch").mockResolvedValue(

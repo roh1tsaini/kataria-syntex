@@ -6,12 +6,10 @@
  * pile of parse failures after a breaking deploy.
  *
  * Exempt from the gate: the health probes (updaters and monitors poll
- * them before anything else) and only the unauthenticated auth entry
- * points plus session display/sign-out (config, me, logout) that an
- * outdated client needs to show the update dialog or sign out.
- * Authenticated endpoints (qr approve/info, devices, diagnostics) are
- * deliberately NOT exempt: a client below the floor gets 426 there like
- * everywhere else.
+ * them before anything else), the sign-in configuration and sign-out.
+ * The profile read and every sign-in step are gated: a client that cannot
+ * read the current profile treats it as a dead session, so it must see the
+ * update dialog before it signs its person out or spends a code.
  */
 import type { MiddlewareHandler } from "hono";
 import { compareSemver } from "@kataria-syntex/shared/semver";
@@ -23,12 +21,7 @@ import { apiError } from "./api-error";
 const EXEMPT_PATHS = new Set([
   "/api/health",
   "/api/auth/config",
-  "/api/auth/me",
   "/api/auth/logout",
-  "/api/auth/login/start",
-  "/api/auth/login/claim",
-  "/api/auth/qr/start",
-  "/api/auth/qr/status",
 ]);
 
 export const versionGate: MiddlewareHandler<{ Bindings: Env }> = async (

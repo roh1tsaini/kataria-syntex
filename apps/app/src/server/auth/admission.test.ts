@@ -169,6 +169,7 @@ describe("pending login admission", () => {
           headers: {
             "Content-Type": "application/json",
             "X-Device-Fingerprint": installation,
+            "X-App-Version": APP_VERSION,
           },
         },
         { TOTP_ENCRYPTION_KEY: key } as Env,

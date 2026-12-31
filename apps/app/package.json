@@ -1,7 +1,7 @@
 {
   "name": "@kataria-syntex/threads",
-  "version": "2.34",
-  "minAppVersion": "0.71",
+  "version": "2.35",
+  "minAppVersion": "2.34",
   "minNativeVersionCode": 2031000,
   "private": true,
   "type": "module",

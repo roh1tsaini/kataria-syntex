@@ -67,12 +67,17 @@ describe("real Hono API boundary without database credentials", () => {
     },
   );
   test.each([
+    ["GET", "/api/auth/me"],
+    ["POST", "/api/auth/login/start"],
+    ["POST", "/api/auth/login/claim"],
+    ["POST", "/api/auth/qr/start"],
+    ["POST", "/api/auth/qr/status"],
     ["GET", "/api/auth/devices"],
     ["DELETE", "/api/auth/devices/device-id"],
     ["GET", "/api/auth/qr/info?id=request-1"],
     ["POST", "/api/auth/qr/approve"],
   ])(
-    "authenticated %s %s below the floor receives 426",
+    "sign-in and session %s %s below the floor receives 426",
     async (method, path) => {
       const response = await app.request(path, { method });
       expect(response.status).toBe(426);
@@ -85,14 +90,9 @@ describe("real Hono API boundary without database credentials", () => {
   test.each([
     ["GET", "/api/health", 200],
     ["GET", "/api/auth/config", 200],
-    ["GET", "/api/auth/me", 401],
     ["POST", "/api/auth/logout", 401],
-    ["POST", "/api/auth/login/start", 400],
-    ["POST", "/api/auth/login/claim", 400],
-    ["POST", "/api/auth/qr/start", 400],
-    ["POST", "/api/auth/qr/status", 400],
   ])(
-    "login, health and session-check %s %s stay reachable below the floor",
+    "health, configuration and sign-out %s %s stay reachable below the floor",
     async (method, path, expected) => {
       const response = await app.request(path, { method }, {} as Env);
       expect(response.status).toBe(expected);
@@ -321,11 +321,6 @@ describe("auth error responses stay neutral", () => {
   } as Env;
 
   test.each([
-    ["POST", "/api/auth/login/start", 400],
-    ["POST", "/api/auth/login/claim", 400],
-    ["POST", "/api/auth/qr/start", 400],
-    ["POST", "/api/auth/qr/status", 400],
-    ["GET", "/api/auth/me", 401],
     ["POST", "/api/auth/logout", 401],
     ["GET", "/api/auth/devices", 401],
     ["GET", "/api/auth/qr/info?id=request-1", 401],

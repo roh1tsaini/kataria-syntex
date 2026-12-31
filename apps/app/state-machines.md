@@ -512,6 +512,8 @@ Two generations make late answers harmless.
 
 - `bootstrapGeneration` cancels an older bootstrap or reconcile.
 - `sessionGeneration` invalidates per-account device reads without touching the bootstrap, and keys the 401 handler, so an answer from a session that has already been replaced cannot sign the current one out.
+- A successful `/auth/me` whose profile this build cannot read means the app is out of date, not that the session ended: the cached session and token stay.
+- The server answers 426 to `/auth/me` and every sign-in step from an app below `minAppVersion`, so the required-update dialog opens before anyone is signed out or spends a code. Only health, sign-in configuration and sign-out stay open to it.
 - `applySession` validates the payload before either generation moves, so a rejected session leaves the in-flight bootstrap free to finish.
 - Every authenticated response carries `X-Auth-Version`; a changed version refreshes `/auth/me` and wipes account caches for the same user. The profile carries `status` and `authVersion`, with no role or work-role fields.
 
