@@ -33,6 +33,9 @@ async function expectCompanyName(page: Page, name: string) {
     "aria-label",
     `Company: ${name}`,
   );
+  // Wait for it to be gone: a drawer on its way out still counts as open.
+  if ((page.viewportSize()?.width ?? 1440) < 768)
+    await expect(page.locator(".shell-nav-drawer")).toBeHidden();
   const trigger = await companyControl(page);
   await expect(trigger).toHaveAccessibleName(`Company: ${name}`);
   return trigger;
@@ -476,8 +479,10 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     .getByRole("option", { name: "Second test company", exact: true })
     .click();
   await expectCompanyName(page, "Second test company");
-  if (await page.locator(".shell-nav-drawer").isVisible())
-    await page.keyboard.press("Escape");
+  const drawer = page.locator(".shell-nav-drawer");
+  if (await drawer.isVisible()) await page.keyboard.press("Escape");
+  // A menu still sliding away would hand over a control that then leaves.
+  await expect(drawer).toBeHidden();
   await expect(
     page.locator(".mobile-shell-header .shell-page-topic"),
   ).toHaveText("Orders");
