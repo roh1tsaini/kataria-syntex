@@ -157,6 +157,47 @@ test.describe("notification stack", () => {
     }
   });
 
+  test("folded notices are real cards behind the newest one and spread out in order", async ({
+    page,
+    isMobile,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Tall one", {
+        duration: 0,
+        description: "A longer detail line that wraps. ".repeat(4),
+      });
+      toast.info("Middle one", { duration: 0 });
+      toast.info("Newest one", { duration: 0 });
+    });
+    await page.waitForTimeout(300);
+    const boxes = () =>
+      page.locator(".toast-card").evaluateAll((cards) =>
+        cards.map((card) => {
+          const { top, bottom, left, width } = card.getBoundingClientRect();
+          return { top, bottom, left, width };
+        }),
+      );
+    const [newest, middle, oldest] = await boxes();
+    // Each older card is narrower and shows one more even edge below.
+    expect(middle.width).toBeLessThan(newest.width);
+    expect(oldest.width).toBeLessThan(middle.width);
+    expect(middle.bottom - newest.bottom).toBeCloseTo(8, 0);
+    expect(oldest.bottom - middle.bottom).toBeCloseTo(8, 0);
+
+    if (isMobile)
+      await page.getByRole("button", { name: /Show 2 more/ }).click();
+    else await hoverStack(page);
+    await expect(front(page)).toHaveCount(3);
+    const open = await boxes();
+    for (const [index, card] of open.entries()) {
+      expect(card.width).toBeCloseTo(newest.width, 0);
+      const above = open[index - 1];
+      if (above) expect(card.top - above.bottom).toBeCloseTo(12, 0);
+    }
+  });
+
   test("leaving the open list folds it and notices go away by themselves", async ({
     page,
     isMobile,
@@ -509,10 +550,10 @@ test.describe("notification stack", () => {
     for (const kind of kinds) {
       const card = page.locator(`.toast-card[data-kind="${kind}"]`);
       await expect(card).toHaveCount(1);
-      await expect(card.locator(".toast-badge svg")).toHaveCount(1);
+      await expect(card.locator(".toast-icon svg")).toHaveCount(1);
       icons.add(
         await card
-          .locator(".toast-badge")
+          .locator(".toast-icon")
           .evaluate((element) => getComputedStyle(element).color),
       );
     }
@@ -874,34 +915,31 @@ test.describe("notification stack", () => {
     if (!closeBox || !cardBox || !viewport) {
       throw new Error("Missing close button or card geometry");
     }
+    // The same small corner circle everywhere, a step larger for a finger.
+    const size = isMobile ? 28 : 24;
+    expect(closeBox.width).toBeCloseTo(size, 0);
+    expect(closeBox.height).toBeCloseTo(size, 0);
+    // About 6px past the padding box, 5px past the 1px outer border.
+    const topOut = cardBox.y - closeBox.y;
+    const rightOut = closeBox.x + closeBox.width - (cardBox.x + cardBox.width);
+    for (const out of [topOut, rightOut]) {
+      expect(out).toBeGreaterThanOrEqual(4);
+      expect(out).toBeLessThanOrEqual(7);
+    }
+    // Fully inside the viewport.
+    expect(closeBox.x).toBeGreaterThanOrEqual(0);
+    expect(closeBox.y).toBeGreaterThanOrEqual(0);
+    expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(viewport.width);
+    expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(viewport.height);
     if (isMobile) {
-      expect(closeBox.width).toBeGreaterThanOrEqual(43.5);
-      expect(closeBox.height).toBeGreaterThanOrEqual(43.5);
-      expect(closeBox.x).toBeGreaterThanOrEqual(cardBox.x - 1);
-      expect(closeBox.y).toBeGreaterThanOrEqual(cardBox.y - 1);
-      expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(
-        cardBox.x + cardBox.width + 1,
-      );
-      expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(
-        cardBox.y + cardBox.height + 1,
-      );
-    } else {
-      expect(closeBox.width).toBeCloseTo(24, 0);
-      expect(closeBox.height).toBeCloseTo(24, 0);
-      // Sticks out past the card's top and right edges (about 6px from the
-      // padding box, 5px past the 1px outer border).
-      const topOut = cardBox.y - closeBox.y;
-      const rightOut =
-        closeBox.x + closeBox.width - (cardBox.x + cardBox.width);
-      expect(topOut).toBeGreaterThanOrEqual(4);
-      expect(topOut).toBeLessThanOrEqual(7);
-      expect(rightOut).toBeGreaterThanOrEqual(4);
-      expect(rightOut).toBeLessThanOrEqual(7);
-      // Fully inside the viewport.
-      expect(closeBox.x).toBeGreaterThanOrEqual(0);
-      expect(closeBox.y).toBeGreaterThanOrEqual(0);
-      expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(viewport.width);
-      expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(viewport.height);
+      // A finger gets the full 44px, grown into the card.
+      const reached = await close.evaluate((button) => {
+        const rect = button.getBoundingClientRect();
+        return button.contains(
+          document.elementFromPoint(rect.right - 38, rect.top + 38),
+        );
+      });
+      expect(reached).toBe(true);
     }
     await close.click();
     await expect(slots(page)).toHaveCount(1);
@@ -1071,8 +1109,8 @@ test.describe("notification stack", () => {
       const borderRight =
         Number.parseFloat(getComputedStyle(element).borderRightWidth) || 0;
       const innerRight = cardRect.right - borderRight;
-      // On wide, the corner close circle intentionally overhangs the padding
-      // box by 6px, which contributes to scrollWidth. Content itself must stay
+      // The corner close circle intentionally overhangs the padding box by 6px,
+      // and its finger target by 5px more on a phone, which contributes to scrollWidth. Content itself must stay
       // strictly inside the card.
       const closeOverhang = close
         ? Math.max(
@@ -1080,7 +1118,7 @@ test.describe("notification stack", () => {
             Math.ceil(close.getBoundingClientRect().right - innerRight),
           )
         : 0;
-      const allowedOverhang = mobile ? 0 : Math.min(closeOverhang, 7);
+      const allowedOverhang = mobile ? 11 : Math.min(closeOverhang, 7);
       return {
         width: cardRect.width,
         overflowX: element.scrollWidth - element.clientWidth,

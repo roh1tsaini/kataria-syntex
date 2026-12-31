@@ -1,5 +1,5 @@
-/* Notification stack. Layout and tiers live here; entry, exit and reflow motion
-   is driven from toast.tsx with the shared motion tokens. Every color comes
+/* Notification stack. Look and movement live here; toast.tsx only tells each card
+   its place (`--toast-y`, `--toast-scale`, `--toast-clip`). Every color comes
    from semantic tokens so each skin, mode and contrast setting applies. */
 
 .toast-region {
@@ -8,11 +8,11 @@
   --toast-top: calc(
     max(var(--safe-area-inset-top), var(--chrome-top-inset)) + var(--app-bar-h)
   );
-  --toast-tile: var(--space-8);
   --toast-bleed: var(--space-3);
+  --toast-gap: var(--space-3);
   --toast-peek: var(--space-2);
-  --toast-ghost-h: var(--space-10);
-  --toast-deck-step: var(--space-3);
+  --toast-close-size: 28px;
+  --toast-close-out: var(--space-1-5);
   position: fixed;
   z-index: var(--z-toast);
   contain: layout style;
@@ -106,54 +106,110 @@
   }
 }
 
+/* The cards are all placed at the top and moved from there, so toast.tsx sets
+   the height. It reads the row gap and the bottom padding as the space between
+   open cards and the edge a folded one shows. */
 .toast-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  position: relative;
+  box-sizing: border-box;
   margin: 0;
-  padding: 0;
+  padding: 0 0 var(--toast-peek);
   list-style: none;
+  row-gap: var(--toast-gap);
 }
 
 /* The notice paints over the page but never owns the pointer there: a slot and
    a card pass it through, so a tap on the control the notice covers reaches
    that control. Only the notice's own buttons and links take it back. */
 .toast-slot {
-  position: relative;
-  pointer-events: none;
-}
-
-/* A leaving notice stops taking space so the others close the gap at once. */
-.toast-slot[data-closing="true"] {
   position: absolute;
-  right: var(--toast-bleed);
-  left: var(--toast-bleed);
+  inset: 0 0 auto;
+  clip-path: inset(var(--toast-clip, -24px) -24px -24px);
+  pointer-events: none;
+  scale: var(--toast-scale, 1);
+  transform-origin: 50% 100%;
+  transition: opacity var(--duration-navigation) var(--ease-surface);
+  translate: 0 var(--toast-y, 0px);
 }
 
+.toast-slot[data-tier="hidden"] {
+  opacity: 0;
+}
+
+/* Only the edge of a card behind shows, so its words and buttons step aside. */
+.toast-card > * {
+  transition:
+    opacity var(--duration-navigation) var(--ease-surface),
+    visibility var(--duration-navigation);
+}
+.toast-slot:is([data-tier="deck"], [data-tier="hidden"], [data-from="deck"])
+  .toast-card
+  > * {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.toast-slot[data-closing="true"] {
+  opacity: 0;
+  transition-duration: var(--duration-navigation-exit);
+  transition-timing-function: var(--ease-exit);
+}
 .toast-slot[data-closing="true"] :is(a, button) {
   pointer-events: none;
 }
 
-.toast-slot[data-tier="hidden"] {
-  display: none;
+@starting-style {
+  .toast-slot {
+    opacity: 0;
+  }
 }
 
-/* Older notices fold into a deck: only a thin edge of each shows beneath the
-   newest ones, narrower and lower the older they are. */
-.toast-slot[data-tier="deck"] {
-  height: var(--toast-peek);
-  margin-top: calc(-1 * var(--space-2));
+/* The first notice slides in from the right. One that joins others settles in
+   from just above while they move back behind it. */
+@media (prefers-reduced-motion: no-preference) {
+  .toast-slot {
+    --toast-away: translateX(calc(100% + var(--gutter)));
+    transition:
+      opacity var(--duration-navigation) var(--ease-surface),
+      transform var(--duration-drawer) var(--ease-surface),
+      translate var(--duration-drawer) var(--ease-surface),
+      scale var(--duration-drawer) var(--ease-surface),
+      clip-path var(--duration-drawer) var(--ease-surface);
+  }
+  .toast-region[data-docked] .toast-slot {
+    /* Never across the toolbar's own buttons. */
+    --toast-away: translateX(var(--space-4));
+  }
+  .toast-slot[data-closing="true"] {
+    transform: var(--toast-away);
+    transition-duration: var(--duration-navigation-exit);
+    transition-timing-function: var(--ease-exit);
+  }
+  .toast-slot[data-from="deck"] {
+    transform: none;
+  }
+  @starting-style {
+    .toast-slot {
+      transform: var(--toast-away);
+    }
+    .toast-slot[data-joined] {
+      transform: translateY(calc(-1 * var(--space-3)));
+    }
+  }
 }
 
 .toast-card {
   --toast-accent: var(--muted-foreground);
   position: relative;
   contain: layout style;
-  display: grid;
-  grid-template-columns: var(--toast-tile) minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: var(--space-3);
-  padding: var(--surface-padding);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2-5);
+  /* The right side keeps the words clear of the corner circle. */
+  padding: var(--space-3)
+    calc(var(--toast-close-size) - var(--toast-close-out) + var(--space-1))
+    var(--space-3) var(--space-3);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--popover);
@@ -188,40 +244,32 @@
   --toast-accent: var(--primary);
 }
 
-.toast-slot[data-tier="deck"] .toast-card {
-  position: absolute;
-  inset-inline: calc(var(--toast-deck-step) * var(--toast-level));
-  bottom: 0;
-  display: block;
-  height: var(--toast-ghost-h);
-  overflow: hidden;
-  background: var(--popover);
-  pointer-events: none;
-}
-.toast-slot[data-tier="deck"] .toast-card > * {
-  visibility: hidden;
+/* The icon leads the title, and the detail starts under the icon. */
+.toast-body {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
 }
 
-.toast-badge {
+/* As tall as one line of the title, so it stays on the first line. */
+.toast-icon {
   display: grid;
-  width: var(--toast-tile);
-  height: var(--toast-tile);
+  height: calc(var(--text-body) * var(--leading-heading));
   place-items: center;
-  /* Transparent border so forced-colors mode still draws the tile edge. */
-  border: var(--border-w) solid transparent;
-  border-radius: var(--radius-inner);
-  background: var(--muted);
   color: var(--toast-accent);
 }
 
-.toast-badge > svg {
+.toast-icon > svg {
   width: var(--icon-size);
   height: var(--icon-size);
   animation: toast-icon-in var(--duration-morph-open) var(--ease-morph) both;
 }
 
 /* Loading keeps spinning after its entrance; this rule outranks the utility. */
-.toast-badge > svg.animate-spin {
+.toast-icon > svg.animate-spin {
   animation:
     toast-icon-in var(--duration-morph-open) var(--ease-morph) both,
     var(--animate-spin);
@@ -240,15 +288,6 @@
     opacity: 1;
     scale: 1;
   }
-}
-
-.toast-body {
-  grid-column: 2;
-  display: flex;
-  min-width: 0;
-  min-height: var(--toast-tile);
-  flex-direction: column;
-  justify-content: center;
 }
 
 .toast-title {
@@ -278,112 +317,78 @@
 
 .toast-description {
   display: -webkit-box;
+  grid-column: 1 / -1;
   overflow: hidden;
-  margin-top: var(--space-0-5);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   letter-spacing: var(--tracking-heading);
-  line-height: var(--leading-body);
+  line-height: 1.35;
 }
 
 .toast-actions {
-  grid-column: 2 / -1;
-  grid-row: 2;
   display: flex;
+  max-width: 100%;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-2-5);
 }
 
-/* The close target is at least the touch minimum but never grows the card:
-   it overlaps the padding by whatever it exceeds the tile by. */
-.toast-close[data-slot="button"] {
-  width: var(--touch-min);
+/* A small circle on the top right corner. Its real target is a full finger
+   wide and grows into the card, away from the page's own buttons above it. The
+   longer selector outranks the touch minimum every other button takes. */
+.toast-region .toast-card > .toast-close[data-slot="button"] {
+  position: absolute;
+  top: calc(-1 * var(--toast-close-out));
+  right: calc(-1 * var(--toast-close-out));
+  width: var(--toast-close-size);
+  min-width: 0;
   max-width: none;
-  height: var(--touch-min);
+  height: var(--toast-close-size);
   min-height: 0;
-  grid-column: 3;
-  grid-row: 1;
-  margin: calc((var(--toast-tile) - var(--touch-min)) / 2);
+  border: var(--border-w) solid var(--control-border);
+  background: var(--popover);
+  color: var(--muted-foreground);
 }
-
-/* Wide: a slim card whose actions sit beside the words, with the close circle
-   on its top right corner. Actions drop to their own line only when they and
-   the words cannot share one. */
-@media (width >= 768px) {
-  .toast-region:not([data-docked]) {
-    --toast-tile: var(--space-7);
-    --toast-peek: var(--space-1);
-    --toast-close-size: 24px;
-    --toast-close-out: var(--space-1-5);
-  }
-  .toast-region:not([data-docked]) .toast-list {
-    gap: var(--space-2-5);
-  }
-  .toast-region:not([data-docked]) .toast-slot[data-tier="deck"] {
-    margin-top: calc(-1 * var(--space-2-5));
-  }
-  .toast-region:not([data-docked])
-    .toast-slot:not([data-tier="deck"])
-    .toast-card {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1-5) var(--space-2-5);
-    /* The right side keeps words and actions clear of the corner circle. */
-    padding: var(--space-1-5)
-      calc(var(--toast-close-size) - var(--toast-close-out) + var(--space-1))
-      var(--space-1-5) var(--space-2);
-  }
-  .toast-region:not([data-docked]) .toast-body {
-    flex: 1 1 128px;
-  }
-  .toast-region:not([data-docked]) .toast-description {
-    margin-top: 0;
-    line-height: var(--leading-heading);
-  }
-  .toast-region:not([data-docked]) .toast-actions {
-    max-width: 100%;
-    margin-block: 0;
-    margin-inline-start: auto;
-  }
-  .toast-region:not([data-docked]) .toast-close[data-slot="button"] {
-    position: absolute;
-    top: calc(-1 * var(--toast-close-out));
-    right: calc(-1 * var(--toast-close-out));
-    width: var(--toast-close-size);
-    min-width: 0;
-    height: var(--toast-close-size);
-    margin: 0;
-    border: var(--border-w) solid var(--control-border);
-    background: var(--popover);
-    color: var(--muted-foreground);
-  }
-  .toast-region:not([data-docked]) .toast-close[data-slot="button"]:hover {
+.toast-close[data-slot="button"] svg {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: hover) {
+  .toast-close[data-slot="button"]:hover {
     background: var(--muted);
     color: var(--foreground);
   }
-  .toast-region:not([data-docked]) .toast-close[data-slot="button"] svg {
-    width: 14px;
-    height: 14px;
-  }
-  .toast-region:not([data-docked]) .toast-footer {
-    justify-content: flex-end;
+}
+@media (any-pointer: coarse) {
+  .toast-close[data-slot="button"]::after {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 44px;
+    height: 44px;
+    content: "";
   }
 }
 
-/* A finger needs the full touch target around the small corner circle. */
-@media (width >= 768px) and (any-pointer: coarse) {
-  .toast-region:not([data-docked]) {
-    /* Room for that target inside the scrolling open list. */
-    --toast-bleed: var(--space-4);
+/* Wide: slim enough for the empty band above the page's own controls, with the
+   actions beside the words until they no longer fit. */
+@media (width >= 768px) {
+  .toast-region {
+    --toast-close-size: 24px;
   }
-  .toast-region:not([data-docked]) .toast-close[data-slot="button"]::after {
-    position: absolute;
-    inset: calc((var(--toast-close-size) - 44px) / 2);
-    content: "";
+  .toast-card {
+    padding-block: var(--space-2);
+  }
+  .toast-body {
+    flex-basis: 128px;
+    row-gap: 0;
+  }
+  .toast-description {
+    line-height: var(--leading-heading);
+  }
+  .toast-actions {
+    margin-inline-start: auto;
   }
 }
 
@@ -403,6 +408,11 @@
   justify-content: center;
   gap: var(--space-2);
   margin-top: var(--space-2);
+}
+@media (width >= 768px) {
+  .toast-footer {
+    justify-content: flex-end;
+  }
 }
 .toast-footer > * {
   pointer-events: auto;
@@ -463,54 +473,38 @@
   align-items: center;
   margin-top: 0;
 }
-.toast-region[data-docked] .toast-slot:not([data-tier="deck"]) .toast-card {
+.toast-region[data-docked] .toast-card {
   height: var(--toast-dock-h);
-  grid-template-columns: var(--toast-tile) minmax(0, 1fr) auto auto;
-  grid-template-rows: auto auto;
-  align-content: center;
-  align-items: center;
-  column-gap: var(--space-2-5);
-  padding: var(--space-1) var(--space-1-5) var(--space-1) var(--space-2);
+  flex-wrap: nowrap;
+  padding: var(--space-1) var(--space-1-5) var(--space-1) var(--space-2-5);
   overflow-wrap: normal;
 }
-.toast-region[data-docked] .toast-badge {
-  grid-column: 1;
-  grid-row: 1 / -1;
-}
 .toast-region[data-docked] .toast-body {
-  display: contents;
+  flex: 1 1 0;
+  align-items: center;
+  row-gap: 0;
+}
+.toast-region[data-docked] .toast-icon {
+  grid-row: 1 / span 2;
 }
 .toast-region[data-docked] :is(.toast-title, .toast-description) {
   display: block;
   grid-column: 2;
-  overflow: hidden;
-  margin-top: 0;
   line-height: var(--leading-heading);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.toast-region[data-docked] .toast-title {
-  grid-row: 1;
-  align-self: end;
-}
-.toast-region[data-docked] .toast-title:not(:has(+ .toast-description)) {
-  grid-row: 1 / -1;
-  align-self: center;
-}
-.toast-region[data-docked] .toast-description {
-  grid-row: 2;
-  align-self: start;
+.toast-region[data-docked] .toast-title:last-child {
+  grid-row: 1 / span 2;
 }
 .toast-region[data-docked] .toast-actions {
-  grid-column: 3;
-  grid-row: 1 / -1;
+  flex: none;
   flex-wrap: nowrap;
-  margin-top: 0;
 }
-.toast-region[data-docked] .toast-close[data-slot="button"] {
-  grid-column: 4;
-  grid-row: 1 / -1;
-  align-self: center;
+.toast-region[data-docked] .toast-card > .toast-close[data-slot="button"] {
+  position: relative;
+  inset: auto;
+  flex: none;
 }
 
 @media (prefers-contrast: more) {
@@ -518,17 +512,11 @@
     border-color: var(--toast-accent);
     background: var(--popover);
   }
-  .toast-badge {
-    border-color: var(--toast-accent);
-  }
 }
 /* The app's own raised contrast matches the device one. */
 :root[data-contrast] .toast-card {
   border-color: var(--toast-accent);
   background: var(--popover);
-}
-:root[data-contrast] .toast-badge {
-  border-color: var(--toast-accent);
 }
 
 @media (forced-colors: active) {
@@ -542,9 +530,16 @@
   }
 }
 
+/* A notice still fades in place, one of the few movements that stay. */
 @media (prefers-reduced-motion: reduce) {
   .toast-region {
     transition: none;
+  }
+  .toast-slot {
+    transition: opacity var(--duration-morph-open) var(--ease-morph) !important;
+  }
+  .toast-slot[data-closing="true"] {
+    transition-duration: var(--duration-morph-exit) !important;
   }
 }
 

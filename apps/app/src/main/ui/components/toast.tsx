@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type ComponentType,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
@@ -22,11 +21,7 @@ import { Button } from "@/ui/components/ui/button";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { SpinnerIcon } from "@/ui/components/ui/spinner";
-import {
-  getCrossfadeTiming,
-  getMotionTiming,
-  useLiveReducedMotion,
-} from "@/ui/lib/motion";
+import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
 import {
   dismissNewestToast,
   finishToastExit,
@@ -65,14 +60,6 @@ const KIND_LABELS: Record<ToastKind, string> = {
   loading: "In progress",
 };
 
-/** Beyond the viewport edge: far enough that the whole card starts off screen. */
-const OFFSCREEN = "translateX(calc(100% + var(--gutter)))";
-/** Docked in a toolbar row, a notice only drifts in, so it never sweeps
- *  across the toolbar's own buttons. */
-const DOCKED_OFFSET = "translateX(16px)";
-/** With other notices already there, a card settles in from just above, so the
- *  one it covers is never bare while it crosses the screen. */
-const STACKED_OFFSET = "translateY(calc(-1 * var(--space-3)))";
 /** Moving this far, or flicking this fast, to the right dismisses a notice. */
 const SWIPE_DISTANCE = 72;
 const SWIPE_VELOCITY = 0.5;
@@ -83,7 +70,7 @@ const LEAVE_DELAY = 150;
 const ENTER_DELAY = 120;
 /** A tapped-open stack folds back by itself after this long untouched. */
 const PINNED_IDLE = 10000;
-/** Deck layers drawn beneath the visible notices. */
+/** Older cards that show an edge behind the newest one. */
 const DECK_LAYERS = 2;
 
 type Tier = "front" | "deck" | "hidden";
@@ -103,10 +90,55 @@ function place(items: readonly ToastNotice[], expanded: boolean): Placed[] {
   });
 }
 
-function translateY(element: HTMLElement) {
-  const value = getComputedStyle(element).translate;
-  if (!value || value === "none") return 0;
-  return Number.parseFloat(value.split(" ")[1] ?? "0") || 0;
+/** Room around a card that its clip leaves open, for the corner close circle
+ *  and its focus ring. */
+const CLIP_BLEED = 24;
+/** Each card behind the newest one is this much smaller again. */
+const DECK_SCALE = 0.05;
+
+/**
+ * Gives every card its place: behind the newest one with only its lower edge
+ * showing, or in a list once open. The cards are all laid out at the top and
+ * moved by `toast.css` transitions, so folding, spreading and closing a gap
+ * are one smooth movement that never lays the page out again.
+ */
+function arrange(
+  list: HTMLElement,
+  placed: readonly Placed[],
+  slots: ReadonlyMap<ToastId, HTMLElement>,
+) {
+  const style = getComputedStyle(list);
+  const gap = Number.parseFloat(style.rowGap) || 0;
+  const peek = Number.parseFloat(style.paddingBottom) || 0;
+  // Every height is read before anything is written.
+  const cards = placed.flatMap(({ notice, tier, level }) => {
+    const element = slots.get(notice.id);
+    // A leaving card stays where it was while the others close the gap.
+    if (!element || notice.closing) return [];
+    return [{ element, tier, level, height: element.offsetHeight }];
+  });
+  const front = cards[0]?.height ?? 0;
+  let next = 0;
+  let deck = 0;
+  for (const { element, tier, level, height } of cards) {
+    let y = next;
+    let clip = -CLIP_BLEED;
+    let scale = 1;
+    if (tier === "front") {
+      next += height + gap;
+    } else {
+      const depth = Math.min(level, DECK_LAYERS);
+      deck = Math.max(deck, depth);
+      y = front + peek * depth - height;
+      // A taller card behind a short one must not show above it.
+      clip = front / 2 - y;
+      scale = 1 - DECK_SCALE * depth;
+    }
+    element.style.setProperty("--toast-y", `${y}px`);
+    element.style.setProperty("--toast-clip", `${clip}px`);
+    element.style.setProperty("--toast-scale", String(scale));
+  }
+  list.style.height = `${Math.max(next - gap, 0) + peek * deck}px`;
 }
 
 function runAction(notice: ToastNotice, action: ToastAction) {
@@ -122,7 +154,8 @@ type CardProps = {
   docked: boolean;
   reduced: boolean;
   tier: Tier;
-  level: number;
+  /** Other notices were already up when this one arrived. */
+  joins: boolean;
   zIndex: number;
   register: (id: ToastId, element: HTMLLIElement | null) => void;
 };
@@ -132,11 +165,12 @@ const ToastCard = memo(function ToastCard({
   docked,
   reduced,
   tier,
-  level,
+  joins,
   zIndex,
   register,
 }: CardProps) {
   const titleId = useId();
+  const [joined] = useState(joins);
   const Icon = ICONS[notice.kind];
   const swipe = useRef<{
     x: number;
@@ -160,7 +194,12 @@ const ToastCard = memo(function ToastCard({
   // that raised the hold may release it, so a card closing next to one that is
   // mid-swipe cannot resume the timers under the swipe.
   useEffect(() => {
-    if (!notice.closing) return;
+    if (!notice.closing) {
+      // A notice revived by id while it was being swiped away comes back whole.
+      cardRef.current?.style.removeProperty("translate");
+      cardRef.current?.style.removeProperty("opacity");
+      return;
+    }
     if (swipe.current?.active) setToastPaused("drag", false);
     swipe.current = null;
   }, [notice.closing]);
@@ -302,9 +341,17 @@ const ToastCard = memo(function ToastCard({
       ref={slotRef}
       className="toast-slot"
       data-tier={tier}
+      data-joined={joined || undefined}
       data-closing={notice.closing ? "true" : undefined}
       aria-hidden={notice.closing || tier !== "front" ? true : undefined}
-      style={{ zIndex, "--toast-level": level } as CSSProperties}
+      style={{ zIndex }}
+      onTransitionEnd={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          event.propertyName === "opacity"
+        )
+          finishToastExit(notice.id);
+      }}
     >
       <div
         ref={cardRef}
@@ -314,13 +361,13 @@ const ToastCard = memo(function ToastCard({
         data-kind={notice.kind}
         {...fullTextTooltip}
       >
-        <span className="toast-badge" aria-hidden="true">
-          <Icon
-            key={notice.kind}
-            className={notice.kind === "loading" ? "animate-spin" : undefined}
-          />
-        </span>
         <div className="toast-body">
+          <span className="toast-icon" aria-hidden="true">
+            <Icon
+              key={notice.kind}
+              className={notice.kind === "loading" ? "animate-spin" : undefined}
+            />
+          </span>
           <div id={titleId} className="toast-title">
             <span className="sr-only">{KIND_LABELS[notice.kind]}: </span>
             {notice.title}
@@ -385,11 +432,10 @@ export const Toaster = memo(function Toaster() {
   const regionRef = useRef<HTMLElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  const lastMotionKey = useRef<string | null>(null);
   const slots = useRef(new Map<ToastId, HTMLLIElement>());
-  const tops = useRef(new Map<ToastId, number>());
   const tiers = useRef(new Map<ToastId, Tier>());
-  const exiting = useRef(new Set<ToastId>());
+  const placedRef = useRef<readonly Placed[]>([]);
+  const observer = useRef<ResizeObserver | null>(null);
   const returnFocus = useRef<Element | null>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -418,23 +464,6 @@ export const Toaster = memo(function Toaster() {
     !foldedByUser &&
     (pinned || (!docked && (focus || (hover && wide))));
   const placed = place(items, expanded);
-  const motionKey = JSON.stringify([
-    expanded,
-    docked,
-    reduced,
-    placed.map(({ notice, tier, level }) => [
-      notice.id,
-      tier,
-      level,
-      notice.closing,
-      notice.kind,
-      notice.count,
-      notice.title,
-      notice.description ?? "",
-      notice.action?.label ?? "",
-      notice.secondaryAction?.label ?? "",
-    ]),
-  ]);
   const hiddenCount = Math.max(live.length - MAX_VISIBLE_TOASTS, 0);
   const hiddenErrors = [...live]
     .reverse()
@@ -601,151 +630,43 @@ export const Toaster = memo(function Toaster() {
     return () => clearTimeout(timer);
   }, [pinned, touched, holdPinned]);
 
+  // A card's height changes with its words, the text size and the window.
   const register = useCallback((id: ToastId, element: HTMLLIElement | null) => {
-    if (element) slots.current.set(id, element);
-    else {
-      slots.current.delete(id);
-      exiting.current.delete(id);
-    }
+    observer.current ??= new ResizeObserver(() => {
+      if (listRef.current)
+        arrange(listRef.current, placedRef.current, slots.current);
+    });
+    const previous = slots.current.get(id);
+    if (previous) observer.current.unobserve(previous);
+    if (element) {
+      slots.current.set(id, element);
+      observer.current.observe(element);
+    } else slots.current.delete(id);
   }, []);
+  useEffect(() => () => observer.current?.disconnect(), []);
 
-  // Motion. Reflow, entry and exit are measured after every commit so any state
-  // change (new notice, dedupe, deck fold) moves the others smoothly.
+  const shape = placed
+    .map(({ notice, tier }) => `${notice.id}:${tier}:${notice.closing}`)
+    .join("|");
   useLayoutEffect(() => {
-    const stack = stackRef.current;
-    if (!stack) {
-      lastMotionKey.current = null;
-      tops.current.clear();
-      tiers.current.clear();
-      return;
+    placedRef.current = placed;
+    if (listRef.current) arrange(listRef.current, placed, slots.current);
+    const next = new Map<ToastId, Tier>();
+    for (const { notice, tier } of placed) {
+      if (!notice.closing) {
+        next.set(notice.id, tier);
+        slots.current.get(notice.id)?.removeAttribute("data-from");
+        continue;
+      }
+      const from = tiers.current.get(notice.id);
+      if (from === undefined) continue;
+      // One out of sight has nothing to play; a folded one fades where it is.
+      if (from === "hidden") finishToastExit(notice.id);
+      else slots.current.get(notice.id)?.setAttribute("data-from", from);
     }
-    // Pausing, hovering without opening the deck, or tapping the footer can
-    // re-render the stack without moving any slot. Skip the layout reads and
-    // animations unless the placed slots or stack shape actually changed.
-    if (lastMotionKey.current === motionKey) return;
-    lastMotionKey.current = motionKey;
-    // A notice's in-place crossfade survives reduced motion, one of the few
-    // survivors design.md names, so these read the crossfade timing; every
-    // slide and flip beside it stays behind the `reduced` checks below.
-    const enter = getCrossfadeTiming("enter");
-    const slide = getCrossfadeTiming("navigation");
-    const leave = getCrossfadeTiming("exit");
-    const offscreen = docked ? DOCKED_OFFSET : OFFSCREEN;
-    // Leaving notices first: they stop taking space before anything is measured.
-    slots.current.forEach((element, id) => {
-      if (element.dataset.closing !== "true" || exiting.current.has(id)) return;
-      exiting.current.add(id);
-      // A folded notice shows at most a thin edge, so it leaves at once instead
-      // of growing into a full card to slide away.
-      if (tiers.current.get(id) !== "front") {
-        finishToastExit(id);
-        return;
-      }
-      const previous = tops.current.get(id);
-      if (previous !== undefined) element.style.top = `${previous}px`;
-      element.getAnimations().forEach((animation) => animation.cancel());
-      const animation = element.animate(
-        reduced
-          ? [{ opacity: 1 }, { opacity: 0 }]
-          : [
-              { opacity: 1, transform: "none" },
-              { opacity: 0, transform: offscreen },
-            ],
-        { duration: leave.duration, easing: leave.easing, fill: "forwards" },
-      );
-      animation.finished.then(
-        () => finishToastExit(id),
-        () => {},
-      );
-    });
-
-    const nextTops = new Map<ToastId, number>();
-    const nextTiers = new Map<ToastId, Tier>();
-    placed.forEach(({ notice, tier }) => {
-      if (!notice.closing) nextTiers.set(notice.id, tier);
-    });
-    const stackTop = stack.getBoundingClientRect().top;
-    const scrolled = stack.scrollTop;
-    // Measure every live slot before starting or changing any live animation.
-    const positions = placed.flatMap(({ notice, tier }) => {
-      const element = slots.current.get(notice.id);
-      // Hidden slots have no box, so their measurements would be wrong.
-      if (!element || notice.closing || tier === "hidden") return [];
-      const current = translateY(element);
-      const top =
-        element.getBoundingClientRect().top - stackTop + scrolled - current;
-      return [{ notice, tier, element, current, top }];
-    });
-    positions.forEach(({ notice, tier, element, current, top }) => {
-      const before = tops.current.get(notice.id);
-      nextTops.set(notice.id, top);
-
-      if (before === undefined) {
-        // A notice revived by id while it was still leaving reuses its slot:
-        // the filled exit animation and the top pinned for it would keep the
-        // returning notice invisible and frozen, so they are cleared first.
-        if (exiting.current.delete(notice.id)) {
-          element.getAnimations().forEach((animation) => animation.cancel());
-          element.style.removeProperty("top");
-          element.style.removeProperty("position");
-          // A swipe that was cut short left its offset on the card itself.
-          const card = element.firstElementChild;
-          if (card instanceof HTMLElement) {
-            card.style.removeProperty("translate");
-            card.style.removeProperty("opacity");
-          }
-        }
-        // An edge coming out from under the deck is simply there.
-        if (tier === "deck") return;
-        const from =
-          live.length > 1 && !docked
-            ? STACKED_OFFSET
-            : `${offscreen} scale(0.96)`;
-        element.animate(
-          reduced
-            ? [{ opacity: 0 }, { opacity: 1 }]
-            : [
-                { opacity: 0, transform: from },
-                { opacity: 1, transform: "none" },
-              ],
-          { duration: slide.duration, easing: slide.easing },
-        );
-        return;
-      }
-      // A folded card is a bare edge. Moving it would show it as an empty box,
-      // so it takes its place at once under the card in front.
-      if (tier === "deck") {
-        element.getAnimations().forEach((animation) => {
-          if (animation.id === "toast-flip") animation.cancel();
-        });
-        return;
-      }
-      const delta = before + current - top;
-      if (!reduced && Math.abs(delta) > 0.5) {
-        element.getAnimations().forEach((animation) => {
-          if (animation.id === "toast-flip") animation.cancel();
-        });
-        const flip = element.animate(
-          [{ translate: `0 ${delta}px` }, { translate: "0 0" }],
-          { duration: enter.duration, easing: enter.easing },
-        );
-        flip.id = "toast-flip";
-      } else if (reduced) {
-        element.getAnimations().forEach((animation) => {
-          if (animation.id === "toast-flip") animation.cancel();
-        });
-      }
-      const card = element.firstElementChild;
-      if (card && !reduced && tiers.current.get(notice.id) !== tier) {
-        card.animate([{ opacity: 0.4 }, { opacity: 1 }], {
-          duration: enter.duration,
-          easing: enter.easing,
-        });
-      }
-    });
-    tops.current = nextTops;
-    tiers.current = nextTiers;
-  });
+    tiers.current = next;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` and `docked` are all of `placed` that moves a card; the observer reports new heights.
+  }, [shape, docked]);
 
   const showMore = () => {
     setFoldedByUser(false);
@@ -868,14 +789,14 @@ export const Toaster = memo(function Toaster() {
             data-paused={paused}
           >
             <ol ref={listRef} className="toast-list" aria-label="Notifications">
-              {placed.map(({ notice, tier, level }, index) => (
+              {placed.map(({ notice, tier }, index) => (
                 <ToastCard
                   key={notice.id}
                   notice={notice}
                   docked={docked}
                   reduced={reduced}
                   tier={tier}
-                  level={level}
+                  joins={live.length > 1}
                   zIndex={placed.length - index}
                   register={register}
                 />
