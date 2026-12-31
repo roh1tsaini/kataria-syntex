@@ -818,10 +818,14 @@ test("phone bottom controls follow the page in keyboard order", async ({
   ).toBe(true);
 
   // The two floating hosts follow the page column, so Tab reaches the
-  // register's Filter / Sort circle, then the floating action at the corner.
+  // register's Filter / Sort circle, the page settings, then the floating action.
   await page.keyboard.press("Tab");
   await expect(
     page.locator(".mobile-filter-action-host .mobile-filter-circle"),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Order settings", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(

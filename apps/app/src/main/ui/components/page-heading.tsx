@@ -328,7 +328,8 @@ function TopicWords({ title, path }: HeadingTitle) {
   return (
     <>
       {path && <span className="shell-page-topic-path">{path}</span>}
-      <span className="shell-page-topic-title">
+      {/* A new name is a new line of text, not the old one sliding over. */}
+      <span key={title} className="shell-page-topic-title">
         <HeadingText text={title} />
       </span>
     </>

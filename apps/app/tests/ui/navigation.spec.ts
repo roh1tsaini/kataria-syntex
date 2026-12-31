@@ -495,8 +495,8 @@ async function expectOverlayPanelShape(page: Page) {
   expect(shape!.scrimHeight).toBeCloseTo(shape!.viewportHeight, 0);
   expect(shape!.topLeft).toBe(0);
   expect(shape!.bottomLeft).toBe(0);
-  expect(shape!.topRight).toBe(40);
-  expect(shape!.bottomRight).toBe(40);
+  expect(shape!.topRight).toBe(20);
+  expect(shape!.bottomRight).toBe(20);
   expect(shape!.borderRightWidth).toBe(1);
   expect(shape!.boxShadow).toBe("none");
 }

@@ -15,7 +15,10 @@ test("phone date picker sheet shows its full title on two lines", async ({
     exact: true,
   });
   await expect(dialog).toBeVisible();
-  const title = dialog.locator(".sheet-top-bar-title");
+  const title = dialog.getByRole("heading", {
+    name: "Choose delivery date",
+    exact: true,
+  });
   await expect(title).toHaveText("Choose delivery date");
   const metrics = await title.evaluate((element) => ({
     scrollWidth: element.scrollWidth,

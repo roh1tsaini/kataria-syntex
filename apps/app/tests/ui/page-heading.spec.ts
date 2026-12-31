@@ -384,7 +384,7 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   });
   const bar = page.locator(".mobile-shell-header");
   const topic = bar.locator(".shell-page-topic");
-  const label = topic.locator(".shell-page-topic-label");
+  const label = topic.locator(".shell-page-topic-title");
   await expect(topic).toHaveText(
     /^Challans\s\/\sChallan settings\s*Job Work Challan\s\/\sEdit$/,
   );

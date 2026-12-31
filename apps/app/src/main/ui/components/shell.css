@@ -1968,9 +1968,11 @@
     border-radius: 0;
     box-shadow: none;
   }
+  /* As wide as the header leaves, so a name arriving later moves nothing. */
   .mobile-shell-header .shell-page-topic-label {
     display: block;
     grid-area: 1 / 1;
+    width: 100%;
     min-width: 0;
     max-width: 100%;
   }
