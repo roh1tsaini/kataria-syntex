@@ -31,3 +31,15 @@ test("a native change must name the APK the screens then need", () => {
   expect(lockProblem(lock, "b", 2_010_000)).toContain("Native Android code");
   expect(lockProblem(lock, "a", 2_000_000)).toContain("2010000");
 });
+
+test("a native plugin never reads a number with getLong", async () => {
+  // The bridge parses a small whole number as Int, and PluginCall.getLong
+  // answers null for it: every in-app APK download was refused that way.
+  const readers: string[] = [];
+  const root = `${import.meta.dir}/../../apps/android/android/app/src/main`;
+  for await (const file of new Bun.Glob("**/*.kt").scan(root)) {
+    if (/\bcall\.getLong\(/.test(await Bun.file(`${root}/${file}`).text()))
+      readers.push(file);
+  }
+  expect(readers).toEqual([]);
+});

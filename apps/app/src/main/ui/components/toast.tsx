@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
+import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { SpinnerIcon } from "@/ui/components/ui/spinner";
 import {
@@ -374,6 +375,7 @@ const ToastCard = memo(function ToastCard({
 export const Toaster = memo(function Toaster() {
   const { items, paused, polite, assertive, docked } = useToastState();
   const reduced = useLiveReducedMotion();
+  const wide = useWideLayout();
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -408,9 +410,13 @@ export const Toaster = memo(function Toaster() {
   const live = items.filter((notice) => !notice.closing);
   const hasDeck = live.length > MAX_VISIBLE_TOASTS;
   // Docked, the open stack reaches past its row, so only a deliberate
-  // "+N more" opens it; hovering or tabbing through never does.
+  // "+N more" opens it; hovering or tabbing through never does. A phone-sized
+  // window is the same for a mouse: the notice lies over the page's own
+  // controls there, and opening it would take the click meant for them.
   const expanded =
-    hasDeck && !foldedByUser && (docked ? pinned : hover || focus || pinned);
+    hasDeck &&
+    !foldedByUser &&
+    (pinned || (!docked && (focus || (hover && wide))));
   const placed = place(items, expanded);
   const motionKey = JSON.stringify([
     expanded,

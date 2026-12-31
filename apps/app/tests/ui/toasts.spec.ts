@@ -804,6 +804,26 @@ test.describe("notification stack", () => {
     await expect(search).toBeFocused();
   });
 
+  test("a mouse resting on a phone notice never opens the list over the page", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "Phone layout");
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Older", { duration: 0 });
+      toast.info("Newer", { duration: 0 });
+    });
+    await page.waitForTimeout(300);
+    await hoverStack(page);
+    const stack = page.locator(".toast-stack");
+    await expect(stack).toHaveAttribute("data-paused", "true");
+    await expect(stack).toHaveAttribute("data-expanded", "false");
+    await page.getByRole("button", { name: /Show 1 more/ }).click();
+    await expect(stack).toHaveAttribute("data-expanded", "true");
+  });
+
   test("hovering the Save order button below a resting notice does not pause it", async ({
     page,
     isMobile,
