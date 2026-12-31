@@ -11,7 +11,7 @@ import { randomId } from "@kataria-syntex/app-core/id";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
 import { isLoginCode, type LoginChallenge } from "@kataria-syntex/shared/auth";
-import { toIndianPhone } from "@kataria-syntex/shared/phone";
+import { toPhone } from "@kataria-syntex/shared/phone";
 import { isPlainBrowser } from "@/lib/platform";
 import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { CodeInput } from "@/ui/components/code-input";
@@ -93,7 +93,7 @@ export function LoginForm({
   const needsChallenge = isPlainBrowser() && !devMode;
 
   const isPhone = mode === "phone";
-  const phoneValue = toIndianPhone(phone);
+  const phoneValue = toPhone(phone);
   const ready = isPhone ? phoneValue !== null : Boolean(email.trim());
 
   useEffect(() => {

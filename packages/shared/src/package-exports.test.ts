@@ -27,6 +27,8 @@ const INTERNAL_MODULES: Record<string, string> = {
     "save outcome helpers, imported by the save controllers",
   "packages/shared/src/master-normalize.ts":
     "master name rules, re-exported from the package root",
+  "packages/shared/src/phone-countries.ts":
+    "country calling codes, read by phone.ts",
 };
 
 const PACKAGES = [

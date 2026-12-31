@@ -2,10 +2,9 @@ import { useId, useRef, useState } from "react";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import { profileInputSchema } from "@kataria-syntex/shared/users";
 import {
-  nationalDigits,
   PHONE_INCOMPLETE_MESSAGE,
   samePhone,
-  toIndianPhone,
+  toPhone,
 } from "@kataria-syntex/shared/phone";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -38,7 +37,7 @@ export function ProfileDialog({
   onClose: () => void;
 }) {
   const [name, setName] = useState(user.name);
-  const [phone, setPhone] = useState(() => nationalDigits(user.phone ?? ""));
+  const [phone, setPhone] = useState(() => user.phone ?? "");
   const [email, setEmail] = useState(user.email ?? "");
   const [errors, setErrors] = useState(userFieldErrors([]));
   const [saving, setSaving] = useState(false);
@@ -51,7 +50,7 @@ export function ProfileDialog({
   async function submit() {
     if (pending.current) return;
     const rawPhone = phone.trim();
-    const normalizedPhone = rawPhone ? toIndianPhone(rawPhone) : null;
+    const normalizedPhone = rawPhone ? toPhone(rawPhone) : null;
     const parsed = profileInputSchema.safeParse({
       name,
       phone: rawPhone ? (normalizedPhone ?? rawPhone) : null,

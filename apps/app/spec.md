@@ -22,7 +22,7 @@
 ### Users and staff access
 
 - A user has a name, plus a phone number, an email or both. At least one of phone number and email is required.
-- **Phone numbers are Indian numbers everywhere in the app.** The person types only the 10 digits. The country code `+91` stands beside the field, locked, and is saved with the number. A number pasted with `+91`, `91` or a leading `0` keeps only its 10 digits. Every number reads the same way wherever it shows: `+91 98765 43210`.
+- **Phone numbers can be from any country, and start as Indian.** Every phone box has a country button with the flag and country code, showing India `+91` until another country is chosen. The list has every country, India first, and can be searched by name or code. The person types only the national number, and the country code is saved with it. A number pasted with its `+` code picks its own country. For India a pasted `91` or leading `0` is dropped. Numbers show with their code and are spaced the way that country writes them: `+91 98765 43210`, `+44 7911 123456`. A number with too few or too many digits for its country is refused. A user of the app with an Indian number needs a mobile number; companies and parties can also save landlines. In the Telegram chat, a number from outside India is typed with `+` and its country code.
 - Admins manage staff inside the app: add, edit, block and set access.
 - Each area is **Hidden**, **View** or **Edit** for each staff member. The areas are Orders, Job Work, Challans, Color recipes and Masters.
 - Someone who can see Job Work but not Challans opens Challans too, and sees only the job work challans there.

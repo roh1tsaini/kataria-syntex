@@ -261,5 +261,5 @@ test("the main admin edits their own profile in Settings", async ({ page }) => {
   const ask = page.getByRole("alertdialog");
   await expect(ask).toContainText("signs you out on every device");
   await ask.getByRole("button", { name: "Cancel" }).click();
-  await expect(popup.getByLabel("Phone")).toHaveValue("9876501234");
+  await expect(popup.getByLabel("Phone")).toHaveValue("98765 01234");
 });

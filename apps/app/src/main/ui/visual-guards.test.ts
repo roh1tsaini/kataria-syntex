@@ -121,6 +121,7 @@ test("a loading frame is on screen from the first frame", () => {
     "ui/components/whatsapp-toolbar.tsx",
     "ui/components/work-tabs.tsx",
     "ui/components/color-recipe-form.tsx",
+    "ui/components/phone-field.tsx",
   ];
   const blank = sources(here)
     .filter((path) => readFileSync(path, "utf8").includes("fallback={null}"))
@@ -291,7 +292,7 @@ test("only phone-field.tsx renders a raw phone input or the India flag", () => {
     })
     .map(nameOf);
   expect(rawPhoneInputs).toEqual(["ui/components/phone-field.tsx"]);
-  expect(read("components", "phone-field.tsx")).toContain("IndiaFlagIcon");
+  expect(read("components", "country-flag.tsx")).toContain("IndiaFlagIcon");
   const mapRefs = sources(MAIN_DIR)
     .filter((path) =>
       /IndiaMapIcon|india-map-icon/.test(readFileSync(path, "utf8")),

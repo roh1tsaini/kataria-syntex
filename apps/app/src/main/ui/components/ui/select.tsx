@@ -229,7 +229,12 @@ function SelectTrigger({
 type SelectContentProps = SelectPrimitive.Popup.Props &
   Pick<
     SelectPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
+    | "align"
+    | "alignOffset"
+    | "side"
+    | "sideOffset"
+    | "alignItemWithTrigger"
+    | "anchor"
   >;
 
 function SelectContent({
@@ -244,6 +249,8 @@ function SelectContent({
   // (`true`) shifts the whole menu by the popup's padding, so it overhangs
   // whichever side the padding sits on.
   alignItemWithTrigger = false,
+  // An opener outside the select, such as a trigger that loads it on demand.
+  anchor,
   ...props
 }: SelectContentProps) {
   const sheet = React.useContext(SelectSheetContext);
@@ -346,7 +353,7 @@ function SelectContent({
           align="start"
           alignOffset={0}
           alignItemWithTrigger={false}
-          className="!static !inset-auto !transform-none !z-auto !w-full !max-h-none"
+          className="!static !inset-auto !transform-none !opacity-100 !z-auto !w-full !max-h-none"
         >
           <SelectPrimitive.Popup
             data-slot="select-content"
@@ -366,6 +373,7 @@ function SelectContent({
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
+        anchor={anchor}
         side={side}
         sideOffset={sideOffset}
         align={align}

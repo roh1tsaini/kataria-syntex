@@ -16,10 +16,9 @@ import {
   type UserInput,
 } from "@kataria-syntex/shared/users";
 import {
-  nationalDigits,
   PHONE_INCOMPLETE_MESSAGE,
   samePhone,
-  toIndianPhone,
+  toPhone,
 } from "@kataria-syntex/shared/phone";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -67,7 +66,7 @@ function everywhere(level: AccessLevel, access: StaffAccess): StaffAccess {
 function draftOf(user: ManagedUser | null): Draft {
   return {
     name: user?.name ?? "",
-    phone: nationalDigits(user?.phone ?? ""),
+    phone: user?.phone ?? "",
     email: user?.email ?? "",
     role: user?.role === "admin" ? "admin" : "staff",
     access: user?.role === "staff" ? user.access : NO_ACCESS,
@@ -111,7 +110,7 @@ export function UserFormPage({
   async function submit() {
     if (pending.current) return;
     const rawPhone = draft.phone.trim();
-    const normalizedPhone = rawPhone ? toIndianPhone(rawPhone) : null;
+    const normalizedPhone = rawPhone ? toPhone(rawPhone) : null;
     const parsed = userInputSchema.safeParse({
       name: draft.name,
       phone: rawPhone ? (normalizedPhone ?? rawPhone) : null,

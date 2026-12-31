@@ -1,13 +1,13 @@
-import { INDIA_CODE, toIndianPhone } from "@kataria-syntex/shared/phone";
+import { INDIA, readPhone, toPhone } from "@kataria-syntex/shared/phone";
 
 /**
- * Indian mobile normalization for user sign-in accounts.
- * Accepts 10 digits (alone or with a leading 0, 91 or +91) starting with 6 to 9.
- * Returns +91XXXXXXXXXX or null when invalid.
+ * Phone normalization for user sign-in accounts: any country's number in its
+ * stored form, or null when invalid. A number without a country code is
+ * Indian, and an Indian account needs a mobile number, starting with 6 to 9.
  */
 export function normalizePhone(input: string): string | null {
-  const normalized = toIndianPhone(input);
+  const normalized = toPhone(input);
   if (!normalized) return null;
-  const national = normalized.slice(INDIA_CODE.length);
-  return /^[6-9]/.test(national) ? normalized : null;
+  const { country, digits } = readPhone(normalized);
+  return country === INDIA && !/^[6-9]/.test(digits) ? null : normalized;
 }

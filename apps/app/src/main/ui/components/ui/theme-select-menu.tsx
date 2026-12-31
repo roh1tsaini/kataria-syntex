@@ -88,7 +88,7 @@ export function ThemeSelectMenu({
             align="start"
             alignOffset={0}
             alignItemWithTrigger={false}
-            className="!static !inset-auto !transform-none !z-auto !w-full !max-h-none"
+            className="!static !inset-auto !transform-none !opacity-100 !z-auto !w-full !max-h-none"
           >
             <SelectPrimitive.Popup
               data-slot="select-content"

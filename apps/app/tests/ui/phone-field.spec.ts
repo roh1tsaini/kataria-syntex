@@ -24,40 +24,16 @@ async function guest(page: Page) {
   });
 }
 
-async function expectLockedPrefix(field: Locator) {
-  const box = field.locator(".phone-field-code");
-  await expect(box).toBeVisible();
-  await expect(box).toHaveText("+91");
-  await expect(box.locator("svg.india-flag")).toBeVisible();
-  const details = await box.evaluate((element) => {
-    const style = getComputedStyle(element);
-    const flag = element.querySelector("svg.india-flag");
-    const flagRect = flag?.getBoundingClientRect();
-    const flagStyle = flag ? getComputedStyle(flag) : null;
-    return {
-      tag: element.tagName,
-      tabIndex: element.getAttribute("tabindex"),
-      ariaHidden: element.getAttribute("aria-hidden"),
-      userSelect: style.userSelect,
-      flagWidth: flagRect?.width ?? 0,
-      flagHeight: flagRect?.height ?? 0,
-      flagBorderRadius: flagStyle?.borderRadius ?? "",
-      flagBoxShadow: flagStyle?.boxShadow ?? "",
-      flagForcedColorAdjust: flagStyle?.forcedColorAdjust ?? "",
-    };
-  });
-  expect(details.tag).toBe("SPAN");
-  expect(details.tabIndex).toBeNull();
-  expect(details.ariaHidden).toBe("true");
-  expect(details.userSelect).toBe("none");
-  expect(details.flagWidth).toBeGreaterThan(20);
-  expect(details.flagWidth / details.flagHeight).toBeCloseTo(1.5, 1);
-  expect(details.flagBorderRadius).toBe("2px");
-  expect(details.flagBoxShadow).not.toBe("none");
-  expect(details.flagForcedColorAdjust).toBe("none");
+async function expectIndia(field: Locator) {
+  const button = field.getByRole("button", { name: "Country, India +91" });
+  await expect(button).toBeVisible();
+  await expect(button).toHaveText("+91");
+  const flag = await button.locator("svg.india-flag").boundingBox();
+  expect(flag?.width ?? 0).toBeGreaterThan(20);
+  expect((flag?.width ?? 0) / (flag?.height ?? 1)).toBeCloseTo(1.5, 1);
 }
 
-test("phone input locks +91 with the India flag and strips pasted prefixes", async ({
+test("phone input starts at India, spaces the number and strips pasted prefixes", async ({
   page,
 }) => {
   await guest(page);
@@ -66,7 +42,7 @@ test("phone input locks +91 with the India flag and strips pasted prefixes", asy
   const input = page.getByLabel("Phone number", { exact: true });
   await expect(input).toBeEditable();
   const phoneField = page.locator(".phone-field").first();
-  await expectLockedPrefix(phoneField);
+  await expectIndia(phoneField);
 
   await expect(input).toHaveAttribute("type", "tel");
   await expect(input).toHaveAttribute("inputmode", "numeric");
@@ -74,25 +50,72 @@ test("phone input locks +91 with the India flag and strips pasted prefixes", asy
   await expect(input).toHaveAttribute("placeholder", "98765 43210");
   await expect(input).toHaveAccessibleDescription(/\+91/);
 
-  // Clicking the locked box does not move focus into it.
-  await phoneField.locator(".phone-field-code").click({ force: true });
-  await expect(phoneField.locator(".phone-field-code")).not.toBeFocused();
-
   // Letters and extra digits are dropped; only 10 digits remain.
   await input.fill("");
   await input.pressSequentially("98a76b54c321099");
-  await expect(input).toHaveValue("9876543210");
+  await expect(input).toHaveValue("98765 43210");
 
   // Pasted formats leave only the 10 national digits.
   for (const pasted of ["+91 98765 43210", "09876543210", "919876543210"]) {
     await input.fill(pasted);
-    await expect(input).toHaveValue("9876543210");
+    await expect(input).toHaveValue("98765 43210");
   }
 
   // Typing 91 followed by 10 digits ends with the 10 national digits.
   await input.fill("");
   await input.pressSequentially("919876543210");
-  await expect(input).toHaveValue("9876543210");
+  await expect(input).toHaveValue("98765 43210");
+});
+
+test("another country is found by name, shows its flag and spaces the number its way", async ({
+  page,
+}) => {
+  await page.goto("/masters?list=party");
+  await page.getByRole("button", { name: "Add party", exact: true }).click();
+  const form = page.locator('[data-work-page="master-form"]');
+  await form.getByLabel("Name", { exact: true }).fill("Leeds Yarns");
+  const input = form.getByLabel("Phone", { exact: true });
+
+  await form.getByRole("button", { name: "Country, India +91" }).click();
+  const search = page.getByRole("searchbox", { name: "Search options" });
+  await search.fill("united king");
+  // The list must paint, not only be in the page.
+  await expect
+    .poll(() =>
+      search.evaluate((element) => {
+        let shown = 1;
+        for (let at: Element | null = element; at; at = at.parentElement)
+          shown *= Number(getComputedStyle(at).opacity);
+        return shown;
+      }),
+    )
+    .toBe(1);
+  await page.getByRole("option", { name: /United Kingdom/ }).click();
+  const button = form.getByRole("button", {
+    name: "Country, United Kingdom +44",
+  });
+  await expect(button).toBeVisible();
+  await expect(button.locator("img.country-flag")).toBeVisible();
+  await expect(input).toBeFocused();
+
+  // The 0 dialled at home is dropped, and rubbing out works across the space.
+  await input.pressSequentially("07911123456");
+  await expect(input).toHaveValue("7911 123456");
+  await input.evaluate((element: HTMLInputElement) =>
+    element.setSelectionRange(5, 5),
+  );
+  await page.keyboard.press("Backspace");
+  await expect(input).toHaveValue("7911 23456");
+  await input.fill("+971 50 123 4567");
+  await expect(
+    form.getByRole("button", { name: "Country, United Arab Emirates +971" }),
+  ).toBeVisible();
+  await expect(input).toHaveValue("50 123 4567");
+  await form.getByRole("button", { name: "Add party" }).click();
+  await expect(form).toBeHidden();
+  await expect(
+    registerRows(page).filter({ hasText: "Leeds Yarns" }),
+  ).toContainText("+971 50 123 4567");
 });
 
 test("sign-in switch keeps both entries, moves nothing, persists and sends the right identifier", async ({
@@ -143,7 +166,7 @@ test("sign-in switch keeps both entries, moves nothing, persists and sends the r
 
   // Switching back keeps the typed phone number.
   await phoneTab.click();
-  await expect(phoneInput).toHaveValue("9876543210");
+  await expect(phoneInput).toHaveValue("98765 43210");
   await expect(phoneInput).toBeFocused();
   await continueButton.click();
   await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
@@ -175,7 +198,7 @@ test("short numbers are refused and saved numbers display as +91 98765 43210 for
   await page.getByRole("button", { name: "Add user", exact: true }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Enter all 10 digits of the phone number.",
+      hasText: "Enter the full phone number.",
     }),
   ).toBeVisible();
   await userForm.getByLabel("Phone", { exact: true }).fill("+91 98765 43210");
@@ -192,7 +215,7 @@ test("short numbers are refused and saved numbers display as +91 98765 43210 for
   await partyForm.getByRole("button", { name: "Add party" }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Enter all 10 digits of the phone number.",
+      hasText: "Enter the full phone number.",
     }),
   ).toBeVisible();
   await partyForm.getByLabel("Phone", { exact: true }).fill("09876543210");
@@ -211,7 +234,7 @@ test("short numbers are refused and saved numbers display as +91 98765 43210 for
   await companyForm.getByRole("button", { name: "Add company" }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Enter all 10 digits of the phone number.",
+      hasText: "Enter the full phone number.",
     }),
   ).toBeVisible();
   await companyForm

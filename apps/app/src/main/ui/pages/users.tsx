@@ -63,7 +63,7 @@ import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { foldSearch } from "@kataria-syntex/shared/format";
-import { nationalDigits, phoneSearchTerm } from "@kataria-syntex/shared/phone";
+import { phoneSearchTerm, readPhone } from "@kataria-syntex/shared/phone";
 import { USER_NOUN } from "@/ui/lib/register-nouns";
 import {
   createWorkLayers,
@@ -229,7 +229,7 @@ export function UsersPage() {
     const words = foldSearch(search.trim()).split(/\s+/).filter(Boolean);
     const digits = phoneSearchTerm(search);
     const list = (people ?? []).filter((user) => {
-      if (digits && user.phone && nationalDigits(user.phone).includes(digits))
+      if (digits && user.phone && readPhone(user.phone).digits.includes(digits))
         return true;
       const text = foldSearch(`${user.name} ${userContact(user)}`);
       return words.every((word) => text.includes(word));

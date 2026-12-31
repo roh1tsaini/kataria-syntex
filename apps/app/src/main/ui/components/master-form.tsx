@@ -13,7 +13,7 @@ import {
   type MasterInput,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
-import { toIndianPhone } from "@kataria-syntex/shared/phone";
+import { toPhone } from "@kataria-syntex/shared/phone";
 import { saveMasterRecord } from "@/lib/business-api";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { MasterFields } from "@/ui/components/master-fields";
@@ -33,7 +33,7 @@ function comparableMaster(value: MasterInput): MasterInput {
     const trimmed = value.mobile.trim();
     return {
       ...value,
-      mobile: trimmed ? (toIndianPhone(trimmed) ?? trimmed) : "",
+      mobile: trimmed ? (toPhone(trimmed) ?? trimmed) : "",
     };
   }
   if (value.kind !== "company") return value;
@@ -42,7 +42,7 @@ function comparableMaster(value: MasterInput): MasterInput {
   for (const phone of value.phones) {
     const trimmed = phone.trim();
     if (!trimmed) continue;
-    const key = toIndianPhone(trimmed) ?? trimmed;
+    const key = toPhone(trimmed) ?? trimmed;
     if (seen.has(key)) continue;
     seen.add(key);
     phones.push(key);

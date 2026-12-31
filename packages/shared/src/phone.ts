@@ -1,89 +1,180 @@
+import { PHONE_COUNTRY_ROWS } from "./phone-countries";
+
 /**
- * Zod-free Indian phone helpers shared by the app, server, Dev mode and print
- * views. Stored numbers use `+91XXXXXXXXXX`; display always reads
- * `+91 98765 43210`.
+ * Zod-free phone helpers shared by the app, server, Dev mode and print views.
+ * Stored numbers are `+` with the country code and the national digits
+ * (`+919876543210`); display groups the digits the way that country writes
+ * them (`+91 98765 43210`). A number with no country code is Indian.
  */
 
-export const INDIA_CODE = "+91";
+export type PhoneCountry = {
+  /** Two-letter country code, such as `IN`. */
+  iso: string;
+  /** Calling code without the plus, such as `91`. */
+  code: string;
+  min: number;
+  max: number;
+  groups: readonly number[];
+  /** Dialled only inside the country and never stored, such as a leading 0. */
+  trunk: string;
+  /** First digits that pick this country out of a shared calling code. */
+  area: RegExp | null;
+};
 
-export const PHONE_INCOMPLETE_MESSAGE =
-  "Enter all 10 digits of the phone number.";
+export const PHONE_COUNTRIES: readonly PhoneCountry[] =
+  PHONE_COUNTRY_ROWS.trim()
+    .split("\n")
+    .map((row) => {
+      const [iso, code, digits, groups, trunk, area] = row.split(" ");
+      const [min, max] = digits.split("-").map(Number);
+      return {
+        iso,
+        code,
+        min,
+        max,
+        groups: groups === "-" ? [3, 3, 4] : groups.split("-").map(Number),
+        trunk: trunk === "-" ? "" : trunk,
+        area: area === "-" ? null : new RegExp(`^(?:${area})`),
+      };
+    });
+
+const byIso = new Map(PHONE_COUNTRIES.map((item) => [item.iso, item]));
+const byCode = new Map<string, PhoneCountry[]>();
+for (const item of PHONE_COUNTRIES) {
+  const sharing = byCode.get(item.code);
+  if (sharing) sharing.push(item);
+  else byCode.set(item.code, [item]);
+}
+/** The country a shared calling code means when the digits do not say. */
+const MAIN_COUNTRY: Record<string, string> = {
+  1: "US",
+  7: "RU",
+  39: "IT",
+  44: "GB",
+  47: "NO",
+  61: "AU",
+  212: "MA",
+  262: "RE",
+  290: "SH",
+  358: "FI",
+  590: "GP",
+  599: "CW",
+};
+
+export function phoneCountry(iso: string): PhoneCountry {
+  const found = byIso.get(iso);
+  if (!found) throw new Error(`Unknown phone country ${iso}`);
+  return found;
+}
+
+export const INDIA = phoneCountry("IN");
+
+export const PHONE_INCOMPLETE_MESSAGE = "Enter the full phone number.";
 
 const PHONE_ALLOWED_RE = /^\+?[\d\s().-]+$/;
-const TEN_DIGITS_RE = /^\d{10}$/;
-const FORMATTABLE_PHONE_RE = /^(?:\+91\s*)?(\d{5})[\s-]?(\d{5})$/;
 
-/**
- * Extracts national digits for a phone input:
- * - keeps digits only
- * - drops a leading `+91`, a leading `91` once 12 or more digits are present,
- *   or leading `0`
- * - allows 11 digits starting with `91` while typing until the 12th arrives
- * - cuts every other value to at most 10 digits
- */
-export function nationalDigits(raw: string): string {
-  const trimmed = raw.trimStart();
-  const hasPlus91 = trimmed.startsWith(INDIA_CODE);
-  let digits = trimmed.replace(/\D/g, "");
-  if (hasPlus91) {
-    digits = digits.slice(2);
-    if (digits.length > 10 && digits.startsWith("0")) {
-      digits = digits.replace(/^0+/, "");
-    }
-    return digits.slice(0, 10);
+/** The country and national digits of a value that starts with `+`. */
+function splitPlus(
+  value: string,
+): { country: PhoneCountry; digits: string } | null {
+  const digits = value.replace(/\D/g, "");
+  // No calling code is the start of another, so the first match is the one.
+  for (const length of [1, 2, 3]) {
+    const sharing = byCode.get(digits.slice(0, length));
+    if (!sharing || digits.length < length) continue;
+    const national = digits.slice(length);
+    const country =
+      sharing.find((item) => item.area?.test(national)) ??
+      phoneCountry(MAIN_COUNTRY[sharing[0].code] ?? sharing[0].iso);
+    return { country, digits: national };
   }
-  if (digits.startsWith("91") && digits.length >= 12) {
-    digits = digits.slice(2);
-    if (digits.length > 10 && digits.startsWith("0")) {
-      digits = digits.replace(/^0+/, "");
-    }
-    return digits.slice(0, 10);
-  }
-  if (digits.startsWith("91") && digits.length === 11) {
-    return digits;
-  }
-  if (digits.startsWith("0")) {
-    digits = digits.replace(/^0+/, "");
-  }
-  return digits.slice(0, 10);
+  return null;
+}
+
+/** National digits as typed or pasted for one country, cut to its length. */
+export function nationalDigits(raw: string, country = INDIA): string {
+  let digits = raw.replace(/\D/g, "");
+  // The country code typed again in front of a whole number.
+  if (
+    digits.startsWith(country.code) &&
+    digits.length >= country.code.length + country.max
+  )
+    digits = digits.slice(country.code.length);
+  if (country.trunk === "0") digits = digits.replace(/^0+/, "");
+  else if (country.trunk && digits.length > country.max)
+    digits = digits.startsWith(country.trunk) ? digits.slice(1) : digits;
+  // Eleven digits starting with 91 wait for the twelfth.
+  const waiting =
+    country === INDIA && digits.length === 11 && digits.startsWith("91");
+  return waiting ? digits : digits.slice(0, country.max);
+}
+
+/** Reads a field value or a stored number: its country and national digits. */
+export function readPhone(value: string): {
+  country: PhoneCountry;
+  digits: string;
+} {
+  const trimmed = value.trim();
+  const split = trimmed.startsWith("+") ? splitPlus(trimmed) : null;
+  if (split) return split;
+  return { country: INDIA, digits: nationalDigits(trimmed) };
+}
+
+/** Groups national digits as the country writes them, whole or half typed. */
+export function groupDigits(digits: string, country: PhoneCountry): string {
+  const parts: string[] = [];
+  let from = 0;
+  country.groups.forEach((size, index) => {
+    if (from >= digits.length) return;
+    const last = index === country.groups.length - 1;
+    parts.push(digits.slice(from, last ? undefined : from + size));
+    from += size;
+  });
+  return parts.join(" ");
 }
 
 /**
- * Normalizes an Indian phone number to `+91XXXXXXXXXX`, or returns null.
- * Accepts 10 digits alone, or with a leading `0`, `91` or `+91`. Companies
- * and parties may hold landlines, so this accepts any 10 national digits.
+ * Normalizes a phone number to its stored form, or returns null. A number with
+ * a `+` belongs to that country; one without is Indian and may carry a leading
+ * `0` or `91`. Companies and parties may hold landlines.
  */
-export function toIndianPhone(raw: string): string | null {
+export function toPhone(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed || !PHONE_ALLOWED_RE.test(trimmed)) return null;
-  const hasPlus = trimmed.startsWith("+");
-  if (hasPlus && !trimmed.startsWith(INDIA_CODE)) return null;
-  let digits = trimmed.replace(/\D/g, "");
-  if (hasPlus) {
-    digits = digits.slice(2);
-  } else if (digits.length === 12 && digits.startsWith("91")) {
-    digits = digits.slice(2);
-  } else if (digits.length === 11 && digits.startsWith("0")) {
-    digits = digits.slice(1);
+  if (trimmed.startsWith("+")) {
+    const split = splitPlus(trimmed);
+    if (!split) return null;
+    const { country } = split;
+    const digits =
+      country.trunk === "0" && split.digits.length > country.max
+        ? split.digits.replace(/^0/, "")
+        : split.digits;
+    return digits.length >= country.min && digits.length <= country.max
+      ? `+${country.code}${digits}`
+      : null;
   }
-  return TEN_DIGITS_RE.test(digits) ? `${INDIA_CODE}${digits}` : null;
+  let digits = trimmed.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith(INDIA.code))
+    digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0"))
+    digits = digits.slice(1);
+  return digits.length === INDIA.max ? `+${INDIA.code}${digits}` : null;
 }
 
 /**
- * Formats a stored `+91` number or a bare 10-digit number as
- * `+91 98765 43210`. Any other string is returned trimmed and unchanged.
+ * Formats a whole number as `+91 98765 43210`. Any other text is returned
+ * trimmed and unchanged.
  */
 export function formatPhone(value: string): string {
   const trimmed = value.trim();
-  const match = FORMATTABLE_PHONE_RE.exec(trimmed);
-  if (!match) return trimmed;
-  return `${INDIA_CODE} ${match[1]} ${match[2]}`;
+  const bare = /^\d{5}[\s-]?\d{5}$/.test(trimmed);
+  const stored = trimmed.startsWith("+") || bare ? toPhone(trimmed) : null;
+  if (!stored) return trimmed;
+  const { country, digits } = readPhone(stored);
+  return `+${country.code} ${groupDigits(digits, country)}`;
 }
 
-/**
- * Compares two phone values after normalizing Indian numbers so a stored bare
- * 10-digit number counts as the same number as `+91XXXXXXXXXX`.
- */
+/** Compares two phone values after normalizing both. */
 export function samePhone(
   a: string | null | undefined,
   b: string | null | undefined,
@@ -92,11 +183,11 @@ export function samePhone(
   const right = b?.trim() ?? "";
   if (!left && !right) return true;
   if (!left || !right) return false;
-  return (toIndianPhone(left) ?? left) === (toIndianPhone(right) ?? right);
+  return (toPhone(left) ?? left) === (toPhone(right) ?? right);
 }
 
 /**
- * Normalizes a typed search query when it looks like a phone number so
+ * The national digits of a typed search that looks like a phone number, so
  * `98765`, `9876543210`, `+91 98765 43210` and `09876543210` all match stored
  * numbers. Returns null when the query is not a phone-like string.
  */
@@ -104,8 +195,6 @@ export function phoneSearchTerm(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed || !PHONE_ALLOWED_RE.test(trimmed)) return null;
   if (trimmed.includes(".")) return null;
-  const normalized = toIndianPhone(trimmed);
-  if (normalized) return normalized.slice(INDIA_CODE.length);
-  const digits = nationalDigits(trimmed);
+  const { digits } = readPhone(toPhone(trimmed) ?? trimmed);
   return digits.length >= 3 ? digits : null;
 }

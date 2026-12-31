@@ -30,7 +30,7 @@ describe("company master details", () => {
     expect(company.website).toBe("https://katariastex.example");
   });
 
-  test("accepts Indian landlines and rejects foreign numbers", () => {
+  test("accepts Indian landlines and numbers from other countries", () => {
     const company = companySchema.parse({
       kind: "company",
       name: "Surat Mill",
@@ -43,7 +43,7 @@ describe("company master details", () => {
         name: "Foreign",
         phones: ["+1 555 123 4567"],
       }).success,
-    ).toBe(false);
+    ).toBe(true);
     const party = masterInputSchema.parse({
       kind: "party",
       name: "Surat Party",
@@ -104,7 +104,7 @@ describe("company master details", () => {
     expect(invalid.success).toBe(false);
     if (!invalid.success) {
       expect(invalid.error.issues[0]?.message).toBe(
-        "Enter all 10 digits of the phone number.",
+        "Enter the full phone number.",
       );
     }
     expect(

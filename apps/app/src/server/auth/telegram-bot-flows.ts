@@ -1420,7 +1420,8 @@ async function handleSetupAnswer(
       }
       return true;
     }
-    rawPhone = message.contact.phone_number;
+    // Telegram gives the whole number, sometimes without its plus.
+    rawPhone = `+${message.contact.phone_number.replace(/\D/g, "")}`;
   } else {
     rawPhone = text;
   }
@@ -1429,7 +1430,7 @@ async function handleSetupAnswer(
     const sentId = await botSend(
       context,
       prompts.setupPhone(
-        "That mobile number does not look right. Please try 10 digits, like 98765 43210.",
+        "That mobile number does not look right. Please try 10 digits, like 98765 43210. Outside India, start with + and the country code.",
       ),
       SETUP_REPLY_KEYBOARD,
     );
@@ -1515,7 +1516,7 @@ async function handleAddAnswer(
         row,
         "phone",
         draft,
-        "That mobile number does not look right. Try 10 digits like 98765 43210, or tap Skip.",
+        "That mobile number does not look right. Try 10 digits like 98765 43210, or + and the country code outside India. You can also tap Skip.",
       );
       return true;
     }
@@ -1608,7 +1609,7 @@ async function handleEditAnswer(
         context,
         row,
         draft,
-        "That mobile number does not look right. Try 10 digits like 98765 43210.",
+        "That mobile number does not look right. Try 10 digits like 98765 43210, or + and the country code outside India.",
       );
       return true;
     }
