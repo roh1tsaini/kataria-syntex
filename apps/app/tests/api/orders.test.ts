@@ -198,7 +198,6 @@ describe("orders route validation", () => {
                 "ORD-7",
                 "7",
                 "2026-11-22",
-                null,
                 "party",
                 "Customer",
                 "75D",
