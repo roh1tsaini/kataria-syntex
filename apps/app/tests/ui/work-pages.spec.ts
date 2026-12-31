@@ -350,7 +350,7 @@ test("Settings follows section history and keyboard access at each width", async
       dialog
         .getByRole("navigation", { name: "Settings sections" })
         .getByRole("link"),
-    ).toHaveCount(5);
+    ).toHaveCount(6);
     // The wide rail now carries its own search field above the section links.
     await expect(
       dialog.getByRole("searchbox", { name: "Search settings" }),
@@ -505,6 +505,7 @@ test("wide Settings groups the rail into categories under a Settings / Section h
   await expect(groups.nth(0).getByRole("link")).toHaveText([
     "Account",
     "Connected devices",
+    "AI connections",
   ]);
   await expect(groups.nth(1).getByRole("link")).toHaveText([
     "Appearance",
