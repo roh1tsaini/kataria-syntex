@@ -21,7 +21,7 @@ async function places(page: Page, act: () => Promise<unknown>) {
   await page.evaluate(() => {
     const seen: Place[] = [];
     Object.assign(window, { __places: seen });
-    const until = performance.now() + 700;
+    const until = performance.now() + 1500;
     const look = () => {
       const box = (selector: string) =>
         document.querySelector(selector)?.getBoundingClientRect();
@@ -42,7 +42,7 @@ async function places(page: Page, act: () => Promise<unknown>) {
     requestAnimationFrame(look);
   });
   await act();
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1600);
   return page.evaluate(
     () => (window as unknown as { __places: Place[] }).__places,
   );

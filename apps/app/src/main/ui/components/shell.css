@@ -735,7 +735,8 @@
    outer rails, icon center axis and text start axis exact. */
 .shell-nav-drawer {
   --drawer-pad-start: max(var(--gutter), var(--safe-area-inset-left));
-  --drawer-pad-end: var(--gutter);
+  /* The panel's own edge line is part of the right margin. */
+  --drawer-pad-end: calc(var(--gutter) - var(--border-w));
   --drawer-row-pad-x: var(--space-3);
   --drawer-icon-size: 22px;
   --drawer-row-gap: var(--space-3);

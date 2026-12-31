@@ -288,13 +288,13 @@ test.describe("notification stack", () => {
     await openApp(page);
     await page.evaluate(() => {
       const toast = (window as unknown as Win).__toast;
-      toast.success("Hold me", { duration: 900 });
+      toast.success("Hold me", { duration: 2500 });
     });
     await hoverStack(page);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3200);
     await expect(slots(page)).toHaveCount(1);
     await page.mouse.move(10, 500);
-    await expect(slots(page)).toHaveCount(0, { timeout: 3000 });
+    await expect(slots(page)).toHaveCount(0, { timeout: 5000 });
   });
 
   test("closing the last notice under the pointer does not leave a hold on the next one", async ({

@@ -39,7 +39,7 @@ test("/ keeps its board layout stable while data loads", async ({
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/orders?*", async (route) => {
+  await page.route("**/api/orders/rows?*", async (route) => {
     await pending;
     await route.fallback();
   });
