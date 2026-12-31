@@ -334,6 +334,51 @@
   gap: var(--space-2);
 }
 
+/* Phone: the same build as the app's own rows and cards. A status tile leads,
+   the words sit beside it at reading size, and actions line up under them. */
+@media (width < 768px) {
+  .toast-region {
+    --toast-tile: calc(40px * var(--text-scale));
+    --toast-peek: var(--space-2-5);
+  }
+  .toast-card {
+    row-gap: var(--space-3);
+    padding-block: var(--space-4);
+    padding-inline-start: var(--space-4);
+  }
+  .toast-body {
+    min-height: var(--toast-tile);
+    align-content: center;
+    align-items: center;
+    column-gap: var(--space-3);
+    row-gap: var(--space-0-5);
+  }
+  .toast-icon {
+    width: var(--toast-tile);
+    height: var(--toast-tile);
+    grid-row: 1 / span 2;
+    align-self: start;
+    border-radius: var(--shape-md);
+    background: color-mix(in srgb, var(--toast-accent) 14%, var(--popover));
+  }
+  .toast-title {
+    font-size: var(--text-section);
+    letter-spacing: var(--tracking-section);
+  }
+  .toast-title:last-child {
+    grid-row: 1 / span 2;
+  }
+  .toast-description {
+    grid-column: 2;
+    font-size: var(--text-sm);
+    letter-spacing: normal;
+    line-height: 1.4;
+  }
+  .toast-actions {
+    padding-inline-start: calc(var(--toast-tile) + var(--space-3));
+  }
+}
+
 /* A small circle on the top right corner. Its real target is a full finger
    wide and grows into the card, away from the page's own buttons above it. The
    longer selector outranks the touch minimum every other button takes. */

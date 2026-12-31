@@ -183,8 +183,9 @@ test.describe("notification stack", () => {
     // Each older card is narrower and shows one more even edge below.
     expect(middle.width).toBeLessThan(newest.width);
     expect(oldest.width).toBeLessThan(middle.width);
-    expect(middle.bottom - newest.bottom).toBeCloseTo(8, 0);
-    expect(oldest.bottom - middle.bottom).toBeCloseTo(8, 0);
+    const edge = isMobile ? 10 : 8;
+    expect(middle.bottom - newest.bottom).toBeCloseTo(edge, 0);
+    expect(oldest.bottom - middle.bottom).toBeCloseTo(edge, 0);
 
     if (isMobile)
       await page.getByRole("button", { name: /Show 2 more/ }).click();
