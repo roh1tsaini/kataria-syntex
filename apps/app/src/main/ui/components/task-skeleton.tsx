@@ -313,6 +313,7 @@ export function TaskSkeleton({
         <FormLayerSkeleton
           form={workFormForChallanType(record?.challanType)}
           title={record ? slashTitle(record.challanNo, "Edit") : undefined}
+          record={record ?? undefined}
           editing
           onBack={onBack}
         />

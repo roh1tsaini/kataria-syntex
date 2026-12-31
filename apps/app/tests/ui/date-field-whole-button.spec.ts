@@ -12,9 +12,9 @@ async function fieldGeometry(trigger: Locator) {
     const range = document.createRange();
     range.selectNodeContents(value);
     const text = range.getBoundingClientRect();
-    const field = group.getBoundingClientRect();
     const iconBox = icon.getBoundingClientRect();
     const clearBox = clear ? clear.getBoundingClientRect() : null;
+    const field = group.getBoundingClientRect();
     return {
       fieldCenter: field.left + field.width / 2,
       textCenter: text.left + text.width / 2,
@@ -107,9 +107,9 @@ test("the date text stays left-aligned with the clear button", async ({
   const placeholder = await fieldGeometry(due);
   expect(placeholder.textAlign, "the placeholder is left-aligned").toBe("left");
   expect(
-    placeholder.textCenter,
-    "the placeholder is not centered in the field",
-  ).toBeLessThan(placeholder.fieldCenter - 10);
+    placeholder.textLeft - placeholder.iconRight,
+    "the placeholder starts right after the calendar glyph",
+  ).toBeLessThan(16);
   expect(placeholder.clearLeft).toBeNull();
 
   await due.click();
@@ -130,10 +130,6 @@ test("the date text stays left-aligned with the clear button", async ({
   await expect(clear).toBeVisible();
   const selected = await fieldGeometry(due);
   expect(selected.textAlign, "the selected date is left-aligned").toBe("left");
-  expect(
-    selected.textCenter,
-    "the selected date is not centered in the field",
-  ).toBeLessThan(selected.fieldCenter - 10);
   expect(
     Math.abs(selected.textLeft - placeholder.textLeft),
     "the selected date starts where the placeholder started",

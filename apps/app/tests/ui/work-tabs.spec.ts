@@ -750,47 +750,28 @@ test("another tab cannot open the record already being edited", async ({
 }) => {
   test.skip(isMobile, "Wide work tabs only");
   const result = (await (
-    await sampleApi.request("/api/orders?company=test-company")
-  ).json()) as { orders: { id: string; number: number }[] };
-  const order = result.orders.find((item) => item.number === 1);
-  expect(order).toBeDefined();
-  if (!order) return;
-  await page.goto(`/orders?task=detail:${order.id}`);
-  const detail = page.locator('[data-work-page="order-details"]');
-  await expect(detail).toBeVisible();
-  await detail.getByRole("button", { name: "More order actions" }).click();
-  await page
-    .getByRole("menuitem", { name: "Edit order", exact: true })
-    .or(page.getByRole("button", { name: "Edit order", exact: true }))
-    .first()
-    .click();
-  const form = page.locator('[data-work-page="order-form"]');
+    await sampleApi.request("/api/challans?company=test-company&q=DC1-1")
+  ).json()) as { records: { id: string; challanNo: string }[] };
+  const challan = result.records.find((item) => item.challanNo === "DC1-1");
+  if (!challan) throw new Error("Missing DC1-1");
+  // A challan is edited on a whole page, so the tab strip stays in reach.
+  await page.goto(`/challans?task=view:${challan.id},edit:${challan.id}`);
+  const form = page.locator('[data-work-page="challan-form"]:visible');
   await expect(form).toBeVisible();
-  await openTab(page, "Orders");
-  const strip = page.getByRole("tablist", { name: "Open work pages" });
-  const tabs = strip.getByRole("tab");
+  await openTab(page, "Challans");
+  const tabs = page
+    .getByRole("tablist", { name: "Open work pages" })
+    .getByRole("tab");
   await expect(tabs).toHaveCount(2);
   const firstTabId = await tabs.first().getAttribute("id");
+  await page.getByRole("button", { name: /^Details for DC1-1/ }).click();
   await page
-    .locator(".orders-list-line:not([aria-hidden]):visible")
-    .filter({ hasText: "ORD-1" })
-    .first()
-    .locator(".record-link")
-    .click();
-  const secondDetail = page.locator('[data-work-page="order-details"]:visible');
-  await expect(secondDetail).toBeVisible();
-  await secondDetail
-    .getByRole("button", { name: "More order actions" })
-    .click();
-  await page
-    .getByRole("menuitem", { name: "Edit order", exact: true })
-    .or(page.getByRole("button", { name: "Edit order", exact: true }))
-    .filter({ visible: true })
-    .first()
+    .locator('[data-work-page="challan-detail"]:visible')
+    .getByRole("button", { name: "Edit challan", exact: true })
     .click();
   await expect
     .poll(() => new URL(page.url()).searchParams.get("task"))
-    .toBe(`detail:${order.id},edit:${order.id}`);
+    .toBe(`view:${challan.id},edit:${challan.id}`);
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
   expect(await tabs.first().getAttribute("id")).toBe(firstTabId);
   await expect(
@@ -798,9 +779,7 @@ test("another tab cannot open the record already being edited", async ({
       hasText: "This record is already open in another tab",
     }),
   ).toBeVisible();
-  await expect(
-    page.locator('[data-work-page="order-form"]:visible'),
-  ).toHaveCount(1);
+  await expect(form).toHaveCount(1);
 });
 
 test("hidden dirty tabs block company changes and survive a narrow resize", async ({

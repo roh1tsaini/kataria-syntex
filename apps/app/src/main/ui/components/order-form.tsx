@@ -896,7 +896,11 @@ function NewOrdersForm({
       (save.reason === "conflict" || save.reason === "expired"));
   usePendingSaveGuard(blocked);
 
-  const snapshot = useMemo(() => [date, entries], [date, entries]);
+  // Typing in a line and clearing it again leaves nothing to lose.
+  const snapshot = useMemo(
+    () => [date, entries.map((entry) => ({ ...entry, untouched: undefined }))],
+    [date, entries],
+  );
   const [baseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
     isSnapshotDirty(baseline, snapshot),

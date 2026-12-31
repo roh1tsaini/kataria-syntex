@@ -112,8 +112,9 @@ export function hasOpenDialog(ignoreLauncher = false): boolean {
   );
 }
 
-/** Windows the address itself opens again, such as Settings and an order. */
-const ADDRESSED_DIALOG = ".settings-dialog";
+/** Windows the address itself opens again: Settings, and a record or form,
+ *  whose unsaved changes hold a restart on their own. */
+const ADDRESSED_DIALOG = ".settings-dialog, .work-window";
 
 /** True while a dialog is open that a restart could not bring back. */
 export function hasDialogToLose(): boolean {

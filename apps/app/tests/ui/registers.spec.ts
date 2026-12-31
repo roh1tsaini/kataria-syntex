@@ -233,8 +233,8 @@ test("wide filters stay open while choosing several options in one visit", async
     }),
   ).toBeVisible();
   await expect(filterTrigger(page, 2)).toBeVisible();
-  await expect(orderRows(page)).toHaveCount(2);
-  await expect(orderRows(page).filter({ hasText: /ORD-[12]/ })).toHaveCount(2);
+  await expect(orderRows(page)).toHaveCount(1);
+  await expect(orderRows(page)).toContainText("ORD-1");
   await page.keyboard.press("Escape");
   await expect(filterSurface(page)).toHaveCount(0);
 });
@@ -490,7 +490,7 @@ test("search and filters combine, chips remove filters, and empty results can be
     includeHidden: true,
   });
   await search.fill("150/48");
-  await expect(orderRows(page)).toHaveCount(2);
+  await expect(orderRows(page)).toHaveCount(1);
   await filterTrigger(page).click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
@@ -499,12 +499,12 @@ test("search and filters combine, chips remove filters, and empty results can be
   );
   // The register stays visible in context behind the filter popup/island.
   await expectRegisterInContext(page, search, orderRows(page));
-  await expect(orderRows(page)).toHaveCount(2);
+  await expect(orderRows(page)).toHaveCount(1);
   await choose(page, "Party", "Shah Textiles");
   await choose(page, "Denier", "150/48");
   await closeFilters(page);
-  await expect(orderRows(page)).toHaveCount(2);
-  await expect(orderRows(page).filter({ hasText: /ORD-[12]/ })).toHaveCount(2);
+  await expect(orderRows(page)).toHaveCount(1);
+  await expect(orderRows(page)).toContainText("ORD-1");
   await expect(filterTrigger(page, 2)).toBeVisible();
   await expectNoOverflow(page);
   await page

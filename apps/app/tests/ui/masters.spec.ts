@@ -1100,10 +1100,10 @@ test("company details validate, survive a failed save and update the switcher", 
   await expect(view).toContainText("accounts@katariasyntex.com");
   await view.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(form.getByLabel("Phone number 1", { exact: true })).toHaveValue(
-    "9876543210",
+    "98765 43210",
   );
   await expect(form.getByLabel("Phone number 2", { exact: true })).toHaveValue(
-    "9876543211",
+    "98765 43211",
   );
   await expect(form.getByLabel("Email", { exact: true })).toHaveValue(
     "accounts@katariasyntex.com",

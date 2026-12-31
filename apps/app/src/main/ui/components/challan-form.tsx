@@ -1970,6 +1970,7 @@ export function ChallanForm({
         form={challanType === "custom" ? "custom" : "challan"}
         editing={Boolean(initialDraft)}
         title={formTitle}
+        record={initialDraft ?? undefined}
         onBack={requestBack}
       />
     );

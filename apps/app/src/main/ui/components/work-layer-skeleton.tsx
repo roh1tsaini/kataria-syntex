@@ -5,7 +5,8 @@ import {
 } from "@/ui/components/heading-text";
 import { PhoneInputSkeleton } from "@/ui/components/phone-field";
 import { Badge } from "@/ui/components/ui/badge";
-import { fmtInt } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
+import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { lotTitleText } from "@/ui/components/job-lots/job-work-format";
 import { useContext, type ReactNode } from "react";
@@ -75,6 +76,7 @@ import {
   LotFact,
   LotHead,
   LotTable,
+  ORDER_LOT_SPANS,
   SavedLotTable,
   TYPED_LOT_SPANS,
   boxColumns,
@@ -800,6 +802,10 @@ export function JobWorkDetailsSkeleton({
   const showMore = makeChallan !== false;
   const lots = record?.lots ?? [null];
   const weighed = !record || record.totalGrossKg !== null;
+  // One lot for one order names it among the facts, not on the lot.
+  const onlyLot = record?.lots.length === 1 ? record.lots[0] : undefined;
+  const onlyOrder =
+    onlyLot?.allocations.length === 1 ? onlyLot.allocations[0] : undefined;
   const summaryFigures = weighed
     ? [
         {
@@ -854,9 +860,31 @@ export function JobWorkDetailsSkeleton({
       <RecordFacts
         facts={[
           ...(makeChallan !== false
-            ? [{ label: "Challan type", value: <TextBar className="w-28" /> }]
+            ? [
+                {
+                  label: "Challan type",
+                  value: record?.typeName ?? <TextBar className="w-28" />,
+                },
+              ]
             : []),
-          { label: "Date", value: <TextBar className="w-20" /> },
+          {
+            label: "Date",
+            value: record ? fmtDay(record.date) : <TextBar className="w-20" />,
+          },
+          ...(onlyOrder
+            ? [
+                {
+                  label: "Order",
+                  value: (
+                    <span className="record-link">
+                      {[onlyOrder.orderNo, onlyOrder.partyName]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  ),
+                },
+              ]
+            : []),
           ...(record?.deliveryLocationLabel
             ? [
                 {
@@ -881,9 +909,11 @@ export function JobWorkDetailsSkeleton({
         >
           {access.edit && (
             <div className="jw-lot-bar">
-              <div className="jw-lot-links">
-                <TextBar className="w-32" />
-              </div>
+              {(!onlyOrder || lot?.isRedye) && (
+                <div className="jw-lot-links">
+                  <TextBar className="w-32" />
+                </div>
+              )}
               <div className="jw-lot-actions">
                 <Button type="button" variant="outline" size="sm" disabled>
                   <Tag aria-hidden />
@@ -907,6 +937,11 @@ export function JobWorkDetailsSkeleton({
               (label) => ({
                 label,
                 value: <TextBar className="w-10" />,
+                // A weighed lot has its weight under the cones it sent.
+                sub:
+                  label === "Sent" && weighed ? (
+                    <TextBar className="w-12" />
+                  ) : undefined,
               }),
             )}
           />
@@ -1627,9 +1662,12 @@ function FieldSkeleton({
   label,
   area = false,
   required = false,
+  value,
   className,
 }: {
   label: string;
+  /** What the field will hold, when it is already known. */
+  value?: string;
   required?: boolean;
   /** A text box, and how many lines it stands tall. */
   area?: boolean | number;
@@ -1640,6 +1678,17 @@ function FieldSkeleton({
       <FieldLabel required={required}>{label}</FieldLabel>
       {area ? (
         <Textarea rows={area === true ? 2 : area} disabled />
+      ) : value ? (
+        <button
+          type="button"
+          disabled
+          className={cn(
+            SELECT_TRIGGER_CLASS,
+            "h-(--control-h) w-full disabled:bg-card disabled:opacity-100",
+          )}
+        >
+          {value}
+        </button>
       ) : (
         <Skeleton shape="control" className="h-(--control-h) w-full" />
       )}
@@ -1675,48 +1724,120 @@ const CUSTOM_CHALLAN_COLUMNS: readonly EntryColumn[] = [
   { label: "Cones", className: "entry-th-num entry-col-count" },
 ];
 
-/** The one lot and box a new challan starts with, on the real table's grid. */
-function BoxTableSkeleton() {
+/** One lot of a saved challan, as far as the list it was opened from knows. */
+type SavedLot = {
+  key: string;
+  orderId: string | null;
+  lotNo: string;
+  denier: string;
+  colorLabel: string | null;
+  boxes: number;
+};
+
+type SavedLotRow = Omit<SavedLot, "key" | "boxes"> & {
+  lotId?: string | null;
+  colorId?: string | null;
+};
+
+function savedLots(rows: readonly SavedLotRow[]): SavedLot[] {
+  const lots = new Map<string, SavedLot>();
+  for (const row of rows) {
+    const key = [
+      row.orderId,
+      row.lotId,
+      row.lotNo,
+      row.denier,
+      row.colorId,
+    ].join("|");
+    const lot = lots.get(key);
+    if (lot) lot.boxes += 1;
+    else
+      lots.set(key, {
+        key,
+        orderId: row.orderId,
+        lotNo: row.lotNo,
+        denier: row.denier,
+        colorLabel: row.colorLabel,
+        boxes: 1,
+      });
+  }
+  return [...lots.values()];
+}
+
+/** The lot and boxes a challan form opens with, on the real table's grid: one
+ *  empty box for a new challan, or a saved challan's own lot. */
+function BoxTableSkeleton({ lot }: { lot?: SavedLot }) {
   const columns = boxColumns(false);
   return (
     <LotTable hasTareItems={false}>
       <LotHead
         columns={columns}
-        cells={[
-          {
-            key: "lot",
-            span: TYPED_LOT_SPANS.lot,
-            content: <FieldSkeleton label="Lot" />,
-          },
-          {
-            key: "denier",
-            span: TYPED_LOT_SPANS.denier,
-            content: <FieldSkeleton label="Denier" required />,
-          },
-          {
-            key: "color",
-            content: <FieldSkeleton label="Color" />,
-          },
-        ]}
+        note={
+          lot?.orderId ? (
+            <span>
+              <TextBar className="w-48" />
+              &nbsp;
+            </span>
+          ) : undefined
+        }
+        cells={
+          lot?.orderId
+            ? [
+                {
+                  key: "lot",
+                  span: ORDER_LOT_SPANS.lot,
+                  content: <LotFact label="Lot">{lot.lotNo || "Auto"}</LotFact>,
+                },
+                {
+                  key: "denier",
+                  span: ORDER_LOT_SPANS.denier,
+                  content: <LotFact label="Denier">{lot.denier}</LotFact>,
+                },
+                {
+                  key: "color",
+                  content: (
+                    <LotFact label="Color">{lot.colorLabel || "-"}</LotFact>
+                  ),
+                },
+              ]
+            : [
+                {
+                  key: "lot",
+                  span: TYPED_LOT_SPANS.lot,
+                  content: <FieldSkeleton label="Lot" />,
+                },
+                {
+                  key: "denier",
+                  span: TYPED_LOT_SPANS.denier,
+                  content: <FieldSkeleton label="Denier" required />,
+                },
+                {
+                  key: "color",
+                  content: <FieldSkeleton label="Color" />,
+                },
+              ]
+        }
         end={{}}
       />
-      <tr>
-        {columns.map((column, index) => (
-          <td key={column.label}>
-            {index === 0 ? (
-              <PackSwitch
-                value="box"
-                label="row 1"
-                disabled
-                onChange={() => undefined}
-              />
-            ) : (
-              <Skeleton shape="control" className="h-(--control-h) w-full" />
-            )}
-          </td>
-        ))}
-        <td className="entry-cell-actions" />
-      </tr>
+      {Array.from({ length: lot?.boxes ?? 1 }, (_, row) => (
+        <tr key={row}>
+          {columns.map((column, index) => (
+            <td key={column.label}>
+              {index === 0 ? (
+                <PackSwitch
+                  value="box"
+                  label="row 1"
+                  disabled
+                  onChange={() => undefined}
+                />
+              ) : (
+                <Skeleton shape="control" className="h-(--control-h) w-full" />
+              )}
+            </td>
+          ))}
+          <td className="entry-cell-actions" />
+        </tr>
+      ))}
       <tr className="entry-row-sub">
         <td colSpan={columns.length + 1}>
           <div className="br-meta">
@@ -1853,6 +1974,7 @@ export function FormLayerSkeleton({
   editing = false,
   noChallan = false,
   nextNumber,
+  record,
   onBack,
 }: {
   form: WorkForm;
@@ -1863,9 +1985,18 @@ export function FormLayerSkeleton({
   noChallan?: boolean;
   /** Known next challan number from cached types, avoiding a blank bar. */
   nextNumber?: string;
+  /** The saved challan, when the list already holds it. */
+  record?: {
+    typeName: string;
+    date: string;
+    rows: readonly SavedLotRow[];
+  };
   onBack: () => void;
 }) {
   const phone = useFormFactor();
+  const lots: readonly (SavedLot | undefined)[] = record?.rows.length
+    ? savedLots(record.rows)
+    : [undefined];
   const save = editing ? "Save changes" : null;
   if (form === "order") {
     if (editing) {
@@ -2017,8 +2148,11 @@ export function FormLayerSkeleton({
       >
         <div className="work-page-form">
           <div className="receipt-details-grid challan-header-grid">
-            <FieldSkeleton label="Challan type" />
-            <FieldSkeleton label="Challan date" />
+            <FieldSkeleton label="Challan type" value={record?.typeName} />
+            <FieldSkeleton
+              label="Challan date"
+              value={record && fmtDay(record.date)}
+            />
             <div className="party-address-pair">
               <FieldSkeleton label="Party" />
               <FieldSkeleton label="Address" />
@@ -2031,17 +2165,42 @@ export function FormLayerSkeleton({
             </div>
             {phone ? (
               <div className="dc-groups">
-                <section className="dc-group-card">
-                  <div className="dc-group-fields">
-                    <FieldSkeleton label="Lot" />
-                    <FieldSkeleton label="Denier" />
-                    <FieldSkeleton label="Color" />
-                  </div>
-                  <PhoneBoxCardSkeleton groupLabel="yarn 1" />
-                </section>
+                {lots.map((lot, index) => (
+                  <section key={lot?.key ?? index} className="dc-group-card">
+                    {lot?.orderId ? (
+                      <div className="dc-group-head">
+                        <div className="dc-group-identity">
+                          <h3 className="dc-group-title">
+                            {[lot.denier, lot.colorLabel]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </h3>
+                          <p className="dc-group-sub">
+                            <TextBar className="w-40" />
+                            &nbsp;
+                          </p>
+                        </div>
+                        <div className="dc-group-head-end">
+                          <span className="dc-lot-pill">
+                            {lot.lotNo ? `Lot ${lot.lotNo}` : "Auto"}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="dc-group-fields">
+                        <FieldSkeleton label="Lot" />
+                        <FieldSkeleton label="Denier" />
+                        <FieldSkeleton label="Color" />
+                      </div>
+                    )}
+                    <PhoneBoxCardSkeleton groupLabel={`yarn ${index + 1}`} />
+                  </section>
+                ))}
               </div>
             ) : (
-              <BoxTableSkeleton />
+              lots.map((lot, index) => (
+                <BoxTableSkeleton key={lot?.key ?? index} lot={lot} />
+              ))
             )}
             <div className="dc-groups-toolbar">
               <AddButton label="Add yarn without an order" size="sm" />

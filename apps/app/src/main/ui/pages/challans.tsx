@@ -1453,6 +1453,7 @@ export function ChallansPage() {
                   ? slashTitle(listedChallan.challanNo, "Edit")
                   : undefined
               }
+              record={listedChallan}
               editing
               onBack={back}
             />
