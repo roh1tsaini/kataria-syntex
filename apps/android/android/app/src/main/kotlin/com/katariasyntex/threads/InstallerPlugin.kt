@@ -356,7 +356,9 @@ class InstallerPlugin : Plugin() {
         // download stream, and pins the exact byte count. The publish
         // pipeline always records it, so a feed without one is refused here
         // instead of streaming unbounded bytes into the cache.
-        val size = call.getLong("size")?.takeIf { it > 0 }
+        // The bridge parses a whole number as Int unless it needs 64 bits, and
+        // PluginCall.getLong answers null for an Int, so read any number.
+        val size = (call.data.opt("size") as? Number)?.toLong()?.takeIf { it > 0 }
         if (size == null) {
             call.reject(CODE_ARTIFACT_MISSING)
             return
