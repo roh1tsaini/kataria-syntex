@@ -13,7 +13,7 @@ These rules come from Rohit. Read this file first in every session. If an older 
 
 ## Sub-agent model
 
-Use only Gemini Helium (`gemini-helium`, from an Antigravity provider) for sub-agents. Small jobs can go to it too, once the main agent knows exactly what it wants back. If it is not available, tell Rohit. Do not swap in another.
+Use Claude Sonnet for sub-agents (`sonnet`), as Rohit asked on 2026-12-31. Small jobs can go to it too, once the main agent knows exactly what it wants back. If it is not available, tell Rohit. Do not swap in another.
 
 - `high`: ordinary, clearly scoped work.
 - `xhigh`: complex work, such as business logic, work across many parts of the app, hard bugs or detailed design.

@@ -129,7 +129,11 @@ test("order detail loading fallback matches the destination frame", async ({
     await expect(dialog.locator('[data-slot="dialog-title"]')).toHaveText(
       title,
     );
-    await expect(dialog.locator(".master-dialog-close")).toBeVisible();
+    // The frame has the loaded window's own controls, in the same places.
+    for (const name of ["Expand to full page", "Close"])
+      await expect(
+        dialog.getByRole("button", { name, exact: true }),
+      ).toBeVisible();
     await expect(page.locator('[data-slot="dialog-overlay"]')).toBeVisible();
     await expect(page.locator(".work-page-back")).toHaveCount(0);
   }
