@@ -1,16 +1,14 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
- * Moves the pointer to a neutral spot in the work area, clear of the menu and
- * of any row whose hover could open a different submenu.
+ * Moves the pointer into the bottom right corner, clear of the menu and of any
+ * row whose hover could open a different submenu. A spot nearer the middle
+ * lands on a filter row when the window is short.
  */
 async function parkPointer(page: Page) {
   const viewport = page.viewportSize();
   if (!viewport) return;
-  await page.mouse.move(
-    Math.round(viewport.width / 2),
-    Math.round(viewport.height - 120),
-  );
+  await page.mouse.move(viewport.width - 4, viewport.height - 4);
 }
 
 /**
