@@ -1698,17 +1698,6 @@ function FieldSkeleton({
 
 type EntryColumn = { label: string; className?: string };
 
-const ORDER_COLUMNS: readonly EntryColumn[] = [
-  { label: "No." },
-  { label: "Party", className: "entry-col-picker" },
-  { label: "Address", className: "entry-col-picker" },
-  { label: "Denier / quality", className: "entry-col-picker" },
-  { label: "Color", className: "entry-col-picker" },
-  { label: "Cones", className: "entry-th-num entry-col-count" },
-  { label: "Rough weight (kg)", className: "entry-th-num entry-col-num" },
-  { label: "Job worker", className: "entry-col-picker" },
-];
-
 const CUSTOM_CHALLAN_COLUMNS: readonly EntryColumn[] = [
   { label: "#" },
   { label: "Box / Bag", className: "entry-col-pack" },
@@ -1998,57 +1987,29 @@ export function FormLayerSkeleton({
     : [undefined];
   const save = editing ? "Save changes" : null;
   if (form === "order") {
-    if (editing) {
-      return (
-        <WorkLayerFrame
-          width="form"
-          title={title}
-          onBack={onBack}
-          actions={<Button disabled>Save changes</Button>}
-        >
-          <div className="work-page-form">
-            <FieldSkeleton label="Order date" required />
-            <div className="job-field-grid">
-              <FieldSkeleton label="Party" required />
-              <FieldSkeleton label="Address" />
-              <FieldSkeleton label="Denier / quality" required />
-              <FieldSkeleton label="Color" />
-              <FieldSkeleton label="Cones" />
-              <FieldSkeleton label="Rough weight" />
-              <FieldSkeleton label="Job worker" />
-            </div>
-            <FieldSkeleton label="Note" area />
-          </div>
-        </WorkLayerFrame>
-      );
-    }
     return (
       <WorkLayerFrame
-        width="wide"
-        title={title}
+        width="form"
+        title={editing ? title : slashTitle("New order", "…")}
         onBack={onBack}
-        actions={<Button disabled>Save order</Button>}
+        actions={
+          <Button disabled>{editing ? "Save changes" : "Save order"}</Button>
+        }
       >
         <div className="work-page-form">
-          <div className="max-w-xs">
+          <div className="job-field-grid order-party-fields">
+            <FieldSkeleton label="Party" required />
+            <FieldSkeleton label="Address" />
+          </div>
+          <div className="job-field-grid">
+            <FieldSkeleton label="Denier / quality" required />
+            <FieldSkeleton label="Color" />
+            <FieldSkeleton label="Cones" />
+            <FieldSkeleton label="Rough weight" />
+            <FieldSkeleton label="Job worker" />
             <FieldSkeleton label="Order date" required />
           </div>
-          {phone ? (
-            <div className="job-section">
-              <AddButton label="Add order" size="sm" />
-            </div>
-          ) : (
-            <div className="grid gap-(--space-3)">
-              <EntryTableSkeleton
-                columns={ORDER_COLUMNS}
-                className="order-entry-table"
-                actions={false}
-              />
-              <div className="entry-table-toolbar">
-                <AddButton label="Add order" size="sm" />
-              </div>
-            </div>
-          )}
+          {editing && <FieldSkeleton label="Note" area />}
         </div>
       </WorkLayerFrame>
     );

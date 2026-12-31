@@ -772,7 +772,7 @@ test.describe("phone floating primary action", () => {
     await expect(form).toBeVisible();
     await page.keyboard.press("n");
     await expect(form).toBeVisible();
-    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(form).toBeHidden();
   });
 });

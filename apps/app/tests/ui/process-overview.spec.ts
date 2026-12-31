@@ -86,7 +86,8 @@ test("Home asks for the oldest orders first and exposes one next action per card
   await page.route("**/api/orders/rows?**", async (route) => {
     const url = new URL(route.request().url());
     const needs = url.searchParams.get("needs");
-    expect(url.searchParams.get("sort")).toBe("date");
+    // Date is the server's own default, so it may go unsaid.
+    expect(url.searchParams.get("sort") ?? "date").toBe("date");
     expect(url.searchParams.get("direction")).toBe("asc");
     const summary = {
       total: 4,

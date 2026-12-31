@@ -42,49 +42,6 @@ async function hoverStack(page: Page) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 }
 
-/**
- * Checks whether the wide resting card sits in the empty band between the tab
- * row and the given action button, for both title-only and title + one-line
- * description notices.
- */
-async function expectFitsInTopBand(
-  page: Page,
-  buttonName: string,
-  kind: "title" | "description",
-) {
-  await page.evaluate((mode) => {
-    const toast = (window as unknown as Win).__toast;
-    toast.dismiss();
-    toast.info(
-      "Saved draft",
-      mode === "description"
-        ? { duration: 0, description: "Order details updated." }
-        : { duration: 0 },
-    );
-  }, kind);
-  const card = front(page).first().locator(".toast-card");
-  await expect(card).toBeVisible();
-  // Let the slide-in settle before measuring.
-  await page.waitForTimeout(300);
-  const bar = await page.locator(".shell-topbar").boundingBox();
-  const button = await page
-    .getByRole("button", { name: buttonName, exact: true })
-    .boundingBox();
-  const box = await card.boundingBox();
-  if (!bar || !button || !box) {
-    throw new Error(`Missing geometry on ${buttonName} (${kind})`);
-  }
-  const barBottom = bar.y + bar.height;
-  expect(
-    box.y,
-    `${buttonName} (${kind}): card top ${box.y} >= topbar bottom ${barBottom}`,
-  ).toBeGreaterThanOrEqual(barBottom);
-  expect(
-    box.y + box.height,
-    `${buttonName} (${kind}): card bottom ${box.y + box.height} <= button top ${button.y}`,
-  ).toBeLessThanOrEqual(button.y);
-}
-
 test.describe("notification stack", () => {
   test("keeps only one notice open and folds the rest into a deck that expands on demand", async ({
     page,
@@ -183,7 +140,7 @@ test.describe("notification stack", () => {
     // Each older card is narrower and shows one more even edge below.
     expect(middle.width).toBeLessThan(newest.width);
     expect(oldest.width).toBeLessThan(middle.width);
-    const edge = isMobile ? 10 : 8;
+    const edge = 10;
     expect(middle.bottom - newest.bottom).toBeCloseTo(edge, 0);
     expect(oldest.bottom - middle.bottom).toBeCloseTo(edge, 0);
 
@@ -866,27 +823,25 @@ test.describe("notification stack", () => {
     await expect(stack).toHaveAttribute("data-expanded", "true");
   });
 
-  test("hovering the Save order button below a resting notice does not pause it", async ({
+  test("hovering a control below a resting notice does not pause it", async ({
     page,
     isMobile,
   }) => {
     test.skip(isMobile, "Pointer hover");
     await openApp(page);
-    await page.getByRole("button", { name: "New order", exact: true }).click();
-    const save = page.getByRole("button", {
-      name: "Save order",
+    const control = page.getByRole("button", {
+      name: "New order",
       exact: true,
     });
-    await expect(save).toBeVisible();
     await page.evaluate(() => {
       (window as unknown as Win).__toast.info("Draft note", { duration: 0 });
     });
     const card = front(page).first().locator(".toast-card");
     await expect(card).toBeVisible();
     await page.waitForTimeout(300);
-    const saveBox = await save.boundingBox();
-    if (!saveBox) throw new Error("Expected Save order button");
-    await page.mouse.move(saveBox.x + saveBox.width / 2, saveBox.y + 4);
+    const box = await control.boundingBox();
+    if (!box) throw new Error("Expected New order");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(300);
     const stack = page.locator(".toast-stack");
     await expect(stack).toHaveAttribute("data-paused", "false");
@@ -1199,21 +1154,39 @@ test.describe("notification stack", () => {
     }
   });
 
-  test("wide resting notices sit between the tab row and the first control line", async ({
+  test("a notice has the same full build on a phone and a PC", async ({
     page,
     isMobile,
   }) => {
-    test.skip(isMobile, "Wide band placement");
     await openApp(page);
-    await expectFitsInTopBand(page, "New order", "title");
-    await expectFitsInTopBand(page, "New order", "description");
-
-    await page.getByRole("button", { name: "New order", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Save order", exact: true }),
-    ).toBeVisible();
-    await expectFitsInTopBand(page, "Save order", "title");
-    await expectFitsInTopBand(page, "Save order", "description");
+    await page.evaluate(() => {
+      (window as unknown as Win).__toast.success("Challan saved", {
+        duration: 0,
+        description: "Shah Textiles",
+      });
+    });
+    const card = front(page).first().locator(".toast-card");
+    await expect(card).toBeVisible();
+    await page.waitForTimeout(300);
+    const parts = await card.evaluate((element) => {
+      const box = (selector: string) => {
+        const { left, top, right, height } = (
+          element.querySelector(selector) as Element
+        ).getBoundingClientRect();
+        return { left, top, right, height };
+      };
+      return {
+        height: element.getBoundingClientRect().height,
+        icon: box(".toast-icon"),
+        title: box(".toast-title"),
+        detail: box(".toast-description"),
+      };
+    });
+    expect(parts.height).toBeGreaterThanOrEqual(isMobile ? 72 : 64);
+    expect(parts.icon.height).toBeCloseTo(40, 0);
+    // Title and detail share one left edge beside the icon.
+    expect(parts.title.left).toBeCloseTo(parts.detail.left, 0);
+    expect(parts.title.left).toBeGreaterThan(parts.icon.right);
   });
 
   test("a notice never blocks the control under it", async ({

@@ -314,7 +314,7 @@ export function OrdersListSkeleton({
         <div className="orders-list-header-row" aria-hidden>
           <span role="columnheader">Order / party</span>
           <span role="columnheader">Yarn</span>
-          <span role="columnheader">Dates</span>
+          <span role="columnheader">Date</span>
           <span role="columnheader" className="orders-list-num">
             Ordered
           </span>

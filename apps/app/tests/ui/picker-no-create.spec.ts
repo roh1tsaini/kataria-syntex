@@ -1,7 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { createSampleApi } from "../fixtures/sample-api";
 import { expect, test } from "./fixtures/app";
-import { openRowSheet } from "./fixtures/row-sheet";
 
 /**
  * Pickers suggest existing records only: typing a name nobody carries shows
@@ -81,64 +80,15 @@ test("typing a name nobody carries offers no create row in the party and job wor
 test("typing a name nobody carries offers no create row in the denier and color pickers", async ({
   page,
   sampleApi,
-  isMobile,
 }) => {
   await seedExtraMasters(sampleApi);
   await page.goto("/orders");
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
-  if (isMobile) {
-    const sheet = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add order", exact: true }),
-      "Add order",
-    );
-    const denier = sheet.getByRole("combobox", {
-      name: "Denier / quality",
-      exact: true,
-    });
-    await denier.click();
-    const denierSearch = page.getByRole("combobox", {
-      name: "Search denier / quality",
-      exact: true,
-    });
-    await expect(denierSearch).toHaveAttribute("placeholder", "Search");
-    await denierSearch.fill("A denier nobody carries");
-    await expectNoCreateRow(page);
-    await denierSearch.fill("150");
-    await expect(page.getByRole("option", { name: /^Add / })).toHaveCount(0);
-    await page.getByRole("option", { name: "150/48", exact: true }).click();
-    await expect(denier).toContainText("150/48");
 
-    const color = sheet.getByRole("combobox", {
-      name: "Color",
-      exact: true,
-    });
-    await color.click();
-    const colorSearch = page.getByRole("combobox", {
-      name: "Search color",
-      exact: true,
-    });
-    await expect(colorSearch).toHaveAttribute("placeholder", "Search");
-    await colorSearch.fill("A color nobody carries");
-    await expectNoCreateRow(page);
-    await colorSearch.fill("Maroon");
-    await expect(page.getByRole("option", { name: /^Add / })).toHaveCount(0);
-    await page.getByRole("option", { name: "Maroon", exact: true }).click();
-    await expect(color).toContainText("Maroon");
-
-    await color.click();
-    await page
-      .getByRole("combobox", { name: "Search color", exact: true })
-      .fill("None");
-    await page.getByRole("option", { name: "None", exact: true }).click();
-    await expect(color).toContainText("Choose color");
-    return;
-  }
-
-  const firstRow = form.locator("tbody tr").first();
-  const party = firstRow.getByRole("combobox", { name: /^Party/ });
+  const firstRow = form;
+  const party = firstRow.getByRole("combobox", { name: "Party", exact: true });
   await party.fill("A customer nobody carries");
   await expectNoCreateRow(page);
   await party.fill("Shah");
@@ -149,7 +99,8 @@ test("typing a name nobody carries offers no create row in the denier and color 
   await expect(party).toHaveValue("Shah Textiles");
 
   const denier = firstRow.getByRole("combobox", {
-    name: /^Denier \/ quality/,
+    name: "Denier / quality",
+    exact: true,
   });
   await denier.fill("A denier nobody carries");
   await expectNoCreateRow(page);
@@ -159,7 +110,8 @@ test("typing a name nobody carries offers no create row in the denier and color 
   await expect(denier).toHaveValue("150/48");
 
   const color = firstRow.getByRole("combobox", {
-    name: /^Color/,
+    name: "Color",
+    exact: true,
   });
   await color.fill("A color nobody carries");
   await expectNoCreateRow(page);

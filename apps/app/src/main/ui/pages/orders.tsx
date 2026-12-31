@@ -655,22 +655,10 @@ export function OrdersPage() {
     [accountId, companyId],
   );
 
-  const saved = (savedOrders: readonly OrderRecord[]) => {
-    for (const order of savedOrders) cacheOrder(order);
-    const first = savedOrders[0];
-    const last = savedOrders[savedOrders.length - 1];
-    if (first) {
-      toastSuccess(
-        savedOrders.length > 1 && last
-          ? `${first.orderNo} to ${last.orderNo} saved`
-          : `${first.orderNo} saved`,
-      );
-    }
-    if (savedOrders.length === 1 && first) {
-      replaceLayers([{ kind: "detail", id: first.id }]);
-    } else {
-      closeLayers(0);
-    }
+  const saved = (order: OrderRecord) => {
+    cacheOrder(order);
+    toastSuccess(`${order.orderNo} saved`);
+    replaceLayers([{ kind: "detail", id: order.id }]);
     refresh();
   };
 

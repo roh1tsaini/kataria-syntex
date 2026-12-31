@@ -334,13 +334,12 @@
   gap: var(--space-2);
 }
 
-/* Phone: the same build as the app's own rows and cards. A status tile leads,
-   the words sit beside it at reading size, and actions line up under them. */
-@media (width < 768px) {
-  .toast-region {
-    --toast-tile: calc(40px * var(--text-scale));
-    --toast-peek: var(--space-2-5);
-  }
+/* The same build as the app's own rows and cards, on every width. A status tile
+   leads, the words sit beside it at reading size. A docked notice keeps to its
+   toolbar row instead. */
+.toast-region:not([data-docked]) {
+  --toast-tile: calc(40px * var(--text-scale));
+  --toast-peek: var(--space-2-5);
   .toast-card {
     row-gap: var(--space-3);
     padding-block: var(--space-4);
@@ -415,24 +414,24 @@
   }
 }
 
-/* Wide: slim enough for the empty band above the page's own controls, with the
-   actions beside the words until they no longer fit. */
+/* Wide: a mouse needs less room, and the actions stand beside the words until
+   they no longer fit. */
 @media (width >= 768px) {
   .toast-region {
     --toast-close-size: 24px;
   }
-  .toast-card {
-    padding-block: var(--space-2);
-  }
-  .toast-body {
-    flex-basis: 128px;
-    row-gap: 0;
-  }
-  .toast-description {
-    line-height: var(--leading-heading);
-  }
-  .toast-actions {
-    margin-inline-start: auto;
+  .toast-region:not([data-docked]) {
+    .toast-card {
+      padding-block: var(--space-3);
+      padding-inline-start: var(--space-3);
+    }
+    .toast-body {
+      flex-basis: 160px;
+    }
+    .toast-actions {
+      margin-inline-start: auto;
+      padding-inline-start: 0;
+    }
   }
 }
 

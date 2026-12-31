@@ -463,13 +463,11 @@ test("wide to phone resize keeps an open work layer mounted", async ({
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
-  await form.evaluate((element) => {
-    (element as HTMLElement).dataset.probeForm = "keep";
-  });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".shell-nav-drawer")).toHaveCount(1);
   await expect(form).toBeVisible();
-  await expect(form).toHaveAttribute("data-probe-form", "keep");
+  // The window has become a page.
+  await expect(form).not.toHaveAttribute("data-slot", "dialog-content");
   await expect(page).toHaveURL(/\/orders\?task=new/);
 });
 

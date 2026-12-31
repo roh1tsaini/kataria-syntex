@@ -76,10 +76,11 @@ test("empty orders register keeps a working New order action", async ({
   ).toBeVisible();
 });
 
-test("work pages are normal pages: heading, Back, no dialog and no scrim", async ({
+test("a phone work page is a normal page: heading, Back, no dialog and no scrim", async ({
   page,
   isMobile,
 }) => {
+  test.skip(!isMobile, "Short work opens in a window on a PC");
   await page.goto("/orders");
   await expect(
     page
@@ -118,24 +119,22 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
   await expect(
     page.getByRole("button", { name: "Back", exact: true }),
   ).toBeVisible();
-  if (isMobile) {
-    const back = page
-      .locator(".mobile-shell-header")
-      .getByRole("button", { name: "Back", exact: true });
-    await expect(back).toBeVisible();
-    await expect(back).toHaveText("");
-    await expect(back.locator(".lucide-chevron-left")).toHaveCount(1);
-    await expect(
-      form.getByRole("button", { name: "Back", exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Open navigation" }),
-    ).toHaveCount(0);
-    // The register behind the form gives up its Filter / Sort circle while the
-    // form's save bar owns the bottom edge.
-    await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
-    await expect(page.locator(".mobile-filter-circle")).toHaveCount(0);
-  }
+  const back = page
+    .locator(".mobile-shell-header")
+    .getByRole("button", { name: "Back", exact: true });
+  await expect(back).toBeVisible();
+  await expect(back).toHaveText("");
+  await expect(back.locator(".lucide-chevron-left")).toHaveCount(1);
+  await expect(
+    form.getByRole("button", { name: "Back", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Open navigation" }),
+  ).toHaveCount(0);
+  // The register behind the form gives up its Filter / Sort circle while the
+  // form's save bar owns the bottom edge.
+  await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
+  await expect(page.locator(".mobile-filter-circle")).toHaveCount(0);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -144,23 +143,16 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
 
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(form).toBeHidden();
-  if (isMobile)
-    await expect(
-      page.getByRole("button", { name: "Open navigation" }),
-    ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open navigation" }),
+  ).toBeVisible();
   await expect(page).toHaveURL(/\/orders$/);
-  if (isMobile) {
-    // Returning to the register restores its Filter / Sort circle at the
-    // bottom-left rail; Search stays in the menu.
-    await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
-    await expect(
-      page.locator(".mobile-filter-action-host .mobile-filter-circle"),
-    ).toBeVisible();
-  } else {
-    await expect(
-      page.getByRole("searchbox", { name: "Search orders" }),
-    ).toBeVisible();
-  }
+  // Returning to the register restores its Filter / Sort circle at the
+  // bottom-left rail; Search stays in the menu.
+  await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
+  await expect(
+    page.locator(".mobile-filter-action-host .mobile-filter-circle"),
+  ).toBeVisible();
 });
 
 test("browser Back returns through the task and Forward reopens it", async ({
@@ -233,7 +225,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
   await expect(detail).toBeHidden();
 });
 
-test("an uncertain save blocks browser Back, sidebar, tabs, company and settings", async ({
+test("an uncertain save blocks browser Back, a resize, closing the window and Settings", async ({
   page,
   isMobile,
 }) => {
@@ -273,8 +265,14 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
     width: isMobile ? 1024 : 390,
   });
   await expect(form).toBeVisible();
-  await expect(form).toHaveAttribute("data-save-identity", "original");
+  // The form turns from a window into a page here, and the save stays with it.
+  const retry = form.getByRole("button", {
+    name: "Retry original save",
+    exact: true,
+  });
+  await expect(retry).toBeVisible();
   await page.setViewportSize(originalViewport);
+  await expect(retry).toBeVisible();
   expect(posts).toBe(1);
   if (isMobile) {
     await expect(
@@ -284,39 +282,20 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
       page.getByRole("button", { name: "Open navigation", exact: true }),
     ).toHaveCount(0);
   } else {
-    await page
-      .getByRole("link", { name: "Masters", exact: true })
-      .filter({ visible: true })
-      .first()
-      .click();
+    // The window covers the menu and the company, and nothing closes it.
+    await page.keyboard.press("Escape");
+    await expect(form).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(form).toBeVisible();
   }
   await expect(page).toHaveURL(/\/orders\?task=new/);
-  if (!isMobile)
-    await expect(
-      page
-        .getByText("Finish or check the pending save before leaving.")
-        .first(),
-    ).toBeVisible();
-
-  if (!isMobile) {
-    // Company switching cannot either.
-    const company = page.getByRole("combobox", { name: /^Company:/ }).first();
-    await company.click();
-    await page
-      .getByRole("option", { name: "Second test company", exact: true })
-      .click();
-    await expect(company).toContainText("Kataria Syntex");
-    await expect(page).toHaveURL(/\/orders\?task=new/);
-  }
 
   // Settings navigation cannot either.
   await page.keyboard.press("Control+,");
   await expect(page).toHaveURL(/\/orders\?task=new/);
 
   // The original save can be retried after reconciliation.
-  await form
-    .getByRole("button", { name: "Retry original save", exact: true })
-    .click();
+  await retry.click();
   await expect(form).toBeHidden();
 });
 
@@ -840,8 +819,8 @@ test("wide work pages keep Back, title and actions on the sticky top row", async
 }) => {
   test.skip(isMobile, "The top-parallel action row is the wide presentation");
   await page.setViewportSize({ width: 1440, height: 480 });
-  await page.goto("/orders?task=new");
-  const form = orderFormPage(page);
+  await page.goto("/challans?task=new");
+  const form = page.locator('[data-work-page="challan-form"]');
   await expect(form).toBeVisible();
   const heading = form.locator(
     '.work-page-heading[data-work-page-actions="true"]',
@@ -851,13 +830,15 @@ test("wide work pages keep Back, title and actions on the sticky top row", async
   );
   const back = heading.getByRole("button", { name: "Back", exact: true });
   const title = heading.getByRole("heading", {
-    name: "New order",
+    name: /New challan/,
+  });
+  const save = actions.getByRole("button", {
+    name: "Save challan",
     exact: true,
   });
-  const save = actions.getByRole("button", { name: "Save order", exact: true });
   const scroller = page.locator(SCROLL_CONTAINER).first();
   await expect(heading).toBeVisible();
-  await expect(save).toHaveAttribute("form", "order-form-fields");
+  await expect(save).toBeVisible();
   await expect(
     form.locator('.work-page-actions[data-placement="footer"]'),
   ).toHaveCount(0);
@@ -884,8 +865,8 @@ test("wide work pages keep Back, title and actions on the sticky top row", async
   await expect(heading).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
   // Enough lines that the page has somewhere to scroll.
-  const add = form.getByRole("button", { name: "Add order", exact: true });
-  for (let line = 0; line < 14; line += 1) await add.click();
+  const add = form.getByRole("button", { name: /^Add box/ }).first();
+  for (let line = 0; line < 8; line += 1) await add.click();
   await scroller.evaluate((element) => {
     element.scrollTop = 600;
   });

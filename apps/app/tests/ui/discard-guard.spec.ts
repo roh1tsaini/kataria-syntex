@@ -9,8 +9,13 @@ test("order form closes cleanly when unchanged and confirms discard after edits"
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
 
+  // A page on a phone has Back, a window on a PC has Close.
+  const leave = page.getByRole("button", {
+    name: isMobile ? "Back" : "Close",
+    exact: true,
+  });
   // Unchanged form leaves at once without prompting.
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await leave.click();
   const discardDialog = page.getByRole("alertdialog", {
     name: "Discard unsaved changes?",
   });
@@ -19,10 +24,8 @@ test("order form closes cleanly when unchanged and confirms discard after edits"
 
   // Reopen, enter an order, and verify keep-editing vs discard choices.
   await newOrder(page, "40");
-  const entered = isMobile
-    ? form.getByText(/40 cones/).first()
-    : form.getByRole("textbox", { name: /^Cones/ }).first();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  const entered = form.getByLabel("Cones", { exact: true });
+  await leave.click();
   await expect(discardDialog).toBeVisible();
 
   await discardDialog
@@ -30,10 +33,9 @@ test("order form closes cleanly when unchanged and confirms discard after edits"
     .click();
   await expect(discardDialog).toHaveCount(0);
   await expect(form).toBeVisible();
-  if (isMobile) await expect(entered).toBeVisible();
-  else await expect(entered).toHaveValue("40");
+  await expect(entered).toHaveValue("40");
 
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await leave.click();
   await expect(discardDialog).toBeVisible();
   await discardDialog
     .getByRole("button", { name: "Discard", exact: true })

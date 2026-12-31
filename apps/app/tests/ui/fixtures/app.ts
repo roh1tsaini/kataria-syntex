@@ -185,12 +185,24 @@ export function orderFormPage(page: Page) {
   return page.locator('[data-work-page="order-form"]');
 }
 
+/** Chooses one option of a field in the order form, on any width. */
+export async function pickOrderField(
+  page: Page,
+  form: Locator,
+  field: string,
+  option: string | RegExp,
+) {
+  await form.getByRole("combobox", { name: field, exact: true }).click();
+  await page
+    .getByRole("option", { name: option, exact: typeof option === "string" })
+    .first()
+    .click();
+}
+
 /**
- * Opens a fresh order form, picks the party every save needs, adds one order
- * (Denier / quality 150/48) and returns the form. A phone new order starts
- * with no orders, so phone adds the order through the Add order sheet
- * while wide picks it in the first inline table row. Passing `cones` fills
- * Cones so a caller can watch a draft value survive.
+ * Opens a fresh order form, picks the party and the yarn (150/48) every save
+ * needs, and returns the form. Passing `cones` fills Cones so a caller can
+ * watch a draft value survive.
  */
 export async function newOrder(page: Page, cones?: string) {
   await page.goto("/orders");
@@ -203,34 +215,18 @@ export async function newOrder(page: Page, cones?: string) {
   ).toBeVisible();
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = orderFormPage(page);
-  if (phoneLayout(page)) {
-    const sheet = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add order", exact: true }),
-      "Add order",
-    );
-    await sheet.getByRole("combobox", { name: "Party", exact: true }).click();
-    await page.getByRole("option", { name: /Shah Textiles/ }).click();
-    await sheet
-      .getByRole("combobox", { name: "Denier / quality", exact: true })
-      .click();
-    await page.getByRole("option", { name: "150/48", exact: true }).click();
-    if (cones) {
-      await sheet.getByLabel("Cones").fill(cones);
-    }
-    await saveRowSheet(sheet, "Add order");
-  } else {
-    const firstRow = form.locator("tbody tr").first();
-    await firstRow.getByRole("combobox", { name: /^Party/ }).click();
-    await page.getByRole("option", { name: /Shah Textiles/ }).click();
-    await firstRow
-      .getByRole("combobox", { name: /^Denier \/ quality/ })
-      .click();
-    await page.getByRole("option", { name: "150/48", exact: true }).click();
-    if (cones) {
-      await firstRow.getByLabel(/^Cones/).fill(cones);
-    }
-  }
+  await pickOrderField(page, form, "Party", /Shah Textiles/);
+  await pickOrderField(page, form, "Denier / quality", "150/48");
+  if (cones) await form.getByLabel("Cones", { exact: true }).fill(cones);
+  return form;
+}
+
+/** A half-filled challan: a whole page on a PC, so tabs and sidebar stay in
+ *  reach beside it. */
+export async function startChallan(page: Page, remarks: string) {
+  await page.goto("/challans?task=new");
+  const form = page.locator('[data-work-page="challan-form"]');
+  await form.getByLabel("Remarks", { exact: true }).fill(remarks);
   return form;
 }
 

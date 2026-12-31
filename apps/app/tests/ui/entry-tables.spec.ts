@@ -1,59 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
-test("wide New order table shows units in headings, fits 1440px and aligns every control", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Wide entry tables only");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/orders");
-  await page.getByRole("button", { name: "New order", exact: true }).click();
-  const table = page.locator(".order-entry-table");
-  await expect(table).toBeVisible();
-  const headers = table.locator("thead th:visible");
-  await expect(headers.nth(0)).toHaveText("No.");
-  await expect(headers.nth(1)).toHaveText("Party");
-  await expect(headers.nth(2)).toHaveText("Address");
-  await expect(headers.nth(3)).toHaveText("Denier / quality");
-  await expect(headers.nth(4)).toHaveText("Color");
-  await expect(headers.nth(5)).toHaveText("Cones");
-  await expect(headers.nth(6)).toHaveText("Rough weight (kg)");
-  await expect(headers.nth(7)).toHaveText("Job worker");
-  await expect(table.getByText("Delivery date")).toHaveCount(0);
-  await expect(
-    table.getByRole("columnheader", { name: "Item note" }),
-  ).toHaveCount(0);
-  const unitSuffixes = await table
-    .locator("tbody [data-slot='input-group-addon']")
-    .evaluateAll((addons) =>
-      addons.map((addon) => (addon.textContent ?? "").trim()).filter(Boolean),
-    );
-  expect(unitSuffixes).toEqual([]);
-  const geometry = await table.evaluate((element) => {
-    const headerCells = Array.from(
-      element.querySelectorAll<HTMLElement>("thead th"),
-    ).filter((cell) => cell.getClientRects().length > 0);
-    const bodyCells = Array.from(
-      element.querySelectorAll<HTMLElement>("tbody tr:first-child > td"),
-    ).filter((cell) => cell.getClientRects().length > 0);
-    return {
-      headerLefts: headerCells.map((cell) =>
-        Number(cell.getBoundingClientRect().left.toFixed(1)),
-      ),
-      cellLefts: bodyCells.map((cell) =>
-        Number(cell.getBoundingClientRect().left.toFixed(1)),
-      ),
-      wrap: element.parentElement?.clientWidth ?? 0,
-      scroll: element.parentElement?.scrollWidth ?? 0,
-    };
-  });
-  expect(geometry.cellLefts).toEqual(geometry.headerLefts);
-  expect(geometry.scroll).toBeLessThanOrEqual(geometry.wrap + 1);
-  await expect(page.getByLabel(/^Cones,/)).toHaveValue("");
-  await expect(page.getByLabel(/^Rough weight,/)).toHaveValue("");
-});
-
 /** What a person would notice on a wide entry table: width, headings, hints. */
 async function entryTableFit(table: Locator) {
   return table.evaluate((element) => {

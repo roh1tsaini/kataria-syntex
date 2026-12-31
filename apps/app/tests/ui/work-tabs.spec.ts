@@ -365,9 +365,9 @@ test("the active tab names the page while its heading stays for screen readers",
   expect(clipped.height).toBeLessThanOrEqual(1);
 
   // A dedicated work page opened in the tab paints its own full heading.
-  await page.getByRole("button", { name: "New order", exact: true }).click();
+  await page.goto("/challans?task=new");
   const heading = page.locator(
-    '[data-work-page="order-form"] .work-page-heading .page-title',
+    '[data-work-page="challan-form"] .work-page-heading .page-title',
   );
   await expect(heading).toBeVisible();
   const full = await heading.boundingBox();
@@ -655,22 +655,24 @@ test("open forms allow tab switching and keep each tab's draft", async ({
   const ordersTab = strip.getByRole("tab", { name: "Orders", exact: true });
   const mastersTab = strip.getByRole("tab", { name: "Masters", exact: true });
   await ordersTab.click();
-  await page.getByRole("button", { name: "New order", exact: true }).click();
-  const form = page.locator(`[data-work-page="order-form"]`);
-  await form.getByLabel("Rough weight", { exact: false }).first().fill("42");
+  await page
+    .getByRole("link", { name: "Challans", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const form = page.locator(`[data-work-page="challan-form"]`);
+  await form.getByLabel("Remarks", { exact: true }).fill("42");
   await mastersTab.click();
   await expect(page).toHaveURL(/\/masters$/);
   await expect(form).toBeHidden();
-  await strip.getByRole("tab", { name: "New order", exact: true }).click();
-  await expect(page).toHaveURL(/\/orders\?task=new/);
-  await expect(
-    form.getByLabel("Rough weight", { exact: false }).first(),
-  ).toHaveValue("42");
+  await strip.getByRole("tab", { name: "New challan", exact: true }).click();
+  await expect(page).toHaveURL(/\/challans\?task=new/);
+  await expect(form.getByLabel("Remarks", { exact: true })).toHaveValue("42");
   // A sidebar page link still replaces the open task only after closing it.
   await page
     .getByRole("link", { name: "Masters", exact: true, includeHidden: true })
     .evaluate((element) => (element as HTMLAnchorElement).click());
-  await expect(page).toHaveURL(/\/orders\?task=new/);
+  await expect(page).toHaveURL(/\/challans\?task=new/);
   await expect(form).toBeVisible();
 });
 
@@ -683,38 +685,38 @@ test("closing a dirty inactive tab focuses it and warns before discard", async (
   await openTab(page, "Masters");
   const strip = page.getByRole("tablist", { name: "Open work pages" });
   await strip.getByRole("tab", { name: "Orders", exact: true }).click();
-  await page.getByRole("button", { name: "New order", exact: true }).click();
-  const form = page.locator(`[data-work-page="order-form"]`);
-  await form.getByLabel("Rough weight", { exact: false }).first().fill("42");
+  await page
+    .getByRole("link", { name: "Challans", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const form = page.locator(`[data-work-page="challan-form"]`);
+  await form.getByLabel("Remarks", { exact: true }).fill("42");
   await strip.getByRole("tab", { name: "Masters", exact: true }).click();
   await expect(page).toHaveURL(/\/masters$/);
   await strip
-    .getByRole("button", { name: "Close New order tab", exact: true })
+    .getByRole("button", { name: "Close New challan tab", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/orders\?task=new/);
+  await expect(page).toHaveURL(/\/challans\?task=new/);
   const warning = page.getByRole("alertdialog", {
     name: "Close tab with unsaved changes?",
   });
   await expect(warning).toBeVisible();
   await expect(form).toBeVisible();
-  await expect(
-    form.getByLabel("Rough weight", { exact: false }).first(),
-  ).toHaveValue("42");
+  await expect(form.getByLabel("Remarks", { exact: true })).toHaveValue("42");
   await warning.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(warning).toBeHidden();
-  await expect(page).toHaveURL(/\/orders\?task=new/);
-  await expect(
-    form.getByLabel("Rough weight", { exact: false }).first(),
-  ).toHaveValue("42");
+  await expect(page).toHaveURL(/\/challans\?task=new/);
+  await expect(form.getByLabel("Remarks", { exact: true })).toHaveValue("42");
   await strip
-    .getByRole("button", { name: "Close New order tab", exact: true })
+    .getByRole("button", { name: "Close New challan tab", exact: true })
     .click();
   await page
     .getByRole("alertdialog", { name: "Close tab with unsaved changes?" })
     .getByRole("button", { name: "Close tab", exact: true })
     .click();
   await expect(
-    strip.getByRole("tab", { name: "New order", exact: true }),
+    strip.getByRole("tab", { name: "New challan", exact: true }),
   ).toHaveCount(0);
   await expect(page).toHaveURL(/\/masters$/);
 });
@@ -725,9 +727,13 @@ test("Settings opens over a dirty tab and returns to its exact task", async ({
 }) => {
   test.skip(isMobile, "Wide work tabs only");
   await startWork(page);
-  await page.getByRole("button", { name: "New order", exact: true }).click();
-  const form = page.locator(`[data-work-page="order-form"]`);
-  const target = form.getByLabel("Rough weight", { exact: false }).first();
+  await page
+    .getByRole("link", { name: "Challans", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const form = page.locator(`[data-work-page="challan-form"]`);
+  const target = form.getByLabel("Remarks", { exact: true });
   await target.fill("42");
   await page
     .locator(".shell-sidebar-footer")
@@ -737,10 +743,8 @@ test("Settings opens over a dirty tab and returns to its exact task", async ({
   await expect(settings).toBeVisible();
   await settings.getByRole("button", { name: "Close settings" }).click();
   await expect(settings).toBeHidden();
-  await expect(page).toHaveURL(/\/orders\?task=new/);
-  await expect(
-    form.getByLabel("Rough weight", { exact: false }).first(),
-  ).toHaveValue("42");
+  await expect(page).toHaveURL(/\/challans\?task=new/);
+  await expect(form.getByLabel("Remarks", { exact: true })).toHaveValue("42");
 });
 
 test("another tab cannot open the record already being edited", async ({
@@ -788,9 +792,13 @@ test("hidden dirty tabs block company changes and survive a narrow resize", asyn
 }) => {
   test.skip(isMobile, "Wide work tabs only");
   await startWork(page);
-  await page.getByRole("button", { name: "New order", exact: true }).click();
-  const form = page.locator(`[data-work-page="order-form"]`);
-  await form.getByLabel("Rough weight", { exact: false }).first().fill("42");
+  await page
+    .getByRole("link", { name: "Challans", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const form = page.locator(`[data-work-page="challan-form"]`);
+  await form.getByLabel("Remarks", { exact: true }).fill("42");
   await openTab(page, "Masters");
   await expect(page).toHaveURL(/\/masters$/);
   const company = page.getByRole("combobox", { name: /^Company:/ }).first();
@@ -810,15 +818,13 @@ test("hidden dirty tabs block company changes and survive a narrow resize", asyn
   if (!original) throw new Error("Missing viewport");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
-    page.locator(".work-tab").filter({ hasText: "New order" }),
+    page.locator(".work-tab").filter({ hasText: "New challan" }),
   ).toBeHidden();
   await page.setViewportSize(original);
   const strip = page.getByRole("tablist", { name: "Open work pages" });
-  await strip.getByRole("tab", { name: "New order", exact: true }).click();
-  await expect(page).toHaveURL(/\/orders\?task=new/);
-  await expect(
-    form.getByLabel("Rough weight", { exact: false }).first(),
-  ).toHaveValue("42");
+  await strip.getByRole("tab", { name: "New challan", exact: true }).click();
+  await expect(page).toHaveURL(/\/challans\?task=new/);
+  await expect(form.getByLabel("Remarks", { exact: true })).toHaveValue("42");
 });
 test("closing the last default tab replaces its page DOM", async ({
   page,

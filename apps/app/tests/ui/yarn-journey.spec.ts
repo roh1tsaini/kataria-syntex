@@ -97,7 +97,7 @@ async function seedJourney(sampleApi: ApiClient) {
     "POST",
     {
       companyId: COMPANY,
-      date: "2026-12-26",
+      date: "2026-12-25",
       orders: [
         {
           partyId: partyA.record.id,
@@ -132,7 +132,7 @@ async function seedJourney(sampleApi: ApiClient) {
     "POST",
     {
       companyId: COMPANY,
-      date: "2026-12-25",
+      date: "2026-12-26",
       orders: [
         {
           partyId: partyB.record.id,

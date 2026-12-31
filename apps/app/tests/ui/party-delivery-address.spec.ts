@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
-import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 const FORMS = [
   {
@@ -162,39 +161,18 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
   await page.goto("/orders?task=new");
   let form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
-  if (isMobile) {
-    const sheet = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add order", exact: true }),
-      "Add order",
-    );
-    await pickOption(
-      page,
-      sheet,
-      "Party",
-      "Shah Textiles",
-      /Shah Textiles/,
-      true,
-    );
-    await expect(
-      sheet.getByRole("combobox", { name: "Address", exact: true }),
-    ).toContainText("Shah Textiles Godown");
-    await pickDenier(page, sheet, "150/48", true);
-    await sheet.getByLabel("Rough weight").fill("10");
-    await saveRowSheet(sheet, "Add order");
-  } else {
-    const firstRow = form.locator("tbody tr").first();
-    await firstRow.getByRole("combobox", { name: /^Party/ }).click();
-    await page.getByRole("option", { name: /Shah Textiles/ }).click();
-    await expect(
-      firstRow.getByRole("combobox", { name: /^Address/ }),
-    ).toHaveValue("Shah Textiles Godown");
-    await firstRow
-      .getByRole("combobox", { name: /^Denier \/ quality/ })
-      .click();
-    await page.getByRole("option", { name: "150/48", exact: true }).click();
-    await firstRow.getByLabel(/^Rough weight/).fill("10");
-  }
+  await pickOption(
+    page,
+    form,
+    "Party",
+    "Shah Textiles",
+    /Shah Textiles/,
+    isMobile,
+  );
+  const address = form.getByRole("combobox", { name: "Address", exact: true });
+  await expect(address).toHaveValue("Shah Textiles Godown");
+  await pickDenier(page, form, "150/48", isMobile);
+  await form.getByLabel("Rough weight", { exact: true }).fill("10");
   await form.getByRole("button", { name: "Save order", exact: true }).click();
   const orderDetail = page.locator('[data-work-page="order-details"]');
   await expect(orderDetail).toBeVisible();

@@ -3,6 +3,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-grid);
 }
+/* Who an order is for stands apart from what they ordered. */
+.order-party-fields {
+  padding-bottom: var(--space-group);
+  border-bottom: var(--border-w) solid var(--border);
+}
 /* Detail facts use a fixed 3-column wide / 2-column phone grid instead of
  * auto-fill so rows never end with awkward orphan columns. */
 .job-facts {
@@ -678,77 +683,5 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-inline) var(--space-grid);
-  }
-}
-
-/* New order table: each line is one order (No., Party, Address, Denier,
-   Color, Cones, Rough weight, Job worker and remove).
-   Tracks fit a 1440px window with the sidebar open (about 1132px available)
-   and scroll sideways inside .entry-table-wrap on narrower PC windows. */
-@media (width >= 768px) {
-  .order-entry-table {
-    table-layout: fixed;
-    min-inline-size: 960px;
-  }
-  .entry-table.order-entry-table thead th,
-  .entry-table.order-entry-table tbody tr > td {
-    padding-inline: var(--space-1-5);
-  }
-  .entry-table.order-entry-table thead th {
-    padding-block: var(--space-2);
-    white-space: normal;
-    line-height: var(--leading-heading);
-    vertical-align: bottom;
-    overflow-wrap: break-word;
-  }
-  .entry-table.order-entry-table thead th:first-child,
-  .entry-table.order-entry-table tbody tr > td:first-child {
-    padding-inline-start: var(--space-3);
-  }
-  .entry-table.order-entry-table thead th:last-child,
-  .entry-table.order-entry-table tbody tr > td:last-child {
-    padding-inline-end: var(--space-2);
-  }
-  .order-entry-table td .ui-input,
-  .order-entry-table td .ui-select-trigger,
-  .order-entry-table td [data-slot="combobox-trigger"] {
-    padding-inline: var(--space-2);
-    font-size: var(--text-dense);
-  }
-  .order-entry-table td [data-slot="input-group-control"] {
-    padding-inline: var(--space-1-5);
-  }
-  .order-entry-table .entry-row-index {
-    justify-content: flex-start;
-    font-size: var(--text-dense);
-  }
-  .order-entry-table thead th.entry-th-actions,
-  .order-entry-table tbody tr > td.entry-cell-actions {
-    width: calc(var(--control-h-sm) + 2 * var(--space-1-5));
-    padding-inline: var(--space-1-5);
-  }
-  .order-entry-table th:nth-child(1) {
-    width: 7%;
-  }
-  .order-entry-table th:nth-child(2) {
-    width: 15.5%;
-  }
-  .order-entry-table th:nth-child(3) {
-    width: 15.5%;
-  }
-  .order-entry-table th:nth-child(4) {
-    width: 13.5%;
-  }
-  .order-entry-table th:nth-child(5) {
-    width: 13.5%;
-  }
-  .order-entry-table th:nth-child(6) {
-    width: 8%;
-  }
-  .order-entry-table th:nth-child(7) {
-    width: 10%;
-  }
-  .order-entry-table th:nth-child(8) {
-    width: 13.5%;
   }
 }

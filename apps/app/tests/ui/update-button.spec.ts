@@ -156,9 +156,9 @@ test("desktop restarts by itself only when idle and nothing is unsaved", async (
   test.skip(isMobile, "Desktop app");
   await page.clock.install();
   await desktop(page);
-  await page.goto("/orders?task=new");
+  await page.goto("/challans?task=new");
   await ready(page);
-  const note = page.getByRole("textbox", { name: /^Cones/ }).first();
+  const note = page.getByLabel("Remarks", { exact: true });
   await note.fill("40");
 
   // Ten quiet minutes with a half-written form: it stays.
