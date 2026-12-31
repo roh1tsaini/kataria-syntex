@@ -34,7 +34,11 @@ export type McpPrompt = {
   text: (input: Record<string, string>) => string;
 };
 
-/** One area of the app opened to AI. A new area is one more of these. */
+/**
+ * One area of the app opened to AI. A new area is one more of these. Every word
+ * of it is read by the AI before its first call, so say each thing once, and
+ * answer with names, columns and only what is filled in.
+ */
 export type McpModule = {
   /** What this area is, for the server's instructions. */
   guide: string;

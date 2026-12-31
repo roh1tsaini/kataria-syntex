@@ -239,6 +239,8 @@ An AI app such as Claude can work with the app through MCP (Model Context Protoc
 ### What an AI app can do
 
 - **Masters only:** companies, parties, colors, deniers and tare items. It has full control there: read, search, add, change, delete and restore, and read who changed what. Color recipes and every other area stay closed until Rohit opens them.
+- It works by name, not by internal ids, and can add up to 25 records in one step. Each record that is refused says why, and the others are still added.
+- **Short answers:** lists give the column names once and leave out what nobody filled in, and nothing is sent twice, so an AI app spends little on reading. A new area follows the same rule.
 - The same rules as the app's own forms apply: unique names, GST and phone checks, and at least one company.
 - **Reading first:** a change is refused when someone changed the record after the AI read it.
 - **Deleting takes two steps:** first the AI sees the exact record and how many orders, challans, drafts and recipes use it, and receives a go-ahead that lasts 10 minutes and fits only that record as it is. Then it deletes that one record. There is no limit on how many it may delete in an hour.

@@ -163,11 +163,11 @@ function rpc(
 
 async function tool(token: string, name: string, input: object) {
   const { json } = await rpc(token, "tools/call", { name, arguments: input });
-  return json.result as {
-    isError: boolean;
-    content: { text: string }[];
-    structuredContent: any;
-  };
+  const { isError, content, structuredContent } = json.result;
+  // One copy only: a second one would cost the AI twice.
+  expect(structuredContent).toBeUndefined();
+  const text = content[0].text as string;
+  return { isError, text, data: isError ? null : JSON.parse(text) };
 }
 
 test("AI connections are off until a manager turns them on, and only managers may", async () => {
@@ -313,7 +313,7 @@ test("speaks the current protocol only", async () => {
     supportedVersions: [PROTOCOL_VERSION],
     capabilities: { tools: {}, prompts: {} },
   });
-  expect(found.json.result.instructions).toContain("preview_delete_master");
+  expect(found.json.result.instructions).toContain("clear yes");
   const old = await rpc(token, "tools/list", {}, "2025-11-25");
   expect(old.status).toBe(400);
   expect(old.json.error).toMatchObject({
@@ -365,76 +365,88 @@ test("speaks the current protocol only", async () => {
 
 test("adds, changes, deletes and restores a party under the AI's name", async () => {
   const { token } = await connected();
-  const added = await tool(token, "create_master", {
+  const added = await tool(token, "create_masters", {
     kind: "party",
-    record: {
-      name: "Shah Textiles",
-      phone: "98765 43210",
-      addresses: [{ address: "Ring Road, Surat" }],
-    },
+    records: [
+      {
+        name: "Shah Textiles",
+        phone: "98765 43210",
+        addresses: [{ address: "Ring Road, Surat" }],
+      },
+      { name: "Mill", gst_number: "BAD" },
+      { name: "shah  textiles" },
+    ],
   });
-  const party = added.structuredContent.added;
-  expect(party).toMatchObject({
-    phone: "+91 98765 43210",
-    created_by: "AI · Rohit's Claude",
-  });
-
-  const twice = await tool(token, "create_master", {
-    kind: "party",
-    record: { name: "shah  textiles" },
-  });
-  expect(twice.isError).toBe(true);
-  expect(twice.content[0].text).toContain("already has that name");
+  // One wrong record never holds back a right one, and each says why.
+  expect(added.data.added).toEqual(["Shah Textiles"]);
+  expect(added.data.refused[0].why).toContain("gst_number");
+  expect(added.data.refused[1].why).toContain("already has that name");
 
   const list = await tool(token, "list_masters", {
     kind: "party",
     search: "shah",
   });
-  expect(list.structuredContent).toMatchObject({
+  expect(list.data).toEqual({
+    columns: ["name", "phone", "addresses"],
+    rows: [["Shah Textiles", "+91 98765 43210", ["Ring Road, Surat"]]],
     matching: 1,
-    next_cursor: null,
   });
-  const one = { kind: "party", id: party.id };
-  const read = (await tool(token, "get_master", one)).structuredContent;
-  expect(read.used_in).toMatchObject({ orders: 0 });
+  const one = { kind: "party", name: "Shah Textiles" };
+  const read = (await tool(token, "get_master", one)).data;
+  expect(read).toMatchObject({
+    used_in: "nothing",
+    added_by: "AI · Rohit's Claude",
+  });
   await Bun.sleep(2);
   const changed = await tool(token, "update_master", {
     ...one,
-    version: read.record.version,
+    version: read.version,
     changes: { gst_number: "24ABCDE1234F1Z5" },
   });
+  expect(changed.data.saved).toBe("Shah Textiles");
   // What was not sent stays as it was, the address and its id included.
-  expect(changed.structuredContent.after).toMatchObject({
+  expect((await tool(token, "get_master", one)).data).toMatchObject({
     phone: "+91 98765 43210",
-    addresses: party.addresses,
+    addresses: read.addresses,
     gst_number: "24ABCDE1234F1Z5",
+    version: changed.data.version,
   });
   const stale = await tool(token, "update_master", {
     ...one,
-    version: read.record.version,
+    version: read.version,
     changes: { name: "Other" },
   });
-  expect(stale.content[0].text).toContain("someone changed this record");
+  expect(stale.text).toContain("someone changed this record");
 
   const guessed = await tool(token, "delete_master", {
     ...one,
     confirm_token: "yes",
   });
   expect(guessed.isError).toBe(true);
-  const preview = (await tool(token, "preview_delete_master", one))
-    .structuredContent;
+  const preview = (await tool(token, "preview_delete_master", one)).data;
   expect(preview.will_delete.name).toBe("Shah Textiles");
+  const later = preview.confirm_token.replace(/^[^.]+/, "zzzzzzzz");
+  expect(
+    (await tool(token, "delete_master", { ...one, confirm_token: later }))
+      .isError,
+  ).toBe(true);
   const gone = await tool(token, "delete_master", {
     ...one,
     confirm_token: preview.confirm_token,
   });
   expect(gone.isError).toBe(false);
   const bin = await tool(token, "list_deleted_masters", { kind: "party" });
-  expect(bin.structuredContent.deleted[0]).toMatchObject({
-    id: party.id,
-    deleted_by: "AI · Rohit's Claude",
+  expect(bin.data.rows[0]).toEqual([
+    "Shah Textiles",
+    gone.data.restore_id,
+    expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\dZ$/),
+    "AI · Rohit's Claude",
+  ]);
+  const restored = await tool(token, "restore_master", {
+    kind: "party",
+    id: gone.data.restore_id,
   });
-  expect((await tool(token, "restore_master", one)).isError).toBe(false);
+  expect(restored.data).toEqual({ restored: "Shah Textiles" });
   // The go-ahead belonged to the record as it was, so it is spent.
   const reused = await tool(token, "delete_master", {
     ...one,
@@ -446,50 +458,91 @@ test("adds, changes, deletes and restores a party under the AI's name", async ()
   expect(
     logs.json.items.map((item: { actorName: string }) => item.actorName),
   ).toEqual(Array(4).fill("AI · Rohit's Claude"));
-  const seen = await call(`/api/masters/party/${party.id}`, {
+  const seen = await call(`/api/masters/party/${gone.data.restore_id}`, {
     as: "developer",
   });
   expect(seen.json.record.activity.updatedBy).toBe("AI · Rohit's Claude");
+  const changes = await tool(token, "list_master_changes", {});
+  expect(changes.data.rows.map((row: string[]) => row[2])).toEqual(
+    expect.arrayContaining(["added", "edited", "deleted", "restored"]),
+  );
 });
 
 test("a go-ahead for one record, or another connection, deletes nothing else", async () => {
   const { token } = await connected();
-  const make = async (name: string) =>
-    (await tool(token, "create_master", { kind: "color", record: { name } }))
-      .structuredContent.added.id as string;
-  const [red, blue] = [await make("Red"), await make("Blue")];
+  await tool(token, "create_masters", {
+    kind: "color",
+    records: [{ name: "Red" }, { name: "Blue" }],
+  });
   const { confirm_token } = (
-    await tool(token, "preview_delete_master", { kind: "color", id: red })
-  ).structuredContent;
+    await tool(token, "preview_delete_master", { kind: "color", name: "Red" })
+  ).data;
   const wrong = await tool(token, "delete_master", {
     kind: "color",
-    id: blue,
+    name: "Blue",
     confirm_token,
   });
   expect(wrong.isError).toBe(true);
   const other = await connected("Asha's Claude");
   const borrowed = await tool(other.token, "delete_master", {
     kind: "color",
-    id: red,
+    name: "Red",
     confirm_token,
   });
   expect(borrowed.isError).toBe(true);
 });
 
-test("a wrong field or value is explained, and nothing is saved", async () => {
+test("a long list reads in pages, each record once", async () => {
   const { token } = await connected();
-  const field = await tool(token, "create_master", {
+  const all = Array.from(
+    { length: 120 },
+    (_, index) => `Color ${String(index).padStart(3, "0")}`,
+  );
+  for (let from = 0; from < all.length; from += 25)
+    await tool(token, "create_masters", {
+      kind: "color",
+      records: all.slice(from, from + 25).map((name) => ({ name })),
+    });
+  const seen: string[] = [];
+  let after: string | undefined;
+  do {
+    const { data } = await tool(token, "list_masters", {
+      kind: "color",
+      ...(after === undefined ? {} : { after }),
+    });
+    expect(data.columns).toEqual(["name"]);
+    seen.push(...data.rows.map((row: string[]) => row[0]));
+    after = data.next;
+  } while (after !== undefined);
+  expect(seen).toEqual(all);
+});
+
+test("a wrong field is explained, and nothing is saved", async () => {
+  const { token } = await connected();
+  const field = await tool(token, "create_masters", {
     kind: "color",
-    record: { name: "Red", phone: "9876543210" },
+    records: [{ name: "Red", phone: "9876543210" }],
   });
-  expect(field.content[0].text).toContain("has no phone");
-  const value = await tool(token, "create_master", {
-    kind: "party",
-    record: { name: "Mill", gst_number: "BAD" },
+  expect(field.isError).toBe(true);
+  expect(field.text).toContain("has no phone");
+  const missing = await tool(token, "get_master", {
+    kind: "color",
+    name: "Red",
   });
-  expect(value.content[0].text).toContain("gst_number");
-  const { structuredContent } = await tool(token, "list_masters", {
-    kind: "party",
-  });
-  expect(structuredContent.total_in_list).toBe(0);
+  expect(missing.text).toContain("list_masters");
+});
+
+test("what an AI reads before its first call stays small", async () => {
+  const { token } = await connected();
+  const { json: found } = await rpc(token, "server/discover");
+  const { json: list } = await rpc(token, "tools/list");
+  const read =
+    found.result.instructions.length +
+    list.result.tools.reduce(
+      (sum: number, item: { description: string; inputSchema: object }) =>
+        sum + item.description.length + JSON.stringify(item.inputSchema).length,
+      0,
+    );
+  // About 1,500 tokens. A new area of the app may raise it on purpose.
+  expect(read).toBeLessThan(6_000);
 });

@@ -27,11 +27,11 @@ import {
 import {
   masterInputSchema,
   masterKindSchema,
+  normalizeMasterNameKey,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import { RECYCLE_RETENTION_MS } from "@kataria-syntex/shared/recycle-bin";
-import { masterRegisterCursorSchema } from "@kataria-syntex/shared/register-page";
 import { keyedCodeHash } from "../auth/admission";
 import {
   challanDrafts,
@@ -45,7 +45,6 @@ import {
   tareItems,
 } from "../db/schema";
 import type { Database } from "../lib/db";
-import { readScopedCursor, registerScope } from "../lib/register-read";
 import { generateId, timingSafeEqual } from "../lib/token";
 import { listHistory } from "../modules/history";
 import { masterRegister } from "../modules/master-register";
@@ -101,21 +100,41 @@ const FIELDS: Record<MasterKind, Record<string, string>> = {
   tare_item: { name: "name", weight_kg: "weightKg", applies_to: "appliesTo" },
 };
 
+/** The app's values under the AI's names, a blank one left out. */
 function shown(record: MasterRecord): JsonObject {
   const values: JsonObject = { ...record };
-  const out: JsonObject = { kind: record.kind, id: record.id };
-  for (const [field, own] of Object.entries(FIELDS[record.kind]))
-    out[field] = values[own];
-  if (record.kind === "company") out.phones = record.phones.map(formatPhone);
-  if (record.kind === "party")
-    out.phone = record.mobile ? formatPhone(record.mobile) : "";
-  if (record.activity) {
-    out.created_by = record.activity.createdBy;
-    out.created_at = record.activity.createdAt;
-    out.changed_by = record.activity.updatedBy;
-    out.version = record.activity.updatedAt;
+  const out: JsonObject = {};
+  for (const [field, own] of Object.entries(FIELDS[record.kind])) {
+    const value = values[own];
+    if (
+      value !== "" &&
+      value !== null &&
+      !(Array.isArray(value) && !value.length)
+    )
+      out[field] = value;
   }
+  if (record.kind === "company" && record.phones.length)
+    out.phones = record.phones.map(formatPhone);
+  if (record.kind === "party" && record.mobile)
+    out.phone = formatPhone(record.mobile);
   return out;
+}
+
+/** One list as column names once and a row of values each, so a long list
+ *  costs an AI little to read. Columns nobody filled are left out. */
+function table(records: readonly MasterRecord[]) {
+  const rows = records.map((record) => {
+    const row = shown(record);
+    // Address ids matter only for a change, and get_master gives them.
+    if (record.kind === "party" && record.locations.length)
+      row.addresses = record.locations.map((location) => location.address);
+    return row;
+  });
+  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+  return {
+    columns,
+    rows: rows.map((row) => columns.map((column) => row[column] ?? "")),
+  };
 }
 
 const recordSchema = object({
@@ -193,15 +212,26 @@ function read<T>(schema: ZodType<T>, input: unknown): T {
 
 // ── Reading ─────────────────────────────────────────────────────────────────
 
-async function find(db: Database, kind: MasterKind, id: string) {
-  const [record] =
-    kind === "party"
+const byName = (kind: MasterKind, name: string) =>
+  new ToolError(
+    `${listName(kind)} has no "${name}". Find the exact name with list_masters, or look in list_deleted_masters.`,
+  );
+
+/** One record by its exact name, which is unique in its list. */
+async function find(db: Database, kind: MasterKind, name: string) {
+  const table = TABLES[kind];
+  const key = normalizeMasterNameKey(name);
+  const names = await db
+    .select({ id: table.id, name: table.name })
+    .from(table)
+    .where(isNull(table.deletedAt));
+  const id = names.find((row) => normalizeMasterNameKey(row.name) === key)?.id;
+  const [record] = !id
+    ? []
+    : kind === "party"
       ? await listPartyMasters(db, id)
       : await listMasters(db, kind, id);
-  if (!record)
-    throw new ToolError(
-      `No ${kind} has the id ${id}. It may be deleted: look with list_deleted_masters, or find the right id with list_masters.`,
-    );
+  if (!record) throw byName(kind, name);
   return record;
 }
 
@@ -271,27 +301,31 @@ async function usedIn(db: Database, record: MasterRecord) {
         )
       : 0,
   ]);
-  return {
+  const uses = Object.entries({
     orders: orderCount,
     challans_and_job_work: challans,
     challan_drafts: drafts,
     color_recipes: recipes,
-  };
+  }).filter(([, total]) => total > 0);
+  return uses.length ? Object.fromEntries(uses) : "nothing";
 }
 
 // ── The go-ahead between looking at a delete and doing it ───────────────────
 
-const approval = (
+/** Sixteen characters: a guess needs one of the few minutes it is good for. */
+const approval = async (
   { secret, actor }: ToolContext,
   kind: MasterKind,
   id: string,
   version: string,
-  expires: number,
+  expires: string,
 ) =>
-  keyedCodeHash(
-    secret,
-    `ai-delete:${actor.connectionId}:${kind}:${id}:${version}:${expires}`,
-  );
+  (
+    await keyedCodeHash(
+      secret,
+      `ai-delete:${actor.connectionId}:${kind}:${id}:${version}:${expires}`,
+    )
+  ).slice(0, 16);
 
 function explain(error: unknown): never {
   if (error instanceof MasterChangedError)
@@ -315,74 +349,41 @@ function explain(error: unknown): never {
 
 // ── Schemas ─────────────────────────────────────────────────────────────────
 
-const kindProperty = {
-  type: "string",
-  enum: KINDS,
-  description:
-    "Which list. company: the person's own firms. party: customers, suppliers and job workers. color: yarn colors. quality: yarn deniers. tare_item: packing weights.",
-};
-const idProperty = {
-  type: "string",
-  description: "The record's id, from list_masters or get_master.",
-};
+const kindProperty = { type: "string", enum: KINDS };
+const nameProperty = { type: "string", description: "Its exact name." };
+const text = (description: string) => ({ type: "string", description });
 const fieldProperties = {
-  name: { type: "string", description: "Every list. Must be unique in it." },
-  address: { type: "string", description: "company only." },
-  gst_number: {
-    type: "string",
-    description: "company and party. 15 characters, or empty.",
-  },
-  pan: {
-    type: "string",
-    description: "company only. 10 characters, or empty.",
-  },
-  phones: {
-    type: "array",
-    items: { type: "string" },
-    description:
-      "company only. The whole list. 10 digits for India, or + and the country code.",
-  },
-  email: { type: "string", description: "company only." },
-  website: { type: "string", description: "company only." },
-  phone: {
-    type: "string",
-    description:
-      "party only. 10 digits for India, or + and the country code. Empty for none.",
-  },
+  name: { type: "string" },
+  gst_number: text("company, party"),
+  phone: text("party. 10 digits for India, else + and country code"),
   addresses: {
     type: "array",
     items: {
       type: "object",
       properties: {
-        id: {
-          type: "string",
-          description: "Keep it for an address that is already there.",
-        },
+        id: text("Keep for an existing address"),
         address: { type: "string" },
       },
       required: ["address"],
-      additionalProperties: false,
     },
-    description:
-      "party only. The whole list in order: an address left out is removed.",
+    description: "party. The whole list: one left out is removed",
   },
-  weight_kg: {
-    type: ["number", "null"],
-    description: "tare_item only. Kilograms, up to 3 decimals.",
-  },
+  weight_kg: { type: ["number", "null"], description: "tare_item" },
   applies_to: {
     type: "string",
     enum: TARE_APPLIES_TO,
-    description:
-      "tare_item only. cone: the weight counts for each cone. row: once for each box or bag.",
+    description: "tare_item. Counted per cone, or per box or bag (row)",
   },
+  address: text("company"),
+  pan: text("company"),
+  phones: {
+    type: "array",
+    items: { type: "string" },
+    description: "company. The whole list",
+  },
+  email: text("company"),
+  website: text("company"),
 };
-const fieldsProperty = (description: string) => ({
-  type: "object",
-  properties: fieldProperties,
-  additionalProperties: false,
-  description,
-});
 const input = (properties: JsonObject, required: string[] = []) => ({
   type: "object",
   properties,
@@ -390,67 +391,71 @@ const input = (properties: JsonObject, required: string[] = []) => ({
   additionalProperties: false,
 });
 
-const id = string().trim().min(1).max(36);
-const oneSchema = object({ kind: masterKindSchema, id }).strict();
+const MAX_ADDED = 25;
+const name = string().trim().min(1).max(120);
+const oneSchema = object({ kind: masterKindSchema, name }).strict();
 const listSchema = object({
   kind: masterKindSchema,
   search: string().trim().max(200).optional(),
-  cursor: string().max(600).optional(),
+  after: string().max(120).optional(),
 }).strict();
 const createSchema = object({
   kind: masterKindSchema,
-  record: recordSchema,
+  records: array(recordSchema).min(1).max(MAX_ADDED),
 }).strict();
 const updateSchema = oneSchema.extend({
   version: string().min(1).max(40),
   changes: recordSchema,
 });
-const deleteSchema = oneSchema.extend({
-  confirm_token: string().max(200),
-});
+const deleteSchema = oneSchema.extend({ confirm_token: string().max(60) });
 const binSchema = object({ kind: masterKindSchema }).strict();
+const restoreSchema = object({
+  kind: masterKindSchema,
+  id: string().trim().min(1).max(36),
+}).strict();
 const changesSchema = object({
   search: string().trim().max(100).optional(),
   cursor: string().max(120).optional(),
 }).strict();
+
+const oneInput = input({ kind: kindProperty, name: nameProperty }, [
+  "kind",
+  "name",
+]);
+/** `2026-12-31T09:05Z`: a time to the minute. */
+const minute = (at: string | null) => at && `${at.slice(0, 16)}Z`;
 
 const tools: McpTool[] = [
   {
     name: "list_masters",
     title: "List masters",
     description:
-      "Lists or searches one master list by name, 50 at a time, with every field and each record's id and version. Search matches names, phones, GST numbers and addresses. If next_cursor is set, call again with it for the rest before drawing conclusions about the whole list.",
+      "Lists or searches one list by name, 50 at a time. Kinds: company (the person's own firms), party (customers, suppliers, job workers), color, quality (deniers), tare_item (packing weights). A blank value is not filled in. If next is set, call again with after = next before judging the whole list.",
     inputSchema: input(
       {
         kind: kindProperty,
-        search: { type: "string", description: "Words that must all match." },
-        cursor: {
-          type: "string",
-          description: "next_cursor from the last page, unchanged.",
-        },
+        search: text("Words in any field; all must match"),
+        after: { type: "string" },
       },
       ["kind"],
     ),
     annotations: READS,
-    async run({ db, actor }, sent) {
-      const { kind, search, cursor } = read(listSchema, sent);
-      const criteria = { q: search || undefined, direction: "asc" as const };
-      const scope = await registerScope(
-        { userId: actor.connectionId, authVersion: 1 },
-        `ai-master:${kind}`,
-        criteria,
+    async run({ db }, sent) {
+      const { kind, search, after } = read(listSchema, sent);
+      const page = await masterRegister(
+        db,
+        kind,
+        { q: search || undefined, direction: "asc" },
+        "",
+        // Names are unique, so the last one read is the whole place marker.
+        after === undefined
+          ? undefined
+          : { scope: "", name: after.toLowerCase(), id: "~" },
       );
-      const from = readScopedCursor(cursor, scope, masterRegisterCursorSchema);
-      if (from === null)
-        throw new ToolError(
-          "That cursor belongs to another list or search. Start again without one.",
-        );
-      const page = await masterRegister(db, kind, criteria, scope, from);
       return {
-        records: page.records.map(shown),
+        ...table(page.records),
         matching: page.count,
-        total_in_list: page.total,
-        next_cursor: page.nextCursor ? JSON.stringify(page.nextCursor) : null,
+        ...(page.nextCursor ? { next: page.nextCursor.name } : {}),
       };
     },
   },
@@ -458,26 +463,39 @@ const tools: McpTool[] = [
     name: "get_master",
     title: "Read one master",
     description:
-      "Reads one record as it is now, with its version, who added and last changed it, and how many live orders, challans, drafts and recipes use it. Always call this right before update_master.",
-    inputSchema: input({ kind: kindProperty, id: idProperty }, ["kind", "id"]),
+      "One record as it is now, what uses it, who added and changed it, and the version update_master needs.",
+    inputSchema: oneInput,
     annotations: READS,
     async run({ db }, sent) {
       const one = read(oneSchema, sent);
-      const record = await find(db, one.kind, one.id);
-      return { record: shown(record), used_in: await usedIn(db, record) };
+      const record = await find(db, one.kind, one.name);
+      const { activity } = record;
+      return {
+        ...shown(record),
+        used_in: await usedIn(db, record),
+        ...(activity?.createdBy ? { added_by: activity.createdBy } : {}),
+        ...(activity?.updatedBy ? { changed_by: activity.updatedBy } : {}),
+        version: activity?.updatedAt,
+      };
     },
   },
   {
-    name: "create_master",
-    title: "Add a master",
-    description:
-      "Adds one record. First search list_masters for the same or a similar name, so nothing is added twice. Send only what the person gave you: never invent a GST number, phone, address or weight.",
+    name: "create_masters",
+    title: "Add masters",
+    description: `Adds up to ${MAX_ADDED} records to one list. First search for the same or similar names. Leave out what you were not given.`,
     inputSchema: input(
       {
         kind: kindProperty,
-        record: fieldsProperty("The new record. name is required."),
+        records: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: fieldProperties,
+            required: ["name"],
+          },
+        },
       },
-      ["kind", "record"],
+      ["kind", "records"],
     ),
     annotations: {
       readOnlyHint: false,
@@ -486,28 +504,41 @@ const tools: McpTool[] = [
       openWorldHint: false,
     },
     async run({ db, actor }, sent) {
-      const { kind, record } = read(createSchema, sent);
-      const saved = await saveMaster(
-        db,
-        masterInput(kind, record),
-        actor,
-      ).catch(explain);
-      return { added: shown(saved) };
+      const { kind, records } = read(createSchema, sent);
+      const added: string[] = [];
+      const refused: { name: string; why: string }[] = [];
+      for (const record of records)
+        try {
+          const saved = await saveMaster(
+            db,
+            masterInput(kind, record),
+            actor,
+          ).catch(explain);
+          added.push(saved.name);
+        } catch (error) {
+          if (!(error instanceof ToolError)) throw error;
+          refused.push({ name: record.name ?? "", why: error.message });
+        }
+      if (!added.length)
+        throw new ToolError(
+          refused.map((row) => `${row.name}: ${row.why}`).join("\n"),
+        );
+      return { added, ...(refused.length ? { refused } : {}) };
     },
   },
   {
     name: "update_master",
     title: "Change a master",
     description:
-      "Changes one record. Send only the fields that change; the rest stay. version must be the one you just read with get_master, so a newer change by someone else is never overwritten. Changing a denier's name does not rename it on orders already made.",
+      "Changes one record. changes takes the fields of create_masters, only those that change. Renaming a quality does not rename it on past orders.",
     inputSchema: input(
       {
         kind: kindProperty,
-        id: idProperty,
-        version: { type: "string", description: "version from get_master." },
-        changes: fieldsProperty("Only the fields that change."),
+        name: text("Its exact name now"),
+        version: text("From get_master, read just before"),
+        changes: { type: "object" },
       },
-      ["kind", "id", "version", "changes"],
+      ["kind", "name", "version", "changes"],
     ),
     annotations: {
       readOnlyHint: false,
@@ -516,7 +547,7 @@ const tools: McpTool[] = [
       openWorldHint: false,
     },
     async run({ db, actor }, sent) {
-      const { kind, id: target, version, changes } = read(updateSchema, sent);
+      const { kind, name: target, version, changes } = read(updateSchema, sent);
       if (!Object.keys(changes).length)
         throw new ToolError("Nothing to change: changes is empty.");
       const before = await find(db, kind, target);
@@ -524,30 +555,29 @@ const tools: McpTool[] = [
         db,
         masterInput(kind, changes, before),
         actor,
-        target,
+        before.id,
         version,
       ).catch(explain);
-      return { before: shown(before), after: shown(saved) };
+      return { saved: saved.name, version: saved.activity?.updatedAt };
     },
   },
   {
     name: "preview_delete_master",
     title: "Check a delete",
     description:
-      "Step 1 of deleting. Changes nothing. Shows the exact record, what still uses it, and a confirm_token good for 10 minutes. Show the person the name and the uses, and continue only when they clearly ask for this record to be deleted.",
-    inputSchema: input({ kind: kindProperty, id: idProperty }, ["kind", "id"]),
+      "Step 1 of deleting; changes nothing. Returns the record, what uses it and a confirm_token good for 10 minutes. Show the person the name and the uses, and wait for a clear yes to this record.",
+    inputSchema: oneInput,
     annotations: { ...READS, idempotentHint: false },
     async run(context, sent) {
       const one = read(oneSchema, sent);
-      const record = await find(context.db, one.kind, one.id);
+      const record = await find(context.db, one.kind, one.name);
       const version = record.activity?.updatedAt ?? "";
-      const expires = Date.now() + DELETE_MS;
+      const expires = (Date.now() + DELETE_MS).toString(36);
       return {
         will_delete: shown(record),
         used_in: await usedIn(context.db, record),
-        after_delete:
-          "It leaves the list and can no longer be picked. Records that already use it keep it. It stays in the Recycle bin for 30 days and can be restored with restore_master.",
-        confirm_token: `${expires}.${await approval(context, one.kind, one.id, version, expires)}`,
+        note: "Records that use it keep it. Restorable for 30 days.",
+        confirm_token: `${expires}.${await approval(context, one.kind, record.id, version, expires)}`,
       };
     },
   },
@@ -555,17 +585,14 @@ const tools: McpTool[] = [
     name: "delete_master",
     title: "Delete a master",
     description:
-      "Step 2 of deleting: moves one record to the Recycle bin. Needs the confirm_token from preview_delete_master for this same record, and the person's clear yes to that preview. One record per call.",
+      "Step 2: moves one record to the Recycle bin, after the person's yes to preview_delete_master.",
     inputSchema: input(
       {
         kind: kindProperty,
-        id: idProperty,
-        confirm_token: {
-          type: "string",
-          description: "From preview_delete_master for this record.",
-        },
+        name: nameProperty,
+        confirm_token: { type: "string" },
       },
-      ["kind", "id", "confirm_token"],
+      ["kind", "name", "confirm_token"],
     ),
     annotations: {
       readOnlyHint: false,
@@ -574,16 +601,15 @@ const tools: McpTool[] = [
       openWorldHint: false,
     },
     async run(context, sent) {
-      const { kind, id: target, confirm_token } = read(deleteSchema, sent);
+      const { kind, name: target, confirm_token } = read(deleteSchema, sent);
       const record = await find(context.db, kind, target);
       const version = record.activity?.updatedAt ?? "";
-      const [until = "", mac = ""] = confirm_token.split(".");
-      const expires = /^\d{13}$/.test(until) ? Number(until) : 0;
+      const [expires = "", mac = ""] = confirm_token.split(".");
       const good = timingSafeEqual(
         mac,
-        await approval(context, kind, target, version, expires),
+        await approval(context, kind, record.id, version, expires),
       );
-      if (!good || expires <= Date.now())
+      if (!good || !(parseInt(expires, 36) > Date.now()))
         throw new ToolError(
           "Nothing was deleted: the confirm_token is old, for another record, or the record changed since. Call preview_delete_master again and show the person what it says.",
         );
@@ -591,20 +617,16 @@ const tools: McpTool[] = [
         context.db,
         context.actor,
         kind,
-        target,
+        record.id,
         version,
       ).catch(explain);
-      return {
-        deleted: { kind, id: target, name: record.name },
-        undo: "restore_master with the same kind and id, for 30 days.",
-      };
+      return { deleted: record.name, restore_id: record.id };
     },
   },
   {
     name: "list_deleted_masters",
     title: "List deleted masters",
-    description:
-      "Lists the newest 50 records of one list that are in the Recycle bin and can still be restored.",
+    description: "The newest 50 records of one list that can be restored.",
     inputSchema: input({ kind: kindProperty }, ["kind"]),
     annotations: READS,
     async run({ db }, sent) {
@@ -630,22 +652,27 @@ const tools: McpTool[] = [
         .orderBy(desc(table.deletedAt), desc(table.id))
         .limit(50);
       return {
-        deleted: rows.map((row) => ({
-          kind,
-          id: row.id,
-          name: row.name,
-          deleted_at: row.deletedAt,
-          deleted_by: row.deletedBy,
-        })),
+        columns: ["name", "id", "deleted_at", "deleted_by"],
+        rows: rows.map((row) => [
+          row.name,
+          row.id,
+          minute(row.deletedAt),
+          row.deletedBy ?? "",
+        ]),
       };
     },
   },
   {
     name: "restore_master",
     title: "Restore a master",
-    description:
-      "Brings one deleted record back to its list, unless another record took its name.",
-    inputSchema: input({ kind: kindProperty, id: idProperty }, ["kind", "id"]),
+    description: "Brings one deleted record back.",
+    inputSchema: input(
+      {
+        kind: kindProperty,
+        id: text("From list_deleted_masters or delete_master"),
+      },
+      ["kind", "id"],
+    ),
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -653,24 +680,19 @@ const tools: McpTool[] = [
       openWorldHint: false,
     },
     async run({ db, actor }, sent) {
-      const one = read(oneSchema, sent);
-      const record = await restoreMaster(db, actor, one.kind, one.id).catch(
-        explain,
-      );
-      return { restored: shown(record) };
+      const { kind, id } = read(restoreSchema, sent);
+      const record = await restoreMaster(db, actor, kind, id).catch(explain);
+      return { restored: record.name };
     },
   },
   {
     name: "list_master_changes",
     title: "List changes to masters",
     description:
-      "Who added, changed, deleted or restored masters in the last 30 days, newest first, with old and new values. Changes made by an AI are named `AI · <connection>`.",
+      "Who added, changed, deleted or restored masters in the last 30 days, newest first. Each change is [field, before, after].",
     inputSchema: input({
-      search: {
-        type: "string",
-        description: "Words in the record's or the person's name.",
-      },
-      cursor: { type: "string", description: "next_cursor, unchanged." },
+      search: text("Words in the record's or person's name"),
+      cursor: text("next, unchanged"),
     }),
     annotations: READS,
     async run({ db }, sent) {
@@ -681,21 +703,27 @@ const tools: McpTool[] = [
         cursor,
       });
       return {
-        changes: page.items.map((item) => ({
-          at: item.at,
-          by: item.actorName,
-          action: item.action,
-          record: item.title,
-          changes: item.changes,
-        })),
-        next_cursor: page.nextCursor,
+        columns: ["at", "by", "action", "record", "changes"],
+        rows: page.items.map((item) => [
+          minute(item.at),
+          item.actorName,
+          item.action,
+          item.title,
+          item.changes.map(({ field, before, after }) => [
+            field,
+            before ?? "",
+            after ?? "",
+          ]),
+        ]),
+        ...(page.nextCursor ? { next: page.nextCursor } : {}),
       };
     },
   },
 ];
 
 export const mastersModule: McpModule = {
-  guide: `Masters are the lists every other part of the app picks from: the person's own companies, parties (customers, suppliers and job workers), colors, deniers (called quality) and tare items (packing weights). They are shared by all companies in the app.`,
+  guide:
+    "Masters: the companies, parties, colors, deniers (quality) and tare items the rest of the app picks from.",
   tools,
   prompts: [
     {
@@ -711,7 +739,7 @@ export const mastersModule: McpModule = {
         },
       ],
       text: ({ kind }) =>
-        `Read the whole ${kind} list with list_masters, following next_cursor to the end. Look for the same thing entered twice, spelling or spacing differences, and missing details. Show me a short table of what you found and what you suggest. Change nothing until I say which ones to fix, then do only those.`,
+        `Read the whole ${kind} list. Look for the same thing entered twice, spelling or spacing differences, and missing details. Show me a short table of what you found and what you suggest. Change nothing until I say which ones to fix, then do only those.`,
     },
     {
       name: "add_masters",
