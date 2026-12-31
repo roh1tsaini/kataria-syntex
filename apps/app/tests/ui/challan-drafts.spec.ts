@@ -99,7 +99,7 @@ async function chooseMenuAction(page: Page, name: string) {
   const starts = new RegExp(`^${name}\\b`);
   await page
     .getByRole("menuitem", { name: starts })
-    .or(page.getByRole("button", { name: starts }))
+    .or(page.getByRole("dialog").getByRole("button", { name: starts }))
     .first()
     .click();
 }

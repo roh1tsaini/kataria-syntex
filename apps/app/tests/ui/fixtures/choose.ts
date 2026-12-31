@@ -31,7 +31,10 @@ export async function openRegisterFilterChoice(
   const parent = page.getByRole("menuitem", {
     name: new RegExp(`^${escapedField}:`),
   });
-  const submenu = page.locator(".register-filter-submenu:visible").last();
+  // The list asked for, never a neighbour that a late focus move opened.
+  const submenu = page
+    .locator(`.register-filter-submenu[aria-label="${field}"]:visible`)
+    .last();
   const menu = page.locator(".register-filter-menu:visible");
   const steps = { timeout: 5_000 };
   for (let attempt = 0; attempt < 3; attempt += 1) {
