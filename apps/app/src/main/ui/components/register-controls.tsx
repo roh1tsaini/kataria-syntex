@@ -134,20 +134,17 @@ export type RegisterSortOption<Key extends string> = {
 
 /**
  * The direction pairs the sort labels speak: a text, lot or code field reads
- * A to Z and back, a weight high to low, a date newest first, a due date its
- * earliest date and latest date, and a queue of work its own count.
+ * A to Z and back, a weight high to low, a date newest first,
+ * and a queue of work its own count.
  *
  * The opposite of a label is read from its ending, so one label may close only
- * one pair: two pairs that both ended in "latest first" resolved to whichever
- * was written first, which turned "Due date: latest first" back into
- * "soonest first". A due date owns "latest first"; a queue of work ends at
+ * one pair. A date ends at "oldest first" and a queue of work at
  * "furthest first". `register-controls.test.ts` holds that apart.
  */
 export const SORT_LABEL_PAIRS: readonly (readonly [string, string])[] = [
   ["A to Z", "Z to A"],
   ["high to low", "low to high"],
   ["newest first", "oldest first"],
-  ["earliest first", "latest first"],
   ["soonest first", "furthest first"],
   ["most first", "fewest first"],
 ];

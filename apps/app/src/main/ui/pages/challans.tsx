@@ -1294,7 +1294,7 @@ export function ChallansPage() {
             recoverRowFocus(row.id);
             void invalidateOperations(companyId).catch(() => undefined);
             void invalidateFlowQueries(companyId).catch(() => undefined);
-            toast.success("Moved to the Recycle bin");
+            toast.success("Moved to Recycle bin");
             // A deleted record never reads back, so the register takes over
             // whether the delete came from a row or from the record's page.
             closeLayers(0);

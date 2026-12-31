@@ -436,7 +436,6 @@ export async function createOrder(
           orderNo: numbered.orderNo,
           number: numbered.number,
           date: input.date,
-          dueDate: entry.dueDate,
           partyId: entry.partyId,
           deliveryLocationId: entry.deliveryLocationId,
           deliveryLocationAddress: addresses[index] ?? null,
@@ -547,7 +546,6 @@ export async function updateOrder(
       .update(orders)
       .set({
         date: input.date,
-        dueDate: input.dueDate,
         partyId: input.partyId,
         deliveryLocationId: input.deliveryLocationId,
         deliveryLocationAddress: deliveryLocationAddress ?? null,

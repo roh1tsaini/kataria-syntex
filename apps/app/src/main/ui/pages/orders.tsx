@@ -44,7 +44,6 @@ import { changeOrderStatus } from "@/lib/business-api";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
 import { useMasters } from "@/store/masters";
-import { todayIso } from "@/ui/lib/date-iso";
 import { orderPendingKg, orderPendingWarning } from "@/ui/lib/order-status";
 import { ORDER_NOUN } from "@/ui/lib/register-nouns";
 import {
@@ -185,18 +184,10 @@ const STATUS_EMPTY: Record<OrderStatus, string> = {
 
 const orderName = (row: OrderRecord) => row.orderNo;
 
-type SortKey = "date" | "due" | "party" | "number";
+type SortKey = "date" | "party" | "number";
 const sortOptions: RegisterSortOption<SortKey>[] = [
   { label: "Date: newest first", sort: { key: "date", direction: "desc" } },
   { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
-  {
-    label: "Due date: earliest first",
-    sort: { key: "due", direction: "asc" },
-  },
-  {
-    label: "Due date: latest first",
-    sort: { key: "due", direction: "desc" },
-  },
   { label: "Party: A to Z", sort: { key: "party", direction: "asc" } },
   { label: "Party: Z to A", sort: { key: "party", direction: "desc" } },
   { label: "Order number: A to Z", sort: { key: "number", direction: "asc" } },
@@ -241,7 +232,6 @@ const OrdersCardList = memo(function OrdersCardList({
   open,
   showActions,
   actionsFor,
-  overdue,
   footer,
 }: {
   rows: readonly OrderRecord[];
@@ -250,7 +240,6 @@ const OrdersCardList = memo(function OrdersCardList({
   open: (id: string) => void;
   showActions: boolean;
   actionsFor: (row: OrderRecord) => readonly RegisterAction[];
-  overdue: (row: OrderRecord) => boolean;
   footer: ReactNode;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -273,7 +262,6 @@ const OrdersCardList = memo(function OrdersCardList({
         {items.map((virtualRow) => {
           const row = rows[virtualRow.index];
           if (!row) return null;
-          const isOverdue = overdue(row);
           const ordered = orderTotalOrdered(row);
           return (
             <li
@@ -320,20 +308,6 @@ const OrdersCardList = memo(function OrdersCardList({
                 <p className="orders-card-items">{orderYarnLabel(row)}</p>
                 <p className="orders-card-meta">
                   <span className="tabular-nums">{fmtDay(row.date)}</span>
-                  {row.dueDate && (
-                    <>
-                      <span>·</span>
-                      <span
-                        className="order-row-due"
-                        data-overdue={isOverdue ? "true" : undefined}
-                      >
-                        Due {fmtDay(row.dueDate)}
-                      </span>
-                      {isOverdue && (
-                        <Badge variant="destructive">Overdue</Badge>
-                      )}
-                    </>
-                  )}
                 </p>
               </article>
             </li>
@@ -352,7 +326,6 @@ const OrdersTableList = memo(function OrdersTableList({
   open,
   showActions,
   actionsFor,
-  overdue,
   footer,
 }: {
   rows: readonly OrderRecord[];
@@ -361,7 +334,6 @@ const OrdersTableList = memo(function OrdersTableList({
   open: (id: string) => void;
   showActions: boolean;
   actionsFor: (row: OrderRecord) => readonly RegisterAction[];
-  overdue: (row: OrderRecord) => boolean;
   footer: ReactNode;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -383,7 +355,7 @@ const OrdersTableList = memo(function OrdersTableList({
       <div className="orders-list-header-row" role="row">
         <span role="columnheader">Order / party</span>
         <span role="columnheader">Yarn</span>
-        <span role="columnheader">Dates</span>
+        <span role="columnheader">Date</span>
         <span role="columnheader" className="orders-list-num">
           Ordered
         </span>
@@ -401,7 +373,6 @@ const OrdersTableList = memo(function OrdersTableList({
         {items.map((virtualRow) => {
           const row = rows[virtualRow.index];
           if (!row) return null;
-          const isOverdue = overdue(row);
           const ordered = orderTotalOrdered(row);
           return (
             <li
@@ -431,19 +402,6 @@ const OrdersTableList = memo(function OrdersTableList({
                 </div>
                 <div className="orders-list-cell-dates" role="cell">
                   <span className="tabular-nums">{fmtDay(row.date)}</span>
-                  {row.dueDate && (
-                    <span className="orders-list-cell-due-row">
-                      <span
-                        className="order-row-due"
-                        data-overdue={isOverdue ? "true" : undefined}
-                      >
-                        Due {fmtDay(row.dueDate)}
-                      </span>
-                      {isOverdue && (
-                        <Badge variant="destructive">Overdue</Badge>
-                      )}
-                    </span>
-                  )}
                 </div>
                 <div className="orders-list-cell-ordered" role="cell">
                   <span
@@ -541,7 +499,7 @@ export function OrdersPage() {
   const [party, setParty] = useRestartState("/orders:party", "");
   const [denier, setDenier] = useRestartState("/orders:denier", "");
   const [sort, setSort] = useRestartState<RegisterSort<SortKey>>(
-    "/orders:sort",
+    "/orders:order-by",
     sortOptions[0].sort,
   );
   const [mastersError, setMastersError] = useState<string | null>(null);
@@ -727,14 +685,14 @@ export function OrdersPage() {
         cacheOrder(reverted);
         if (reverted.status !== status) recoverRowFocusRef.current(reverted.id);
         toastSuccess(
-          `${reverted.orderNo} marked ${orderStatusLabel(reverted.status).toLowerCase()}.`,
+          `${reverted.orderNo} marked ${orderStatusLabel(reverted.status).toLowerCase()}`,
         );
         refresh();
       } catch (failure) {
         toastError(
           failure instanceof OrderReopenedError
             ? failure.message
-            : friendlyError(failure, "Could not reopen order."),
+            : friendlyError(failure, "Could not reopen the order."),
         );
         refresh();
       } finally {
@@ -769,7 +727,7 @@ export function OrdersPage() {
         cacheOrder(updated);
         if (target !== status) recoverRowFocusRef.current(order.id);
         if (target === "completed") {
-          toast.success(`${updated.orderNo} marked completed.`, {
+          toast.success(`${updated.orderNo} marked completed`, {
             action: {
               label: "Undo",
               onClick: () => {
@@ -785,12 +743,12 @@ export function OrdersPage() {
           });
         } else {
           toastSuccess(
-            `${updated.orderNo} marked ${orderStatusLabel(updated.status).toLowerCase()}.`,
+            `${updated.orderNo} marked ${orderStatusLabel(updated.status).toLowerCase()}`,
           );
         }
         refresh();
       } catch (failure) {
-        toastError(friendlyError(failure, "Could not update order status."));
+        toastError(friendlyError(failure, "Could not update the order."));
         refresh();
         throw failure;
       } finally {
@@ -932,15 +890,6 @@ export function OrdersPage() {
   const startNewOrder = useCallback(
     () => appendLayer({ kind: "new" }),
     [appendLayer],
-  );
-
-  const today = todayIso();
-  const overdue = useCallback(
-    (row: OrderRecord) =>
-      Boolean(row.dueDate) &&
-      (row.dueDate ?? "") < today &&
-      row.status === "open",
-    [today],
   );
 
   const link = useCallback(
@@ -1643,7 +1592,6 @@ export function OrdersPage() {
                         open={open}
                         showActions={canEdit}
                         actionsFor={actionsFor}
-                        overdue={overdue}
                         footer={footer}
                       />
                     ) : (
@@ -1654,7 +1602,6 @@ export function OrdersPage() {
                         open={open}
                         showActions={canEdit}
                         actionsFor={actionsFor}
-                        overdue={overdue}
                         footer={footer}
                       />
                     )}

@@ -1738,8 +1738,8 @@ export function ChallanForm({
     )
       .then((saved) => {
         storeChallanDraft(companyId, saved.draft);
-        toast.success(draftRecord ? "Draft updated" : "Draft saved", {
-          description: "Open it from Drafts in Challans.",
+        toast.success("Draft saved", {
+          description: "Find it in Challans, under Drafts.",
         });
         leave(onSaved);
         void invalidateOperations(companyId).catch(() => undefined);

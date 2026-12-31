@@ -20,20 +20,13 @@ import {
   CardTitle,
 } from "@/ui/components/ui/card";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
-import { Input } from "@/ui/components/ui/input";
+import { CodeInput, dashedCode } from "@/ui/components/code-input";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import "@/ui/styles/auth.css";
 import "@/ui/styles/ai-connections.css";
 
 /** `abcdefgh` reads as `ABCD-EFGH-` while it is typed. */
-const spaced = (value: string) =>
-  value
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 12)
-    .replace(/(.{4})(?=.)/g, "$1-");
-
 /**
  * Where an AI app sends a person to let it in (spec.md, AI connections). Open
  * without signing in: the one-time code from Settings is the permission.
@@ -72,12 +65,12 @@ export function ConnectAiPage() {
     };
   }, [request, search, attempt]);
 
-  const ready = info !== null && code.length === 14;
+  const ready = info !== null && code.length === 12;
   async function submit() {
     if (!request || !ready || busy) return;
     setBusy(true);
     try {
-      const { redirect } = await approveAiSignIn(request, code);
+      const { redirect } = await approveAiSignIn(request, dashedCode(code));
       // The button keeps turning until the AI app's own page takes over.
       window.location.assign(redirect);
     } catch (error) {
@@ -160,19 +153,15 @@ export function ConnectAiPage() {
                     <>
                       <Field data-invalid={invalid}>
                         <FieldLabel htmlFor="ai-code">Code</FieldLabel>
-                        <Input
+                        <CodeInput
                           id="ai-code"
+                          length={12}
                           value={code}
                           autoComplete="off"
-                          autoCapitalize="characters"
-                          autoCorrect="off"
-                          spellCheck={false}
-                          placeholder="ABCD-EFGH-JKLM"
-                          className="tabular-nums"
                           disabled={busy}
                           aria-invalid={invalid}
-                          onChange={(event) => {
-                            setCode(spaced(event.target.value));
+                          onCode={(next) => {
+                            setCode(next);
                             setInvalid(false);
                           }}
                         />

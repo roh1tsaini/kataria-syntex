@@ -319,8 +319,8 @@ export function useCurrentWorkTabs(enabled: boolean, wide = true) {
     if (owner) {
       state.select(owner.id);
       if (owner.href !== href) navigate(owner.href, { replace: true });
-      toast.info("This record is already open in another tab", {
-        description: "Continue editing there. This tab kept its previous page.",
+      toast.info("Already open in another tab", {
+        description: "Carry on there. This tab stays as it was.",
       });
       return;
     }
@@ -552,8 +552,8 @@ export function WorkTabBar({
       const state = useWorkTabs.getState();
       const existing = state.tabs.find(isWhatsAppTab);
       if (!existing && atTabLimit) {
-        toast.info("No room for more tabs", {
-          description: "Close a tab to open another.",
+        toast.info("Too many tabs open", {
+          description: "Close one to open another.",
         });
         return;
       }
@@ -571,8 +571,8 @@ export function WorkTabBar({
     const state = useWorkTabs.getState();
     const existing = state.tabs.find(isWhatsAppTab);
     if (!existing && atTabLimit) {
-      toast.info("No room for more tabs", {
-        description: "Close a tab to open another.",
+      toast.info("Too many tabs open", {
+        description: "Close one to open another.",
       });
       return;
     }
@@ -1225,8 +1225,8 @@ export function WorkTabBar({
           }}
           onClick={(event) => {
             if (atTabLimit) {
-              toast.info("No room for more tabs", {
-                description: "Close a tab to open another.",
+              toast.info("Too many tabs open", {
+                description: "Close one to open another.",
               });
               return;
             }
@@ -1267,8 +1267,8 @@ export function WorkTabBar({
             }}
             onClick={() => {
               if (atTabLimit) {
-                toast.info("No room for more tabs", {
-                  description: "Close a tab to open another.",
+                toast.info("Too many tabs open", {
+                  description: "Close one to open another.",
                 });
                 return;
               }

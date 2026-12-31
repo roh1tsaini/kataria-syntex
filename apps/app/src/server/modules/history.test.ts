@@ -486,7 +486,6 @@ describe("History of orders", () => {
   const newOrder = {
     partyId: "p1",
     deliveryLocationId: null,
-    dueDate: null,
     denier: "75D",
     colorId: null,
     jobWorkerId: null,

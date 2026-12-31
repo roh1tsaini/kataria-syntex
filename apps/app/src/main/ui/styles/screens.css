@@ -1648,8 +1648,7 @@
 }
 
 /* Every date stays on one line: the primary date never splits its day, month
- * and year, and the due line under it stays whole rather than breaking
- * mid-date. A dates column too tight for a whole date scrolls the table
+ * and year. A dates column too tight for a whole date scrolls the table
  * sideways under the pinned action column instead. */
 .data-table td.register-col-date > p,
 .data-table td.tabular-nums > p:not(.table-secondary) {
@@ -2241,8 +2240,7 @@ button.receipt-title {
   gap: var(--space-grid);
 }
 
-/* The two dates hold one field each and share one track width, so Order date
-   and Due date are the same width on every window instead of the 24px apart
+/* The two outer fields share one track width, so they are the same width on every window instead of the 24px apart
    the old 11.5rem and 13rem pair drew; the party picker between them takes
    every pixel the two do not need. */
 .receipt-details-grid {

@@ -256,7 +256,6 @@ export function devOrdersApi(
         ),
         number,
         date,
-        dueDate: entry.dueDate,
         partyId: entry.partyId,
         partyName: names.partyName,
         deliveryLocationId: entry.deliveryLocationId,
@@ -450,7 +449,6 @@ export function devOrdersApi(
       o.notes ?? "",
       statusWords[o.status] ?? "",
       `${o.date} ${fmtDay(o.date)}`,
-      o.dueDate ? `${o.dueDate} ${fmtDay(o.dueDate)}` : "",
     ];
     let matching = orders
       .filter((r) => !r.deletedAt && r.order.companyId === company)
@@ -479,8 +477,6 @@ export function devOrdersApi(
           return order.number;
         case "party":
           return order.partyName.toLowerCase();
-        case "due":
-          return order.dueDate;
         case "date":
           return order.date;
       }

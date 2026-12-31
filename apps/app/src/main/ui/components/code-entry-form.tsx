@@ -38,21 +38,12 @@ import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { Input } from "@/ui/components/ui/input";
+import { CodeInput, dashedCode } from "@/ui/components/code-input";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import "@/ui/styles/device-approval.css";
 
-const CODE_PLACEHOLDER = "XXXX-XXXX-XXXX-XXXX";
 const CODE_LENGTH = 16;
-
-function canonicalCode(value: string): string {
-  const alnum = value
-    .replace(/[^A-Z0-9]/gi, "")
-    .toUpperCase()
-    .slice(0, CODE_LENGTH);
-  return (alnum.match(/.{1,4}/g) ?? []).join("-");
-}
 
 export function CodeEntryForm({
   formId,
@@ -130,8 +121,8 @@ export function CodeEntryForm({
     const lookup =
       method === "scanned" && scannedId
         ? ({ id: scannedId } as const)
-        : method === "code" && code.replace(/-/g, "").length === CODE_LENGTH
-          ? ({ code: code.replace(/-/g, "") } as const)
+        : method === "code" && code.length === CODE_LENGTH
+          ? ({ code } as const)
           : null;
     setInfo(null);
     setInfoError(null);
@@ -189,7 +180,7 @@ export function CodeEntryForm({
       const result =
         method === "scanned" && scannedId
           ? await approveQrLogin({ id: scannedId, suffix })
-          : await approveQrLogin({ code: canonicalCode(code) });
+          : await approveQrLogin({ code: dashedCode(code) });
       setApproved(result);
       onSubStepChange(false);
     } catch (err) {
@@ -207,9 +198,7 @@ export function CodeEntryForm({
   const requestReady = info?.status === "pending";
   const canSubmit =
     requestReady &&
-    (scanned
-      ? suffix.length === 4
-      : code.replace(/-/g, "").length === CODE_LENGTH);
+    (scanned ? suffix.length === 4 : code.length === CODE_LENGTH);
 
   useEffect(() => {
     onCanSubmitChange?.(canSubmit);
@@ -411,14 +400,13 @@ export function CodeEntryForm({
           ) : (
             <Field>
               <FieldLabel htmlFor={`${id}-code`}>Login code</FieldLabel>
-              <Input
+              <CodeInput
                 ref={codeRef}
                 id={`${id}-code`}
+                length={CODE_LENGTH}
                 disabled={busy}
-                className="device-approval-code"
                 value={code}
-                onChange={(event) => {
-                  const next = canonicalCode(event.target.value);
+                onCode={(next) => {
                   if (next !== code) {
                     interactedRef.current = true;
                     setInfo(null);
@@ -426,24 +414,7 @@ export function CodeEntryForm({
                   setCode(next);
                   setError(null);
                 }}
-                onPaste={(event) => {
-                  event.preventDefault();
-                  const next = canonicalCode(
-                    event.clipboardData.getData("text"),
-                  );
-                  if (next !== code) {
-                    interactedRef.current = true;
-                    setInfo(null);
-                  }
-                  setCode(next);
-                  setError(null);
-                }}
-                placeholder={CODE_PLACEHOLDER}
-                maxLength={CODE_PLACEHOLDER.length}
-                autoCapitalize="characters"
-                autoCorrect="off"
                 autoComplete="off"
-                spellCheck={false}
                 enterKeyHint="done"
                 aria-invalid={!!error}
               />
@@ -451,7 +422,7 @@ export function CodeEntryForm({
           )}
           {!scanned && (
             <div className="device-approval-request-slot">
-              {code.replace(/-/g, "").length === CODE_LENGTH ? (
+              {code.length === CODE_LENGTH ? (
                 infoError ? (
                   <div className="device-approval-request-error" role="alert">
                     <p>{infoError}</p>

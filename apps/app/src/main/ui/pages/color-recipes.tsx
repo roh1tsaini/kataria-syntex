@@ -410,7 +410,7 @@ export function ColorRecipesPage() {
             await appQueryClient.invalidateQueries({
               queryKey: ["recycle-bin"],
             });
-            toastSuccess("Moved to the Recycle bin");
+            toastSuccess("Moved to Recycle bin");
           } catch (error) {
             toastError("Could not delete the recipe", friendlyError(error));
             throw error;

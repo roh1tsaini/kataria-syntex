@@ -22,7 +22,6 @@ const entryA = {
   jobWorkerId: null,
   targetKg: 100,
   targetCones: null,
-  dueDate: null,
   notes: null,
 };
 const entryB = {
@@ -33,7 +32,6 @@ const entryB = {
   jobWorkerId: null,
   targetKg: 200,
   targetCones: null,
-  dueDate: null,
   notes: null,
 };
 const batch = {
@@ -537,7 +535,6 @@ describe("dev orders", () => {
           targetKg: createdOrder.targetKg,
           targetCones: createdOrder.targetCones,
           date: createdOrder.date,
-          dueDate: createdOrder.dueDate,
           notes: "Updated after address removal",
           revision: createdOrder.revision,
         }),

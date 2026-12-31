@@ -102,7 +102,7 @@ export function MasterFormPage({
     try {
       const { record } = await saveMasterRecord(parsed.data, editing?.id);
       if (editing) toastUpdate("Details saved");
-      else toastSuccess("Record added");
+      else toastSuccess(`${record.name} added`);
       onSaved(record);
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "master_name_taken") {

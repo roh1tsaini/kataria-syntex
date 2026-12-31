@@ -104,7 +104,7 @@ test("scan approval rejects a wrong suffix and preserves the typed value", async
   await page.getByRole("button", { name: "Approve login" }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "That code doesn't match. Check the other device's screen.",
+      hasText: "That code doesn't match",
     }),
   ).toBeVisible();
   await expect(suffix).toHaveAttribute("aria-invalid", "true");

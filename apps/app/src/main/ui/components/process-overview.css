@@ -361,16 +361,6 @@
   color: var(--muted-foreground);
 }
 
-.board-card-due {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.board-card-due[data-overdue="true"] {
-  color: var(--warning);
-  font-weight: 500;
-}
-
 .board-card-foot {
   display: flex;
   flex-wrap: wrap;

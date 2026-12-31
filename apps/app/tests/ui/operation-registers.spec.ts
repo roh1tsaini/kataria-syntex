@@ -194,7 +194,7 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Enter a reason for these changes.",
+      hasText: "Enter a reason for these changes",
     }),
   ).toBeVisible();
   await expect(
@@ -672,7 +672,7 @@ test("the phone challan island offers Add & next on a new item and keeps an inva
   await expect(sheet).toBeVisible();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Choose a denier or quality.",
+      hasText: "Choose a denier or quality",
     }),
   ).toBeVisible();
   await expect(

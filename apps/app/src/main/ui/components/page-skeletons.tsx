@@ -320,8 +320,8 @@ function HomeSkeleton() {
               srOnlyTitle
               searchLabel="Search orders"
               placeholder="Search party, order, denier, color"
-              sortLabel="Due date: earliest first"
-              sortChars={"Due date: earliest first".length}
+              sortLabel="Date: oldest first"
+              sortChars={"Date: oldest first".length}
               hideCount={threeColumns}
               lead={
                 !threeColumns ? (
@@ -746,7 +746,7 @@ function OrdersSkeleton() {
           srOnlyTitle
           searchLabel="Search orders"
           placeholder="Search orders"
-          sortChars={"Due date: earliest first".length}
+          sortChars={"Date: oldest first".length}
           lead={
             <div
               ref={statusChipsRef}

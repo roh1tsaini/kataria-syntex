@@ -1,5 +1,4 @@
-/* Orders single-line list (wide) and cards (phone / narrow), plus shared
-   due / overdue date text. Tokens only, opaque surfaces, zero shadows or blur. */
+/* Orders single-line list (wide) and cards (phone / narrow). Tokens only, opaque surfaces, zero shadows or blur. */
 
 /* ── Orders single-line list (wide) ─────────────────────────────────────── */
 
@@ -117,13 +116,6 @@
   line-height: 1.25;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
-}
-
-.orders-list-cell-due-row {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5);
 }
 
 .orders-list-cell-ordered {
@@ -255,16 +247,4 @@
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
-}
-
-/* ── Shared due / overdue date text ─────────────────────────────────────── */
-
-.order-row-due {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.order-row-due[data-overdue="true"] {
-  color: var(--warning);
-  font-weight: 500;
 }

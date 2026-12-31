@@ -682,13 +682,13 @@
 }
 
 /* New order table: each line is one order (No., Party, Address, Denier,
-   Color, Cones, Rough weight, Job worker, Delivery date, and remove).
+   Color, Cones, Rough weight, Job worker and remove).
    Tracks fit a 1440px window with the sidebar open (about 1132px available)
    and scroll sideways inside .entry-table-wrap on narrower PC windows. */
 @media (width >= 768px) {
   .order-entry-table {
     table-layout: fixed;
-    min-inline-size: 1080px;
+    min-inline-size: 960px;
   }
   .entry-table.order-entry-table thead th,
   .entry-table.order-entry-table tbody tr > td {
@@ -718,14 +718,6 @@
   .order-entry-table td [data-slot="input-group-control"] {
     padding-inline: var(--space-1-5);
   }
-  .order-entry-table td .date-field-trigger {
-    padding-inline: var(--space-1-5);
-    gap: var(--space-1);
-    font-size: var(--text-dense);
-  }
-  .order-entry-table td .date-field-clear {
-    margin-inline-end: var(--space-0-5);
-  }
   .order-entry-table .entry-row-index {
     justify-content: flex-start;
     font-size: var(--text-dense);
@@ -736,30 +728,27 @@
     padding-inline: var(--space-1-5);
   }
   .order-entry-table th:nth-child(1) {
-    width: 6%;
+    width: 7%;
   }
   .order-entry-table th:nth-child(2) {
-    width: 14%;
+    width: 15.5%;
   }
   .order-entry-table th:nth-child(3) {
-    width: 11.5%;
+    width: 15.5%;
   }
   .order-entry-table th:nth-child(4) {
-    width: 11.5%;
+    width: 13.5%;
   }
   .order-entry-table th:nth-child(5) {
-    width: 11.5%;
+    width: 13.5%;
   }
   .order-entry-table th:nth-child(6) {
-    width: 6.5%;
-  }
-  .order-entry-table th:nth-child(7) {
     width: 8%;
   }
-  .order-entry-table th:nth-child(8) {
-    width: 12%;
+  .order-entry-table th:nth-child(7) {
+    width: 10%;
   }
-  .order-entry-table th:nth-child(9) {
-    width: 15%;
+  .order-entry-table th:nth-child(8) {
+    width: 13.5%;
   }
 }

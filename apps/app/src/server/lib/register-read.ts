@@ -95,17 +95,7 @@ export function registerBefore(
   direction: "asc" | "desc",
   value: string | number | null,
   reverseTie: SQL | undefined,
-  nullable = false,
 ) {
-  if (value === null)
-    return nullable
-      ? or(isNotNull(field), and(isNull(field), reverseTie))
-      : undefined;
-  return registerAfter(
-    field,
-    oppositeDirection(direction),
-    value,
-    reverseTie,
-    false,
-  );
+  if (value === null) return undefined;
+  return registerAfter(field, oppositeDirection(direction), value, reverseTie);
 }

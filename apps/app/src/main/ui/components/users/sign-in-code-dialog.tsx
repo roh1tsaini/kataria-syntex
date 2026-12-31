@@ -5,6 +5,7 @@ import { toastError } from "@kataria-syntex/app-core/toast";
 import { formatLoginCode } from "@kataria-syntex/shared/auth-core";
 import type { IssuedCode } from "@kataria-syntex/shared/users";
 import { copyText } from "@/lib/platform";
+import { CodeText } from "@/ui/components/code-input";
 import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
@@ -53,7 +54,7 @@ export function SignInCodeDialog({
             email as usual, then type this code.
           </DialogDescription>
         </DialogHeader>
-        <p className="user-code">{code}</p>
+        <CodeText className="user-code" code={code} />
         <p className="user-code-expiry">
           Works once. Expires {fmtDateTime(issued.expiresAt)}.
         </p>

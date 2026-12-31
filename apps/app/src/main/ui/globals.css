@@ -343,7 +343,6 @@
      rank. `--tracking-heading` stays for every consumer that has no level. */
   --tracking-page: -0.025em;
   --tracking-section: -0.015em;
-  --tracking-code: 0.04em;
   --check-size: 18px;
   --check-border-w: 1.5px;
   --leading-body: 1.5;

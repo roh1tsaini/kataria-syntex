@@ -18,7 +18,6 @@ const entry = {
   jobWorkerId: null,
   targetKg: null,
   targetCones: null,
-  dueDate: null,
   notes: null,
 };
 const order = {
@@ -93,7 +92,7 @@ function authorityReply(query: string, userId: string): Response | null {
 describe("orders route validation", () => {
   test.each([
     [
-      "due date before order",
+      "a delivery date",
       { ...order, orders: [{ ...entry, dueDate: "2026-11-21" }] },
     ],
     ["client order id", { ...order, orders: [{ ...entry, id: "client" }] }],
@@ -212,7 +211,6 @@ describe("orders route validation", () => {
               { name: "order_no", type: "VARCHAR" },
               { name: "number", type: "INT" },
               { name: "date", type: "VARCHAR" },
-              { name: "due_date", type: "VARCHAR" },
               { name: "party_id", type: "VARCHAR" },
               { name: "name", type: "VARCHAR" },
               { name: "denier", type: "VARCHAR" },
@@ -347,7 +345,7 @@ describe("orders route validation", () => {
     "/api/orders?company=company&edge=prev",
     "/api/orders?company=company&sort=date&beforeValue=2026-11-22",
     "/api/orders?company=company&sort=number&beforeDate=2026-11-22&beforeId=id&beforeValue=abc",
-    "/api/orders?company=company&sort=due&beforeDate=2026-11-22&beforeId=id&beforeValue=bad-date",
+    "/api/orders?company=company&sort=due",
     "/api/orders?company=company&sort=party&beforeDate=2026-11-22&beforeId=id",
     "/api/orders/options?company=company&beforeDate=2026-11-22",
   ])("rejects invalid cursor %s", async (path) => {

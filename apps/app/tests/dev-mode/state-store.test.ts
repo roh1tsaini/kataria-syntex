@@ -128,7 +128,6 @@ describe("test dev state persistence", () => {
                   jobWorkerId: worker.id,
                   targetCones: 100,
                   targetKg: 100,
-                  dueDate: null,
                   notes: null,
                 },
               ],
@@ -504,8 +503,6 @@ describe("test dev state persistence", () => {
     const createdOrderIds = new Set<string>();
     for (let i = 0; i < 60; i++) {
       const date = `2026-10-${String((i % 28) + 1).padStart(2, "0")}`;
-      const dueDate =
-        i % 5 === 0 ? null : `2026-11-${String((i % 28) + 1).padStart(2, "0")}`;
       const partyId = i % 2 === 0 ? partyA.id : partyB.id;
       const res = await api.request("/api/orders", {
         method: "POST",
@@ -526,7 +523,6 @@ describe("test dev state persistence", () => {
               jobWorkerId: worker.id,
               targetCones: 10,
               targetKg: 10,
-              dueDate,
               notes: null,
             },
             {
@@ -537,7 +533,6 @@ describe("test dev state persistence", () => {
               jobWorkerId: worker.id,
               targetCones: 10,
               targetKg: 10,
-              dueDate,
               notes: null,
             },
           ],
@@ -595,8 +590,8 @@ describe("test dev state persistence", () => {
       expect(res.status).toBe(201);
     }
 
-    // 1. /api/orders/rows across sort=date, sort=party, sort=due in both asc and desc (3 pages: 50, 50, 20).
-    for (const sort of ["date", "party", "due"] as const) {
+    // 1. /api/orders/rows across sort=date and sort=party in both asc and desc (3 pages: 50, 50, 20).
+    for (const sort of ["date", "party"] as const) {
       for (const direction of ["desc", "asc"] as const) {
         const seen: string[] = [];
         let cursor: unknown = undefined;

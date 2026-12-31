@@ -161,7 +161,6 @@ function matchesSavedEntries(
         order !== undefined &&
         order.companyId === payload.companyId &&
         order.date === payload.date &&
-        order.dueDate === entry.dueDate &&
         order.partyId === entry.partyId &&
         order.deliveryLocationId === entry.deliveryLocationId &&
         order.denier === entry.denier &&

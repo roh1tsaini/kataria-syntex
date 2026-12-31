@@ -42,12 +42,12 @@ export function RemoveRejectsDialog({
     if (saving) return;
     const count = parseOptionalWhole(conesText);
     if (count === null || Number.isNaN(count) || count <= 0) {
-      toast.error("Enter a whole number of cones above zero.");
+      toast.error("Enter a whole number of cones above zero");
       return;
     }
     if (count > item.availableCones) {
       toast.error(
-        `Only ${fmtInt(item.availableCones)} rejected cones are available.`,
+        `Only ${fmtInt(item.availableCones)} rejected ${item.availableCones === 1 ? "cone" : "cones"} left`,
       );
       return;
     }
@@ -68,10 +68,12 @@ export function RemoveRejectsDialog({
               })
                 .then(async () => {
                   await invalidateFlowQueries(companyId);
-                  toast.success(`Put ${fmtInt(count)} back in rejected list`);
+                  toast.success(
+                    `${fmtInt(count)} rejected ${count === 1 ? "cone" : "cones"} put back`,
+                  );
                 })
                 .catch((error: unknown) => {
-                  toast.error("Could not undo removal", {
+                  toast.error("Could not put them back", {
                     description: friendlyError(error),
                   });
                 });
@@ -81,7 +83,7 @@ export function RemoveRejectsDialog({
       );
       onClose();
     } catch (error) {
-      toast.error("Could not remove rejected cones", {
+      toast.error("Could not remove the rejected cones", {
         description: friendlyError(error),
       });
     } finally {

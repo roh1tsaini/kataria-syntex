@@ -606,7 +606,6 @@ test("rows= handoff groups same denier/color/worker into one lot, uses remaining
           jobWorkerId: workerA.id,
           targetCones: 40,
           targetKg: 80,
-          dueDate: null,
           notes: null,
         },
         {
@@ -617,7 +616,6 @@ test("rows= handoff groups same denier/color/worker into one lot, uses remaining
           jobWorkerId: workerA.id,
           targetCones: 60,
           targetKg: 120,
-          dueDate: null,
           notes: null,
         },
         {
@@ -628,7 +626,6 @@ test("rows= handoff groups same denier/color/worker into one lot, uses remaining
           jobWorkerId: workerB.id,
           targetCones: 30,
           targetKg: 60,
-          dueDate: null,
           notes: null,
         },
       ],
@@ -677,7 +674,6 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
           jobWorkerId: workerA.id,
           targetCones: 50,
           targetKg: 100,
-          dueDate: null,
           notes: null,
         },
       ],

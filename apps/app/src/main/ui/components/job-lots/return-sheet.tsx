@@ -173,12 +173,12 @@ export function useMarkReturned(companyId: string): UseMarkReturnedResult {
                         await invalidateFlowQueries(companyId);
                         toast.success(
                           single && firstLot
-                            ? `Undid return for ${lotLabel(firstLot.lotNo)}`
-                            : "Undid return",
+                            ? `${lotLabel(firstLot.lotNo)} return undone`
+                            : "Return undone",
                         );
                       })
                       .catch((error: unknown) => {
-                        toast.error("Could not undo return", {
+                        toast.error("Could not undo the return", {
                           description: friendlyError(error),
                         });
                       });
@@ -493,10 +493,10 @@ export function ReturnSheet(props: {
                     void deleteJobWorkReturn(companyId, returnId)
                       .then(async () => {
                         await invalidateFlowQueries(companyId);
-                        toast.success(`Undid return for ${lotText}`);
+                        toast.success(`${lotText} return undone`);
                       })
                       .catch((error: unknown) => {
-                        toast.error("Could not undo return", {
+                        toast.error("Could not undo the return", {
                           description: friendlyError(error),
                         });
                       });
@@ -509,7 +509,7 @@ export function ReturnSheet(props: {
       onReturned?.();
       onClose();
     } catch (error) {
-      toast.error("Could not save return", {
+      toast.error("Could not save the return", {
         description: friendlyError(error),
       });
     } finally {
@@ -561,10 +561,10 @@ export function ReturnSheet(props: {
                     )
                       .then(async () => {
                         await invalidateFlowQueries(companyId);
-                        toast.success("Undid return");
+                        toast.success("Return undone");
                       })
                       .catch((error: unknown) => {
-                        toast.error("Could not undo return", {
+                        toast.error("Could not undo the return", {
                           description: friendlyError(error),
                         });
                       });
@@ -576,7 +576,7 @@ export function ReturnSheet(props: {
       onReturned?.();
       onClose();
     } catch (error) {
-      toast.error("Could not mark lots returned", {
+      toast.error("Could not mark the lots returned", {
         description: friendlyError(error),
       });
     } finally {

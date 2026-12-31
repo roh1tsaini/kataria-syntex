@@ -120,13 +120,6 @@
   flex-shrink: 0;
 }
 
-.device-approval-code {
-  height: var(--control-h);
-  font-family: var(--font-code);
-  font-variant-numeric: tabular-nums slashed-zero;
-  letter-spacing: var(--tracking-code);
-}
-
 .device-approval-scanned,
 .device-approval-loading {
   display: flex;

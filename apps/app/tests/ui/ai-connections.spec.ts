@@ -80,7 +80,7 @@ test("an AI app is let in with the code, and says where it goes", async ({
   await expect(connect).toBeDisabled();
   const field = main.getByLabel("Code");
   await field.fill("zzzzzzzzzzzz");
-  await expect(field).toHaveValue("ZZZZ-ZZZZ-ZZZZ");
+  await expect(field).toHaveValue("ZZZZZZZZZZZZ");
   await connect.click();
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await field.fill(code.toLowerCase());

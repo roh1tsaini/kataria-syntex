@@ -507,7 +507,7 @@ test("account popup covers WhatsApp, switches, adds, hits limit, renames in plac
   await expect(dialog).toBeVisible();
   await expect(
     page.locator(".toast-title", {
-      hasText: "Enter a name of 1 to 40 characters.",
+      hasText: "Enter a name of 1 to 40 characters",
     }),
   ).toBeVisible();
 

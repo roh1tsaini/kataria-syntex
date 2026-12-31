@@ -244,7 +244,7 @@
   --toast-accent: var(--primary);
 }
 
-/* The icon leads the title, and the detail starts under the icon. */
+/* The icon leads, and the title and detail share one left edge beside it. */
 .toast-body {
   display: grid;
   min-width: 0;
@@ -317,7 +317,7 @@
 
 .toast-description {
   display: -webkit-box;
-  grid-column: 1 / -1;
+  grid-column: 2;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -369,7 +369,6 @@
     grid-row: 1 / span 2;
   }
   .toast-description {
-    grid-column: 2;
     font-size: var(--text-sm);
     letter-spacing: normal;
     line-height: 1.4;

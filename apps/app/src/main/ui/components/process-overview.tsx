@@ -23,11 +23,9 @@ import { fmtInt } from "@kataria-syntex/shared/format";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { newChallanHref } from "@/ui/lib/challan-handoff";
 import { rememberLoadedRows, rememberRowHeights } from "@/ui/lib/loaded-shape";
-import { todayIso } from "@/ui/lib/date-iso";
 import {
   boardColumnQty,
   orderRowHeadline,
-  orderRowIsOverdue,
   orderRowMetaFacts,
 } from "./order-board/order-row-helpers";
 import type { OrderRowAllowed } from "./order-board/order-row-menu";
@@ -85,7 +83,6 @@ type BoardCardProps = {
   laneId: HomeLaneId;
   row: OrderRowItem;
   index: number;
-  today: string;
   canAct: boolean;
   selectable: boolean;
   selected: boolean;
@@ -112,7 +109,6 @@ const BoardCard = memo(function BoardCard({
   laneId,
   row,
   index,
-  today,
   canAct,
   selectable,
   selected,
@@ -166,7 +162,6 @@ const BoardCard = memo(function BoardCard({
   const headline = orderRowHeadline(row);
   const meta = orderRowMetaFacts(row);
   const qty = boardColumnQty(laneId, row.progress);
-  const overdue = orderRowIsOverdue(row, today);
   const detailTo = `/orders?task=detail:${encodeURIComponent(row.id)}`;
   const isReturning = returningRowId === row.id;
   const rowLabel = `${headline}, ${meta.orderAndParty}`;
@@ -232,7 +227,6 @@ const BoardCard = memo(function BoardCard({
             >
               {headline}
             </Link>
-            {overdue && <Badge variant="destructive">Overdue</Badge>}
           </div>
           <div className="board-card-meta">
             <span>
@@ -244,14 +238,6 @@ const BoardCard = memo(function BoardCard({
                 <Factory aria-hidden />
                 <span className="sr-only">Job worker </span>
                 {meta.workerLabel}
-              </span>
-            )}
-            {meta.dueLabel && (
-              <span
-                className="board-card-due"
-                data-overdue={overdue ? "true" : undefined}
-              >
-                Due {meta.dueLabel}
               </span>
             )}
             {qty.rejected && (
@@ -322,7 +308,6 @@ const BoardCard = memo(function BoardCard({
 /** Independent scrolling column with virtualization for PC (>= 1100px). */
 function HomeColumnScroller({
   lane,
-  today,
   selectable,
   selectedIds,
   selectionActive,
@@ -335,7 +320,6 @@ function HomeColumnScroller({
   onContextMenu,
 }: {
   lane: HomeLaneData;
-  today: string;
   selectable: boolean;
   selectedIds: ReadonlySet<string>;
   selectionActive: boolean;
@@ -469,7 +453,6 @@ function HomeColumnScroller({
                     laneId={lane.id}
                     row={row}
                     index={virtualRow.index}
-                    today={today}
                     canAct={lane.canAct}
                     selectable={selectable}
                     selected={selectedIds.has(row.id)}
@@ -524,7 +507,6 @@ function HomeColumnScroller({
 function HomeColumnPageList({
   lane,
   windowKey,
-  today,
   selectable,
   selectedIds,
   selectionActive,
@@ -538,7 +520,6 @@ function HomeColumnPageList({
 }: {
   lane: HomeLaneData;
   windowKey: string;
-  today: string;
   selectable: boolean;
   selectedIds: ReadonlySet<string>;
   selectionActive: boolean;
@@ -636,7 +617,6 @@ function HomeColumnPageList({
                 laneId={lane.id}
                 row={row}
                 index={virtualRow.index}
-                today={today}
                 canAct={lane.canAct}
                 selectable={selectable}
                 selected={selectedIds.has(row.id)}
@@ -722,7 +702,6 @@ export function ProcessOverview({
   ) => void;
   onClearSelection: () => void;
 }) {
-  const today = todayIso();
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -837,7 +816,6 @@ export function ProcessOverview({
             {threeColumns ? (
               <HomeColumnScroller
                 lane={lane}
-                today={today}
                 selectable={selectable}
                 selectedIds={selectedIds}
                 selectionActive={selectionActive}
@@ -853,7 +831,6 @@ export function ProcessOverview({
               <HomeColumnPageList
                 lane={lane}
                 windowKey={`${lane.id}:${criteriaKey}`}
-                today={today}
                 selectable={selectable}
                 selectedIds={selectedIds}
                 selectionActive={selectionActive}

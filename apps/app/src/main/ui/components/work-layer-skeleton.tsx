@@ -1707,7 +1707,6 @@ const ORDER_COLUMNS: readonly EntryColumn[] = [
   { label: "Cones", className: "entry-th-num entry-col-count" },
   { label: "Rough weight (kg)", className: "entry-th-num entry-col-num" },
   { label: "Job worker", className: "entry-col-picker" },
-  { label: "Delivery date" },
 ];
 
 const CUSTOM_CHALLAN_COLUMNS: readonly EntryColumn[] = [
@@ -2017,7 +2016,6 @@ export function FormLayerSkeleton({
               <FieldSkeleton label="Cones" />
               <FieldSkeleton label="Rough weight" />
               <FieldSkeleton label="Job worker" />
-              <FieldSkeleton label="Delivery date" />
             </div>
             <FieldSkeleton label="Note" area />
           </div>

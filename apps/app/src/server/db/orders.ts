@@ -35,7 +35,6 @@ export const orders = mysqlTable(
     /** Running number behind `orderNo`, used for sorting. */
     number: int("number").notNull(),
     date: varchar("date", { length: 10 }).notNull(),
-    dueDate: varchar("due_date", { length: 10 }),
     partyId: varchar("party_id", { length: 36 })
       .notNull()
       .references(() => parties.id),
@@ -109,13 +108,6 @@ export const orders = mysqlTable(
       t.companyId,
       t.deletedAt,
       t.number,
-      t.date,
-      t.id,
-    ),
-    index("idx_orders_company_due_date").on(
-      t.companyId,
-      t.deletedAt,
-      t.dueDate,
       t.date,
       t.id,
     ),

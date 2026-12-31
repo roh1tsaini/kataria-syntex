@@ -36,7 +36,6 @@ function makeRow(overrides: Partial<OrderRowItem> = {}): OrderRowItem {
     id: "ord-1",
     orderNo: "ORD-12",
     date: "2026-12-01",
-    dueDate: "2026-12-20",
     partyId: "party-1",
     partyName: "Shah Textiles",
     deliveryLocationId: null,
@@ -217,17 +216,15 @@ describe("order board helpers", () => {
     ).toEqual({ use: "job_work", rowIds: ["l1", "l2"], redye: [] });
   });
 
-  test("meta facts omit missing worker and due date", () => {
+  test("meta facts omit a missing worker", () => {
     expect(
       orderRowMetaFacts({
         orderNo: "ORD-4",
         partyName: "Shah Textiles",
-        dueDate: null,
         jobWorkerName: null,
       }),
     ).toEqual({
       orderAndParty: "Shah Textiles · ORD-4",
-      dueLabel: null,
       workerLabel: null,
     });
   });
@@ -241,7 +238,6 @@ describe("order board helpers", () => {
       partyId: "party-1",
       partyName: "Shah Textiles",
       date: "2026-12-01",
-      dueDate: null,
       deliveryLocationId: null,
       deliveryLocationAddress: null,
       denier: "20/1",

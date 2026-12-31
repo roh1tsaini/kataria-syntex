@@ -56,15 +56,8 @@
 }
 
 /* The code is read aloud over the phone, so it is the largest thing here. */
-.user-code {
-  font-family: var(--font-code);
-  font-size: calc(var(--text-page) * 1.5);
-  font-variant-numeric: tabular-nums slashed-zero;
-  letter-spacing: var(--tracking-code);
-  line-height: var(--leading-heading);
-  text-align: center;
-  -webkit-user-select: all;
-  user-select: all;
+.code-text.user-code {
+  font-size: calc(var(--text-page) * 1.4);
 }
 
 .user-code-expiry {

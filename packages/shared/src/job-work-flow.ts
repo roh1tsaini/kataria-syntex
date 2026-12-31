@@ -477,7 +477,7 @@ export const orderRowNeedsSchema = strictObject({
 export const orderRowNeedSchema = zEnum(ORDER_ROW_NEEDS);
 export const orderRowStageSchema = zEnum(ORDER_ROW_STAGES);
 
-export const orderRowSortKeySchema = zEnum(["date", "due", "party"]);
+export const orderRowSortKeySchema = zEnum(["date", "party"]);
 export type OrderRowSortKey = ZodInfer<typeof orderRowSortKeySchema>;
 
 export const orderRowCursorSchema = strictObject({
@@ -509,7 +509,6 @@ export const orderRowItemSchema = object({
   id,
   orderNo: text(MAX_OPERATION_NUMBER_LENGTH),
   date: iso.date(),
-  dueDate: iso.date().nullable(),
   partyId: id,
   partyName: text(120),
   deliveryLocationId: id.nullable(),

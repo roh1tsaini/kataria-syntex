@@ -1061,7 +1061,7 @@ test("company details validate, survive a failed save and update the switcher", 
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Enter a 15-character GST number.",
+      hasText: "Enter a 15-character GST number",
     }),
   ).toBeVisible();
   await expect(form.getByLabel("GST number", { exact: true })).toHaveAttribute(
@@ -1085,7 +1085,7 @@ test("company details validate, survive a failed save and update the switcher", 
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Something went wrong on our side. Try again in a moment.",
+      hasText: "Something went wrong on our side",
     }),
   ).toBeVisible();
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
@@ -1806,8 +1806,7 @@ test("a quality saves by name alone and a case and whitespace variant is refused
   await duplicate.getByRole("button", { name: "Add denier / quality" }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText:
-        "This name already exists in the master lists. Open that record or use another name.",
+      hasText: "This name already exists in the master lists",
     }),
   ).toBeVisible();
   await expect(duplicate.getByLabel("Name", { exact: true })).toHaveAttribute(

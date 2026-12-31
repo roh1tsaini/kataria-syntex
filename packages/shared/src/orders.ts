@@ -58,36 +58,20 @@ const orderFieldsSchema = strictObject({
   jobWorkerId: optionalId,
   targetCones: positiveInt.nullable(),
   targetKg: positiveMeasurementKg.nullable(),
-  dueDate: iso
-    .date()
-    .nullish()
-    .transform((value) => value ?? null),
   notes: note(1000),
 });
 export type OrderFields = ZodOutput<typeof orderFieldsSchema>;
-const EARLY_DUE_DATE = "Delivery date cannot be earlier than the order date.";
 /** Several orders entered together. Each one gets its own number. */
 export const orderCreateInputSchema = strictObject({
   companyId: id,
   date: iso.date(),
   orders: array(orderFieldsSchema).min(1).max(MAX_ORDERS_PER_SAVE),
-}).superRefine((value, ctx) => {
-  value.orders.forEach((order, index) => {
-    if (order.dueDate !== null && order.dueDate < value.date)
-      ctx.addIssue({
-        code: "custom",
-        path: ["orders", index, "dueDate"],
-        message: EARLY_DUE_DATE,
-      });
-  });
 });
 export type OrderCreateInput = ZodOutput<typeof orderCreateInputSchema>;
-export const orderUpdateInputSchema = orderFieldsSchema
-  .extend({ date: iso.date(), revision: positiveInt })
-  .refine((value) => value.dueDate === null || value.dueDate >= value.date, {
-    path: ["dueDate"],
-    message: EARLY_DUE_DATE,
-  });
+export const orderUpdateInputSchema = orderFieldsSchema.extend({
+  date: iso.date(),
+  revision: positiveInt,
+});
 export type OrderUpdateInput = ZodOutput<typeof orderUpdateInputSchema>;
 export const orderStatusActionSchema = strictObject({
   status: orderStatusSchema,
@@ -133,7 +117,6 @@ export const orderRecordSchema = strictObject({
   /** The running number behind it, used only to sort. */
   number: positiveInt,
   date: iso.date(),
-  dueDate: iso.date().nullable(),
   partyId: id,
   partyName: string(),
   deliveryLocationId: nullableString,
@@ -165,7 +148,7 @@ export const orderSummarySchema = strictObject({
   completedCount: number().int().nonnegative(),
   cancelledCount: number().int().nonnegative(),
 });
-export const orderSortKeySchema = zEnum(["date", "due", "party", "number"]);
+export const orderSortKeySchema = zEnum(["date", "party", "number"]);
 export type OrderSortKey = ZodOutput<typeof orderSortKeySchema>;
 
 /**
@@ -186,11 +169,6 @@ export function orderRegisterCursorValue(
       .positive()
       .safe()
       .safeParse(beforeValue);
-    return value.success ? { value: value.data } : null;
-  }
-  if (sort === "due") {
-    if (beforeValue === "") return { value: null };
-    const value = iso.date().safeParse(beforeValue);
     return value.success ? { value: value.data } : null;
   }
   const value = string().min(1).max(250).safeParse(beforeValue);

@@ -544,7 +544,6 @@ describe("test tare weights and color recipes", () => {
       order: {
         revision: number;
         date: string;
-        dueDate: string | null;
         partyId: string;
         partyName: string;
         deliveryLocationId: string | null;
@@ -575,7 +574,6 @@ describe("test tare weights and color recipes", () => {
     const bodyFor = (order: TestOrderView["order"]) => ({
       revision: order.revision,
       date: order.date,
-      dueDate: order.dueDate,
       partyId: order.partyId,
       deliveryLocationId: order.deliveryLocationId,
       denier: order.denier,

@@ -124,7 +124,7 @@ test("orders register navigation, settings gear and New order form", async ({
     // Empty phone form cannot save.
     await form.getByRole("button", { name: "Save order", exact: true }).click();
     await expect(
-      page.locator(".toast-slot", { hasText: "Add at least one order." }),
+      page.locator(".toast-slot", { hasText: "Add at least one order" }),
     ).toBeVisible();
     let sheet = await openRowSheet(
       page,
@@ -141,7 +141,7 @@ test("orders register navigation, settings gear and New order form", async ({
     );
     await sheet.getByRole("button", { name: "Add order", exact: true }).click();
     await expect(
-      page.locator(".toast-slot", { hasText: "Choose a party." }),
+      page.locator(".toast-slot", { hasText: "Choose a party" }),
     ).toBeVisible();
     await sheet.getByRole("combobox", { name: "Party", exact: true }).click();
     await page.getByRole("option", { name: /Shah Textiles/ }).click();
@@ -284,7 +284,7 @@ test("fast multi-order entry copies values, supports Enter, ignores blank lines,
     .click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "ORD-6: Enter a valid rough weight above zero.",
+      hasText: "ORD-6: Enter a valid rough weight above zero",
     }),
   ).toBeVisible();
   await expect(row1.getByLabel(/^Rough weight/)).toHaveAttribute(
@@ -514,15 +514,6 @@ function isoDate(iso: string): Date {
   );
 }
 
-function shiftIsoDay(iso: string, days: number): string {
-  const date = isoDate(iso);
-  date.setDate(date.getDate() + days);
-  const year = String(date.getFullYear()).padStart(4, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function monthStep(openedLabel: string, target: Date): number {
   const match = /^([A-Za-z]+) (\d{4})$/.exec(openedLabel);
   const openedMonth = match ? MONTH_NAMES.indexOf(match[1]) : -1;
@@ -575,12 +566,12 @@ async function pickDate(page: Page, form: Locator, label: string, iso: string) {
   await picker.getByRole("button", { name: dayLabel, exact: true }).click();
 }
 
-test("due date validation focuses the field and duplicate warning is shown per line", async ({
+test("a possible duplicate is shown per line and the order can still be saved", async ({
   page,
   sampleApi,
   isMobile,
 }) => {
-  test.skip(isMobile, "Wide table validation");
+  test.skip(isMobile, "Wide table rows");
   const result = (await (
     await sampleApi.request("/api/orders?company=test-company")
   ).json()) as { orders: { orderNo: string; number: number; date: string }[] };
@@ -601,22 +592,9 @@ test("due date validation focuses the field and duplicate warning is shown per l
     .first()
     .click();
   await pickDate(page, form, "Order date", order.date);
-  await pickDate(page, row, "Delivery date", shiftIsoDay(order.date, -1));
-  const due = row.getByRole("button", { name: /^Delivery date/ });
-  await form.getByRole("button", { name: "Save order" }).click();
-  await expect(
-    page.locator(".toast-slot", {
-      hasText: "Delivery date cannot be earlier than the order date.",
-    }),
-  ).toBeVisible();
-  await expect(due).toHaveAttribute("aria-invalid", "true");
-  await expect(due).toBeFocused();
   await expect(
     form.getByText(new RegExp(`Possible duplicate.*${order.orderNo}`)),
   ).toBeVisible();
-  await row.getByRole("button", { name: "Clear delivery date" }).click();
-  await expect(due).toHaveText("Choose date");
-  await expect(due).not.toHaveAttribute("aria-invalid", "true");
   await form.getByRole("button", { name: "Save order" }).click();
   const createdDetail = page.locator('[data-work-page="order-details"]');
   await expect(createdDetail).toBeVisible();
@@ -713,7 +691,6 @@ test("server sorting covers the full list and keeps loaded batches bounded while
             jobWorkerId: null,
             targetKg: 100,
             targetCones: null,
-            dueDate: null,
             notes: `BatchOrder-${i}`,
           },
         ],
@@ -809,7 +786,6 @@ test("orders confirm completion and cancellation with pending weight, while Undo
           jobWorkerId: null,
           targetKg: 50,
           targetCones: null,
-          dueDate: null,
           notes: null,
         },
       ],

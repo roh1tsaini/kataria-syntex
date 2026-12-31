@@ -316,25 +316,6 @@
   gap: var(--space-inline);
 }
 
-.qr-login-code {
-  display: block;
-  max-width: 100%;
-  padding: var(--space-1-5) var(--space-grid);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  color: var(--foreground);
-  font-family: var(--font-code);
-  font-size: var(--text-section);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums slashed-zero;
-  letter-spacing: var(--tracking-code);
-  line-height: var(--leading-body);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-all;
-}
-
 .approval-frame {
   width: 100%;
   max-width: var(--content-max-auth);

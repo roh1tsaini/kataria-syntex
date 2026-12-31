@@ -137,7 +137,7 @@ function LazyRegisterMoreMenu({
             })
             .catch(() => {
               if (mountedRef.current)
-                toastError("Could not open menu. Try again.");
+                toastError("Could not open the menu", "Try again.");
             })
             .finally(() => {
               if (mountedRef.current) setPending(false);

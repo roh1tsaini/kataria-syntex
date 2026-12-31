@@ -356,7 +356,6 @@ export async function addOpenOrders(
             jobWorkerId: null,
             targetKg: 10,
             targetCones: null,
-            dueDate: null,
             notes: null,
           },
         ],

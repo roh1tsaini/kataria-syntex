@@ -173,7 +173,7 @@ export function createOperationSaveController({
         } else if (status.status === "not_saved") {
           drop(intent);
           notify.error("The earlier save did not go through", {
-            description: "Review the fields and save again.",
+            description: "Check the entry and save again.",
           });
         } else {
           setRecovery({

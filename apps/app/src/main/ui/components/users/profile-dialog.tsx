@@ -61,7 +61,7 @@ export function ProfileDialog({
       if (rawPhone && !normalizedPhone) next.phone = PHONE_INCOMPLETE_MESSAGE;
       setErrors(next);
       notifyFormErrors(
-        Object.values(next).join(" ") || "Check the form fields.",
+        Object.values(next).some(Boolean) ? next : "Check the form fields.",
       );
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;

@@ -253,14 +253,14 @@ export function hasPendingSave() {
 
 /** Toast copy shown when in-app navigation is refused mid-save. */
 export const PENDING_SAVE_BLOCK_COPY =
-  "Finish or check the pending save before leaving.";
+  "A save is not finished. Wait for it or check it first.";
 
 /** Toast copy shown when navigation is refused under an open work page. */
-export const OPEN_WORK_PAGE_BLOCK_COPY = "Finish or close the open page first.";
+export const OPEN_WORK_PAGE_BLOCK_COPY = "Close the open page first.";
 
 /** Toast copy shown when leaving would drop another tab's unsaved work. */
 const UNSAVED_TAB_BLOCK_COPY =
-  "Finish or discard unsaved changes in the other work tab first.";
+  "Another tab has unsaved changes. Save or discard them first.";
 
 /**
  * Refuses the navigation when a save is unresolved, or when a work page is

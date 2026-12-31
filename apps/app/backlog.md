@@ -23,7 +23,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Mismatch and correction resolution:** decide linked-stock effects of challan amendments and cancellations.
 - **Stock reservation and Process board:** decide whether soft or hard stock reservation is needed alongside optional linking, plus deferred Process board card identity, linked boards and production columns (Question 83).
 - **Order completion (auto-Done trigger):** decide whether an Order marks Done automatically at 100% dispatched, suggests Done at 95% or more dispatched, or stays manual (deferred by Rohit for later decision).
-- **Order due alerts:** the unreviewed inventory proposes a daily app badge and Telegram admin alert when an order is due in `n` days. Decide whether to build it and how the lead time is set.
 - **Online correctness:** settle rules for atomic concurrent allocation, duplicate-safe saves, committed saves with lost responses, reconnect checks and revoked or stale sessions.
 
 **Operations and continuity (deferred)**

@@ -115,7 +115,6 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
       fields: {
         Party: order.partyName,
         "Order date": day(order.date),
-        "Delivery date": day(order.dueDate),
         Address: order.deliveryLocationAddress,
         Denier: order.denier,
         Color: order.colorName,

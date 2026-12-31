@@ -2869,12 +2869,7 @@ export async function listOrderRows(
     : REGISTER_BATCH;
 
   const sortCol =
-    query.sort === "due"
-      ? orders.dueDate
-      : query.sort === "party"
-        ? sql<string>`lower(${partyNameExpr})`
-        : orders.date;
-  const nullable = query.sort === "due";
+    query.sort === "party" ? sql<string>`lower(${partyNameExpr})` : orders.date;
   const sameDateTie = cursor ? lt(orders.id, cursor.id) : undefined;
   const otherDateTie = cursor
     ? or(
@@ -2888,7 +2883,6 @@ export async function listOrderRows(
         query.direction,
         query.sort === "date" ? cursor.date : (cursor.value ?? null),
         query.sort === "date" ? sameDateTie : otherDateTie,
-        nullable,
       )
     : undefined;
 
@@ -2929,7 +2923,6 @@ export async function listOrderRows(
         id: orders.id,
         orderNo: orders.orderNo,
         date: orders.date,
-        dueDate: orders.dueDate,
         partyId: orders.partyId,
         partyName: partyNameExpr,
         deliveryLocationId: orders.deliveryLocationId,
@@ -2968,7 +2961,7 @@ export async function listOrderRows(
       .leftJoin(jobWorkerAlias, eq(jobWorkerAlias.id, orders.jobWorkerId))
       .where(and(base, needsFilter, cursorPredicate))
       .orderBy(
-        ...registerOrder(sortCol, query.direction, nullable),
+        ...registerOrder(sortCol, query.direction),
         ...(query.sort === "date" ? [] : [desc(orders.date)]),
         desc(orders.id),
       )
@@ -3003,7 +2996,6 @@ export async function listOrderRows(
       id: row.id,
       orderNo: row.orderNo,
       date: row.date,
-      dueDate: row.dueDate,
       partyId: row.partyId,
       partyName: row.partyName,
       deliveryLocationId: row.deliveryLocationId,
@@ -3045,10 +3037,7 @@ export async function listOrderRows(
             ...(query.sort === "date"
               ? {}
               : {
-                  value:
-                    query.sort === "due"
-                      ? last.dueDate
-                      : last.partyName.toLowerCase(),
+                  value: last.partyName.toLowerCase(),
                 }),
           }
         : null,

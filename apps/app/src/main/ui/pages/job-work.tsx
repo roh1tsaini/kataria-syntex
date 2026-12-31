@@ -1225,7 +1225,7 @@ export function JobWorkPage() {
         await invalidateFlowQueries(companyId);
         toast.success(`${lotLabel(lot.lotNo)} reopened`);
       } catch (error) {
-        toast.error("Could not reopen lot", {
+        toast.error("Could not reopen the lot", {
           description: friendlyError(error),
         });
       }

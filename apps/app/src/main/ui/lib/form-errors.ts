@@ -33,7 +33,8 @@ export function notifyFormErrors(source: FormErrorSource): boolean {
   const [first, ...rest] = messages;
   toast.error(first, {
     id: FORM_ERROR_TOAST_ID,
-    ...(rest.length ? { description: rest.join(" ") } : {}),
+    // The fields themselves are marked, so the rest is a count, not a list.
+    ...(rest.length ? { description: `${rest.length} more to fix.` } : {}),
   });
   return true;
 }

@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { Input } from "@/ui/components/ui/input";
+import { CodeInput } from "@/ui/components/code-input";
 import {
   InputGroup,
   InputGroupAddon,
@@ -45,8 +45,8 @@ export function UnitSuffixInput({
   );
 }
 
-/** The last-4-characters input of a login code, shared by scan-approve and
- *  the approve dialog: uppercase alphanumerics only, clamped to 4. */
+/** The last four characters of a login code, shared by scan-approve and the
+ *  approve dialog. */
 export function SuffixInput({
   id,
   value,
@@ -63,24 +63,14 @@ export function SuffixInput({
   disabled?: boolean;
 }) {
   return (
-    <Input
+    <CodeInput
       id={id}
+      className="code-field-short"
+      length={4}
       disabled={disabled}
       value={value}
-      onChange={(e) =>
-        onChange(
-          e.target.value
-            .toUpperCase()
-            .replace(/[^A-Z0-9]/g, "")
-            .slice(0, 4),
-        )
-      }
-      placeholder="XXXX"
-      className="font-mono text-(length:--text-body) tracking-(--tracking-code)"
-      autoCapitalize="characters"
-      autoCorrect="off"
+      onCode={onChange}
       autoComplete="off"
-      spellCheck={false}
       enterKeyHint="go"
       // eslint-disable-next-line jsx-a11y/no-autofocus -- The surrounding approval flow opens this field for immediate code entry.
       autoFocus

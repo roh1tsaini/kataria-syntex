@@ -113,7 +113,6 @@ const timestamp = "2026-11-01T00:00:00.000Z";
 const entry = {
   partyId: "party",
   deliveryLocationId: null,
-  dueDate: null,
   denier: "75D",
   colorId: null,
   jobWorkerId: null,
@@ -145,7 +144,6 @@ function orderRow(
     order_no: `ORD-${number}`,
     number,
     date: "2026-11-01",
-    due_date: null,
     party_id: "party",
     delivery_location_id: null,
     delivery_location_address: null,
@@ -1195,46 +1193,7 @@ describe("order reads and transitions", () => {
     fixture.done();
   });
 
-  test("sorts by due date with nulls last and paginates forward and backward cursors", async () => {
-    const dueFixture = database([
-      {
-        query: /^select .* from `orders`/,
-        rows: [{ status: "open", "count(*)": 2 }],
-      },
-      {
-        query: /^select .* from `orders`/,
-        rows: Array.from({ length: 51 }, (_, index) => ({
-          ...orderRow(`due-${index}`, index + 1),
-          due_date: index === 50 ? null : "2026-11-30",
-        })),
-        inspect: (query) => {
-          expect(query).toContain("(`orders`.`due_date` is null) asc");
-          expect(query).toContain("`orders`.`due_date` asc");
-          expect(query).toContain("`orders`.`due_date` > '2026-11-10'");
-        },
-      },
-    ]);
-    const duePage = await listOrders(dueFixture.db, {
-      companyId: "company",
-      sort: "due",
-      direction: "asc",
-      beforeDate: "2026-11-01",
-      beforeId: "order-0",
-      beforeValue: "2026-11-10",
-    });
-    expect(duePage.nextCursor).toEqual({
-      date: "2026-11-01",
-      id: "due-49",
-      value: "2026-11-30",
-    });
-    expect(duePage.prevCursor).toEqual({
-      date: "2026-11-01",
-      id: "due-0",
-      value: "2026-11-30",
-      edge: "prev",
-    });
-    dueFixture.done();
-
+  test("paginates backward through a party sort", async () => {
     const prevFixture = database([
       {
         query: /^select .* from `orders`/,

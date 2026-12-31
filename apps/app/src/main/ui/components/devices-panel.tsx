@@ -75,7 +75,7 @@ function useRevokeDevice() {
         toastSuccess("Device signed out");
         return true;
       } catch (err) {
-        toastError("Could not revoke device", friendlyError(err));
+        toastError("Could not sign out the device", friendlyError(err));
         return false;
       } finally {
         inFlight.current = false;

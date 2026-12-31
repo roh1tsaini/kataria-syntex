@@ -53,7 +53,6 @@ export function orderStatusChanges(before: OrderState, after: OrderState) {
 export function orderChanges(before: OrderRecord, after: OrderRecord) {
   const fields = (order: OrderRecord): HistoryFields => ({
     Date: showDay(order.date),
-    "Delivery date": showDay(order.dueDate),
     Party: order.partyName,
     "Delivery address": order.deliveryLocationAddress,
     Denier: order.denier,

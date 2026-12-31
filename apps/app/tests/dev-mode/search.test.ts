@@ -562,7 +562,6 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
           {
             partyId: "test-owner",
             deliveryLocationId: null,
-            dueDate: null,
             denier: "150/48",
             colorId: null,
             jobWorkerId: null,

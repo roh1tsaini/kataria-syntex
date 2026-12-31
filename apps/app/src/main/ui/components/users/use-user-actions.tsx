@@ -61,9 +61,9 @@ export function useUserActions({
         onConfirm: async () => {
           try {
             await signOutUser(user.id);
-            toastSuccess("Signed out everywhere");
+            toastSuccess(`${user.name} signed out everywhere`);
           } catch (error) {
-            toastError("Could not sign out", friendlyError(error));
+            toastError(`Could not sign out ${user.name}`, friendlyError(error));
             throw error;
           }
         },
@@ -85,7 +85,7 @@ export function useUserActions({
             await setUserBlocked(user.id, true);
             toastSuccess(`${user.name} is blocked`);
           } catch (error) {
-            toastError("Could not block", friendlyError(error));
+            toastError(`Could not block ${user.name}`, friendlyError(error));
             throw error;
           }
         },
@@ -99,7 +99,7 @@ export function useUserActions({
       await setUserBlocked(user.id, false);
       toastSuccess(`${user.name} is unblocked`);
     } catch (error) {
-      toastError("Could not unblock", friendlyError(error));
+      toastError(`Could not unblock ${user.name}`, friendlyError(error));
     }
   }, []);
 

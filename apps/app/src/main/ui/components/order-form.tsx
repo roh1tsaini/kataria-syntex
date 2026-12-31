@@ -93,7 +93,6 @@ type OrderEntry = {
   kg: string;
   jobWorkerId: string | null;
   jobWorkerName: string | null;
-  dueDate: string;
 };
 
 type EntryErrors = {
@@ -101,13 +100,12 @@ type EntryErrors = {
   denier?: string;
   cones?: string;
   kg?: string;
-  dueDate?: string;
 };
 
 const EMPTY_MASTER_RECORDS: MasterRecord[] = [];
 const EMPTY_ERRORS: EntryErrors = {};
 
-/** Starts blank, or copies party, address, denier, job worker and delivery date from the order above. */
+/** Starts blank, or copies party, address, denier and job worker from the order above. */
 function newOrderEntry(previous?: OrderEntry): OrderEntry {
   return {
     key: randomId(),
@@ -121,7 +119,6 @@ function newOrderEntry(previous?: OrderEntry): OrderEntry {
     kg: "",
     jobWorkerId: previous?.jobWorkerId ?? null,
     jobWorkerName: previous?.jobWorkerName ?? null,
-    dueDate: previous?.dueDate ?? "",
   };
 }
 
@@ -138,7 +135,6 @@ function entryFromRecord(order: OrderRecord): OrderEntry {
     kg: order.targetKg?.toString() ?? "",
     jobWorkerId: order.jobWorkerId,
     jobWorkerName: order.jobWorkerName,
-    dueDate: order.dueDate ?? "",
   };
 }
 
@@ -151,8 +147,7 @@ function isEntryEmpty(entry: OrderEntry): boolean {
     !entry.colorId &&
     !entry.cones.trim() &&
     !entry.kg.trim() &&
-    !entry.jobWorkerId &&
-    !entry.dueDate.trim()
+    !entry.jobWorkerId
   );
 }
 
@@ -169,11 +164,6 @@ function mapOrderIssue(issue: {
   if (leaf === "jobWorkerId") return "Choose a job worker.";
   if (leaf === "denier") return "Choose a denier or quality.";
   if (leaf === "date") return "Choose a valid order date.";
-  if (leaf === "dueDate") {
-    return issue.code === "custom"
-      ? issue.message
-      : "Choose a valid delivery date.";
-  }
   if (leaf === "targetKg") return "Enter a valid rough weight above zero.";
   if (leaf === "targetCones") return "Enter a whole number of cones.";
   if (leaf === "notes") return "Note is too long.";
@@ -192,7 +182,6 @@ function errorFieldKey(
   if (leaf === "denier") return "denier";
   if (leaf === "targetCones") return "cones";
   if (leaf === "targetKg") return "kg";
-  if (leaf === "dueDate") return "dueDate";
   return null;
 }
 
@@ -314,12 +303,10 @@ const OrderEntryRow = memo(function OrderEntryRow({
   numberingPending,
   canRemove,
   errors,
-  invalidDue,
   options,
   onChange,
   onPartyChange,
   onRemove,
-  onInvalidDueChange,
 }: {
   entry: OrderEntry;
   index: number;
@@ -327,12 +314,10 @@ const OrderEntryRow = memo(function OrderEntryRow({
   numberingPending: boolean;
   canRemove: boolean;
   errors: EntryErrors;
-  invalidDue: boolean;
   options: SharedOptions;
   onChange: (key: string, patch: Partial<OrderEntry>) => void;
   onPartyChange: (key: string, nextPartyId: string | null) => void;
   onRemove: (key: string) => void;
-  onInvalidDueChange: (key: string, invalid: boolean) => void;
 }) {
   const removeTooltip = useTooltip("Remove");
   const labelNo = previewNo ?? `Order ${index + 1}`;
@@ -447,18 +432,6 @@ const OrderEntryRow = memo(function OrderEntryRow({
           }
         />
       </td>
-      <td data-order-field="dueDate">
-        <DateField
-          label="Delivery date"
-          accessibleLabel={`Delivery date, ${labelNo}`}
-          hideLabel
-          value={entry.dueDate}
-          onChange={(dueDate) => onChange(entry.key, { dueDate })}
-          optional
-          error={errors.dueDate ?? (invalidDue ? "Invalid date" : undefined)}
-          onInvalidChange={(invalid) => onInvalidDueChange(entry.key, invalid)}
-        />
-      </td>
       <td className="entry-cell-actions">
         {canRemove && (
           <button
@@ -490,7 +463,6 @@ function SingleOrderFields({
   savedOrder,
   onChange,
   onPartyChange,
-  onInvalidDueChange,
 }: {
   entry: OrderEntry;
   errors: EntryErrors;
@@ -498,7 +470,6 @@ function SingleOrderFields({
   savedOrder?: OrderRecord | null;
   onChange: (patch: Partial<OrderEntry>) => void;
   onPartyChange: (nextPartyId: string | null) => void;
-  onInvalidDueChange?: (invalid: boolean) => void;
 }) {
   const locations = useMemo(
     () => partyLocations(options.records, entry.partyId, savedOrder),
@@ -577,14 +548,6 @@ function SingleOrderFields({
               : null,
           })
         }
-      />
-      <DateField
-        label="Delivery date"
-        value={entry.dueDate}
-        onChange={(dueDate) => onChange({ dueDate })}
-        optional
-        error={errors.dueDate}
-        onInvalidChange={onInvalidDueChange}
       />
     </div>
   );
@@ -818,9 +781,6 @@ function NewOrdersForm({
   const [sheet, setSheet] = useState<EntrySheet | null>(null);
   const [dateError, setDateError] = useState<string | undefined>(undefined);
   const [rowErrors, setRowErrors] = useState<Record<string, EntryErrors>>({});
-  const [invalidDueByKey, setInvalidDueByKey] = useState<
-    Record<string, boolean>
-  >({});
   const [save, setSave] = useState<OrderCreateSaveState>({ status: "idle" });
   const formRef = useRef<HTMLFormElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
@@ -1003,7 +963,6 @@ function NewOrdersForm({
       if ("denier" in patch) cleared.push("denier");
       if ("cones" in patch) cleared.push("cones");
       if ("kg" in patch) cleared.push("kg");
-      if ("dueDate" in patch) cleared.push("dueDate");
       if (cleared.length) clearRowFieldErrors(key, cleared);
     },
     [clearRowFieldErrors],
@@ -1068,26 +1027,7 @@ function NewOrdersForm({
       delete copy[key];
       return copy;
     });
-    setInvalidDueByKey((current) => {
-      if (!(key in current)) return current;
-      const copy = { ...current };
-      delete copy[key];
-      return copy;
-    });
   }, []);
-
-  const handleInvalidDueChange = useCallback(
-    (key: string, invalid: boolean) => {
-      setInvalidDueByKey((current) => {
-        if (Boolean(current[key]) === invalid) return current;
-        const copy = { ...current };
-        if (invalid) copy[key] = true;
-        else delete copy[key];
-        return copy;
-      });
-    },
-    [],
-  );
 
   const addOrderLine = useCallback(() => {
     setEntries((current) => {
@@ -1197,7 +1137,6 @@ function NewOrdersForm({
       if ("denier" in patch) delete cleared.denier;
       if ("cones" in patch) delete cleared.cones;
       if ("kg" in patch) delete cleared.kg;
-      if ("dueDate" in patch) delete cleared.dueDate;
       return {
         ...current,
         draft: { ...current.draft, ...patch },
@@ -1270,7 +1209,6 @@ function NewOrdersForm({
           jobWorkerId: draft.jobWorkerId,
           targetCones: parseOptionalNumber(draft.cones),
           targetKg: parseOptionalNumber(draft.kg),
-          dueDate: draft.dueDate || null,
           notes: null,
         },
       ],
@@ -1341,7 +1279,6 @@ function NewOrdersForm({
         jobWorkerId: entry.jobWorkerId,
         targetCones: parseOptionalNumber(entry.cones),
         targetKg: parseOptionalNumber(entry.kg),
-        dueDate: entry.dueDate || null,
         notes: null,
       })),
     });
@@ -1388,18 +1325,6 @@ function NewOrdersForm({
         messages.push(mapOrderIssue(issue));
       }
     }
-
-    activeEntries.forEach((entry, idx) => {
-      if (invalidDueByKey[entry.key] && !nextRowErrors[entry.key]?.dueDate) {
-        const label = previewByKey.get(entry.key) ?? `Order ${idx + 1}`;
-        addRowError(
-          entry.key,
-          label,
-          "dueDate",
-          "Choose a valid delivery date.",
-        );
-      }
-    });
 
     setDateError(resolvedDateError);
     setRowErrors(nextRowErrors);
@@ -1554,9 +1479,6 @@ function NewOrdersForm({
                               entry.jobWorkerName
                                 ? `Job worker: ${entry.jobWorkerName}`
                                 : "",
-                              entry.dueDate
-                                ? `Due ${fmtDay(entry.dueDate)}`
-                                : "",
                             ]
                       }
                       emptyText="Not filled in yet"
@@ -1616,7 +1538,6 @@ function NewOrdersForm({
                           <th scope="col" className="entry-col-picker">
                             Job worker
                           </th>
-                          <th scope="col">Delivery date</th>
                           <th scope="col" className="entry-th-actions">
                             <span className="sr-only">Actions</span>
                           </th>
@@ -1632,12 +1553,10 @@ function NewOrdersForm({
                             numberingPending={numberingQuery.isPending}
                             canRemove={entries.length > 1}
                             errors={rowErrors[entry.key] ?? EMPTY_ERRORS}
-                            invalidDue={Boolean(invalidDueByKey[entry.key])}
                             options={options}
                             onChange={patchEntry}
                             onPartyChange={handleRowPartyChange}
                             onRemove={removeEntry}
-                            onInvalidDueChange={handleInvalidDueChange}
                           />
                         ))}
                       </tbody>
@@ -1722,7 +1641,6 @@ function EditOrderForm({
   const [currentOrder, setCurrentOrder] = useState(order);
   const [date, setDate] = useState(order.date);
   const [invalidDate, setInvalidDate] = useState(false);
-  const [invalidDue, setInvalidDue] = useState(false);
   const [entry, setEntry] = useState<OrderEntry>(() => entryFromRecord(order));
   const [notes, setNotes] = useState(order.notes ?? "");
   const [dateError, setDateError] = useState<string | undefined>(undefined);
@@ -1787,7 +1705,6 @@ function EditOrderForm({
       if ("denier" in patch) delete copy.denier;
       if ("cones" in patch) delete copy.cones;
       if ("kg" in patch) delete copy.kg;
-      if ("dueDate" in patch) delete copy.dueDate;
       return copy;
     });
   };
@@ -1840,7 +1757,6 @@ function EditOrderForm({
       jobWorkerId: entry.jobWorkerId,
       targetCones: parseOptionalNumber(entry.cones),
       targetKg: parseOptionalNumber(entry.kg),
-      dueDate: entry.dueDate || null,
       notes,
     });
     const nextErrors: EntryErrors = {};
@@ -1864,10 +1780,6 @@ function EditOrderForm({
           messages.push(msg);
         }
       }
-    }
-    if (invalidDue && !nextErrors.dueDate) {
-      nextErrors.dueDate = "Choose a valid delivery date.";
-      messages.push(nextErrors.dueDate);
     }
     setDateError(nextDateError);
     setNotesError(nextNotesError);
@@ -1955,7 +1867,6 @@ function EditOrderForm({
                           setNotesError(undefined);
                           setError(null);
                           setInvalidDate(false);
-                          setInvalidDue(false);
                           setRevisionConflict(false);
                         })
                         .catch((cause: unknown) =>
@@ -1980,11 +1891,6 @@ function EditOrderForm({
               onChange={(value) => {
                 setDate(value);
                 setDateError(undefined);
-                setErrors((current) => {
-                  const copy = { ...current };
-                  delete copy.dueDate;
-                  return copy;
-                });
               }}
               error={dateError}
               onInvalidChange={setInvalidDate}
@@ -1998,7 +1904,6 @@ function EditOrderForm({
               savedOrder={currentOrder}
               onChange={patchEntry}
               onPartyChange={handlePartyChange}
-              onInvalidDueChange={setInvalidDue}
             />
             <Field data-invalid={notesError ? true : undefined}>
               <FieldLabel htmlFor={notesId}>Note</FieldLabel>

@@ -193,7 +193,6 @@ function presentOrderRecord(
     orderNo: row.orderNo,
     number: row.number,
     date: row.date,
-    dueDate: row.dueDate,
     partyId: row.partyId,
     partyName: names.partyName ?? "Unknown party",
     deliveryLocationId: row.deliveryLocationId,
@@ -497,13 +496,11 @@ function orderFilterParts(query: ListQuery) {
   const partyName = sql`coalesce(${parties.name}, 'Unknown party')`;
   const sortColumn = {
     date: orders.date,
-    due: orders.dueDate,
     party: sql`lower(${partyName})`,
     number: orders.number,
   }[sort];
   const statusLabel = sql<string>`case ${orders.status} when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
   const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y'), ''))`;
-  const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%d/%m/%Y'), ''))`;
   const words = registerWords(query.q);
   const base = and(
     eq(orders.companyId, query.companyId),
@@ -520,7 +517,6 @@ function orderFilterParts(query: ListQuery) {
         orders.notes,
         statusLabel,
         formattedDate,
-        formattedDue,
       ),
     ),
   );
@@ -536,13 +532,7 @@ function orderFilterParts(query: ListQuery) {
               gt(orders.date, beforeDate),
               and(eq(orders.date, beforeDate), gt(orders.id, beforeId)),
             );
-      return registerBefore(
-        sortColumn,
-        direction,
-        value,
-        backwardTie,
-        sort === "due",
-      );
+      return registerBefore(sortColumn, direction, value, backwardTie);
     }
     const forwardTie =
       sort === "date"
@@ -551,23 +541,16 @@ function orderFilterParts(query: ListQuery) {
             lt(orders.date, beforeDate),
             and(eq(orders.date, beforeDate), lt(orders.id, beforeId)),
           );
-    return registerAfter(
-      sortColumn,
-      direction,
-      value,
-      forwardTie,
-      sort === "due",
-    );
+    return registerAfter(sortColumn, direction, value, forwardTie);
   })();
   const orderBy = reverse
     ? [
-        ...(sort === "due" ? [desc(isNull(sortColumn))] : []),
-        ...registerOrder(sortColumn, oppositeDirection(direction), false),
+        ...registerOrder(sortColumn, oppositeDirection(direction)),
         ...(sort === "date" ? [] : [asc(orders.date)]),
         asc(orders.id),
       ]
     : [
-        ...registerOrder(sortColumn, direction, sort === "due"),
+        ...registerOrder(sortColumn, direction),
         ...(sort === "date" ? [] : [desc(orders.date)]),
         desc(orders.id),
       ];
@@ -644,12 +627,7 @@ export async function listOrders(db: Database, query: ListQuery) {
     ...(sort === "date"
       ? {}
       : {
-          value:
-            sort === "due"
-              ? item.dueDate
-              : sort === "number"
-                ? item.number
-                : item.partyName.toLowerCase(),
+          value: sort === "number" ? item.number : item.partyName.toLowerCase(),
         }),
     ...(cursorEdge ? { edge: cursorEdge } : {}),
   });
@@ -680,7 +658,6 @@ export async function listOrderOptions(db: Database, query: ListQuery) {
       orderNo: orders.orderNo,
       number: orders.number,
       date: orders.date,
-      dueDate: orders.dueDate,
       partyId: orders.partyId,
       partyName: parties.name,
       denier: orders.denier,
@@ -701,23 +678,20 @@ export async function listOrderOptions(db: Database, query: ListQuery) {
     .limit(51);
   const hasMore = rows.length > 50;
   const ordered = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
-  const result: (OrderOption &
-    Pick<OrderRecord, "date" | "dueDate" | "number">)[] = ordered.map(
-    (item) => ({
+  const result: (OrderOption & Pick<OrderRecord, "date" | "number">)[] =
+    ordered.map((item) => ({
       id: item.id,
       orderNo: item.orderNo,
       number: item.number,
       date: item.date,
-      dueDate: item.dueDate,
       partyId: item.partyId,
       partyName: item.partyName ?? "Unknown party",
       denier: item.denier,
       colorId: item.colorId,
       colorName: item.colorName ?? null,
-    }),
-  );
+    }));
   const makeCursor = (
-    item: OrderOption & Pick<OrderRecord, "date" | "dueDate" | "number">,
+    item: OrderOption & Pick<OrderRecord, "date" | "number">,
     cursorEdge?: "prev",
   ) => ({
     date: item.date,
@@ -725,21 +699,14 @@ export async function listOrderOptions(db: Database, query: ListQuery) {
     ...(sort === "date"
       ? {}
       : {
-          value:
-            sort === "due"
-              ? item.dueDate
-              : sort === "number"
-                ? item.number
-                : item.partyName.toLowerCase(),
+          value: sort === "number" ? item.number : item.partyName.toLowerCase(),
         }),
     ...(cursorEdge ? { edge: cursorEdge } : {}),
   });
   const first = result[0];
   const last = result.at(-1);
   return {
-    orders: result.map(
-      ({ date: _date, dueDate: _dueDate, number: _number, ...item }) => item,
-    ),
+    orders: result.map(({ date: _date, number: _number, ...item }) => item),
     nextCursor:
       (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
         ? makeCursor(last)

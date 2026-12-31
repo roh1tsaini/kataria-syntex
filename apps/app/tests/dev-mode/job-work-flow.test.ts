@@ -113,7 +113,6 @@ describe("job work flow end-to-end (test API)", () => {
             jobWorkerId: worker.id,
             targetCones: 100,
             targetKg: 100,
-            dueDate: null,
             notes: null,
           },
           {
@@ -124,7 +123,6 @@ describe("job work flow end-to-end (test API)", () => {
             jobWorkerId: worker.id,
             targetCones: 50,
             targetKg: null,
-            dueDate: null,
             notes: null,
           },
         ],
@@ -742,7 +740,6 @@ describe("job work flow end-to-end (test API)", () => {
                 jobWorkerId: worker.id,
                 targetCones: 500,
                 targetKg: 500,
-                dueDate: null,
                 notes: null,
               },
             ],
@@ -1159,7 +1156,6 @@ describe("job work flow end-to-end (test API)", () => {
       jobWorkerId: null,
       targetKg: 10 + i,
       targetCones: 10 + i,
-      dueDate: null,
       notes: `item-${i}`,
     }));
     // One save takes at most 50 orders, so the rest go in a second one.

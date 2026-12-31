@@ -383,7 +383,7 @@ function UpdateRow() {
         })
         .catch(() => {
           if (mountedRef.current)
-            toastError("Could not open the permission prompt. Try again.");
+            toastError("Could not start the update", "Try again.");
         })
         .finally(() => {
           if (mountedRef.current) setAskInstallPending(false);
@@ -588,7 +588,7 @@ function DevicesPane() {
       })
       .catch(() => {
         if (mountedRef.current)
-          toastError("Could not open device approval. Try again.");
+          toastError("Could not open device sign-in", "Try again.");
       })
       .finally(() => {
         if (mountedRef.current) setQrApprovePending(false);

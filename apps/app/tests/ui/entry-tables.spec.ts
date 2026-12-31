@@ -20,7 +20,7 @@ test("wide New order table shows units in headings, fits 1440px and aligns every
   await expect(headers.nth(5)).toHaveText("Cones");
   await expect(headers.nth(6)).toHaveText("Rough weight (kg)");
   await expect(headers.nth(7)).toHaveText("Job worker");
-  await expect(headers.nth(8)).toHaveText("Delivery date");
+  await expect(table.getByText("Delivery date")).toHaveCount(0);
   await expect(
     table.getByRole("columnheader", { name: "Item note" }),
   ).toHaveCount(0);

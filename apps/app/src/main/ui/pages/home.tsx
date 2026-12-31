@@ -95,14 +95,6 @@ import {
 } from "@/ui/components/ui/empty";
 
 const BOARD_SORT_OPTIONS: RegisterSortOption<OrderRowSortKey>[] = [
-  {
-    label: "Due date: earliest first",
-    sort: { key: "due", direction: "asc" },
-  },
-  {
-    label: "Due date: latest first",
-    sort: { key: "due", direction: "desc" },
-  },
   { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
   { label: "Date: newest first", sort: { key: "date", direction: "desc" } },
   { label: "Party: A to Z", sort: { key: "party", direction: "asc" } },
@@ -212,7 +204,7 @@ export function HomePage() {
   const [denier, setDenier] = useRestartState("/:denier", "");
   const [color, setColor] = useRestartState("/:color", "");
   const [sort, setSort] = useRestartState<RegisterSort<OrderRowSortKey>>(
-    "/:sort",
+    "/:order-by",
     BOARD_SORT_OPTIONS[0].sort,
   );
 
@@ -457,7 +449,7 @@ export function HomePage() {
       try {
         const lotIds = await findOpenLotIdsForOrders(companyId, orderIds);
         if (lotIds.length === 0) {
-          toastError("No open lots found for those orders.");
+          toastError("No open lots for these orders");
           return;
         }
         await quickReturn.markReturned(lotIds, {
@@ -530,7 +522,7 @@ export function HomePage() {
         toastSuccess(successMessage);
         refresh();
       } catch (cause) {
-        toastError(friendlyError(cause, "Could not update order."));
+        toastError(friendlyError(cause, "Could not update the order."));
         refresh();
       } finally {
         setRowBusy(false);
@@ -1005,8 +997,8 @@ export function HomePage() {
                   srOnlyTitle
                   searchLabel="Search orders"
                   placeholder="Search party, order, denier, color"
-                  sortLabel="Due date: earliest first"
-                  sortChars={"Due date: earliest first".length}
+                  sortLabel="Date: oldest first"
+                  sortChars={"Date: oldest first".length}
                   hideCount={threeColumns}
                   lead={
                     !threeColumns ? (

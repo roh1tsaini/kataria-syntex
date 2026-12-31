@@ -57,7 +57,6 @@ async function createOrder(
           jobWorkerId: input.jobWorkerId,
           targetCones: input.targetCones,
           targetKg: input.targetKg,
-          dueDate: "2026-12-30",
           notes: null,
         },
       ],

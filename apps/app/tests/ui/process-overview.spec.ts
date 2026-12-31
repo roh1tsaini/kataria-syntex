@@ -41,7 +41,7 @@ test("Home shows three board columns with counts and no See all links", async ({
   ).toBe(true);
 });
 
-test("Home orders rows earliest due date first and exposes one next action per card", async ({
+test("Home asks for the oldest orders first and exposes one next action per card", async ({
   page,
   isMobile,
 }) => {
@@ -86,6 +86,8 @@ test("Home orders rows earliest due date first and exposes one next action per c
   await page.route("**/api/orders/rows?**", async (route) => {
     const url = new URL(route.request().url());
     const needs = url.searchParams.get("needs");
+    expect(url.searchParams.get("sort")).toBe("date");
+    expect(url.searchParams.get("direction")).toBe("asc");
     const summary = {
       total: 4,
       count: 1,
@@ -105,7 +107,6 @@ test("Home orders rows earliest due date first and exposes one next action per c
               ...rowBase,
               id: "row-urgent",
               orderNo: "ORD-10",
-              dueDate: "2026-12-24",
               stage: "not_sent",
               needs: { toSend: true, atWorker: false, ready: false },
             },
@@ -113,7 +114,6 @@ test("Home orders rows earliest due date first and exposes one next action per c
               ...rowBase,
               id: "row-later",
               orderNo: "ORD-11",
-              dueDate: "2026-12-30",
               stage: "not_sent",
               needs: { toSend: true, atWorker: false, ready: false },
             },
@@ -131,7 +131,6 @@ test("Home orders rows earliest due date first and exposes one next action per c
               ...rowBase,
               id: "row-worker",
               orderNo: "ORD-12",
-              dueDate: "2026-12-28",
               stage: "at_worker",
               needs: { toSend: false, atWorker: true, ready: false },
               progress: {
@@ -158,7 +157,6 @@ test("Home orders rows earliest due date first and exposes one next action per c
             ...rowBase,
             id: "row-ready",
             orderNo: "ORD-13",
-            dueDate: "2026-12-27",
             stage: "ready",
             needs: { toSend: false, atWorker: false, ready: true },
             progress: {

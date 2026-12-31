@@ -1003,14 +1003,14 @@ export function JobWorkForm({
     )
       .then((saved) => {
         storeChallanDraft(companyId, saved.draft);
-        toast.success(draft ? "Draft updated" : "Draft saved", {
-          description: "Open it from Drafts in Challans.",
+        toast.success("Draft saved", {
+          description: "Find it in Challans, under Drafts.",
         });
         void invalidateFlowQueries(companyId);
         leave(() => onSaved(saved.draft.id));
       })
       .catch((error: unknown) => {
-        toast.error("Could not save draft", {
+        toast.error("Could not save the draft", {
           description: friendlyError(error),
         });
       })
@@ -1065,7 +1065,7 @@ export function JobWorkForm({
               )
               .then((detail) => printJobWorkRecord(detail.record))
               .catch((error: unknown) => {
-                toast.error("Saved, but could not print", {
+                toast.error("Saved, but not printed", {
                   description: friendlyError(error),
                 });
               });
@@ -1076,9 +1076,9 @@ export function JobWorkForm({
         if (queue.length > 1 && queueIndex < queue.length - 1) {
           const nextIndex = queueIndex + 1;
           const nextItem = queue[nextIndex];
-          toast.success(
-            `Saved ${queueIndex + 1} of ${queue.length}. Ready for next job worker.`,
-          );
+          toast.success(`Saved ${queueIndex + 1} of ${queue.length}`, {
+            description: "Now the next job worker.",
+          });
           setQueueIndex(nextIndex);
           setJobWorkerId(nextItem.jobWorkerId);
           const nextWorkerRecord = nextItem.jobWorkerId
@@ -1107,11 +1107,11 @@ export function JobWorkForm({
             ? "Job work updated"
             : makeChallan
               ? "Challan saved"
-              : "Saved without a challan",
+              : "Job work saved",
           {
             ...(isEditing || makeChallan
               ? {}
-              : { description: "Find it on the Job work page." }),
+              : { description: "No challan was made." }),
           },
         );
         const savedTypeId = makeChallan

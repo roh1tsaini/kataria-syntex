@@ -630,7 +630,7 @@ test("wide sort menus have room for full labels and stay inside the viewport", a
   await sort.click();
   const menu = page.locator('[data-slot="select-content"]:visible');
   const option = menu.getByRole("option", {
-    name: "Due date: earliest first",
+    name: "Order number: A to Z",
     exact: true,
   });
   await option.scrollIntoViewIfNeeded();

@@ -95,7 +95,7 @@ test("needs a phone number or an email, and offers admins no access rows", async
   await save(page, "Add user");
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Give a phone number, an email or both.",
+      hasText: "Give a phone number, an email or both",
     }),
   ).toBeVisible();
   await expect(form(page).getByLabel("Phone", { exact: true })).toHaveAttribute(

@@ -390,7 +390,7 @@ export function JobWorkDetails({
       await invalidateFlowQueries(companyId);
       toast.success(`${lotLabel(lot.lotNo)} reopened`);
     } catch (error) {
-      toast.error("Could not reopen lot", {
+      toast.error("Could not reopen the lot", {
         description: friendlyError(error),
       });
     } finally {
@@ -408,9 +408,9 @@ export function JobWorkDetails({
         try {
           await deleteJobWorkReturn(companyId, entry.id);
           await invalidateFlowQueries(companyId);
-          toast.success("Return removed");
+          toast.success("Return undone");
         } catch (error) {
-          toast.error("Could not undo return", {
+          toast.error("Could not undo the return", {
             description: friendlyError(error),
           });
           throw error;
@@ -433,7 +433,7 @@ export function JobWorkDetails({
           toast.success("Moved to Recycle bin");
           onDeleted();
         } catch (error) {
-          toast.error("Could not delete job work", {
+          toast.error("Could not delete the job work", {
             description: friendlyError(error),
           });
           throw error;

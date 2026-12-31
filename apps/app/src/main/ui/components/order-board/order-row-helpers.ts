@@ -78,15 +78,6 @@ export function orderRowHeadline(row: {
   return color ? `${color} · ${row.denier}` : row.denier;
 }
 
-export function orderRowIsOverdue(
-  row: { dueDate: string | null; stage: OrderRowStage },
-  today: string,
-): boolean {
-  if (!row.dueDate) return false;
-  if (row.stage === "finished" || row.stage === "cancelled") return false;
-  return row.dueDate < today;
-}
-
 /** Yarn label for one order in the Orders list (e.g. "Navy · 20/1"). */
 export function orderYarnLabel(order: OrderRecord): string {
   return orderRowHeadline({
@@ -323,19 +314,16 @@ export function orderRowPrimaryAction(
 
 type OrderRowMetaFacts = {
   orderAndParty: string;
-  dueLabel: string | null;
   workerLabel: string | null;
 };
 
 export function orderRowMetaFacts(row: {
   orderNo: string;
   partyName: string;
-  dueDate: string | null;
   jobWorkerName?: string | null;
 }): OrderRowMetaFacts {
   return {
     orderAndParty: `${row.partyName} · ${row.orderNo}`,
-    dueLabel: row.dueDate ? fmtDay(row.dueDate) : null,
     workerLabel: row.jobWorkerName?.trim() || null,
   };
 }

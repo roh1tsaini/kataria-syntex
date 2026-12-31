@@ -333,8 +333,9 @@ flowchart LR
 
 - **One order is one yarn for one party:** a party, a denier, a color and how much. It works like a task: it has its own number, its own progress and its own finish. Orders are never grouped, and an order has no items inside it.
 - **New order** is a fast list. Each line is one order and shows the number it will get. Saving makes every line an order of its own, all together or not at all.
-- A new line starts as a copy of the party, address, denier, job worker and delivery date above it. Only the color and the quantity are left to type.
+- A new line starts as a copy of the party, address, denier and job worker above it. Only the color and the quantity are left to type.
 - The order date is chosen once for the whole list.
+- An order has no delivery date.
 - Choosing a party fills in its first saved address, like in every other form. It can be changed.
 - Quantity is cones, a rough weight, or both.
 - An empty line, or a copied line nobody has touched, is not an order and is ignored when saving.

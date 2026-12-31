@@ -164,7 +164,7 @@ export type HomeLaneFilters = Partial<
 
 /**
  * Home reads the three live order-row needs (`to_send`, `at_worker`, `ready`),
- * defaulting to earliest due date first. Reusing `orderRowsQuery` keeps Home
+ * defaulting to the oldest order first. Reusing `orderRowsQuery` keeps Home
  * in sync with Orders, Job Work, and Challans automatically after any write.
  */
 export function homeLaneQuery(
@@ -176,7 +176,7 @@ export function homeLaneQuery(
   return orderRowsQuery(account, {
     company: companyId,
     needs,
-    sort: filters.sort ?? "due",
+    sort: filters.sort ?? "date",
     direction: filters.direction ?? "asc",
     ...(filters.party ? { party: filters.party } : {}),
     ...(filters.worker ? { worker: filters.worker } : {}),

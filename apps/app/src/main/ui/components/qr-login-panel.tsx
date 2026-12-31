@@ -6,6 +6,7 @@ import { safeNextPath } from "@kataria-syntex/shared/next-path";
 import type { QrLoginStartResult } from "@kataria-syntex/shared/auth";
 import { isPlainBrowser } from "@/lib/platform";
 import { AuthChallenge } from "@/ui/components/auth-challenge";
+import { CodeText } from "@/ui/components/code-input";
 import { StyledQrCode } from "@/ui/components/styled-qr";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -184,7 +185,7 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
             </div>
             <div className="qr-code-details">
               <span>Login code</span>
-              <code className="qr-login-code">{result.code}</code>
+              <CodeText code={result.code} />
             </div>
             {status === "pending" && (
               <p role="status" className="auth-waiting">

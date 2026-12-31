@@ -120,7 +120,8 @@ export function MoreMenu({
         setOpen(true);
       })
       .catch(() => {
-        if (mountedRef.current) toastError("Could not open menu. Try again.");
+        if (mountedRef.current)
+          toastError("Could not open the menu", "Try again.");
       })
       .finally(() => {
         if (mountedRef.current) setLoadingOverlay(false);

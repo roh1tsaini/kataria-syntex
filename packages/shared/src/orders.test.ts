@@ -20,7 +20,6 @@ const entry = {
   jobWorkerId: null,
   targetKg: null,
   targetCones: null,
-  dueDate: null,
   notes: null,
 };
 
@@ -82,12 +81,6 @@ describe("orders", () => {
 
   test("validates dates, empty batch and unknown client ids", () => {
     expect(
-      orderCreateInputSchema.safeParse({
-        ...batch,
-        orders: [{ ...entry, dueDate: "2026-01-01" }],
-      }).success,
-    ).toBe(false);
-    expect(
       orderCreateInputSchema.safeParse({ ...batch, date: "2026-02-30" })
         .success,
     ).toBe(false);
@@ -107,14 +100,6 @@ describe("orders", () => {
         revision: 1,
       }).success,
     ).toBe(true);
-    expect(
-      orderUpdateInputSchema.safeParse({
-        ...entry,
-        date: "2026-01-02",
-        dueDate: "2026-01-01",
-        revision: 1,
-      }).success,
-    ).toBe(false);
   });
 
   test("validates status action and numbering schemas", () => {
@@ -174,7 +159,6 @@ describe("orders", () => {
       orderNo: "ORD-1",
       number: 1,
       date: "2026-01-02",
-      dueDate: null,
       partyId: "party",
       partyName: "Party",
       deliveryLocationId: null,

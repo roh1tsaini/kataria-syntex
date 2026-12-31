@@ -1481,7 +1481,6 @@ export function createDevJobWorkFlow(
         id: order.id,
         orderNo: order.orderNo,
         date: order.date,
-        dueDate: order.dueDate,
         partyId: order.partyId,
         partyName: order.partyName,
         deliveryLocationId: order.deliveryLocationId,
@@ -1611,12 +1610,7 @@ export function createDevJobWorkFlow(
       .sort((a, b) => {
         const dir = criteria.direction === "asc" ? 1 : -1;
         let cmp = 0;
-        if (criteria.sort === "due") {
-          if (a.dueDate === null && b.dueDate === null) cmp = 0;
-          else if (a.dueDate === null) return 1;
-          else if (b.dueDate === null) return -1;
-          else cmp = a.dueDate.localeCompare(b.dueDate);
-        } else if (criteria.sort === "party") {
+        if (criteria.sort === "party") {
           cmp = a.partyName
             .toLowerCase()
             .localeCompare(b.partyName.toLowerCase());
@@ -1635,16 +1629,6 @@ export function createDevJobWorkFlow(
           if (criteria.sort === "date") {
             const cmp = dir * row.date.localeCompare(cursor.date);
             if (cmp !== 0) return cmp > 0;
-          } else if (criteria.sort === "due") {
-            const aVal = row.dueDate;
-            const bVal = cursor.value ?? null;
-            if (aVal !== bVal) {
-              if (aVal === null) return true;
-              if (bVal === null) return false;
-              const cmp = dir * aVal.localeCompare(bVal);
-              if (cmp !== 0) return cmp > 0;
-            }
-            if (row.date !== cursor.date) return row.date < cursor.date;
           } else if (criteria.sort === "party") {
             const aVal = row.partyName.toLowerCase();
             const bVal = cursor.value ?? "";
@@ -1671,10 +1655,7 @@ export function createDevJobWorkFlow(
               ...(criteria.sort === "date"
                 ? {}
                 : {
-                    value:
-                      criteria.sort === "due"
-                        ? last.dueDate
-                        : last.partyName.toLowerCase(),
+                    value: last.partyName.toLowerCase(),
                   }),
             }
           : null,

@@ -198,7 +198,7 @@ test("short numbers are refused and saved numbers display as +91 98765 43210 for
   await page.getByRole("button", { name: "Add user", exact: true }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Enter the full phone number.",
+      hasText: "Enter the full phone number",
     }),
   ).toBeVisible();
   await userForm.getByLabel("Phone", { exact: true }).fill("+91 98765 43210");
@@ -215,7 +215,7 @@ test("short numbers are refused and saved numbers display as +91 98765 43210 for
   await partyForm.getByRole("button", { name: "Add party" }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Enter the full phone number.",
+      hasText: "Enter the full phone number",
     }),
   ).toBeVisible();
   await partyForm.getByLabel("Phone", { exact: true }).fill("09876543210");
@@ -234,7 +234,7 @@ test("short numbers are refused and saved numbers display as +91 98765 43210 for
   await companyForm.getByRole("button", { name: "Add company" }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Enter the full phone number.",
+      hasText: "Enter the full phone number",
     }),
   ).toBeVisible();
   await companyForm

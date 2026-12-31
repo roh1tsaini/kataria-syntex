@@ -776,7 +776,7 @@ test("another tab cannot open the record already being edited", async ({
   expect(await tabs.first().getAttribute("id")).toBe(firstTabId);
   await expect(
     page.locator(".toast-title").filter({
-      hasText: "This record is already open in another tab",
+      hasText: "Already open in another tab",
     }),
   ).toBeVisible();
   await expect(form).toHaveCount(1);
@@ -803,7 +803,7 @@ test("hidden dirty tabs block company changes and survive a narrow resize", asyn
   await expect(company).toContainText("Kataria Syntex");
   await expect(
     page.locator(".toast-title").filter({
-      hasText: "Finish or discard unsaved changes in the other work tab first.",
+      hasText: "Another tab has unsaved changes",
     }),
   ).toBeVisible();
   const original = page.viewportSize();

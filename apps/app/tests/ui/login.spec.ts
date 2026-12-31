@@ -1,6 +1,5 @@
 import { test, expect } from "./fixtures/app";
 import type { Page } from "@playwright/test";
-import { formatLoginCode } from "@kataria-syntex/shared/auth-core";
 import { DEV_CODE, DEV_LOGIN } from "../../scripts/dev-mode/records";
 
 /**
@@ -261,11 +260,11 @@ test("a rejected code keeps the entry and starts no new request", async ({
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "That code was not accepted. Check it and try again.",
+      hasText: "That code was not accepted",
     }),
   ).toBeVisible();
   await expect(code).toHaveAttribute("aria-invalid", "true");
-  await expect(code).toHaveValue(formatLoginCode(DEV_CODE));
+  await expect(code).toHaveValue(DEV_CODE);
   expect(starts).toBe(1);
   // The rejected claim presented the request identity the start issued, and
   // the screen never shows the private ticket.
@@ -294,7 +293,7 @@ test("the code box takes typing and pasting in any shape", async ({ page }) => {
   ).toBeVisible();
   // Small letters, spaces and the dash are accepted; look-alikes are not.
   await code.pressSequentially("k7m 0o1il-4xr");
-  await expect(code).toHaveValue("K7M4-XR");
+  await expect(code).toHaveValue("K7M4XR");
   await expect(signIn).toBeDisabled();
   // A character typed in the middle stays where it was typed.
   await code.press("Home");
@@ -302,13 +301,13 @@ test("the code box takes typing and pasting in any shape", async ({ page }) => {
   await code.pressSequentially("p");
   await code.press("End");
   await code.pressSequentially("tz");
-  await expect(code).toHaveValue("K7MP-4XRT");
+  await expect(code).toHaveValue("K7MP4XRT");
   await expect(signIn).toBeEnabled();
   // A pasted code, dash and spaces included, lands whole.
   await code.clear();
   await code.focus();
   await page.keyboard.insertText("  k7mp-4xrt ");
-  await expect(code).toHaveValue("K7MP-4XRT");
+  await expect(code).toHaveValue("K7MP4XRT");
   await signIn.click();
   await expect(page).not.toHaveURL(/\/auth/);
 });
@@ -349,8 +348,7 @@ test("an uncertain start retries the same request identity", async ({
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
     page.locator(".toast-slot", {
-      hasText:
-        "Could not reach the server. Check your connection and try again.",
+      hasText: "Could not reach the server",
     }),
   ).toBeVisible();
   await expect(identifier).toHaveAttribute("aria-invalid", "true");
@@ -382,4 +380,52 @@ test("an app too old to sign in is asked to update, not signed out", async ({
   await page.screenshot({ path: info.outputPath("update-required.png") });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: info.outputPath("update-required-dark.png") });
+});
+
+test("the code goes into eight boxes in two groups and still works as one field", async ({
+  page,
+}) => {
+  await guest(page);
+  await page.goto("/auth");
+  await startCodeStep(page);
+  const code = page.getByLabel("Code", { exact: true });
+  const boxes = page.locator(".code-box");
+  await expect(boxes).toHaveCount(8);
+  await expect(page.locator(".code-group")).toHaveCount(2);
+  await expect(page.locator(".code-dash")).toHaveCount(1);
+  // Every box has one size, on either side of the dash, inside the screen.
+  const sizes = await boxes.evaluateAll((items) =>
+    items.map((item) => {
+      const { width, right } = item.getBoundingClientRect();
+      return { width: Math.round(width), inside: right <= innerWidth };
+    }),
+  );
+  expect(new Set(sizes.map((size) => size.width)).size).toBe(1);
+  expect(sizes.every((size) => size.inside)).toBe(true);
+
+  // The box being typed in is marked, and small letters become capitals.
+  await expect(boxes.nth(0)).toHaveAttribute("data-active", "true");
+  await code.pressSequentially("k7mp");
+  await expect(boxes.nth(4)).toHaveAttribute("data-active", "true");
+  await code.pressSequentially("4xrt");
+  await expect(boxes).toHaveText(["K", "7", "M", "P", "4", "X", "R", "T"]);
+
+  // A tap on a box puts the caret there, and typing replaces that character.
+  const third = await boxes.nth(2).boundingBox();
+  if (!third) throw new Error("Missing box");
+  await page.mouse.click(third.x + third.width / 2, third.y + third.height / 2);
+  await expect(boxes.nth(2)).toHaveAttribute("data-active", "true");
+  await page.keyboard.press("w");
+  await expect(code).toHaveValue("K7WP4XRT");
+  await page.keyboard.press("Backspace");
+  await expect(code).toHaveValue("K7P4XRT");
+
+  // A pasted code may carry its dash and spaces.
+  await code.fill("");
+  await code.evaluate((input: HTMLInputElement) => {
+    input.focus();
+    document.execCommand("insertText", false, " abcd-efgh ");
+  });
+  await expect(code).toHaveValue("ABCDEFGH");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
 });

@@ -37,7 +37,6 @@ import {
 import { orderEnvelopeQuery } from "@/lib/orders-queries";
 import { registerAccountKey } from "@/lib/query";
 import { newChallanHref } from "@/ui/lib/challan-handoff";
-import { todayIso } from "@/ui/lib/date-iso";
 import {
   orderPendingKg,
   orderPendingWarning,
@@ -353,7 +352,7 @@ export function OrderDetailsPage({
       setReason("");
       onUpdated(reverted);
       toast.success(
-        `${reverted.orderNo} marked ${orderStatusLabel(reverted.status).toLowerCase()}.`,
+        `${reverted.orderNo} marked ${orderStatusLabel(reverted.status).toLowerCase()}`,
       );
     } catch (cause) {
       if (cause instanceof OrderReopenedError) {
@@ -390,7 +389,7 @@ export function OrderDetailsPage({
       setPending(null);
       setReason("");
       onUpdated(updated);
-      toast.success(`${updated.orderNo} marked completed.`, {
+      toast.success(`${updated.orderNo} marked completed`, {
         action: {
           label: "Undo",
           onClick: () => {
@@ -466,7 +465,7 @@ export function OrderDetailsPage({
           setPending(null);
           setReason("");
           onUpdated(updated);
-          toast.success("Completion reason saved.");
+          toast.success("Reason saved");
         })
         .catch((cause) => {
           if (cause instanceof OrderReopenedError) {
@@ -533,11 +532,6 @@ export function OrderDetailsPage({
     }
   };
 
-  const today = todayIso();
-  const overdue =
-    freshOrder.dueDate !== null &&
-    freshOrder.dueDate < today &&
-    freshOrder.status === "open";
   const disabled = busy || conflict;
   const linkedRecords = linkedQuery.data?.linkedRecords ?? [];
   const isOpen = freshOrder.status === "open";
@@ -755,22 +749,6 @@ export function OrderDetailsPage({
       ),
     },
     { label: "Order date", value: fmtDay(freshOrder.date) },
-    ...(freshOrder.dueDate
-      ? [
-          {
-            label: "Delivery date",
-            value: (
-              <span
-                className="order-row-due"
-                data-overdue={overdue ? "true" : undefined}
-              >
-                {fmtDay(freshOrder.dueDate)}
-                {overdue && <span className="sr-only"> (Overdue)</span>}
-              </span>
-            ),
-          },
-        ]
-      : []),
     ...(freshOrder.denier
       ? [{ label: "Denier", value: freshOrder.denier }]
       : []),

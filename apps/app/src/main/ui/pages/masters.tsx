@@ -701,7 +701,7 @@ export function MastersPage() {
   });
   useEffect(() => {
     if (missing === -1) return;
-    toastError("That record isn't available anymore.");
+    toastError("Record not found", "It may have been deleted.");
     closeLayers(missing);
   }, [missing, closeLayers]);
   const openView = useCallback(
@@ -759,7 +759,7 @@ export function MastersPage() {
             await appQueryClient.invalidateQueries({
               queryKey: ["recycle-bin"],
             });
-            toastSuccess("Moved to the Recycle bin");
+            toastSuccess("Moved to Recycle bin");
           } catch (cause) {
             toastError("Could not delete", friendlyError(cause));
             throw cause;

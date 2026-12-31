@@ -129,7 +129,7 @@ export function AssignLotDialog({
     if (saving) return;
     const cones = parseOptionalWhole(conesText);
     if (cones !== null && (Number.isNaN(cones) || cones < 0)) {
-      toast.error("Enter a whole number of cones.");
+      toast.error("Enter a whole number of cones");
       return;
     }
 
@@ -165,7 +165,7 @@ export function AssignLotDialog({
       onAssigned?.(result.lot);
       onClose();
     } catch (error) {
-      toast.error("Could not update lot", {
+      toast.error("Could not update the lot", {
         description: friendlyError(error),
       });
     } finally {

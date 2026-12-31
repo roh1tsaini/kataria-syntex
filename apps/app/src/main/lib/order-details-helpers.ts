@@ -15,7 +15,7 @@ export type OrderCompletionReasonDraft = {
 export class OrderReopenedError extends Error {
   readonly orderId: string;
   constructor(orderId: string) {
-    super("Order was reopened to Open.");
+    super("This order is open again.");
     this.name = "OrderReopenedError";
     this.orderId = orderId;
   }

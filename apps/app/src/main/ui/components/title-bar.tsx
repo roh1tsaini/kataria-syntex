@@ -60,7 +60,7 @@ function ControlButton({
       {...tooltip}
       onClick={() =>
         void onClick().catch((error: unknown) =>
-          toastError("Window action failed", friendlyError(error)),
+          toastError("Could not change the window", friendlyError(error)),
         )
       }
       className={destructive ? "wc wc-close" : "wc"}

@@ -11,7 +11,6 @@ const order: OrderRecord = {
   orderNo: "ORD-1",
   number: 1,
   date: "2026-11-24",
-  dueDate: null,
   partyId: "party-1",
   partyName: "Shah Textiles",
   deliveryLocationId: null,

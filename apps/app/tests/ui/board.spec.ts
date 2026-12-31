@@ -5,7 +5,6 @@ const BASE_ROW = {
   id: "split-1",
   orderNo: "ORD-7",
   date: "2026-12-10",
-  dueDate: "2026-12-20",
   partyId: "party-1",
   partyName: "Shah Textiles",
   deliveryLocationId: null,

@@ -107,7 +107,6 @@ async function seedJourney(sampleApi: ApiClient) {
           jobWorkerId: worker.record.id,
           targetCones: 50,
           targetKg: null,
-          dueDate: "2026-12-30",
           notes: null,
         },
         {
@@ -118,7 +117,6 @@ async function seedJourney(sampleApi: ApiClient) {
           jobWorkerId: worker.record.id,
           targetCones: 200,
           targetKg: null,
-          dueDate: "2026-12-30",
           notes: null,
         },
       ],
@@ -144,7 +142,6 @@ async function seedJourney(sampleApi: ApiClient) {
           jobWorkerId: worker.record.id,
           targetCones: 50,
           targetKg: null,
-          dueDate: "2026-12-30",
           notes: null,
         },
       ],

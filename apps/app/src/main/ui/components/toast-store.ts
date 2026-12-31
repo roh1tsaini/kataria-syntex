@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
+import { noticeWords } from "@/ui/lib/notice-words";
 import { hapticError, hapticSuccess, hapticWarning } from "@/lib/platform";
 
 /**
@@ -281,9 +282,7 @@ function announce(notice: ToastNotice) {
     notice.kind === "update"
       ? "Updated"
       : notice.kind[0].toUpperCase() + notice.kind.slice(1);
-  const text = [label + ":", notice.title, notice.description]
-    .filter(Boolean)
-    .join(" ");
+  const text = `${label}: ${[notice.title, notice.description].filter(Boolean).join(". ")}`;
   return { [key]: { seq: state[key].seq + 1, text } } as Pick<
     ToastState,
     typeof key
@@ -324,8 +323,10 @@ function replaceInView(old: ToastNotice, next: ToastNotice) {
     : [...state.items.filter((notice) => notice !== old), next];
 }
 
-function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
-  const { id: requestedId, duration, ...content } = options;
+function add(kind: ToastKind, message: string, options: ToastOptions = {}) {
+  const { id: requestedId, duration, description, ...actions } = options;
+  const { title, ...detail } = noticeWords(message, description);
+  const content = { ...actions, ...detail };
   const total = duration ?? DEFAULT_DURATION[kind];
   const fullDuration = total > 0 ? total : Infinity;
   const base = { ...content, kind, title, duration: fullDuration };
@@ -370,7 +371,7 @@ function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
             isLive(notice) &&
             notice.kind === kind &&
             notice.title === title &&
-            notice.description === content.description,
+            notice.description === detail.description,
         )
       : undefined;
   if (twin) {

@@ -123,9 +123,7 @@ export function UserFormPage({
       if (rawPhone && !normalizedPhone) next.phone = PHONE_INCOMPLETE_MESSAGE;
       setErrors(next);
       const messages = Object.values(next);
-      notifyFormErrors(
-        messages.length ? messages.join(" ") : "Check the form fields.",
-      );
+      notifyFormErrors(messages.length ? messages : "Check the form fields.");
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }

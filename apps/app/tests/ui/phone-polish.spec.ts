@@ -8,18 +8,17 @@ test("phone date picker sheet shows its full title on two lines", async ({
   await page.goto("/orders?task=new");
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
-  await form.getByRole("button", { name: "Add order", exact: true }).click();
-  await page.getByRole("button", { name: /^Choose delivery date,/ }).click();
+  await page.getByRole("button", { name: /^Choose order date,/ }).click();
   const dialog = page.getByRole("dialog", {
-    name: "Choose delivery date",
+    name: "Choose order date",
     exact: true,
   });
   await expect(dialog).toBeVisible();
   const title = dialog.getByRole("heading", {
-    name: "Choose delivery date",
+    name: "Choose order date",
     exact: true,
   });
-  await expect(title).toHaveText("Choose delivery date");
+  await expect(title).toHaveText("Choose order date");
   const metrics = await title.evaluate((element) => ({
     scrollWidth: element.scrollWidth,
     clientWidth: element.clientWidth,
