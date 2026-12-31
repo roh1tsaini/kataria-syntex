@@ -158,9 +158,13 @@ test.describe("phone sheets", () => {
       )
       .toBe("||");
 
+    if (!before) throw new Error("Missing sheet geometry");
+    // The adjustments clear at once; the sheet then glides back to its place.
+    await expect
+      .poll(async () => (await sheet.boundingBox())?.y)
+      .toBe(before.y);
     const after = await sheet.boundingBox();
-    if (!before || !after) throw new Error("Missing sheet geometry");
-    expect(after.y).toBe(before.y);
+    if (!after) throw new Error("Missing sheet geometry");
     expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1);
   });
 });
