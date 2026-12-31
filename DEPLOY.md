@@ -53,6 +53,7 @@ Quick setup:
 - The app Worker is `threads`, served at `threads.katariasyntex.workers.dev`; the website Worker is `web`.
 - First deployment on a new address: its manifest path must answer HTTP 404, so delete any placeholder Worker of that name. Run the Pipeline manually with `targets: app`, so the Worker can serve `/releases/*`, then with `targets: native`. Release smoke checks read through that Worker, so a native release cannot publish before it.
 - CI normalizes `APP_URL` to HTTPS and passes its bare host to Android Gradle as `APP_HOST`. A malformed `APP_HOST` fails the build.
+- AI apps connect to the same origin: `/mcp`, `/oauth/*` and `/.well-known/oauth-*` run the Worker first ([wrangler.jsonc](apps/app/wrangler.jsonc)). They need no new secret or paid service: `TOTP_ENCRYPTION_KEY` signs what they use, so replacing it ends unused codes and makes every AI app register again.
 - Native builds bake the API origin into the shared renderer as `VITE_API_URL`; Electron main/preload builds also bake `APP_URL` into `KC_API_ORIGIN`.
 - Android deep links and installer downloads use that host.
 - Website origin resolution: [APP.md](apps/web/APP.md) Section 8.

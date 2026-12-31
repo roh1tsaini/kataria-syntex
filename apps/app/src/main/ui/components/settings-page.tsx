@@ -19,6 +19,7 @@ import {
 import {
   ChevronRight,
   CircleArrowUp,
+  Bot,
   CircleUserRound,
   LogOut,
   MonitorSmartphone,
@@ -52,6 +53,7 @@ import {
 } from "@/store/updates";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { useInstallUpdate } from "@/ui/hooks/use-install-update";
+import { useIsManager } from "@/ui/hooks/use-access";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
@@ -127,17 +129,30 @@ const QrApproveDialog = lazyRoute(() =>
   }),
 );
 warmLater(QrApproveDialog.preload);
+const AiConnectionsPanel = lazyRoute(() =>
+  import("@/ui/components/ai-connections-panel").then((m) => ({
+    default: m.AiConnectionsPanel,
+  })),
+);
+warmLater(AiConnectionsPanel.preload);
 const prefetchQrApproveDialog = () => {
   void QrApproveDialog.preload().catch(() => {});
 };
 type SectionId =
-  "appearance" | "controls" | "updates" | "permissions" | "devices" | "account";
+  | "appearance"
+  | "controls"
+  | "updates"
+  | "permissions"
+  | "devices"
+  | "ai"
+  | "account";
 
 const SECTION_ORDER: SectionId[] = [
   "appearance",
   "controls",
   "updates",
   "devices",
+  "ai",
   "account",
 ];
 const ANDROID_SECTION_ORDER: SectionId[] = [
@@ -146,6 +161,7 @@ const ANDROID_SECTION_ORDER: SectionId[] = [
   "updates",
   "permissions",
   "devices",
+  "ai",
   "account",
 ];
 
@@ -153,9 +169,15 @@ const ANDROID_SECTION_ORDER: SectionId[] = [
 function useSectionOrder(): SectionId[] {
   // One field only: the section list must not re-render on every permission
   // status, busy or error update the store publishes.
-  return useDevicePermissionsSupported()
+  const order = useDevicePermissionsSupported()
     ? ANDROID_SECTION_ORDER
     : SECTION_ORDER;
+  // Letting an AI app in is a manager's decision.
+  const manager = useIsManager();
+  return useMemo(
+    () => (manager ? order : order.filter((id) => id !== "ai")),
+    [manager, order],
+  );
 }
 
 const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
@@ -178,6 +200,10 @@ const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
   devices: {
     label: "Connected devices",
     icon: MonitorSmartphone,
+  },
+  ai: {
+    label: "AI connections",
+    icon: Bot,
   },
   account: {
     label: "Account",
@@ -607,6 +633,12 @@ function PaneBody({ id }: { id: SectionId }) {
       return <AccountPane />;
     case "devices":
       return <DevicesPane />;
+    case "ai":
+      return (
+        <Suspense fallback={<SettingsPaneSkeleton pane="ai" />}>
+          <AiConnectionsPanel />
+        </Suspense>
+      );
   }
 }
 
@@ -689,6 +721,12 @@ const SETTING_CATALOG: SettingEntry[] = [
     keywords: "qr approve link pair new device code",
   },
   {
+    id: "setting-ai-access",
+    title: "Allow AI connections",
+    section: "ai",
+    keywords: "mcp claude agent connector chatgpt assistant code",
+  },
+  {
     id: "setting-account",
     title: "Name and contact",
     section: "account",
@@ -704,7 +742,7 @@ const SETTING_CATALOG: SettingEntry[] = [
 
 /** The quiet category headings the rail groups its section links under. */
 const SECTION_CATEGORIES: { label: string; sections: SectionId[] }[] = [
-  { label: "Account", sections: ["account", "devices"] },
+  { label: "Account", sections: ["account", "devices", "ai"] },
   {
     label: "App",
     sections: ["appearance", "controls", "updates", "permissions"],

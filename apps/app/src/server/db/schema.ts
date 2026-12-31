@@ -26,6 +26,7 @@ export { stockOperations } from "./stock-operations";
 export { loginCodes } from "./login-codes";
 export { telegramDrafts, telegramPendingActions } from "./telegram-admin";
 export { changeHistory } from "./change-history";
+export { aiConnections } from "./ai-connections";
 
 // ── Users ──────────────────────────────────────────────────────────────────
 
@@ -157,6 +158,9 @@ export const companies = mysqlTable(
     website: varchar("website", { length: 254 }),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    // Names as they were: a person, or `AI · <connection>`.
+    createdBy: varchar("created_by", { length: 120 }),
+    updatedBy: varchar("updated_by", { length: 120 }),
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
   (t) => [index("idx_companies_active_name").on(t.deletedAt, t.name)],
@@ -171,6 +175,9 @@ export const parties = mysqlTable(
     mobile: varchar("mobile", { length: 24 }),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    // Names as they were: a person, or `AI · <connection>`.
+    createdBy: varchar("created_by", { length: 120 }),
+    updatedBy: varchar("updated_by", { length: 120 }),
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
   (t) => [index("idx_parties_active_name").on(t.deletedAt, t.name)],
@@ -184,6 +191,9 @@ export const qualities = mysqlTable(
     name: varchar("name", { length: 120 }).notNull(),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    // Names as they were: a person, or `AI · <connection>`.
+    createdBy: varchar("created_by", { length: 120 }),
+    updatedBy: varchar("updated_by", { length: 120 }),
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
   (t) => [index("idx_qualities_active_name").on(t.deletedAt, t.name)],
@@ -209,6 +219,9 @@ export const colors = mysqlTable(
     name: varchar("name", { length: 120 }).notNull(),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    // Names as they were: a person, or `AI · <connection>`.
+    createdBy: varchar("created_by", { length: 120 }),
+    updatedBy: varchar("updated_by", { length: 120 }),
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
   (t) => [index("idx_colors_active_name").on(t.deletedAt, t.name)],
@@ -223,6 +236,9 @@ export const tareItems = mysqlTable(
     appliesTo: varchar("applies_to", { length: 8 }).notNull().default("cone"),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    // Names as they were: a person, or `AI · <connection>`.
+    createdBy: varchar("created_by", { length: 120 }),
+    updatedBy: varchar("updated_by", { length: 120 }),
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
   (t) => [index("idx_tare_items_name").on(t.deletedAt, t.name)],

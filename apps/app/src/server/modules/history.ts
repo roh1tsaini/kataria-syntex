@@ -16,14 +16,15 @@ import {
 } from "@kataria-syntex/shared/history";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { formatPhone } from "@kataria-syntex/shared/phone";
-import type { Actor } from "../auth/session";
+import type { Writer } from "../auth/session";
 import { changeHistory } from "../db/change-history";
 import { companies } from "../db/schema";
 import { purgeInBatches, type Database, type Transaction } from "../lib/db";
 import { containsWord, registerWords } from "../lib/register-read";
 import { generateId } from "../lib/token";
 
-/** The signed-in person in the app, or `telegram:<id>` from Telegram. */
+/** The signed-in person in the app, `telegram:<id>` from Telegram, or `ai:<id>`
+ *  for an AI connection. */
 export type HistoryActor = { id: string; name: string };
 
 export type HistoryRecord = {
@@ -36,10 +37,14 @@ export type HistoryRecord = {
   changes?: HistoryChange[];
 };
 
-export const historyActor = (auth: Actor): HistoryActor => ({
-  id: auth.userId,
-  name: auth.name,
-});
+/** An AI connection's changes always say so, in Logs and on the record. */
+export const historyActor = (auth: Writer): HistoryActor =>
+  "connectionId" in auth
+    ? {
+        id: `ai:${auth.connectionId.replaceAll("-", "")}`,
+        name: `AI · ${auth.name}`,
+      }
+    : { id: auth.userId, name: auth.name };
 
 const PAGE_SIZE = 50;
 const MAX_CHANGES = 40;

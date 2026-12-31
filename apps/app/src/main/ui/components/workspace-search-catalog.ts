@@ -96,6 +96,13 @@ const entries: CatalogEntry[] = [
     keywords: "users staff people team access block",
   },
   {
+    id: "ai-connections",
+    category: "settings",
+    title: "AI connections",
+    href: "/settings?section=ai",
+    keywords: "ai mcp claude agent connector assistant chatgpt",
+  },
+  {
     id: "new-order",
     category: "actions",
     title: "New order",

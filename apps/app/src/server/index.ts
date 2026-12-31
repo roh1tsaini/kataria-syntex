@@ -26,13 +26,15 @@ import { apiError } from "./lib/api-error";
 import { versionGate } from "./lib/version-gate";
 import { telegramRoute } from "./routes/telegram";
 import { diagnosticsRoute } from "./routes/diagnostics";
+import { aiRoute } from "./routes/ai";
+import { mcpRoute } from "./routes/mcp";
 import { diagnosticRoute, reportFailure } from "./lib/diagnostic-alert";
 import { consumeFastBudget } from "./lib/fast-budget";
 import { validTelegramWebhookSecret } from "./auth/telegram-authority";
 
 // The worker entry (src/server/worker.ts) routes every /api/* request here.
 // Static SPA assets are served by the assets layer, so this app only knows
-// /api/*.
+// /api/* and the addresses AI apps use (routes/mcp.ts).
 export const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
 
 // Correlate failures without logging every rejected bot request or URL value.
@@ -134,6 +136,9 @@ app.route("/api/recycle-bin", recycleBinRoute);
 app.route("/api/history", historyRoute);
 app.route("/api/users", usersRoute);
 app.route("/api/diagnostics", diagnosticsRoute);
+app.route("/api/ai", aiRoute);
+// AI apps: their own sign-in and address, outside the version gate.
+app.route("/", mcpRoute);
 
 app.notFound((c) => {
   return apiError(c, "not_found", 404);

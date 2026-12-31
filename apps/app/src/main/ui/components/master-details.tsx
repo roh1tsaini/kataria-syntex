@@ -8,6 +8,7 @@ import {
   sortColorRecipes,
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
 import { fmtKg } from "@kataria-syntex/shared/format";
 import {
   TARE_APPLIES_TO_LABELS,
@@ -201,6 +202,30 @@ function MasterRecipesSection({
   );
 }
 
+/** Who added and last changed a record. An AI's changes name its connection. */
+function activityFacts({ activity }: MasterRecord): RecordFact[] {
+  if (!activity) return [];
+  const { createdBy, createdAt, updatedBy, updatedAt } = activity;
+  return [
+    ...(createdBy
+      ? [
+          {
+            label: "Added by",
+            value: `${createdBy}\n${fmtDateTime(createdAt)}`,
+          },
+        ]
+      : []),
+    ...(updatedBy && updatedAt !== createdAt
+      ? [
+          {
+            label: "Last changed by",
+            value: `${updatedBy}\n${fmtDateTime(updatedAt)}`,
+          },
+        ]
+      : []),
+  ];
+}
+
 function masterFacts(record: MasterRecord): RecordFact[] {
   switch (record.kind) {
     case "company":
@@ -263,6 +288,7 @@ export function MasterDetailsPage({
 }) {
   const canViewRecipes = useAccess("color_recipes").view;
   const facts = masterFacts(record);
+  const activity = activityFacts(record);
   const showAddresses = record.kind === "party" && record.locations.length > 0;
   const showRecipes =
     (record.kind === "color" || record.kind === "quality") && canViewRecipes;
@@ -306,6 +332,11 @@ export function MasterDetailsPage({
         <MasterRecipesSection kind={record.kind} masterId={record.id} />
       )}
       {emptyBody && <p className="record-empty">No details saved yet.</p>}
+      {activity.length > 0 && (
+        <RecordSection title="Activity">
+          <RecordFacts facts={activity} />
+        </RecordSection>
+      )}
     </WorkPage>
   );
 }

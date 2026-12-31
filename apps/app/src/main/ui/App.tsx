@@ -58,6 +58,7 @@ import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
 import {
   AuthSkeleton,
+  ConnectAiSkeleton,
   ScanApproveSkeleton,
 } from "@/ui/components/public-skeletons";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
@@ -85,6 +86,9 @@ const ScanApprovePage = lazyRoute(() =>
   import("@/ui/pages/scan-approve").then((m) => ({
     default: m.ScanApprovePage,
   })),
+);
+const ConnectAiPage = lazyRoute(() =>
+  import("@/ui/pages/connect-ai").then((m) => ({ default: m.ConnectAiPage })),
 );
 const SettingsRoute = lazyRoute(() =>
   import("@/ui/components/settings-page").then((m) => ({
@@ -711,6 +715,15 @@ export function App() {
               element={
                 <Suspense fallback={<ScanApproveSkeleton />}>
                   <ScanApprovePage />
+                </Suspense>
+              }
+            />
+            {/* Where an AI app sends a person; its code is the permission. */}
+            <Route
+              path="/connect-ai"
+              element={
+                <Suspense fallback={<ConnectAiSkeleton />}>
+                  <ConnectAiPage />
                 </Suspense>
               }
             />

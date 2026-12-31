@@ -1,7 +1,18 @@
 import { and, eq } from "drizzle-orm";
 import type { Database, Transaction } from "../lib/db";
-import { devices, sessions, users } from "../db/schema";
-import { authenticatedIdentity, type AuthContext } from "./session";
+import {
+  aiConnections,
+  appSettings,
+  devices,
+  sessions,
+  users,
+} from "../db/schema";
+import { AI_SWITCH_KEY } from "../ai/switch";
+import {
+  authenticatedIdentity,
+  type AiActor,
+  type AuthContext,
+} from "./session";
 import { AuthorizationError } from "./errors";
 
 export { AuthorizationError } from "./errors";
@@ -76,13 +87,34 @@ async function assertBusinessWriteAccess(
     throw new AuthorizationError();
 }
 
+/** A connection switched off or removed while its change was on the way. */
+async function assertAiWriteAccess(
+  tx: Transaction,
+  actor: AiActor,
+): Promise<void> {
+  const [allowed] = await tx
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, AI_SWITCH_KEY))
+    .limit(1);
+  const [connection] = await tx
+    .select({ id: aiConnections.id, offAt: aiConnections.offAt })
+    .from(aiConnections)
+    .where(eq(aiConnections.id, actor.connectionId))
+    .limit(1)
+    .for("update");
+  if (allowed?.value !== "on" || !connection || connection.offAt)
+    throw new AuthorizationError();
+}
+
 export async function businessTransaction<T>(
   db: Database,
-  auth: AuthContext,
+  auth: AuthContext | AiActor,
   write: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    await assertBusinessWriteAccess(tx, auth);
+    if ("connectionId" in auth) await assertAiWriteAccess(tx, auth);
+    else await assertBusinessWriteAccess(tx, auth);
     return write(tx);
   });
 }

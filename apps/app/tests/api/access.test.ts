@@ -298,6 +298,16 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
 
   ["POST /api/diagnostics", "/api/diagnostics", "signed_in"],
   ["GET /api/diagnostics", "/api/diagnostics", "manager"],
+  ["GET /api/ai", "/api/ai", "manager"],
+  ["PUT /api/ai", "/api/ai", "manager"],
+  ["POST /api/ai/connections", "/api/ai/connections", "manager"],
+  [
+    "POST /api/ai/connections/:id/code",
+    `/api/ai/connections/${id}/code`,
+    "manager",
+  ],
+  ["PUT /api/ai/connections/:id", `/api/ai/connections/${id}`, "manager"],
+  ["DELETE /api/ai/connections/:id", `/api/ai/connections/${id}`, "manager"],
   ["GET /api/history", "/api/history", "manager"],
   ["GET /api/users", "/api/users", "manager"],
   ["POST /api/users", "/api/users", "manager"],
@@ -315,8 +325,10 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
   ],
 ];
 
-/** Sign-in, a person's own devices and the bot's webhook gate themselves. */
-const NOT_BUSINESS = /^\S+ \/api\/(auth|telegram|health)(\/|$)/;
+/** Sign-in, a person's own devices, the bot's webhook and AI apps gate
+ *  themselves. */
+const NOT_BUSINESS =
+  /^\S+ (?:\/api\/(auth|telegram|health|ai\/connect)(\/|$)|\/(mcp$|oauth\/|\.well-known\/))/;
 
 function mayPass(access: StaffAccess, rule: Rule): boolean {
   if (rule === "signed_in") return true;

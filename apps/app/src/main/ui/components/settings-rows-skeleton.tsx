@@ -8,6 +8,7 @@ import {
   LogOut,
   PencilLine,
   PackageCheck,
+  Plus,
   QrCode,
   RotateCw,
   type LucideIcon,
@@ -29,6 +30,7 @@ import { DotsButton } from "@/ui/components/dots-button";
 import { Kbd } from "./ui/kbd";
 import { Switch } from "./ui/switch";
 import "./android-permissions.css";
+import "@/ui/styles/ai-connections.css";
 
 /** The name the signed-in devices keep their last row count under. */
 export const DEVICES_LIST = "Signed-in devices";
@@ -157,13 +159,15 @@ export function PermissionRowSkeleton({
 export function DeviceRowsSkeleton({
   menu = true,
   rows = loadingRows(DEVICES_LIST, 2),
+  label = "Loading devices…",
 }: {
+  label?: string;
   /** The row's three-dot menu; a list without row actions leaves it out. */
   menu?: boolean;
   rows?: number;
 }) {
   return (
-    <div role="status" aria-label="Loading devices…" className="settings-list">
+    <div role="status" aria-label={label} className="settings-list">
       {Array.from({ length: Math.max(rows, 1) }, (_, row) => (
         <div key={row} className="settings-list-row" aria-hidden>
           <Skeleton shape="control" className="settings-tile" />
@@ -187,6 +191,41 @@ export function DeviceRowsSkeleton({
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** The name the AI connections keep their last row count under. */
+export const AI_CONNECTIONS_LIST = "AI connections";
+export const AI_HINT =
+  "Lets AI apps such as Claude work with Masters. Off shuts every one of them out at once.";
+
+export function AiConnectionsSkeleton() {
+  const rows = loadingRows(AI_CONNECTIONS_LIST, 0);
+  return (
+    <div className="settings-stack">
+      <SettingsGroup>
+        <SettingsRow label="Allow AI connections" hint={AI_HINT}>
+          <Switch
+            aria-label="Allow AI connections"
+            checked={rows > 0}
+            disabled
+            onCheckedChange={() => undefined}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      {rows > 0 && (
+        <section className="settings-group">
+          <div className="settings-group-head ai-list-head">
+            <h2 className="settings-group-title">Connections</h2>
+            <Button size="sm" variant="outline" disabled>
+              <Plus aria-hidden />
+              New connection
+            </Button>
+          </div>
+          <DeviceRowsSkeleton rows={rows} label="Loading AI connections…" />
+        </section>
+      )}
     </div>
   );
 }
@@ -216,7 +255,13 @@ function ActionRowSkeleton({
 const control = <Skeleton shape="pill" className="h-(--control-h) w-32" />;
 
 export type SettingsPane =
-  "appearance" | "controls" | "updates" | "permissions" | "devices" | "account";
+  | "appearance"
+  | "controls"
+  | "updates"
+  | "permissions"
+  | "devices"
+  | "ai"
+  | "account";
 
 /** Each Settings pane before its code arrives: its own headings, labels and
  *  rows, with a bar only where a value or control will stand. */
@@ -345,6 +390,8 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
           </section>
         </div>
       );
+    case "ai":
+      return <AiConnectionsSkeleton />;
     case "account": {
       const details = user
         ? [

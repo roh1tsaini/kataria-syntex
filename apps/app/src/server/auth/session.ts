@@ -37,6 +37,12 @@ export type Actor = AuthContext & {
   access: StaffAccess;
 };
 
+/** An AI app acting through its own connection, never as a person. */
+export type AiActor = { connectionId: string; name: string };
+
+/** Whoever may change business records. */
+export type Writer = Actor | AiActor;
+
 /** Stored access text. Blank or malformed text always means no access. */
 export function readStaffAccess(value: string): StaffAccess {
   if (!value) return NO_ACCESS;

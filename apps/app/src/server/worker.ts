@@ -2,7 +2,8 @@ import type { ExportedHandler } from "@cloudflare/workers-types";
 import type { Env } from "./env";
 import { app } from "./index";
 
-// Worker entry: every /api/* request hits the Hono app, so unknown API paths
+// Worker entry: every /api/* request, and every address an AI app calls, hits
+// the Hono app, so unknown API paths
 // answer JSON not_found from the app itself, never the SPA. /releases/*
 // streams objects out of the R2 release bucket (public, cache-split by key).
 // Everything else falls through to the static assets layer, whose
@@ -13,6 +14,9 @@ import { app } from "./index";
 // runtime). At runtime the Workers globals are the only ones that exist.
 type FetchHandler = NonNullable<ExportedHandler<Env>["fetch"]>;
 type FetchResult = ReturnType<FetchHandler>;
+
+/** What an AI app calls directly (routes/mcp.ts). */
+const AI_PATHS = /^\/(?:mcp$|oauth\/|\.well-known\/oauth-)/;
 
 /**
  * The path prefix decides where a request goes, and this runs before every
@@ -46,7 +50,11 @@ export default {
   },
   fetch: (request, env, ctx): FetchResult => {
     const pathname = requestPath(request.url);
-    if (pathname === "/api" || pathname.startsWith("/api/")) {
+    if (
+      pathname === "/api" ||
+      pathname.startsWith("/api/") ||
+      AI_PATHS.test(pathname)
+    ) {
       return app.fetch(request as unknown as Request, env, {
         waitUntil: (promise) => ctx.waitUntil(promise),
         passThroughOnException: () => ctx.passThroughOnException(),

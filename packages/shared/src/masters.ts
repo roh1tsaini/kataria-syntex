@@ -147,7 +147,17 @@ export const masterInputSchema = discriminatedUnion("kind", [
   tareSchema,
 ]);
 export type MasterInput = ZodInfer<typeof masterInputSchema>;
-export type MasterRecord = MasterInput & { id: string };
+/** Who added and last changed a record, and when. Null before it was kept. */
+export type RecordActivity = {
+  createdBy: string | null;
+  createdAt: string;
+  updatedBy: string | null;
+  updatedAt: string;
+};
+export type MasterRecord = MasterInput & {
+  id: string;
+  activity?: RecordActivity;
+};
 /** A full Party payload, delivery locations included. */
 export type PartyMasterInput = ZodInfer<typeof partySchema>;
 

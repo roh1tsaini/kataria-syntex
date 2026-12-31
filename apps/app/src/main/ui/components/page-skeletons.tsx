@@ -13,6 +13,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   ChevronRight,
   CircleArrowUp,
+  Bot,
   CircleUserRound,
   Ellipsis,
   Info,
@@ -99,7 +100,10 @@ import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
 import "@/ui/styles/download.css";
-export { ScanApproveSkeleton } from "@/ui/components/public-skeletons";
+export {
+  ConnectAiSkeleton,
+  ScanApproveSkeleton,
+} from "@/ui/components/public-skeletons";
 
 /**
  * Route-level loading skeletons. One skeleton per screen, mirroring that
@@ -118,6 +122,7 @@ const SETTINGS_SECTION_IDS = [
   "updates",
   "permissions",
   "devices",
+  "ai",
   "account",
 ] as const;
 
@@ -241,6 +246,10 @@ const SETTINGS_SECTION_META: Record<
     label: "Connected devices",
     icon: MonitorSmartphone,
   },
+  ai: {
+    label: "AI connections",
+    icon: Bot,
+  },
   account: {
     label: "Account",
     icon: CircleUserRound,
@@ -253,7 +262,7 @@ const SETTINGS_CATEGORIES: {
   label: string;
   sections: SettingsSectionId[];
 }[] = [
-  { label: "Account", sections: ["account", "devices"] },
+  { label: "Account", sections: ["account", "devices", "ai"] },
   {
     label: "App",
     sections: ["appearance", "controls", "updates", "permissions"],
@@ -507,11 +516,14 @@ function SettingsSectionPageSkeleton({
 function SettingsSkeleton() {
   const phone = useFormFactor();
   const permissionsSupported = useDevicePermissionsSupported();
+  const manager = useIsManager();
   const [params] = useSearchParams();
   // Settings opens the same sections the shell reports: the Android permission
   // section exists only where the device exposes permission bridges.
   const sections = SETTINGS_SECTION_IDS.filter(
-    (id) => id !== "permissions" || permissionsSupported,
+    (id) =>
+      (id !== "permissions" || permissionsSupported) &&
+      (id !== "ai" || manager),
   );
   // A deep link names one section; an unknown id resolves exactly as the
   // loaded page does: wide keeps Appearance selected, phone shows the index.

@@ -59,6 +59,8 @@ const SERVER_MESSAGES = {
     "This record could not be found. Refresh the list; it may have been deleted.",
   forbidden: "You do not have access to do this. Ask an admin if you need it.",
   unauthorized: "Your session expired. Sign in again.",
+  ai_connections_off:
+    "AI connections are switched off. An admin can switch them on in Settings.",
   // auth / otp
   invalid_code: "That code was not accepted. Check it and try again.",
   rate_limited: "Too many attempts. Wait a moment and try again.",

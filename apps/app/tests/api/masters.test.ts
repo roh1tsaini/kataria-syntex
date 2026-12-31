@@ -216,11 +216,15 @@ describe("master delete route", () => {
   test("DELETE blocks removing the last active company with 409", async () => {
     const bodies = mockApi((query) => {
       if (
-        /^select `id`, `name` from `companies`.*`id` = 'comp-1'.*for update$/.test(
+        /^select `id`, `name`, `updated_at` from `companies`.*`id` = 'comp-1'.*for update$/.test(
           query,
         )
       )
-        return rowReply({ id: "comp-1", name: "Kataria Syntex" });
+        return rowReply({
+          id: "comp-1",
+          name: "Kataria Syntex",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        });
       if (/^select `id` from `companies`.*for update$/.test(query))
         return rowReply({ id: "comp-1" });
       return null;
@@ -257,7 +261,11 @@ describe("master delete route", () => {
       if (/^select `id` from `companies`.*for update$/.test(query))
         return rowsReply([{ id: "comp-1" }, { id: "comp-2" }]);
       if (query.startsWith("select `id`, `name` from `companies`"))
-        return rowReply({ id: "comp-1", name: "Kataria Syntex" });
+        return rowReply({
+          id: "comp-1",
+          name: "Kataria Syntex",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        });
       if (/^select .*from `companies`/.test(query))
         return rowReply(fullRow("company", "Kataria Syntex"));
       return null;

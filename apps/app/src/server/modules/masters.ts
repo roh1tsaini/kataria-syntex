@@ -10,14 +10,18 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { businessTransaction } from "../auth/permissions";
-import type { Actor } from "../auth/session";
+import type { Writer } from "../auth/session";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import {
   masterInputSchema,
   normalizeMasterNameKey,
   TARE_APPLIES_TO_LABELS,
 } from "@kataria-syntex/shared/masters";
-import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
+import type {
+  MasterInput,
+  MasterRecord,
+  RecordActivity,
+} from "@kataria-syntex/shared/masters";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import {
   appSettings,
@@ -151,9 +155,18 @@ const tableFor = (kind: MasterKind) =>
     tare_item: tareItems,
   })[kind];
 
-function parsedRecord(id: string, value: unknown): MasterRecord {
-  return { id, ...masterInputSchema.parse(value) };
+/** The record moved on since the writer read it. */
+export class MasterChangedError extends Error {}
+
+function parsedRecord(row: RecordRow, value: unknown): MasterRecord {
+  const { createdBy, createdAt, updatedBy, updatedAt } = row;
+  return {
+    id: row.id,
+    ...masterInputSchema.parse(value),
+    activity: { createdBy, createdAt, updatedBy, updatedAt },
+  };
 }
+type RecordRow = RecordActivity & { id: string };
 
 type PartyRow = typeof parties.$inferSelect;
 type LocationRow = typeof locations.$inferSelect;
@@ -163,7 +176,7 @@ function partyRecords(
   delivery: LocationRow[],
 ): MasterRecord[] {
   return rows.map((row) =>
-    parsedRecord(row.id, {
+    parsedRecord(row, {
       id: row.id,
       name: row.name,
       kind: "party",
@@ -229,7 +242,7 @@ export async function listMasters(
         .where(and(isNull(companies.deletedAt), idsFilter(companies.id, id)))
         .orderBy(asc(companies.name));
       return rows.map((row) =>
-        parsedRecord(row.id, {
+        parsedRecord(row, {
           ...row,
           kind,
           address: row.address ?? "",
@@ -253,7 +266,7 @@ export async function listMasters(
         .from(qualities)
         .where(and(isNull(qualities.deletedAt), idsFilter(qualities.id, id)))
         .orderBy(asc(qualities.name));
-      return rows.map((row) => parsedRecord(row.id, { ...row, kind }));
+      return rows.map((row) => parsedRecord(row, { ...row, kind }));
     }
     case "color": {
       const rows = await db
@@ -261,7 +274,7 @@ export async function listMasters(
         .from(colors)
         .where(and(isNull(colors.deletedAt), idsFilter(colors.id, id)))
         .orderBy(asc(colors.name));
-      return rows.map((row) => parsedRecord(row.id, { ...row, kind }));
+      return rows.map((row) => parsedRecord(row, { ...row, kind }));
     }
     case "tare_item": {
       const rows = await db
@@ -269,7 +282,7 @@ export async function listMasters(
         .from(tareItems)
         .where(and(isNull(tareItems.deletedAt), idsFilter(tareItems.id, id)))
         .orderBy(asc(tareItems.name));
-      return rows.map((row) => parsedRecord(row.id, { ...row, kind }));
+      return rows.map((row) => parsedRecord(row, { ...row, kind }));
     }
   }
 }
@@ -325,10 +338,13 @@ async function assertMasterNameAvailable(
 export async function saveMaster(
   db: Database,
   input: MasterInput,
-  auth: Actor,
+  auth: Writer,
   id?: string,
+  /** The `updatedAt` the writer read; a newer record refuses the save. */
+  readAt?: string,
 ): Promise<MasterRecord> {
   const recordId = id ?? generateId();
+  const by = historyActor(auth).name.slice(0, 120);
   const table = tableFor(input.kind);
   return businessTransaction(db, auth, async (tx) => {
     const now = toIso(new Date());
@@ -345,12 +361,14 @@ export async function saveMaster(
       if (!locked[0]) throw new MasterError("not_found");
     }
     const current = id ? (await listMasters(tx, input.kind, id))[0] : undefined;
+    if (readAt !== undefined && current?.activity?.updatedAt !== readAt)
+      throw new MasterChangedError();
     input = normalizedMasterInput(input);
     if (current && masterInputsEqual(input, current)) {
       return current;
     }
     await assertMasterNameAvailable(tx, input.kind, input.name, id);
-    const common = { name: input.name, updatedAt: now };
+    const common = { name: input.name, updatedAt: now, updatedBy: by };
     switch (input.kind) {
       case "company": {
         const values = {
@@ -365,14 +383,16 @@ export async function saveMaster(
         if (id)
           await tx
             .update(companies)
-            .set({ ...values, updatedAt: now })
+            .set({ ...values, updatedAt: now, updatedBy: by })
             .where(eq(companies.id, recordId));
         else
           await tx.insert(companies).values({
             ...values,
             id: recordId,
             createdAt: now,
+            createdBy: by,
             updatedAt: now,
+            updatedBy: by,
           });
         break;
       }
@@ -387,7 +407,7 @@ export async function saveMaster(
         else
           await tx
             .insert(parties)
-            .values({ ...values, id: recordId, createdAt: now });
+            .values({ ...values, id: recordId, createdAt: now, createdBy: by });
         const existingLocations =
           current?.kind === "party" ? current.locations : [];
         const existingById = new Map(
@@ -455,7 +475,7 @@ export async function saveMaster(
         else
           await tx
             .insert(qualities)
-            .values({ ...values, id: recordId, createdAt: now });
+            .values({ ...values, id: recordId, createdAt: now, createdBy: by });
         break;
       }
       case "color": {
@@ -465,7 +485,7 @@ export async function saveMaster(
         else
           await tx
             .insert(colors)
-            .values({ ...values, id: recordId, createdAt: now });
+            .values({ ...values, id: recordId, createdAt: now, createdBy: by });
         break;
       }
       case "tare_item": {
@@ -482,7 +502,7 @@ export async function saveMaster(
         else
           await tx
             .insert(tareItems)
-            .values({ ...values, id: recordId, createdAt: now });
+            .values({ ...values, id: recordId, createdAt: now, createdBy: by });
         break;
       }
     }
@@ -494,30 +514,48 @@ export async function saveMaster(
         current ? masterChanges(current, input) : undefined,
       ),
     ]);
-    return { ...input, id: recordId };
+    return {
+      ...input,
+      id: recordId,
+      activity: {
+        createdBy: current?.activity ? current.activity.createdBy : by,
+        createdAt: current?.activity?.createdAt ?? now,
+        updatedBy: by,
+        updatedAt: now,
+      },
+    };
   });
 }
 
 /** Soft delete moves any master to the shared 30-day Recycle bin. */
 export async function deleteMaster(
   db: Database,
-  auth: Actor,
+  auth: Writer,
   kind: MasterKind,
   id: string,
+  /** The `updatedAt` the writer read; a newer record refuses the delete. */
+  readAt?: string,
 ): Promise<void> {
   const table = tableFor(kind);
+  const by = historyActor(auth).name.slice(0, 120);
   return businessTransaction(db, auth, async (tx) => {
     const now = toIso(new Date());
     // Take the per-kind save lock before locking the target row, matching
     // saveMaster and restoreMaster.
     await lockMasterSave(tx, kind, now);
     const locked = await tx
-      .select({ id: table.id, name: table.name })
+      .select({
+        id: table.id,
+        name: table.name,
+        updatedAt: table.updatedAt,
+      })
       .from(table)
       .where(and(eq(table.id, id), isNull(table.deletedAt)))
       .limit(1)
       .for("update");
     if (!locked[0]) throw new MasterError("not_found");
+    if (readAt !== undefined && locked[0].updatedAt !== readAt)
+      throw new MasterChangedError();
     if (kind === "company") {
       // Lock every active company row so two deletes cannot both see two
       // active companies and leave none behind.
@@ -532,31 +570,31 @@ export async function deleteMaster(
       case "company":
         await tx
           .update(companies)
-          .set({ deletedAt: now, updatedAt: now })
+          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
           .where(eq(companies.id, id));
         break;
       case "party":
         await tx
           .update(parties)
-          .set({ deletedAt: now, updatedAt: now })
+          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
           .where(eq(parties.id, id));
         break;
       case "quality":
         await tx
           .update(qualities)
-          .set({ deletedAt: now, updatedAt: now })
+          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
           .where(eq(qualities.id, id));
         break;
       case "color":
         await tx
           .update(colors)
-          .set({ deletedAt: now, updatedAt: now })
+          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
           .where(eq(colors.id, id));
         break;
       case "tare_item":
         await tx
           .update(tareItems)
-          .set({ deletedAt: now, updatedAt: now })
+          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
           .where(eq(tareItems.id, id));
         break;
     }
@@ -569,11 +607,12 @@ export async function deleteMaster(
 /** Restore a master deleted within the last 30 days when its name is free. */
 export async function restoreMaster(
   db: Database,
-  auth: Actor,
+  auth: Writer,
   kind: MasterKind,
   id: string,
 ): Promise<MasterRecord> {
   const table = tableFor(kind);
+  const by = historyActor(auth).name.slice(0, 120);
   return businessTransaction(db, auth, async (tx) => {
     const now = toIso(new Date());
     // Take the per-kind save lock before locking the target row, matching
@@ -595,31 +634,31 @@ export async function restoreMaster(
       case "company":
         await tx
           .update(companies)
-          .set({ deletedAt: null, updatedAt: now })
+          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
           .where(eq(companies.id, id));
         break;
       case "party":
         await tx
           .update(parties)
-          .set({ deletedAt: null, updatedAt: now })
+          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
           .where(eq(parties.id, id));
         break;
       case "quality":
         await tx
           .update(qualities)
-          .set({ deletedAt: null, updatedAt: now })
+          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
           .where(eq(qualities.id, id));
         break;
       case "color":
         await tx
           .update(colors)
-          .set({ deletedAt: null, updatedAt: now })
+          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
           .where(eq(colors.id, id));
         break;
       case "tare_item":
         await tx
           .update(tareItems)
-          .set({ deletedAt: null, updatedAt: now })
+          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
           .where(eq(tareItems.id, id));
         break;
     }

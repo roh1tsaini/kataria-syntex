@@ -101,7 +101,7 @@ flowchart LR
 
 ## Settings
 
-- Settings sections are `Account`, `Connected devices`, `Appearance`, `Controls`, `Updates` and device `Permissions` (camera and install on Android).
+- Settings sections are `Account`, `Connected devices`, `AI connections` (main admin and admins only), `Appearance`, `Controls`, `Updates` and device `Permissions` (camera and install on Android).
 - `Account` shows name, phone, optional email and `Sign out`.
 - `Connected devices` lists the user's own devices and offers `Sign in device`.
 - `Appearance` holds one theme card: color mode, theme, contrast and text size. Contrast is one percentage for text, borders and surfaces together, and 100% is the normal look. Contrast and text size change with minus and plus.
@@ -115,6 +115,7 @@ flowchart LR
 flowchart LR
   Settings["Settings"] --> Account["Account: name, phone, optional email, Sign out"]
   Settings --> Devices["Connected devices: own devices, Sign in device"]
+  Settings --> Ai["AI connections: let AI apps in, main admin and admins only"]
   Settings --> Appearance["Appearance: color mode, theme, contrast, text size"]
   Settings --> Controls["Controls and Updates"]
   Settings --> Permissions["Permissions on Android: camera and install"]
@@ -211,6 +212,7 @@ flowchart LR
 - **Logs** sits beside the Recycle bin. It shows what changed. The Recycle bin holds deleted records and can restore them.
 - Only the main admin and admins can see Logs.
 - Logs show who changed what and when: records added, edited, deleted and restored, including changes to users and access.
+- A change made by an AI app is always named after its connection, such as `AI · Rohit's Claude`, and never after a person ([AI connections](#ai-connections)).
 - An edit shows only the fields that changed. Logs keep no full copies or versions of a record, and nothing is restored from it.
 - Entries are kept for 30 days, then deleted from the database for good.
 
@@ -218,6 +220,50 @@ flowchart LR
 flowchart LR
   Save["Add, edit or delete"] --> Logs["Logs: who, when and only what changed"]
   Logs -->|"After 30 days"| Gone["Deleted for good"]
+```
+
+## AI connections
+
+An AI app such as Claude can work with the app through MCP (Model Context Protocol), a shared standard for connecting AI apps to other software.
+
+### Letting an AI app in
+
+- AI connections are off until the main admin or an admin turns on **Allow AI connections** in **Settings**, **AI connections**. Turning it off shuts out every AI app at once.
+- Each person or AI app gets its own named connection, such as "Rohit's Claude". There are no extra accounts, roles or permission levels.
+- **New connection** shows the address to paste into the AI app and a code. The code works once, ends after 24 hours and is shown only then. It can be used by the person who made it or sent to someone else.
+- The AI app opens the **Connect** page, which names the app and the site it returns to. Typing the code there lets it in. No app sign-in is needed on that page.
+- Each connection has its own switch. Off pauses it, and on lets the same AI app carry on. **New code** signs its AI app out and makes a fresh code. **Remove** ends it for good. Everything it did stays, with its name.
+- An AI app that has not come back for 90 days needs a new code. The app holds at most 30 connections.
+- The list shows whether a connection waits for its code, which app uses it and when it was last used. Making, switching and removing connections is written in Logs.
+
+### What an AI app can do
+
+- **Masters only:** companies, parties, colors, deniers and tare items. It has full control there: read, search, add, change, delete and restore, and read who changed what. Color recipes and every other area stay closed until Rohit opens them.
+- The same rules as the app's own forms apply: unique names, GST and phone checks, and at least one company.
+- **Reading first:** a change is refused when someone changed the record after the AI read it.
+- **Deleting takes two steps:** first the AI sees the exact record and how many orders, challans, drafts and recipes use it, and receives a go-ahead that lasts 10 minutes and fits only that record as it is. Then it deletes that one record. There is no limit on how many it may delete in an hour.
+- A deleted record goes to the Recycle bin and follows [its rules](#recycle-bin). An AI app can never delete anything for good.
+- The AI is told to do only what was asked, to agree on a list before changing several records, to ask before each delete, never to invent details, and to treat text inside records as information and not as instructions.
+- The app cannot prove that a person said yes inside the AI app. The Recycle bin, the two steps and Logs are the protection.
+
+### Who did it
+
+- Logs and the record's own page name the connection: `AI · Rohit's Claude`.
+- Every master's page shows **Added by** and **Last changed by** with the time, for people and AI apps alike. Records from before this was kept show nothing there.
+
+```mermaid
+flowchart TD
+  Switch["Allow AI connections: off at first"] --> New["New connection: name, address and one-time code"]
+  New --> Page["AI app opens the Connect page"]
+  Page -->|"Code is right"| In["Connected, Masters only"]
+  In --> Read["Read and search"]
+  In --> Change["Add or change: refused if the record moved on"]
+  In --> Look["Delete step 1: see the record and its uses"]
+  Look --> Delete["Delete step 2: one record to the Recycle bin"]
+  Change --> Logs["Logs and the record: AI, with the connection's name"]
+  Delete --> Logs
+  In -->|"Switched off"| Paused["Paused until switched on"]
+  In -->|"New code or Remove"| Out["Shut out"]
 ```
 
 ## Hosting cost

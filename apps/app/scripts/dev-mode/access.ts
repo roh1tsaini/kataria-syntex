@@ -77,6 +77,8 @@ function challans(method: string, parts: readonly string[]): Rule {
 export function requiredAccess(method: string, path: string): Rule | null {
   const [root = "", ...parts] = path.split("/");
   switch (root) {
+    case "ai":
+      return parts[0] === "connect" ? null : isManager;
     case "users":
     case "history":
       return isManager;

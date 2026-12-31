@@ -43,6 +43,7 @@ import { historyQuerySchema } from "@kataria-syntex/shared/history";
 import { requiredAccess } from "./access.ts";
 import { devHistory, diffSnapshots } from "./history.ts";
 import { devUsersApi } from "./users.ts";
+import { devAiApi } from "./ai.ts";
 
 const DAY = 86_400_000;
 
@@ -407,6 +408,13 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
   });
 
   app.route("/api/users", devUsersApi(data, history));
+  app.route(
+    "/api/ai",
+    devAiApi(
+      () => data.user.name,
+      (changes) => history.record(data.user.name, changes),
+    ),
+  );
   app.get("/api/history", (c) => {
     const parsed = historyQuerySchema.safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);

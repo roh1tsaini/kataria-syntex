@@ -30,11 +30,17 @@
     // serves index.html so SPA deep links work.
     "not_found_handling": "single-page-application",
     // Worker-first for the dynamic prefixes: the worker (worker.ts) owns
-    // /api/* (Hono) and /releases/* (R2) by contract, never by accident of
+    // /api/*, the AI app addresses (Hono) and /releases/* (R2) by contract, never by accident of
     // no static file colliding with them. Without this a file added under
     // dist/api/ or dist/releases/ would silently shadow the API or the
     // installers with static bytes or the SPA fallback.
-    "run_worker_first": ["/api/*", "/releases/*"],
+    "run_worker_first": [
+      "/api/*",
+      "/releases/*",
+      "/mcp",
+      "/oauth/*",
+      "/.well-known/*",
+    ],
   },
   "r2_buckets": [
     {

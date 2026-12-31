@@ -30,6 +30,7 @@ const API_CODES = [
   "color_recipe_taken",
   "color_recipe_master_binned",
   "last_company_delete",
+  "ai_connections_off",
   // auth / identity
   "invalid_identifier",
   "invalid_code",

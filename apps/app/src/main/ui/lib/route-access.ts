@@ -50,6 +50,9 @@ export function canOpenHref(user: AccessHolder | null, href: string): boolean {
   const url = new URL(href, "https://workspace.invalid");
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (!canOpenPath(user, path)) return false;
+  // Only a manager lets AI apps in.
+  if (path === "/settings" && url.searchParams.get("section") === "ai")
+    return !user || isManager(user);
   const areas = PAGE_AREA[path];
   if (!user || !areas) return true;
   const tasks = (url.searchParams.get(TASK_PARAM) ?? "")

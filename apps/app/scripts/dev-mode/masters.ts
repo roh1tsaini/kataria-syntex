@@ -137,7 +137,18 @@ export function devMastersApi(data: DevRecords) {
     if (current && masterInputsEqual(input, current)) {
       return current;
     }
-    const record = { ...input, id };
+    const now = new Date().toISOString();
+    const by = data.user.name;
+    const record = {
+      ...input,
+      id,
+      activity: {
+        createdBy: current?.activity ? current.activity.createdBy : by,
+        createdAt: current?.activity?.createdAt ?? now,
+        updatedBy: by,
+        updatedAt: now,
+      },
+    };
     const index = records.findIndex((row) => row.id === id);
     if (index < 0) records.push(record);
     else records.splice(index, 1, record);

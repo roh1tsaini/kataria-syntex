@@ -50,7 +50,11 @@ import { HISTORY_NOUN } from "@/ui/lib/register-nouns";
 import "@/ui/styles/history.css";
 
 const areaLabel = (area: HistoryArea) =>
-  area === "users" ? "Users" : ACCESS_AREA_LABELS[area as AccessArea];
+  area === "users"
+    ? "Users"
+    : area === "ai"
+      ? "AI connections"
+      : ACCESS_AREA_LABELS[area as AccessArea];
 
 const ACTIONS: Record<
   HistoryAction,

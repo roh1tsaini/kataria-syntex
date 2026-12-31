@@ -58,6 +58,13 @@ function scriptedDatabase(steps: Step[]): { db: Database; done: () => void } {
   };
 }
 
+/** The activity of a stored row nobody touched since it was made. */
+const untouched = {
+  createdBy: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedBy: null,
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
 const businessAuth = fixtureAuth("test-user");
 const begin: Step = { query: /^BEGIN$/ };
 const commit: Step = { query: /^COMMIT$/ };
@@ -206,9 +213,11 @@ describe("saveMaster no-change guard", () => {
       phones: JSON.stringify(["+919876543210"]),
       email: null,
       website: null,
-      deleted_at: null,
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
+      created_by: null,
+      updated_by: null,
+      deleted_at: null,
     };
     const { db, done } = scriptedDatabase([
       begin,
@@ -238,6 +247,7 @@ describe("saveMaster no-change guard", () => {
       phones: ["+919876543210"],
       email: "",
       website: "",
+      activity: untouched,
     });
     done();
   });
@@ -248,6 +258,8 @@ describe("saveMaster no-change guard", () => {
       name: "Maroon",
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
+      created_by: null,
+      updated_by: null,
       deleted_at: null,
     };
     const { db, done } = scriptedDatabase([
@@ -268,6 +280,7 @@ describe("saveMaster no-change guard", () => {
       id: "color-1",
       kind: "color",
       name: "Maroon",
+      activity: untouched,
     });
     done();
   });
@@ -278,6 +291,8 @@ describe("saveMaster no-change guard", () => {
       name: "Maroon",
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
+      created_by: null,
+      updated_by: null,
       deleted_at: null,
     };
     const { db, queries } = recordingDatabase((query) => {
@@ -312,9 +327,11 @@ describe("saveMaster no-change guard", () => {
       phones: null,
       email: null,
       website: null,
-      deleted_at: null,
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
+      created_by: null,
+      updated_by: null,
+      deleted_at: null,
     };
     const { db, done } = scriptedDatabase([
       begin,
@@ -659,6 +676,8 @@ describe("master equality, normalization and register search", () => {
       mobile: "",
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
+      created_by: null,
+      updated_by: null,
       deleted_at: null,
     };
     const locationRows = {
@@ -759,6 +778,8 @@ describe("master equality, normalization and register search", () => {
       applies_to: appliesTo,
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
+      created_by: null,
+      updated_by: null,
       deleted_at: null,
     });
     const { db, queries } = recordingDatabase((query) => {
@@ -939,6 +960,8 @@ describe("company master details persistence", () => {
     website: "https://kataria.example",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
+    created_by: null,
+    updated_by: null,
     deleted_at: null,
     ...overrides,
   });
@@ -1035,6 +1058,8 @@ describe("saveMaster quality concurrency lock", () => {
     name,
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
+    created_by: null,
+    updated_by: null,
     deleted_at: null,
   });
 
@@ -1172,11 +1197,15 @@ describe("master duplicate names, delete and restore", () => {
       const write = writeSteps().find((step) => step.query.test(query));
       if (write) return write;
       if (
-        /^select `id`, `name` from `companies`.*`id` = 'comp-1'.*for update$/.test(
+        /^select `id`, `name`, `updated_at` from `companies`.*`id` = 'comp-1'.*for update$/.test(
           query,
         )
       )
-        return rowStep(/./, { id: "comp-1", name: "Kataria Syntex" });
+        return rowStep(/./, {
+          id: "comp-1",
+          name: "Kataria Syntex",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        });
       if (/^select `id` from `companies`.*for update$/.test(query))
         return rowStep(/./, { id: "comp-1" });
       return undefined;
@@ -1191,7 +1220,7 @@ describe("master duplicate names, delete and restore", () => {
       /^select `key` from `app_settings`.*for update$/.test(query),
     );
     const target = queries.findIndex((query) =>
-      /^select `id`, `name` from `companies`.*`id` = 'comp-1'.*for update$/.test(
+      /^select `id`, `name`, `updated_at` from `companies`.*`id` = 'comp-1'.*for update$/.test(
         query,
       ),
     );
@@ -1212,6 +1241,8 @@ describe("master duplicate names, delete and restore", () => {
       name: "300 LICHI",
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
+      created_by: null,
+      updated_by: null,
       deleted_at: null,
     };
     const { db, queries } = recordingDatabase((query) => {

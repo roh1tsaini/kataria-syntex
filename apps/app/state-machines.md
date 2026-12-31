@@ -286,6 +286,26 @@ stateDiagram-v2
 | `qr_logins`                | `expires_at` has passed                          |
 | `rate_limits`              | the window is more than one day old              |
 
+### AI connection
+
+Explicit in `ai_connections` ([connections.ts](src/server/ai/connections.ts)). Rules: [spec.md](spec.md#ai-connections).
+
+| From      | Event                                             | To                                             |
+| --------- | ------------------------------------------------- | ---------------------------------------------- |
+| none      | Manager names it                                  | Waiting: `code_hash` set                       |
+| Waiting   | Right code on the Connect page                    | Granted: `code_hash` cleared, `grant_hash` set |
+| Granted   | App proves itself within 5 minutes                | Connected: access and refresh hashes set       |
+| Granted   | Wrong proof                                       | Needs a new code                               |
+| Connected | Refresh with the current token                    | Connected, both tokens new                     |
+| Connected | Refresh with the last used token within 5 minutes | Connected, both tokens new                     |
+| Connected | Refresh with a used token later                   | Needs a new code                               |
+| any       | **New code**                                      | Waiting, every token cleared                   |
+| any       | Switched off or on                                | Same state, `off_at` set or cleared            |
+| any       | **Remove**                                        | Row deleted                                    |
+
+- Each step out of a one-use state updates with that state's hash in its condition, so two requests cannot both succeed.
+- `off_at` and the `ai_connections` setting pause access without clearing tokens. A refresh while paused answers 503, so the app keeps its token.
+
 ## Domain 2 - Stock operations and recycle bin
 
 ### Operation reference states

@@ -62,14 +62,26 @@ const colorRecipeRecordSchema = z.object({
   updatedAt: z.string(),
 });
 
+const activitySchema = z.object({
+  createdBy: z.string().nullable(),
+  createdAt: z.string(),
+  updatedBy: z.string().nullable(),
+  updatedAt: z.string(),
+});
+
 function parseMasterRecord(raw: unknown): MasterRecord | null {
   if (!isObjectRecord(raw) || typeof raw.id !== "string" || !raw.id.trim()) {
     return null;
   }
-  const { id, ...rest } = raw;
+  const { id, activity, ...rest } = raw;
   const parsed = masterInputSchema.safeParse(rest);
   if (!parsed.success) return null;
-  return { ...parsed.data, id } as MasterRecord;
+  const kept = activitySchema.safeParse(activity);
+  return {
+    ...parsed.data,
+    id,
+    ...(kept.success ? { activity: kept.data } : {}),
+  };
 }
 
 const devLotSchema = z.object({

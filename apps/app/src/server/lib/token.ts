@@ -74,6 +74,11 @@ export function generateQrLoginCode(): string {
   return parts.join("-");
 }
 
+/** The one-time code that lets one AI app in: `ABCD-EFGH-JKLM`. */
+export function generateAiCode(): string {
+  return randomCode(12).replace(/(.{4})(?=.)/g, "$1-");
+}
+
 export function generateId(): string {
   return crypto.randomUUID();
 }

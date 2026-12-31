@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Monitor, ShieldCheck } from "lucide-react";
+import { Bot, Monitor, ShieldCheck } from "lucide-react";
 import { BrandLockup } from "@/ui/components/brand";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { BackButton } from "@/ui/components/icon-button";
@@ -263,6 +263,40 @@ export function ScanApproveSkeleton() {
                 </div>
               </dl>
             </CardContent>
+          </Card>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** The page an AI app opens, before its code and the app's details arrive. */
+export function ConnectAiSkeleton() {
+  return (
+    <main role="status" aria-label="Loading…" className="approval-page">
+      <header className="public-page-header">
+        <BrandLockup />
+        <ThemeButtonSkeleton />
+      </header>
+      <div className="auth-body">
+        <div className="approval-frame">
+          <Card className="auth-card">
+            <CardHeader>
+              <LeadTile>
+                <Bot aria-hidden />
+              </LeadTile>
+              <CardTitle
+                role="heading"
+                aria-level={1}
+                className="auth-title mt-4"
+              >
+                Connect an AI app?
+              </CardTitle>
+              <CardDescription>
+                It will be able to read, change and delete masters. Type the
+                code from Settings, AI connections.
+              </CardDescription>
+            </CardHeader>
           </Card>
         </div>
       </div>

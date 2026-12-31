@@ -9,7 +9,7 @@ import { ACCESS_AREAS } from "./access";
 
 export const HISTORY_RETENTION_DAYS = 30;
 
-export const HISTORY_AREAS = [...ACCESS_AREAS, "users"] as const;
+export const HISTORY_AREAS = [...ACCESS_AREAS, "users", "ai"] as const;
 export type HistoryArea = (typeof HISTORY_AREAS)[number];
 
 export const HISTORY_ACTIONS = [
@@ -30,7 +30,8 @@ export type HistoryChange = {
 export type HistoryEntry = {
   id: string;
   at: string;
-  /** The name at the time, for example `Ravi` or `Ravi (Telegram)`. */
+  /** The name at the time, for example `Ravi`, `Ravi (Telegram)` or
+   *  `AI · Rohit's Claude`. */
   actorName: string;
   area: HistoryArea;
   action: HistoryAction;

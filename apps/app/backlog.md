@@ -9,6 +9,9 @@ Local implementation of confirmed authentication, Orders, Job work and Challans 
 - **Screen scope:** core operations screens are confirmed (`Home`, `Orders`, `Job Work`, `Challans`, `Color recipes`, `Masters`).
 - **Rules still to settle:** statutory challans, reports and printing, and automatic Order completion. For each unsettled screen or edge case, cover users, fields and defaults, stock effects, firm boundaries, edits and cancellations, partial, mixed and repeated entries, concurrent saves, and phone and wide differences.
 
+- **AI connections, next areas:** Masters is open ([spec.md](spec.md#ai-connections)). Opening Color recipes, Orders, Job work or Challans needs Rohit's go-ahead for each. An area is one module in [src/server/mcp](src/server/mcp/tool.ts), added to the list in [protocol.ts](src/server/mcp/protocol.ts).
+- **AI connections, live check:** connect Claude to the live app and run one add, change, delete and restore. The server speaks protocol version 2026-07-28 only, by Rohit's decision; an AI app that opens with the older handshake is refused.
+
 ### Open owner questions
 
 Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grouped by topic below.

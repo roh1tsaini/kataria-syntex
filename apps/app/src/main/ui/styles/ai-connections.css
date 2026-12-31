@@ -1,0 +1,60 @@
+/* AI connections: the code window in Settings and the Connect page. */
+/* The button in the heading is taller than the words beside it. */
+.ai-list-head {
+  margin-bottom: var(--space-1);
+}
+.ai-list-head > [data-slot="button"] {
+  margin-block: 0;
+}
+
+.ai-steps {
+  display: grid;
+  gap: var(--space-1-5);
+  padding-inline-start: var(--space-5);
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  list-style: decimal;
+}
+.ai-steps strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.ai-copy {
+  overflow: hidden;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+}
+.ai-copy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-3);
+}
+.ai-copy-row + .ai-copy-row {
+  border-top: var(--border-w) solid var(--border);
+}
+.ai-copy-row dt {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+.ai-copy-row dd {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.ai-copy-row > button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.ai-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}

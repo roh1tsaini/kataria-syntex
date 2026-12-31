@@ -883,7 +883,8 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - A section with one group needs no group heading, because the section title already names it.
 - **Appearance** is one card: Color mode, Theme, Contrast and Text size.
 - **Account** shows the signed-in user's name, their phone number and email when set, and their role as one row each.
-- Settings holds no user, code or Logs panel: managers have the [Users](#users) and [Logs](#logs) pages in the sidebar.
+- **AI connections** is one card with the **Allow AI connections** switch, then the connections as rows like the signed-in devices: name, one status line, its own switch and a three-dot menu. **New connection** sits in the list heading. The code window lists three steps, then **Address** and **Code** with a copy button each. The Connect page wears the approval page's card.
+- Settings holds no user or Logs panel: managers have the [Users](#users) and [Logs](#logs) pages in the sidebar.
 - **Edit profile** closes the main admin's name and contact card in **Account**. It opens a small window with **Name**, **Phone** and **Email**, and asks before a new phone or email signs them out everywhere.
 - **Sign out** is a destructive action row in its own card at the end of **Account**. Connected devices opens as its own section inside Settings; the recycle bin, Logs and Users open from the sidebar's Manage group, not from Settings.
 
