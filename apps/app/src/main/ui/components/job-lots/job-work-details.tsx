@@ -4,6 +4,7 @@
  * in both directions, print, reopen, assign color/order, and delete with clear
  * refusal message when in use.
  */
+import { slashTitle } from "@/ui/components/heading-text";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -246,7 +247,7 @@ export function JobWorkDetails({
       : null;
     const knownTitle =
       knownRecord && knownRef
-        ? `${knownRef} · ${knownRecord.jobWorkerName}`
+        ? slashTitle(knownRef, knownRecord.jobWorkerName)
         : "Job work";
     const knownDescription = knownRecord
       ? `Sent ${fmtDay(knownRecord.date)} · ${fmtInt(knownRecord.totalLots)} ${knownRecord.totalLots === 1 ? "lot" : "lots"} · ${fmtInt(knownRecord.totalBoxes)} ${knownRecord.totalBoxes === 1 ? "box" : "boxes"}`
@@ -291,7 +292,10 @@ export function JobWorkDetails({
   const stateById = new Map(lotStates.map((state) => [state.id, state]));
   const canPrint = Boolean(record.makeChallan && record.challanNo);
   const headingRef = canPrint ? record.challanNo : NO_CHALLAN_LABEL;
-  const heading = `${headingRef} · ${record.jobWorkerName}`;
+  const heading = slashTitle(
+    headingRef ?? NO_CHALLAN_LABEL,
+    record.jobWorkerName,
+  );
 
   const handlePrint = (triplicate = false) => {
     void printJobWorkRecord(record, { triplicate }).catch((error: unknown) => {

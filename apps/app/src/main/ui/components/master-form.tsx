@@ -1,3 +1,4 @@
+import { slashTitle } from "@/ui/components/heading-text";
 import { useId, useRef, useState } from "react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -113,7 +114,10 @@ export function MasterFormPage({
   const formId = useId();
   const label =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
-  const title = `${editing ? "Edit" : "Add"} ${label}`;
+  const title = slashTitle(
+    `${editing ? "Edit" : "Add"} ${label}`,
+    editing?.name,
+  );
 
   async function submit() {
     if (pending.current) return;

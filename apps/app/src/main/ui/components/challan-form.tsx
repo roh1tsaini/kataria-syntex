@@ -1,3 +1,4 @@
+import { slashTitle } from "@/ui/components/heading-text";
 import {
   memo,
   useCallback,
@@ -1970,10 +1971,10 @@ export function ChallanForm({
     isGroupBlankStandalone(deliveryGroups[0]);
   const visibleDeliveryGroups = hideBlankStarterCard ? [] : deliveryGroups;
   const formTitle = initialDraft
-    ? `Edit challan ${initialDraft.challanNo}`
+    ? slashTitle("Edit challan", initialDraft.challanNo)
     : draftRecord
       ? "Edit challan draft"
-      : "New challan";
+      : slashTitle("New challan", chosenType?.nextChallanNo ?? "…");
 
   if (holdingFormFrame) {
     return (
@@ -1981,7 +1982,6 @@ export function ChallanForm({
         form={challanType === "custom" ? "custom" : "challan"}
         editing={Boolean(initialDraft)}
         title={formTitle}
-        nextNumber={chosenType?.nextChallanNo}
         onBack={requestBack}
       />
     );
@@ -1992,11 +1992,6 @@ export function ChallanForm({
       id="challan-form"
       width="wide"
       title={formTitle}
-      description={
-        initialDraft
-          ? undefined
-          : `Next number ${chosenType?.nextChallanNo ?? "…"}`
-      }
       onBack={requestBack}
       backDisabled={locked || draftSaving}
       actionsClassName="form-page-actions"

@@ -1161,7 +1161,7 @@ test("the Colors form saves and renames a color by its name", async ({
     .click();
   const edit = page.locator('[data-work-page="master-form"]');
   await expect(
-    edit.getByRole("heading", { name: "Edit color", exact: true }),
+    edit.getByRole("heading", { name: /^Edit color\s+\/\s+Test Maroon 2$/ }),
   ).toBeVisible();
   await expect(edit.getByLabel("Name", { exact: true })).toHaveValue(
     "Test Maroon 2",

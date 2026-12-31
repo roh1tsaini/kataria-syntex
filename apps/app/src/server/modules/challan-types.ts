@@ -2,6 +2,7 @@
  * The challan types a firm sets up: their names, printed terms and numbering.
  * Nothing is predefined, so a new firm has no type until someone adds one.
  */
+import { indiaToday } from "@kataria-syntex/shared/india-time";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
   formatOperationNumber,
@@ -28,9 +29,6 @@ type TypeRow = typeof challanTypes.$inferSelect;
 
 const MAX_SEQUENCE = 2_147_483_647;
 
-const todayIst = () =>
-  new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-
 /** The counter a number comes from: one per year when numbering restarts. */
 const counterYear = (reset: boolean, date: string) =>
   reset ? financialYearKey(date) : "";
@@ -55,7 +53,7 @@ function presentType(row: TypeRow, nextNumber: number): ChallanTypeSetting {
 export async function listChallanTypes(
   db: Database,
   company: string,
-  date = todayIst(),
+  date = indiaToday(),
 ): Promise<ChallanTypeSetting[]> {
   const [rows, counters] = await Promise.all([
     db
@@ -175,7 +173,7 @@ export function saveChallanType(
       throw new RegisterError("challan_type_taken");
 
     const typeId = old?.id ?? newTypeId();
-    const year = financialYearKey(todayIst());
+    const year = financialYearKey(indiaToday());
     const renumbered =
       !old ||
       input.nextNumber !== undefined ||

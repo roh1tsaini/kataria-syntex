@@ -1,3 +1,4 @@
+import { HeadingText, slashTitle } from "@/ui/components/heading-text";
 import { PhoneInputSkeleton } from "@/ui/components/phone-field";
 import { Badge } from "@/ui/components/ui/badge";
 import { fmtInt } from "@kataria-syntex/shared/format";
@@ -365,6 +366,32 @@ export function OrderLinkedRecordsSkeleton({ wide }: { wide: boolean }) {
   );
 }
 
+function OrderDetailsFiguresSkeleton() {
+  return (
+    <div className="order-detail-figures" aria-hidden>
+      {[
+        "Ordered",
+        "Sent",
+        "Good",
+        "Rejected",
+        "Lost",
+        "Delivered",
+        "Left",
+        "Weight diff",
+      ].map((label) => (
+        <div key={label} className="order-detail-figure">
+          <dt>{label}</dt>
+          <dd>
+            <span className="order-detail-figure-value">
+              <TextBar className="w-10" />
+            </span>
+          </dd>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function OrderDetailsBodySkeleton({ wide }: { wide: boolean }) {
   return (
     <>
@@ -379,6 +406,9 @@ function OrderDetailsBodySkeleton({ wide }: { wide: boolean }) {
             </div>
           ))}
         </div>
+        <div className="order-detail-summary-totals">
+          <OrderDetailsFiguresSkeleton />
+        </div>
       </section>
       <section
         className={wide ? "order-details-section" : "job-section"}
@@ -388,15 +418,27 @@ function OrderDetailsBodySkeleton({ wide }: { wide: boolean }) {
         <div className="order-detail-row-list">
           {[0, 1].map((row) => (
             <div key={row} className="order-detail-row-card">
-              <p className="order-row-title">
-                <TextBar className="w-40" />
-              </p>
-              <p className="order-row-sub">
-                <TextBar className="w-56" />
-              </p>
-              <p className="order-row-now">
-                <TextBar className="w-28" />
-              </p>
+              <div className="order-row-top">
+                <div className="order-row-identity">
+                  <div className="order-row-title-row">
+                    <span className="text-(length:--text-body) font-semibold">
+                      <TextBar className="w-40" />
+                    </span>
+                    <LoadingBadge />
+                  </div>
+                </div>
+              </div>
+              <OrderDetailsFiguresSkeleton />
+              <div className="order-row-foot">
+                <p className="order-row-now">
+                  <TextBar className="w-28" />
+                </p>
+                <div className="order-row-foot-actions">
+                  <Button type="button" size="sm" variant="outline" disabled>
+                    History
+                  </Button>
+                </div>
+              </div>
             </div>
           ))}
         </div>
@@ -443,7 +485,11 @@ export function OrderDetailsWindowSkeleton({ title }: { title?: string }) {
       >
         <header className="settings-dialog-header">
           <h1 className="settings-dialog-section-title">
-            {title ?? <TextBar className="w-48" />}
+            {title ? (
+              <HeadingText text={title} />
+            ) : (
+              <TextBar className="w-48" />
+            )}
           </h1>
           <CloseButton
             label="Close order"
@@ -1328,7 +1374,11 @@ function WindowFrame({
               data-slot="dialog-title"
               className="font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-section)"
             >
-              {title ?? <TextBar className="w-48" />}
+              {title ? (
+                <HeadingText text={title} />
+              ) : (
+                <TextBar className="w-48" />
+              )}
             </h2>
             {description && (
               <p className="work-window-description">{description}</p>
@@ -1387,7 +1437,11 @@ function PageFrame({
         <div className="page-header" aria-hidden>
           <div className="page-header-main">
             <h1 ref={headingRef} className="page-title">
-              {title ?? <TextBar className="w-48" />}
+              {title ? (
+                <HeadingText text={title} />
+              ) : (
+                <TextBar className="w-48" />
+              )}
             </h1>
             {wide && renderedActions && (
               <div className="page-header-action">{renderedActions}</div>
@@ -1768,15 +1822,10 @@ export function FormLayerSkeleton({
       </WorkLayerFrame>
     );
   }
-  const challanDescription = editing ? null : noChallan ? (
-    "No challan number"
-  ) : nextNumber ? (
-    `Next number ${nextNumber}`
-  ) : (
-    <>
-      Next number <TextBar className="w-16" />
-    </>
-  );
+  const challanTitle =
+    editing || title !== "New challan"
+      ? title
+      : slashTitle(title, noChallan ? "No number" : (nextNumber ?? "…"));
   const challanActions = (
     <>
       {!editing && (
@@ -1799,8 +1848,7 @@ export function FormLayerSkeleton({
     return (
       <WorkLayerFrame
         width="wide"
-        title={title}
-        description={challanDescription}
+        title={challanTitle}
         onBack={onBack}
         actionsClassName="form-page-actions"
         actions={challanActions}
@@ -1860,8 +1908,7 @@ export function FormLayerSkeleton({
     return (
       <WorkLayerFrame
         width="wide"
-        title={title}
-        description={challanDescription}
+        title={challanTitle}
         onBack={onBack}
         actionsClassName="form-page-actions"
         actions={challanActions}
@@ -1909,8 +1956,7 @@ export function FormLayerSkeleton({
   return (
     <WorkLayerFrame
       width="wide"
-      title={title}
-      description={challanDescription}
+      title={challanTitle}
       onBack={onBack}
       actionsClassName="form-page-actions"
       actions={challanActions}

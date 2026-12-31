@@ -1,6 +1,6 @@
 /**
- * Zod-free constants, types and pure calculations for the Order, Job Work,
- * Delivery and Tracker flow.
+ * Zod-free constants, types and pure calculations for the Order, Job Work and
+ * Delivery flow.
  *
  * Cones are the main count and kg is shown second. When a row or lot has no
  * cones, the same rules run in kg. Unknown values stay null and are never

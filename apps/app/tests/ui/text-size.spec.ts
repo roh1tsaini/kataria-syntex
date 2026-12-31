@@ -74,7 +74,7 @@ test("plus and minus step from 12 px to 20 px, apply at once and persist", async
     await expect(
       page
         .locator(".shell-nav-link")
-        .filter({ hasText: "Tracker" })
+        .filter({ hasText: "Job work" })
         .locator("span")
         .first(),
     ).toHaveCSS("white-space", "normal");

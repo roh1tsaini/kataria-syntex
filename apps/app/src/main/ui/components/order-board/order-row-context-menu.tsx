@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import type { RegisterAction } from "@/ui/components/register-card";
 
 /**
- * Lightweight right-click context menu for PC rows, reusing the exact action
- * list from the three-dot menu and keeping keyboard Escape/arrow navigation.
+ * Lightweight right-click context menu for PC board cards, reusing the exact
+ * action list from the three-dot menu and keeping keyboard Escape/arrow
+ * navigation.
  */
 export function OrderRowContextMenu({
   x,
@@ -100,7 +101,7 @@ export function OrderRowContextMenu({
       role="menu"
       tabIndex={-1}
       aria-label={label}
-      className="register-menu-popover order-row-context-menu"
+      className="register-menu-popover board-context-menu"
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(event) => event.preventDefault()}
     >

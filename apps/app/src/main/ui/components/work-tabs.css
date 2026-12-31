@@ -783,8 +783,17 @@
     background: var(--accent-hover);
   }
 }
-.wa-account-row-main:not(:disabled):active::after {
+/* The press lies behind the account's name, never over it. */
+.wa-account-row {
+  isolation: isolate;
+}
+.wa-account-row-main:not(:disabled):active::before {
+  position: absolute;
+  z-index: -1;
+  border-radius: var(--radius-control);
   background: var(--quiet-active);
+  content: "";
+  inset: 0;
 }
 .wa-account-row-main:disabled {
   opacity: 0.45;

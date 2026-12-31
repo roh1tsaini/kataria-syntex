@@ -58,7 +58,7 @@ import {
   registerOrder,
   registerWords,
 } from "../lib/register-read";
-import { computeProgressForLines } from "./job-work-flow";
+import { computeLineProgressAndWeighed } from "./job-work-flow";
 
 export class OrderError extends Error {
   constructor(
@@ -349,13 +349,13 @@ async function orderProgressFor(
       targetKg: line.targetKg,
     })),
   );
-  const [links, lineProgress] = await Promise.all([
+  const [links, { progressMap: lineProgress }] = await Promise.all([
     readOrderLinks(
       db,
       companyId,
       records.map((record) => record.id),
     ),
-    computeProgressForLines(db, companyId, allLines),
+    computeLineProgressAndWeighed(db, companyId, allLines),
   ]);
   return new Map(
     records.map((record) => {
@@ -441,19 +441,20 @@ export async function getOrder(
   if (!row) throw new OrderError("not_found", 404);
   const [record] = await hydrateOrdersConcurrent(db, [row]);
   if (!record) throw new OrderError("not_found", 404);
-  const [linksMap, lineProgressMap] = await Promise.all([
-    readOrderLinks(db, row.companyId, [row.id]),
-    computeProgressForLines(
-      db,
-      row.companyId,
-      record.lines.map((line) => ({
-        id: line.id,
-        status: line.status,
-        targetCones: line.targetCones,
-        targetKg: line.targetKg,
-      })),
-    ),
-  ]);
+  const [linksMap, { progressMap: lineProgressMap, weighedByLine }] =
+    await Promise.all([
+      readOrderLinks(db, row.companyId, [row.id]),
+      computeLineProgressAndWeighed(
+        db,
+        row.companyId,
+        record.lines.map((line) => ({
+          id: line.id,
+          status: line.status,
+          targetCones: line.targetCones,
+          targetKg: line.targetKg,
+        })),
+      ),
+    ]);
   const link = linksMap.get(row.id);
   const linkedRecords = [...(link?.records ?? [])]
     .map(([recordId, item]) => linkedRecordOf(recordId, item))
@@ -467,10 +468,16 @@ export async function getOrder(
   const linesWithProgress = record.lines.map((line) => {
     const lineProgress = lineProgressMap.get(line.id);
     if (!lineProgress) return line;
+    const weighed = weighedByLine.get(line.id);
+    const weightDiffKg =
+      weighed && weighed.hasBoth
+        ? roundKg(weighed.sentKg - weighed.returnedKg)
+        : null;
     return {
       ...line,
       progress: lineProgress,
       stage: computeOrderRowStage(line.status, lineProgress),
+      weightDiffKg,
     };
   });
   const progress = emptyOrderProgress();

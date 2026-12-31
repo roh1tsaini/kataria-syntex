@@ -163,17 +163,22 @@ async function seedJourney(sampleApi: ApiClient) {
   };
 }
 
-async function openOrdersRowActions(
+async function openBoardRowActions(
   page: Page,
+  laneName: string,
   rowText: string,
   colorText: string,
   isMobile: boolean,
 ) {
-  const rowSelector = isMobile
-    ? ".order-row-card:not([aria-hidden])"
-    : ".order-row-line:not([aria-hidden])";
-  const row = page
-    .locator(rowSelector)
+  if (isMobile) {
+    await page
+      .getByRole("group", { name: "Board columns" })
+      .getByRole("button", { name: new RegExp(`^${laneName}`) })
+      .click();
+  }
+  const lane = page.getByRole("region", { name: laneName, exact: true });
+  const row = lane
+    .locator(".board-card[data-row-id]")
     .filter({ hasText: rowText })
     .filter({ hasText: colorText })
     .first();
@@ -194,46 +199,41 @@ async function narrowToQuality(
   }
 }
 
-test("full yarn journey: combine two parties into one lot, return with shortage kept pending, split ready counts, deliver, mark lost, finish, re-dye, and match Tracker", async ({
+test("full yarn journey: combine two parties into one lot, return with shortage kept pending, split ready counts, deliver, mark lost, finish, and re-dye", async ({
   page,
   sampleApi,
   isMobile,
 }) => {
   test.setTimeout(90_000);
   const fx = await seedJourney(sampleApi);
-  const rowSelector = isMobile
-    ? ".order-row-card:not([aria-hidden])"
-    : ".order-row-line:not([aria-hidden])";
 
-  // 1. Open Orders (Rows view), ensure we are in Rows mode, tick both Red rows.
-  await page.goto("/orders");
+  // 1. Open Home board, tick both Red rows in Not sent.
+  await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
+    page.getByRole("heading", { name: "Home", exact: true, level: 1 }),
   ).toBeVisible();
-  const rowsBtn = page
-    .getByRole("group", { name: "Rows or orders", exact: true })
-    .getByRole("button", { name: "Rows", exact: true });
-  await expect(rowsBtn).toBeVisible();
-  if ((await rowsBtn.getAttribute("aria-pressed")) !== "true") {
-    await rowsBtn.click();
-  }
-  await expect(page.locator(rowSelector).first()).toBeVisible();
+  const notSentLane = page.getByRole("region", { name: "Not sent" });
+  await expect(
+    notSentLane.locator(".board-card[data-row-id]").first(),
+  ).toBeVisible();
 
   // Filter on wide so only our 3 rows show; on phone the newest orders sit at the top.
   await narrowToQuality(page, fx.quality.name, isMobile);
   if (!isMobile) {
-    await expect(page.locator(rowSelector)).toHaveCount(3);
+    await expect(notSentLane.locator(".board-card[data-row-id]")).toHaveCount(
+      3,
+    );
   }
 
   if (isMobile) {
     await page.getByRole("button", { name: "Select", exact: true }).click();
   }
-  const rowARed = page
-    .locator(rowSelector)
+  const rowARed = notSentLane
+    .locator(".board-card[data-row-id]")
     .filter({ hasText: fx.partyA.name })
     .filter({ hasText: fx.red.name });
-  const rowBRed = page
-    .locator(rowSelector)
+  const rowBRed = notSentLane
+    .locator(".board-card[data-row-id]")
     .filter({ hasText: fx.partyB.name })
     .filter({ hasText: fx.red.name });
   await rowARed.locator('input[type="checkbox"]').click();
@@ -291,6 +291,12 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   // 3. One-tap return on Job Work -> Add count: 97 back, 10 rejected, "3 still with job worker".
   await page.goto("/job-work");
   await expect(page.locator(".jw-page")).toBeVisible();
+  await page
+    .locator(".jw-worker-row, button.jw-worker-card")
+    .filter({ hasText: fx.worker.name })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\?worker=/);
   const lotCard = page
     .locator("tr, .receipt-card")
     .filter({ hasText: `Lot ${mainLot.lotNo}` })
@@ -376,27 +382,35 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   expect(bRedData?.progress.rejectedCones).toBe(5);
   expect(bRedData?.progress.hasOpenLot).toBe(true);
 
-  await page.goto("/orders");
+  await page.goto("/");
   await narrowToQuality(page, fx.quality.name, isMobile);
-  if (!isMobile) {
-    await expect(page.locator(rowSelector)).toHaveCount(3);
+  if (isMobile) {
+    await page
+      .getByRole("group", { name: "Board columns" })
+      .getByRole("button", { name: /^Ready to deliver/ })
+      .click();
   }
-  const uiRowA = page
-    .locator(rowSelector)
+  const readyLane = page.getByRole("region", { name: "Ready to deliver" });
+  if (!isMobile) {
+    await expect(readyLane.locator(".board-card[data-row-id]")).toHaveCount(2);
+  }
+  const uiRowA = readyLane
+    .locator(".board-card[data-row-id]")
     .filter({ hasText: fx.partyA.name })
     .filter({ hasText: fx.red.name });
-  const uiRowB = page
-    .locator(rowSelector)
+  const uiRowB = readyLane
+    .locator(".board-card[data-row-id]")
     .filter({ hasText: fx.partyB.name })
     .filter({ hasText: fx.red.name });
   await expect(uiRowA).toContainText("44");
-  await expect(uiRowA).toContainText("5");
+  await expect(uiRowA).toContainText("5 rejected");
   await expect(uiRowB).toContainText("43");
-  await expect(uiRowB).toContainText("5");
+  await expect(uiRowB).toContainText("5 rejected");
 
   // 5. Deliver Party A's 44 cones -> row must NOT be finished while 3 cones are still out.
-  const menuA = await openOrdersRowActions(
+  const menuA = await openBoardRowActions(
     page,
+    "Ready to deliver",
     fx.partyA.name,
     fx.red.name,
     isMobile,
@@ -470,10 +484,11 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   expect(closedLot?.rejectedCones).toBe(10);
 
   // Finish Party A's Red row by hand (all delivered, nothing left at job worker).
-  await page.goto("/orders");
+  await page.goto("/");
   await narrowToQuality(page, fx.quality.name, isMobile);
-  const finishMenu = await openOrdersRowActions(
+  const finishMenu = await openBoardRowActions(
     page,
+    "Ready to deliver",
     fx.partyA.name,
     fx.red.name,
     isMobile,
@@ -511,8 +526,8 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
     .click();
   await expect(redyeForm).toBeHidden();
 
-  // 8. Compare Orders, Job Work, and Tracker numbers.
-  const [finalOpenOrders, finalFinishedOrders, finalWorkers, trackerOrders] =
+  // 8. Compare Orders and Job Work numbers.
+  const [finalOpenOrders, finalFinishedOrders, finalWorkers] =
     await Promise.all([
       apiJson<{
         rows: {
@@ -557,30 +572,6 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
           pendingCones: number;
         }[];
       }>(sampleApi, `/api/job-work/workers?company=${COMPANY}`),
-      apiJson<{
-        totals: {
-          orderedCones: number;
-          sentCones: number;
-          goodCones: number;
-          rejectedCones: number;
-          lostCones: number;
-          deliveredCones: number;
-          leftCones: number | null;
-        };
-        entries: {
-          id: string;
-          orderedCones: number | null;
-          sentCones: number;
-          goodCones: number;
-          rejectedCones: number;
-          lostCones: number;
-          deliveredCones: number;
-          leftCones: number | null;
-        }[];
-      }>(
-        sampleApi,
-        `/api/tracker?company=${COMPANY}&tab=orders&q=${encodeURIComponent(fx.quality.name)}`,
-      ),
     ]);
 
   const finalOrderRows = [...finalOpenOrders.rows, ...finalFinishedOrders.rows];
@@ -592,7 +583,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   expect(orderBRedFinal?.progress.goodCones).toBe(43);
   expect(orderABlackFinal?.progress.sentCones).toBe(0);
 
-  // Every cone of the job worker adds up; Tracker reads the same endpoint (100 sent + 10 re-dye = 110; 10 still there).
+  // Every cone of the job worker adds up (100 sent + 10 re-dye = 110; 10 still there).
   const jwWorker = finalWorkers.workers.find(
     (w) => w.jobWorkerId === fx.worker.id,
   );
@@ -602,38 +593,4 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   expect(jwWorker?.rejectedCones).toBe(10);
   expect(jwWorker?.lostCones).toBe(3);
   expect(jwWorker?.pendingCones).toBe(10);
-
-  // Tracker By order totals match Orders rows (ordered 300, sent 100, good 87, rejected 10, lost 3, delivered 44).
-  expect(trackerOrders.totals.orderedCones).toBe(300);
-  expect(trackerOrders.totals.sentCones).toBe(100);
-  expect(trackerOrders.totals.goodCones).toBe(87);
-  expect(trackerOrders.totals.rejectedCones).toBe(10);
-  expect(trackerOrders.totals.lostCones).toBe(3);
-  expect(trackerOrders.totals.deliveredCones).toBe(44);
-
-  const trackerARed = trackerOrders.entries.find((e) => e.id === fx.lineARed);
-  expect(trackerARed?.leftCones).toBeNull();
-  const trackerBRed = trackerOrders.entries.find((e) => e.id === fx.lineBRed);
-  expect(trackerBRed?.leftCones).toBe(50);
-
-  // Verify the Tracker UI shows our rows and worker numbers cleanly.
-  await page.goto("/tracker");
-  await expect(
-    page.getByRole("heading", { name: "Tracker", exact: true, level: 1 }),
-  ).toBeVisible();
-  if (!isMobile) {
-    await page
-      .getByRole("searchbox", { name: "Search tracker" })
-      .fill(fx.quality.name);
-    await expect(page.locator(".tracker-table tbody tr")).toHaveCount(3);
-    await expect(page.locator(".tracker-totals")).toContainText("300");
-    await expect(page.locator(".tracker-totals")).toContainText("87");
-    await expect(page.locator(".tracker-totals")).toContainText("44");
-    await page.getByRole("searchbox", { name: "Search tracker" }).fill("");
-  }
-  await page
-    .getByRole("group", { name: "Tracker view", exact: true })
-    .getByRole("button", { name: "By job worker", exact: true })
-    .click();
-  await expect(page.getByText(fx.worker.name).first()).toBeVisible();
 });

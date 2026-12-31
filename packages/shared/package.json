@@ -27,6 +27,7 @@
     "./next-path": "./src/next-path.ts",
     "./orders": "./src/orders.ts",
     "./orders-core": "./src/orders-core.ts",
+    "./india-time": "./src/india-time.ts",
     "./phone": "./src/phone.ts",
     "./challan": "./src/challan.ts",
     "./challan-core": "./src/challan-core.ts",

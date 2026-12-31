@@ -339,7 +339,6 @@ describe("test dev state persistence", () => {
             orders: "view",
             job_work: "hidden",
             challans: "hidden",
-            tracker: "hidden",
             color_recipes: "hidden",
             masters: "hidden",
             delete: false,
@@ -462,7 +461,7 @@ describe("test dev state persistence", () => {
     });
   });
 
-  test("test API pages >2 pages (50, 50, 20) in both asc and desc directions for /orders/rows, /job-work/lots and /tracker", async () => {
+  test("test API pages >2 pages (50, 50, 20) in both asc and desc directions for /orders/rows and /job-work/lots", async () => {
     const api = createDevInstance().app;
     const comp = (
       (await (
@@ -647,40 +646,6 @@ describe("test dev state persistence", () => {
         expect(data.summary.outCount).toBe(120);
         sizes.push(data.lots.length);
         seen.push(...data.lots.map((l) => l.id));
-        cursor = data.next;
-        pages++;
-      } while (cursor && pages < 10);
-      expect(pages).toBe(3);
-      expect(sizes).toEqual([50, 50, 20]);
-      expect(new Set(seen).size).toBe(120);
-    }
-
-    // 3. /api/tracker both tabs (3 pages: 50, 50, 20, totals identical across pages).
-    for (const tab of ["orders", "noOrder"] as const) {
-      const seen: string[] = [];
-      let cursor: unknown = undefined;
-      let pages = 0;
-      const sizes: number[] = [];
-      let firstTotals: Record<string, unknown> | null = null;
-      do {
-        const qs = new URLSearchParams({
-          company: comp.id,
-          tab,
-          ...(cursor ? { cursor: JSON.stringify(cursor) } : {}),
-        });
-        const data = (await (
-          await api.request(`/api/tracker?${qs.toString()}`)
-        ).json()) as {
-          entries: { id: string }[];
-          next: unknown;
-          count: number;
-          totals: Record<string, unknown>;
-        };
-        expect(data.count).toBe(120);
-        if (firstTotals === null) firstTotals = data.totals;
-        else expect(data.totals).toEqual(firstTotals);
-        sizes.push(data.entries.length);
-        seen.push(...data.entries.map((e) => e.id));
         cursor = data.next;
         pages++;
       } while (cursor && pages < 10);

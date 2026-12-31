@@ -1,6 +1,5 @@
 /**
- * Client API helpers for the new Job Work flow, Order rows register, and
- * Tracker endpoints.
+ * Client API helpers for the new Job Work flow and Order rows register.
  */
 import type {
   JobWorkBulkReturn,
@@ -21,9 +20,6 @@ import type {
   OrderRowPage,
   OrderRowRegisterQuery,
   PastConesResponse,
-  TrackerCursor,
-  TrackerQuery,
-  TrackerResponse,
 } from "@kataria-syntex/shared/job-work-flow";
 import type { OperationCursor } from "@kataria-syntex/shared/challan-core";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
@@ -212,25 +208,4 @@ export function listOrderRows(
     params.set("direction", criteria.direction);
   if (cursor) params.set("cursor", JSON.stringify(cursor));
   return api<OrderRowPage>(`/orders/rows?${params.toString()}`, { signal });
-}
-
-export function readTracker(
-  criteria: Omit<TrackerQuery, "cursor">,
-  cursor?: TrackerCursor,
-  signal?: AbortSignal,
-) {
-  const params = new URLSearchParams({ company: criteria.company });
-  if (criteria.tab && criteria.tab !== "orders")
-    params.set("tab", criteria.tab);
-  if (criteria.party) params.set("party", criteria.party);
-  if (criteria.worker) params.set("worker", criteria.worker);
-  if (criteria.denier) params.set("denier", criteria.denier);
-  if (criteria.color) params.set("color", criteria.color);
-  if (criteria.first) params.set("first", criteria.first);
-  if (criteria.last) params.set("last", criteria.last);
-  if (criteria.q) params.set("q", criteria.q);
-  if (criteria.direction !== "desc")
-    params.set("direction", criteria.direction);
-  if (cursor) params.set("cursor", JSON.stringify(cursor));
-  return api<TrackerResponse>(`/tracker?${params.toString()}`, { signal });
 }

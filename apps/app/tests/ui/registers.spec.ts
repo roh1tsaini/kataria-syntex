@@ -10,13 +10,13 @@ import { serveSampleApi } from "./fixtures/serve-api";
 import { choose, openRegisterFilterChoice } from "./fixtures/choose";
 import { hold } from "./fixtures/hold";
 
-/** The Orders register in its full-order view. */
-const ORDERS = "/orders?view=orders";
+/** The Orders register. */
+const ORDERS = "/orders";
 
-/** Full orders: grid lines from 1280px, cards below. */
+/** Orders: single-line rows on wide, cards on phone / narrow. */
 function orderRows(page: Page) {
   return page.locator(
-    ".orders-full-line:not([aria-hidden]):visible, .order-row-card:not([aria-hidden]):visible",
+    ".orders-list-line:not([aria-hidden]):visible, .orders-list-card:not([aria-hidden]):visible",
   );
 }
 
@@ -110,7 +110,7 @@ async function expectNoOverflow(page: Page) {
   const issues = () =>
     page
       .locator(
-        ".ui-register, .ui-register td, .orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden]), .register-toolbar, .register-filter-chip, .register-server-end, .register-filter-panel [data-slot=select-trigger]",
+        ".ui-register, .ui-register td, .orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden]), .register-toolbar, .register-filter-chip, .register-server-end, .register-filter-panel [data-slot=select-trigger]",
       )
       .evaluateAll((elements) =>
         elements.flatMap((element) => {
@@ -205,12 +205,12 @@ test("wide filters stay open while choosing several options in one visit", async
 }) => {
   test.skip(isPhoneViewport(page), "Wide menu presentation");
   await page.goto(ORDERS);
-  await expect(orderRows(page)).toHaveCount(4);
-  await page
-    .getByRole("group", { name: "Order sections", exact: true })
-    .getByRole("button", { name: /^Open\b/ })
-    .click();
   await expect(orderRows(page)).toHaveCount(2);
+  await expect(
+    page
+      .getByRole("group", { name: "Order sections", exact: true })
+      .getByRole("button", { name: /^Open\b/ }),
+  ).toHaveAttribute("aria-pressed", "true");
   await filterTrigger(page).click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
@@ -395,7 +395,6 @@ test("every filter-bearing register opens the shared cascading menu", async ({
     { route: "/orders", field: "Party" },
     { route: ORDERS, field: "Denier" },
     { route: "/challans", field: "Challan date" },
-    { route: "/tracker", field: "Period" },
     { route: "/recycle-bin", field: "Deleted date" },
   ];
   for (const { route, field } of cases) {
@@ -485,7 +484,7 @@ test("search and filters combine, chips remove filters, and empty results can be
     "Phone no longer narrows a register in place; its search is a page of its own",
   );
   await page.goto(ORDERS);
-  await expect(orderRows(page)).toHaveCount(4);
+  await expect(orderRows(page)).toHaveCount(2);
   const search = page.getByRole("searchbox", {
     name: "Search orders",
     includeHidden: true,
@@ -523,7 +522,7 @@ test("search and filters combine, chips remove filters, and empty results can be
     .locator('[data-slot="empty"]')
     .getByRole("button", { name: "Clear all", exact: true })
     .click();
-  await expect(orderRows(page)).toHaveCount(4);
+  await expect(orderRows(page)).toHaveCount(2);
   await expect(search).toHaveValue("");
   await expect(filterTrigger(page)).toBeVisible();
 });
@@ -532,16 +531,16 @@ test("the shared sort picker orders dates and order numbers", async ({
   page,
 }) => {
   await page.goto(ORDERS);
-  await expect(orderRows(page)).toHaveCount(4);
+  await expect(orderRows(page)).toHaveCount(2);
   await chooseSort(page, "Date: oldest first");
   await expect(orderRows(page).first()).toContainText("ORD-1");
   await chooseSort(page, "Date: newest first");
-  await expect(orderRows(page).first()).toContainText("ORD-4");
+  await expect(orderRows(page).first()).toContainText("ORD-2");
   await expectSort(page, "Date: newest first");
   await chooseSort(page, "Order number: A to Z");
   await expect(orderRows(page).first()).toContainText("ORD-1");
   await chooseSort(page, "Order number: Z to A");
-  await expect(orderRows(page).first()).toContainText("ORD-4");
+  await expect(orderRows(page).first()).toContainText("ORD-2");
 });
 
 test("a register heading sorts by date from a click and from the keyboard", async ({
@@ -703,7 +702,7 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
   page,
 }) => {
   await page.goto(ORDERS);
-  await expect(orderRows(page)).toHaveCount(4);
+  await expect(orderRows(page)).toHaveCount(2);
   await expect(filterTrigger(page)).toBeEnabled();
   for (const skin of ["indigo", "blue", "green", "slate", "black"]) {
     for (const dark of [false, true]) {
@@ -727,7 +726,7 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
         "data-sidebar",
         "open",
       );
-      // Search, Filters, sort and the Rows or orders switch never overlap.
+      // Search, Filters and sort never overlap.
       const overlaps = await page
         .locator(".register-toolbar")
         .locator(
@@ -792,7 +791,7 @@ test("the register toolbar does not move when the orders arrive", async ({
   await expect(sort).toBeVisible();
   const pending = [await sort.boundingBox(), await filters.boundingBox()];
   held.release();
-  await expect(orderRows(page)).toHaveCount(4);
+  await expect(orderRows(page)).toHaveCount(2);
   await expect
     .poll(async () => [await sort.boundingBox(), await filters.boundingBox()])
     .toEqual(pending);
@@ -1066,12 +1065,12 @@ test("no wide register scrolls sideways when its content fits", async ({
     [1920, 1080],
   ] as const) {
     await page.setViewportSize({ width, height });
-    for (const path of ["/orders", ORDERS, "/challans", "/masters"]) {
+    for (const path of [ORDERS, "/challans", "/masters"]) {
       await page.goto(path);
       await expect(
         page
           .locator(
-            ".order-row-line:not([aria-hidden]), .orders-full-line:not([aria-hidden]), .register-table-scroll tbody tr[data-index]",
+            ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden]), .register-table-scroll tbody tr[data-index]",
           )
           .first(),
       ).toBeVisible();
@@ -1083,7 +1082,7 @@ test("no wide register scrolls sideways when its content fits", async ({
                 [
                   document.documentElement,
                   ...document.querySelectorAll<HTMLElement>(
-                    ".register-table-scroll, .order-rows-list-frame",
+                    ".register-table-scroll, .orders-list-frame",
                   ),
                 ].filter((node) => node.scrollWidth > node.clientWidth + 1)
                   .length,
@@ -1093,64 +1092,6 @@ test("no wide register scrolls sideways when its content fits", async ({
         .toBe(0);
     }
   }
-});
-
-test("the Rows or orders switch shows its choice under forced colors", async ({
-  page,
-}) => {
-  test.skip(isPhoneViewport(page), "Wide toolbar switch");
-  await page.emulateMedia({ forcedColors: "active" });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/orders");
-  const group = page.locator(".segmented-choice").first();
-  await expect(group).toBeVisible();
-  // The loading frame draws the same switch with disabled segments, so the
-  // checks below wait for the loaded one to own the group.
-  await expect(
-    group.locator('[data-choice-item][aria-pressed="true"]'),
-  ).toBeEnabled();
-  const measured = await group.evaluate((element) => {
-    const pressed = element.querySelector(
-      '[data-choice-item][aria-pressed="true"]',
-    );
-    const indicator = element.querySelector(
-      '[data-slot="sliding-choice-indicator"]',
-    );
-    const probe = document.createElement("div");
-    probe.style.background = "Highlight";
-    probe.style.color = "HighlightText";
-    document.body.append(probe);
-    const probeStyle = getComputedStyle(probe);
-    const system = {
-      fill: probeStyle.backgroundColor,
-      ink: probeStyle.color,
-    };
-    probe.remove();
-    const pressedStyle = pressed ? getComputedStyle(pressed) : null;
-    return {
-      system,
-      fill: pressedStyle?.backgroundColor,
-      ink: pressedStyle?.color,
-      indicator: indicator ? getComputedStyle(indicator).display : "missing",
-      outline: getComputedStyle(element).outlineStyle,
-    };
-  });
-  expect(
-    measured.fill,
-    "the selected segment takes the system highlight fill",
-  ).toBe(measured.system.fill);
-  expect(
-    measured.ink,
-    "the selected segment takes the system highlight ink",
-  ).toBe(measured.system.ink);
-  expect(
-    measured.indicator,
-    "the sliding thumb steps aside under forced colors",
-  ).toBe("none");
-  expect(
-    measured.outline,
-    "the group keeps its outline as the segment's edge",
-  ).toBe("solid");
 });
 
 test("the phone card's stretched focus ring follows the frame's corner", async ({
@@ -1223,7 +1164,7 @@ test("phone section chips sit above the card and never clip a focused chip's rin
     await expect(
       page
         .locator(
-          ".receipt-card:not(.register-loading-card), .order-row-card:not([aria-hidden])",
+          ".receipt-card:not(.register-loading-card), .orders-list-card:not([aria-hidden]), button.jw-worker-card",
         )
         .first(),
     ).toBeVisible();

@@ -1,17 +1,11 @@
+import { useSyncExternalStore } from "react";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
-import {
-  Check,
-  ChevronRight,
-  Plus,
-  Search,
-  Send,
-  Trash,
-  Truck,
-} from "lucide-react";
+import { Check, Plus, Search, Send, Trash, Truck } from "lucide-react";
 import { TextBar } from "@/ui/components/motion";
 import {
   EmptyLoading,
   LoadingBadge,
+  LoadingMoreButton,
   type RegisterKind,
 } from "@/ui/components/register-loading";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -28,13 +22,12 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { ChipCount } from "@/ui/components/register-chrome";
-import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { loadedRowHeights, loadingRows } from "@/ui/lib/loaded-shape";
 import "@/ui/components/job-lots/job-lots.css";
 import "@/ui/components/process-overview.css";
-import "@/ui/components/tracker/tracker.css";
 import "@/ui/styles/history.css";
+import "@/ui/styles/order-rows.css";
 
 /**
  * Loading frames for the screens that draw their own rows instead of a shared
@@ -49,7 +42,30 @@ const indexes = (count: number) => Array.from({ length: count }, (_, i) => i);
 
 export type HomeLaneId = "to_send" | "at_worker" | "ready";
 
-/** Home's lists in order, with the one action each row offers. */
+const BOARD_THREE_COL_QUERY = "(min-width: 1100px)";
+let boardMedia: MediaQueryList | null = null;
+function getBoardMedia() {
+  if (!boardMedia && typeof window !== "undefined") {
+    boardMedia = window.matchMedia(BOARD_THREE_COL_QUERY);
+  }
+  return boardMedia;
+}
+function subscribeBoardLayout(onChange: () => void) {
+  const media = getBoardMedia();
+  if (!media) return () => {};
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+/** True when Home shows all three columns side by side (>= 1100px). */
+export function useBoardThreeColumns(): boolean {
+  return useSyncExternalStore(
+    subscribeBoardLayout,
+    () => getBoardMedia()?.matches ?? true,
+    () => true,
+  );
+}
+
+/** Home's columns in order, with the one button each card offers. */
 export const HOME_LANES: readonly {
   id: HomeLaneId;
   title: string;
@@ -58,7 +74,7 @@ export const HOME_LANES: readonly {
   { id: "to_send", title: "Not sent", action: { label: "Send", icon: Send } },
   {
     id: "at_worker",
-    title: "With job workers",
+    title: "With job worker",
     action: { label: "Mark returned", icon: Check },
   },
   {
@@ -68,22 +84,49 @@ export const HOME_LANES: readonly {
   },
 ];
 
-/** The name each Home list keeps its last row count under. */
+/** The name each Home column keeps its last row count under. */
 export const homeLaneKey = (id: HomeLaneId) => `Home ${id}`;
 
-/** One Home list's rows while they load. */
+/** Home's column chips while loading (used below 1100px). */
+export function HomeLaneChipsSkeleton({
+  active = "to_send",
+}: {
+  active?: HomeLaneId;
+}) {
+  const stripRef = useSectionChipsScroll(active);
+  return (
+    <div ref={stripRef} className="section-chips register-section-chips">
+      {HOME_LANES.map(({ id, title }) => (
+        <span
+          key={id}
+          className="section-chip"
+          aria-current={id === active ? "page" : undefined}
+        >
+          {title}
+          <ChipCount />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** One Home column's cards while they load. */
 export function HomeLaneLoading({
   id,
   canAct,
+  selectable = false,
+  hasMenu = true,
 }: {
   id: HomeLaneId;
   canAct: boolean;
+  selectable?: boolean;
+  hasMenu?: boolean;
 }) {
   const phone = useFormFactor();
   const rows = loadingRows(homeLaneKey(id), 3, 5);
   const heights = loadedRowHeights(homeLaneKey(id), phone);
   const lane = HOME_LANES.find((item) => item.id === id);
-  const label = `Loading ${lane?.title ?? "list"}…`;
+  const label = `Loading ${lane?.title ?? "column"}…`;
   if (rows === 0) {
     return (
       <p className="home-lane-empty" role="status" aria-label={label}>
@@ -97,32 +140,46 @@ export function HomeLaneLoading({
       {indexes(rows).map((row) => (
         <div
           key={row}
-          className="home-lane-row"
-          style={{ minHeight: heights[row] }}
+          className="home-lane-item"
+          style={{ height: heights[row] }}
           aria-hidden
         >
-          <div className="home-lane-row-main">
-            <div className="home-lane-row-title">
-              <span className="record-link">
-                <TextBar className="w-32" />
-              </span>
+          <div className="board-card">
+            <div className="board-card-top">
+              {selectable && !phone && (
+                <span className="board-card-check">
+                  <Checkbox aria-label="Select" disabled />
+                </span>
+              )}
+              <div className="board-card-main">
+                <div className="board-card-title-row">
+                  <span className="board-card-title">
+                    <TextBar className="w-32" />
+                  </span>
+                </div>
+                <div className="board-card-meta">
+                  <span>
+                    <TextBar className="w-40" />
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className="home-lane-row-meta">
-              <span>
-                <TextBar className="w-40" />
-              </span>
+            <div className="board-card-foot">
+              <div className="board-card-qty">
+                <span className="board-card-qty-primary">
+                  <TextBar className="w-20" />
+                </span>
+              </div>
+              <div className="board-card-actions">
+                {canAct && Icon && (
+                  <Button type="button" variant="outline" size="sm" disabled>
+                    <Icon aria-hidden />
+                    {lane.action.label}
+                  </Button>
+                )}
+                {hasMenu && <LoadingMoreButton />}
+              </div>
             </div>
-            <div className="home-lane-row-status">
-              <TextBar className="w-24" />
-            </div>
-          </div>
-          <div className="home-lane-row-action">
-            {canAct && Icon && (
-              <Button type="button" variant="outline" size="xs" disabled>
-                <Icon aria-hidden />
-                {lane.action.label}
-              </Button>
-            )}
           </div>
         </div>
       ))}
@@ -131,14 +188,20 @@ export function HomeLaneLoading({
 }
 
 /**
- * Home's lists before anything is known. A Home that held nothing last time
- * waits as its one empty card, not as three lists that then disappear.
+ * Home's columns before anything is known. A Home that held nothing last time
+ * waits as its one empty card, not as three columns that then disappear.
  */
 export function HomeLanesSkeleton({
   canAct,
+  selectable = false,
+  activeLane = "to_send",
+  threeColumns = true,
   start,
 }: {
   canAct: Record<HomeLaneId, boolean>;
+  selectable?: boolean;
+  activeLane?: HomeLaneId;
+  threeColumns?: boolean;
   start?: { addParty: boolean; addDenier: boolean; makeOrder: boolean };
 }) {
   if (HOME_LANES.every(({ id }) => loadingRows(homeLaneKey(id), 3, 5) === 0)) {
@@ -189,23 +252,142 @@ export function HomeLanesSkeleton({
       </section>
     );
   }
+  const visible = threeColumns
+    ? HOME_LANES
+    : HOME_LANES.filter((lane) => lane.id === activeLane);
   return (
     <section className="process-overview" aria-label="Home overview">
       <div className="home-lanes">
-        {HOME_LANES.map(({ id, title }) => (
+        {visible.map(({ id, title }) => (
           <section key={id} className="home-lane" aria-label={title}>
             <div className="home-lane-head">
               <div className="home-lane-title-group">
                 <h2 className="home-lane-title">{title}</h2>
                 <span className="home-lane-count" aria-hidden />
               </div>
-              <span className="home-lane-see-all">See all</span>
             </div>
-            <HomeLaneLoading id={id} canAct={canAct[id]} />
+            <div className="home-lane-scroll">
+              <HomeLaneLoading
+                id={id}
+                canAct={canAct[id]}
+                selectable={selectable}
+              />
+            </div>
           </section>
         ))}
       </div>
     </section>
+  );
+}
+
+/* Orders ------------------------------------------------------------------- */
+
+export const ORDERS_LIST = "Orders";
+
+export function OrdersListSkeleton({
+  lines,
+  showActions,
+}: {
+  lines: boolean;
+  showActions: boolean;
+}) {
+  const rows = loadingRows(ORDERS_LIST);
+  if (rows === 0) {
+    return (
+      <div
+        className="register-loading"
+        role="status"
+        aria-label="Loading orders…"
+      >
+        <EmptyLoading />
+      </div>
+    );
+  }
+  if (lines) {
+    return (
+      <div
+        className="orders-list-frame register-loading"
+        role="status"
+        aria-label="Loading orders…"
+        data-actionless={showActions ? undefined : ""}
+      >
+        <div className="orders-list-header-row" aria-hidden>
+          <span role="columnheader">Order / party</span>
+          <span role="columnheader">Items</span>
+          <span role="columnheader">Dates</span>
+          <span role="columnheader" className="orders-list-num">
+            Ordered
+          </span>
+          {showActions && (
+            <span role="columnheader" className="orders-list-num">
+              Actions
+            </span>
+          )}
+        </div>
+        {indexes(rows).map((row) => (
+          <div
+            key={row}
+            className="orders-list-line orders-list-line-loading"
+            aria-hidden
+          >
+            <div className="orders-list-cell-main">
+              <span className="record-link">
+                <TextBar className="w-36" />
+              </span>
+            </div>
+            <div className="orders-list-cell-items">
+              <TextBar className="w-40" />
+            </div>
+            <div className="orders-list-cell-dates">
+              <span>
+                <TextBar className="w-20" />
+              </span>
+            </div>
+            <div className="orders-list-cell-ordered">
+              <span className="orders-list-ordered-primary">
+                <TextBar className="w-12" />
+              </span>
+            </div>
+            {showActions && (
+              <div className="orders-list-cell-actions">
+                <LoadingMoreButton />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div
+      className="orders-loading-cards register-loading"
+      role="status"
+      aria-label="Loading orders…"
+    >
+      {indexes(rows).map((row) => (
+        <div key={row} className="orders-list-card" aria-hidden>
+          <div className="orders-card-top">
+            <div className="orders-card-title">
+              <span className="record-link">
+                <TextBar className="w-40" />
+              </span>
+            </div>
+            <div className="orders-card-aside">
+              <span className="orders-list-ordered-primary">
+                <TextBar className="w-12" />
+              </span>
+              {showActions && <LoadingMoreButton />}
+            </div>
+          </div>
+          <p className="orders-card-items">
+            <TextBar className="w-44" />
+          </p>
+          <p className="orders-card-meta">
+            <TextBar className="w-28" />
+          </p>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -222,35 +404,26 @@ const WORKER_COLUMNS = [
   "Still there",
 ] as const;
 
-export type JobWorkTab = "out" | "returned" | "all" | "rejected" | "workers";
+export type JobWorkTab = "workers" | "returned" | "rejected";
 
-/** Remembered row count key for each Job work lots tab. */
-export function jobWorkListKey(
-  tab: Exclude<JobWorkTab, "rejected" | "workers">,
-): string {
-  return tab === "out"
-    ? "Job work"
-    : tab === "returned"
-      ? "Job work returned"
-      : "Job work all";
+/** Remembered row count key for each Job work lots view. */
+export function jobWorkListKey(tab: "out" | "returned"): string {
+  return tab === "out" ? "Job work" : "Job work returned";
 }
 
-/** Loading table/card shape for each Job work lots tab and edit permission. */
+/** Loading table/card shape for each Job work lots view and edit permission. */
 export function jobWorkSkeletonKind(
-  tab: Exclude<JobWorkTab, "rejected" | "workers">,
+  tab: "out" | "returned",
   canEdit: boolean,
 ): RegisterKind {
-  if (tab === "out") return canEdit ? "lots" : "lotsReadOnly";
-  if (!canEdit) return "lotsWithStateReadOnly";
-  return tab === "returned" ? "lotsReturned" : "lotsWithState";
+  if (!canEdit) return "lotsReadOnly";
+  return tab === "returned" ? "lotsReturned" : "lots";
 }
 
 const JOB_WORK_TABS: readonly { id: JobWorkTab; label: string }[] = [
-  { id: "out", label: "With job worker" },
-  { id: "returned", label: "Returned" },
-  { id: "all", label: "All" },
-  { id: "rejected", label: "Rejected" },
   { id: "workers", label: "Job workers" },
+  { id: "returned", label: "Returned" },
+  { id: "rejected", label: "Rejected" },
 ];
 
 /** Job workers summary list while it loads, in the same frame as loaded rows. */
@@ -328,7 +501,11 @@ export function JobWorkersSkeleton() {
 }
 
 /** Job work's section chips before their figures arrive. */
-export function JobWorkChipsSkeleton({ tab = "out" }: { tab?: JobWorkTab }) {
+export function JobWorkChipsSkeleton({
+  tab = "workers",
+}: {
+  tab?: JobWorkTab;
+}) {
   const tabsRef = useSectionChipsScroll(tab);
   return (
     <div ref={tabsRef} className="section-chips register-section-chips">
@@ -402,180 +579,6 @@ export function RejectRowsSkeleton({ canEdit }: { canEdit: boolean }) {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-/* Tracker ------------------------------------------------------------------ */
-
-const TRACKER_COLUMNS = {
-  orders: [
-    "Party · Order",
-    "Ordered",
-    "Sent",
-    "Good",
-    "Rejected",
-    "Lost",
-    "Delivered",
-    "Left",
-    "Weight diff",
-  ],
-  noOrder: [
-    "Lot · Job worker",
-    "Sent",
-    "Good",
-    "Rejected",
-    "Lost",
-    "Delivered",
-    "Weight diff",
-  ],
-  workers: [
-    "Job worker",
-    "Sent",
-    "Good",
-    "Rejected",
-    "Lost",
-    "Still there",
-    "Weight diff",
-  ],
-} as const;
-
-function trackerCellHasKg(
-  view: keyof typeof TRACKER_COLUMNS,
-  column: string,
-  wide: boolean,
-): boolean {
-  if (column === "Weight diff") return false;
-  if (column === "Rejected") return view === "workers" && wide;
-  if (column === "Lost" && view === "workers" && !wide) return false;
-  return true;
-}
-
-/** Tracker's rows in each of its three views while they load. */
-export function TrackerRowsSkeleton({
-  view = "orders",
-}: {
-  view?: keyof typeof TRACKER_COLUMNS;
-}) {
-  const wide = useCompactDesktopList();
-  const rows = loadingRows(`Tracker ${view}`);
-  const columns = TRACKER_COLUMNS[view];
-  if (rows === 0) {
-    return (
-      <div
-        className="register-loading"
-        role="status"
-        aria-label="Loading tracker…"
-      >
-        <EmptyLoading />
-      </div>
-    );
-  }
-  if (wide) {
-    const first = view === "workers" ? "tracker-col-worker" : "tracker-col-row";
-    const rest =
-      view === "workers" ? "tracker-col-worker-num" : "tracker-col-num";
-    return (
-      <div
-        className="tracker-table-frame register-loading"
-        role="status"
-        aria-label="Loading tracker…"
-      >
-        <div className="tracker-table-scroll" aria-hidden>
-          <table className="tracker-table">
-            <thead>
-              <tr>
-                {columns.map((column, index) => (
-                  <th
-                    key={column}
-                    scope="col"
-                    className={index === 0 ? first : rest}
-                  >
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {indexes(rows).map((row) => (
-                <tr key={row}>
-                  {columns.map((column, index) => (
-                    <td key={column}>
-                      {index === 0 ? (
-                        <div className="tracker-row-btn">
-                          <span className="tracker-row-primary">
-                            <TextBar className="w-36" />
-                          </span>
-                          <span className="tracker-row-secondary">
-                            <TextBar className="w-24" />
-                          </span>
-                        </div>
-                      ) : (
-                        <>
-                          <span className="tracker-cell-primary">
-                            <TextBar className="w-10" />
-                          </span>
-                          {trackerCellHasKg(view, column, true) && (
-                            <span className="tracker-cell-kg">
-                              <TextBar className="w-12" />
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div
-      className="tracker-cards register-loading"
-      role="status"
-      aria-label="Loading tracker…"
-    >
-      {indexes(rows).map((row) => (
-        <div key={row} className="tracker-card" aria-hidden>
-          <div className="tracker-card-head">
-            <div className="tracker-card-titles">
-              <span className="tracker-card-title">
-                <TextBar className="w-40" />
-              </span>
-              <span className="tracker-card-sub">
-                <TextBar className="w-28" />
-              </span>
-            </div>
-            <ChevronRight
-              className="size-(--icon-size-sm) shrink-0 text-muted-foreground mt-0.5"
-              aria-hidden
-            />
-          </div>
-          <div className="tracker-card-grid">
-            {columns.slice(1, -1).map((column) => (
-              <div key={column} className="tracker-card-stat">
-                <span className="tracker-card-stat-label">{column}</span>
-                <span className="tracker-card-stat-value">
-                  <TextBar className="w-8" />
-                </span>
-                {trackerCellHasKg(view, column, false) && (
-                  <span className="tracker-card-stat-kg">
-                    <TextBar className="w-10" />
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="tracker-card-foot">
-            <span>
-              Weight diff: <TextBar className="w-12" />
-            </span>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   type HistoryPage,
   type HistoryQuery,
 } from "@kataria-syntex/shared/history";
+import { fmtDay } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { DevStateSnapshot } from "./state-store.ts";
@@ -41,6 +42,7 @@ export function fieldChanges(before: Fields, after: Fields): HistoryChange[] {
   });
 }
 
+const day = (value: string | null) => (value ? fmtDay(value) : null);
 const text = (value: string | number | null | undefined) =>
   value === null || value === undefined || value === "" ? null : String(value);
 
@@ -113,8 +115,8 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
       deleted: deletedAt !== null,
       fields: {
         Party: order.partyName,
-        "Order date": order.date,
-        "Delivery date": order.dueDate,
+        "Order date": day(order.date),
+        "Delivery date": day(order.dueDate),
         Address: order.deliveryLocationAddress,
         Notes: order.notes,
         Status: order.status,
@@ -142,7 +144,7 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
       companyId: record.companyId,
       deleted: deletedAt !== null,
       fields: {
-        Date: record.date,
+        Date: day(record.date),
         Party: text(record.partyName),
         Address: text(record.deliveryLocationLabel),
         Boxes: text(record.totalRows),
@@ -159,7 +161,7 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
       deleted: deletedAt !== null,
       fields: {
         "Job worker": record.jobWorkerName,
-        Date: record.date,
+        Date: day(record.date),
         Remarks: text(record.remarks),
         Lots: text(record.lots.map((lot) => lot.lotNo).join(", ")),
         "Net kg": text(record.totalNetKg),
@@ -202,7 +204,7 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
       companyId: entry.companyId,
       deleted: false,
       fields: {
-        "Return date": entry.date,
+        "Return date": day(entry.date),
         "Cones back": text(entry.cones),
         "Weight (kg)": text(entry.kg),
         Rejected: text(entry.rejectedCones || null),

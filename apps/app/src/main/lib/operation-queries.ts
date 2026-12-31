@@ -153,12 +153,11 @@ const operationDatasets: ReadonlySet<string> = new Set([
   "operations",
   "job-work-flow",
   "orders",
-  "tracker",
 ]);
 
 /**
  * Marks every cached view an operation write can change stale: the operation
- * registers, Home overview lanes, order progress and Tracker, plus
+ * registers, Home overview lanes and order progress, plus
  * the recycle bin. Pass a company to keep the refresh to one firm.
  */
 export async function invalidateOperations(company?: string) {

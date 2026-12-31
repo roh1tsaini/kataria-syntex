@@ -58,11 +58,11 @@ test("search shows grouped results and quick actions", async ({
   await expect(
     listbox.getByRole("group", { name: "Quick actions" }),
   ).toBeVisible();
-  await expect(listbox.getByRole("group", { name: "Navigate" })).toBeVisible();
   await expect(page.getByRole("option", { name: /New order/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /^Home/ })).toHaveCount(0);
   const input = page.getByRole("combobox", { name: "Search" });
   await input.fill("color recipes");
+  await expect(listbox.getByRole("group", { name: "Navigate" })).toBeVisible();
   await expect(
     page.getByRole("option", { name: /Open Color recipes/ }),
   ).toBeVisible();
@@ -80,9 +80,6 @@ test("job work search offers its quick actions and finds a sent record", async (
   // Quick actions and page shortcuts show before anything is typed.
   await expect(
     page.getByRole("option", { name: /New job work challan/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("option", { name: /Open Tracker/ }),
   ).toBeVisible();
   // A sent record is a job_work hit from the server, not only a catalog row.
   const input = page.getByRole("combobox", { name: "Search" });
@@ -463,11 +460,16 @@ test("the wide command palette keeps its field in place while results change", a
   await expect(
     palette.getByRole("group", { name: "Quick actions" }),
   ).toBeVisible();
-  await expect(palette.getByRole("group", { name: "Navigate" })).toBeVisible();
   const footer = palette.locator(".command-palette-footer");
   await expect(footer).toContainText(/\d+ results/);
 
   const inputTop = (await input.boundingBox())?.y;
+  await input.fill("color recipes");
+  await expect(palette.getByRole("group", { name: "Navigate" })).toBeVisible();
+  await expect(
+    palette.getByRole("option", { name: /Open Color recipes/ }),
+  ).toBeVisible();
+  expect((await input.boundingBox())?.y).toBe(inputTop);
   await input.fill("Text size");
   await expect(palette.getByRole("group", { name: "Settings" })).toBeVisible();
   await expect(
@@ -532,10 +534,10 @@ test("wide search palette moves the highlight with the keyboard", async ({
   await input.focus();
 
   // The pointer moves the single highlight instead of painting a second row.
-  await options.nth(2).hover();
-  await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
+  await options.nth(1).hover();
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
   await input.press("ArrowDown");
-  await expect(options.nth(3)).toHaveAttribute("aria-selected", "true");
+  await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
   await expect(palette.locator('[data-highlighted="true"]')).toHaveCount(1);
   await expect(palette.locator('[aria-selected="true"]')).toHaveCount(1);
   // With typed text, Home and End move the caret and keep the highlight.

@@ -132,7 +132,6 @@ describe("Dev mode users", () => {
       ["/api/users", "GET"],
       ["/api/history", "GET"],
       ["/api/orders", "POST"],
-      ["/api/tracker?company=test-company", "GET"],
       ["/api/recycle-bin?company=test-company", "GET"],
       ["/api/color-recipes", "GET"],
       ["/api/masters/party/register", "GET"],

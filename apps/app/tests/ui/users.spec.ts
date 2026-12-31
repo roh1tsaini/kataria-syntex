@@ -35,7 +35,7 @@ test("adds staff with presets, edits them and keeps the list searchable", async 
     "aria-pressed",
     "true",
   );
-  await expect(level(page, "Tracker", "Edit")).toHaveCount(0);
+  await expect(level(page, "Masters", "Edit")).toBeVisible();
   await form(page)
     .getByRole("button", { name: "View everything", exact: true })
     .click();
@@ -64,7 +64,7 @@ test("adds staff with presets, edits them and keeps the list searchable", async 
   await form(page)
     .getByRole("button", { name: "Edit everything", exact: true })
     .click();
-  await expect(level(page, "Tracker", "View")).toHaveAttribute(
+  await expect(level(page, "Masters", "Edit")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -175,7 +175,6 @@ test("lists a person's devices and signs one out", async ({ page, sample }) => {
       orders: "view",
       job_work: "hidden",
       challans: "hidden",
-      tracker: "hidden",
       color_recipes: "hidden",
       masters: "hidden",
       delete: false,
@@ -225,7 +224,6 @@ test("an admin adds staff only and sees no other admins", async ({
         orders: "hidden",
         job_work: "hidden",
         challans: "hidden",
-        tracker: "hidden",
         color_recipes: "hidden",
         masters: "hidden",
         delete: false,

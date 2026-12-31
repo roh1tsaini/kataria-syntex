@@ -119,13 +119,6 @@ const entries: CatalogEntry[] = [
     keywords: "challan delivery dispatch print",
     company: true,
   },
-  {
-    id: "open-tracker",
-    category: "actions",
-    title: "Open Tracker",
-    href: "/tracker",
-    keywords: "tracker compare order lot cone weight loss rejected",
-  },
 ];
 
 type IndexedEntry = CatalogEntry & { haystack: string };

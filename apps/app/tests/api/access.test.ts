@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
   ACCESS_AREAS,
-  AREA_LEVELS,
+  ACCESS_LEVELS,
   NO_ACCESS,
   type AccessArea,
   type StaffAccess,
@@ -34,7 +34,6 @@ const anyMaster: AccessArea[] = [
   "orders",
   "job_work",
   "challans",
-  "tracker",
   "color_recipes",
   "masters",
 ];
@@ -45,7 +44,7 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
   [
     "GET /api/parties",
     "/api/parties",
-    view("orders", "job_work", "challans", "tracker", "masters"),
+    view("orders", "job_work", "challans", "masters"),
   ],
   ["GET /api/qualities", "/api/qualities", view(...anyMaster)],
 
@@ -104,11 +103,7 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
     `/api/orders/operations/${id}`,
     view("orders"),
   ],
-  [
-    "GET /api/orders/:id",
-    `/api/orders/${id}?company=firm`,
-    view("orders", "tracker"),
-  ],
+  ["GET /api/orders/:id", `/api/orders/${id}?company=firm`, view("orders")],
   ["POST /api/orders", "/api/orders", edit("orders")],
   ["PUT /api/orders/:id", `/api/orders/${id}`, edit("orders")],
   ["POST /api/orders/:id/status", `/api/orders/${id}/status`, edit("orders")],
@@ -127,7 +122,7 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
   [
     "GET /api/job-work/workers",
     "/api/job-work/workers?company=firm",
-    view("job_work", "tracker"),
+    view("job_work"),
   ],
   [
     "GET /api/job-work/rejects",
@@ -137,7 +132,7 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
   [
     "GET /api/job-work/lots",
     "/api/job-work/lots?company=firm",
-    view("job_work", "challans", "tracker"),
+    view("orders", "job_work", "challans"),
   ],
   [
     "POST /api/job-work/lots/:id/returns",
@@ -262,7 +257,6 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
     remove("challans"),
   ],
 
-  ["GET /api/tracker", "/api/tracker?company=firm", view("tracker")],
   ["GET /api/color-recipes", "/api/color-recipes", view("color_recipes")],
   ["POST /api/color-recipes", "/api/color-recipes", edit("color_recipes")],
   [
@@ -330,8 +324,7 @@ function mayPass(access: StaffAccess, rule: Rule): boolean {
   return rule.delete.some(deletes);
 }
 
-const topLevel = (area: AccessArea) =>
-  AREA_LEVELS[area].at(-1) as StaffAccess[AccessArea];
+const topLevel = (): StaffAccess[AccessArea] => "edit";
 
 /**
  * Staff with each of the rule's areas at hidden, view, edit and edit plus
@@ -342,7 +335,7 @@ function staffFor(rule: Rule): [string, StaffAccess][] {
     typeof rule === "string" ? ACCESS_AREAS : Object.values(rule)[0]!;
   const profiles: [string, StaffAccess][] = [["nothing", NO_ACCESS]];
   for (const area of named) {
-    for (const level of AREA_LEVELS[area]) {
+    for (const level of ACCESS_LEVELS) {
       if (level === "hidden") continue;
       profiles.push([`${area} ${level}`, { ...NO_ACCESS, [area]: level }]);
       if (level === "edit")
@@ -354,7 +347,7 @@ function staffFor(rule: Rule): [string, StaffAccess][] {
   }
   const others = { ...NO_ACCESS, delete: true };
   for (const area of ACCESS_AREAS)
-    if (!named.includes(area)) others[area] = topLevel(area) as never;
+    if (!named.includes(area)) others[area] = topLevel() as never;
   profiles.push(["everything else", others]);
   return profiles;
 }

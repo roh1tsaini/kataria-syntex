@@ -220,6 +220,8 @@ export function PendingRegisterToolbar({
   actions,
   lead,
   figures,
+  hideCount = false,
+  countEnd,
 }: {
   /** A screen-specific disabled view choice, such as List and Grid. */
   viewControl?: ReactNode;
@@ -252,6 +254,11 @@ export function PendingRegisterToolbar({
   /** Figures strip, summary table or one-line note between the control line
    *  and the count line. */
   figures?: ReactNode;
+  /** Omits the count line while loading (used by the wide board, where each
+   *  column header owns its own count). */
+  hideCount?: boolean;
+  /** A control at the far end of the count line, such as Select. */
+  countEnd?: ReactNode;
 }) {
   const phone = useFormFactor();
   // Phone holds the disabled Filter / Sort circle beside the bottom-left
@@ -381,18 +388,19 @@ export function PendingRegisterToolbar({
         </div>
       )}
       {figures && <div className="register-figures">{figures}</div>}
-      <PendingStatusLine />
+      {!hideCount && <PendingStatusLine trailing={countEnd} />}
     </div>
   );
 }
 
 /** The count line while its register loads: the count is the only unknown. */
-export function PendingStatusLine() {
+export function PendingStatusLine({ trailing }: { trailing?: ReactNode }) {
   return (
     <div className="register-status-line">
       <span className="register-result-count">
         <CountSkeleton />
       </span>
+      {trailing && <span className="register-count-end">{trailing}</span>}
     </div>
   );
 }

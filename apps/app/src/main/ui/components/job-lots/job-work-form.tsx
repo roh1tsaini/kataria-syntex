@@ -7,6 +7,7 @@
  * Enter on the last field of a lot's last box adds a box copying its cones
  * and focuses gross weight.
  */
+import { slashTitle } from "@/ui/components/heading-text";
 import {
   useCallback,
   useEffect,
@@ -1130,13 +1131,16 @@ export function JobWorkForm({
 
   const title = isEditing
     ? initialRecord?.challanNo
-      ? `Edit ${initialRecord.challanNo}`
+      ? slashTitle("Edit job work", initialRecord.challanNo)
       : "Edit job work"
     : isDraft
       ? "Edit job work draft"
       : hasRedyePrefill
         ? "Send for re-dyeing"
-        : "New challan";
+        : slashTitle(
+            "New challan",
+            makeChallan ? (chosenType?.nextChallanNo ?? "…") : "No number",
+          );
 
   const remarksId = useId();
   const reasonId = useId();
@@ -1200,13 +1204,6 @@ export function JobWorkForm({
       id="job-work-form"
       width="wide"
       title={title}
-      description={
-        isEditing
-          ? undefined
-          : makeChallan
-            ? `Next number ${chosenType?.nextChallanNo ?? "…"}`
-            : "No challan number"
-      }
       onBack={requestBack}
       actions={actions}
       actionsClassName="form-page-actions"

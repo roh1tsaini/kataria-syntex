@@ -12,7 +12,7 @@ partiesRoute.use("*", requireAuth);
 /** Active parties, alphabetical: every party picker's source. */
 partiesRoute.get(
   "/",
-  requireView("orders", "job_work", "challans", "tracker", "masters"),
+  requireView("orders", "job_work", "challans", "masters"),
   async (c) => {
     const db = getDb(c.env);
     const rows = await db

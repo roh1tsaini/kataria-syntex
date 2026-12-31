@@ -120,7 +120,6 @@ export type WhatsAppMenuIconName =
   | "orders"
   | "job-work"
   | "challans"
-  | "tracker"
   | "color-recipes"
   | "masters"
   | "recycle-bin"

@@ -1,17 +1,15 @@
+import { fmtCount } from "@kataria-syntex/shared/format";
 import { ReceiptText, Send, Undo2, X } from "lucide-react";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { Button } from "@/ui/components/ui/button";
-import {
-  orderRowSelectionSummary,
-  selectionConesLabel,
-} from "./order-row-helpers";
+import { orderRowSelectionSummary } from "./order-row-helpers";
 import type { OrderRowAllowed } from "./order-row-menu";
 
 /**
- * Solid floating bar for ticked order rows. Every disabled action keeps a
- * visible short reason beside it so staff always know why it cannot run.
+ * Solid bar for ticked board cards. Every disabled action keeps a visible
+ * short reason beside it so staff always know why it cannot run.
  */
-export function OrderRowsSelectionBar({
+export function BoardSelectionBar({
   selectedRows,
   allowed,
   onSend,
@@ -28,7 +26,7 @@ export function OrderRowsSelectionBar({
 }) {
   if (selectedRows.length === 0) return null;
   const summary = orderRowSelectionSummary(selectedRows);
-  const label = selectionConesLabel(summary);
+  const label = fmtCount(summary.count, "row", "rows");
   const disabledReasons = [
     allowed.send && !summary.send.enabled ? summary.send.reason : null,
     allowed.returns && !summary.markReturned.enabled
@@ -48,19 +46,17 @@ export function OrderRowsSelectionBar({
 
   return (
     <div
-      className="order-rows-selection-bar"
+      className="board-selection-bar"
       role="region"
       aria-label="Selected order rows actions"
     >
-      <div className="order-rows-selection-summary">
-        <span className="order-rows-selection-count">{label} selected</span>
+      <div className="board-selection-summary">
+        <span className="board-selection-count">{label} selected</span>
         {uniqueReasons.length > 0 && (
-          <p className="order-rows-selection-reason">
-            {uniqueReasons.join(" · ")}
-          </p>
+          <p className="board-selection-reason">{uniqueReasons.join(" · ")}</p>
         )}
       </div>
-      <div className="order-rows-selection-actions">
+      <div className="board-selection-actions">
         {allowed.send && (
           <>
             <Button

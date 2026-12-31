@@ -218,7 +218,7 @@ function rememberScreen(): void {
 }
 
 const QUIET_CHECK_MS = 30_000;
-const TICKED_ROWS = ".order-rows-selection-bar, .jw-bulk-bar";
+const TICKED_ROWS = ".board-selection-bar, .jw-bulk-bar";
 const TRIED_KEY = "threads-quiet-restart.v1";
 
 /** Windows and Linux: nobody at the app and nothing to lose, then restart. */

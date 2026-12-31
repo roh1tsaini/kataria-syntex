@@ -202,6 +202,14 @@
   border-bottom: 0;
 }
 
+/* The lit row is a rounded block concentric with the card around it, and its
+   divider steps out so the line never bends at the corners. */
+.color-recipe-grid[data-view="list"]
+  .color-recipe-tile:is(:hover, :active, :focus-within) {
+  border-bottom-color: transparent;
+  border-radius: calc(var(--radius-surface) - var(--space-2));
+}
+
 .color-recipe-grid[data-view="list"] .color-recipe-tile-swatch-frame {
   grid-area: swatch;
   align-self: center;

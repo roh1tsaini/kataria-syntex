@@ -216,13 +216,21 @@ test("send form: keyboard entry copies cones and tare, focuses gross, saves with
   // Sending without paper is one of the choices.
   await page.getByRole("combobox", { name: "Challan type" }).click();
   await page.getByRole("option", { name: "No challan", exact: true }).click();
-  await expect(page.getByText("No challan number")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "New challan / No number" }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Save & print" })).toHaveCount(
     0,
   );
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".jw-page")).toBeVisible();
+  await page
+    .locator(".jw-worker-row, button.jw-worker-card")
+    .filter({ hasText: workerA.name })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\?worker=/);
   await expect(page.getByText(/Lot \d+/).first()).toBeVisible();
   await expect(page.getByText("No challan").first()).toBeVisible();
 });
@@ -278,11 +286,15 @@ test("returns: one-tap mark returned with undo and add count editing same return
   );
 
   await openJobWork(page);
+  await page
+    .locator(".jw-worker-row, button.jw-worker-card")
+    .filter({ hasText: workerA.name })
+    .first()
+    .click();
   await expect(page.getByText("Lot 501")).toBeVisible();
 
   const width = page.viewportSize()?.width ?? 1440;
   if (width >= 768) {
-    // While "With job worker" filter is active, repeating state badge column is hidden.
     await expect(
       page.locator(".data-table thead th", { hasText: "State" }),
     ).toHaveCount(0);
@@ -405,6 +417,11 @@ test("return with count menu opens sheet directly with shortage choice", async (
   );
 
   await openJobWork(page);
+  await page
+    .locator(".jw-worker-row, button.jw-worker-card")
+    .filter({ hasText: workerA.name })
+    .first()
+    .click();
   const lot502 = page
     .locator("tr, .receipt-card")
     .filter({ hasText: "Lot 502" })
@@ -534,12 +551,12 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(page.locator(".jw-page")).toBeVisible();
 
-  // Check forward re-dye chain on original Lot 598
-  const allChip = page.getByRole("button", { name: /^All/ });
-  await allChip.evaluate((el) =>
+  // Check forward re-dye chain on original Lot 598 under Returned
+  const returnedChip = page.getByRole("button", { name: /^Returned/ });
+  await returnedChip.evaluate((el) =>
     el.scrollIntoView({ inline: "center", block: "nearest" }),
   );
-  await allChip.click();
+  await returnedChip.click();
   await page
     .getByRole("button", { name: /Lot 598/ })
     .first()
@@ -625,4 +642,228 @@ test("rows= handoff groups same denier/color/worker into one lot, uses remaining
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(page.getByText("2 of 2")).toBeVisible();
   await expect(page.getByText("30 of 30 cones")).toBeVisible();
+});
+
+test("opening a job worker supports ?worker=, browser Back, phone Back, tag removal, search from Job workers, and No order filter", async ({
+  page,
+  sampleApi,
+  isMobile,
+}) => {
+  const { companyId, workerA, party, quality, red } =
+    await seedMasters(sampleApi);
+  const order = await apiJson<{
+    order: { id: string; lines: { id: string }[] };
+  }>(
+    sampleApi,
+    "/api/orders",
+    "POST",
+    {
+      companyId,
+      partyId: party.id,
+      deliveryLocationId: null,
+      date: "2026-12-26",
+      dueDate: null,
+      notes: "",
+      lines: [
+        {
+          denier: quality.name,
+          colorId: red.id,
+          jobWorkerId: workerA.id,
+          targetCones: 50,
+          targetKg: 100,
+        },
+      ],
+    },
+    opHeaders(),
+  );
+  const orderLineId = order.order.lines[0].id;
+  const createLot = (
+    lotNo: string,
+    allocations: { orderId: string; orderLineId: string; cones: number }[],
+  ) =>
+    apiJson<{ id: string }>(
+      sampleApi,
+      "/api/job-work/records",
+      "POST",
+      {
+        revision: null,
+        reason: "",
+        fields: {
+          companyId,
+          date: "2026-12-26",
+          jobWorkerId: workerA.id,
+          jobWorkerName: workerA.name,
+          deliveryLocationId: null,
+          deliveryLocationLabel: "",
+          remarks: "",
+          makeChallan: true,
+          typeId: "jw1",
+          typeName: "Job Work Challan",
+          lots: [
+            {
+              key: crypto.randomUUID(),
+              lotNo,
+              denier: quality.name,
+              colorId: red.id,
+              colorLabel: red.name,
+              allocations,
+              redyeOf: [],
+              boxes: [
+                {
+                  key: crypto.randomUUID(),
+                  boxNo: "",
+                  cones: "50",
+                  grossKg: "100",
+                  packingTareKg: "0",
+                  skipTareIds: [],
+                  packType: "box",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      opHeaders(),
+    );
+  const linked = await createLot("701", [
+    { orderId: order.order.id, orderLineId, cones: 50 },
+  ]);
+  const advance = await createLot("702", []);
+  const retLinked = await createLot("703", [
+    { orderId: order.order.id, orderLineId, cones: 50 },
+  ]);
+  const retAdvance = await createLot("704", []);
+  for (const created of [retLinked, retAdvance]) {
+    const detail = await apiJson<{ lotStates: { id: string }[] }>(
+      sampleApi,
+      `/api/job-work/records/${created.id}?company=${companyId}`,
+    );
+    await apiJson(
+      sampleApi,
+      `/api/job-work/lots/${detail.lotStates[0].id}/returns?company=${companyId}`,
+      "POST",
+      { date: "2026-12-26", cones: 50, rejectedCones: 0, rest: "close" },
+    );
+  }
+  expect(linked.id).toBeTruthy();
+  expect(advance.id).toBeTruthy();
+
+  await openJobWork(page);
+  const chips = page.getByRole("group", { name: "Filter job work" });
+  await expect(chips.getByRole("button")).toHaveText([
+    /^Job workers/,
+    /^Returned/,
+    /^Rejected/,
+  ]);
+  await expect(
+    chips.getByRole("button", { name: /^Job workers/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // Search directly from Job workers lists matching open lots; clearing returns to workers.
+  const search = page.getByRole("searchbox", { name: "Search lots" });
+  await search.fill("702");
+  await expect(page.getByText("Lot 702")).toBeVisible();
+  await expect(page.getByText("Lot 701")).toHaveCount(0);
+  await search.fill("");
+  await expect(
+    page
+      .locator(".jw-worker-row, button.jw-worker-card")
+      .filter({ hasText: workerA.name })
+      .first(),
+  ).toBeVisible();
+
+  // Open worker -> ?worker=<id>, removable tag, both lots visible.
+  await page
+    .locator(".jw-worker-row, button.jw-worker-card")
+    .filter({ hasText: workerA.name })
+    .first()
+    .click();
+  await expect(page).toHaveURL(new RegExp(`\\?worker=${workerA.id}`));
+  await expect(page.getByText("Lot 701")).toBeVisible();
+  await expect(page.getByText("Lot 702")).toBeVisible();
+  const workerTag = page
+    .getByRole("group", { name: "Active filters" })
+    .getByRole("button", {
+      name: `Remove Job worker: ${workerA.name} filter`,
+    });
+  await expect(workerTag).toBeVisible();
+
+  // Order filter: No order shows only unassigned lots inside worker view.
+  const openOrderFilter = async () => {
+    await page.getByRole("button", { name: /^Filter/ }).click();
+    if (isMobile) {
+      const sheet = page.getByRole("dialog", { name: /^Filter/ });
+      await sheet.getByRole("combobox", { name: "Order", exact: true }).click();
+      await page.getByRole("option", { name: "No order", exact: true }).click();
+      await page.keyboard.press("Escape");
+    } else {
+      await page.getByRole("menuitem", { name: /^Order/ }).hover();
+      await page.getByRole("menuitemradio", { name: "No order" }).click();
+      await page.keyboard.press("Escape");
+    }
+  };
+  await openOrderFilter();
+  await expect(page.getByText("Lot 702")).toBeVisible();
+  await expect(page.getByText("Lot 701")).toHaveCount(0);
+  const orderTag = page
+    .getByRole("group", { name: "Active filters" })
+    .getByRole("button", { name: "Remove Order: No order filter" });
+  await expect(orderTag).toBeVisible();
+  await orderTag.click();
+  await expect(page.getByText("Lot 701")).toBeVisible();
+
+  // Browser Back returns to Job workers.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\?worker=/);
+  await expect(
+    page
+      .locator(".jw-worker-row, button.jw-worker-card")
+      .filter({ hasText: workerA.name })
+      .first(),
+  ).toBeVisible();
+
+  // Open again via direct link and remove the tag to return to Job workers.
+  await page.goto(`/job-work?worker=${workerA.id}`);
+  await expect(page.getByText("Lot 701")).toBeVisible();
+  await workerTag.click();
+  await expect(page).not.toHaveURL(/\?worker=/);
+  await expect(
+    page
+      .locator(".jw-worker-row, button.jw-worker-card")
+      .filter({ hasText: workerA.name })
+      .first(),
+  ).toBeVisible();
+
+  // Phone header Back returns to Job workers too.
+  if (isMobile) {
+    await page
+      .locator("button.jw-worker-card")
+      .filter({ hasText: workerA.name })
+      .first()
+      .click();
+    await expect(page).toHaveURL(new RegExp(`\\?worker=${workerA.id}`));
+    await page.getByRole("button", { name: "Back to job workers" }).click();
+    await expect(page).not.toHaveURL(/\?worker=/);
+    await expect(
+      page
+        .locator("button.jw-worker-card")
+        .filter({ hasText: workerA.name })
+        .first(),
+    ).toBeVisible();
+  }
+
+  // Returned chip shows returned lots and supports Order: No order + Assign to order.
+  await chips.getByRole("button", { name: /^Returned/ }).click();
+  await expect(page.getByText("Lot 703")).toBeVisible();
+  await expect(page.getByText("Lot 704")).toBeVisible();
+  await openOrderFilter();
+  await expect(page.getByText("Lot 704")).toBeVisible();
+  await expect(page.getByText("Lot 703")).toHaveCount(0);
+  const row704 = page
+    .locator("tr, .receipt-card")
+    .filter({ hasText: "Lot 704" })
+    .first();
+  await expect(
+    row704.getByRole("button", { name: "Assign to order" }),
+  ).toBeVisible();
 });

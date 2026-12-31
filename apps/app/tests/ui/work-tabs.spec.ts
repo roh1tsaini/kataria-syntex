@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures/app";
+import { addOpenOrders, test, expect } from "./fixtures/app";
 import type { Locator, Page } from "@playwright/test";
 import { beginPointerDrag } from "./fixtures/pointer-drag";
 import { openTab } from "./fixtures/work-tab";
@@ -9,7 +9,7 @@ async function startWork(page: Page) {
   // This helper only serves the wide tab strip, where the register keeps its
   // own field.
   await expect(
-    page.getByRole("searchbox", { name: "Search order rows" }),
+    page.getByRole("searchbox", { name: "Search orders" }),
   ).toBeVisible();
 }
 
@@ -105,7 +105,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(strip.getByRole("tab")).toHaveText("Masters");
     await page.getByRole("link", { name: "Orders", exact: true }).click();
     const search = page.getByRole("searchbox", {
-      name: "Search order rows",
+      name: "Search orders",
     });
     await search.fill("FIRST-TAB-FILTER");
     await openTab(page, "Masters");
@@ -173,7 +173,6 @@ test("only choosing a work page from + creates a tab", async ({
     "Orders",
     "Job work",
     "Challans",
-    "Tracker",
   ]);
   await expect(groups.nth(1).getByRole("menuitem")).toHaveText([
     "Masters",
@@ -190,7 +189,7 @@ test("only choosing a work page from + creates a tab", async ({
   ).toBeFocused();
   await expect(
     page.getByRole("searchbox", {
-      name: "Search order rows",
+      name: "Search orders",
       includeHidden: true,
     }),
   ).toBeVisible();
@@ -274,8 +273,10 @@ test("Back and Forward replace the current tab without growing the strip", async
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: work tabs retain page searches and scroll on wide layouts only`, async ({
     page,
+    sampleApi,
     isMobile,
   }) => {
+    await addOpenOrders(sampleApi, 6);
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({
       width: page.viewportSize()?.width ?? 1440,
@@ -283,7 +284,7 @@ for (const theme of ["light", "dark"] as const) {
     });
     await page.goto("/orders");
     const search = page.getByRole("searchbox", {
-      name: "Search order rows",
+      name: "Search orders",
     });
     if (isMobile) {
       await expect(
@@ -771,10 +772,10 @@ test("another tab cannot open the record already being edited", async ({
   await expect(tabs).toHaveCount(2);
   const firstTabId = await tabs.first().getAttribute("id");
   await page
-    .locator(".order-row-line:not([aria-hidden]):visible")
+    .locator(".orders-list-line:not([aria-hidden]):visible")
     .filter({ hasText: "ORD-1" })
     .first()
-    .locator("button.order-row-title")
+    .locator(".record-link")
     .click();
   const secondDetail = page.locator('[data-work-page="order-details"]:visible');
   await expect(secondDetail).toBeVisible();

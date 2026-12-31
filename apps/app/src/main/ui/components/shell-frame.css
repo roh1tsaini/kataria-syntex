@@ -259,3 +259,10 @@
 .brand-lockup-name {
   font-size: var(--text-page);
 }
+
+/* The slash and the number or name after it (`New challan / JW-1`), quieter
+   than what the page is. */
+.heading-which {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}

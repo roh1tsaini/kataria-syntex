@@ -1,41 +1,35 @@
 import { describe, expect, test } from "bun:test";
-import type {
-  JobWorkLotStateRecord,
-  JobWorkWorkerSummary,
-  TrackerEntry,
-} from "@kataria-syntex/shared/job-work-flow";
+import type { OrderRowProgress } from "@kataria-syntex/shared/flow-core";
+import type { JobWorkLotStateRecord } from "@kataria-syntex/shared/job-work-flow";
+import { slashTitle } from "@/ui/components/heading-text";
 import {
   NOT_COUNTED_LABEL,
-  buildStoryEvents,
-  formatTrackerGood,
-  formatTrackerQty,
+  buildOrderHistoryEvents,
+  computeOrderRowLeft,
+  computeOrderSummaryTotals,
+  formatHistoryGood,
+  formatHistoryQty,
   formatWeightDiff,
-  trackerRowSubtitle,
-  trackerRowTitle,
-  workerWeightDiffKg,
-} from "./tracker-format";
+  historyRowSubtitle,
+  historyRowTitle,
+  type OrderHistoryRow,
+} from "./order-history-format";
 
-const baseEntry: TrackerEntry = {
+const baseRow: OrderHistoryRow = {
   id: "line-1",
-  kind: "order_row",
+  orderId: "ord-1",
   date: "2026-12-01",
   refNo: "ORD-1",
-  partyId: "party-1",
   partyName: "Shah Textiles",
-  jobWorkerId: "worker-1",
-  jobWorkerName: "Surat Dye Works",
   denier: "150/48",
   colorId: "color-1",
   colorName: "Red",
-  orderId: "ord-1",
-  lotNo: null,
   orderedCones: 100,
   orderedKg: 100,
   sentCones: 100,
   sentKg: 100,
   goodCones: 80,
   goodKg: 79.1,
-  rejectedCones: 10,
   rejectedOpenCones: 4,
   lostCones: 2,
   lostKg: 2,
@@ -45,19 +39,43 @@ const baseEntry: TrackerEntry = {
   leftKg: 50.5,
   weightDiffKg: 1.2,
   counted: true,
+  hasReturn: true,
   stage: "ready",
-  needs: { toSend: false, atWorker: false, ready: true },
 };
 
-describe("tracker formatting", () => {
+const emptyProgress: OrderRowProgress = {
+  orderedCones: 100,
+  orderedKg: 100,
+  sentCones: 0,
+  sentKg: 0,
+  toSendCones: 100,
+  toSendKg: 100,
+  pendingCones: 0,
+  pendingKg: 0,
+  goodCones: 0,
+  goodKg: 0,
+  readyCones: 0,
+  readyKg: 0,
+  rejectedCones: 0,
+  rejectedOpenCones: 0,
+  lostCones: 0,
+  lostKg: 0,
+  deliveredCones: 0,
+  deliveredKg: 0,
+  counted: true,
+  hasReturn: false,
+  hasOpenLot: false,
+};
+
+describe("order history formatting", () => {
   test("shows cones first and kg second and quieter", () => {
-    expect(formatTrackerQty(100, 99.5)).toEqual({
+    expect(formatHistoryQty(100, 99.5)).toEqual({
       primary: "100",
       secondary: "99.5 kg",
       muted: false,
     });
-    expect(formatTrackerQty(0, 700).primary).toBe("700 kg");
-    expect(formatTrackerQty(null, 50)).toEqual({
+    expect(formatHistoryQty(0, 700).primary).toBe("700 kg");
+    expect(formatHistoryQty(null, 50)).toEqual({
       primary: "50 kg",
       secondary: null,
       muted: false,
@@ -66,8 +84,8 @@ describe("tracker formatting", () => {
 
   test("shows Not counted for unknown values instead of zero", () => {
     expect(
-      formatTrackerGood({
-        ...baseEntry,
+      formatHistoryGood({
+        ...baseRow,
         goodCones: 0,
         goodKg: 0,
         counted: false,
@@ -78,10 +96,10 @@ describe("tracker formatting", () => {
       muted: true,
     });
     expect(
-      formatTrackerGood({
-        ...baseEntry,
+      formatHistoryGood({
+        ...baseRow,
         goodCones: 40,
-        goodKg: null,
+        goodKg: 0,
         counted: false,
       }),
     ).toEqual({
@@ -93,52 +111,86 @@ describe("tracker formatting", () => {
       text: "-",
       muted: true,
     });
+    expect(formatWeightDiff(null, { uncounted: true })).toEqual({
+      text: NOT_COUNTED_LABEL,
+      muted: true,
+    });
   });
 
-  test("omits blank color and labels no-order rows honestly", () => {
+  test("omits blank color and formats title", () => {
     expect(
-      trackerRowSubtitle({
-        ...baseEntry,
+      historyRowSubtitle({
+        ...baseRow,
         colorId: null,
         colorName: "Undyed",
       }),
     ).toBe("150/48");
-    expect(
-      trackerRowTitle({
-        ...baseEntry,
-        kind: "no_order_lot",
-        lotNo: "103",
-        partyName: null,
-      }),
-    ).toBe("No order · Lot 103");
+    expect(historyRowTitle(baseRow)).toBe(slashTitle("ORD-1", "Shah Textiles"));
   });
 
-  test("computes worker weight diff only when closed, counted and weighted", () => {
-    const baseWorker: JobWorkWorkerSummary = {
-      jobWorkerId: "w-1",
-      jobWorkerName: "Surat Dye Works",
+  test("computes left quantity and summary totals excluding cancelled lines", () => {
+    expect(computeOrderRowLeft("open", 100, 200, 40, 80)).toEqual({
+      leftCones: 60,
+      leftKg: 120,
+    });
+    expect(computeOrderRowLeft("completed", 100, 200, 40, 80)).toEqual({
+      leftCones: null,
+      leftKg: null,
+    });
+    expect(computeOrderRowLeft("cancelled", 100, 200, 0, 0)).toEqual({
+      leftCones: null,
+      leftKg: null,
+    });
+
+    const totals = computeOrderSummaryTotals([
+      {
+        status: "open",
+        targetCones: 100,
+        targetKg: 100,
+        progress: {
+          ...emptyProgress,
+          sentCones: 100,
+          sentKg: 100,
+          goodCones: 80,
+          goodKg: 79.1,
+          rejectedOpenCones: 4,
+          lostCones: 2,
+          lostKg: 2,
+          deliveredCones: 50,
+          deliveredKg: 49.5,
+          hasReturn: true,
+        },
+        weightDiffKg: 1.5,
+      },
+      {
+        status: "cancelled",
+        targetCones: 50,
+        targetKg: 50,
+        progress: {
+          ...emptyProgress,
+          orderedCones: 50,
+          orderedKg: 50,
+        },
+        weightDiffKg: 5,
+      },
+    ]);
+    expect(totals).toMatchObject({
+      orderedCones: 100,
+      orderedKg: 100,
       sentCones: 100,
-      sentKg: 100,
-      goodCones: 90,
-      goodKg: 89.1,
-      rejectedCones: 10,
-      rejectedKg: 9.8,
-      lostCones: 0,
-      lostKg: 0,
-      pendingCones: 0,
-      pendingKg: 0,
-      lotsOut: 0,
-      conesOutNoOrder: 0,
-      uncountedLots: 0,
-      oldestOpenDate: null,
-    };
-    expect(workerWeightDiffKg(baseWorker)).toBe(1.1);
-    expect(workerWeightDiffKg({ ...baseWorker, uncountedLots: 1 })).toBeNull();
-    expect(workerWeightDiffKg({ ...baseWorker, pendingCones: 10 })).toBeNull();
-    expect(workerWeightDiffKg({ ...baseWorker, sentKg: 0 })).toBeNull();
+      goodCones: 80,
+      rejectedOpenCones: 4,
+      lostCones: 2,
+      deliveredCones: 50,
+      leftCones: 50,
+      leftKg: 50.5,
+      weightDiffKg: 1.5,
+      counted: true,
+      hasReturn: true,
+    });
   });
 
-  test("orders story events chronologically with links", () => {
+  test("orders history events chronologically with links", () => {
     const lot1: JobWorkLotStateRecord = {
       id: "lot-1",
       recordId: "rec-1",
@@ -227,8 +279,8 @@ describe("tracker formatting", () => {
       redyeOf: [{ lotId: "lot-1", lotNo: "102", cones: 6 }],
       returns: [],
     };
-    const events = buildStoryEvents({
-      entry: baseEntry,
+    const events = buildOrderHistoryEvents({
+      row: baseRow,
       lots: [lot1],
       forwardRedyes: [redyeLot],
       deliveries: [

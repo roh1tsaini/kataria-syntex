@@ -4,13 +4,12 @@ import { test, expect } from "./fixtures/app";
 const N = String.raw`\d[\d,]*`;
 /** Each register counts in its own words, never as generic results. */
 const REGISTERS = [
-  { path: "/orders", words: "open order rows?" },
-  { path: "/job-work", words: "lots? with (?:a job worker|job workers)" },
+  { path: "/orders", words: "orders?" },
+  { path: "/job-work", words: "job workers?" },
   {
     path: "/challans",
     words: "challans? · [\\d,]+(?:\\.\\d+)? kg · \\d[\\d,]* box(?:es)?",
   },
-  { path: "/tracker", words: "order rows?" },
   { path: "/masters", words: "(?:company|companies)" },
   { path: "/masters?list=party", words: "(?:party|parties)" },
   { path: "/masters?list=color", words: "colors?" },
@@ -98,24 +97,24 @@ test("filters join the count on the same line and leave the rows in place", asyn
 }) => {
   await page.goto("/orders");
   const count = countOf(page);
-  await expect(count).toHaveText(/^\d+ open order rows?$/);
+  await expect(count).toHaveText(/^\d+ orders?$/);
   const before = await measureLine(page);
   await page
-    .getByRole("group", { name: "Order row filters" })
-    .getByRole("button", { name: /^Not sent/ })
+    .getByRole("group", { name: "Order sections" })
+    .getByRole("button", { name: /^Completed/ })
     .click();
   // The highlighted chip already says it, so nothing repeats the choice.
   const active = page.getByRole("group", { name: "Active filters" });
-  await expect(count).toHaveText(/^\d+ order rows?$/);
+  await expect(count).toHaveText(/^\d+ orders?$/);
   await expect(active).toHaveCount(0);
   if (isMobile) return;
   await expect
     .poll(async () => (await measureLine(page)).nextTop)
     .toBeCloseTo(before.nextTop, 0);
   await page
-    .getByRole("searchbox", { name: "Search order rows" })
+    .getByRole("searchbox", { name: "Search orders" })
     .fill("zzzz-no-order");
-  await expect(count).toHaveText(/^Showing 0 of \d+ order rows$/);
+  await expect(count).toHaveText(/^Showing 0 of \d+ orders?$/);
   const chip = active.getByRole("button", {
     name: "Remove Search: zzzz-no-order filter",
   });
@@ -134,7 +133,7 @@ test("filters join the count on the same line and leave the rows in place", asyn
   await page.getByRole("button", { name: "Clear all" }).click();
   await expect(active).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: /^Not sent/ }),
+    page.getByRole("button", { name: /^Completed/ }),
     "clearing keeps the chosen chip",
   ).toHaveAttribute("aria-pressed", "true");
 });
@@ -144,13 +143,7 @@ test("a chosen Job work chip adds no filter for the same thing", async ({
 }) => {
   await page.goto("/job-work");
   const chips = page.getByRole("group", { name: "Filter job work" });
-  for (const name of [
-    /^Returned/,
-    /^All/,
-    /^Rejected/,
-    /^Job workers/,
-    /^With job worker/,
-  ]) {
+  for (const name of [/^Returned/, /^Rejected/, /^Job workers/]) {
     await chips.getByRole("button", { name }).click();
     await expect(countOf(page)).toHaveText(/^\d+ /);
     await expect(
@@ -170,36 +163,4 @@ test("a single record reads in the singular", async ({ page, sampleApi }) => {
   );
   await page.goto("/masters?list=company");
   await expect(countOf(page)).toHaveText("1 company");
-});
-
-test("the tracker never prints one figure over another in a small window", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Wide windows");
-  for (const width of [768, 1024, 1279, 1280, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/tracker");
-    await expect(countOf(page)).toBeVisible();
-    const spills = await page.evaluate(() =>
-      [
-        ...document.querySelectorAll<HTMLElement>(
-          ".tracker-table :is(th, td), .tracker-card-stat",
-        ),
-      ]
-        .filter((cell) => {
-          const box = cell.getBoundingClientRect();
-          const range = document.createRange();
-          range.selectNodeContents(cell);
-          return (
-            !cell.matches(":first-child") &&
-            [...range.getClientRects()].some(
-              (text) => text.left < box.left - 1 || text.right > box.right + 1,
-            )
-          );
-        })
-        .map((cell) => cell.textContent),
-    );
-    expect(spills, `tracker @${width}`).toEqual([]);
-  }
 });

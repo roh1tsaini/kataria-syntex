@@ -28,6 +28,7 @@ import {
 } from "@/ui/components/ui/action-sheet";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { InputGroup, InputGroupButton } from "@/ui/components/ui/input-group";
+import { addDays } from "@kataria-syntex/shared/india-time";
 import { todayIso } from "../../lib/date-iso";
 
 export { todayIso } from "../../lib/date-iso";
@@ -98,11 +99,8 @@ function parseIso(iso: string): Date | undefined {
   return makeLocalDate(Number(match[1]), Number(match[2]), Number(match[3]));
 }
 
-function addDaysIso(iso: string, days: number): string {
-  const date = parseIso(iso) ?? new Date();
-  date.setDate(date.getDate() + days);
-  return toIsoDate(date);
-}
+/** Today in India, as the calendar's own local-midnight day. */
+const todayDate = () => parseIso(todayIso()) ?? new Date();
 
 export function DateField({
   label,
@@ -128,7 +126,7 @@ export function DateField({
   const [open, setOpen] = useState(false);
   const [popoverMounted, setPopoverMounted] = useState(false);
   const [popoverPending, setPopoverPending] = useState(false);
-  const [view, setView] = useState(() => selected ?? new Date());
+  const [view, setView] = useState(() => selected ?? todayDate());
   const [invalid, setInvalid] = useState(false);
   const effectiveInvalid = invalid || Boolean(error);
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -149,7 +147,7 @@ export function DateField({
       setOpen(false);
       return;
     }
-    setView(selected ?? new Date());
+    setView(selected ?? todayDate());
     if (smallScreen) {
       setOpen(true);
       return;
@@ -185,7 +183,7 @@ export function DateField({
   useEffect(() => {
     const nextSelected = parseIso(value);
     const malformed = value.length > 0 && !nextSelected;
-    const nextView = nextSelected ?? new Date();
+    const nextView = nextSelected ?? todayDate();
     // A value that parses to what is already shown leaves state untouched, so
     // it schedules no render.
     setView((current) =>
@@ -211,7 +209,7 @@ export function DateField({
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) setView(selected ?? new Date());
+    if (nextOpen) setView(selected ?? todayDate());
     setOpen(nextOpen);
   };
 
@@ -234,7 +232,7 @@ export function DateField({
         aria-label="Quick dates"
       >
         {quickPicks.map((pickOption) => {
-          const iso = addDaysIso(today, pickOption.offset);
+          const iso = addDays(today, pickOption.offset);
           const active = iso === value;
           return (
             <Button
@@ -246,7 +244,7 @@ export function DateField({
               data-active={active || undefined}
               className="calendar-shortcut"
               data-choice-item=""
-              onClick={() => pick(addDaysIso(todayIso(), pickOption.offset))}
+              onClick={() => pick(addDays(todayIso(), pickOption.offset))}
             >
               <SlidingChoiceIndicator active={active} />
               {pickOption.label}

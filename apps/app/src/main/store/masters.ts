@@ -92,13 +92,7 @@ function clearStored(): void {
 }
 
 /** The areas whose screens name parties (the server's picker rule). */
-const PARTY_AREAS = [
-  "orders",
-  "job_work",
-  "challans",
-  "tracker",
-  "masters",
-] as const;
+const PARTY_AREAS = ["orders", "job_work", "challans", "masters"] as const;
 
 const byName = <T extends { name: string }>(a: T, b: T) =>
   a.name.localeCompare(b.name);

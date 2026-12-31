@@ -157,6 +157,8 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
             hasReturn: false,
             hasOpenLot: false,
           },
+    (companyId, lineId) =>
+      flowRef ? flowRef.lineWeightDiffKg(companyId, lineId) : null,
     () => flowRef,
   );
   findOrder = (id) => {
@@ -197,7 +199,6 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
   app.get("/api/orders/rows", flow.orderRowsHandler);
   app.route("/api/orders", orders.app);
   app.route("/api/job-work", flow.jobWorkApp);
-  app.route("/api/tracker", flow.trackerApp);
 
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.get("/api/auth/me", (c) => c.json({ user: data.user }));

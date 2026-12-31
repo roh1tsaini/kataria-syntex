@@ -1,6 +1,6 @@
 /**
  * In-memory dev API for the new Job Work flow, Order rows register, and
- * Tracker. Mirrors apps/app/src/server/modules/job-work-flow.ts identically.
+ * Order rows register. Mirrors apps/app/src/server/modules/job-work-flow.ts identically.
  */
 import { Hono, type Context } from "hono";
 import { iso, object } from "zod";
@@ -33,8 +33,6 @@ import {
   orderRowCursorSchema,
   orderRowRegisterQuerySchema,
   pastConesQuerySchema,
-  trackerCursorSchema,
-  trackerQuerySchema,
   type JobWorkLotRecord,
   type JobWorkLotStateRecord,
   type JobWorkRecord,
@@ -42,8 +40,6 @@ import {
   type JobWorkReturnRecord,
   type JobWorkWorkerSummary,
   type OrderRowItem,
-  type TrackerEntry,
-  type TrackerTotals,
 } from "@kataria-syntex/shared/job-work-flow";
 import {
   operationDeleteSchema,
@@ -797,6 +793,28 @@ export function createDevJobWorkFlow(
         netKg: del.netKg,
       })),
     });
+  }
+
+  function lineWeightDiffKg(companyId: string, lineId: string): number | null {
+    const lineLots = [...lots.values()].filter(
+      (lot) =>
+        lot.companyId === companyId &&
+        lot.deletedAt === null &&
+        lot.allocations.some((alloc) => alloc.orderLineId === lineId),
+    );
+    let sentKg = 0;
+    let returnedKg = 0;
+    let hasBoth = false;
+    for (const lot of lineLots) {
+      const rets = lotReturns(lot.id);
+      const hasRetKg = rets.some((ret) => ret.kg !== null);
+      if (lot.sentKg !== null && hasRetKg) {
+        hasBoth = true;
+        sentKg += lot.sentKg;
+        returnedKg += rets.reduce((sum, ret) => sum + (ret.kg ?? 0), 0);
+      }
+    }
+    return hasBoth ? computeWeightDiffKg(sentKg, returnedKg) : null;
   }
 
   function deliveryTotalsForOrder(companyId: string, orderId: string) {
@@ -1714,346 +1732,6 @@ export function createDevJobWorkFlow(
     });
   };
 
-  // ── Tracker route ───────────────────────────────────────────────────────────
-
-  const trackerApp = new Hono();
-  trackerApp.get("/", async (c) => {
-    const query = trackerQuerySchema.safeParse(c.req.query());
-    if (!query.success) return c.json({ error: "invalid_request" }, 400);
-    const { cursor: rawCursor, ...criteria } = query.data;
-    const scope = await registerScope(
-      { userId: data.user.id, authVersion: data.user.authVersion },
-      "tracker",
-      criteria,
-    );
-    const cursor = readScopedCursor(rawCursor, scope, trackerCursorSchema);
-    if (cursor === null) return c.json({ error: "invalid_request" }, 400);
-    const dir = criteria.direction === "asc" ? 1 : -1;
-    const words = registerWords(criteria.q);
-    if (criteria.tab === "noOrder") {
-      const matching = [...lots.values()]
-        .filter(
-          (lot) =>
-            lot.companyId === criteria.company &&
-            lot.deletedAt === null &&
-            lot.allocations.length === 0 &&
-            (!criteria.worker || lot.jobWorkerId === criteria.worker) &&
-            (!criteria.denier ||
-              lot.denier.toLowerCase() === criteria.denier.toLowerCase()) &&
-            (!criteria.color || lot.colorId === criteria.color) &&
-            (!criteria.first || lot.date >= criteria.first) &&
-            (!criteria.last || lot.date <= criteria.last),
-        )
-        .map((l) => hydrateLot(l))
-        .filter((lot) => {
-          if (!words.length) return true;
-          const text = [
-            lot.lotNo,
-            lot.denier,
-            lot.colorLabel,
-            lot.jobWorkerName,
-          ]
-            .join(" ")
-            .toLowerCase();
-          return words.every((w) => text.includes(w));
-        })
-        .sort(
-          (a, b) =>
-            dir * (a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
-        );
-      const totals: TrackerTotals = {
-        orderedCones: 0,
-        orderedKg: 0,
-        sentCones: 0,
-        sentKg: 0,
-        goodCones: 0,
-        goodKg: 0,
-        rejectedCones: 0,
-        rejectedOpenCones: 0,
-        lostCones: 0,
-        lostKg: 0,
-        deliveredCones: 0,
-        deliveredKg: 0,
-        leftCones: null,
-        leftKg: null,
-        weightDiffKg: null,
-      };
-      let diffSent = 0;
-      let diffRet = 0;
-      let hasDiff = false;
-      for (const lot of matching) {
-        if (!lot.isRedye) {
-          totals.sentCones += lot.sentCones ?? 0;
-          totals.sentKg = roundKg(totals.sentKg + (lot.sentKg ?? 0));
-        }
-        totals.goodCones += lot.goodCones ?? 0;
-        totals.goodKg = roundKg(totals.goodKg + (lot.goodKg ?? 0));
-        totals.rejectedCones += lot.rejectedCones;
-        totals.rejectedOpenCones += lot.availableRejectsCones;
-        totals.lostCones += lot.lostCones;
-        totals.lostKg = roundKg(totals.lostKg + lot.lostKg);
-        if (lot.sentKg !== null && lot.returnedKg !== null) {
-          hasDiff = true;
-          diffSent += lot.sentKg;
-          diffRet += lot.returnedKg;
-        }
-      }
-      totals.weightDiffKg = hasDiff
-        ? computeWeightDiffKg(diffSent, diffRet)
-        : null;
-      const afterCursor = cursor
-        ? matching.filter(
-            (lot) =>
-              dir *
-                (lot.date.localeCompare(cursor.date) ||
-                  lot.id.localeCompare(cursor.id)) >
-              0,
-          )
-        : matching;
-      const pageLots = afterCursor.slice(0, REGISTER_BATCH);
-      const lastLot = pageLots.at(-1);
-      const entries: TrackerEntry[] = pageLots.map((lot) => {
-        let deliveredCones = 0;
-        let deliveredKg = 0;
-        for (const del of deliveryLines.values()) {
-          if (del.deletedAt === null && del.lotId === lot.id) {
-            deliveredCones += del.cones ?? 0;
-            deliveredKg += del.netKg;
-          }
-        }
-        deliveredKg = roundKg(deliveredKg);
-        return {
-          id: lot.id,
-          kind: "no_order_lot",
-          date: lot.date,
-          refNo: lot.challanNo ?? `Lot ${lot.lotNo}`,
-          partyId: null,
-          partyName: null,
-          jobWorkerId: lot.jobWorkerId,
-          jobWorkerName: lot.jobWorkerName,
-          denier: lot.denier,
-          colorId: lot.colorId,
-          colorName: lot.colorId ? lot.colorLabel : null,
-          orderId: null,
-          lotNo: lot.lotNo,
-          orderedCones: null,
-          orderedKg: null,
-          sentCones: lot.sentCones,
-          sentKg: lot.sentKg,
-          goodCones: lot.goodCones,
-          goodKg: lot.goodKg,
-          rejectedCones: lot.rejectedCones,
-          rejectedOpenCones: lot.availableRejectsCones,
-          lostCones: lot.lostCones,
-          lostKg: lot.lostKg,
-          deliveredCones,
-          deliveredKg,
-          leftCones:
-            lot.goodCones !== null
-              ? Math.max(0, lot.goodCones - deliveredCones)
-              : lot.pendingCones,
-          leftKg:
-            lot.goodKg !== null
-              ? roundKg(Math.max(0, lot.goodKg - deliveredKg))
-              : lot.pendingKg,
-          weightDiffKg: lot.weightDiffKg,
-          counted: lot.counted,
-          stage: null,
-          needs: null,
-        };
-      });
-      return c.json({
-        tab: "noOrder",
-        entries,
-        next:
-          lastLot && afterCursor.length > REGISTER_BATCH
-            ? { scope, date: lastLot.date, id: lastLot.id }
-            : null,
-        totals,
-        count: matching.length,
-      });
-    }
-
-    const ordersApi = getOrders();
-    const entries: TrackerEntry[] = [];
-    const totals: TrackerTotals = {
-      orderedCones: 0,
-      orderedKg: 0,
-      sentCones: 0,
-      sentKg: 0,
-      goodCones: 0,
-      goodKg: 0,
-      rejectedCones: 0,
-      rejectedOpenCones: 0,
-      lostCones: 0,
-      lostKg: 0,
-      deliveredCones: 0,
-      deliveredKg: 0,
-      leftCones: 0,
-      leftKg: 0,
-      weightDiffKg: null,
-    };
-    let hasLeftCones = false;
-    let hasLeftKg = false;
-    let diffTotal = 0;
-    let hasDiff = false;
-    for (const order of ordersApi.allActiveOrders(criteria.company)) {
-      if (criteria.party && order.partyId !== criteria.party) continue;
-      if (criteria.first && order.date < criteria.first) continue;
-      if (criteria.last && order.date > criteria.last) continue;
-      for (const line of order.lines) {
-        if (criteria.worker && line.jobWorkerId !== criteria.worker) continue;
-        if (
-          criteria.denier &&
-          line.denier.toLowerCase() !== criteria.denier.toLowerCase()
-        ) {
-          continue;
-        }
-        if (criteria.color && line.colorId !== criteria.color) continue;
-        const refNo = formatOrderNumber(order.number);
-        if (words.length) {
-          const text = [
-            refNo,
-            order.partyName,
-            line.denier,
-            line.colorName ?? "",
-          ]
-            .join(" ")
-            .toLowerCase();
-          if (!words.every((w) => text.includes(w))) continue;
-        }
-        const progress = lineProgress(
-          criteria.company,
-          line.id,
-          line.status,
-          line.targetCones,
-          line.targetKg,
-        );
-        const lineLots = [...lots.values()].filter(
-          (lot) =>
-            lot.companyId === criteria.company &&
-            lot.deletedAt === null &&
-            lot.allocations.some((a) => a.orderLineId === line.id),
-        );
-        let lSent = 0;
-        let lRet = 0;
-        let lHasBoth = false;
-        for (const l of lineLots) {
-          const retKg = lotReturns(l.id).reduce(
-            (s, r) => (r.kg !== null ? s + r.kg : s),
-            0,
-          );
-          const hasRetKg = lotReturns(l.id).some((r) => r.kg !== null);
-          if (l.sentKg !== null && hasRetKg) {
-            lHasBoth = true;
-            lSent += l.sentKg;
-            lRet += retKg;
-          }
-        }
-        const weightDiffKg = lHasBoth ? computeWeightDiffKg(lSent, lRet) : null;
-        const isCancelled = line.status === "cancelled";
-        const isFinished = line.status === "completed";
-        const leftCones =
-          isCancelled || isFinished || line.targetCones === null
-            ? null
-            : Math.max(0, line.targetCones - progress.deliveredCones);
-        const leftKg =
-          isCancelled || isFinished || line.targetKg === null
-            ? null
-            : roundKg(Math.max(0, line.targetKg - progress.deliveredKg));
-        if (!isCancelled) {
-          totals.orderedCones += line.targetCones ?? 0;
-          totals.orderedKg = roundKg(totals.orderedKg + (line.targetKg ?? 0));
-          totals.sentCones += progress.sentCones;
-          totals.sentKg = roundKg(totals.sentKg + progress.sentKg);
-          totals.goodCones += progress.goodCones;
-          totals.goodKg = roundKg(totals.goodKg + progress.goodKg);
-          totals.rejectedCones += progress.rejectedCones;
-          totals.rejectedOpenCones += progress.rejectedOpenCones;
-          totals.lostCones += progress.lostCones;
-          totals.lostKg = roundKg(totals.lostKg + progress.lostKg);
-          totals.deliveredCones += progress.deliveredCones;
-          totals.deliveredKg = roundKg(
-            totals.deliveredKg + progress.deliveredKg,
-          );
-          if (leftCones !== null) {
-            hasLeftCones = true;
-            totals.leftCones = (totals.leftCones ?? 0) + leftCones;
-          }
-          if (leftKg !== null) {
-            hasLeftKg = true;
-            totals.leftKg = roundKg((totals.leftKg ?? 0) + leftKg);
-          }
-          if (weightDiffKg !== null) {
-            hasDiff = true;
-            diffTotal = roundKg(diffTotal + weightDiffKg);
-          }
-        }
-        entries.push({
-          id: line.id,
-          kind: "order_row",
-          date: order.date,
-          refNo,
-          partyId: order.partyId,
-          partyName: order.partyName,
-          jobWorkerId: line.jobWorkerId,
-          jobWorkerName: line.jobWorkerName,
-          denier: line.denier,
-          colorId: line.colorId,
-          colorName: line.colorName,
-          orderId: order.id,
-          lotNo: null,
-          orderedCones: isCancelled ? null : line.targetCones,
-          orderedKg: isCancelled ? null : line.targetKg,
-          sentCones: progress.sentCones,
-          sentKg: progress.sentKg,
-          goodCones: progress.goodCones,
-          goodKg: progress.goodKg,
-          rejectedCones: progress.rejectedCones,
-          rejectedOpenCones: progress.rejectedOpenCones,
-          lostCones: progress.lostCones,
-          lostKg: progress.lostKg,
-          deliveredCones: progress.deliveredCones,
-          deliveredKg: progress.deliveredKg,
-          leftCones,
-          leftKg,
-          weightDiffKg,
-          counted: progress.counted,
-          stage: computeOrderRowStage(line.status, progress),
-          needs: orderRowNeeds(line.status, progress),
-        });
-      }
-    }
-    totals.leftCones = hasLeftCones ? totals.leftCones : null;
-    totals.leftKg = hasLeftKg ? totals.leftKg : null;
-    totals.weightDiffKg = hasDiff ? diffTotal : null;
-    entries.sort(
-      (a, b) =>
-        dir * (a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
-    );
-    const afterCursor = cursor
-      ? entries.filter(
-          (entry) =>
-            dir *
-              (entry.date.localeCompare(cursor.date) ||
-                entry.id.localeCompare(cursor.id)) >
-            0,
-        )
-      : entries;
-    const pageEntries = afterCursor.slice(0, REGISTER_BATCH);
-    const lastEntry = pageEntries.at(-1);
-    return c.json({
-      tab: "orders",
-      entries: pageEntries,
-      next:
-        lastEntry && afterCursor.length > REGISTER_BATCH
-          ? { scope, date: lastEntry.date, id: lastEntry.id }
-          : null,
-      totals,
-      count: entries.length,
-    });
-  });
-
   function exportState() {
     return {
       records: [...records.values()].map((entry) => ({
@@ -2115,7 +1793,6 @@ export function createDevJobWorkFlow(
 
   return {
     jobWorkApp,
-    trackerApp,
     orderRowsHandler,
     peekCounter,
     takeCounter,
@@ -2129,6 +1806,7 @@ export function createDevJobWorkFlow(
     setDeliveryLinesDeleted,
     reopenFinishedBy,
     lineProgress,
+    lineWeightDiffKg,
     buildOrderRowItems,
     orderLinkedJobWork,
     orderJobWorkTotals,

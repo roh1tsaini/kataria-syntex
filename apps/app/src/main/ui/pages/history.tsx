@@ -44,6 +44,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
+import { addDays, indiaDay } from "@kataria-syntex/shared/india-time";
 import { todayIso } from "@/ui/lib/date-iso";
 import { HISTORY_NOUN } from "@/ui/lib/register-nouns";
 import "@/ui/styles/history.css";
@@ -81,13 +82,6 @@ type Row =
   | { id: string; kind: "day"; label: string }
   | { id: string; kind: "entry"; entry: HistoryEntry };
 
-/** The local day of a timestamp as `YYYY-MM-DD`. */
-function localDay(at: string): string {
-  const date = new Date(at);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
 function dayLabel(day: string, today: string, yesterday: string): string {
   if (day === today) return "Today";
   if (day === yesterday) return "Yesterday";
@@ -96,13 +90,11 @@ function dayLabel(day: string, today: string, yesterday: string): string {
 
 function dayRows(entries: readonly HistoryEntry[]): Row[] {
   const today = todayIso();
-  const yesterday = localDay(
-    new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-  );
+  const yesterday = addDays(today, -1);
   const rows: Row[] = [];
   let current = "";
   for (const entry of entries) {
-    const day = localDay(entry.at);
+    const day = indiaDay(entry.at);
     if (day !== current) {
       current = day;
       rows.push({

@@ -24,10 +24,6 @@ export const REJECTED_LOT_NOUN: RegisterNoun = {
   one: "rejected lot",
   many: "rejected lots",
 };
-export const NO_ORDER_LOT_NOUN: RegisterNoun = {
-  one: "lot without an order",
-  many: "lots without an order",
-};
 export const JOB_WORKER_NOUN: RegisterNoun = {
   one: "job worker",
   many: "job workers",

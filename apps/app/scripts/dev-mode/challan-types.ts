@@ -1,4 +1,5 @@
 /** Dev mode's challan types and their numbers, by the server's rules. */
+import { indiaToday } from "@kataria-syntex/shared/india-time";
 import {
   formatOperationNumber,
   readOperationNumber,
@@ -17,8 +18,6 @@ export type DevChallanType = Omit<
 /** What a type already printed, for the rule that no number prints twice. */
 type Printed = { challanNo: string | null; date: string };
 
-const today = () =>
-  new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const yearOf = (reset: boolean, date: string) =>
   reset ? financialYearKey(date) : "";
 
@@ -34,7 +33,7 @@ export function createDevChallanTypes(seeds: readonly DevChallanType[]) {
     return type?.companyId === company ? type : null;
   }
 
-  function list(company: string, date = today()): ChallanTypeSetting[] {
+  function list(company: string, date = indiaToday()): ChallanTypeSetting[] {
     return [...types.values()]
       .filter((type) => type.companyId === company)
       .map(({ companyId: _companyId, ...type }) => {
@@ -75,8 +74,8 @@ export function createDevChallanTypes(seeds: readonly DevChallanType[]) {
     const typeId =
       old?.id ?? crypto.randomUUID().replaceAll("-", "").slice(-16);
     const type: DevChallanType = { ...fields, id: typeId };
-    const start = nextNumber ?? (old ? next(type, today()) : 1);
-    const year = financialYearKey(today());
+    const start = nextNumber ?? (old ? next(type, indiaToday()) : 1);
+    const year = financialYearKey(indiaToday());
     const renumbered =
       old &&
       (nextNumber !== undefined ||

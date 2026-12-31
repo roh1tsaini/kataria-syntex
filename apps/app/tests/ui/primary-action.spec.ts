@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures/app";
+import { addOpenOrders, expect, test } from "./fixtures/app";
 
 const PHONE_WIDTH = 768;
 const SCROLL_CONTAINER =
@@ -334,24 +334,20 @@ async function mockEmptyRegister(page: Page, pathname: "/api/challans") {
 test("empty registers keep their create actions accessible", async ({
   page,
 }) => {
-  const emptyOrdersRows = {
-    rows: [],
-    next: null,
+  const emptyOrdersPage = {
+    orders: [],
+    nextCursor: null,
+    prevCursor: null,
     summary: {
-      total: 0,
-      count: 0,
-      toSendCount: 0,
-      activeCount: 0,
-      openTotal: 0,
-      atWorkerCount: 0,
-      readyCount: 0,
-      finishedCount: 0,
+      totalMatching: 0,
+      openCount: 0,
+      completedCount: 0,
       cancelledCount: 0,
     },
   };
   await page.route(
-    (url) => url.pathname === "/api/orders/rows",
-    (route) => route.fulfill({ json: emptyOrdersRows }),
+    (url) => url.pathname === "/api/orders",
+    (route) => route.fulfill({ json: emptyOrdersPage }),
   );
   await mockEmptyRegister(page, "/api/challans");
   const registers = [
@@ -391,7 +387,7 @@ test.describe("phone floating primary action", () => {
     await expect(
       page
         .locator(
-          ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+          ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
         )
         .first(),
     ).toBeVisible();
@@ -423,13 +419,15 @@ test.describe("phone floating primary action", () => {
 
   test("a downward scroll folds the action without a wrap jump or an idle bounce", async ({
     page,
+    sampleApi,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
+    await addOpenOrders(sampleApi, 6);
     await page.goto("/orders");
     await expect(
       page
         .locator(
-          ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+          ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
         )
         .first(),
     ).toBeVisible();
@@ -513,16 +511,18 @@ test.describe("phone floating primary action", () => {
 
   test("a route change clears the fold the last page left on the action slot", async ({
     page,
+    sampleApi,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
     // Orders keeps its test rows; Challans is staged empty because the test
     // seeds challan records and this test needs a register with no rows.
     await mockEmptyRegister(page, "/api/challans");
+    await addOpenOrders(sampleApi, 6);
     await page.goto("/orders");
     await expect(
       page
         .locator(
-          ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+          ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
         )
         .first(),
     ).toBeVisible();
@@ -548,7 +548,7 @@ test.describe("phone floating primary action", () => {
     await expect(
       page
         .locator(
-          ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+          ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
         )
         .first(),
     ).toBeVisible();
@@ -567,13 +567,15 @@ test.describe("phone floating primary action", () => {
 
     test("a downward scroll folds the action at once and an upward move brings the capsule back", async ({
       page,
+      sampleApi,
     }) => {
       test.skip(!phoneLayout(page), "Phone layout only");
+      await addOpenOrders(sampleApi, 6);
       await page.goto("/orders");
       await expect(
         page
           .locator(
-            ".order-row-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
+            ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
           )
           .first(),
       ).toBeVisible();
@@ -757,7 +759,7 @@ test.describe("phone floating primary action", () => {
       page.getByRole("button", { name: "New order", exact: true }),
     ).toBeVisible();
     const form = page.locator('[data-work-page="order-form"]');
-    const search = page.getByRole("searchbox", { name: "Search order rows" });
+    const search = page.getByRole("searchbox", { name: "Search orders" });
     await search.focus();
     await page.keyboard.press("n");
     await expect(form).toHaveCount(0);

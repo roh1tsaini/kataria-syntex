@@ -32,7 +32,6 @@ async function changeColors(
       orders: "view",
       job_work: "hidden",
       challans: "hidden",
-      tracker: "hidden",
       color_recipes: "hidden",
       masters: "hidden",
       delete: false,

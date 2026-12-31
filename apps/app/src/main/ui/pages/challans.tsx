@@ -1,3 +1,4 @@
+import { slashTitle } from "@/ui/components/heading-text";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import { CHALLAN_NOUN, DRAFT_NOUN } from "@/ui/lib/register-nouns";
@@ -1458,7 +1459,7 @@ export function ChallansPage() {
             <ChallanDetailsSkeleton
               title={
                 listedChallan
-                  ? `${listedChallan.challanNo} · ${listedChallan.partyName}`
+                  ? slashTitle(listedChallan.challanNo, listedChallan.partyName)
                   : undefined
               }
               custom={listedChallan?.challanType === "custom"}
@@ -1470,7 +1471,7 @@ export function ChallansPage() {
               form={workFormForChallanType(listedChallan?.challanType)}
               title={
                 listedChallan
-                  ? `Edit challan ${listedChallan.challanNo}`
+                  ? slashTitle("Edit challan", listedChallan.challanNo)
                   : undefined
               }
               editing
@@ -1545,7 +1546,12 @@ export function ChallansPage() {
                     recordId={layer.id}
                     title={
                       listedJobWork
-                        ? `${listedJobWork.makeChallan && listedJobWork.challanNo ? listedJobWork.challanNo : NO_CHALLAN_LABEL} · ${listedJobWork.jobWorkerName}`
+                        ? slashTitle(
+                            listedJobWork.makeChallan && listedJobWork.challanNo
+                              ? listedJobWork.challanNo
+                              : NO_CHALLAN_LABEL,
+                            listedJobWork.jobWorkerName,
+                          )
                         : undefined
                     }
                     makeChallan={listedJobWork?.makeChallan}
@@ -1570,7 +1576,7 @@ export function ChallansPage() {
                     title={
                       listedJobWork
                         ? listedJobWork.challanNo
-                          ? `Edit ${listedJobWork.challanNo}`
+                          ? slashTitle("Edit job work", listedJobWork.challanNo)
                           : "Edit job work"
                         : undefined
                     }

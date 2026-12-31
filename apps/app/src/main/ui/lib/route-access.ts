@@ -18,7 +18,6 @@ const PAGE_AREA: Readonly<Record<string, readonly AccessArea[]>> = {
   "/orders": ["orders"],
   "/job-work": ["job_work"],
   "/challans": ["challans", "job_work"],
-  "/tracker": ["tracker"],
   "/color-recipes": ["color_recipes"],
   "/masters": ["masters"],
 };

@@ -28,21 +28,13 @@ type RegisterPageDef = {
   name: string;
   path: string;
   actionName?: string;
-  switchToOrders?: boolean;
 };
 
 const PAGES: readonly RegisterPageDef[] = [
   { name: "Masters", path: "/masters", actionName: "Add company" },
-  { name: "Orders (rows)", path: "/orders", actionName: "New order" },
-  {
-    name: "Orders (orders)",
-    path: "/orders",
-    actionName: "New order",
-    switchToOrders: true,
-  },
+  { name: "Orders", path: "/orders", actionName: "New order" },
   { name: "Job work", path: "/job-work", actionName: "New challan" },
   { name: "Challans", path: "/challans", actionName: "New challan" },
-  { name: "Tracker", path: "/tracker" },
   { name: "Color recipes", path: "/color-recipes", actionName: "Add recipe" },
   { name: "Recycle bin", path: "/recycle-bin" },
   { name: "Logs", path: "/logs" },
@@ -158,15 +150,6 @@ async function measurePage(
 async function openAndSettle(page: Page, def: RegisterPageDef) {
   await page.goto(def.path);
   await expect(page.locator(".register-tools").first()).toBeVisible();
-  if (def.switchToOrders) {
-    await page
-      .getByRole("group", { name: "Rows or orders", exact: true })
-      .getByRole("button", { name: "Orders", exact: true })
-      .click();
-    await expect(
-      page.getByRole("group", { name: "Order sections", exact: true }),
-    ).toBeVisible();
-  }
   await expect(page.locator(".ui-skeleton:visible")).toHaveCount(0);
   await expect(page.locator(".register-status-line").first()).toBeVisible();
 }
@@ -257,35 +240,6 @@ test("every list page follows the Master layout order and geometry", async ({
     Math.max(...chipLefts) - Math.min(...chipLefts),
     `chip left edges across pages: ${chipPages.map((m) => `${m.def.name}=${Math.round(m.data.chips.left)}`).join(", ")}`,
   ).toBeLessThanOrEqual(2);
-
-  // Toggling Rows and Orders keeps chips, control line and count line still.
-  const ordersRows = measured.find(
-    (entry) => entry.def.name === "Orders (rows)",
-  );
-  const ordersFull = measured.find(
-    (entry) => entry.def.name === "Orders (orders)",
-  );
-  expect(
-    Math.abs(
-      (ordersRows?.data.chips?.top ?? 0) - (ordersFull?.data.chips?.top ?? 0),
-    ),
-    "Orders chips y stays still across view switch",
-  ).toBeLessThanOrEqual(2);
-  expect(
-    Math.abs(
-      (ordersRows?.data.count?.top ?? 0) - (ordersFull?.data.count?.top ?? 0),
-    ),
-    "Orders count y stays still across view switch",
-  ).toBeLessThanOrEqual(2);
-  if (!isMobile) {
-    expect(
-      Math.abs(
-        (ordersRows?.data.controlLine?.top ?? 0) -
-          (ordersFull?.data.controlLine?.top ?? 0),
-      ),
-      "Orders control line y stays still across view switch",
-    ).toBeLessThanOrEqual(2);
-  }
 });
 
 test("no list page scrolls sideways at 1024 wide or 390 phone", async ({
@@ -325,13 +279,7 @@ test("Job work chips keep positions steady and opening a worker filters lots wit
   await expect(chips).toBeVisible();
   await expect(page.locator(".ui-skeleton:visible")).toHaveCount(0);
 
-  const chipNames = [
-    "With job worker",
-    "Returned",
-    "All",
-    "Rejected",
-    "Job workers",
-  ] as const;
+  const chipNames = ["Job workers", "Returned", "Rejected"] as const;
   const spots: {
     name: string;
     controlTop: number | null;
@@ -368,7 +316,11 @@ test("Job work chips keep positions steady and opening a worker filters lots wit
     ).toBeLessThanOrEqual(2);
   }
 
-  // Opening a job worker lands on With job worker filtered with a removable tag.
+  // Switch back to Job workers so we can open a worker row.
+  await chips.getByRole("button", { name: /^Job workers/ }).click();
+  await expect(page.locator(".ui-skeleton:visible")).toHaveCount(0);
+
+  // Opening a job worker keeps Job workers pressed and filters with a removable tag.
   const firstWorker = page
     .locator(".jw-worker-row button.jw-worker-name-btn, button.jw-worker-card")
     .first();
@@ -379,8 +331,9 @@ test("Job work chips keep positions steady and opening a worker filters lots wit
       )?.trim() ?? "")
     : ((await firstWorker.textContent())?.trim() ?? "");
   await firstWorker.click();
+  await expect(page).toHaveURL(/\?worker=/);
   await expect(
-    chips.getByRole("button", { name: /^With job worker/ }),
+    chips.getByRole("button", { name: /^Job workers/ }),
   ).toHaveAttribute("aria-pressed", "true");
   const tag = page
     .getByRole("group", { name: "Active filters" })
@@ -390,4 +343,5 @@ test("Job work chips keep positions steady and opening a worker filters lots wit
   await expect(tag).toBeVisible();
   await tag.click();
   await expect(tag).toHaveCount(0);
+  await expect(page).not.toHaveURL(/\?worker=/);
 });

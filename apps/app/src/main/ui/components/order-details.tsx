@@ -38,6 +38,7 @@ import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useConfirm } from "./confirm-dialog";
 import { MutedValue } from "./detail-values";
+import { HeadingText, slashTitle } from "./heading-text";
 import { CloseButton } from "./icon-button";
 import { LoadingButton } from "./loading-button";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
@@ -67,7 +68,7 @@ import { useMarkReturned } from "./job-lots/return-sheet";
 import {
   OrderReturnSheetHost,
   findOpenLotIdsForLines,
-} from "./order-rows/lazy-return-sheet";
+} from "./order-board/lazy-return-sheet";
 import {
   emptyOrderRowProgress,
   orderRowHeadline,
@@ -75,10 +76,19 @@ import {
   orderRowStageLabel,
   orderRowStageTone,
   orderRowStatusLine,
-  orderRowSteps,
-} from "./order-rows/order-row-helpers";
-import { primaryAllowed } from "./order-rows/order-row-menu";
+} from "./order-board/order-row-helpers";
+import { primaryAllowed } from "./order-board/order-row-menu";
+import { OrderHistoryDialog } from "./order-history/order-history";
+import {
+  computeOrderRowLeft,
+  computeOrderSummaryTotals,
+  formatHistoryGood,
+  formatHistoryQty,
+  formatWeightDiff,
+  type OrderHistoryRow,
+} from "./order-history/order-history-format";
 import { newChallanHref } from "@/ui/lib/challan-handoff";
+import { todayIso } from "@/ui/lib/date-iso";
 import { useAccess } from "@/ui/hooks/use-access";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/order-details.css";
@@ -208,6 +218,7 @@ export function OrderDetailsPage({
     if (pane) pane.scrollTop = scrolled.current;
   }, []);
   const [returnLineIds, setReturnLineIds] = useState<string[] | null>(null);
+  const [historyRow, setHistoryRow] = useState<OrderHistoryRow | null>(null);
   const quickReturn = useMarkReturned(order.companyId);
   const markLineReturned = async (line: OrderRecord["lines"][number]) => {
     if (quickReturn.isPending) return;
@@ -557,8 +568,7 @@ export function OrderDetailsPage({
     (line) => line.status === "completed" || line.status === "cancelled",
   );
   const primaryAction = active ? "completed" : canReopen ? "reopen" : null;
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const today = todayIso();
   const overdue =
     order.dueDate !== null && order.dueDate < today && order.status === "open";
   const disabled = busy || conflict;
@@ -572,8 +582,24 @@ export function OrderDetailsPage({
     const fresh = linkedLineById.get(line.id)?.progress ?? line.progress;
     return fresh ?? emptyOrderRowProgress(line.targetCones, line.targetKg);
   };
+  const lineWeightDiffOf = (
+    line: OrderRecord["lines"][number],
+  ): number | null => {
+    const fresh = linkedLineById.get(line.id)?.weightDiffKg;
+    if (fresh !== undefined) return fresh;
+    return line.weightDiffKg ?? null;
+  };
   const lineStageOf = (line: OrderRecord["lines"][number]) =>
     computeOrderRowStage(line.status, lineProgressOf(line));
+  const summaryTotals = computeOrderSummaryTotals(
+    lines.map((line) => ({
+      status: line.status,
+      targetCones: line.targetCones,
+      targetKg: line.targetKg,
+      progress: lineProgressOf(line),
+      weightDiffKg: lineWeightDiffOf(line),
+    })),
+  );
   const linkedRecords = linkedQuery.data?.linkedRecords ?? [];
   const hasCancellable = lines.some((line) => line.status !== "cancelled");
   const primary =
@@ -877,14 +903,144 @@ export function OrderDetailsPage({
     return items;
   };
 
-  const orderTitle = `${formatOrderNumber(order.number)} · ${order.partyName}`;
+  const orderTitle = slashTitle(
+    formatOrderNumber(order.number),
+    order.partyName,
+  );
+
+  const renderFigures = (
+    figures: {
+      orderedCones: number | null;
+      orderedKg: number | null;
+      sentCones: number;
+      sentKg: number;
+      goodCones: number;
+      goodKg: number;
+      rejectedOpenCones: number;
+      lostCones: number;
+      lostKg: number;
+      deliveredCones: number;
+      deliveredKg: number;
+      leftCones: number | null;
+      leftKg: number | null;
+      weightDiffKg: number | null;
+      counted: boolean;
+      hasReturn: boolean;
+    },
+    label: string,
+  ) => {
+    const ordered = formatHistoryQty(figures.orderedCones, figures.orderedKg);
+    const sent = formatHistoryQty(figures.sentCones, figures.sentKg, {
+      zeroAsDash: false,
+    });
+    const good = formatHistoryGood(figures);
+    const lost = formatHistoryQty(
+      figures.lostCones > 0 ? figures.lostCones : figures.lostKg > 0 ? null : 0,
+      figures.lostKg > 0 ? figures.lostKg : null,
+      { zeroAsDash: false },
+    );
+    const delivered = formatHistoryQty(
+      figures.deliveredCones,
+      figures.deliveredKg,
+    );
+    const left = formatHistoryQty(figures.leftCones, figures.leftKg);
+    const weightDiff = formatWeightDiff(figures.weightDiffKg, {
+      uncounted: figures.hasReturn && !figures.counted,
+    });
+    const items = [
+      {
+        label: "Ordered",
+        primary: ordered.primary,
+        secondary: ordered.secondary,
+        muted: ordered.muted,
+      },
+      {
+        label: "Sent",
+        primary: sent.primary,
+        secondary: sent.secondary,
+        muted: sent.muted,
+      },
+      {
+        label: "Good",
+        primary: good.primary,
+        secondary: good.secondary,
+        muted: good.muted,
+      },
+      {
+        label: "Rejected",
+        primary: fmtInt(figures.rejectedOpenCones),
+        secondary: null,
+        muted: false,
+        tone: figures.rejectedOpenCones > 0 ? ("reject" as const) : undefined,
+      },
+      {
+        label: "Lost",
+        primary: lost.primary,
+        secondary: lost.secondary,
+        muted: lost.muted,
+        tone:
+          figures.lostCones > 0 || figures.lostKg > 0
+            ? ("lost" as const)
+            : undefined,
+      },
+      {
+        label: "Delivered",
+        primary: delivered.primary,
+        secondary: delivered.secondary,
+        muted: delivered.muted,
+      },
+      {
+        label: "Left",
+        primary: left.primary,
+        secondary: left.secondary,
+        muted: left.muted,
+      },
+      {
+        label: "Weight diff",
+        primary: weightDiff.text,
+        secondary: null,
+        muted: weightDiff.muted,
+      },
+    ];
+    return (
+      <dl className="order-detail-figures" aria-label={label}>
+        {items.map((item) => (
+          <div key={item.label} className="order-detail-figure">
+            <dt>{item.label}</dt>
+            <dd>
+              <span
+                className="order-detail-figure-value"
+                data-muted={item.muted ? "true" : undefined}
+                data-tone={item.tone}
+              >
+                {item.primary}
+              </span>
+              {item.secondary && (
+                <span className="order-detail-figure-sub">
+                  {item.secondary}
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    );
+  };
 
   const renderRowCards = () => (
     <div className="order-detail-row-list">
       {lines.map((line, index) => {
         const lineProgress = lineProgressOf(line);
+        const weightDiffKg = lineWeightDiffOf(line);
         const stage = lineStageOf(line);
-        const steps = orderRowSteps(lineProgress);
+        const isCancelled = stage === "cancelled";
+        const left = computeOrderRowLeft(
+          line.status,
+          line.targetCones,
+          line.targetKg,
+          lineProgress.deliveredCones,
+          lineProgress.deliveredKg,
+        );
         const statusLine = orderRowStatusLine({
           status: line.status,
           stage,
@@ -903,7 +1059,37 @@ export function OrderDetailsPage({
           colorName: line.colorName,
           denier: line.denier,
         });
-        const isCancelled = stage === "cancelled";
+        const rowFigures = {
+          orderedCones: isCancelled ? null : line.targetCones,
+          orderedKg: isCancelled ? null : line.targetKg,
+          sentCones: lineProgress.sentCones,
+          sentKg: lineProgress.sentKg,
+          goodCones: lineProgress.goodCones,
+          goodKg: lineProgress.goodKg,
+          rejectedOpenCones: lineProgress.rejectedOpenCones,
+          lostCones: lineProgress.lostCones,
+          lostKg: lineProgress.lostKg,
+          deliveredCones: lineProgress.deliveredCones,
+          deliveredKg: lineProgress.deliveredKg,
+          leftCones: left.leftCones,
+          leftKg: left.leftKg,
+          weightDiffKg,
+          counted: lineProgress.counted,
+          hasReturn: lineProgress.hasReturn,
+        };
+        const openHistory = () =>
+          setHistoryRow({
+            id: line.id,
+            orderId: order.id,
+            date: order.date,
+            refNo: formatOrderNumber(order.number),
+            partyName: order.partyName,
+            denier: line.denier,
+            colorId: line.colorId,
+            colorName: line.colorName,
+            ...rowFigures,
+            stage,
+          });
         return (
           <article
             key={line.id}
@@ -939,23 +1125,7 @@ export function OrderDetailsPage({
               </div>
             </div>
 
-            <div className="order-row-steps" aria-label="Row progress">
-              {steps.map((step) => (
-                <div
-                  key={step.key}
-                  className="order-row-step"
-                  data-state={step.state}
-                >
-                  <div className="order-row-step-value-row">
-                    <span className="order-row-step-value">{step.value}</span>
-                    {step.sub && (
-                      <span className="order-row-step-sub">{step.sub}</span>
-                    )}
-                  </div>
-                  <span className="order-row-step-label">{step.label}</span>
-                </div>
-              ))}
-            </div>
+            {renderFigures(rowFigures, `Figures for row ${index + 1}`)}
 
             <div className="order-row-foot">
               <p className="order-row-now" data-tone={statusLine.tone}>
@@ -973,6 +1143,14 @@ export function OrderDetailsPage({
                 )}
               </p>
               <div className="order-row-foot-actions">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={openHistory}
+                >
+                  History
+                </Button>
                 {canPrimary && (
                   <Button
                     type="button"
@@ -1059,6 +1237,11 @@ export function OrderDetailsPage({
           </div>
         )}
       </dl>
+      {lines.some((line) => line.status !== "cancelled") && (
+        <div className="order-detail-summary-totals">
+          {renderFigures(summaryTotals, "Order totals")}
+        </div>
+      )}
     </section>
   );
 
@@ -1076,6 +1259,14 @@ export function OrderDetailsPage({
             void linkedQuery.refetch();
             void onReload().catch(() => undefined);
           }}
+        />
+      ) : null}
+      {historyRow ? (
+        <OrderHistoryDialog
+          companyId={order.companyId}
+          row={historyRow}
+          linkedRecords={linkedRecords}
+          onClose={() => setHistoryRow(null)}
         />
       ) : null}
     </>
@@ -1108,7 +1299,7 @@ export function OrderDetailsPage({
               tabIndex={-1}
               className="settings-dialog-section-title"
             >
-              {orderTitle}
+              <HeadingText text={orderTitle} />
             </h1>
             <DialogClose
               render={

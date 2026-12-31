@@ -41,8 +41,8 @@ const paramsSchema = object({
 const PICKER_AREAS: Record<MasterKind, AccessArea[]> = {
   company: ["challans", "job_work"],
   party: ["orders", "job_work", "challans"],
-  quality: ["orders", "job_work", "challans", "tracker", "color_recipes"],
-  color: ["orders", "job_work", "challans", "tracker", "color_recipes"],
+  quality: ["orders", "job_work", "challans", "color_recipes"],
+  color: ["orders", "job_work", "challans", "color_recipes"],
   tare_item: ["job_work", "challans"],
 };
 

@@ -133,12 +133,12 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
   }
 
   private drawerIsMoving(): boolean {
-    const shell = this.stageRef.current?.closest(".app-shell-root");
-    return (
-      this.props.phone &&
-      !!shell?.matches(
-        '[data-drawer-open="true"], [data-drawer-moving="true"], [data-drawer-swiping]',
-      )
+    if (!this.props.phone) return false;
+    const doc = this.stageRef.current?.ownerDocument;
+    return Boolean(
+      doc?.querySelector(
+        ".shell-nav-drawer:is([data-open], [data-swiping], [data-ending-style])",
+      ),
     );
   }
 

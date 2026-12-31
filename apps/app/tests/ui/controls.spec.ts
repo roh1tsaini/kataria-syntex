@@ -1,3 +1,4 @@
+import { addOpenOrders } from "./fixtures/app";
 import {
   test as base,
   expect,
@@ -106,16 +107,15 @@ test("the order toolbar lines up on wide and phone floating controls never overl
   await expect(
     page
       .locator(
-        ".order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
       )
       .first(),
   ).toBeVisible();
   if (!isMobile) {
     const controls = [
-      page.getByRole("searchbox", { name: "Search order rows" }),
+      page.getByRole("searchbox", { name: "Search orders" }),
       page.getByRole("combobox", { name: "Sort records" }),
       page.getByRole("button", { name: "Filters", exact: true }),
-      page.getByRole("group", { name: "Rows or orders", exact: true }),
       create,
     ];
     const centers: number[] = [];
@@ -368,6 +368,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   page,
   sampleApi,
 }) => {
+  await addOpenOrders(sampleApi, 6);
   const names = Array.from(
     { length: 24 },
     (_, index) =>
@@ -391,7 +392,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   await page.goto("/orders");
   const initialWidth = page.viewportSize()?.width ?? 1440;
   const search = page.getByRole("searchbox", {
-    name: "Search order rows",
+    name: "Search orders",
     includeHidden: true,
   });
   if (initialWidth >= 768) await expect(search).toBeVisible();
@@ -566,7 +567,7 @@ test("sort pickers open as in-context lists that keep the register and draft vis
   // Wide keeps a register search draft behind the list. Phone has no register
   // field of its own, so only the wide path has words to keep.
   const search = page.getByRole("searchbox", {
-    name: "Search order rows",
+    name: "Search orders",
     includeHidden: true,
   });
   if (!phone) await search.fill("sort-draft-query");

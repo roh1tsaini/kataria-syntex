@@ -28,21 +28,10 @@ import {
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
+import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { PageLayout } from "@/ui/components/page-layout";
-import {
-  OrderRowsSkeleton,
-  PendingNeedChips,
-  orderRowsListKey,
-  parseOrderRowNeed,
-} from "@/ui/components/order-rows/order-rows-skeleton";
-import {
-  ORDER_ROW_NEED_DEFS,
-  type OrderRowNeedFilter,
-} from "@/ui/components/order-rows/order-row-helpers";
 import { keptView } from "@/lib/restart-views";
 import { WorkTabIdContext } from "@/ui/lib/tab-work-state";
-import { OrdersModeSwitch } from "@/ui/components/order-rows/orders-mode-switch";
-import { useOrdersMode } from "@/ui/components/order-rows/use-orders-mode";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { PageHeader } from "@/ui/components/page-header";
 import {
@@ -53,14 +42,18 @@ import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { Skeleton } from "@/ui/components/motion";
 import {
   HistoryRowsSkeleton,
+  HomeLaneChipsSkeleton,
   HomeLanesSkeleton,
   JobWorkChipsSkeleton,
   JobWorkPhoneSearchSkeleton,
   JobWorkersSkeleton,
+  OrdersListSkeleton,
   RejectRowsSkeleton,
-  TrackerRowsSkeleton,
+  homeLaneKey,
   jobWorkListKey,
   jobWorkSkeletonKind,
+  useBoardThreeColumns,
+  type HomeLaneId,
   type JobWorkTab,
 } from "@/ui/components/flow-skeletons";
 import {
@@ -69,12 +62,6 @@ import {
   PendingChallanChips,
   challanListKey,
 } from "@/ui/components/challan-chips";
-import {
-  TotalsStrip,
-  TrackerViewChips,
-  trackerTotalsForView,
-  type TrackerView,
-} from "@/ui/components/tracker/totals-strip";
 import { loadedLabels, loadingRows } from "@/ui/lib/loaded-shape";
 import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
 import {
@@ -285,25 +272,75 @@ const MASTER_SEARCH: Record<MasterKind, string> = {
 type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
 
 function HomeSkeleton() {
-  // Without Orders, Home holds no lists to wait for.
+  // Without Orders, Home holds no board to wait for.
+  const phone = useFormFactor();
+  const threeColumns = useBoardThreeColumns();
+  const tabId = useContext(WorkTabIdContext);
+  const [params] = useSearchParams();
   const orders = useAccess("orders").view;
   const send = useAccess("job_work").edit;
   const deliver = useAccess("challans").edit;
   const mastersEdit = useAccess("masters").edit;
   const ordersEdit = useAccess("orders").edit;
+  const selectable = send || deliver;
+  const laneParam = params.get("lane");
+  const urlLane: HomeLaneId | null =
+    laneParam === "to_send" ||
+    laneParam === "at_worker" ||
+    laneParam === "ready"
+      ? laneParam
+      : null;
+  const activeLane = keptView<HomeLaneId>(
+    tabId,
+    "/:lane",
+    urlLane ?? "to_send",
+  );
   return (
     <div className="work-page-host">
-      <PageLayout width="wide" role="status" aria-label="Loading Home…">
+      <PageLayout
+        width="wide"
+        className={orders ? "home-board-layout" : undefined}
+        role="status"
+        aria-label="Loading Home…"
+      >
         <StaticPageHeader title="Home" />
         {orders ? (
-          <HomeLanesSkeleton
-            canAct={{ to_send: send, at_worker: send, ready: deliver }}
-            start={{
-              addParty: mastersEdit,
-              addDenier: mastersEdit,
-              makeOrder: ordersEdit,
-            }}
-          />
+          <>
+            <PendingRegisterToolbar
+              title="Home"
+              srOnlyTitle
+              searchLabel="Search order rows"
+              placeholder="Search party, order, denier, color"
+              sortLabel="Due date: earliest first"
+              sortChars={"Due date: earliest first".length}
+              hideCount={threeColumns}
+              lead={
+                !threeColumns ? (
+                  <HomeLaneChipsSkeleton active={activeLane} />
+                ) : undefined
+              }
+              countEnd={
+                phone &&
+                selectable &&
+                loadingRows(homeLaneKey(activeLane), 3, 5) > 0 ? (
+                  <Button type="button" size="sm" variant="outline" disabled>
+                    Select
+                  </Button>
+                ) : undefined
+              }
+            />
+            <HomeLanesSkeleton
+              canAct={{ to_send: send, at_worker: send, ready: deliver }}
+              selectable={selectable}
+              activeLane={activeLane}
+              threeColumns={threeColumns}
+              start={{
+                addParty: mastersEdit,
+                addDenier: mastersEdit,
+                makeOrder: ordersEdit,
+              }}
+            />
+          </>
         ) : (
           <RegisterCard>
             <EmptyLoading />
@@ -636,7 +673,6 @@ export const SHELL_ROUTES = [
   "/orders",
   "/job-work",
   "/challans",
-  "/tracker",
   "/color-recipes",
   "/recycle-bin",
   "/logs",
@@ -653,7 +689,6 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/orders": <OrdersSkeleton />,
   "/job-work": <JobWorkSkeleton />,
   "/challans": <ChallansSkeleton />,
-  "/tracker": <TrackerSkeleton />,
   "/color-recipes": <ColorRecipesSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
   "/logs": <HistorySkeleton />,
@@ -664,79 +699,26 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
 };
 
 function OrdersSkeleton() {
-  const phone = useFormFactor();
   const wide = useWideLayout();
-  const [params] = useSearchParams();
+  const compactDesktop = useCompactDesktopList();
   const tabId = useContext(WorkTabIdContext);
-  const { mode } = useOrdersMode();
   const orders = useAccess("orders").edit;
-  const send = useAccess("job_work").edit;
-  const deliver = useAccess("challans").edit;
-  const canSelect = send || deliver;
-  const modeSwitch = <OrdersModeSwitch value={mode} disabled />;
   const newOrder = orders ? { icon: Plus, label: "New order" } : undefined;
-  const rawStatus = keptView<string>(tabId, "/orders:status", "");
+  const rawStatus = keptView<string>(tabId, "/orders:status", "open");
   const activeStatus =
     rawStatus === "open" ||
     rawStatus === "completed" ||
     rawStatus === "cancelled"
       ? rawStatus
-      : "";
+      : "open";
   const statusChipsRef = useSectionChipsScroll(activeStatus);
   const actions =
     wide && newOrder ? <StaticPageActions action={newOrder} /> : undefined;
-  if (mode === "rows") {
-    const needParam = params.get("needs");
-    const hasNeedParam =
-      needParam !== null &&
-      ORDER_ROW_NEED_DEFS.some((def) => def.id === needParam);
-    const need = parseOrderRowNeed(
-      hasNeedParam
-        ? needParam
-        : keptView<OrderRowNeedFilter>(tabId, "/orders:need", "all_open"),
-    );
-    return (
-      <PageLayout role="status" aria-label="Loading orders…">
-        <StaticPageHeader title="Orders" action={wide ? undefined : newOrder} />
-        <section className="register-section" aria-hidden>
-          <PendingRegisterToolbar
-            viewControl={modeSwitch}
-            actions={actions}
-            title="Orders"
-            srOnlyTitle
-            searchLabel="Search order rows"
-            placeholder="Search party, order, denier, color"
-            sortChars={"Due date: earliest first".length}
-            lead={<PendingNeedChips active={need} />}
-            figures={
-              phone ? (
-                <div className="orders-phone-top-row">
-                  {modeSwitch}
-                  {canSelect && loadingRows(orderRowsListKey(need)) > 0 && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="orders-select-toggle"
-                      disabled
-                    >
-                      Select
-                    </Button>
-                  )}
-                </div>
-              ) : undefined
-            }
-          />
-          <OrderRowsSkeleton view="rows" need={need} />
-        </section>
-      </PageLayout>
-    );
-  }
   return (
     <PageLayout role="status" aria-label="Loading orders…">
       <StaticPageHeader title="Orders" action={wide ? undefined : newOrder} />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
-          viewControl={modeSwitch}
           actions={actions}
           title="Orders"
           srOnlyTitle
@@ -749,13 +731,12 @@ function OrdersSkeleton() {
               className="section-chips register-section-chips"
             >
               {[
-                { id: "", label: "All" },
                 { id: "open", label: "Open" },
                 { id: "completed", label: "Completed" },
                 { id: "cancelled", label: "Cancelled" },
               ].map(({ id, label }) => (
                 <span
-                  key={label}
+                  key={id}
                   className="section-chip"
                   aria-current={id === activeStatus ? "page" : undefined}
                 >
@@ -765,27 +746,18 @@ function OrdersSkeleton() {
               ))}
             </div>
           }
-          figures={
-            phone ? (
-              <div className="orders-phone-top-row">{modeSwitch}</div>
-            ) : undefined
-          }
         />
-        <OrderRowsSkeleton view="orders" />
+        <OrdersListSkeleton lines={compactDesktop} showActions={orders} />
       </section>
     </PageLayout>
   );
 }
 
 function keptJobWorkTab(tabId: string | null): JobWorkTab {
-  const saved = keptView<string>(tabId, "/job-work:filter", "out");
-  return saved === "out" ||
-    saved === "returned" ||
-    saved === "all" ||
-    saved === "rejected" ||
-    saved === "workers"
+  const saved = keptView<string>(tabId, "/job-work:filter", "workers");
+  return saved === "workers" || saved === "returned" || saved === "rejected"
     ? saved
-    : "out";
+    : "workers";
 }
 
 function JobWorkSkeleton() {
@@ -793,7 +765,11 @@ function JobWorkSkeleton() {
   const wide = useWideLayout();
   const canEdit = useAccess("job_work").edit;
   const tabId = useContext(WorkTabIdContext);
+  const [params] = useSearchParams();
+  const hasWorker = Boolean(params.get("worker")?.trim());
   const tab = keptJobWorkTab(tabId);
+  const effectiveTab: JobWorkTab = hasWorker ? "workers" : tab;
+  const showFilters = hasWorker || effectiveTab === "returned";
   const newChallan = canEdit ? { icon: Plus, label: "New challan" } : undefined;
   return (
     <PageLayout width="wide" role="status" aria-label="Loading job work…">
@@ -805,7 +781,7 @@ function JobWorkSkeleton() {
         <PendingRegisterToolbar
           title="Job work"
           srOnlyTitle
-          showFilters={false}
+          showFilters={showFilters}
           showSort={false}
           searchLabel="Search lots"
           placeholder="Search lot, denier, color or worker"
@@ -814,12 +790,20 @@ function JobWorkSkeleton() {
               <StaticPageActions action={newChallan} />
             ) : undefined
           }
-          lead={<JobWorkChipsSkeleton tab={tab} />}
+          lead={<JobWorkChipsSkeleton tab={effectiveTab} />}
           figures={phone ? <JobWorkPhoneSearchSkeleton /> : undefined}
         />
-        {tab === "rejected" ? (
+        {hasWorker ? (
+          <RegisterCard>
+            <RegisterRowsSkeleton
+              kind={jobWorkSkeletonKind("out", canEdit)}
+              list={jobWorkListKey("out")}
+              label="Loading job work lots…"
+            />
+          </RegisterCard>
+        ) : effectiveTab === "rejected" ? (
           <RejectRowsSkeleton canEdit={canEdit} />
-        ) : tab === "workers" ? (
+        ) : effectiveTab === "workers" ? (
           phone ? (
             <JobWorkersSkeleton />
           ) : (
@@ -830,8 +814,8 @@ function JobWorkSkeleton() {
         ) : (
           <RegisterCard>
             <RegisterRowsSkeleton
-              kind={jobWorkSkeletonKind(tab, canEdit)}
-              list={jobWorkListKey(tab)}
+              kind={jobWorkSkeletonKind("returned", canEdit)}
+              list={jobWorkListKey("returned")}
               label="Loading job work lots…"
             />
           </RegisterCard>
@@ -914,57 +898,6 @@ function ChallansSkeleton() {
             label="Loading challan rows…"
           />
         </RegisterCard>
-      </section>
-    </PageLayout>
-  );
-}
-
-function keptTrackerView(tabId: string | null): TrackerView {
-  const saved = keptView<string>(tabId, "/tracker:view", "orders");
-  return saved === "orders" || saved === "workers" || saved === "noOrder"
-    ? saved
-    : "orders";
-}
-
-function TrackerSkeleton() {
-  const tabId = useContext(WorkTabIdContext);
-  const view = keptTrackerView(tabId);
-  const totalsLabel =
-    view === "workers"
-      ? "Job worker totals"
-      : view === "noOrder"
-        ? "No order totals"
-        : "Filtered totals";
-  const placeholder =
-    view === "workers"
-      ? "Search job worker"
-      : view === "noOrder"
-        ? "Search lot, worker, denier or color"
-        : "Search party, order, denier or color";
-  return (
-    <PageLayout
-      width="wide"
-      className="tracker-page"
-      role="status"
-      aria-label="Loading tracker…"
-    >
-      <StaticPageHeader title="Tracker" />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          title="Tracker"
-          srOnlyTitle
-          searchLabel="Search tracker"
-          placeholder={placeholder}
-          lead={<TrackerViewChips value={view} />}
-          figures={
-            <TotalsStrip
-              items={trackerTotalsForView(view)}
-              label={totalsLabel}
-              loading
-            />
-          }
-        />
-        <TrackerRowsSkeleton view={view} />
       </section>
     </PageLayout>
   );

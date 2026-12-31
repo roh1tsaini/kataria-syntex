@@ -86,8 +86,7 @@ jobWorkRoute.get("/past-cones", requireView("job_work"), async (c) => {
   );
 });
 
-/** Tracker compares the same figures by job worker. */
-jobWorkRoute.get("/workers", requireView("job_work", "tracker"), async (c) => {
+jobWorkRoute.get("/workers", requireView("job_work"), async (c) => {
   const query = companyQuery.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request", 400);
   return c.json(await listJobWorkWorkers(getDb(c.env), query.data.company));
@@ -99,10 +98,10 @@ jobWorkRoute.get("/rejects", requireView("job_work"), async (c) => {
   return c.json(await listJobWorkRejects(getDb(c.env), query.data.company));
 });
 
-/** Also offers returned lots inside the Challan form and tells the Tracker story. */
+/** Also serves returned lots in the Challan form and a row history in Orders. */
 jobWorkRoute.get(
   "/lots",
-  requireView("job_work", "challans", "tracker"),
+  requireView("orders", "job_work", "challans"),
   async (c) => {
     const query = jobWorkLotsQuerySchema.safeParse(c.req.query());
     if (!query.success) return apiError(c, "invalid_request", 400);

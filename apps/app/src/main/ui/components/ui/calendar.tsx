@@ -1,3 +1,4 @@
+import { todayIso } from "../../lib/date-iso";
 import {
   useEffect,
   useId,
@@ -78,7 +79,8 @@ function Calendar({
   onSelect,
   className,
 }: CalendarProps) {
-  const today = new Date();
+  const [year0, month0, day0] = todayIso().split("-").map(Number);
+  const today = localDate(year0, month0 - 1, day0);
   const headingId = useId();
   const [focused, setFocused] = useState(() => selected ?? today);
   const focusPending = useRef(false);

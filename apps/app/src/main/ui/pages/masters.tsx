@@ -1,3 +1,4 @@
+import { slashTitle } from "@/ui/components/heading-text";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import { MASTER_NOUNS } from "@/ui/lib/register-nouns";
@@ -766,7 +767,7 @@ export function MastersPage() {
     if (layer.id && !record) {
       // The heading of the layer being opened is static per list and mode,
       // so the loading popup already shows it.
-      const loadingTitle = `${layer.id ? "Edit" : "Add"} ${list.singular}`;
+      const loadingTitle = slashTitle(`Edit ${list.singular}`, "…");
       return (
         <MasterLoadingDialog
           key={`${layer.kind}:${index}`}
@@ -827,7 +828,7 @@ export function MastersPage() {
             <MasterLoadingDialog
               kind={kind}
               editing
-              title={`Edit ${list.singular}`}
+              title={slashTitle(`Edit ${list.singular}`, record.name)}
               onBack={() => closeLayers(index)}
             />
           }

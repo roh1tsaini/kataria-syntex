@@ -18,10 +18,39 @@ const menuName = {
   includeHidden: true,
 } as const;
 
-async function pageOffset(page: Page) {
+async function drawerRight(page: Page) {
   return page
-    .locator(".app-shell-col")
-    .evaluate((element) => element.getBoundingClientRect().x);
+    .locator(".shell-nav-drawer")
+    .evaluate((element) => element.getBoundingClientRect().right);
+}
+
+async function pageColumnState(page: Page) {
+  return page.locator(".app-shell-col").evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const before = getComputedStyle(element, "::before");
+    const after = getComputedStyle(element, "::after");
+    return {
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+      topLeft: style.borderTopLeftRadius,
+      bottomLeft: style.borderBottomLeftRadius,
+      topRight: style.borderTopRightRadius,
+      bottomRight: style.borderBottomRightRadius,
+      transform: style.transform,
+      shadow: style.boxShadow,
+      willChange: style.willChange,
+      beforeContent: before.content,
+      afterContent: after.content,
+      hasActive: element.hasAttribute("data-active"),
+    };
+  });
+}
+
+function expectedDrawerWidth(viewportWidth: number) {
+  return Math.min(viewportWidth * 0.85, 360);
 }
 
 async function touch(
@@ -44,19 +73,21 @@ async function nextFrames(page: Page) {
   );
 }
 
-/** One sampled frame of a close: the page column's shape and its single
- *  navigation circle, which travels on the card at full opacity. */
+/** One sampled frame of a close: the single navigation circle stays opaque
+ *  and the page column never turns into a card while the panel slides shut. */
 type NavFrame = {
   circles: number;
   triggerOpacity: number;
-  moving: boolean;
-  radiusLeft: number;
-  overflow: string;
-  shadow: string;
-  transform: string;
+  drawerRight: number;
+  drawerOpen: boolean;
+  drawerEnding: boolean;
+  colRadiusLeft: number;
+  colShadow: string;
+  colTransform: string;
+  colWillChange: string;
 };
 
-/** Starts a per-frame recorder of the page column and its navigation circle. */
+/** Starts a per-frame recorder of the drawer panel, page column and menu circle. */
 async function startNavLog(page: Page) {
   await page.evaluate(() => {
     const host = window as unknown as {
@@ -77,16 +108,19 @@ async function startNavLog(page: Page) {
     const sample = () => {
       const trigger = document.querySelector(".mobile-nav-trigger");
       const column = document.querySelector(".app-shell-col");
-      if (!trigger || !column) throw new Error("Missing shell");
+      const drawer = document.querySelector(".shell-nav-drawer");
+      if (!trigger || !column || !drawer) throw new Error("Missing shell");
       const style = getComputedStyle(column);
       frames.push({
         circles: painted(trigger) ? 1 : 0,
         triggerOpacity: Number(getComputedStyle(trigger).opacity),
-        moving: column.classList.contains("drawer-moving"),
-        radiusLeft: Number.parseFloat(style.borderTopLeftRadius) || 0,
-        overflow: style.overflow,
-        shadow: style.boxShadow,
-        transform: style.transform,
+        drawerRight: drawer.getBoundingClientRect().right,
+        drawerOpen: drawer.hasAttribute("data-open"),
+        drawerEnding: drawer.hasAttribute("data-ending-style"),
+        colRadiusLeft: Number.parseFloat(style.borderTopLeftRadius) || 0,
+        colShadow: style.boxShadow,
+        colTransform: style.transform,
+        colWillChange: style.willChange,
       });
     };
     sample();
@@ -134,9 +168,9 @@ async function waitNavFrames(page: Page, count: number) {
   );
 }
 
-/** One close route, asserted on every frame it was logged for: the one Menu
- *  circle stays at full strength on the page card, and the landed page drops
- *  its transform, rounded left corners, clip and shadow. */
+/** One close route, asserted on every frame it was logged for: the menu circle
+ *  stays opaque, the page column stays completely flat and still, and the panel
+ *  stays closed across 60+ frames after landing. */
 function expectSettledClose(frames: NavFrame[]) {
   expect(frames.length, "the log holds the whole close").toBeGreaterThan(65);
   for (const [index, frame] of frames.entries()) {
@@ -146,32 +180,37 @@ function expectSettledClose(frames: NavFrame[]) {
     ).toBe(1);
     expect(
       frame.triggerOpacity,
-      `frame ${index} keeps the Menu circle opaque on the card`,
+      `frame ${index} keeps the Menu circle opaque`,
     ).toBe(1);
+    expect(frame.colRadiusLeft, `frame ${index} keeps square column`).toBe(0);
+    expect(frame.colShadow, `frame ${index} keeps no column shadow`).toBe(
+      "none",
+    );
+    expect(frame.colTransform, `frame ${index} keeps no column transform`).toBe(
+      "none",
+    );
+    expect(
+      frame.colWillChange,
+      `frame ${index} keeps no column will-change`,
+    ).toBe("auto");
   }
   const atRest = (frame: NavFrame) =>
-    !frame.moving &&
-    frame.radiusLeft === 0 &&
-    frame.overflow !== "clip" &&
-    frame.shadow === "none" &&
-    frame.transform === "none";
+    !frame.drawerOpen && !frame.drawerEnding && frame.drawerRight <= 0;
   let landed = -1;
   for (const [index, frame] of frames.entries()) {
     if (!atRest(frame)) landed = index;
   }
-  expect(landed, "the page lands inside the log").toBeGreaterThan(-1);
+  expect(landed, "the drawer lands inside the log").toBeGreaterThan(-1);
   const settled = frames.slice(landed + 1);
   expect(
     settled.length,
-    "the landed page holds its shape across 60+ frames",
+    "the landed drawer stays closed across 60+ frames",
   ).toBeGreaterThanOrEqual(60);
   for (const frame of settled) {
     expect(frame.triggerOpacity).toBe(1);
-    expect(frame.moving).toBe(false);
-    expect(frame.radiusLeft).toBe(0);
-    expect(frame.overflow).not.toBe("clip");
-    expect(frame.shadow).toBe("none");
-    expect(frame.transform).toBe("none");
+    expect(frame.drawerOpen).toBe(false);
+    expect(frame.drawerEnding).toBe(false);
+    expect(frame.drawerRight).toBeLessThanOrEqual(0);
   }
 }
 
@@ -187,7 +226,9 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.goto("/orders");
   // Loaded rows mean the real shell has replaced the boot frame.
   await expect(
-    page.locator(".order-row-line[data-row-id], .order-row-card[data-row-id]"),
+    page.locator(
+      ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+    ),
   ).not.toHaveCount(0);
 });
 
@@ -202,7 +243,6 @@ test("sidebar and drawer links keep the shell while pages change", async ({
     ["Masters", "/masters"],
     ["Color recipes", "/color-recipes"],
     ["Job work", "/job-work"],
-    ["Tracker", "/tracker"],
     ["Home", "/"],
     ["Orders", "/orders"],
   ]) {
@@ -212,7 +252,10 @@ test("sidebar and drawer links keep the shell while pages change", async ({
       .filter({ visible: true })
       .click();
     await expect(page).toHaveURL(new RegExp(`${path === "/" ? "/$" : path}`));
-    if (isMobile) await expect.poll(() => pageOffset(page)).toBe(0);
+    if (isMobile)
+      await expect(
+        page.getByRole("dialog", { name: "Main navigation" }),
+      ).toBeHidden();
     await expect(page.locator(".app-shell-col")).toHaveAttribute(
       "data-shell-identity",
       "original",
@@ -227,7 +270,6 @@ const WORKSPACE_NAV = [
   ["Orders", "/orders"],
   ["Job work", "/job-work"],
   ["Challans", "/challans"],
-  ["Tracker", "/tracker"],
 ] as const;
 
 /** Every Manage row, in navigation order, with the route it opens. */
@@ -303,7 +345,7 @@ test("navigation lists Workspace and Manage groups in the wide sidebar and phone
     sidebar.getByRole("link", { name: "Job work", exact: true }),
   ).toBeVisible();
   await expect(
-    sidebar.getByRole("link", { name: "Tracker", exact: true }),
+    sidebar.getByRole("link", { name: "Challans", exact: true }),
   ).toBeVisible();
 });
 
@@ -405,24 +447,93 @@ test("a delayed destination keeps the shell visible while loading", async ({
   ).toBeVisible();
 });
 
-/** The page strip beside the open menu is its Menu circle plus equal margins. */
-async function expectCenteredMenuCircle(page: Page) {
+/** Verifies the sliding panel matches `min(85vw, 360px)`, uses rounded right
+ *  corners with a right hairline, and sits above the full-viewport scrim. */
+async function expectOverlayPanelShape(page: Page) {
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const menu = document.querySelector(".shell-nav-drawer");
-        const circle = document.querySelector(
-          ".mobile-nav-host .mobile-shell-circle",
-        );
-        if (!menu || !circle) return null;
-        const box = circle.getBoundingClientRect();
-        const before = box.left - menu.getBoundingClientRect().right;
-        const after = window.innerWidth - box.right;
-        return before >= 12 && Math.abs(before - after) <= 1;
+        const scrim = document.querySelector(".shell-drawer-scrim");
+        return scrim ? Number(getComputedStyle(scrim).opacity) : -1;
       }),
     )
-    .toBe(true);
+    .toBeCloseTo(1, 2);
+  const shape = await page.evaluate(() => {
+    const panel = document.querySelector(".shell-nav-drawer");
+    const scrim = document.querySelector(".shell-drawer-scrim");
+    if (!panel || !scrim) return null;
+    const pStyle = getComputedStyle(panel);
+    const sStyle = getComputedStyle(scrim);
+    const pRect = panel.getBoundingClientRect();
+    const sRect = scrim.getBoundingClientRect();
+    return {
+      panelWidth: pRect.width,
+      panelLeft: pRect.left,
+      panelHeight: pRect.height,
+      panelZ: Number(pStyle.zIndex) || 0,
+      scrimZ: Number(sStyle.zIndex) || 0,
+      scrimWidth: sRect.width,
+      scrimHeight: sRect.height,
+      topLeft: Number.parseFloat(pStyle.borderTopLeftRadius) || 0,
+      bottomLeft: Number.parseFloat(pStyle.borderBottomLeftRadius) || 0,
+      topRight: Number.parseFloat(pStyle.borderTopRightRadius) || 0,
+      bottomRight: Number.parseFloat(pStyle.borderBottomRightRadius) || 0,
+      borderRightWidth: Number.parseFloat(pStyle.borderRightWidth) || 0,
+      boxShadow: pStyle.boxShadow,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+    };
+  });
+  expect(shape).not.toBeNull();
+  expect(
+    Math.abs(shape!.panelWidth - expectedDrawerWidth(shape!.viewportWidth)),
+  ).toBeLessThanOrEqual(1);
+  expect(shape!.panelLeft).toBeCloseTo(0, 0);
+  expect(shape!.panelHeight).toBeCloseTo(shape!.viewportHeight, 0);
+  expect(shape!.panelZ).toBeGreaterThan(shape!.scrimZ);
+  expect(shape!.scrimWidth).toBeCloseTo(shape!.viewportWidth, 0);
+  expect(shape!.scrimHeight).toBeCloseTo(shape!.viewportHeight, 0);
+  expect(shape!.topLeft).toBe(0);
+  expect(shape!.bottomLeft).toBe(0);
+  expect(shape!.topRight).toBe(40);
+  expect(shape!.bottomRight).toBe(40);
+  expect(shape!.borderRightWidth).toBe(1);
+  expect(shape!.boxShadow).toBe("none");
 }
+
+test("phone menu leaves the page column box and radius identical before, during and after open", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone navigation");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const before = await pageColumnState(page);
+  expect(before.topLeft).toBe("0px");
+  expect(before.bottomLeft).toBe("0px");
+  expect(before.transform).toBe("none");
+  expect(before.shadow).toBe("none");
+  expect(before.willChange).toBe("auto");
+  expect(before.beforeContent).toBe("none");
+  expect(before.afterContent).toBe("none");
+  expect(before.hasActive).toBe(false);
+
+  const menu = page.getByRole("button", menuName).filter({ visible: true });
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await menu.click();
+  await expect(drawer).toBeVisible();
+  const width = await drawer.evaluate((el) => el.getBoundingClientRect().width);
+  await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
+
+  const during = await pageColumnState(page);
+  expect(during).toEqual(before);
+  await expectOverlayPanelShape(page);
+
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
+  const after = await pageColumnState(page);
+  expect(after).toEqual(before);
+});
 
 test("phone drawer traps focus, sits straight on canvas and hands focus back on non-swipe exits", async ({
   page,
@@ -435,25 +546,38 @@ test("phone drawer traps focus, sits straight on canvas and hands focus back on 
   await menu.click();
   await expect(drawer).toBeVisible();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
-  const width = await drawer.evaluate((element) => element.clientWidth);
-  await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
-  await expectCenteredMenuCircle(page);
+  const width = await drawer.evaluate(
+    (element) => element.getBoundingClientRect().width,
+  );
+  await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
+  await expectOverlayPanelShape(page);
 
-  // Top row: wordmark only. Below: scrollable company pill (with account note),
-  // Workspace and Manage rows straight on canvas. Fixed bottom bar: Search
-  // capsule and Settings circle.
+  // Pinned top: wordmark and company pill (outside the scroller). Middle:
+  // Workspace and Manage rows straight on canvas. Pinned bottom: Settings
+  // circle left of Search capsule.
   const header = drawer.locator(".shell-drawer-header");
   await expect(header.locator(".threads-wordmark")).toBeVisible();
   await expect(header.locator("a, button")).toHaveCount(0);
+  const companyInScroller = await drawer
+    .locator(".shell-drawer-scroll .shell-drawer-company")
+    .count();
+  expect(companyInScroller).toBe(0);
   const bottomBar = drawer.locator(".shell-drawer-bottom");
-  await expect(
-    bottomBar.getByRole("button", { name: "Search", exact: true }),
-  ).toBeVisible();
+  const searchButton = bottomBar.getByRole("button", {
+    name: "Search",
+    exact: true,
+  });
+  await expect(searchButton).toBeVisible();
   const settingsLink = bottomBar.getByRole("link", {
     name: "Settings",
     exact: true,
   });
   await expect(settingsLink).toBeVisible();
+  const settingsBox = await settingsLink.boundingBox();
+  const searchBox = await searchButton.boundingBox();
+  expect(settingsBox && searchBox).toBeTruthy();
+  expect(settingsBox!.x + settingsBox!.width).toBeLessThan(searchBox!.x);
+
   const companyPill = drawer
     .locator(".shell-drawer-company")
     .getByRole("combobox", { name: /^Company: / });
@@ -499,11 +623,21 @@ test("phone drawer traps focus, sits straight on canvas and hands focus back on 
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(menu).toBeFocused();
-  await expect.poll(() => pageOffset(page)).toBe(0);
+  await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
 
+  // Scrim tap closes the menu and returns focus to the Menu circle.
   await menu.click();
-  await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
-  await page.mouse.click((page.viewportSize()?.width ?? 390) - 10, 350);
+  await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
+  const tapX = (page.viewportSize()?.width ?? 390) - 10;
+  const hitScrim = await page.evaluate(
+    (x) =>
+      document
+        .elementFromPoint(x, 350)
+        ?.classList.contains("shell-drawer-scrim") ?? false,
+    tapX,
+  );
+  expect(hitScrim).toBe(true);
+  await page.mouse.click(tapX, 350);
   await expect(drawer).toBeHidden();
   await expect(menu).toBeFocused();
   await expect(page).toHaveURL(/\/orders$/);
@@ -511,12 +645,12 @@ test("phone drawer traps focus, sits straight on canvas and hands focus back on 
   await menu.click();
   await page.keyboard.press("Control+k");
   await expect(drawer).toBeHidden();
-  const searchBox = page
+  const searchBoxInput = page
     .locator(".phone-search-bar")
     .getByRole("combobox", { name: "Search", exact: true });
-  await expect(searchBox).toBeFocused();
+  await expect(searchBoxInput).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(searchBox).toBeHidden();
+  await expect(searchBoxInput).toBeHidden();
 
   await menu.click();
   await settingsLink.click();
@@ -527,53 +661,29 @@ test("phone drawer traps focus, sits straight on canvas and hands focus back on 
   ).toHaveText("Settings");
 });
 
-test("every phone close keeps the one circle, uses cheap card styling and skips focus after swipe", async ({
+test("every phone close keeps the one circle, leaves the page untouched and skips focus after swipe", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone navigation");
   await page.setViewportSize({ width: 390, height: 844 });
   const menu = page.locator(".mobile-nav-trigger");
-  const pageColumn = page.locator(".app-shell-col");
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   const cdp = await page.context().newCDPSession(page);
   const open = async () => {
     await menu.click();
     await expect(drawer).toBeVisible();
-    const width = await drawer.evaluate((element) => element.clientWidth);
-    await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+    const width = await drawer.evaluate(
+      (element) => element.getBoundingClientRect().width,
+    );
+    await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
     await expect(menu).toHaveCSS("opacity", "1");
-    const openStyle = await pageColumn.evaluate((el) => {
-      const s = getComputedStyle(el);
-      const before = getComputedStyle(el, "::before");
-      const scroller = el.querySelector(":scope > .shell-scroll");
-      const scrollerStyle = scroller ? getComputedStyle(scroller) : null;
-      return {
-        overflow: s.overflow,
-        willChange: s.willChange,
-        shadow: s.boxShadow,
-        topLeft: Number.parseFloat(s.borderTopLeftRadius) || 0,
-        bottomLeft: Number.parseFloat(s.borderBottomLeftRadius) || 0,
-        topRight: Number.parseFloat(s.borderTopRightRadius) || 0,
-        scrollerRadius: scrollerStyle?.borderTopLeftRadius ?? "",
-        beforeContent: before.content,
-      };
-    });
-    expect(openStyle.overflow).not.toBe("clip");
-    expect(openStyle.overflow).not.toBe("hidden");
-    expect(openStyle.willChange).toBe("transform");
-    expect(openStyle.topLeft).toBeGreaterThan(0);
-    expect(openStyle.bottomLeft).toBeGreaterThan(0);
-    expect(openStyle.topRight).toBe(0);
-    // Hairline ring only, no blurred shadow.
-    expect(openStyle.shadow).toMatch(/0px 0px 0px 1px/);
-    expect(openStyle.scrollerRadius).toBe("0px");
-    expect(openStyle.beforeContent).not.toBe("none");
+    await expectOverlayPanelShape(page);
     return width;
   };
   const settle = async () => {
     await expect(drawer).toBeHidden();
-    await expect(pageColumn).toHaveCSS("transform", "none");
+    await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
     await expect(menu).toHaveCSS("opacity", "1");
     await waitNavFrames(page, 68);
   };
@@ -583,7 +693,6 @@ test("every phone close keeps the one circle, uses cheap card styling and skips 
   await page.keyboard.press("Escape");
   await settle();
   expectSettledClose(await stopNavLog(page));
-  await expect(pageColumn).toHaveCSS("will-change", "transform");
 
   await open();
   await startNavLog(page);
@@ -598,7 +707,7 @@ test("every phone close keeps the one circle, uses cheap card styling and skips 
     await touch(cdp, x);
     await nextFrames(page);
   }
-  expect(await pageOffset(page)).toBeLessThanOrEqual(1);
+  expect(await drawerRight(page)).toBeLessThanOrEqual(1);
   await touch(cdp, -10, "touchEnd");
   await settle();
   expectSettledClose(await stopNavLog(page));
@@ -607,29 +716,24 @@ test("every phone close keeps the one circle, uses cheap card styling and skips 
   await cdp.detach();
 });
 
-test("tapping the page during opening dismisses navigation without activating the page", async ({
+test("tapping the scrim during opening dismisses navigation without activating the page", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone navigation");
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
-  // One real open and close measures the drawer width first.
-  await page.getByRole("button", menuName).filter({ visible: true }).click();
-  await expect(drawer).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
   const position = await page
     .getByRole("button", menuName)
     .filter({ visible: true })
     .evaluate(async (button) => {
-      const content = document.querySelector(".app-shell-col");
-      if (!(button instanceof HTMLButtonElement) || !content)
+      const popup = document.querySelector(".shell-nav-drawer");
+      if (!(button instanceof HTMLButtonElement) || !popup)
         throw new Error("Missing shell");
       button.click();
       const deadline = performance.now() + 2_000;
       while (performance.now() < deadline) {
         await new Promise(requestAnimationFrame);
-        const slide = content
+        const slide = popup
           .getAnimations()
           .find(
             (animation) =>
@@ -639,21 +743,23 @@ test("tapping the page during opening dismisses navigation without activating th
         if (slide) {
           slide.pause();
           slide.currentTime = 40;
-          const popup = document.querySelector(".shell-nav-drawer");
-          if (!popup) throw new Error("Missing navigation");
+          const rect = popup.getBoundingClientRect();
           return {
-            x: content.getBoundingClientRect().x,
-            width: popup.getBoundingClientRect().width,
+            right: rect.right,
+            width: rect.width,
           };
         }
       }
       throw new Error("Navigation did not start moving");
     });
-  expect(position.x).toBeGreaterThan(0);
-  expect(position.x).toBeLessThan(position.width);
-  await page.mouse.click((position.x + position.width) / 2, 350);
+  expect(position.right).toBeGreaterThan(0);
+  expect(position.right).toBeLessThan(position.width);
+  await page.mouse.click(
+    (position.right + (page.viewportSize()?.width ?? 390)) / 2,
+    350,
+  );
   await expect(drawer).toBeHidden();
-  await expect.poll(() => pageOffset(page)).toBe(0);
+  await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
   await expect(page).toHaveURL(/\/orders$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -665,39 +771,55 @@ test("phone swipes follow the finger in both directions and cancel without jumpi
   test.skip(!isMobile, "Touch navigation");
   const cdp = await page.context().newCDPSession(page);
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
-  // One real open and close measures the drawer width first.
-  await page.getByRole("button", menuName).filter({ visible: true }).click();
-  await expect(drawer).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
+  const scrim = page.locator(".shell-drawer-scrim");
+  const col = page.locator(".app-shell-col");
   await touch(cdp, 8, "touchStart");
-  let previous = 0;
+  let previous = -2;
+  let previousOpacity = 0;
   for (const x of [30, 60, 100, 150, 210, 260]) {
     await touch(cdp, x);
     await nextFrames(page);
-    const offset = await pageOffset(page);
-    expect(offset).toBeGreaterThanOrEqual(previous);
-    expect(offset).toBeLessThanOrEqual(x);
-    previous = offset;
+    const right = await drawerRight(page);
+    const opacity = await scrim.evaluate((el) =>
+      Number(getComputedStyle(el).opacity),
+    );
+    expect(right).toBeGreaterThanOrEqual(previous);
+    expect(right).toBeLessThanOrEqual(x + 1);
+    expect(opacity).toBeGreaterThanOrEqual(previousOpacity);
+    expect(opacity).toBeLessThanOrEqual(1);
+    expect(await col.evaluate((el) => el.getBoundingClientRect().x)).toBe(0);
+    previous = right;
+    previousOpacity = opacity;
   }
   expect(previous).toBeGreaterThan(150);
+  // Swipe-opened menu marks itself so arrival stagger stays skipped.
+  await expect(drawer).toHaveAttribute("data-swipe-open", "true");
   await touch(cdp, 260, "touchEnd");
   await expect(drawer).toBeVisible();
-  const width = await drawer.evaluate((element) => element.clientWidth);
-  await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+  const width = await drawer.evaluate(
+    (element) => element.getBoundingClientRect().width,
+  );
+  await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
   await touch(cdp, 230, "touchStart");
   previous = width;
+  previousOpacity = 1;
   for (const x of [210, 180, 140, 100, 50, 10]) {
     await touch(cdp, x);
     await nextFrames(page);
-    const offset = await pageOffset(page);
-    expect(offset).toBeLessThanOrEqual(previous);
-    previous = offset;
+    const right = await drawerRight(page);
+    const opacity = await scrim.evaluate((el) =>
+      Number(getComputedStyle(el).opacity),
+    );
+    expect(right).toBeLessThanOrEqual(previous);
+    expect(opacity).toBeLessThanOrEqual(previousOpacity);
+    expect(await col.evaluate((el) => el.getBoundingClientRect().x)).toBe(0);
+    previous = right;
+    previousOpacity = opacity;
   }
   expect(previous).toBeLessThan(width - 100);
   await touch(cdp, 10, "touchEnd");
   await expect(drawer).toBeHidden();
-  await expect.poll(() => pageOffset(page)).toBe(0);
+  await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
 
   await touch(cdp, 8, "touchStart");
   await touch(cdp, 50);
@@ -708,7 +830,7 @@ test("phone swipes follow the finger in both directions and cancel without jumpi
   await nextFrames(page);
   await touch(cdp, 8, "touchEnd");
   await expect(drawer).toBeHidden();
-  await expect.poll(() => pageOffset(page)).toBe(0);
+  await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
   await cdp.detach();
 });
 
@@ -723,8 +845,10 @@ test("phone drawer still closes fully when reduced motion interrupts the slide",
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await menu.click();
     await expect(drawer).toBeVisible();
-    const width = await drawer.evaluate((element) => element.clientWidth);
-    await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+    const width = await drawer.evaluate(
+      (element) => element.getBoundingClientRect().width,
+    );
+    await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
     if (changeWhileClosing) {
       await page.keyboard.press("Escape");
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -733,7 +857,7 @@ test("phone drawer still closes fully when reduced motion interrupts the slide",
       await page.keyboard.press("Escape");
     }
     await expect(drawer).toBeHidden();
-    await expect.poll(() => pageOffset(page)).toBe(0);
+    await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
   }
 });
 
@@ -752,11 +876,15 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   await menu.click();
   await expect(drawer).toBeVisible();
   expect(
-    await page
-      .locator(".app-shell-col")
-      .evaluate((element) => element.getAnimations().length),
+    await drawer.evaluate((element) => element.getAnimations().length),
   ).toBe(0);
-  // One scroller under the top row holds the company card and both groups.
+  expect(
+    await drawer.locator(".shell-drawer-company").evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { opacity: style.opacity, transform: style.transform };
+    }),
+  ).toEqual({ opacity: "1", transform: "none" });
+  // One scroller between the pinned company pill and the pinned bottom bar.
   const body = drawer.locator(".shell-drawer-scroll");
   const manageLink = drawer
     .locator(".shell-navigation")
@@ -766,9 +894,14 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   await expect
     .poll(() => body.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
-  // The top row and bottom bar stay pinned while the rows scroll between them.
+  // The wordmark, company pill and bottom bar stay pinned while the rows scroll.
   await expect(
     drawer.locator(".shell-drawer-header .threads-wordmark"),
+  ).toBeInViewport();
+  await expect(
+    drawer
+      .locator(".shell-drawer-company")
+      .getByRole("combobox", { name: /^Company: / }),
   ).toBeInViewport();
   await expect(
     drawer
@@ -877,7 +1010,7 @@ test("phone menu scrolls cleanly on a 320px phone at 20px text", async ({
   await page.getByRole("button", menuName).filter({ visible: true }).click();
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   await expect(drawer).toBeVisible();
-  await expectCenteredMenuCircle(page);
+  await expectOverlayPanelShape(page);
 
   const scroller = drawer.locator(".shell-drawer-scroll");
   expect(
@@ -906,6 +1039,55 @@ test("phone menu scrolls cleanly on a 320px phone at 20px text", async ({
   await expect(lastLink).toBeInViewport();
 });
 
+test("top and bottom parts stay put while the middle scrolls at 390x640", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone navigation");
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto("/orders");
+  await page.getByRole("button", menuName).filter({ visible: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(drawer).toBeVisible();
+  const width = await drawer.evaluate(
+    (element) => element.getBoundingClientRect().width,
+  );
+  await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
+
+  const readPinned = () =>
+    drawer.evaluate(() => {
+      const box = (selector: string) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        return rect ? { top: rect.top, bottom: rect.bottom } : null;
+      };
+      return {
+        header: box(".shell-drawer-header"),
+        company: box(".shell-drawer-company"),
+        bottom: box(".shell-drawer-bottom"),
+      };
+    });
+
+  const before = await readPinned();
+  const scroller = drawer.locator(".shell-drawer-scroll");
+  expect(
+    await scroller.evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).toBeGreaterThan(0);
+
+  await scroller.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await nextFrames(page);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await readPinned()).toEqual(before);
+  expect(before.bottom!.bottom).toBeLessThanOrEqual(640);
+  await expect(
+    drawer.locator(".shell-navigation").getByRole("link", {
+      name: "Users",
+      exact: true,
+    }),
+  ).toBeInViewport();
+});
+
 test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 and still closes on left swipe", async ({
   page,
   isMobile,
@@ -916,8 +1098,10 @@ test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 
   await page.getByRole("button", menuName).filter({ visible: true }).click();
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   await expect(drawer).toBeVisible();
-  const width = await drawer.evaluate((element) => element.clientWidth);
-  await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+  const width = await drawer.evaluate(
+    (element) => element.getBoundingClientRect().width,
+  );
+  await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
 
   const scroller = drawer.locator(".shell-drawer-scroll");
   const navOverflow = await scroller.evaluate(
@@ -957,7 +1141,7 @@ test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 
   };
 
   // Drag up starting directly on navigation rows until the scroller hits its end.
-  await dragUpFromRow("Tracker");
+  await dragUpFromRow("Challans");
   let remaining = await scroller.evaluate(
     (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
   );
@@ -994,11 +1178,11 @@ test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 
   }
   await touch(cdp, -16, "touchEnd");
   await expect(drawer).toBeHidden();
-  await expect.poll(() => pageOffset(page)).toBe(0);
+  await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
   await cdp.detach();
 });
 
-test("phone swipe opens only within 44px of the left edge, preserves scroll/strip drags and taps", async ({
+test("phone swipe opens from anywhere on the page, preserves scroll/strip drags and taps", async ({
   page,
   isMobile,
 }) => {
@@ -1023,25 +1207,36 @@ test("phone swipe opens only within 44px of the left edge, preserves scroll/stri
     });
   };
 
-  // Starting past 44px from the left edge never opens the menu.
-  for (const startX of [60, 200]) {
-    await swipeRight(startX);
-    await expect(drawer).toBeHidden();
-    expect(await pageOffset(page), `swipe from x=${startX} stays closed`).toBe(
-      0,
-    );
-  }
-
-  // Starting within 44px of the left edge opens the menu.
-  for (const startX of [6, 20, 40]) {
+  // A right swipe opens the menu wherever it starts, the middle included.
+  for (const startX of [6, 40, 130, 200]) {
     await swipeRight(startX);
     await expect(drawer, `swipe from x=${startX} opens the menu`).toBeVisible();
-    const width = await drawer.evaluate((element) => element.clientWidth);
-    await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+    const width = await drawer.evaluate(
+      (element) => element.getBoundingClientRect().width,
+    );
+    await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
-    await expect.poll(() => pageOffset(page)).toBe(0);
+    await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
   }
+
+  // A slanted drag is a scroll, not a swipe.
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: 150, y: 520 }],
+  });
+  for (const step of [20, 60, 110, 170]) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: 150 + step * 0.8, y: 520 - step }],
+    });
+    await nextFrames(page);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(drawer).toBeHidden();
 
   // Vertical drag near the edge scrolls instead of opening the menu.
   await cdp.send("Input.dispatchTouchEvent", {
@@ -1060,10 +1255,10 @@ test("phone swipe opens only within 44px of the left edge, preserves scroll/stri
     touchPoints: [],
   });
   await expect(drawer).toBeHidden();
-  expect(await pageOffset(page)).toBe(0);
+  expect(await drawerRight(page)).toBeLessThanOrEqual(0);
 
   // A scrolled sideways filter strip keeps its own horizontal drag.
-  const strip = page.locator(".order-rows-need-strip, .chip-scroll").first();
+  const strip = page.locator(".register-section-chips").first();
   if (await strip.isVisible()) {
     const stripBox = await strip.boundingBox();
     if (stripBox) {
@@ -1075,7 +1270,7 @@ test("phone swipe opens only within 44px of the left edge, preserves scroll/stri
         const y = stripBox.y + stripBox.height / 2;
         await swipeRight(20, y);
         await expect(drawer).toBeHidden();
-        expect(await pageOffset(page)).toBe(0);
+        expect(await drawerRight(page)).toBeLessThanOrEqual(0);
       }
     }
   }
@@ -1253,7 +1448,7 @@ async function centre(locator: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-test("phone floating controls move with the page card while the drawer is open", async ({
+test("phone floating controls stay put behind the scrim while the drawer is open", async ({
   page,
   isMobile,
 }) => {
@@ -1266,8 +1461,7 @@ test("phone floating controls move with the page card while the drawer is open",
   const action = page.locator(".page-primary-action").filter({ visible: true });
   await expect(action).toHaveCount(1);
   await waitForRestingAction(page);
-  const closedCol =
-    (await page.locator(".app-shell-col").boundingBox())?.x ?? 0;
+  const closedCol = await pageColumnState(page);
   const closedMenu = await centre(menu);
   const closedFilter = await centre(filter);
   const closedAction = await centre(action);
@@ -1275,11 +1469,12 @@ test("phone floating controls move with the page card while the drawer is open",
   await page.getByRole("button", menuName).click();
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   await expect(drawer).toBeVisible();
-  const width = await drawer.evaluate((element) => element.clientWidth);
-  await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+  const width = await drawer.evaluate(
+    (element) => element.getBoundingClientRect().width,
+  );
+  await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
 
-  const openCol = (await page.locator(".app-shell-col").boundingBox())?.x ?? 0;
-  const dx = openCol - closedCol;
+  expect(await pageColumnState(page)).toEqual(closedCol);
   for (const [control, before] of [
     [menu, closedMenu],
     [filter, closedFilter],
@@ -1287,12 +1482,25 @@ test("phone floating controls move with the page card while the drawer is open",
   ] as const) {
     await expect(control).toHaveCSS("opacity", "1");
     const after = await centre(control);
-    expect(Math.abs(after.x - before.x - dx)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
   }
+  // The scrim sits above floating page controls on the exposed right strip.
+  const rightEdgeActionHit = await page.evaluate(() => {
+    const btn = Array.from(
+      document.querySelectorAll<HTMLElement>(".page-primary-action"),
+    ).find((node) => node.getClientRects().length > 0);
+    if (!btn) return null;
+    const rect = btn.getBoundingClientRect();
+    return document
+      .elementFromPoint(rect.right - 4, rect.top + rect.height / 2)
+      ?.classList.contains("shell-drawer-scrim");
+  });
+  expect(rightEdgeActionHit).toBe(true);
 
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
-  await expect.poll(() => pageOffset(page)).toBe(0);
+  await expect.poll(() => drawerRight(page)).toBeLessThanOrEqual(0);
   for (const control of [menu, filter, action]) {
     await expect(control).toHaveCSS("opacity", "1");
   }
@@ -1376,7 +1584,7 @@ test("the current navigation row restates itself with the system highlight under
   expect(state.active?.color).not.toBe(state.idle?.color);
 });
 
-test("phone menu keeps aligned rails, icon axis, text axis, centered page strip and bottom line at 320, 360 and 390", async ({
+test("phone menu keeps aligned rails, icon axis, text axis, Settings left of Search and bottom line at 320, 360 and 390", async ({
   page,
   isMobile,
 }) => {
@@ -1407,9 +1615,22 @@ test("phone menu keeps aligned rails, icon axis, text axis, centered page strip 
     const drawer = page.getByRole("dialog", { name: "Main navigation" });
     await expect(drawer).toBeVisible();
     await expect
-      .poll(() => pageOffset(page))
-      .toBeCloseTo(await drawer.evaluate((el) => el.clientWidth), 0);
+      .poll(() => drawerRight(page))
+      .toBeCloseTo(
+        await drawer.evaluate((el) => el.getBoundingClientRect().width),
+        0,
+      );
 
+    // The company and page groups settle in after the panel.
+    await drawer.evaluate((element) =>
+      Promise.all(
+        element
+          .getAnimations({ subtree: true })
+          // Scroll-driven fades never finish; only timed motion does.
+          .filter((motion) => motion instanceof CSSTransition)
+          .map((motion) => motion.finished.catch(() => undefined)),
+      ).then(() => undefined),
+    );
     const metrics = await drawer.evaluate(() => {
       const box = (selector: string) =>
         document.querySelector(selector)?.getBoundingClientRect();
@@ -1421,10 +1642,8 @@ test("phone menu keeps aligned rails, icon axis, text axis, centered page strip 
       const companyMark = box(".shell-drawer-company .company-switcher-mark");
       const companyName = box(".shell-drawer-company .company-switcher-label");
       const companyNote = box(".shell-drawer-company .company-switcher-note");
-      const searchBtn = box(".shell-drawer-bottom .shell-drawer-search");
-      const searchIcon = box(".shell-drawer-bottom .shell-drawer-search svg");
-      const searchText = box(".shell-drawer-bottom .shell-drawer-search span");
       const settingsBtn = box(".shell-drawer-bottom .mobile-drawer-settings");
+      const searchBtn = box(".shell-drawer-bottom .shell-drawer-search");
       const sectionLabels = [
         ...document.querySelectorAll(".shell-nav-drawer .shell-section-label"),
       ].map((el) => el.getBoundingClientRect().left);
@@ -1452,28 +1671,27 @@ test("phone menu keeps aligned rails, icon axis, text axis, centered page strip 
           : 0,
         companyNameLeft: companyName?.left ?? 0,
         companyNoteLeft: companyNote?.left ?? 0,
+        settingsLeft: settingsBtn?.left ?? 0,
+        settingsRight: settingsBtn?.right ?? 0,
+        settingsBottom: settingsBtn?.bottom ?? 0,
         searchLeft: searchBtn?.left ?? 0,
+        searchRight: searchBtn?.right ?? 0,
         searchBottom: searchBtn?.bottom ?? 0,
-        searchIconCenter: searchIcon
-          ? searchIcon.left + searchIcon.width / 2
-          : 0,
-        searchTextLeft: searchText?.left ?? 0,
         searchTextClipped: searchSpan
           ? searchSpan.scrollWidth > searchSpan.clientWidth + 1
           : true,
-        settingsRight: settingsBtn?.right ?? 0,
-        settingsBottom: settingsBtn?.bottom ?? 0,
         sectionLabels,
         rowIcons,
         rowLabels,
       };
     });
 
-    await expectCenteredMenuCircle(page);
-    expect(spread([metrics.companyLeft, metrics.searchLeft])).toBeLessThan(1);
-    expect(spread([metrics.companyRight, metrics.settingsRight])).toBeLessThan(
-      1,
-    );
+    expect(
+      Math.abs(metrics.drawerWidth - expectedDrawerWidth(width)),
+    ).toBeLessThanOrEqual(1);
+    expect(spread([metrics.companyLeft, metrics.settingsLeft])).toBeLessThan(1);
+    expect(spread([metrics.companyRight, metrics.searchRight])).toBeLessThan(1);
+    expect(metrics.settingsRight).toBeLessThan(metrics.searchLeft);
     expect(
       Math.abs(metrics.companyLeft - (metrics.drawerLeft + 18)),
     ).toBeLessThan(1);
@@ -1483,7 +1701,6 @@ test("phone menu keeps aligned rails, icon axis, text axis, centered page strip 
     expect(
       spread([
         metrics.companyMarkCenter,
-        metrics.searchIconCenter,
         ...metrics.rowIcons.map((icon) => icon.center),
       ]),
     ).toBeLessThan(1);
@@ -1491,7 +1708,6 @@ test("phone menu keeps aligned rails, icon axis, text axis, centered page strip 
       spread([
         metrics.companyNameLeft,
         metrics.companyNoteLeft,
-        metrics.searchTextLeft,
         ...metrics.rowLabels,
       ]),
     ).toBeLessThan(1);
@@ -1549,7 +1765,7 @@ test("Search in the phone menu closes the menu, focuses the field and returns fo
     .toBe(true);
 });
 
-test("Home has no floating Search circle and keeps normal bottom padding", async ({
+test("Home keeps room for its Filter circle and has no floating Search circle", async ({
   page,
   isMobile,
 }) => {
@@ -1557,9 +1773,9 @@ test("Home has no floating Search circle and keeps normal bottom padding", async
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
-  await expect(page.locator(".mobile-filter-circle")).toHaveCount(0);
+  await expect(page.locator(".mobile-filter-circle")).toHaveCount(1);
   await expect(page.locator(".shell-scroll .shell-main")).toHaveCSS(
     "padding-bottom",
-    "28px",
+    "80px",
   );
 });

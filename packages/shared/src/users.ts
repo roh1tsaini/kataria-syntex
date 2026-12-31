@@ -36,7 +36,6 @@ export const staffAccessSchema = strictObject({
   orders: level,
   job_work: level,
   challans: level,
-  tracker: zEnum(["hidden", "view"]),
   color_recipes: level,
   masters: level,
   delete: boolean(),

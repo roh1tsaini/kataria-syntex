@@ -1,3 +1,4 @@
+import { slashTitle } from "@/ui/components/heading-text";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PencilLine, Plus, ReceiptText, Trash } from "lucide-react";
 import {
@@ -373,7 +374,9 @@ export function ChallanTypeForm({
     <WorkPage
       id="challan-type"
       width="form"
-      title={type ? `Edit ${type.name}` : "Add challan type"}
+      title={
+        type ? slashTitle("Edit challan type", type.name) : "Add challan type"
+      }
       description={
         first ? "Set this up once, then your challan opens." : undefined
       }

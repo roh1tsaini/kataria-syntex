@@ -17,7 +17,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
   ArrowRight,
-  ChartColumn,
   CircleX,
   Search,
   SearchX,
@@ -503,7 +502,6 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "open-orders": ClipboardList,
   "open-job-work": Factory,
   "open-challans": ReceiptText,
-  "open-tracker": ChartColumn,
   "open-color-recipes": Palette,
   "open-masters": NotebookTabs,
 };

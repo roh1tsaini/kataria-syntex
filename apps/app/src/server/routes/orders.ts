@@ -176,8 +176,7 @@ ordersRoute.get("/operations/:id", requireView("orders"), async (c) => {
     result: parsed.data,
   });
 });
-/** Tracker opens an order to tell the story of its rows. */
-ordersRoute.get("/:id", requireView("orders", "tracker"), async (c) => {
+ordersRoute.get("/:id", requireView("orders"), async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
   // The detail read always scopes to one company, like the register list;
   // an unscoped id read would reach across firms.

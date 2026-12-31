@@ -6,20 +6,20 @@ describe("format-date", () => {
     expect(fmtDay("2026-11-24")).toBe("24/11/2026");
   });
 
-  test("formats local time in lowercase 12-hour form", () => {
-    const sample = new Date(2026, 10, 24, 18, 58, 0);
+  test("formats India time in lowercase 12-hour form", () => {
+    const sample = new Date("2026-11-24T18:58:00+05:30");
     expect(fmtDateTime(sample)).toBe("24/11/2026, 6:58 pm");
   });
 
   test("pairs relative labels with exact date and time", () => {
-    const now = new Date(2026, 10, 24, 19, 4, 0);
-    const sixMinAgo = new Date(2026, 10, 24, 18, 58, 0);
+    const now = new Date("2026-11-24T19:04:00+05:30");
+    const sixMinAgo = new Date("2026-11-24T18:58:00+05:30");
     expect(fmtRelativeTime(sixMinAgo, { now })).toEqual({
       text: "6 min ago",
       exact: "24/11/2026, 6:58 pm",
     });
 
-    const fresh = new Date(2026, 10, 24, 19, 3, 40);
+    const fresh = new Date("2026-11-24T19:03:40+05:30");
     expect(fmtRelativeTime(fresh, { now }).text).toBe("Just now");
     expect(fmtRelativeTime(fresh, { now, freshLabel: "Active now" }).text).toBe(
       "Active now",

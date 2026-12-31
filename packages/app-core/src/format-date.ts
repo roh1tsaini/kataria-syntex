@@ -1,22 +1,20 @@
-import { fmtRelative } from "@kataria-syntex/shared/format";
-
-const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-const DAY_FORMAT = new Intl.DateTimeFormat("en-IN", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
+import {
+  fmtDay as fmtStoredDay,
+  fmtRelative,
+} from "@kataria-syntex/shared/format";
+import { INDIA_TIME_ZONE } from "@kataria-syntex/shared/india-time";
 
 const TIME_FORMAT = new Intl.DateTimeFormat("en-IN", {
+  timeZone: INDIA_TIME_ZONE,
   hour: "numeric",
   minute: "2-digit",
   hour12: true,
 });
 
 const CACHE_MAX = 512;
-const dayCache = new Map<string, string>();
 const dateTimeCache = new Map<string, string>();
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 function setBounded(
   cache: Map<string, string>,
@@ -30,16 +28,13 @@ function setBounded(
   cache.set(key, value);
 }
 
+/** A date-only value stands for midnight in India. */
 function toDate(value: string | Date): Date | null {
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value;
-  }
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const match = DATE_ONLY.exec(trimmed);
-  const parsed = match
-    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-    : new Date(trimmed);
+  const text = typeof value === "string" ? value.trim() : "";
+  const parsed =
+    value instanceof Date
+      ? value
+      : new Date(DATE_ONLY.test(text) ? `${text}T00:00:00+05:30` : text);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
@@ -48,36 +43,25 @@ function formatTimeDate(date: Date): string {
 }
 
 /**
- * Formats a stored `YYYY-MM-DD` day or ISO timestamp as `"24/11/2026"`.
- * Date-only values stay in local time and never shift across timezones.
+ * Formats a stored `YYYY-MM-DD` day or ISO timestamp as `"24/11/2026"`, the
+ * day it is or was in India.
  */
 export function fmtDay(value: string | Date): string {
-  if (typeof value === "string") {
-    const cached = dayCache.get(value);
-    if (cached !== undefined) return cached;
-    const parsed = toDate(value);
-    if (!parsed) return value;
-    const formatted = DAY_FORMAT.format(parsed);
-    setBounded(dayCache, value, formatted);
-    return formatted;
-  }
-  if (Number.isNaN(value.getTime())) return "Unknown";
-  return DAY_FORMAT.format(value);
+  const parsed = toDate(value);
+  if (parsed) return fmtStoredDay(parsed.toISOString());
+  return typeof value === "string" ? value : "Unknown";
 }
 
-/** Formats a timestamp as `"24/11/2026, 6:58 pm"`. */
+/** Formats a timestamp as `"24/11/2026, 6:58 pm"`, India time. */
 export function fmtDateTime(value: string | Date): string {
-  if (typeof value === "string") {
-    const cached = dateTimeCache.get(value);
-    if (cached !== undefined) return cached;
-    const parsed = toDate(value);
-    if (!parsed) return value;
-    const formatted = `${DAY_FORMAT.format(parsed)}, ${formatTimeDate(parsed)}`;
-    setBounded(dateTimeCache, value, formatted);
-    return formatted;
-  }
-  if (Number.isNaN(value.getTime())) return "Unknown";
-  return `${DAY_FORMAT.format(value)}, ${formatTimeDate(value)}`;
+  const cached =
+    typeof value === "string" ? dateTimeCache.get(value) : undefined;
+  if (cached !== undefined) return cached;
+  const parsed = toDate(value);
+  if (!parsed) return typeof value === "string" ? value : "Unknown";
+  const formatted = `${fmtDay(parsed)}, ${formatTimeDate(parsed)}`;
+  if (typeof value === "string") setBounded(dateTimeCache, value, formatted);
+  return formatted;
 }
 
 /** Formats a timestamp's time of day as `"6:58 pm"`. */

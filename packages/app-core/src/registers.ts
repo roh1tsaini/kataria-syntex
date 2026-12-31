@@ -1,3 +1,4 @@
+import { addDays, indiaDay } from "@kataria-syntex/shared/india-time";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 
 export type RegisterSort<Key extends string> = {
@@ -41,10 +42,6 @@ export type RecycleFilters = {
   deadline: "all" | "week";
 };
 
-function localDay(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
 export function registerPeriodActive(period: RegisterPeriod) {
   if (period === "all") return false;
   const custom = registerPeriodParts(period);
@@ -55,9 +52,14 @@ export function registerPeriodBounds(period: RegisterPeriod, now = new Date()) {
   const custom = registerPeriodParts(period);
   if (custom) return custom;
   if (period === "all") return null;
-  const start = new Date(now);
-  if (period === "week") start.setDate(start.getDate() - 6);
-  if (period === "month") start.setDate(start.getDate() - 29);
-  if (period === "this-month") start.setDate(1);
-  return { first: localDay(start), last: localDay(now) };
+  const last = indiaDay(now);
+  const first =
+    period === "week"
+      ? addDays(last, -6)
+      : period === "month"
+        ? addDays(last, -29)
+        : period === "this-month"
+          ? `${last.slice(0, 8)}01`
+          : last;
+  return { first, last };
 }

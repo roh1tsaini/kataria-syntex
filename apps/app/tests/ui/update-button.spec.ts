@@ -198,7 +198,7 @@ test("in the tray it restarts after one quiet minute, never mid-job", async ({
   test.skip(isMobile, "Desktop app");
   await page.clock.install();
   await desktop(page);
-  await page.goto("/orders");
+  await page.goto("/");
   await ready(page);
   await idle(page, 60);
   await page.clock.runFor(60_000);
@@ -208,14 +208,14 @@ test("in the tray it restarts after one quiet minute, never mid-job", async ({
   expect(await restarts(page), "printing or sending files").toEqual([]);
 
   // Ticked rows are half a job, and nothing could tick them again.
-  await page.locator(".order-row-line[data-row-id] input").first().check();
+  await page.locator(".board-card[data-row-id] input").first().check();
   await idle(page, 60, true);
   await page.clock.runFor(60_000);
   expect(await restarts(page), "ticked rows").toEqual([]);
-  await page.locator(".order-row-line[data-row-id] input").first().uncheck();
+  await page.locator(".board-card[data-row-id] input").first().uncheck();
 
   // An open order reopens from its address, so it does not hold the update.
-  await page.locator("button.order-row-title").first().click();
+  await page.locator("a.board-card-title").first().click();
   await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
   await page.clock.runFor(60_000);
   await expect.poll(() => restarts(page)).toEqual([true]);
@@ -228,16 +228,17 @@ test("each tab comes back with its search, filters and scroll place", async ({
   test.skip(isMobile, "Desktop work tabs");
   await page.setViewportSize({ width: 1440, height: 520 });
   await desktop(page);
-  await page.goto("/orders?needs=to_send");
+  await page.goto("/orders");
   await ready(page);
-  await page.getByRole("button", { name: /^Finished/ }).click();
+  await page.getByRole("button", { name: /^Completed/ }).click();
   await page.getByRole("button", { name: "New work tab", exact: true }).click();
   await page.getByRole("menuitem", { name: "Job work", exact: true }).click();
-  await page.getByRole("button", { name: /^All/ }).click();
+  await page.getByRole("button", { name: /^Returned/ }).click();
   await page.getByRole("searchbox", { name: "Search lots" }).fill("lot");
   await page.getByRole("button", { name: "New work tab", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Tracker", exact: true }).click();
-  await expect(page.locator(".tracker-table tbody tr").first()).toBeVisible();
+  await page.getByRole("menuitem", { name: "Masters", exact: true }).click();
+  await page.getByRole("link", { name: "Parties", exact: true }).click();
+  await expect(page.locator(".data-table tbody tr").nth(5)).toBeVisible();
   const pane = page.locator(".shell-tab-pane.shell-scroll");
   await pane.evaluate((node) => {
     node.scrollTop = 140;
@@ -250,22 +251,21 @@ test("each tab comes back with its search, filters and scroll place", async ({
   await expect.poll(() => restarts(page)).toEqual([false]);
 
   await page.goto("/");
-  await expect(page).toHaveURL(/\/tracker/);
+  await expect(page).toHaveURL(/\/masters/);
   await expect.poll(() => pane.evaluate((node) => node.scrollTop)).toBe(place);
   const tabs = page.getByRole("tab");
   await tabs.nth(1).click();
   await expect(
     page.getByRole("searchbox", { name: "Search lots" }),
   ).toHaveValue("lot");
-  await expect(page.getByRole("button", { name: /^All/ })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: /^Returned/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await tabs.nth(0).click();
-  await expect(page.getByRole("button", { name: /^Finished/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    page.getByRole("button", { name: /^Completed/ }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Settings opens again over the same tabs", async ({ page, isMobile }) => {

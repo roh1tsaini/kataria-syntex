@@ -115,6 +115,7 @@
   .calculator-history-list,
   .calculator-page-stage,
   .calculator-dock .calculator-surface,
+  .home-lane-scroll,
   .toast-stack[data-expanded="true"] {
     mask-image: linear-gradient(
       to bottom,
@@ -415,26 +416,15 @@
     scroll-timeline: --order-details-table-x inline;
   }
 
-  .tracker-table-frame {
-    position: relative;
-    timeline-scope: --tracker-table-x;
-  }
-
-  .tracker-table-frame > .tracker-table-scroll {
-    scroll-timeline: --tracker-table-x inline;
-  }
-
   :is(
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::before,
   :is(
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::after {
     content: "";
     position: absolute;
@@ -454,14 +444,12 @@
   :is(
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::before,
   :is(
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::after {
     background: linear-gradient(
       to bottom,
@@ -472,8 +460,7 @@
   :is(
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::before {
     mask-image: linear-gradient(
       to right,
@@ -487,8 +474,7 @@
   :is(
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::after {
     mask-image: linear-gradient(
       to left,
@@ -553,24 +539,6 @@
     animation-timeline: --order-details-table-x !important;
     animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
   }
-
-  .tracker-table-frame::before {
-    inset-inline-start: 0;
-    top: 0;
-    bottom: 0;
-    animation-name: scroll-fade-in !important;
-    animation-timeline: --tracker-table-x !important;
-    animation-range: 0px var(--scroll-fade-travel) !important;
-  }
-
-  .tracker-table-frame::after {
-    inset-inline-end: 0;
-    top: 0;
-    bottom: 0;
-    animation-name: scroll-fade-out !important;
-    animation-timeline: --tracker-table-x !important;
-    animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
-  }
 }
 
 /* ── Off under contrast modes, forced colors and print ──────────────────── */
@@ -596,6 +564,7 @@
     .calculator-history-list,
     .calculator-page-stage,
     .calculator-dock .calculator-surface,
+    .home-lane-scroll,
     .toast-stack[data-expanded="true"],
     .work-tab-list,
     .section-chips,
@@ -613,16 +582,14 @@
     .settings-dialog-pane,
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::before,
   :is(
     .shell-scroll:not(.shell-tab-pane-whatsapp),
     .settings-dialog-pane,
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::after {
     display: none !important;
     animation-name: none !important;
@@ -651,6 +618,7 @@
     .calculator-history-list,
     .calculator-page-stage,
     .calculator-dock .calculator-surface,
+    .home-lane-scroll,
     .toast-stack[data-expanded="true"],
     .work-tab-list,
     .section-chips,
@@ -669,8 +637,7 @@
     .settings-dialog-pane,
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::before,
 :root[data-contrast]
   :is(
@@ -678,8 +645,7 @@
     .settings-dialog-pane,
     .register-table-frame,
     .entry-table-frame,
-    .order-details-table-frame,
-    .tracker-table-frame
+    .order-details-table-frame
   )::after {
   display: none !important;
   animation-name: none !important;

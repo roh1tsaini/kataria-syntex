@@ -31,34 +31,45 @@ function expectStableBox(
   }
 }
 
-test("/ keeps its three-list layout stable while data loads", async ({
+test("/ keeps its board layout stable while data loads", async ({
   page,
+  isMobile,
 }) => {
   let release: () => void = () => undefined;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/orders/rows?*", async (route) => {
+  await page.route("**/api/orders?*", async (route) => {
     await pending;
     await route.fallback();
   });
+  const threeColumns =
+    !isMobile && (page.viewportSize()?.width ?? 1440) >= 1100;
   let loadingHeader: Box | null = null;
   let loadingLanes: Box | null = null;
   try {
     await page.goto("/");
     const lanes = page.locator(".home-lanes:visible");
     await expect(lanes).toBeVisible();
-    await expect(lanes.locator(".home-lane")).toHaveCount(3);
-    await expect(lanes.getByRole("status")).toHaveCount(3);
-    await expect(
-      lanes.getByRole("heading", { name: "Not sent", exact: true }),
-    ).toBeVisible();
-    await expect(
-      lanes.getByRole("heading", { name: "With job workers", exact: true }),
-    ).toBeVisible();
-    await expect(
-      lanes.getByRole("heading", { name: "Ready to deliver", exact: true }),
-    ).toBeVisible();
+    if (threeColumns) {
+      await expect(lanes.locator(".home-lane")).toHaveCount(3);
+      await expect(lanes.getByRole("status")).toHaveCount(3);
+      await expect(
+        lanes.getByRole("heading", { name: "Not sent", exact: true }),
+      ).toBeVisible();
+      await expect(
+        lanes.getByRole("heading", { name: "With job worker", exact: true }),
+      ).toBeVisible();
+      await expect(
+        lanes.getByRole("heading", { name: "Ready to deliver", exact: true }),
+      ).toBeVisible();
+    } else {
+      await expect(
+        page.getByRole("group", { name: "Board columns" }),
+      ).toBeVisible();
+      await expect(lanes.locator(".home-lane")).toHaveCount(1);
+      await expect(lanes.getByRole("status")).toHaveCount(1);
+    }
     const overflow = await lanes.evaluate(
       (node) => node.scrollWidth > node.clientWidth + 1,
     );
@@ -150,10 +161,13 @@ test("the phone primary action holds its place while a register loads", async ({
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/orders/rows?*", async (route) => {
-    await pending;
-    await route.fallback();
-  });
+  await page.route(
+    (url) => url.pathname === "/api/orders",
+    async (route) => {
+      await pending;
+      await route.fallback();
+    },
+  );
   const action = page.locator(
     ".mobile-primary-action-host .page-primary-action",
   );
@@ -452,7 +466,7 @@ test("phone Orders keeps its filter chips and first card in place while the firs
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/orders/rows?*", async (route) => {
+  await page.route("**/api/orders?*", async (route) => {
     await pending;
     await route.fallback();
   });
@@ -468,7 +482,7 @@ test("phone Orders keeps its filter chips and first card in place while the firs
   const loading = page.locator(".register-loading");
   await expect(loading).toBeVisible();
   const chips = page.getByRole("group", {
-    name: "Order row filters",
+    name: "Order sections",
     exact: true,
   });
   await expect(chips).toBeVisible();
@@ -481,14 +495,14 @@ test("phone Orders keeps its filter chips and first card in place while the firs
         return { top: rect.top, height: rect.height };
       };
       return {
-        chips: box(".orders-stage-chips"),
-        card: box(".order-row-card"),
+        chips: box(".register-section-chips"),
+        card: box(".orders-list-card"),
       };
     });
   const before = await measure();
   release();
   await expect(
-    page.locator(".order-row-card[data-row-id]").first(),
+    page.locator(".orders-list-card:not([aria-hidden])").first(),
   ).toBeVisible();
   await expect(loading).toHaveCount(0);
   const after = await measure();

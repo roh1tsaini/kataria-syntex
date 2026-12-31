@@ -1,3 +1,4 @@
+import { HeadingText } from "@/ui/components/heading-text";
 import type { ReactNode, Ref } from "react";
 import { usePageHeading } from "@/ui/components/page-heading";
 import "./shell-frame.css";
@@ -22,7 +23,7 @@ export function PageHeader({
           tabIndex={titleRef ? -1 : undefined}
           className="page-title"
         >
-          {title}
+          <HeadingText text={title} />
         </h1>
         {action && <div className="page-header-action">{action}</div>}
       </div>

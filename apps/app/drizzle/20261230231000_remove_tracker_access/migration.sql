@@ -1,0 +1,1 @@
+UPDATE `users` SET `access` = JSON_REMOVE(`access`, '$.tracker') WHERE CASE WHEN JSON_VALID(`access`) = 1 THEN JSON_TYPE(`access`) = 'OBJECT' AND JSON_CONTAINS_PATH(`access`, 'one', '$.tracker') = 1 ELSE 0 END = 1;

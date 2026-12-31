@@ -39,8 +39,6 @@ describe("workspaceSearchCatalog", () => {
   test("every signed-in user sees every page and action", () => {
     expect(titlesFor("job work")).toContain("New job work challan");
     expect(titlesFor("job work")).toContain("Open Job work");
-    expect(titlesFor("job work")).toContain("Open Job work");
-    expect(titlesFor("tracker")).toContain("Open Tracker");
     expect(titlesFor("recycle")).toContain("Recycle bin");
   });
 
@@ -72,14 +70,6 @@ describe("workspaceSearchCatalog", () => {
     for (const title of ["Appearance", "Color mode", "Theme", "Text size"]) {
       expect(hrefFor(title), title).toBe("/settings?section=appearance");
     }
-  });
-
-  test("the Tracker hit is a quick action on its page", () => {
-    const hit = workspaceSearchCatalog("company-1", "tracker").find(
-      (entry) => entry.title === "Open Tracker",
-    );
-    expect(hit?.category).toBe("actions");
-    expect(hit?.href).toBe("/tracker");
   });
 
   test("typing Settings returns the Settings destination", () => {

@@ -24,7 +24,7 @@
 - A user has a name, plus a phone number, an email or both. At least one of phone number and email is required.
 - **Phone numbers are Indian numbers everywhere in the app.** The person types only the 10 digits. The country code `+91` stands beside the field, locked, and is saved with the number. A number pasted with `+91`, `91` or a leading `0` keeps only its 10 digits. Every number reads the same way wherever it shows: `+91 98765 43210`.
 - Admins manage staff inside the app: add, edit, block and set access.
-- Each area is **Hidden**, **View** or **Edit** for each staff member. The areas are Orders, Job Work, Challans, Tracker, Color recipes and Masters.
+- Each area is **Hidden**, **View** or **Edit** for each staff member. The areas are Orders, Job Work, Challans, Color recipes and Masters.
 - Someone who can see Job Work but not Challans opens Challans too, and sees only the job work challans there.
 - Deleting is a separate switch for each staff member, off by default. It works only in areas where they have **Edit**, and restoring from the Recycle bin needs the same access.
 - New staff see nothing until an area is opened for them.
@@ -171,7 +171,7 @@ flowchart TD
 ## Firms and money
 
 - Two or more active own firms are allowed at the same time.
-- Operational data stays strictly separate per firm: Orders, Job work, Challans, Challan drafts, Match & Analysis, the per-firm Recycle bin for orders and operations, and firm-checked order mutations.
+- Operational data stays strictly separate per firm: Orders, Job work, Challans, Challan drafts, the per-firm Recycle bin for orders and operations, and firm-checked order mutations.
 - Only Masters data is shared across firms: Parties, Deniers / qualities, Colors, Tare items and Color recipes.
 - Deleted masters and Color recipes in the Recycle bin are shared across firms; deleted Orders, Job work and Challans stay in their own firm's Recycle bin.
 - Restoring a firm brings back its linked operational records.
@@ -181,7 +181,7 @@ flowchart TD
 ```mermaid
 flowchart TB
   Firms["Active own firms, two or more"] --> Shared["Shared Masters: Parties, Deniers / qualities, Colors, Tare items, Color recipes"]
-  Firms --> FirmA["Firm A: Orders, Job work, Challans, Challan drafts, Match & Analysis"]
+  Firms --> FirmA["Firm A: Orders, Job work, Challans, Challan drafts"]
   Firms --> FirmB["Firm B: separate operations"]
   FirmA --> Shared
   FirmB --> Shared
@@ -213,11 +213,11 @@ flowchart LR
 - **Connected devices** lives inside **Settings**. **Recycle bin** and **Logs** have their own pages in the sidebar **Manage** group.
 - **Color recipes** sits in the sidebar **Manage** group, between **Masters** and **Recycle bin**.
 - **Download app** sits last in the wide sidebar **Manage** group (and wide Search and `+` new work tab menu) in a plain browser only. It never appears in the phone drawer, phone Search or the installed desktop or Android apps. Every signed-in user can open it, and `/downloads` remains reachable by address on a phone browser. Opening `/downloads` while signed out goes to sign-in and returns there after sign-in. Signed-out visitors in a browser always land on sign-in. Installer files remain served directly at their release URLs so app updates can fetch them without a session.
-- **Orders** remembers its **Rows** or **Orders** view locally on the device.
 - **Search** uses the same workspace names as the sidebar. Search covers every category on PC and phone with no category tabs or filters, and results are grouped under category headings.
+- **Dates and India time.** Every date is written day, month, year, everywhere: on screen, in Logs, on paper and in Telegram, such as `30/12/2026`. The month may also be written as a word, such as `30 Dec 2026`. The app runs on India time. Today's date on a new challan, order or return, "Today" in lists and calendars, date filters, the 1 April restart and every printed or shown time follow India, even when the phone, PC or server clock is set to another zone.
 - On PC, collapsing the sidebar keeps the company switcher in the top company row. It never moves down to the footer.
 - One visible title per screen and section app-wide. Anti-slop micro-copy and minimal scrollbar rules live in [design.md](design.md).
-- The phone sliding drawer uses the seamless sidebar canvas with one floating rounded app card. The phone floating primary button shrinks on scroll.
+- The phone menu slides over the page from the left, and the page behind it does not move. The name and company stay at its top, Settings and Search at its bottom, and the pages between them scroll. The phone floating primary button shrinks on scroll.
 - **Wide work tabs multitask.** On layouts with work tabs, staff can switch, open, reorder and close tabs while another tab has an open task page or unsaved form. Each tab keeps its own page, task layers, scroll position and unsaved form state, and switching tabs never turns an open task into a blocking overlay. Phone and Android layouts without work tabs keep the single-page blocking behaviour.
 - **Unsaved tab close.** Closing a tab with unsaved work first shows that tab and warns that its changes will be discarded. Cancel keeps the tab active with its draft, and confirming discards the draft and moves to the neighbouring tab. A pending or uncertain save and an open modal dialog still block tab changes until finished or closed.
 - **One editor per record.** A record or saved draft can be open for editing in only one work tab at a time. Trying to edit the same record in another tab returns to the existing editor tab and keeps the other tab's previous page. Separate new blank forms and different records may stay open in separate tabs. Server revision checks remain the final guard across windows and devices.
@@ -259,11 +259,40 @@ flowchart LR
 
 - Linking Orders to Job work or Challans stays optional.
 - Every form with a Party or Job worker field pairs it with a Delivery address field beside it: Order, Challan, Job Work Challan and Job Work Receive. The address list comes from the selected party's saved delivery addresses; Challan and Job Work forms also offer `Use party address`. A Job Work Challan prints its chosen delivery address as `Delivery At`.
-- Every Order row has an optional job worker chosen from Parties; a new row starts with the previous row's job worker and can change or clear it. Order details show the job worker for each row. The choice is recorded only: it creates no Job Work Challan, has no stock effect and adds no Order filters.
-- Order progress and Match & Analysis track Ordered, Sent to job worker, Received and Dispatched. There is no Packed stage or Packed stock total.
-- Reject rows on a Job Work Receive are in-app information only: never printed on challans. Receive totals count good rows separately from rejects, and Match & Analysis reports rejects separately. The reject count is shown in-app even at zero, and reject net weight is shown alongside it when rejects are above zero.
-- Receiving more yarn than sent from a job worker is allowed. The app shows a clear warning banner, and Match & Analysis flags it as `Received more than sent`.
+- Every Order row has an optional job worker chosen from Parties; a new row starts with the previous row's job worker and can change or clear it. Order details show the job worker for each row. The choice is recorded only: it creates no Job Work Challan, has no stock effect.
+- Order progress tracks Ordered, Sent to job worker, Received and Dispatched. There is no Packed stage or Packed stock total.
+- Reject rows on a Job Work Receive are in-app information only: never printed on challans. Receive totals count good rows separately from rejects. The reject count is shown in-app even at zero, and reject net weight is shown alongside it when rejects are above zero.
+- Receiving more yarn than sent from a job worker is allowed. The app shows a clear warning banner, and the order's figures show `Received more than sent`.
 - Manual actions stay allowed even with pending weight remaining. On Orders, completing or cancelling an order with pending weight asks for confirmation showing that pending weight, while reopening moves the order back to Open directly without a pending-weight warning. On Job Work Challans, closing or reopening with pending weight asks for confirmation showing that pending weight. Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` warns inline when weight remains pending after that receive and asks for confirmation before closing them; saving without closing is unaffected.
+
+### One job for each page
+
+Each page answers one question, and no page repeats another page's list.
+
+| Page         | The question it answers    | What it holds                                           |
+| ------------ | -------------------------- | ------------------------------------------------------- |
+| **Home**     | What needs doing now?      | The board: Not sent, With job worker, Ready to deliver  |
+| **Orders**   | What did the party order?  | One line for each order: Open, Completed, Cancelled     |
+| **Job work** | Which job worker has what? | Job workers with their lots, then Returned and Rejected |
+| **Challans** | Which papers did we make?  | Drafts and every challan name                           |
+
+- **The board is the only place for progress.** Every order row that needs work stands on it as a card with the one button for its next step: **Send**, **Mark returned** or **Deliver**. Finished and cancelled rows leave the board.
+- **Part-sent rows stand in more than one column,** each card with its own quantity. With 60 of 100 cones sent, 40 stand under **Not sent** and 60 under **With job worker**.
+- **Cards are never dragged.** A card moves when its challan or return is saved, so the counts stay true.
+- Several cards can be ticked to make one challan or one return.
+- **Orders** shows no progress in its list. Opening an order shows the figures of each row: ordered, sent, good, rejected, lost, delivered, left and the weight difference, with the history of that row.
+- **Job work** opens on the job workers. Opening one shows the lots they have now. A lot can also be found by searching for it there.
+- Yarn sent without an order is found in Job work under the **No order** filter, where it can be assigned to an order.
+- There is no Tracker or Match & Analysis page.
+
+```mermaid
+flowchart LR
+  Order["Orders: order is entered"] --> NotSent["Home: Not sent"]
+  NotSent -->|"Send: job work challan saved"| Worker["Home: With job worker"]
+  Worker -->|"Mark returned"| Ready["Home: Ready to deliver"]
+  Ready -->|"Deliver: delivery challan saved"| Done["Leaves the board"]
+  Done --> Figures["Orders: open the order for its figures and history"]
+```
 
 ### Challans in one place
 

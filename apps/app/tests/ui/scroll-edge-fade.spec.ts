@@ -90,8 +90,8 @@ test("keyboard focus in a scrollable column keeps its whole ring", async ({
   // A keyboard ring reaches outside its control. The column clips plainly now,
   // and these checks keep the ring's geometry intact at a cut edge.
   if (isMobile) {
-    // The phone drawer scroller holds the company pill and navigation groups,
-    // so Tab walks from the company pill into the scrolling rows.
+    // The phone drawer scroller holds the navigation groups, below the pinned
+    // company pill, so Tab walks from the company pill into the scrolling rows.
     await page.setViewportSize({ width: 360, height: 360 });
     await page.goto("/");
     await page
@@ -138,7 +138,7 @@ test("keyboard focus in a scrollable column keeps its whole ring", async ({
       await page.keyboard.press("Shift+Tab");
       out = !(await inside());
     }
-    expect(out, "Shift+Tab steps back out to the header").toBe(true);
+    expect(out, "Shift+Tab steps back out to the company pill").toBe(true);
     return;
   }
 
@@ -248,6 +248,10 @@ test("a keyboard focus in a travelling cell stops clear of the pinned action col
   for (const width of [900, 820]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/job-work");
+    await page
+      .locator(".jw-worker-row button.jw-worker-name-btn")
+      .first()
+      .click();
     await openWideSidebar(page);
     const table = page.locator(".register-table-scroll:visible").first();
     await expect(table).toHaveAttribute("data-overflow", "scroll");
@@ -384,32 +388,31 @@ test("scroll-edge fades follow scroll position, stay on under reduced motion, tu
   page,
   isMobile,
 }) => {
-  await page.route("**/api/orders/rows*", async (route) => {
+  await page.route("**/api/orders?*", async (route) => {
     const resp = await route.fetch();
     const body = (await resp.json()) as {
-      rows: Record<string, unknown>[];
-      next: string | null;
+      orders: Record<string, unknown>[];
+      nextCursor: unknown;
+      prevCursor: unknown;
       summary: Record<string, unknown>;
     };
-    const seeds = body.rows;
-    const rows = Array.from({ length: 40 }, (_, i) => ({
+    const seeds = body.orders;
+    const orders = Array.from({ length: 40 }, (_, i) => ({
       ...seeds[i % seeds.length],
-      id: `fade-row-${i + 1}`,
-      orderId: `fade-ord-${i + 1}`,
-      orderNumber: `ORD-${String(i + 1).padStart(3, "0")}`,
+      id: `fade-ord-${i + 1}`,
+      number: i + 1,
     }));
     await route.fulfill({
       response: resp,
       json: {
         ...body,
-        rows,
-        next: null,
+        orders,
+        nextCursor: null,
+        prevCursor: null,
         summary: {
           ...body.summary,
-          total: rows.length,
-          count: rows.length,
-          openTotal: rows.length,
-          activeCount: rows.length,
+          totalMatching: orders.length,
+          openCount: orders.length,
         },
       },
     });
@@ -420,7 +423,7 @@ test("scroll-edge fades follow scroll position, stay on under reduced motion, tu
   await expect(
     page
       .locator(
-        ".orders-full-line:not([aria-hidden]), .order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
       )
       .first(),
   ).toBeVisible();
@@ -510,9 +513,9 @@ test("scroll-edge fades follow scroll position, stay on under reduced motion, tu
 
   // 2. Masked horizontal & vertical scrollers + fitted content shows no fade.
   if (isMobile) {
-    const chips = page.locator(".orders-stage-chips");
+    const chips = page.locator(".register-section-chips");
     await expect(chips).toBeVisible();
-    await expect.poll(() => overflowOf(chips, "x")).toBeGreaterThan(60);
+    await expect.poll(() => overflowOf(chips, "x")).toBeGreaterThan(30);
     const readMask = (loc: Locator) =>
       loc.evaluate((el) => {
         const s = getComputedStyle(el);
@@ -614,6 +617,10 @@ test("scroll-edge fades follow scroll position, stay on under reduced motion, tu
   // Sideways register table frame overlay starts beside pinned identity column.
   await page.setViewportSize({ width: 900, height: 900 });
   await page.goto("/job-work");
+  await page
+    .locator(".jw-worker-row button.jw-worker-name-btn")
+    .first()
+    .click();
   await openWideSidebar(page);
   const frame = page.locator(".register-table-frame:visible").first();
   const table = frame.locator(".register-table-scroll");

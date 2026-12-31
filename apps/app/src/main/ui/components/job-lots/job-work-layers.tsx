@@ -2,6 +2,7 @@
  * The job work record pages. Job work opens them for the yarn and Challans for
  * the paper: one record, shown the same way in both places.
  */
+import { slashTitle } from "@/ui/components/heading-text";
 import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -138,7 +139,7 @@ export function JobWorkEditLayer({
       title={
         held
           ? held.record.challanNo
-            ? `Edit ${held.record.challanNo}`
+            ? slashTitle("Edit job work", held.record.challanNo)
             : "Edit job work"
           : (title ?? "Edit job work")
       }

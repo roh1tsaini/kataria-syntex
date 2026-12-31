@@ -37,13 +37,9 @@ describe("job work flow end-to-end (test API)", () => {
     );
     expect(rejects.status).toBe(200);
     expect(await rejects.json()).toEqual({ rejects: [] });
-
-    const tracker = await api.request("/api/tracker?company=test-company");
-    expect(tracker.status).toBe(200);
-    expect(await tracker.json()).toMatchObject({ entries: [], count: 0 });
   });
 
-  test("full flow: order -> two lots (typed+auto) -> partial return w/ rejects -> redye -> uncounted return -> delivery -> finish/reopen -> tracker & workers", async () => {
+  test("full flow: order -> two lots (typed+auto) -> partial return w/ rejects -> redye -> uncounted return -> delivery -> finish/reopen -> workers", async () => {
     const api = createDevInstance().app;
 
     // Create firm, parties (including In-House as normal party), quality, color.
@@ -509,7 +505,7 @@ describe("job work flow end-to-end (test API)", () => {
     expect(dcDetail.record.rows[0]?.lotNo).toBe("20");
     expect(dcDetail.record.rows[0]?.boxNo).toBe("1");
 
-    // Check order rows, workers and tracker numbers!
+    // Check order rows and workers numbers!
     // By default `GET /api/orders/rows` returns only active (not finished/cancelled) rows.
     const orderRows = (await (
       await api.request(`/api/orders/rows?company=${company.id}`)
@@ -577,30 +573,6 @@ describe("job work flow end-to-end (test API)", () => {
       conesOutNoOrder: 10,
       uncountedLots: 1,
     });
-
-    const trackerOrders = (await (
-      await api.request(`/api/tracker?company=${company.id}&tab=orders`)
-    ).json()) as {
-      totals: {
-        orderedCones: number;
-        sentCones: number;
-        goodCones: number;
-        rejectedCones: number;
-        deliveredCones: number;
-      };
-    };
-    expect(trackerOrders.totals).toMatchObject({
-      orderedCones: 150,
-      sentCones: 150,
-      goodCones: 50,
-      rejectedCones: 10,
-      deliveredCones: 50,
-    });
-
-    const trackerNoOrder = (await (
-      await api.request(`/api/tracker?company=${company.id}&tab=noOrder`)
-    ).json()) as { count: number };
-    expect(trackerNoOrder.count).toBe(1);
 
     // Deleting delivery challan reopens finished order line!
     const delDc = await api.request(
@@ -1151,75 +1123,8 @@ describe("job work flow end-to-end (test API)", () => {
     expect(orderAfter.order.status).toBe("completed");
   });
 
-  test("tracker sorts by direction, excludes finished rows from left totals, and lots list filters by redyeOf", async () => {
+  test("lots list filters by redyeOf", async () => {
     const api = createSampleApi();
-    const ascOrders = (await (
-      await api.request(
-        "/api/tracker?company=test-company&tab=orders&direction=asc",
-      )
-    ).json()) as {
-      entries: { id: string; date: string }[];
-    };
-    const descOrders = (await (
-      await api.request(
-        "/api/tracker?company=test-company&tab=orders&direction=desc",
-      )
-    ).json()) as {
-      entries: { id: string; date: string }[];
-    };
-    expect(ascOrders.entries.length).toBeGreaterThan(1);
-    expect(ascOrders.entries.map((e) => e.id)).toEqual(
-      [...descOrders.entries].reverse().map((e) => e.id),
-    );
-
-    const ascNoOrder = (await (
-      await api.request(
-        "/api/tracker?company=test-company&tab=noOrder&direction=asc",
-      )
-    ).json()) as { entries: { id: string }[] };
-    const descNoOrder = (await (
-      await api.request(
-        "/api/tracker?company=test-company&tab=noOrder&direction=desc",
-      )
-    ).json()) as { entries: { id: string }[] };
-    expect(ascNoOrder.entries.length).toBeGreaterThan(1);
-    expect(ascNoOrder.entries.map((e) => e.id)).toEqual(
-      [...descNoOrder.entries].reverse().map((e) => e.id),
-    );
-
-    // Seeded ORD-3 is completed: leftCones/leftKg must be null and excluded from totals.
-    const trackerBefore = (await (
-      await api.request(
-        "/api/tracker?company=test-company&tab=orders&direction=desc",
-      )
-    ).json()) as {
-      entries: {
-        id: string;
-        refNo: string;
-        orderedCones: number | null;
-        orderedKg: number | null;
-        deliveredCones: number;
-        leftCones: number | null;
-        leftKg: number | null;
-      }[];
-      totals: {
-        orderedCones: number;
-        orderedKg: number;
-        leftCones: number | null;
-        leftKg: number | null;
-      };
-    };
-    const finishedRow = trackerBefore.entries.find((e) => e.refNo === "ORD-3");
-    expect(finishedRow).toBeDefined();
-    expect(finishedRow?.leftCones).toBeNull();
-    expect(finishedRow?.leftKg).toBeNull();
-    expect(finishedRow?.orderedKg).toBeGreaterThan(0);
-    const expectedLeftKg = trackerBefore.entries.reduce(
-      (sum, e) => sum + (e.leftKg ?? 0),
-      0,
-    );
-    expect(trackerBefore.totals.leftKg).toBe(expectedLeftKg);
-
     // Seeded lot 104 is a re-dye of lot 102.
     const allLots = (await (
       await api.request("/api/job-work/lots?company=test-company")

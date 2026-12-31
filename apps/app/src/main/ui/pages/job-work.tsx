@@ -12,7 +12,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   Building2,
@@ -54,7 +54,6 @@ import { useMasters } from "@/store/masters";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import {
   JOB_WORKER_NOUN,
-  LOT_NOUN,
   OUT_LOT_NOUN,
   REJECTED_LOT_NOUN,
   RETURNED_LOT_NOUN,
@@ -73,6 +72,7 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
+  RegisterFilterField,
   RegisterToolbar,
   type RegisterActiveFilter,
   RegisterVirtualSpacer,
@@ -81,6 +81,7 @@ import {
   useRegisterWindow,
   RegisterNoMatches,
 } from "@/ui/components/register-controls";
+import { useShellBackAction } from "@/ui/components/shell-back";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
@@ -170,7 +171,12 @@ const jobWorkLayers = createWorkLayers<JobWorkLayer>(
   (layer) => `${layer.kind}:${layer.id}`,
 );
 
-type LotFilter = JobWorkTab;
+type OrderFilter = "all" | "no_order";
+
+const ORDER_FILTER_OPTIONS: readonly { value: OrderFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "no_order", label: "No order" },
+];
 
 function JobWorkersListSection({
   workers,
@@ -363,11 +369,11 @@ function JobWorkersListSection({
 
 const LotTableList = memo(function LotTableList({
   canEdit,
+  selectable,
   lots,
   kind,
   listName,
   windowKey,
-  showStateBadge,
   selectedIds,
   onToggleSelect,
   onToggleAll,
@@ -379,11 +385,11 @@ const LotTableList = memo(function LotTableList({
 }: {
   /** Without Edit a lot can only be looked at. */
   canEdit: boolean;
+  selectable: boolean;
   lots: readonly JobWorkLotStateRecord[];
   kind: RegisterKind;
   listName: string;
   windowKey: string;
-  showStateBadge: boolean;
   selectedIds: ReadonlySet<string>;
   onToggleSelect: (id: string) => void;
   onToggleAll: () => void;
@@ -403,12 +409,12 @@ const LotTableList = memo(function LotTableList({
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const openLotIds = canEdit
+  const openLotIds = selectable
     ? lots.filter((lot) => lot.state !== "returned").map((lot) => lot.id)
     : [];
   const allOpenSelected =
     openLotIds.length > 0 && openLotIds.every((id) => selectedIds.has(id));
-  const colSpan = (showStateBadge ? 7 : 6) + (canEdit ? 1 : 0);
+  const colSpan = 6 + (selectable ? 1 : 0);
 
   return (
     <RegisterTable
@@ -420,7 +426,7 @@ const LotTableList = memo(function LotTableList({
         <RegisterColumns kind={kind} />
         <thead>
           <tr>
-            {canEdit && (
+            {selectable && (
               <th scope="col" className="w-10">
                 {openLotIds.length > 0 && (
                   <Checkbox
@@ -435,7 +441,6 @@ const LotTableList = memo(function LotTableList({
             <th scope="col">Job worker</th>
             <th scope="col">Party / Order</th>
             <th scope="col">Sent vs back</th>
-            {showStateBadge && <th scope="col">State</th>}
             <th scope="col" className="register-col-date">
               Date
             </th>
@@ -451,7 +456,6 @@ const LotTableList = memo(function LotTableList({
             renderRow={(virtualRow) => {
               const lot = lots[virtualRow.index];
               if (!lot) return null;
-              const badge = lotStateBadge(lot);
               const actions = actionsFor(lot);
               const isOpen = lot.state !== "returned";
               const isUnassigned = lot.allocations.length === 0;
@@ -465,7 +469,7 @@ const LotTableList = memo(function LotTableList({
                     }
                     ref={tableWindow.measureElement}
                   >
-                    {canEdit && (
+                    {selectable && (
                       <td>
                         {isOpen && (
                           <Checkbox
@@ -538,11 +542,6 @@ const LotTableList = memo(function LotTableList({
                         ) : null}
                       </div>
                     </td>
-                    {showStateBadge && (
-                      <td>
-                        <Badge variant={badge.variant}>{badge.label}</Badge>
-                      </td>
-                    )}
                     <td className="whitespace-nowrap tabular-nums text-muted-foreground">
                       {fmtDay(lot.date)}
                     </td>
@@ -597,10 +596,10 @@ const LotTableList = memo(function LotTableList({
 
 const LotCardList = memo(function LotCardList({
   canEdit,
+  selectable,
   lots,
   listName,
   windowKey,
-  showStateBadge,
   selectedIds,
   onToggleSelect,
   actionsFor,
@@ -610,10 +609,10 @@ const LotCardList = memo(function LotCardList({
   footer,
 }: {
   canEdit: boolean;
+  selectable: boolean;
   lots: readonly JobWorkLotStateRecord[];
   listName: string;
   windowKey: string;
-  showStateBadge: boolean;
   selectedIds: ReadonlySet<string>;
   onToggleSelect: (id: string) => void;
   actionsFor: (lot: JobWorkLotStateRecord) => readonly RegisterAction[];
@@ -681,7 +680,7 @@ const LotCardList = memo(function LotCardList({
                 }
               >
                 <div className="flex items-start gap-(--space-2)">
-                  {canEdit && isOpen && (
+                  {selectable && isOpen && (
                     <Checkbox
                       aria-label={`Select ${lotLabel(lot.lotNo)}`}
                       checked={selectedIds.has(lot.id)}
@@ -690,7 +689,7 @@ const LotCardList = memo(function LotCardList({
                   )}
                   <button
                     type="button"
-                    className="receipt-title text-left"
+                    className="receipt-title min-w-0 flex-1 text-left"
                     onClick={() => onOpenRecord(lot.recordId)}
                   >
                     <span className="record-id">
@@ -715,7 +714,9 @@ const LotCardList = memo(function LotCardList({
               />
               <RegisterCardActions
                 status={
-                  showStateBadge || lot.state === "partial" ? (
+                  lot.state === "partial" ||
+                  (lot.state === "returned" &&
+                    (!lot.counted || lot.lostCones > 0)) ? (
                     <Badge variant={badge.variant}>{badge.label}</Badge>
                   ) : (
                     <span aria-hidden />
@@ -902,6 +903,7 @@ export function JobWorkPage() {
   const manager = useIsManager();
   const canEdit = useAccess("job_work").edit;
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
@@ -914,14 +916,23 @@ export function JobWorkPage() {
   );
   const push = appendLayer;
 
-  const [filter, setFilter] = useRestartState<LotFilter>(
+  const [rawFilter, setFilter] = useRestartState<JobWorkTab>(
     "/job-work:filter",
-    "out",
+    "workers",
   );
-  const chipsRef = useSectionChipsScroll(filter);
-  const [selectedWorkerId, setSelectedWorkerId] = useRestartState<
-    string | null
-  >("/job-work:selectedWorkerId", null);
+  const savedTab: JobWorkTab =
+    rawFilter === "workers" ||
+    rawFilter === "returned" ||
+    rawFilter === "rejected"
+      ? rawFilter
+      : "workers";
+  const selectedWorkerId = params.get("worker")?.trim() || null;
+  const effectiveTab: JobWorkTab = selectedWorkerId ? "workers" : savedTab;
+  const chipsRef = useSectionChipsScroll(effectiveTab);
+  const [orderFilter, setOrderFilter] = useRestartState<OrderFilter>(
+    "/job-work:orderFilter",
+    "all",
+  );
   const [search, setSearch] = useRestartState("/job-work:search", "");
   const debouncedSearch = useDebouncedValue(search).trim();
   const [selectedLotIds, setSelectedLotIds] = useState<Set<string>>(new Set());
@@ -939,8 +950,15 @@ export function JobWorkPage() {
   const oneTapReturn = useMarkReturned(companyId ?? "");
   const [editSeed, setEditSeed] = useState<JobWorkEditSeed | null>(null);
 
-  const queryState: "out" | "returned" | "all" =
-    filter === "rejected" || filter === "workers" ? "all" : filter;
+  const showingWorkerLots = Boolean(selectedWorkerId);
+  const isSearchingWorkers =
+    effectiveTab === "workers" && !showingWorkerLots && debouncedSearch !== "";
+  const showingReturned = effectiveTab === "returned" && !showingWorkerLots;
+  const showingLots =
+    showingWorkerLots || isSearchingWorkers || showingReturned;
+  const showOrderFilter = showingWorkerLots || showingReturned;
+  const lotsState: "out" | "returned" = showingReturned ? "returned" : "out";
+  const unassignedOnly = showOrderFilter && orderFilter === "no_order";
 
   const workersQuery = useQuery({
     ...jobWorkWorkersQuery(account, companyId ?? ""),
@@ -952,24 +970,37 @@ export function JobWorkPage() {
     enabled: Boolean(account && companyId),
   });
 
+  // Always keep the unfiltered Returned count warm (deduplicated with
+  // lotsQuery when viewing unfiltered Returned) so the chip count never blanks.
+  const returnedBaseCriteria = useMemo(
+    () => ({
+      company: companyId ?? "",
+      state: "returned" as const,
+      unassigned: false,
+    }),
+    [companyId],
+  );
+  const returnedBaseQuery = useInfiniteQuery({
+    ...jobWorkLotsQuery(account, returnedBaseCriteria),
+    enabled: Boolean(account && companyId),
+  });
+
   const lotsCriteria = useMemo(
     () => ({
       company: companyId ?? "",
       worker: selectedWorkerId ?? undefined,
-      state: queryState,
-      unassigned: false,
+      state: lotsState,
+      unassigned: unassignedOnly,
       q: debouncedSearch || undefined,
     }),
-    [companyId, selectedWorkerId, queryState, debouncedSearch],
+    [companyId, selectedWorkerId, lotsState, unassignedOnly, debouncedSearch],
   );
 
   const lotsQuery = useInfiniteQuery({
     ...jobWorkLotsQuery(account, lotsCriteria),
-    enabled: Boolean(
-      account && companyId && filter !== "rejected" && filter !== "workers",
-    ),
+    enabled: Boolean(account && companyId && showingLots),
     placeholderData: keepRowsWhen((queryKey) =>
-      sameJobWorkLotsList(queryKey, account, companyId ?? "", queryState),
+      sameJobWorkLotsList(queryKey, account, companyId ?? "", lotsState),
     ),
   });
 
@@ -982,16 +1013,6 @@ export function JobWorkPage() {
     () => workersQuery.data?.workers ?? [],
     [workersQuery.data],
   );
-  const filteredWorkers = useMemo(() => {
-    const words = foldSearch(debouncedSearch.trim())
-      .split(/\s+/)
-      .filter(Boolean);
-    if (!words.length) return workers;
-    return workers.filter((worker) => {
-      const haystack = foldSearch(worker.jobWorkerName);
-      return words.every((word) => haystack.includes(word));
-    });
-  }, [workers, debouncedSearch]);
   const rejects = useMemo(
     () => rejectsQuery.data?.rejects ?? [],
     [rejectsQuery.data],
@@ -1012,6 +1033,96 @@ export function JobWorkPage() {
   const clearSelection = useCallback(() => {
     setSelectedLotIds(new Set());
   }, []);
+
+  const locationState: unknown = location.state;
+  const fromJobWorkers =
+    locationState !== null &&
+    typeof locationState === "object" &&
+    "jobWorkWorkers" in locationState &&
+    locationState.jobWorkWorkers === true;
+
+  const openWorker = useCallback(
+    (workerId: string) => {
+      setSearch("");
+      setOrderFilter("all");
+      clearSelection();
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("worker", workerId);
+          return next;
+        },
+        { state: { jobWorkWorkers: true } },
+      );
+    },
+    [clearSelection, setOrderFilter, setParams, setSearch],
+  );
+
+  const closeWorker = useCallback(() => {
+    setSearch("");
+    setOrderFilter("all");
+    clearSelection();
+    if (fromJobWorkers) {
+      navigate(-1);
+      return;
+    }
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("worker");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [
+    clearSelection,
+    fromJobWorkers,
+    navigate,
+    setOrderFilter,
+    setParams,
+    setSearch,
+  ]);
+
+  const selectTab = useCallback(
+    (nextTab: JobWorkTab) => {
+      clearSelection();
+      if (nextTab === "workers") {
+        setFilter("workers");
+        if (selectedWorkerId) {
+          closeWorker();
+          return;
+        }
+        setOrderFilter("all");
+        return;
+      }
+      setFilter(nextTab);
+      if (selectedWorkerId) {
+        setOrderFilter("all");
+        setParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete("worker");
+            return next;
+          },
+          { replace: true },
+        );
+      }
+    },
+    [
+      clearSelection,
+      closeWorker,
+      selectedWorkerId,
+      setFilter,
+      setOrderFilter,
+      setParams,
+    ],
+  );
+
+  useShellBackAction(
+    showingWorkerLots && layers.length === 0
+      ? { onBack: closeWorker, label: "Back to job workers" }
+      : null,
+  );
 
   const toggleLotSelection = useCallback((id: string) => {
     setSelectedLotIds((prev) => {
@@ -1133,27 +1244,30 @@ export function JobWorkPage() {
       JSON.stringify([
         companyId,
         selectedWorkerId,
-        queryState,
+        lotsState,
+        unassignedOnly,
         debouncedSearch,
       ]),
-    [companyId, selectedWorkerId, queryState, debouncedSearch],
+    [companyId, selectedWorkerId, lotsState, unassignedOnly, debouncedSearch],
   );
 
   const heldWorkers = workersQuery.data?.workers.length;
   const heldRejects = rejectsQuery.data?.rejects.length;
+  const returnedBaseCount =
+    returnedBaseQuery.data?.pages.at(-1)?.summary.returnedCount;
   useEffect(() => {
     if (
       summary &&
       !lotsQuery.isPlaceholderData &&
       !debouncedSearch &&
-      !selectedWorkerId
+      !selectedWorkerId &&
+      !unassignedOnly &&
+      lotsState === "out"
     ) {
-      rememberLoadedRows(
-        jobWorkListKey("out"),
-        summary.outCount + summary.partialCount,
-      );
-      rememberLoadedRows(jobWorkListKey("returned"), summary.returnedCount);
-      rememberLoadedRows(jobWorkListKey("all"), summary.total);
+      rememberLoadedRows(jobWorkListKey("out"), summary.openTotal);
+    }
+    if (returnedBaseCount !== undefined) {
+      rememberLoadedRows(jobWorkListKey("returned"), returnedBaseCount);
     }
     if (heldWorkers !== undefined)
       rememberLoadedRows(JOB_WORKERS_LIST, heldWorkers);
@@ -1163,6 +1277,9 @@ export function JobWorkPage() {
     lotsQuery.isPlaceholderData,
     debouncedSearch,
     selectedWorkerId,
+    unassignedOnly,
+    lotsState,
+    returnedBaseCount,
     heldWorkers,
     heldRejects,
   ]);
@@ -1183,60 +1300,58 @@ export function JobWorkPage() {
     />
   );
 
-  const openCount = (summary?.outCount ?? 0) + (summary?.partialCount ?? 0);
-  const returnedCount = summary?.returnedCount ?? 0;
-  const totalLots = summary?.total ?? 0;
-  // Keep the last known tab counts for the same company and criteria so tab
-  // switches never blank the pills while the target tab loads.
-  const countsScope = `${account ?? ""}|${companyId ?? ""}|${selectedWorkerId ?? ""}|${debouncedSearch}`;
-  const [keptCounts, setKeptCounts] = useState<{
+  const countsScope = `${account ?? ""}|${companyId ?? ""}`;
+  const [keptReturnedCount, setKeptReturnedCount] = useState<{
     scope: string;
-    open: number;
     returned: number;
-    total: number;
   } | null>(null);
   if (
-    summary &&
-    !lotsQuery.isPlaceholderData &&
-    (keptCounts?.scope !== countsScope ||
-      keptCounts.open !== openCount ||
-      keptCounts.returned !== returnedCount ||
-      keptCounts.total !== totalLots)
+    returnedBaseCount !== undefined &&
+    (keptReturnedCount?.scope !== countsScope ||
+      keptReturnedCount.returned !== returnedBaseCount)
   ) {
-    setKeptCounts({
-      scope: countsScope,
-      open: openCount,
-      returned: returnedCount,
-      total: totalLots,
-    });
+    setKeptReturnedCount({ scope: countsScope, returned: returnedBaseCount });
   }
-  const chipCounts = summary
-    ? { open: openCount, returned: returnedCount, total: totalLots }
-    : keptCounts?.scope === countsScope
-      ? keptCounts
-      : null;
+  const returnedChipCount =
+    returnedBaseCount ??
+    (keptReturnedCount?.scope === countsScope
+      ? keptReturnedCount.returned
+      : undefined);
+
+  const selectedWorkerName = selectedWorkerId
+    ? workers.find((item) => item.jobWorkerId === selectedWorkerId)
+        ?.jobWorkerName || (workersQuery.isPending ? "…" : "Deleted job worker")
+    : "";
   const lotFilters: RegisterActiveFilter[] = [
-    ...(selectedWorkerId
+    ...(showingWorkerLots
       ? [
           {
             key: "worker",
-            label: `Job worker: ${
-              workers.find((item) => item.jobWorkerId === selectedWorkerId)
-                ?.jobWorkerName || "Deleted job worker"
-            }`,
+            label: `Job worker: ${selectedWorkerName}`,
+            onRemove: closeWorker,
+          },
+        ]
+      : []),
+    ...(showOrderFilter && orderFilter === "no_order"
+      ? [
+          {
+            key: "order",
+            label: "Order: No order",
             onRemove: () => {
-              setSelectedWorkerId(null);
+              setOrderFilter("all");
               clearSelection();
             },
           },
         ]
       : []),
   ];
-  const narrowed = lotFilters.length > 0 || debouncedSearch !== "";
-  // The chosen chip is a place, not a filter, so clearing keeps it.
   const clearLotFilters = () => {
+    if (showingWorkerLots) {
+      closeWorker();
+      return;
+    }
     setSearch("");
-    setSelectedWorkerId(null);
+    setOrderFilter("all");
     clearSelection();
   };
 
@@ -1282,37 +1397,34 @@ export function JobWorkPage() {
       )
     : null;
   const activeLoading =
-    filter === "rejected"
+    effectiveTab === "rejected"
       ? rejectsQuery.isPending && !rejectsQuery.isError
-      : filter === "workers"
-        ? workersLoading
-        : lotsQuery.isPending && !lotsQuery.isError;
+      : showingLots
+        ? lotsQuery.isPending && !lotsQuery.isError
+        : workersLoading;
   const activeError =
-    filter === "rejected"
+    effectiveTab === "rejected"
       ? rejectsQuery.isError
-      : filter === "workers"
-        ? workersQuery.isError
-        : lotsQuery.isError;
+      : showingLots
+        ? lotsQuery.isError
+        : workersQuery.isError;
   const activeTotal =
-    filter === "rejected"
+    effectiveTab === "rejected"
       ? rejectsQuery.data?.rejects.length
-      : filter === "workers"
-        ? workersQuery.data?.workers.length
-        : filter === "out"
+      : showingLots
+        ? lotsState === "out"
           ? summary?.openTotal
-          : summary?.total;
+          : returnedChipCount
+        : workersQuery.data?.workers.length;
   const activeCount =
-    filter === "rejected"
+    effectiveTab === "rejected"
       ? rejectsQuery.data
         ? filteredRejects.length
         : undefined
-      : filter === "workers"
-        ? workersQuery.data
-          ? filteredWorkers.length
-          : undefined
-        : summary?.count;
-  const activeFilters =
-    filter === "rejected" || filter === "workers" ? [] : lotFilters;
+      : showingLots
+        ? summary?.count
+        : workersQuery.data?.workers.length;
+  const activeFilters = showingLots ? lotFilters : [];
   const searchDisabled =
     !activeError &&
     (activeLoading ||
@@ -1339,62 +1451,29 @@ export function JobWorkPage() {
       <button
         type="button"
         className="section-chip"
-        aria-pressed={filter === "out"}
-        onClick={() => {
-          setFilter("out");
-          clearSelection();
-        }}
-      >
-        With job worker
-        <ChipCount value={chipCounts?.open} />
-      </button>
-      <button
-        type="button"
-        className="section-chip"
-        aria-pressed={filter === "returned"}
-        onClick={() => {
-          setFilter("returned");
-          clearSelection();
-        }}
-      >
-        Returned
-        <ChipCount value={chipCounts?.returned} />
-      </button>
-      <button
-        type="button"
-        className="section-chip"
-        aria-pressed={filter === "all"}
-        onClick={() => {
-          setFilter("all");
-          clearSelection();
-        }}
-      >
-        All
-        <ChipCount value={chipCounts?.total} />
-      </button>
-      <button
-        type="button"
-        className="section-chip"
-        aria-pressed={filter === "rejected"}
-        onClick={() => {
-          setFilter("rejected");
-          clearSelection();
-        }}
-      >
-        Rejected
-        <ChipCount value={rejectsQuery.data?.rejects.length} />
-      </button>
-      <button
-        type="button"
-        className="section-chip"
-        aria-pressed={filter === "workers"}
-        onClick={() => {
-          setFilter("workers");
-          clearSelection();
-        }}
+        aria-pressed={effectiveTab === "workers"}
+        onClick={() => selectTab("workers")}
       >
         Job workers
         <ChipCount value={workersQuery.data?.workers.length} />
+      </button>
+      <button
+        type="button"
+        className="section-chip"
+        aria-pressed={effectiveTab === "returned"}
+        onClick={() => selectTab("returned")}
+      >
+        Returned
+        <ChipCount value={returnedChipCount} />
+      </button>
+      <button
+        type="button"
+        className="section-chip"
+        aria-pressed={effectiveTab === "rejected"}
+        onClick={() => selectTab("rejected")}
+      >
+        Rejected
+        <ChipCount value={rejectsQuery.data?.rejects.length} />
       </button>
     </div>
   );
@@ -1469,26 +1548,24 @@ export function JobWorkPage() {
               srOnlyTitle
               title="Job work"
               list={
-                filter === "rejected"
+                effectiveTab === "rejected"
                   ? "Rejected"
-                  : filter === "workers"
-                    ? JOB_WORKERS_LIST
-                    : jobWorkListKey(filter)
+                  : showingLots
+                    ? jobWorkListKey(lotsState)
+                    : JOB_WORKERS_LIST
               }
               loading={activeLoading}
               error={activeError}
               count={activeCount}
               total={activeTotal}
               noun={
-                filter === "rejected"
+                effectiveTab === "rejected"
                   ? REJECTED_LOT_NOUN
-                  : filter === "workers"
-                    ? JOB_WORKER_NOUN
-                    : filter === "out"
-                      ? OUT_LOT_NOUN
-                      : filter === "returned" && !narrowed
-                        ? RETURNED_LOT_NOUN
-                        : LOT_NOUN
+                  : showingLots
+                    ? showingReturned
+                      ? RETURNED_LOT_NOUN
+                      : OUT_LOT_NOUN
+                    : JOB_WORKER_NOUN
               }
               search={search}
               onSearchChange={setSearch}
@@ -1496,72 +1573,77 @@ export function JobWorkPage() {
               placeholder="Search lot, denier, color or worker"
               filters={activeFilters}
               onClearFilters={() => {
-                setSelectedWorkerId(null);
+                setOrderFilter("all");
                 clearSelection();
               }}
               onClearAll={
-                filter === "rejected" || filter === "workers"
+                effectiveTab === "rejected" || !showingLots
                   ? () => setSearch("")
                   : clearLotFilters
               }
               actions={wide ? newChallanAction : undefined}
               lead={jobWorkChips}
               figures={phone ? phoneSearchField : undefined}
-            />
+            >
+              {showOrderFilter ? (
+                <RegisterFilterField
+                  label="Order"
+                  value={orderFilter}
+                  options={ORDER_FILTER_OPTIONS}
+                  onChange={(next) => {
+                    setOrderFilter(next);
+                    clearSelection();
+                  }}
+                />
+              ) : null}
+            </RegisterToolbar>
 
-            {filter !== "rejected" &&
-              filter !== "workers" &&
-              selectedLotIds.size > 0 && (
-                <div className="jw-bulk-bar" role="status">
-                  <span className="jw-bulk-count">
-                    {fmtInt(selectedLotIds.size)}{" "}
-                    {selectedLotIds.size === 1 ? "lot" : "lots"} selected
-                  </span>
-                  <div className="jw-bulk-actions">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={clearSelection}
-                    >
-                      Clear
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={oneTapReturn.isPending}
-                      onClick={() => {
-                        const ids = [...selectedLotIds];
-                        void oneTapReturn.markReturned(ids, {
-                          onReturned: clearSelection,
-                        });
-                      }}
-                    >
-                      <Check aria-hidden />
-                      Mark returned
-                    </Button>
-                  </div>
+            {showingLots && lotsState === "out" && selectedLotIds.size > 0 && (
+              <div className="jw-bulk-bar" role="status">
+                <span className="jw-bulk-count">
+                  {fmtInt(selectedLotIds.size)}{" "}
+                  {selectedLotIds.size === 1 ? "lot" : "lots"} selected
+                </span>
+                <div className="jw-bulk-actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearSelection}
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={oneTapReturn.isPending}
+                    onClick={() => {
+                      const ids = [...selectedLotIds];
+                      void oneTapReturn.markReturned(ids, {
+                        onReturned: clearSelection,
+                      });
+                    }}
+                  >
+                    <Check aria-hidden />
+                    Mark returned
+                  </Button>
                 </div>
-              )}
+              </div>
+            )}
 
-            {filter === "workers" ? (
+            {effectiveTab === "workers" && !showingLots ? (
               <JobWorkersListSection
-                workers={filteredWorkers}
+                workers={workers}
                 hasSearch={Boolean(debouncedSearch)}
                 onClearSearch={() => setSearch("")}
                 loading={workersLoading}
                 error={workersError}
                 retrying={workersQuery.isFetching}
                 onRetry={() => void workersQuery.refetch()}
-                onSelect={(workerId) => {
-                  setSelectedWorkerId(workerId);
-                  setSearch("");
-                  setFilter("out");
-                  clearSelection();
-                }}
+                onSelect={openWorker}
                 phone={phone}
               />
-            ) : filter === "rejected" ? (
+            ) : effectiveTab === "rejected" ? (
               <RejectedListSection
                 canEdit={canEdit}
                 rejects={filteredRejects}
@@ -1600,13 +1682,18 @@ export function JobWorkPage() {
                   </div>
                 ) : lotsQuery.isPending && !lotsQuery.isError ? (
                   <RegisterRowsSkeleton
-                    kind={jobWorkSkeletonKind(filter, canEdit)}
-                    list={jobWorkListKey(filter)}
+                    kind={jobWorkSkeletonKind(lotsState, canEdit)}
+                    list={jobWorkListKey(lotsState)}
                     label="Loading job work lots…"
                   />
-                ) : lots.length === 0 &&
-                  (selectedWorkerId || debouncedSearch) ? (
-                  <RegisterNoMatches onClear={clearLotFilters} />
+                ) : lots.length === 0 && (debouncedSearch || unassignedOnly) ? (
+                  <RegisterNoMatches
+                    onClear={() => {
+                      setSearch("");
+                      setOrderFilter("all");
+                      clearSelection();
+                    }}
+                  />
                 ) : lots.length === 0 ? (
                   <Empty className="register-empty">
                     <EmptyHeader>
@@ -1614,22 +1701,22 @@ export function JobWorkPage() {
                         <Factory aria-hidden />
                       </EmptyMedia>
                       <EmptyTitle>
-                        {filter === "out"
-                          ? "Nothing with job workers"
-                          : filter === "returned"
+                        {showingWorkerLots
+                          ? `Nothing with ${selectedWorkerName}`
+                          : lotsState === "returned"
                             ? "Nothing returned yet"
-                            : "No job work yet"}
+                            : "Nothing with job workers"}
                       </EmptyTitle>
                     </EmptyHeader>
                   </Empty>
                 ) : !phone ? (
                   <LotTableList
                     canEdit={canEdit}
+                    selectable={canEdit && lotsState === "out"}
                     lots={lots}
                     windowKey={windowKey}
-                    listName={jobWorkListKey(filter)}
-                    kind={jobWorkSkeletonKind(filter, canEdit)}
-                    showStateBadge={filter !== "out"}
+                    listName={jobWorkListKey(lotsState)}
+                    kind={jobWorkSkeletonKind(lotsState, canEdit)}
                     selectedIds={selectedLotIds}
                     onToggleSelect={toggleLotSelection}
                     onToggleAll={toggleAllOpenLots}
@@ -1648,10 +1735,10 @@ export function JobWorkPage() {
                 ) : (
                   <LotCardList
                     canEdit={canEdit}
+                    selectable={canEdit && lotsState === "out"}
                     lots={lots}
                     windowKey={windowKey}
-                    listName={jobWorkListKey(filter)}
-                    showStateBadge={filter !== "out"}
+                    listName={jobWorkListKey(lotsState)}
                     selectedIds={selectedLotIds}
                     onToggleSelect={toggleLotSelection}
                     actionsFor={actionsFor}

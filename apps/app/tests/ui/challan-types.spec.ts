@@ -116,7 +116,7 @@ test("the first challan asks for its type once, then opens", async ({
   await form.getByLabel("Prefix", { exact: true }).fill("D/");
   await form.getByRole("button", { name: "Add type", exact: true }).click();
   const challan = page.locator('[data-work-page="job-work-form"]');
-  await expect(challan).toContainText("Next number D/1");
+  await expect(challan).toContainText("New challan / D/1");
 
   // Back leaves for the page it came from.
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -129,7 +129,7 @@ test("changing the type swaps the form and asks before losing work", async ({
   await page.goto("/challans?task=new");
   const delivery = page.locator('[data-work-page="challan-form"]');
   const jobWork = page.locator('[data-work-page="job-work-form"]');
-  await expect(delivery).toContainText("Next number DC1-");
+  await expect(delivery).toContainText("New challan / DC1-");
   await delivery.getByLabel("Remarks", { exact: true }).fill("Handle dry");
   const pick = async (name: string) => {
     await page.getByRole("combobox", { name: "Challan type" }).click();
@@ -145,7 +145,7 @@ test("changing the type swaps the form and asks before losing work", async ({
   );
   await pick("Job Work Challan");
   await ask.getByRole("button", { name: "Discard" }).click();
-  await expect(jobWork).toContainText("Next number JW1-");
+  await expect(jobWork).toContainText("New challan / JW1-");
   // Clean now, so going back to Delivery asks nothing.
   await pick("Delivery Challan");
   await expect(delivery).toBeVisible();
@@ -161,7 +161,7 @@ test("the Challans list opens every kind of challan", async ({ page }) => {
     .getByRole("button", { name: "Details for JW1-1", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: /JW1-1 · Surat Dye Works/ }),
+    page.getByRole("heading", { name: /JW1-1 \/ Surat Dye Works/ }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/challans\?task=job/);
 });
@@ -179,7 +179,7 @@ test("on a PC short work is a window over the page, and focus goes back", async 
   // By class: a window over the page hides its roles, not the page itself.
   const register = page.locator(".orders-stage-chips");
   await row.click();
-  const detail = page.getByRole("dialog", { name: /^DC1-1 · / });
+  const detail = page.getByRole("dialog", { name: /^DC1-1 \/ / });
   await expect(detail).toBeVisible();
   await expect(register, "the list stays in view").toBeVisible();
 

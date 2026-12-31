@@ -4,10 +4,6 @@ import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 async function switchToOrdersMode(page: Page) {
-  await page
-    .getByRole("group", { name: "Rows or orders", exact: true })
-    .getByRole("button", { name: "Orders", exact: true })
-    .click();
   await expect(
     page.getByRole("group", { name: "Order sections", exact: true }),
   ).toBeVisible();
@@ -58,12 +54,12 @@ test("orders register navigation and views", async ({ page, isMobile }) => {
     exact: true,
   });
   await expect(sections).toBeVisible();
-  await expect(sections.getByRole("button", { name: /^All/ })).toHaveAttribute(
+  await expect(sections.getByRole("button", { name: /^Open/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(sections.getByRole("button", { name: /^All/ })).toContainText(
-    "4",
+  await expect(sections.getByRole("button", { name: /^Open/ })).toContainText(
+    "2",
   );
   // The strip sits above the register card at page level, never inside it.
   expect(
@@ -274,14 +270,13 @@ test("partially completed order retains both cancellation choices", async ({
   );
 });
 
-test("Home leads with Not sent and links to Orders", async ({ page }) => {
+test("Home shows Not sent column with Send links", async ({ page }) => {
   await page.goto("/");
   const toSend = page.getByRole("region", { name: "Not sent" });
   await expect(toSend).toBeVisible();
-  const seeAll = toSend.getByRole("link", { name: "See all" });
-  await expect(seeAll).toHaveAttribute("href", "/orders?needs=to_send");
-  await seeAll.click();
-  await expect(page).toHaveURL(/\/orders\?needs=to_send/);
+  await expect(
+    toSend.getByRole("link", { name: "Send" }).first(),
+  ).toHaveAttribute("href", /\/challans\?task=new&type=job_work&rows=/);
 });
 
 test("creates an order with two lines in the entered order", async ({
@@ -337,7 +332,7 @@ test("creates an order with two lines in the entered order", async ({
   await expect(form).toHaveCount(0);
   const detail = page.locator('[data-work-page="order-details"]');
   await expect(detail.getByRole("heading", { level: 1 })).toContainText(
-    /ORD-\d+ · Shah Textiles/,
+    /ORD-\d+\s+\/\s+Shah Textiles/,
   );
   const summary = detail.getByLabel("Order summary");
   await expect(summary).toContainText("Shah Textiles");
@@ -686,7 +681,7 @@ test("due date validation focuses the field and duplicate warning is shown", asy
   const createdDetail = page.locator('[data-work-page="order-details"]');
   await expect(createdDetail).toBeVisible();
   await expect(createdDetail.getByRole("heading", { level: 1 })).toContainText(
-    /ORD-\d+ · Shah Textiles/,
+    /ORD-\d+\s+\/\s+Shah Textiles/,
   );
   await expect(createdDetail.locator(".order-detail-row-card")).toHaveCount(1);
 });
@@ -744,7 +739,7 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
   const createdDetail = page.locator('[data-work-page="order-details"]');
   await expect(createdDetail).toBeVisible();
   await expect(createdDetail.getByRole("heading", { level: 1 })).toContainText(
-    /ORD-\d+ · Shah Textiles/,
+    /ORD-\d+\s+\/\s+Shah Textiles/,
   );
   await expect(createdDetail.locator(".order-detail-row-card")).toHaveCount(1);
 });
@@ -899,7 +894,7 @@ test("server sorting covers the full list and keeps loaded batches bounded while
   await switchToOrdersMode(page);
   const scroller = page.locator(".register-server-end");
   await expect(scroller).toHaveAttribute("data-shown", "50");
-  await expect(scroller).toHaveAttribute("data-total", "264");
+  await expect(scroller).toHaveAttribute("data-total", "262");
   // Server-side sort works on the full dataset.
   if (isMobile) {
     await page
@@ -935,11 +930,11 @@ test("server sorting covers the full list and keeps loaded batches bounded while
       if (cur) cur.scrollTop = cur.scrollHeight;
     });
 
-  // Scroll through 6 batches (264 orders) so maxPages caps retained pages at 5 (<= 250).
-  for (const shown of ["100", "150", "200", "250", "214"]) {
+  // Scroll through 6 batches (262 orders) so maxPages caps retained pages at 5 (<= 250).
+  for (const shown of ["100", "150", "200", "250", "212"]) {
     await scrollToBottom();
     await expect(scroller).toHaveAttribute("data-shown", shown);
-    await expect(scroller).toHaveAttribute("data-total", "264");
+    await expect(scroller).toHaveAttribute("data-total", "262");
   }
 
   // Scroll back up to trigger RegisterServerStart (edge=prev), then scroll to row 0.
@@ -1010,7 +1005,7 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     page,
     page.getByRole("searchbox", { name: "Search orders" }),
     page.locator(
-      ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+      ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
     ),
     num,
   );
@@ -1059,14 +1054,13 @@ test("orders confirm completion and cancellation with pending weight, while Undo
 
   await chooseRowAction(`Complete ${num}`);
   await confirmComplete();
-  await openRowMenu();
-  await expect(rowAction(`Change status for ${num}`)).toHaveCount(0);
-  await expect(rowAction(`Reopen ${num}`)).toBeVisible();
-  await closeRowMenu();
-
-  // Undo restores Open status.
+  // Undo restores Open status; switch back to the Open chip to verify it.
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(row).toContainText("Open");
+  await page
+    .getByRole("group", { name: "Order sections" })
+    .getByRole("button", { name: /^Open/ })
+    .click();
+  await expect(row).toBeVisible();
   await openRowMenu();
   await expect(rowAction(`Complete ${num}`)).toBeVisible();
   await closeRowMenu();
@@ -1116,7 +1110,20 @@ test("orders confirm completion and cancellation with pending weight, while Undo
   const dismiss = page.getByRole("button", { name: "Dismiss notification" });
   while ((await dismiss.count()) > 0) await dismiss.first().click();
 
+  await page
+    .getByRole("group", { name: "Order sections" })
+    .getByRole("button", { name: /^Completed/ })
+    .click();
+  await expect(row).toBeVisible();
+  await openRowMenu();
+  await expect(rowAction(`Change status for ${num}`)).toHaveCount(0);
+  await expect(rowAction(`Reopen ${num}`)).toBeVisible();
+  await closeRowMenu();
   await chooseRowAction(`Reopen ${num}`);
+  await page
+    .getByRole("group", { name: "Order sections" })
+    .getByRole("button", { name: /^Open/ })
+    .click();
   await openRowMenu();
   await expect(rowAction(`Change status for ${num}`)).toBeVisible();
   await rowAction(`Change status for ${num}`).first().click();
@@ -1129,6 +1136,11 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     .getByRole("button", { name: "Cancel order", exact: true })
     .click();
   await expect(cancelConfirm).toHaveCount(0);
+  await page
+    .getByRole("group", { name: "Order sections" })
+    .getByRole("button", { name: /^Cancelled/ })
+    .click();
+  await expect(row).toBeVisible();
   await openRowMenu();
   await expect(rowAction(`Change status for ${num}`)).toHaveCount(0);
   await expect(rowAction(`Reopen ${num}`)).toBeVisible();
@@ -1175,7 +1187,7 @@ test("wide items summaries never begin a painted line with a separator dot", asy
   await page.goto("/orders");
   await switchToOrdersMode(page);
   const items = page.locator(
-    ".order-row-card:not([aria-hidden]) .order-row-sub:visible",
+    ".orders-list-card:not([aria-hidden]) .orders-card-items:visible",
   );
   await expect(items.first()).toBeVisible();
   const cellLines: string[][] = [];

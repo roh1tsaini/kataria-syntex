@@ -43,6 +43,7 @@ import { useMasters } from "@/store/masters";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
+import { slashTitle } from "@/ui/components/heading-text";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
@@ -807,7 +808,11 @@ export function OrderForm({
     <WorkPage
       id="order-form"
       width="standard"
-      title={order ? `Edit ${formatOrderNumber(order.number)}` : "New order"}
+      title={
+        order
+          ? slashTitle("Edit order", formatOrderNumber(order.number))
+          : "New order"
+      }
       onBack={() => {
         if (!locked) requestBack();
       }}

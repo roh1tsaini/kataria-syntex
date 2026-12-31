@@ -61,7 +61,6 @@ describe("stored access", () => {
     expect(parseStaffAccess(missing)).toBeNull();
     expect(parseStaffAccess({ ...NO_ACCESS, extra: true })).toBeNull();
     expect(parseStaffAccess({ ...NO_ACCESS, orders: "admin" })).toBeNull();
-    expect(parseStaffAccess({ ...NO_ACCESS, tracker: "edit" })).toBeNull();
     expect(parseStaffAccess(null)).toBeNull();
   });
 });

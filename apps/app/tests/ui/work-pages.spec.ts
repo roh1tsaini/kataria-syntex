@@ -1,4 +1,5 @@
 import {
+  addOpenOrders,
   test,
   expect,
   closeWork,
@@ -18,6 +19,23 @@ function orderDetail(page: import("@playwright/test").Page) {
 test("empty orders register keeps a working New order action", async ({
   page,
 }) => {
+  await page.route(
+    (url) => url.pathname === "/api/orders",
+    (route) =>
+      route.fulfill({
+        json: {
+          orders: [],
+          nextCursor: null,
+          prevCursor: null,
+          summary: {
+            totalMatching: 0,
+            openCount: 0,
+            completedCount: 0,
+            cancelledCount: 0,
+          },
+        },
+      }),
+  );
   await page.route(
     (url) => url.pathname === "/api/orders/rows",
     (route) =>
@@ -47,6 +65,15 @@ test("empty orders register keeps a working New order action", async ({
   await expect(create).toBeEnabled();
   await create.click();
   await expect(orderFormPage(page)).toBeVisible();
+
+  await page.goto("/");
+  const homeEmpty = page
+    .locator('[data-slot="empty"]')
+    .filter({ visible: true });
+  await expect(homeEmpty).toHaveCount(1);
+  await expect(
+    homeEmpty.getByRole("link", { name: "Make an order", exact: true }),
+  ).toBeVisible();
 });
 
 test("work pages are normal pages: heading, Back, no dialog and no scrim", async ({
@@ -54,21 +81,17 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
   isMobile,
 }) => {
   await page.goto("/orders");
-  await page
-    .getByRole("group", { name: "Rows or orders", exact: true })
-    .getByRole("button", { name: "Orders", exact: true })
-    .click();
   await expect(
     page
       .locator(
-        ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
       )
       .first(),
   ).toBeVisible();
   await expect(
     page
       .locator(
-        ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
       )
       .first()
       .getByRole("button", { name: /^Details for / }),
@@ -90,7 +113,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     .toBe(true);
   // The register is replaced visibly, not overlapped.
   await expect(
-    page.getByRole("searchbox", { name: /Search orders|Search order rows/ }),
+    page.getByRole("searchbox", { name: "Search orders" }),
   ).toBeHidden();
   await expect(
     page.getByRole("button", { name: "Back", exact: true }),
@@ -125,7 +148,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     await expect(
       page.getByRole("button", { name: "Open navigation" }),
     ).toBeVisible();
-  await expect(page).toHaveURL(/\/orders(?:\?view=orders)?$/);
+  await expect(page).toHaveURL(/\/orders$/);
   if (isMobile) {
     // Returning to the register restores its Filter / Sort circle at the
     // bottom-left rail; Search stays in the menu.
@@ -135,14 +158,16 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     ).toBeVisible();
   } else {
     await expect(
-      page.getByRole("searchbox", { name: /Search orders|Search order rows/ }),
+      page.getByRole("searchbox", { name: "Search orders" }),
     ).toBeVisible();
   }
 });
 
 test("browser Back returns through the task and Forward reopens it", async ({
   page,
+  sampleApi,
 }) => {
+  await addOpenOrders(sampleApi, 6);
   const wide = (page.viewportSize()?.width ?? 0) >= 768;
   // A shorter window lets the compact test rows scroll the page.
   await page.setViewportSize({
@@ -150,14 +175,10 @@ test("browser Back returns through the task and Forward reopens it", async ({
     height: wide ? 440 : 640,
   });
   await page.goto("/orders");
-  await page
-    .getByRole("group", { name: "Rows or orders", exact: true })
-    .getByRole("button", { name: "Orders", exact: true })
-    .click();
   await expect(
     page
       .locator(
-        ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
       )
       .first()
       .getByRole("button", { name: /^Details for / }),
@@ -174,7 +195,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
   // header action would first scroll it into view, legitimately saving zero.
   await page
     .locator(
-      ".orders-full-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+      ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
     )
     .nth(wide ? 3 : 1)
     .getByRole("button", { name: /^Details for / })
@@ -196,7 +217,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
   await expect(
     page
       .locator(
-        ".orders-full-line:not([aria-hidden]), .order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
       )
       .first(),
   ).toBeVisible();
@@ -707,7 +728,9 @@ test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
   await page.goto("/orders");
   await expect(
     page
-      .locator(".order-row-line[data-row-id], .order-row-card[data-row-id]")
+      .locator(
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+      )
       .first(),
   ).toBeVisible();
   await page.keyboard.press("Control+,");
@@ -756,7 +779,9 @@ test("phone bottom controls follow the page in keyboard order", async ({
   await page.goto("/orders");
   await expect(
     page
-      .locator(".order-row-line[data-row-id], .order-row-card[data-row-id]")
+      .locator(
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+      )
       .first(),
   ).toBeVisible();
 
@@ -980,13 +1005,17 @@ test("a phone work page keeps its save bar on the bottom edge", async ({
   await page.goto("/orders");
   await expect(
     page
-      .locator(".order-row-line[data-row-id], .order-row-card[data-row-id]")
+      .locator(
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+      )
       .first(),
   ).toBeVisible();
   await page
-    .locator(".order-row-line[data-row-id], .order-row-card[data-row-id]")
+    .locator(
+      ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+    )
     .first()
-    .locator("button.order-row-title, .record-link")
+    .locator(".record-link")
     .first()
     .click();
   await expect(orderDetail(page)).toBeVisible();

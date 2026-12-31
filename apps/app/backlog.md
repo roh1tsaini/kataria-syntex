@@ -4,9 +4,9 @@ Planned implementation, launch checks and open decisions for `apps/app` and `app
 
 ## Rebuild requirements
 
-Local implementation of confirmed authentication, Orders, Job work, Match & Analysis and Challans can continue while business rules remain open ([AGENTS.md](../../AGENTS.md) Section 0). Unreviewed inventory is not approval. Do not deploy, release, configure live provider accounts, change live data, or run a physical purge without explicit authorization.
+Local implementation of confirmed authentication, Orders, Job work and Challans can continue while business rules remain open ([AGENTS.md](../../AGENTS.md) Section 0). Unreviewed inventory is not approval. Do not deploy, release, configure live provider accounts, change live data, or run a physical purge without explicit authorization.
 
-- **Screen scope:** core operations screens are confirmed (`Home`, `Orders`, `Job Work`, `Challans`, `Match & Analysis`, `Color recipes`, `Masters`).
+- **Screen scope:** core operations screens are confirmed (`Home`, `Orders`, `Job Work`, `Challans`, `Color recipes`, `Masters`).
 - **Rules still to settle:** statutory challans, reports and printing, and automatic Order completion. For each unsettled screen or edge case, cover users, fields and defaults, stock effects, firm boundaries, edits and cancellations, partial, mixed and repeated entries, concurrent saves, and phone and wide differences.
 
 ### Open owner questions
@@ -66,10 +66,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - **Orders:** add optional server multi-column sorting beyond newest order date if needed, and build stock reservation once its rules are agreed.
 - **Operation follow-up:** build further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`) and additional dispatch and return movements after their rules are confirmed.
-
-**UI and shell follow-ups**
-
-- **Home board drag-and-drop (deferred for later discussion):** implement drag and phone or keyboard **Move** so each action opens the relevant prefilled form. Do not write stock or status directly from a Home board move. Keep Orders board status behavior separate.
 
 **Data access and recovery**
 

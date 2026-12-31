@@ -18,12 +18,7 @@ import {
   type RefObject,
   type ReactNode,
 } from "react";
-import type {
-  DrawerIndentState,
-  DrawerPopupState,
-  DrawerRootActions,
-  DrawerSwipeAreaState,
-} from "@base-ui/react/drawer";
+import type { DrawerRootActions } from "@base-ui/react/drawer";
 import type { DrawerModule } from "@/ui/components/phone-drawer";
 import {
   loadDrawerModule,
@@ -98,7 +93,7 @@ import {
   subscribeKeyboardInsetState,
 } from "@/ui/lib/keyboard-inset";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
-import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
+import { getMotionTiming } from "@/ui/lib/motion";
 import {
   useFormFactor,
   useSidebarOpen,
@@ -722,9 +717,8 @@ function ShellNetwork() {
 }
 
 /**
- * The phone's top-left navigation circle. It is fixed inside the page column:
- * at rest that is the window's corner, and while the drawer opens the column's
- * own transform carries it away with the rest of the page.
+ * The phone's top-left navigation circle. It stays fixed in the window's corner
+ * beneath the open menu scrim.
  */
 function PhoneNavigationTriggerHost({
   phone,
@@ -1037,88 +1031,6 @@ function setBoolAttr(element: HTMLElement | null, name: string, on: boolean) {
   } else if (element.hasAttribute(name)) {
     element.removeAttribute(name);
   }
-}
-
-/** The menu under the page, which comes forward with the finger. */
-const DRAWER_BODY_SELECTOR = ".shell-drawer-body";
-const DRAWER_REVEAL_VAR = "--drawer-reveal";
-type DrawerPopupSyncSnapshot = {
-  open: boolean;
-  transitionStatus: DrawerPopupState["transitionStatus"];
-  swiping: boolean;
-};
-
-type DrawerSyncState = {
-  popupOpen: boolean;
-  transitionStatus: DrawerPopupState["transitionStatus"];
-  popupSwiping: boolean;
-  swipeAreaSwiping: boolean;
-  indentActive: boolean;
-  moving: boolean;
-};
-
-function DrawerIndentStateSync({
-  active,
-  onSync,
-}: {
-  active: boolean;
-  onSync: (active: boolean) => void;
-}) {
-  useLayoutEffect(() => {
-    onSync(active);
-  }, [active, onSync]);
-  useLayoutEffect(() => () => onSync(false), [onSync]);
-  return null;
-}
-
-function DrawerSwipeAreaStateSync({
-  swiping,
-  onSync,
-}: {
-  swiping: boolean;
-  onSync: (swiping: boolean) => void;
-}) {
-  useLayoutEffect(() => {
-    onSync(swiping);
-  }, [swiping, onSync]);
-  useLayoutEffect(() => () => onSync(false), [onSync]);
-  return null;
-}
-
-function DrawerPopupStateSync({
-  open,
-  transitionStatus,
-  swiping,
-  onSync,
-}: DrawerPopupSyncSnapshot & {
-  onSync: (snapshot: DrawerPopupSyncSnapshot) => void;
-}) {
-  useLayoutEffect(() => {
-    onSync({ open, transitionStatus, swiping });
-  }, [open, transitionStatus, swiping, onSync]);
-  useLayoutEffect(
-    () => () =>
-      onSync({ open: false, transitionStatus: undefined, swiping: false }),
-    [onSync],
-  );
-  return null;
-}
-
-/**
- * Mirrors whether a work page Back action owns the phone header corner onto
- * `.shell-nav-drawer[data-has-back="true"]`, replacing `body:not(:has(.mobile-nav-host))`
- * without subscribing `Shell` to `useShellBack`.
- */
-function DrawerBackFlagSync({
-  drawerRef,
-}: {
-  drawerRef: RefObject<HTMLDivElement | null>;
-}) {
-  const hasBack = Boolean(useShellBack());
-  useLayoutEffect(() => {
-    setBoolAttr(drawerRef.current, "data-has-back", hasBack);
-  }, [drawerRef, hasBack]);
-  return null;
 }
 
 /** The first visible sticky action bar a phone page holds, if any. */
@@ -1560,15 +1472,21 @@ function PhoneMoreActionSync({
 }
 
 /** How far a finger travels before the page decides which way it is going. */
-const PAGE_SWIPE_SLOP = 8;
-/** The side a swipe has to start from. It reaches past the strip that Android's
- *  own Back gesture takes, so a thumb always finds it. */
-const PAGE_SWIPE_SIDE = 44;
+const PAGE_SWIPE_SLOP = 10;
+/** How far a right swipe travels to open the menu. From the middle of the page
+ *  a thumb has little room, so half the menu's width would be out of reach. */
+const PAGE_SWIPE_OPEN = 70;
 
 /** True where a sideways drag already has a job of its own. */
 function ownsSidewaysDrag(target: EventTarget | null, page: HTMLElement) {
   if (!(target instanceof Element)) return true;
-  if (target.closest('input, textarea, [contenteditable="true"]')) return true;
+  // Text being typed keeps its cursor and selection drags; a slider its thumb.
+  const field = target.closest('input, textarea, [contenteditable="true"]');
+  if (
+    field &&
+    (field === document.activeElement || field.matches("[type=range]"))
+  )
+    return true;
   for (
     let node: Element | null = target;
     node && node !== page;
@@ -1581,29 +1499,36 @@ function ownsSidewaysDrag(target: EventTarget | null, page: HTMLElement) {
 }
 
 /**
- * Opens the menu from a right swipe that starts at the left side of the page.
+ * Opens the menu from a right swipe that starts anywhere on the page.
  * The page watches the finger and, once the drag is clearly sideways, replays it
- * on the drawer's own swipe area. Taps on whatever sits at that side still work.
+ * on the drawer's own swipe area. Taps still work.
  */
 function PageSwipe({
   pageRef,
   areaRef,
+  isOpenRef,
 }: {
   pageRef: RefObject<HTMLDivElement | null>;
   areaRef: RefObject<HTMLDivElement | null>;
+  isOpenRef: RefObject<boolean>;
 }) {
   useEffect(() => {
     const page = pageRef.current;
     if (!page) return;
     let start: Touch | null = null;
     let handedOver = false;
-    const replay = (type: string, touch: Touch) => {
+    let shift = 0;
+    let lastX = 0;
+    let goingRight = false;
+    const replay = (type: string, touch: Touch, x = touch.clientX - shift) => {
       const area = areaRef.current;
       if (!area) return;
       const copy = new Touch({
         identifier: touch.identifier,
         target: area,
-        clientX: touch.clientX,
+        // The drawer refuses a swipe that lands on a button or a strip, so the
+        // copy starts on its own empty edge and keeps the same distances.
+        clientX: x,
         clientY: touch.clientY,
       });
       const live = type === "touchend" || type === "touchcancel" ? [] : [copy];
@@ -1621,8 +1546,7 @@ function PageSwipe({
       handedOver = false;
       start =
         event.touches.length === 1 &&
-        (event.touches[0]?.clientX ?? Infinity) <= PAGE_SWIPE_SIDE &&
-        !page.hasAttribute("data-active") &&
+        !isOpenRef.current &&
         !event.defaultPrevented &&
         !ownsSidewaysDrag(event.target, page)
           ? (event.touches[0] ?? null)
@@ -1642,17 +1566,34 @@ function PageSwipe({
           return;
         }
         handedOver = true;
-        // From here, not from the first touch, so the card never jumps.
+        lastX = start.clientX;
+        shift = touch.clientX - 1;
+        // From here, not from the first touch, so the panel never jumps.
         replay("touchstart", touch);
       }
       event.preventDefault();
+      if (touch.clientX !== lastX) goingRight = touch.clientX > lastX;
+      lastX = touch.clientX;
       replay("touchmove", touch);
     };
     const onEnd = (event: TouchEvent) => {
       const touch = event.changedTouches[0];
       if (handedOver && touch) {
-        // The finger moved the page, so its release is not a tap.
+        // The finger moved the panel, so its release is not a tap.
         if (event.cancelable) event.preventDefault();
+        // Far enough and still going right counts as open, also after a pause.
+        // The drawer opens on half its width or on speed, so the release leaves
+        // with a last 3px nudge, too small to see.
+        const x = touch.clientX - shift;
+        if (
+          event.type === "touchend" &&
+          goingRight &&
+          start &&
+          touch.clientX - start.clientX >= PAGE_SWIPE_OPEN
+        ) {
+          replay("touchmove", touch, x + 1);
+          replay("touchmove", touch, x + 3);
+        }
         replay(event.type, touch);
       }
       start = null;
@@ -1668,41 +1609,48 @@ function PageSwipe({
       page.removeEventListener("touchend", onEnd);
       page.removeEventListener("touchcancel", onEnd);
     };
-  }, [pageRef, areaRef]);
+  }, [pageRef, areaRef, isOpenRef]);
   return null;
+}
+
+/**
+ * An edge swipe opens the menu before its first move is applied. The panel and
+ * scrim stay closed for that moment, so they never start sliding by themselves
+ * and the finger picks the panel up from the window's edge.
+ */
+function holdUntilSwiped(...parts: (HTMLElement | null)[]) {
+  const panel = parts[0];
+  if (!panel) return;
+  const release = () => {
+    observer.disconnect();
+    for (const type of ends) window.removeEventListener(type, release, true);
+    for (const part of parts) part?.removeAttribute("data-swipe-hold");
+  };
+  const ends = ["pointerup", "pointercancel", "touchend", "touchcancel"];
+  const observer = new MutationObserver(() => {
+    if (panel.hasAttribute("data-swiping")) release();
+  });
+  for (const part of parts) part?.setAttribute("data-swipe-hold", "");
+  observer.observe(panel, { attributeFilter: ["data-swiping"] });
+  for (const type of ends) window.addEventListener(type, release, true);
 }
 
 function NavigationSwipeArea({
   drawer,
   modal,
   areaRef,
-  onSwipingChange,
 }: {
   drawer: DrawerModule;
   modal: boolean;
-  /** Lets the shell hear the finger leave, which no transition reports. */
   areaRef: RefObject<HTMLDivElement | null>;
-  onSwipingChange: (swiping: boolean) => void;
 }) {
   const backAction = useShellBack();
-  const renderSwipeArea = useCallback(
-    (props: HTMLAttributes<HTMLElement>, state: DrawerSwipeAreaState) => (
-      <div {...props}>
-        <DrawerSwipeAreaStateSync
-          swiping={state.swiping}
-          onSync={onSwipingChange}
-        />
-      </div>
-    ),
-    [onSwipingChange],
-  );
   return (
     <drawer.Drawer.SwipeArea
       ref={areaRef}
       className="shell-nav-swipe-area"
       disabled={!modal || Boolean(backAction)}
       aria-hidden="true"
-      render={renderSwipeArea}
     />
   );
 }
@@ -2079,213 +2027,12 @@ function Shell({
   );
   const pageRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const swipeAreaRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
-  /** Cached drawer width maintained by ResizeObserver so open/close paths skip offsetWidth reads. */
-  const drawerWidthRef = useRef(0);
-  /** True while `.app-shell-col`'s GPU transform transition is actively running. */
-  const transformRunningRef = useRef(false);
   /** True while the menu's last close came from a swipe. */
   const closedBySwipeRef = useRef(false);
-  /** Live phone drawer flags mirrored onto `.app-shell-root` and `.shell-nav-drawer` data attributes. */
-  const drawerSyncRef = useRef<DrawerSyncState>({
-    popupOpen: false,
-    transitionStatus: undefined,
-    popupSwiping: false,
-    swipeAreaSwiping: false,
-    indentActive: false,
-    moving: false,
-  });
-  const syncDrawerDom = useCallback(() => {
-    const root = rootRef.current;
-    const drawer = drawerRef.current;
-    const s = drawerSyncRef.current;
-    const swipeMode = s.swipeAreaSwiping
-      ? "opening"
-      : s.popupSwiping
-        ? "dismissing"
-        : null;
-    setBoolAttr(root, "data-drawer-open", s.popupOpen);
-    setBoolAttr(root, "data-drawer-moving", s.moving);
-    if (root) {
-      if (swipeMode) {
-        if (root.getAttribute("data-drawer-swiping") !== swipeMode) {
-          root.setAttribute("data-drawer-swiping", swipeMode);
-        }
-      } else if (root.hasAttribute("data-drawer-swiping")) {
-        root.removeAttribute("data-drawer-swiping");
-        // The menu goes back to its tap states on the same frame.
-        drawer
-          ?.querySelector<HTMLElement>(DRAWER_BODY_SELECTOR)
-          ?.style.removeProperty(DRAWER_REVEAL_VAR);
-      }
-    }
-    const page = pageRef.current;
-    page?.classList.toggle("drawer-moving", s.moving);
-  }, []);
-  // The drawer's own popup measures its height in a layout effect while it
-  // opens, and that read has to lay the shell out. Writing the shell's flags
-  // from the event handler put the whole shell's invalidation in front of that
-  // read; the microtask below lands after the commit and still before the
-  // first painted slide frame, so every frame looks the same and the layout
-  // the popup forces only covers its own subtree.
-  const drawerSyncQueued = useRef(false);
-  const queueDrawerDom = useCallback(() => {
-    const s = drawerSyncRef.current;
-    // A finger owns the slide during a swipe and Base UI mirrors its progress
-    // on the page in the same task, so the swipe flags keep a direct write.
-    if (s.popupSwiping || s.swipeAreaSwiping) {
-      syncDrawerDom();
-      return;
-    }
-    if (drawerSyncQueued.current) return;
-    drawerSyncQueued.current = true;
-    queueMicrotask(() => {
-      drawerSyncQueued.current = false;
-      syncDrawerDom();
-    });
-  }, [syncDrawerDom]);
-  const setDrawerMoving = useCallback(
-    (moving: boolean) => {
-      if (drawerSyncRef.current.moving === moving) return;
-      drawerSyncRef.current.moving = moving;
-      queueDrawerDom();
-    },
-    [queueDrawerDom],
-  );
-  const syncIndentState = useCallback(
-    (active: boolean) => {
-      // The page column stays a plain div across the lazy drawer load, so the
-      // shell writes the indent's active flag itself instead of letting Base
-      // UI's `Drawer.Indent` own the column element.
-      const page = pageRef.current;
-      if (page) page.toggleAttribute("data-active", active);
-      if (drawerSyncRef.current.indentActive === active) return;
-      drawerSyncRef.current.indentActive = active;
-      queueDrawerDom();
-    },
-    [queueDrawerDom],
-  );
-  const syncSwipeAreaState = useCallback(
-    (swiping: boolean) => {
-      if (drawerSyncRef.current.swipeAreaSwiping === swiping) return;
-      drawerSyncRef.current.swipeAreaSwiping = swiping;
-      queueDrawerDom();
-    },
-    [queueDrawerDom],
-  );
-  const syncPopupState = useCallback(
-    ({ open, transitionStatus, swiping }: DrawerPopupSyncSnapshot) => {
-      const s = drawerSyncRef.current;
-      if (
-        s.popupOpen === open &&
-        s.transitionStatus === transitionStatus &&
-        s.popupSwiping === swiping
-      ) {
-        return;
-      }
-      s.popupOpen = open;
-      s.transitionStatus = transitionStatus;
-      s.popupSwiping = swiping;
-      queueDrawerDom();
-    },
-    [queueDrawerDom],
-  );
-  const getDrawerWidth = useCallback(
-    () => drawerWidthRef.current || (drawerRef.current?.offsetWidth ?? 0),
-    [],
-  );
-  // The drawer's indent element is a hidden probe beside the drawer root, not
-  // the page column itself: swapping the column from a div to `Drawer.Indent`
-  // when the lazy drawer chunk lands remounted the whole page on a clean
-  // wide-to-phone resize. The probe still receives Base UI's active flag and
-  // swipe progress, and the shell mirrors both onto the stable column.
-  const renderIndentProbe = useCallback(
-    (props: HTMLAttributes<HTMLElement>, state: DrawerIndentState) => (
-      <div {...props} className="drawer-indent-probe" hidden>
-        <DrawerIndentStateSync active={state.active} onSync={syncIndentState} />
-      </div>
-    ),
-    [syncIndentState],
-  );
-  // Native transition listeners on the page column: React's JSX typings omit
-  // `transitionstart` and `transitioncancel`, and the column's own transform
-  // transition is the one signal the drawer handoff reads.
-  useEffect(() => {
-    const page = pageRef.current;
-    if (!page) return;
-    const onStart = (event: TransitionEvent) => {
-      // `.app-shell-col` itself runs only `transform` during a drawer slide
-      // (the corner caps and the shadow corners ride their own transitions as
-      // descendants), so a starting transform on the column marks the page
-      // moving without forcing a synchronous layout read.
-      if (
-        event.target === page &&
-        event.propertyName === "transform" &&
-        !reducedMotionList()?.matches
-      ) {
-        transformRunningRef.current = true;
-        setDrawerMoving(true);
-      }
-    };
-    const onEnd = (event: TransitionEvent) => {
-      // A finished transform lands the page on one of its two rest positions -
-      // the closed edge or the drawer's own width - so clearing the moving flag
-      // completes the atomic handoff to the drawer Close circle and releases
-      // the compositor layers. The caps and shadow corners land on the same
-      // curve.
-      if (event.target === page && event.propertyName === "transform") {
-        transformRunningRef.current = false;
-        setDrawerMoving(false);
-      }
-    };
-    const onCancel = (event: TransitionEvent) => {
-      // A cancelled transition was interrupted by a new transform: a swipe
-      // that took over the page keeps its slide, a page still standing off its
-      // closed edge is a frame away from its own closing slide, and every other
-      // route to rest reports through `onOpenChangeComplete`.
-      if (event.target !== page || event.propertyName !== "transform") return;
-      transformRunningRef.current = false;
-      if (
-        drawerSyncRef.current.swipeAreaSwiping ||
-        drawerSyncRef.current.popupSwiping
-      ) {
-        return;
-      }
-      const x = page.getBoundingClientRect().x;
-      const drawerW = getDrawerWidth();
-      const atFullWidth = drawerW > 0 && Math.abs(x - drawerW) <= 1;
-      if (
-        (drawerSyncRef.current.indentActive && atFullWidth) ||
-        (!drawerSyncRef.current.indentActive && x <= 1)
-      ) {
-        setDrawerMoving(false);
-      }
-    };
-    page.addEventListener("transitionstart", onStart);
-    page.addEventListener("transitionend", onEnd);
-    page.addEventListener("transitioncancel", onCancel);
-    return () => {
-      page.removeEventListener("transitionstart", onStart);
-      page.removeEventListener("transitionend", onEnd);
-      page.removeEventListener("transitioncancel", onCancel);
-    };
-  }, [getDrawerWidth, setDrawerMoving]);
-  const renderDrawerPopup = useCallback(
-    (props: HTMLAttributes<HTMLElement>, state: DrawerPopupState) => (
-      <div {...props}>
-        <DrawerPopupStateSync
-          open={state.open}
-          transitionStatus={state.transitionStatus}
-          swiping={state.swiping}
-          onSync={syncPopupState}
-        />
-        {props.children}
-      </div>
-    ),
-    [syncPopupState],
-  );
   /** The phone Back circle that takes the pinned corner inside a work page. */
   const backCircleRef = useRef<HTMLButtonElement>(null);
   /**
@@ -2547,146 +2294,8 @@ function Shell({
     navigationActionsRef.current?.close();
   }, [location.pathname]);
   useEffect(() => {
-    const drawer = drawerRef.current;
-    if (!phone || !drawer) {
-      drawerWidthRef.current = 0;
-      return;
-    }
-    const resize = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const width =
-        entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
-      if (width > 0) drawerWidthRef.current = width;
-    });
-    resize.observe(drawer);
-    return () => {
-      resize.disconnect();
-      drawerWidthRef.current = 0;
-    };
+    if (!phone) drawerOpenRef.current = false;
   }, [phone]);
-  useEffect(() => {
-    if (!phone) {
-      drawerOpenRef.current = false;
-      transformRunningRef.current = false;
-      setDrawerMoving(false);
-      return;
-    }
-    // Reduced motion removes the page's transition, so a close that turns it on
-    // mid-slide lands at rest without a `transitionend` to hear, and the stepped
-    // aside trigger would stay hidden on a page that is already the plain page.
-    // Clearing on the change itself hands the one circle back the moment the
-    // page lands.
-    const reducedQuery = reducedMotionList();
-    if (!reducedQuery) return;
-    const clearMoving = () => {
-      if (reducedQuery.matches) {
-        transformRunningRef.current = false;
-        setDrawerMoving(false);
-      }
-    };
-    reducedQuery.addEventListener("change", clearMoving);
-    return () => reducedQuery.removeEventListener("change", clearMoving);
-  }, [phone, setDrawerMoving]);
-  // A finger that drags the page the whole way open leaves it on the offset it
-  // already keeps when the drawer settles, so dropping `[data-swiping]` swaps
-  // the rule that paints the page and not the value it paints: no transition
-  // runs, `transitionend` never arrives, and the flag would stay on a page that
-  // is already at rest - holding the pinned trigger's blur pause and blocking
-  // the handoff to the drawer's own Close circle. The flag's release is the one
-  // event such a gesture does report: Base UI ends the gesture on the swipe
-  // area itself (it captures the pointer there, and a touch always reports to
-  // the element it started on), so the release arrives as an ordinary end
-  // event, and the frame after it is when Base UI's own release styles are in
-  // place to be measured.
-  useEffect(() => {
-    const area = swipeAreaRef.current;
-    if (!phone || !area) return;
-    let frame = 0;
-    const settle = () => {
-      frame = 0;
-      const page = pageRef.current;
-      const swiping =
-        drawerSyncRef.current.swipeAreaSwiping ||
-        drawerSyncRef.current.popupSwiping;
-      if (!page || swiping) return;
-      const x = page.getBoundingClientRect().x;
-      const drawerW = getDrawerWidth();
-      const atRest = drawerOpenRef.current
-        ? drawerW > 0 && Math.abs(x - drawerW) <= 1
-        : Math.abs(x) <= 1;
-      if (atRest) setDrawerMoving(false);
-    };
-    const release = () => {
-      // A plain tap on the edge reports the same end events, so the gesture has
-      // to be the one asking: a live swipe, or a page still travelling.
-      if (
-        !drawerSyncRef.current.swipeAreaSwiping &&
-        !drawerSyncRef.current.moving
-      )
-        return;
-      // Only the release matters, and a second gesture inside one frame must
-      // cancel the measurement the first one queued.
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(settle);
-    };
-    const ends = ["pointerup", "pointercancel", "touchend", "touchcancel"];
-    for (const type of ends)
-      area.addEventListener(type, release, { passive: true });
-    return () => {
-      for (const type of ends) area.removeEventListener(type, release);
-      cancelAnimationFrame(frame);
-    };
-  }, [phone, getDrawerWidth, setDrawerMoving]);
-  // The menu under the page comes forward with the finger. Base UI registers its
-  // swipe progress without inheritance, so it is mirrored onto the menu's own
-  // body; `syncDrawerDom` clears it when the swipe flag drops.
-  useEffect(() => {
-    const page = pageRef.current;
-    const root = rootRef.current;
-    if (!phone || !page || !root) return;
-    const mirror = () => {
-      const swiping = root.getAttribute("data-drawer-swiping");
-      if (!swiping) return;
-      const progress = Number(
-        page.style.getPropertyValue("--drawer-swipe-progress"),
-      );
-      if (!Number.isFinite(progress)) return;
-      const scale = swiping === "opening" ? progress : 1 - progress;
-      const value = `${Math.min(1, Math.max(0, scale))}`;
-      drawerRef.current
-        ?.querySelector<HTMLElement>(DRAWER_BODY_SELECTOR)
-        ?.style.setProperty(DRAWER_REVEAL_VAR, value);
-    };
-    const observer = new MutationObserver(mirror);
-    observer.observe(page, { attributes: true, attributeFilter: ["style"] });
-    return () => {
-      observer.disconnect();
-    };
-  }, [phone]);
-  // Base UI's hidden indent probe carries the drawer's swipe progress on its
-  // own style; copy it onto the stable page column so the slide and the corner
-  // caps keep reading `--drawer-swipe-progress` from the column.
-  useEffect(() => {
-    if (!phone || !drawerModule) return;
-    const page = pageRef.current;
-    const probe = rootRef.current?.querySelector<HTMLElement>(
-      ".drawer-indent-probe",
-    );
-    if (!page || !probe) return;
-    const sync = () => {
-      const value = probe.style.getPropertyValue("--drawer-swipe-progress");
-      if (value) page.style.setProperty("--drawer-swipe-progress", value);
-      else page.style.removeProperty("--drawer-swipe-progress");
-    };
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(probe, { attributes: true, attributeFilter: ["style"] });
-    return () => {
-      observer.disconnect();
-      page.style.removeProperty("--drawer-swipe-progress");
-    };
-  }, [phone, drawerModule]);
   /**
    * Runs one shell shortcut and reports whether it acted. Open dialogs, a
    * pending save and editable controls still refuse it, so the shell never
@@ -2925,15 +2534,8 @@ function Shell({
                 ref={pageRef}
                 className="app-shell-col"
                 data-topbar={hasTopbar ? "true" : undefined}
-                onClickCapture={(event) => {
-                  if (!event.currentTarget.hasAttribute("data-active")) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  navigationActionsRef.current?.close();
-                }}
               >
-                {/* First in the page column, so it is the first Tab stop and
-                    lifts away with the page as one card. */}
+                {/* First in the page column, so it is the first Tab stop. */}
                 <PhoneNavigationTriggerHost
                   phone={phone}
                   drawer={drawerModule}
@@ -3177,9 +2779,9 @@ function Shell({
                     </Suspense>
                   </LazyLoadBoundary>
                 )}
-                {/* The floating controls are fixed inside the page column, so
-                    they lift away with the card. Their order is the keyboard's:
-                    Filter / Sort, then the primary action host. */}
+                {/* Floating phone controls live in the page column so the
+                    shell keeps one stacking context. Their order is the
+                    keyboard's: Filter / Sort, then the primary action host. */}
                 <div
                   ref={filterActionHostRef}
                   className="mobile-filter-action-host"
@@ -3247,27 +2849,6 @@ function Shell({
                   actionsRef={navigationActionsRef}
                   modal={drawerModal}
                   swipeDirection="left"
-                  onOpenChangeComplete={(open) => {
-                    // The popup reports its own exit, and Base UI can call that
-                    // before the page's 220ms slide finishes, so an opening
-                    // completion only drops the flag once the page has landed at
-                    // the cached drawer width.
-                    const page = pageRef.current;
-                    if (!page) return;
-                    if (!open) {
-                      transformRunningRef.current = false;
-                      setDrawerMoving(false);
-                      return;
-                    }
-                    if (transformRunningRef.current) return;
-                    const drawerW = getDrawerWidth();
-                    if (
-                      drawerW > 0 &&
-                      Math.abs(page.getBoundingClientRect().x - drawerW) <= 1
-                    ) {
-                      setDrawerMoving(false);
-                    }
-                  }}
                   onOpenChange={(open, details) => {
                     closedBySwipeRef.current =
                       !open && details.reason === "swipe";
@@ -3276,38 +2857,38 @@ function Shell({
                     if (wasOpen !== open) hapticTap();
                     if (open) {
                       choiceOpeningRef.current = false;
-                      // Mark the opening slide before first paint with no layout
-                      // read; `onTransitionEnd` or swipe-release settle clears it.
-                      setDrawerMoving(!reducedMotionList()?.matches);
-                      return;
+                      setBoolAttr(
+                        drawerRef.current,
+                        "data-swipe-open",
+                        details.reason === "swipe",
+                      );
+                      if (details.reason === "swipe")
+                        holdUntilSwiped(drawerRef.current, scrimRef.current);
+                    } else {
+                      setBoolAttr(drawerRef.current, "data-swipe-open", false);
                     }
-                    // Closing removes `data-active` before `transitionstart`:
-                    // hold the moving flag while the page slides shut (or while a
-                    // swipe-dismissed drawer finishes exiting) without forcing a
-                    // layout read in the click/Escape handler.
-                    const moving =
-                      drawerSyncRef.current.indentActive ||
-                      drawerSyncRef.current.moving ||
-                      drawerSyncRef.current.popupSwiping ||
-                      drawerSyncRef.current.swipeAreaSwiping;
-                    setDrawerMoving(moving && !reducedMotionList()?.matches);
                   }}
                 >
                   <NavigationSwipeArea
                     drawer={drawerModule}
                     modal={drawerModal}
                     areaRef={swipeAreaRef}
-                    onSwipingChange={syncSwipeAreaState}
                   />
-                  <PageSwipe pageRef={pageRef} areaRef={swipeAreaRef} />
+                  <PageSwipe
+                    pageRef={pageRef}
+                    areaRef={swipeAreaRef}
+                    isOpenRef={drawerOpenRef}
+                  />
                   <drawerModule.Drawer.Portal keepMounted>
                     <drawerModule.Drawer.Viewport className="shell-nav-viewport">
-                      <drawerModule.Drawer.Backdrop className="shell-drawer-scrim" />
+                      <drawerModule.Drawer.Backdrop
+                        ref={scrimRef}
+                        className="shell-drawer-scrim"
+                      />
                       <drawerModule.Drawer.Popup
                         ref={drawerRef}
                         id="mobile-navigation"
                         className="shell-nav-drawer"
-                        render={renderDrawerPopup}
                         finalFocus={() => {
                           // A finger never asked for focus, so no ring appears
                           // on the Menu circle after a swipe.
@@ -3338,63 +2919,55 @@ function Shell({
                         aria-describedby={undefined}
                         style={noDragStyle}
                       >
-                        <DrawerBackFlagSync drawerRef={drawerRef} />
                         <drawerModule.Drawer.Title className="sr-only">
                           Main navigation
                         </drawerModule.Drawer.Title>
-                        {/* The menu lies under the page and comes forward as the
-                          page lifts away. The popup itself stays free of
-                          transforms, because its width is the offset the swipe
-                          area measures. */}
-                        <div className="shell-drawer-body">
-                          <div className="shell-drawer-header">
-                            <ThreadsWordmark />
-                          </div>
-                          <div className="shell-drawer-scroll">
-                            <div className="shell-drawer-company">
-                              <CompanySwitcher
-                                variant="drawer"
-                                note={<DrawerAccount />}
-                                onNavigate={closeNavigation}
-                              />
-                            </div>
-                            <Navigation
-                              id="phone-navigation"
-                              onNavigate={closeNavigation}
-                            />
-                          </div>
-                          <div className="shell-drawer-bottom">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              shape="capsule"
-                              className="shell-drawer-search"
-                              onClick={() => {
-                                choiceOpeningRef.current = true;
-                                closeNavigation();
-                                openSearch();
-                              }}
-                            >
-                              <Search aria-hidden />
-                              <span>Search</span>
-                            </Button>
-                            <RouteLinks
-                              routes={settingsLinks}
-                              circle
-                              onNavigate={closeNavigation}
-                            />
-                          </div>
-                          {/* Tapping the page, swiping or Back closes the menu;
-                            this is the same way out for a screen reader. */}
-                          <drawerModule.Drawer.Close className="sr-only">
-                            Close navigation
-                          </drawerModule.Drawer.Close>
+                        <div className="shell-drawer-header">
+                          <ThreadsWordmark />
                         </div>
+                        <div className="shell-drawer-company">
+                          <CompanySwitcher
+                            variant="drawer"
+                            note={<DrawerAccount />}
+                            onNavigate={closeNavigation}
+                          />
+                        </div>
+                        <div className="shell-drawer-scroll">
+                          <Navigation
+                            id="phone-navigation"
+                            onNavigate={closeNavigation}
+                          />
+                        </div>
+                        <div className="shell-drawer-bottom">
+                          <RouteLinks
+                            routes={settingsLinks}
+                            circle
+                            onNavigate={closeNavigation}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            shape="capsule"
+                            className="shell-drawer-search"
+                            onClick={() => {
+                              choiceOpeningRef.current = true;
+                              closeNavigation();
+                              openSearch();
+                            }}
+                          >
+                            <Search aria-hidden />
+                            <span>Search</span>
+                          </Button>
+                        </div>
+                        {/* Tapping the dimmed page, swiping or Back closes the
+                          menu; this is the same way out for a screen reader. */}
+                        <drawerModule.Drawer.Close className="sr-only">
+                          Close navigation
+                        </drawerModule.Drawer.Close>
                       </drawerModule.Drawer.Popup>
                     </drawerModule.Drawer.Viewport>
                   </drawerModule.Drawer.Portal>
                 </drawerModule.Drawer.Root>
-                <drawerModule.Drawer.Indent render={renderIndentProbe} />
               </drawerModule.Drawer.Provider>
             )}
           </div>

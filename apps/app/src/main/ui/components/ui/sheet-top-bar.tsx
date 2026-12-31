@@ -1,3 +1,4 @@
+import { HeadingText } from "@/ui/components/heading-text";
 import { type ReactNode, type Ref } from "react";
 import { Check } from "lucide-react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
@@ -108,11 +109,11 @@ export function SheetTopBar({
           tabIndex={-1}
           className={TITLE_CLASS}
         >
-          {title}
+          <HeadingText text={title} />
         </DialogPrimitive.Title>
       ) : (
         <h2 id={titleId} tabIndex={-1} className={TITLE_CLASS}>
-          {title}
+          <HeadingText text={title} />
         </h2>
       )}
       {action ? (

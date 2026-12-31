@@ -370,6 +370,11 @@
   }
 }
 
+.register-count-end {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .register-status-line::-webkit-scrollbar {
   display: none;
 }
@@ -1815,12 +1820,21 @@ button.receipt-title {
   }
 }
 
-/* A tap anywhere on the card presses its stretched title, and that title's
- * overlay is what paints the press, so tapping a card action leaves the card
- * alone and no `:has()` walk runs across the virtual window. */
+/* A tap anywhere on the card presses its stretched title, which paints the
+ * press on the whole card. The fill lies behind the card's words and buttons,
+ * never over them, so everything stays readable under a finger. Tapping a card
+ * action leaves the card alone, and no `:has()` walk runs across the window. */
+.receipt-card {
+  isolation: isolate;
+}
+
 .receipt-card
-  :is(button.receipt-title, a.record-link, button.record-link):active::after {
+  :is(button.receipt-title, a.record-link, button.record-link):active::before {
+  position: absolute;
+  z-index: -1;
   background: var(--surface-active);
+  content: "";
+  inset: 0;
 }
 
 /* The whole card is the target of its stretched title, so keyboard focus draws

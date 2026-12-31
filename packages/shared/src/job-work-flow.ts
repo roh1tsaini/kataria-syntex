@@ -1,6 +1,6 @@
 /**
  * Zod schemas and inferred types for the new Job Work flow, Order rows
- * register, and Tracker endpoints.
+ * register endpoints.
  */
 import {
   array,
@@ -551,88 +551,3 @@ export const orderRowPageSchema = object({
   }),
 });
 export type OrderRowPage = ZodInfer<typeof orderRowPageSchema>;
-
-export const trackerQuerySchema = object({
-  company: id,
-  tab: zEnum(["orders", "noOrder"]).default("orders"),
-  party: id.optional(),
-  worker: id.optional(),
-  denier: text(60).optional(),
-  color: id.optional(),
-  first: iso.date().optional(),
-  last: iso.date().optional(),
-  q: text(1000).optional(),
-  direction: zEnum(["asc", "desc"]).default("desc"),
-  cursor: string().max(1000).optional(),
-});
-export type TrackerQuery = ZodInfer<typeof trackerQuerySchema>;
-
-export const trackerCursorSchema = strictObject({
-  scope: string().min(1).max(128),
-  date: iso.date(),
-  id,
-});
-export type TrackerCursor = ZodInfer<typeof trackerCursorSchema>;
-
-export const trackerEntrySchema = object({
-  id,
-  kind: zEnum(["order_row", "no_order_lot"]),
-  date: iso.date(),
-  refNo: text(60),
-  partyId: id.nullable(),
-  partyName: text(120).nullable(),
-  jobWorkerId: id.nullable(),
-  jobWorkerName: text(120).nullable(),
-  denier: text(60),
-  colorId: id.nullable(),
-  colorName: text(120).nullable(),
-  orderId: id.nullable(),
-  lotNo: text(60).nullable(),
-  orderedCones: nonNegativeInt.nullable(),
-  orderedKg: nonNegativeKg.nullable(),
-  sentCones: nonNegativeInt.nullable(),
-  sentKg: nonNegativeKg.nullable(),
-  goodCones: nonNegativeInt.nullable(),
-  goodKg: nonNegativeKg.nullable(),
-  rejectedCones: nonNegativeInt,
-  rejectedOpenCones: nonNegativeInt,
-  lostCones: nonNegativeInt,
-  lostKg: nonNegativeKg,
-  deliveredCones: nonNegativeInt,
-  deliveredKg: nonNegativeKg,
-  leftCones: zNumber().int().nullable(),
-  leftKg: zNumber().finite().nullable(),
-  weightDiffKg: zNumber().finite().nullable(),
-  counted: boolean(),
-  stage: orderRowStageSchema.nullable(),
-  needs: orderRowNeedsSchema.nullable(),
-});
-export type TrackerEntry = ZodInfer<typeof trackerEntrySchema>;
-
-export const trackerTotalsSchema = object({
-  orderedCones: nonNegativeInt,
-  orderedKg: nonNegativeKg,
-  sentCones: nonNegativeInt,
-  sentKg: nonNegativeKg,
-  goodCones: nonNegativeInt,
-  goodKg: nonNegativeKg,
-  rejectedCones: nonNegativeInt,
-  rejectedOpenCones: nonNegativeInt,
-  lostCones: nonNegativeInt,
-  lostKg: nonNegativeKg,
-  deliveredCones: nonNegativeInt,
-  deliveredKg: nonNegativeKg,
-  leftCones: zNumber().int().nullable(),
-  leftKg: zNumber().finite().nullable(),
-  weightDiffKg: zNumber().finite().nullable(),
-});
-export type TrackerTotals = ZodInfer<typeof trackerTotalsSchema>;
-
-export const trackerResponseSchema = object({
-  tab: zEnum(["orders", "noOrder"]),
-  entries: array(trackerEntrySchema),
-  next: trackerCursorSchema.nullable(),
-  totals: trackerTotalsSchema,
-  count: nonNegativeInt,
-});
-export type TrackerResponse = ZodInfer<typeof trackerResponseSchema>;

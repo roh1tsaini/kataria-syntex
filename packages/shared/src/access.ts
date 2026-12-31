@@ -7,7 +7,6 @@ export const ACCESS_AREAS = [
   "orders",
   "job_work",
   "challans",
-  "tracker",
   "color_recipes",
   "masters",
 ] as const;
@@ -16,22 +15,10 @@ export type AccessArea = (typeof ACCESS_AREAS)[number];
 export const ACCESS_LEVELS = ["hidden", "view", "edit"] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
-/** Tracker only shows figures, so it never offers Edit. */
-export const AREA_LEVELS: Readonly<Record<AccessArea, readonly AccessLevel[]>> =
-  {
-    orders: ACCESS_LEVELS,
-    job_work: ACCESS_LEVELS,
-    challans: ACCESS_LEVELS,
-    tracker: ["hidden", "view"],
-    color_recipes: ACCESS_LEVELS,
-    masters: ACCESS_LEVELS,
-  };
-
 export const ACCESS_AREA_LABELS: Readonly<Record<AccessArea, string>> = {
   orders: "Orders",
   job_work: "Job work",
   challans: "Challans",
-  tracker: "Tracker",
   color_recipes: "Color recipes",
   masters: "Masters",
 };
@@ -58,7 +45,6 @@ export const NO_ACCESS: StaffAccess = {
   orders: "hidden",
   job_work: "hidden",
   challans: "hidden",
-  tracker: "hidden",
   color_recipes: "hidden",
   masters: "hidden",
   delete: false,
@@ -80,7 +66,7 @@ export function parseStaffAccess(value: unknown): StaffAccess | null {
   if (typeof row.delete !== "boolean") return null;
   const access = { ...NO_ACCESS, delete: row.delete };
   for (const area of ACCESS_AREAS) {
-    const level = AREA_LEVELS[area].find((item) => item === row[area]);
+    const level = ACCESS_LEVELS.find((item) => item === row[area]);
     if (!level) return null;
     access[area] = level;
   }

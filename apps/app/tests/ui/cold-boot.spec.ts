@@ -30,7 +30,7 @@ async function frameBoxes(page: Page): Promise<BootFrame> {
       // button, so it holds its own row from the boot frame on.
       registerHeading: box(".register-status-line"),
       toolbar: box(".register-toolbar"),
-      register: box(".ui-register, .order-rows-list-frame, .order-row-card"),
+      register: box(".ui-register, .orders-list-frame, .orders-list-card"),
     };
   });
 }

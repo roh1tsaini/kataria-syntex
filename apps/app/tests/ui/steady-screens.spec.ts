@@ -24,7 +24,6 @@ const PAGES = [
   ["Orders", "/orders"],
   ["Job work", "/job-work"],
   ["Challans", "/challans"],
-  ["Tracker", "/tracker"],
   ["Masters", "/masters"],
   ["Color recipes", "/color-recipes"],
   ["Recycle bin", "/recycle-bin"],
@@ -33,12 +32,10 @@ const PAGES = [
 ] as const;
 
 const DEEP = [
-  ["Orders list", "/orders?view=orders"],
   ["Parties", "/masters?list=party"],
   ["Deniers", "/masters?list=quality"],
   ["Colors", "/masters?list=color"],
   ["Tare items", "/masters?list=tare_item"],
-  ["Tracker by worker", "/tracker?tab=workers"],
   ["New order", "/orders?task=new"],
   ["New delivery challan", "/challans?task=new"],
   ["New job work challan", "/challans?task=new&type=job_work"],

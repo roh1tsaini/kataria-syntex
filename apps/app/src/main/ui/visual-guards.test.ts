@@ -299,3 +299,37 @@ test("only phone-field.tsx renders a raw phone input or the India flag", () => {
     .map(nameOf);
   expect(mapRefs).toEqual([]);
 });
+
+test("no page reads today or a time from the device's own clock zone", () => {
+  // The app runs on India time (shared/india-time.ts). The calendar widget and
+  // typed-date checks only do arithmetic on a chosen day.
+  const calendarMath = [
+    "ui/components/register-filter-menu.tsx",
+    "ui/components/ui/calendar.tsx",
+    "ui/components/ui/date-field.tsx",
+  ];
+  const offenders = sources(MAIN_DIR)
+    .filter((path) =>
+      /\.get(?:FullYear|Month|Date|Hours|Day)\(\)|toLocale(?:Date|Time)String/.test(
+        readFileSync(path, "utf8"),
+      ),
+    )
+    .map(nameOf)
+    .filter((name) => !calendarMath.includes(name));
+  expect(offenders).toEqual([]);
+});
+
+test("a press never paints over the words it is on", () => {
+  // A fill on `::after` lies on top of the text and hides it under the finger;
+  // a pressed fill belongs on the element or on a `::before` behind it.
+  const offenders = stylesheets(MAIN_DIR).flatMap((path) =>
+    [
+      ...withoutComments(readFileSync(path, "utf8")).matchAll(
+        /([^{}]*:(?:active|hover)[^{}]*::after[^{}]*)\{([^{}]*)\}/g,
+      ),
+    ]
+      .filter(([, , body]) => /background(?:-color)?:/.test(body ?? ""))
+      .map(([, selector]) => `${nameOf(path)}: ${selector?.trim()}`),
+  );
+  expect(offenders).toEqual([]);
+});

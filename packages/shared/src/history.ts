@@ -9,11 +9,7 @@ import { ACCESS_AREAS } from "./access";
 
 export const HISTORY_RETENTION_DAYS = 90;
 
-/** Tracker saves nothing, so it has no history. */
-export const HISTORY_AREAS = [
-  ...ACCESS_AREAS.filter((area) => area !== "tracker"),
-  "users",
-] as const;
+export const HISTORY_AREAS = [...ACCESS_AREAS, "users"] as const;
 export type HistoryArea = (typeof HISTORY_AREAS)[number];
 
 export const HISTORY_ACTIONS = [

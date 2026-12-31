@@ -35,8 +35,8 @@ function area(method: string, name: AccessArea): Rule {
 const PICKERS: Record<string, AccessArea[]> = {
   company: ["challans", "job_work"],
   party: ["orders", "job_work", "challans"],
-  quality: ["orders", "job_work", "challans", "tracker", "color_recipes"],
-  color: ["orders", "job_work", "challans", "tracker", "color_recipes"],
+  quality: ["orders", "job_work", "challans", "color_recipes"],
+  color: ["orders", "job_work", "challans", "color_recipes"],
   tare_item: ["job_work", "challans"],
 };
 
@@ -90,18 +90,15 @@ export function requiredAccess(method: string, path: string): Rule | null {
       if (method === "GET" && parts[0] === "rows")
         return view("orders", "job_work", "challans");
       return method === "GET" && ORDER_ID.test(parts.join("/"))
-        ? view("orders", "tracker")
+        ? view("orders")
         : area(method, "orders");
     case "job-work":
       if (method === "GET" && parts[0] === "lots")
-        return view("job_work", "challans", "tracker");
+        return view("orders", "job_work", "challans");
       if (method === "GET" && parts[0] === "next-numbers")
         return view("job_work", "challans");
-      if (method === "GET" && parts[0] === "workers")
-        return view("job_work", "tracker");
+      if (method === "GET" && parts[0] === "workers") return view("job_work");
       return area(method, "job_work");
-    case "tracker":
-      return view("tracker");
     case "color-recipes":
       return area(method, "color_recipes");
     case "challans":
@@ -109,7 +106,7 @@ export function requiredAccess(method: string, path: string): Rule | null {
     case "masters":
       return masters(method, parts);
     case "parties":
-      return view("orders", "job_work", "challans", "tracker", "masters");
+      return view("orders", "job_work", "challans", "masters");
     case "qualities":
       return view(...ACCESS_AREAS);
     default:

@@ -197,7 +197,7 @@ export async function newOrder(page: Page, note?: string) {
   await expect(
     page
       .locator(
-        ".order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden]), .orders-full-line:not([aria-hidden])",
+        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
       )
       .first(),
   ).toBeVisible();
@@ -324,4 +324,33 @@ export function challanTotal(
     .locator("dl > div")
     .filter({ hasText: label })
     .locator("dd");
+}
+
+/** Extra open orders, for a list long enough to scroll. */
+export async function addOpenOrders(
+  sampleApi: ReturnType<typeof createSampleInstance>["app"],
+  count: number,
+) {
+  for (let index = 0; index < count; index += 1) {
+    const response = await sampleApi.request("/api/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Operation-Id": crypto.randomUUID(),
+        "X-Operation-Created-At": new Date().toISOString(),
+      },
+      body: JSON.stringify({
+        companyId: "test-company",
+        partyId: "test-supplier-1",
+        date: `2026-08-${String(index + 1).padStart(2, "0")}`,
+        dueDate: null,
+        deliveryLocationId: null,
+        notes: null,
+        lines: [
+          { denier: "150/48", colorId: null, targetKg: 10, targetCones: null },
+        ],
+      }),
+    });
+    expect(response.status).toBe(201);
+  }
 }

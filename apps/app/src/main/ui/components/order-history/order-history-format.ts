@@ -1,5 +1,5 @@
 /**
- * Pure formatting and story-building helpers for Tracker.
+ * Pure formatting, totals and history-building helpers for order rows.
  * Unknown counts stay "Not counted" (never zero or a warning).
  */
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
@@ -7,27 +7,54 @@ import { roundKg } from "@kataria-syntex/shared/weight";
 import {
   NO_CHALLAN_LABEL,
   UNCOUNTED_RETURN_LABEL,
+  type OrderRowProgress,
+  type OrderRowStage,
 } from "@kataria-syntex/shared/flow-core";
-import type {
-  JobWorkLotStateRecord,
-  JobWorkWorkerSummary,
-  TrackerEntry,
-} from "@kataria-syntex/shared/job-work-flow";
+import type { JobWorkLotStateRecord } from "@kataria-syntex/shared/job-work-flow";
+import { slashTitle } from "@/ui/components/heading-text";
 
 export const NOT_COUNTED_LABEL = "Not counted";
 const EMPTY_DASH = "-";
 
-type TrackerQtyDisplay = {
+export type OrderHistoryRow = {
+  id: string;
+  orderId: string;
+  date: string;
+  refNo: string;
+  partyName: string;
+  denier: string;
+  colorId: string | null;
+  colorName: string | null;
+  orderedCones: number | null;
+  orderedKg: number | null;
+  sentCones: number;
+  sentKg: number;
+  goodCones: number;
+  goodKg: number;
+  rejectedOpenCones: number;
+  lostCones: number;
+  lostKg: number;
+  deliveredCones: number;
+  deliveredKg: number;
+  leftCones: number | null;
+  leftKg: number | null;
+  weightDiffKg: number | null;
+  counted: boolean;
+  hasReturn: boolean;
+  stage: OrderRowStage;
+};
+
+export type HistoryQtyDisplay = {
   primary: string;
   secondary: string | null;
   muted: boolean;
 };
 
 /**
- * Formats one Tracker count cell: cones first, kg second and quieter.
+ * Formats one figure cell: cones first, kg second and quieter.
  * Never prints an unknown value as zero or a warning.
  */
-export function formatTrackerQty(
+export function formatHistoryQty(
   cones: number | null | undefined,
   kg: number | null | undefined,
   options?: {
@@ -35,7 +62,7 @@ export function formatTrackerQty(
     zeroAsDash?: boolean;
     emptyLabel?: string;
   },
-): TrackerQtyDisplay {
+): HistoryQtyDisplay {
   const hasCones = cones !== null && cones !== undefined;
   const hasKg = kg !== null && kg !== undefined && (!hasCones || kg !== 0);
 
@@ -86,100 +113,209 @@ export function formatTrackerQty(
  * - Return happened without counting: "Not counted" (or known count + quiet note)
  * - Otherwise cones primary, kg secondary.
  */
-export function formatTrackerGood(entry: TrackerEntry): TrackerQtyDisplay {
-  const hasSent =
-    (entry.sentCones !== null && entry.sentCones > 0) ||
-    (entry.sentKg !== null && entry.sentKg > 0);
-  if (!entry.counted) {
-    if (
-      (entry.goodCones === null || entry.goodCones === 0) &&
-      (entry.goodKg === null || entry.goodKg === 0)
-    ) {
+export function formatHistoryGood(row: {
+  sentCones: number;
+  sentKg: number;
+  goodCones: number;
+  goodKg: number;
+  counted: boolean;
+  hasReturn?: boolean;
+}): HistoryQtyDisplay {
+  const hasSent = row.sentCones > 0 || row.sentKg > 0;
+  if (!row.counted) {
+    if (row.goodCones === 0 && row.goodKg === 0) {
       return { primary: NOT_COUNTED_LABEL, secondary: null, muted: true };
     }
     return {
       primary:
-        entry.goodCones !== null
-          ? fmtInt(entry.goodCones)
-          : `${fmtKg(entry.goodKg ?? 0)} kg`,
+        row.goodCones > 0 ? fmtInt(row.goodCones) : `${fmtKg(row.goodKg)} kg`,
       secondary: NOT_COUNTED_LABEL,
       muted: false,
     };
   }
-  if (!hasSent && (entry.goodCones ?? 0) === 0 && (entry.goodKg ?? 0) === 0) {
+  if (!hasSent && !row.hasReturn && row.goodCones === 0 && row.goodKg === 0) {
     return { primary: EMPTY_DASH, secondary: null, muted: true };
   }
-  return formatTrackerQty(entry.goodCones, entry.goodKg);
-}
-
-/** Weight difference (sent kg minus returned kg), a dash until both are weighed. */
-export function formatWeightDiff(diffKg: number | null | undefined): {
-  text: string;
-  muted: boolean;
-} {
-  return diffKg === null || diffKg === undefined
-    ? { text: EMPTY_DASH, muted: true }
-    : { text: `${fmtKg(diffKg)} kg`, muted: false };
-}
-
-/** Party and order title for an order row, or Lot label for yarn without an order. */
-export function trackerRowTitle(entry: TrackerEntry): string {
-  if (entry.kind === "no_order_lot") {
-    const lot = entry.lotNo?.trim();
-    return lot ? `No order · Lot ${lot}` : "No order";
-  }
-  const party = entry.partyName?.trim() || "Unknown party";
-  const ref = entry.refNo.trim();
-  return ref ? `${party} · ${ref}` : party;
-}
-
-/** Denier and optional color (blank color stays omitted, never "Undyed"). */
-export function trackerRowSubtitle(entry: TrackerEntry): string {
-  const parts: string[] = [];
-  if (entry.denier.trim()) parts.push(entry.denier.trim());
-  const color = entry.colorId ? entry.colorName?.trim() : "";
-  if (color) parts.push(color);
-  if (entry.kind === "no_order_lot" && entry.jobWorkerName?.trim()) {
-    parts.push(entry.jobWorkerName.trim());
-  }
-  return parts.join(" · ");
+  return formatHistoryQty(row.goodCones, row.goodKg);
 }
 
 /**
- * Honest weight difference for a job worker summary when the endpoint does not
- * yet supply `weightDiffKg`: only computed when every lot is closed, counted,
- * and both sent and returned weights exist.
+ * Weight difference (sent kg minus returned kg).
+ * Reads "Not counted" when a return happened without counts; otherwise a dash
+ * until both sent and returned weights exist.
  */
-export function workerWeightDiffKg(
-  worker: JobWorkWorkerSummary,
-): number | null {
-  if (worker.uncountedLots > 0) return null;
-  if (worker.pendingCones > 0 || worker.pendingKg > 0) return null;
-  const returnedKg = roundKg(worker.goodKg + worker.rejectedKg);
-  if (worker.sentKg <= 0 || returnedKg <= 0) return null;
-  return roundKg(worker.sentKg - returnedKg);
+export function formatWeightDiff(
+  diffKg: number | null | undefined,
+  options?: { uncounted?: boolean },
+): { text: string; muted: boolean } {
+  if (diffKg === null || diffKg === undefined) {
+    return {
+      text: options?.uncounted ? NOT_COUNTED_LABEL : EMPTY_DASH,
+      muted: true,
+    };
+  }
+  return { text: `${fmtKg(diffKg)} kg`, muted: false };
 }
 
-/** Plain inline summary of active needs / stage for a row. */
-export function trackerRowHint(entry: TrackerEntry): string | null {
-  if (entry.stage === "cancelled") return "Cancelled";
-  if (entry.stage === "finished") return "Finished";
-  if (!entry.counted) return NOT_COUNTED_LABEL;
-  if (entry.kind === "no_order_lot") return "Without an order";
-  return null;
+/** Party and order reference title for an order row history dialog. */
+export function historyRowTitle(
+  row: Pick<OrderHistoryRow, "partyName" | "refNo">,
+): string {
+  const party = row.partyName.trim() || "Unknown party";
+  const ref = row.refNo.trim();
+  return ref ? slashTitle(ref, party) : party;
 }
 
-type StoryLink = {
+/** Denier and optional color (blank color stays omitted, never "Undyed"). */
+export function historyRowSubtitle(
+  row: Pick<OrderHistoryRow, "denier" | "colorId" | "colorName">,
+): string {
+  const parts: string[] = [];
+  if (row.denier.trim()) parts.push(row.denier.trim());
+  const color = row.colorId ? row.colorName?.trim() : "";
+  if (color) parts.push(color);
+  return parts.join(" · ");
+}
+
+/** Remaining undelivered quantity for an order row (null when finished, cancelled or untargeted). */
+export function computeOrderRowLeft(
+  status: string,
+  targetCones: number | null,
+  targetKg: number | null,
+  deliveredCones: number,
+  deliveredKg: number,
+): { leftCones: number | null; leftKg: number | null } {
+  const isClosed = status === "cancelled" || status === "completed";
+  return {
+    leftCones:
+      isClosed || targetCones === null
+        ? null
+        : Math.max(0, Math.round(targetCones - deliveredCones)),
+    leftKg:
+      isClosed || targetKg === null
+        ? null
+        : roundKg(Math.max(0, targetKg - deliveredKg)),
+  };
+}
+
+export type OrderSummaryTotals = {
+  orderedCones: number;
+  orderedKg: number;
+  sentCones: number;
+  sentKg: number;
+  goodCones: number;
+  goodKg: number;
+  rejectedOpenCones: number;
+  lostCones: number;
+  lostKg: number;
+  deliveredCones: number;
+  deliveredKg: number;
+  leftCones: number | null;
+  leftKg: number | null;
+  weightDiffKg: number | null;
+  counted: boolean;
+  hasReturn: boolean;
+};
+
+/** Sums figures across all non-cancelled lines of an order. */
+export function computeOrderSummaryTotals(
+  lines: readonly {
+    status: string;
+    targetCones: number | null;
+    targetKg: number | null;
+    progress: OrderRowProgress;
+    weightDiffKg?: number | null;
+  }[],
+): OrderSummaryTotals {
+  let orderedCones = 0;
+  let orderedKg = 0;
+  let sentCones = 0;
+  let sentKg = 0;
+  let goodCones = 0;
+  let goodKg = 0;
+  let rejectedOpenCones = 0;
+  let lostCones = 0;
+  let lostKg = 0;
+  let deliveredCones = 0;
+  let deliveredKg = 0;
+  let leftCones = 0;
+  let leftKg = 0;
+  let hasLeftCones = false;
+  let hasLeftKg = false;
+  let diffSum = 0;
+  let hasDiff = false;
+  let counted = true;
+  let hasReturn = false;
+
+  for (const line of lines) {
+    if (line.status === "cancelled") continue;
+    const p = line.progress;
+    orderedCones += line.targetCones ?? 0;
+    orderedKg = roundKg(orderedKg + (line.targetKg ?? 0));
+    sentCones += p.sentCones;
+    sentKg = roundKg(sentKg + p.sentKg);
+    goodCones += p.goodCones;
+    goodKg = roundKg(goodKg + p.goodKg);
+    rejectedOpenCones += p.rejectedOpenCones;
+    lostCones += p.lostCones;
+    lostKg = roundKg(lostKg + p.lostKg);
+    deliveredCones += p.deliveredCones;
+    deliveredKg = roundKg(deliveredKg + p.deliveredKg);
+    if (!p.counted) counted = false;
+    if (p.hasReturn) hasReturn = true;
+
+    const left = computeOrderRowLeft(
+      line.status,
+      line.targetCones,
+      line.targetKg,
+      p.deliveredCones,
+      p.deliveredKg,
+    );
+    if (left.leftCones !== null) {
+      hasLeftCones = true;
+      leftCones += left.leftCones;
+    }
+    if (left.leftKg !== null) {
+      hasLeftKg = true;
+      leftKg = roundKg(leftKg + left.leftKg);
+    }
+    if (line.weightDiffKg !== null && line.weightDiffKg !== undefined) {
+      hasDiff = true;
+      diffSum = roundKg(diffSum + line.weightDiffKg);
+    }
+  }
+
+  return {
+    orderedCones: Math.round(orderedCones),
+    orderedKg,
+    sentCones: Math.round(sentCones),
+    sentKg,
+    goodCones: Math.round(goodCones),
+    goodKg,
+    rejectedOpenCones: Math.round(rejectedOpenCones),
+    lostCones: Math.round(lostCones),
+    lostKg,
+    deliveredCones: Math.round(deliveredCones),
+    deliveredKg,
+    leftCones: hasLeftCones ? Math.round(leftCones) : null,
+    leftKg: hasLeftKg ? leftKg : null,
+    weightDiffKg: hasDiff ? diffSum : null,
+    counted,
+    hasReturn,
+  };
+}
+
+type HistoryLink = {
   label: string;
   to: string;
 };
 
-export type StoryEventKind =
+export type HistoryEventKind =
   "order" | "send" | "return" | "redye" | "reject" | "delivery";
 
-type StoryEvent = {
+export type HistoryEvent = {
   id: string;
-  kind: StoryEventKind;
+  kind: HistoryEventKind;
   orderRank: number;
   date: string;
   title: string;
@@ -187,10 +323,10 @@ type StoryEvent = {
   sub: string | null;
   rejectedText: string | null;
   lostText: string | null;
-  links: StoryLink[];
+  links: HistoryLink[];
 };
 
-export type StoryDeliveryItem = {
+export type HistoryDeliveryItem = {
   challanId: string;
   challanNo: string;
   date: string;
@@ -223,40 +359,38 @@ function challanRef(
 }
 
 /**
- * Builds the chronological story of a Tracker entry across order, sends,
+ * Builds the chronological history of an order row across order, sends,
  * returns, rejects, re-dyeing and deliveries.
  */
-export function buildStoryEvents(params: {
-  entry: TrackerEntry;
+export function buildOrderHistoryEvents(params: {
+  row: OrderHistoryRow;
   lots: readonly JobWorkLotStateRecord[];
   forwardRedyes: readonly JobWorkLotStateRecord[];
-  deliveries: readonly StoryDeliveryItem[];
-}): StoryEvent[] {
-  const { entry, lots, forwardRedyes, deliveries } = params;
-  const events: StoryEvent[] = [];
+  deliveries: readonly HistoryDeliveryItem[];
+}): HistoryEvent[] {
+  const { row, lots, forwardRedyes, deliveries } = params;
+  const events: HistoryEvent[] = [];
 
-  if (entry.kind === "order_row") {
-    const qty = formatPairText(entry.orderedCones, entry.orderedKg);
-    events.push({
-      id: `order:${entry.id}`,
-      kind: "order",
-      orderRank: 0,
-      date: entry.date,
-      title: `Ordered · ${entry.refNo}`,
-      detail: qty ?? "No quantity entered",
-      sub: entry.partyName ? entry.partyName : null,
-      rejectedText: null,
-      lostText: null,
-      links: entry.orderId
-        ? [
-            {
-              label: `Open ${entry.refNo}`,
-              to: `/orders?task=detail:${encodeURIComponent(entry.orderId)}`,
-            },
-          ]
-        : [],
-    });
-  }
+  const orderedQty = formatPairText(row.orderedCones, row.orderedKg);
+  events.push({
+    id: `order:${row.id}`,
+    kind: "order",
+    orderRank: 0,
+    date: row.date,
+    title: `Ordered · ${row.refNo}`,
+    detail: orderedQty ?? "No quantity entered",
+    sub: row.partyName ? row.partyName : null,
+    rejectedText: null,
+    lostText: null,
+    links: row.orderId
+      ? [
+          {
+            label: `Open ${row.refNo}`,
+            to: `/orders?task=detail:${encodeURIComponent(row.orderId)}`,
+          },
+        ]
+      : [],
+  });
 
   const seenLotIds = new Set<string>();
   const allLots: JobWorkLotStateRecord[] = [];
@@ -273,10 +407,9 @@ export function buildStoryEvents(params: {
     const lotQty =
       formatPairText(lot.sentCones, lot.sentKg) ?? NOT_COUNTED_LABEL;
     const isShared = lot.allocations.length > 1;
-    const matchingAlloc =
-      entry.kind === "order_row"
-        ? lot.allocations.find((alloc) => alloc.orderLineId === entry.id)
-        : undefined;
+    const matchingAlloc = lot.allocations.find(
+      (alloc) => alloc.orderLineId === row.id,
+    );
     const shareNote =
       isShared &&
       matchingAlloc?.cones !== null &&

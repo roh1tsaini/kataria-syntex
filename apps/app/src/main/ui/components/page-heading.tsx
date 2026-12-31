@@ -1,3 +1,4 @@
+import { HeadingText } from "@/ui/components/heading-text";
 import {
   createContext,
   useCallback,
@@ -288,11 +289,11 @@ export function ScrolledPageTitle({
           className="shell-page-topic-label shell-page-topic-label-leaving"
           aria-hidden="true"
         >
-          {crossfade.leaving}
+          <HeadingText text={crossfade.leaving} />
         </span>
       )}
       <span ref={labelRef} className="shell-page-topic-label">
-        {displayText}
+        <HeadingText text={displayText} />
       </span>
     </p>
   );

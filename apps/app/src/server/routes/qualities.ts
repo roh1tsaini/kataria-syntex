@@ -12,14 +12,7 @@ qualitiesRoute.use("*", requireAuth);
 /** The denier/quality list, alphabetical: every operation form's quality picker. */
 qualitiesRoute.get(
   "/",
-  requireView(
-    "orders",
-    "job_work",
-    "challans",
-    "tracker",
-    "color_recipes",
-    "masters",
-  ),
+  requireView("orders", "job_work", "challans", "color_recipes", "masters"),
   async (c) => {
     const db = getDb(c.env);
     const rows = await db

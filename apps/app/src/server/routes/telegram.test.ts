@@ -557,7 +557,6 @@ describe("add staff, edit details, access draft and devices", () => {
           orders: "hidden",
           job_work: "hidden",
           challans: "hidden",
-          tracker: "hidden",
           color_recipes: "hidden",
           masters: "hidden",
           delete: false,
@@ -569,12 +568,12 @@ describe("add staff, edit details, access draft and devices", () => {
     await fixture.press(`access:${id("staff")}`, "private");
     await fixture.press(fixture.button("Orders: Hidden"), "private");
     await fixture.press(fixture.button("Edit"), "private");
-    await fixture.press(fixture.button("Tracker: Hidden"), "private");
+    await fixture.press(fixture.button("Masters: Hidden"), "private");
     await fixture.press(fixture.button("View"), "private");
     await fixture.press(fixture.button("Delete: Off"), "private");
     await fixture.press(fixture.button("Save changes"), "private");
     expect(fixture.last()).toContain("Orders: Hidden → Edit");
-    expect(fixture.last()).toContain("Tracker: Hidden → View");
+    expect(fixture.last()).toContain("Masters: Hidden → View");
     expect(fixture.last()).toContain("Delete: Off → On");
     expect(
       fixture.t.all("select nonce from telegram_pending_actions"),
@@ -590,7 +589,7 @@ describe("add staff, edit details, access draft and devices", () => {
     ) as Record<string, unknown>;
     expect(stored).toMatchObject({
       orders: "edit",
-      tracker: "view",
+      masters: "view",
       delete: true,
     });
   });

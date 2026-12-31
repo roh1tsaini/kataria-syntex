@@ -2,6 +2,8 @@
  * Every message text sent to Telegram, as HTML built by `tg`, which escapes
  * each inserted value. Keep copy short, friendly and plain English.
  */
+import { fmtDay } from "@kataria-syntex/shared/format";
+import { INDIA_TIME_ZONE } from "@kataria-syntex/shared/india-time";
 import {
   ACCESS_AREAS,
   ACCESS_AREA_LABELS,
@@ -26,29 +28,22 @@ import { tg, tgJoin, tgMention, type Markup } from "../lib/telegram-html";
 import type { TelegramTrust } from "./telegram-authority";
 import { telegramCompactId } from "./telegram-input";
 
-const IST = "Asia/Kolkata";
-const istDateTime = new Intl.DateTimeFormat("en-IN", {
-  timeZone: IST,
-  day: "numeric",
-  month: "short",
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-});
 const istTime = new Intl.DateTimeFormat("en-IN", {
-  timeZone: IST,
+  timeZone: INDIA_TIME_ZONE,
   hour: "numeric",
   minute: "2-digit",
   hour12: true,
 });
 
-function formatted(format: Intl.DateTimeFormat, value: string | number) {
+function clock(value: string | number) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return `${format.format(date).replace(/\s+/g, " ")} IST`;
+  return `${istTime.format(date).replace(/\s+/g, " ")} IST`;
 }
-const dateTime = (value: string | number) => formatted(istDateTime, value);
-const clock = (value: string | number) => formatted(istTime, value);
+const dateTime = (value: string | number) => {
+  const time = clock(value);
+  return time && `${fmtDay(new Date(value).toISOString())}, ${time}`;
+};
 
 const SIGN_IN_LABELS: Readonly<Record<UserStatus, string>> = {
   active: "Can sign in",

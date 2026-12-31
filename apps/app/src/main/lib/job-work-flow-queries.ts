@@ -1,6 +1,6 @@
 /**
  * TanStack Query keys, options and invalidation helpers for the new Job Work
- * flow, Order rows register, and Tracker views.
+ * flow and Order rows register.
  */
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import {
@@ -11,7 +11,6 @@ import {
   readJobWorkRecord,
   readNextJobWorkNumbers,
   readPastCones,
-  readTracker,
 } from "@kataria-syntex/app-core/job-work-flow";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type {
@@ -20,8 +19,6 @@ import type {
   OrderRowCursor,
   OrderRowItem,
   OrderRowRegisterQuery,
-  TrackerCursor,
-  TrackerQuery,
 } from "@kataria-syntex/shared/job-work-flow";
 import { appQueryClient, registerAccountKey } from "./query";
 
@@ -55,8 +52,6 @@ const flowQueryKeys = {
     account: string | null,
     criteria: Omit<OrderRowRegisterQuery, "cursor">,
   ) => ["orders", account, criteria.company, "rows", criteria] as const,
-  tracker: (account: string | null, criteria: Omit<TrackerQuery, "cursor">) =>
-    ["tracker", account, criteria.company, criteria] as const,
 };
 
 export function nextJobWorkNumbersQuery(
@@ -132,25 +127,6 @@ export function sameJobWorkLotsList(
   );
 }
 
-/** True when a cached Tracker query belongs to the same account, company and tab. */
-export function sameTrackerTab(
-  queryKey: readonly unknown[],
-  account: string | null,
-  company: string,
-  tab: TrackerQuery["tab"],
-): boolean {
-  const criteria = queryKey[3];
-  return (
-    queryKey[0] === "tracker" &&
-    queryKey[1] === account &&
-    queryKey[2] === company &&
-    typeof criteria === "object" &&
-    criteria !== null &&
-    "tab" in criteria &&
-    criteria.tab === tab
-  );
-}
-
 export function jobWorkWorkersQuery(account: string | null, company: string) {
   return queryOptions({
     queryKey: flowQueryKeys.workers(account, company),
@@ -179,37 +155,34 @@ export function orderRowsQuery(
   });
 }
 
-export function trackerQuery(
-  account: string | null,
-  criteria: Omit<TrackerQuery, "cursor">,
-) {
-  return infiniteQueryOptions({
-    queryKey: flowQueryKeys.tracker(account, criteria),
-    initialPageParam: undefined as TrackerCursor | undefined,
-    maxPages: 5,
-    queryFn: ({ pageParam, signal }) =>
-      readTracker(criteria, pageParam, signal),
-    getNextPageParam: (page) => page.next ?? undefined,
-  });
-}
-
-export const HOME_LANE_LIMIT = 5;
+export type HomeLaneFilters = Partial<
+  Pick<
+    OrderRowRegisterQuery,
+    "party" | "worker" | "denier" | "color" | "q" | "sort" | "direction"
+  >
+>;
 
 /**
  * Home reads the three live order-row needs (`to_send`, `at_worker`, `ready`),
- * sorted earliest due date first. Reusing `orderRowsQuery` keeps Home in sync
- * with Orders, Job Work, and Challans automatically after any write.
+ * defaulting to earliest due date first. Reusing `orderRowsQuery` keeps Home
+ * in sync with Orders, Job Work, and Challans automatically after any write.
  */
 export function homeLaneQuery(
   account: string | null,
   companyId: string,
   needs: "to_send" | "at_worker" | "ready",
+  filters: HomeLaneFilters = {},
 ) {
   return orderRowsQuery(account, {
     company: companyId,
     needs,
-    sort: "due",
-    direction: "asc",
+    sort: filters.sort ?? "due",
+    direction: filters.direction ?? "asc",
+    ...(filters.party ? { party: filters.party } : {}),
+    ...(filters.worker ? { worker: filters.worker } : {}),
+    ...(filters.denier ? { denier: filters.denier } : {}),
+    ...(filters.color ? { color: filters.color } : {}),
+    ...(filters.q ? { q: filters.q } : {}),
   });
 }
 
@@ -219,12 +192,7 @@ export function homeLaneQuery(
  */
 export async function invalidateFlowQueries(company?: string) {
   const account = registerAccountKey(useAuth.getState().user);
-  const datasets = new Set([
-    "job-work-flow",
-    "operations",
-    "orders",
-    "tracker",
-  ]);
+  const datasets = new Set(["job-work-flow", "operations", "orders"]);
   await Promise.all([
     appQueryClient.invalidateQueries({
       predicate: ({ queryKey: [dataset, owner, firm] }) =>

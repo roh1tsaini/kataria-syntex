@@ -62,9 +62,8 @@ test.describe("staff who may only view Orders", () => {
   test("see Orders without a way to change them", async ({ page }) => {
     const refused = watchRefusals(page);
     await page.goto("/orders");
-    // Only loaded rows have a named menu; the loading rows do not.
     await expect(
-      page.getByRole("button", { name: /^More actions for / }).first(),
+      page.locator('button[aria-label^="Details for "]').first(),
     ).toBeVisible();
     await expect(await navigationLinks(page)).toHaveText(
       menu(page, "Home", "Orders"),
@@ -77,14 +76,12 @@ test.describe("staff who may only view Orders", () => {
       0,
     );
     await expect(
-      page.getByRole("button", { name: /^(Send|Mark returned|Deliver)/ }),
+      page.getByRole("button", { name: /^(Send|Mark returned|Deliver)$/ }),
     ).toHaveCount(0);
-    await page
-      .getByRole("button", { name: /^More actions for / })
-      .first()
-      .click();
-    await expect(menuChoices(page)).toHaveText(["Open order"]);
-    await menuChoice(page, /^Open /).click();
+    await expect(
+      page.getByRole("button", { name: /^More actions for / }),
+    ).toHaveCount(0);
+    await page.locator('button[aria-label^="Details for "]').first().click();
     const details = page.locator('[data-work-page="order-details"]');
     await expect(details).toBeVisible();
     await expect(
@@ -92,12 +89,8 @@ test.describe("staff who may only view Orders", () => {
         name: /Edit order|Delete order|Complete order|Finish row/,
       }),
     ).toHaveCount(0);
-    // Order by order has nothing to do per record, so no column for it.
+    // Orders list has nothing to do per record, so no Actions column for it.
     await page.goto("/orders");
-    await page
-      .getByRole("group", { name: "Rows or orders" })
-      .getByRole("button", { name: "Orders", exact: true })
-      .click();
     await expect(
       page
         .getByRole("list", { name: "Orders" })
@@ -219,7 +212,6 @@ test("an access change applies while the app is open", async ({
       orders: "edit",
       job_work: "hidden",
       challans: "hidden",
-      tracker: "hidden",
       color_recipes: "view",
       masters: "hidden",
       delete: false,

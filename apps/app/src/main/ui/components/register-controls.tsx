@@ -263,13 +263,10 @@ export function RegisterPeriodFilterField({
   label,
   value,
   onChange,
-  showPhoneRange = false,
 }: {
   label: string;
   value: RegisterPeriod;
   onChange: (value: RegisterPeriod) => void;
-  /** Tracker shows these two fields on phone for every preset. */
-  showPhoneRange?: boolean;
 }) {
   const phone = useFormFactor();
   const id = useId();
@@ -321,7 +318,7 @@ export function RegisterPeriodFilterField({
           </SelectContent>
         </Select>
       </Field>
-      {(showPhoneRange || custom) && (
+      {custom && (
         <>
           <DateField
             label="From date"
@@ -385,7 +382,10 @@ export function RegisterStatusLine({
   noun,
   detail,
   loading = false,
+  knownCount,
   error = false,
+  hideCount = false,
+  countEnd,
   search = "",
   onSearchChange,
   filters,
@@ -399,8 +399,14 @@ export function RegisterStatusLine({
   detail?: string;
   /** Holds the count's place, so a stand-in zero never paints. */
   loading?: boolean;
+  /** The count already known while its rows load, such as the chip's own. */
+  knownCount?: number;
   /** Failed first load: leaves the count blank instead of showing zero. */
   error?: boolean;
+  /** Omits the count text (keeps active filter chips and Clear all when set). */
+  hideCount?: boolean;
+  /** A control at the far end of the count line, such as Select. */
+  countEnd?: ReactNode;
   search?: string;
   onSearchChange?: (value: string) => void;
   filters: readonly RegisterActiveFilter[];
@@ -409,20 +415,22 @@ export function RegisterStatusLine({
 }) {
   const words = search.trim();
   const active = filters.length > 0 || words.length > 0;
+  const shown = loading ? knownCount : count;
+  if (hideCount && !active) return null;
   return (
     <div className="register-status-line">
-      {loading ? (
+      {hideCount ? null : loading && knownCount === undefined ? (
         <span className="register-result-count">
           <CountSkeleton />
         </span>
-      ) : count === undefined || error ? null : (
+      ) : shown === undefined || error ? null : (
         <span
           className="register-result-count"
           role="status"
           aria-live="polite"
           aria-atomic="true"
         >
-          {registerCountLabel(noun, count, active ? total : undefined)}
+          {registerCountLabel(noun, shown, active ? total : undefined)}
           {detail ? ` · ${detail}` : null}
         </span>
       )}
@@ -460,6 +468,7 @@ export function RegisterStatusLine({
           )}
         </div>
       )}
+      {countEnd && <span className="register-count-end">{countEnd}</span>}
     </div>
   );
 }
@@ -556,6 +565,7 @@ export function RegisterToolbar<Key extends string>({
   noun,
   detail,
   loading = false,
+  knownCount,
   error = false,
   srOnlyTitle = false,
   search,
@@ -572,6 +582,9 @@ export function RegisterToolbar<Key extends string>({
   actions,
   lead,
   figures,
+  hideCount = false,
+  countEnd,
+  rememberShape = true,
   children,
 }: {
   title: string;
@@ -587,6 +600,8 @@ export function RegisterToolbar<Key extends string>({
   noun: RegisterNoun;
   /** Extra summary appended after the count with " · ". */
   detail?: string;
+  /** The count already known while its rows load, such as the chip's own. */
+  knownCount?: number;
   /**
    * True while the register's own figures load: the toolbar stays mounted in
    * place from the first frame instead of appearing once data arrives.
@@ -624,6 +639,12 @@ export function RegisterToolbar<Key extends string>({
   /** Figures strip, summary table or one-line note between the control line
    *  and the count line. */
   figures?: ReactNode;
+  /** Omits the count text (keeps active filter chips and Clear all when set). */
+  hideCount?: boolean;
+  /** A control at the far end of the count line, such as Select. */
+  countEnd?: ReactNode;
+  /** Disable when the host remembers per-column row counts itself (Home board). */
+  rememberShape?: boolean;
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
@@ -635,7 +656,10 @@ export function RegisterToolbar<Key extends string>({
   const filterHost = useContext(PhoneFilterActionHostContext);
   const filterAnchorRef = useRef<HTMLSpanElement | null>(null);
   const filterCircleRef = useRef<HTMLButtonElement | null>(null);
-  const filterPortaled = phone && filterHost !== null;
+  // The anchor mounts with the first control, so a list that gains its filter
+  // later still gets its circle.
+  const filterPortaled =
+    phone && filterHost !== null && (Boolean(children) || Boolean(sort));
   const filterVisible = useAnchorVisible(filterAnchorRef, filterPortaled);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersMounted, setFiltersMounted] = useState(false);
@@ -698,7 +722,11 @@ export function RegisterToolbar<Key extends string>({
     !error && (loading || (total === undefined && count === undefined));
   // The next loading frame of this register draws as many rows as it holds.
   const held =
-    pending || error || filters.length > 0 || search.length > 0
+    !rememberShape ||
+    pending ||
+    error ||
+    filters.length > 0 ||
+    search.length > 0
       ? undefined
       : (total ?? count);
   useEffect(() => {
@@ -1045,7 +1073,10 @@ export function RegisterToolbar<Key extends string>({
           noun={noun}
           detail={detail}
           loading={pending}
+          knownCount={knownCount}
           error={error}
+          hideCount={hideCount}
+          countEnd={countEnd}
           search={search}
           onSearchChange={onSearchChange}
           filters={filters}

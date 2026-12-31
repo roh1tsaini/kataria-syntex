@@ -49,6 +49,7 @@ export function devOrdersApi(
     targetCones: number | null,
     targetKg: number | null,
   ) => OrderRowProgress,
+  getLineWeightDiffKg?: (companyId: string, lineId: string) => number | null,
   getFlowAccess?: () => {
     orderLinkedJobWork: (
       companyId: string,
@@ -320,6 +321,9 @@ export function devOrdersApi(
             ...line,
             progress,
             stage: computeOrderRowStage(line.status, progress),
+            weightDiffKg: getLineWeightDiffKg
+              ? getLineWeightDiffKg(view.companyId, line.id)
+              : null,
           };
         })
       : view.lines;

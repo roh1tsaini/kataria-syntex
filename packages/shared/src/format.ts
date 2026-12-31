@@ -1,3 +1,5 @@
+import { indiaDay } from "./india-time";
+
 /**
  * Human-readable formatting for update/download progress, one source of
  * truth for every shell (blocking dialog, Settings row,
@@ -42,38 +44,12 @@ export function formatUpdateProgress(p: UpdateProgress): string {
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
-const DAY_FORMAT = new Intl.DateTimeFormat("en-IN", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
-
-const DAY_CACHE_MAX = 512;
-const dayCache = new Map<string, string>();
-
+/** Day, month, year. A timestamp counts as the day it was in India. */
 const fmtDate = (iso: string): string => {
-  const cached = dayCache.get(iso);
-  if (cached !== undefined) return cached;
-  // Date-only strings ("2026-09-03") parse as UTC midnight, so construct the
-  // date from its parts so timezones west of UTC don't render the previous
-  // day.
-  const dateOnly = DATE_ONLY.test(iso);
-  const d = dateOnly
-    ? new Date(
-        Number(iso.slice(0, 4)),
-        Number(iso.slice(5, 7)) - 1,
-        Number(iso.slice(8, 10)),
-      )
-    : new Date(iso);
-  const formatted = Number.isNaN(d.getTime())
-    ? "Invalid Date"
-    : DAY_FORMAT.format(d);
-  if (dayCache.size >= DAY_CACHE_MAX) {
-    const oldest = dayCache.keys().next().value;
-    if (oldest !== undefined) dayCache.delete(oldest);
-  }
-  dayCache.set(iso, formatted);
-  return formatted;
+  const day = DATE_ONLY.test(iso) ? iso : indiaDay(iso);
+  return day
+    ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`
+    : "Invalid Date";
 };
 
 /** Fresh end of a timestamp: "Active now" (or the caller's `freshLabel`),
@@ -96,8 +72,7 @@ export const fmtRelative = (
 };
 
 /** The one calendar-day formatter for stored `YYYY-MM-DD` values: "19/10/2026"
- * (date-only strings never parse as UTC). Timestamps pass through the same
- * shape. */
+ * A timestamp reads as its day in India. */
 export const fmtDay = (iso: string): string => fmtDate(iso);
 
 /** Weights render up to 3 decimals, trailing zeros trimmed, en-IN grouping:

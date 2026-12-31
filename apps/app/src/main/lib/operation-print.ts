@@ -24,6 +24,7 @@ import {
 } from "./operation-print-models";
 import { jobWorkView } from "@kataria-syntex/shared/challan-view";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
+import { INDIA_TIME_ZONE, indiaDay } from "@kataria-syntex/shared/india-time";
 import { printShortDate } from "@kataria-syntex/shared/print-format";
 import { challanTypesQuery } from "./challan-types";
 import { appQueryClient, registerAccountKey } from "./query";
@@ -177,10 +178,14 @@ export async function printJobWorkRecord(
 /** Enough for years of daily dispatch in one report; narrower dates beyond it. */
 const REPORT_PAGE_LIMIT = 100;
 
-function stamp(now: Date) {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${printShortDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`)} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-}
+const PRINT_TIME = new Intl.DateTimeFormat("en-GB", {
+  timeZone: INDIA_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+const stamp = (now: Date) =>
+  `${printShortDate(indiaDay(now))} ${PRINT_TIME.format(now)}`;
 
 /**
  * Sales challan report for the register's current search and dates: every

@@ -6,8 +6,9 @@
    height. The shared stage rule caps the block at min(40rem, 72dvh), which
    left it stranded high on tall windows (768x1024, 1280x800). The floors
    below state the workspace panel's own height instead, so the block lands
-   on the panel's centre line: the page padding is the panel's, and the top bar only exists on desktop or tabbed wide layouts,
-   which the column states as data-topbar. */
+   on the panel's centre line: the page padding is the panel's, and the top bar
+   only exists on desktop or tabbed wide layouts, which the column states as
+   data-topbar. */
 @media (width >= 768px) {
   .app-shell-col:not([data-topbar="true"]) .page-empty-stage {
     min-height: calc(
@@ -24,12 +25,65 @@
   }
 }
 
-/* ── Home three-list overview ───────────────────────────────────────────────── */
+/* ── Home board layout ──────────────────────────────────────────────────────── */
+
+@media (width >= 1100px) {
+  .home-board-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .app-shell-col:not([data-topbar="true"]) .home-board-layout {
+    height: calc(
+      100dvh - var(--page-top-gap) -
+        max(var(--space-8), var(--safe-area-inset-bottom))
+    );
+  }
+
+  .app-shell-col[data-topbar="true"] .home-board-layout {
+    height: calc(
+      100dvh - var(--app-bar-h) - var(--border-w) - var(--page-top-gap) -
+        max(var(--space-8), var(--safe-area-inset-bottom))
+    );
+  }
+
+  .home-board-layout .process-overview {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    min-height: 0;
+    gap: var(--space-3);
+  }
+
+  .home-board-layout .home-lanes {
+    flex: 1 1 0%;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .home-board-layout .home-lane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+  }
+
+  .home-board-layout .home-lane-scroll {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    contain: style;
+    scrollbar-width: thin;
+  }
+}
 
 .home-lanes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4);
+  gap: var(--space-3);
   width: 100%;
   min-width: 0;
   align-items: start;
@@ -50,7 +104,8 @@
 }
 
 .home-lane {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
@@ -58,18 +113,55 @@
   overflow: hidden;
 }
 
+/* A column is a quiet tray, so its cards are what stands out. */
+.home-lanes > .home-lane {
+  background: var(--table-head-surface);
+}
+
+.home-lanes :is(.home-lane-virtual-list, .home-lane-list) {
+  margin: var(--space-2);
+  width: auto;
+}
+
+/* One column at a time: the pressed chip already names it. */
+@media (width < 1100px) {
+  .home-lanes > .home-lane {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .home-lanes .home-lane-head {
+    display: none;
+  }
+
+  .home-lanes :is(.home-lane-virtual-list, .home-lane-list) {
+    margin: 0;
+  }
+
+  .home-lanes .home-lane-empty {
+    padding-block: var(--space-8);
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--card);
+    text-align: center;
+  }
+}
+
+@media (width < 768px) {
+  .board-card {
+    border-radius: var(--radius-surface);
+  }
+}
+
 .home-lane-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border-bottom: var(--border-w) solid var(--border);
-  background: var(--table-head-surface);
-}
-
-.dark .home-lane-head {
-  background: var(--table-head-surface);
 }
 
 .home-lane-title-group {
@@ -105,26 +197,28 @@
   font-variant-numeric: tabular-nums;
 }
 
-.home-lane-see-all {
-  flex-shrink: 0;
-  font-size: var(--text-dense);
-  font-weight: 500;
-  color: var(--primary);
-  text-decoration: none;
-  white-space: nowrap;
+.home-lane-scroll {
+  min-width: 0;
 }
 
-@media (hover: hover) {
-  .home-lane-see-all:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
+.home-lane-virtual-list {
+  position: relative;
+  width: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-.home-lane-see-all:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-  border-radius: var(--shape-sm);
+.home-lane-virtual-item {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+}
+
+/* Each card stands alone: the gap belongs to its item, so the measured height
+   and the loading frame's height are one number. */
+:is(.home-lane-virtual-item, .home-lane-item) {
+  padding-bottom: var(--space-2);
 }
 
 .home-lane-list {
@@ -135,71 +229,208 @@
   padding: 0;
 }
 
-.home-lane-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-top: var(--border-w) solid var(--border);
-  min-width: 0;
+.home-lane-item > .board-card {
+  height: 100%;
 }
 
-.home-lane-row:first-child {
-  border-top: 0;
+/* ── Board card ─────────────────────────────────────────────────────────────── */
+
+.board-card {
+  display: grid;
+  gap: var(--space-1-5);
+  padding: var(--space-3) var(--space-3-5, var(--space-3));
+  min-width: 0;
+  align-content: space-between;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.board-card[data-selected="true"] {
+  border-color: var(--primary);
+  background: var(--accent);
 }
 
 @media (hover: hover) {
-  .home-lane-row:hover {
+  .board-card:hover {
     background: var(--surface-hover);
+  }
+
+  .board-card[data-selected="true"]:hover {
+    background: var(--accent-hover);
   }
 }
 
-.home-lane-row-main {
+.board-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.board-card-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding-top: 1px;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+@media (width >= 768px) and (hover: hover) {
+  .board-card[data-selection-active="false"]:not(:hover):not(:focus-within)
+    .board-card-check {
+    opacity: 0.42;
+  }
+
+  .board-card[data-selection-active="false"]:hover .board-card-check,
+  .board-card[data-selection-active="false"]:focus-within .board-card-check,
+  .board-card[data-selected="true"] .board-card-check {
+    opacity: 1;
+  }
+}
+
+.board-card-main {
   display: grid;
   gap: var(--space-0-5);
-  flex: 1 1 11rem;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
-.home-lane-row-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-.home-lane-row-meta {
+.board-card-title-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.board-card-title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  text-align: left;
+}
+
+@media (hover: hover) {
+  .board-card-title:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+.board-card-title:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--shape-xs);
+}
+
+.board-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-0-5) var(--space-2);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
 }
 
-.home-lane-row-order {
+.board-card-order {
   white-space: nowrap;
 }
 
-.home-lane-row-status {
+.board-card-worker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--foreground);
-  font-size: var(--text-dense);
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
-.home-lane-row-rejected {
-  color: var(--destructive);
+.board-card-worker > svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.board-card-due {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-card-due[data-overdue="true"] {
+  color: var(--warning);
   font-weight: 500;
 }
 
-.home-lane-row-action {
-  flex-shrink: 0;
+.board-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5) var(--space-2);
+  min-width: 0;
+}
+
+.board-card-qty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1-5);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-card-qty-primary {
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.board-card-qty-primary[data-muted="true"] {
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  font-weight: 500;
+}
+
+.board-card-qty-primary[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.board-card-qty-secondary {
+  font-size: var(--text-meta);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.board-card-rejected {
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--destructive);
+  white-space: nowrap;
+}
+
+.board-card-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
   margin-inline-start: auto;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.board-card-actions[data-dimmed="true"] {
+  opacity: 0.42;
 }
 
 .home-lane-empty {
@@ -217,12 +448,89 @@
   margin-top: var(--space-2);
 }
 
-@media (forced-colors: active) {
-  .home-lane-see-all {
-    color: LinkText;
+/* ── Selection bar ──────────────────────────────────────────────────────────── */
+
+.board-selection-bar {
+  flex: none;
+  z-index: calc(var(--z-floating) + 2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+
+@media (width < 1100px) and (width >= 768px) {
+  .board-selection-bar {
+    position: sticky;
+    bottom: var(--space-6);
+    margin-top: var(--space-3);
   }
+}
+
+@media (width < 768px) {
+  .board-selection-bar {
+    position: fixed;
+    inset-inline: var(--gutter);
+    margin-top: 0;
+    margin-bottom: 0;
+    bottom: calc(
+      var(--space-group) + var(--control-h) + var(--space-3) +
+        var(--safe-area-inset-bottom) + var(--keyboard-inset)
+    );
+  }
+}
+
+.board-selection-summary {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.board-selection-count {
+  font-size: var(--text-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-selection-reason {
+  font-size: var(--text-meta);
+  color: var(--muted-foreground);
+  margin: 0;
+}
+
+.board-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.board-selection-spacer {
+  height: 220px;
+}
+
+/* Right-click context menu on PC: the shared menu surface, placed at the pointer. */
+.board-context-menu {
+  position: fixed;
+  z-index: var(--z-popover);
+  min-width: 220px;
+  max-width: 280px;
+}
+
+@media (forced-colors: active) {
   .home-lane-count {
     border: 1px solid CanvasText;
+  }
+
+  .board-card[data-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 

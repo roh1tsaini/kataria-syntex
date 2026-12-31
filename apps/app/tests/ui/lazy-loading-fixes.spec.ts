@@ -82,7 +82,7 @@ test("wide Settings opens with the Appearance pane already settled", async ({
   page.on("request", (request) => requests.push(request.url()));
   await page.goto("/orders");
   await expect(
-    page.locator(".order-row-line[data-row-id]").first(),
+    page.locator(".orders-list-line:not([aria-hidden])").first(),
   ).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
@@ -106,12 +106,14 @@ test("order detail loading fallback matches the destination frame", async ({
     await chunk.promise;
     await route.fallback();
   });
-  await page.goto("/orders?view=orders");
+  await page.goto("/orders");
   const row = page.locator('button[aria-label^="Details for ORD"]').first();
   await expect(row).toBeVisible();
   const label = (await row.getAttribute("aria-label")) ?? "";
   // The row already knows the order's name, so the frame carries it at once.
-  const title = label.replace("Details for ", "");
+  const title = label
+    .replace("Details for ", "")
+    .replace(" · ", "\u2002/\u2002");
   await row.click();
 
   if (isMobile) {

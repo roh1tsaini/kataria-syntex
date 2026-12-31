@@ -1,10 +1,10 @@
+import { slashTitle } from "@/ui/components/heading-text";
 import { useId, useRef, useState } from "react";
 import {
   ACCESS_AREAS,
   ACCESS_AREA_LABELS,
   ACCESS_LEVEL_LABELS,
   ACCESS_LEVELS,
-  AREA_LEVELS,
   NO_ACCESS,
   USER_ROLE_LABELS,
   type AccessLevel,
@@ -57,11 +57,10 @@ type Draft = {
   access: StaffAccess;
 };
 
-/** The same level everywhere; Tracker tops out at View. */
+/** The same level everywhere. */
 function everywhere(level: AccessLevel, access: StaffAccess): StaffAccess {
   const next = { ...access };
-  for (const area of ACCESS_AREAS)
-    next[area] = AREA_LEVELS[area].includes(level) ? level : "view";
+  for (const area of ACCESS_AREAS) next[area] = level;
   return next;
 }
 
@@ -167,7 +166,7 @@ export function UserFormPage({
     <WorkPage
       id="user-form"
       width="form"
-      title={user ? `Edit ${user.name}` : "Add user"}
+      title={user ? slashTitle("Edit user", user.name) : "Add user"}
       onBack={requestBack}
       backDisabled={saving}
       actions={
@@ -301,9 +300,7 @@ export function UserFormPage({
                     </p>
                     <Choice
                       labelledBy={`${id}-${area}`}
-                      options={ACCESS_LEVELS.filter((level) =>
-                        AREA_LEVELS[area].includes(level),
-                      )}
+                      options={ACCESS_LEVELS}
                       labels={ACCESS_LEVEL_LABELS}
                       value={draft.access[area]}
                       onChange={(level) => setAccess({ [area]: level })}

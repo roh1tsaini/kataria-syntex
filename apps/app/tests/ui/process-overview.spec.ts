@@ -1,48 +1,39 @@
 import { expect, test } from "./fixtures/app";
 
-test("Home shows three short lists with See all links and no sideways scroll", async ({
+test("Home shows three board columns with counts and no See all links", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/");
 
   await expect(
-    page.getByRole("heading", { name: "Home", exact: true }),
+    page.getByRole("heading", { name: "Home", exact: true, level: 1 }),
   ).toBeVisible();
 
-  // Three lists present with headings and See all links.
-  const toSend = page.getByRole("region", { name: "Not sent" });
-  const atWorker = page.getByRole("region", { name: "With job workers" });
-  const ready = page.getByRole("region", { name: "Ready to deliver" });
+  if (isMobile) {
+    const chips = page.getByRole("group", { name: "Board columns" });
+    await expect(chips).toBeVisible();
+    await expect(
+      chips.getByRole("button", { name: /^Not sent/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      chips.getByRole("button", { name: /^With job worker/ }),
+    ).toBeVisible();
+    await expect(
+      chips.getByRole("button", { name: /^Ready to deliver/ }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "See all" })).toHaveCount(0);
+  } else {
+    const toSend = page.getByRole("region", { name: "Not sent" });
+    const atWorker = page.getByRole("region", { name: "With job worker" });
+    const ready = page.getByRole("region", { name: "Ready to deliver" });
 
-  await expect(toSend).toBeVisible();
-  await expect(atWorker).toBeVisible();
-  await expect(ready).toBeVisible();
+    await expect(toSend).toBeVisible();
+    await expect(atWorker).toBeVisible();
+    await expect(ready).toBeVisible();
+    await expect(page.getByRole("link", { name: "See all" })).toHaveCount(0);
+  }
 
-  await expect(toSend.getByRole("link", { name: "See all" })).toHaveAttribute(
-    "href",
-    "/orders?needs=to_send",
-  );
-  await expect(atWorker.getByRole("link", { name: "See all" })).toHaveAttribute(
-    "href",
-    "/job-work",
-  );
-  await expect(ready.getByRole("link", { name: "See all" })).toHaveAttribute(
-    "href",
-    "/orders?needs=ready",
-  );
-
-  // Each lane shows at most 5 entries.
-  expect(
-    await toSend.locator(".home-lane-row:not([aria-hidden])").count(),
-  ).toBeLessThanOrEqual(5);
-  expect(
-    await atWorker.locator(".home-lane-row:not([aria-hidden])").count(),
-  ).toBeLessThanOrEqual(5);
-  expect(
-    await ready.locator(".home-lane-row:not([aria-hidden])").count(),
-  ).toBeLessThanOrEqual(5);
-
-  // No horizontal overflow at this viewport.
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth + 2,
@@ -50,8 +41,9 @@ test("Home shows three short lists with See all links and no sideways scroll", a
   ).toBe(true);
 });
 
-test("Home orders rows earliest due date first and exposes one next action per row", async ({
+test("Home orders rows earliest due date first and exposes one next action per card", async ({
   page,
+  isMobile,
 }) => {
   const rowBase = {
     orderId: "ord-1",
@@ -98,11 +90,11 @@ test("Home orders rows earliest due date first and exposes one next action per r
     const url = new URL(route.request().url());
     const needs = url.searchParams.get("needs");
     const summary = {
-      total: 3,
+      total: 4,
       count: 1,
       toSendCount: 2,
-      activeCount: 1,
-      openTotal: 1,
+      activeCount: 4,
+      openTotal: 4,
       atWorkerCount: 1,
       readyCount: 1,
       finishedCount: 0,
@@ -197,21 +189,33 @@ test("Home orders rows earliest due date first and exposes one next action per r
   const toSend = page.getByRole("region", { name: "Not sent" });
   await expect(toSend.locator(".home-lane-count")).toHaveText("2");
   await expect(
-    toSend.locator(".home-lane-row:not([aria-hidden])").first(),
+    toSend.locator(".board-card[data-row-id]").first(),
   ).toContainText("ORD-10");
   await expect(
     toSend
-      .locator(".home-lane-row:not([aria-hidden])")
+      .locator(".board-card[data-row-id]")
       .first()
       .getByRole("link", { name: "Send" }),
   ).toHaveAttribute("href", "/challans?task=new&type=job_work&rows=row-urgent");
 
-  const atWorker = page.getByRole("region", { name: "With job workers" });
+  if (isMobile) {
+    await page
+      .getByRole("group", { name: "Board columns" })
+      .getByRole("button", { name: /^With job worker/ })
+      .click();
+  }
+  const atWorker = page.getByRole("region", { name: "With job worker" });
   await expect(atWorker.locator(".home-lane-count")).toHaveText("1");
   await expect(
     atWorker.getByRole("button", { name: "Mark returned" }),
   ).toBeVisible();
 
+  if (isMobile) {
+    await page
+      .getByRole("group", { name: "Board columns" })
+      .getByRole("button", { name: /^Ready to deliver/ })
+      .click();
+  }
   const ready = page.getByRole("region", { name: "Ready to deliver" });
   await expect(ready.locator(".home-lane-count")).toHaveText("1");
   await expect(ready.getByRole("link", { name: "Deliver" })).toHaveAttribute(

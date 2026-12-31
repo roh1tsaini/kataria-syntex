@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect } from "./fixtures/app";
+import { addOpenOrders, test, expect } from "./fixtures/app";
 import { hold } from "./fixtures/hold";
 
 test.use({ reducedMotion: "no-preference" });
@@ -316,9 +316,11 @@ test("phone settings use the open section title and clear it on Back", async ({
 
 test("centered phone title fits 390px and 320px including 150% text", async ({
   page,
+  sampleApi,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone header title");
+  await addOpenOrders(sampleApi, 6);
   await page.goto("/orders");
   await expect(pageFilterCircle(page)).toBeVisible();
   const bar = page.locator(".mobile-shell-header");
@@ -374,8 +376,7 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "Edit Job Work Challan",
-      exact: true,
+      name: "Edit challan type / Job Work Challan",
     }),
   ).toHaveCount(1);
   await page.evaluate(() => {
@@ -384,7 +385,7 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   const bar = page.locator(".mobile-shell-header");
   const topic = bar.locator(".shell-page-topic");
   const label = topic.locator(".shell-page-topic-label");
-  await expect(topic).toHaveText("Edit Job Work Challan");
+  await expect(topic).toHaveText(/^Edit challan type\s\/\sJob Work Challan$/);
   expect(
     await label.evaluate(
       (element) => element.scrollWidth > element.clientWidth,

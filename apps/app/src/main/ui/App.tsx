@@ -14,7 +14,6 @@ import { SECTIONS, firstWorkPath } from "@/ui/components/nav-config";
 import { useMasters } from "@/store/masters";
 import { canEdit } from "@kataria-syntex/shared/access";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
-import { ORDER_ROW_NEEDS } from "@kataria-syntex/shared/flow-core";
 import { todayIso } from "@/ui/lib/date-iso";
 import { lazyRoute } from "@/lib/lazy-route";
 import { startWarming } from "@/lib/warm-code";
@@ -98,9 +97,6 @@ const ChallansPage = lazyRoute(() =>
 const JobWorkPage = lazyRoute(() =>
   import("@/ui/pages/job-work").then((m) => ({ default: m.JobWorkPage })),
 );
-const TrackerPage = lazyRoute(() =>
-  import("@/ui/pages/tracker").then((m) => ({ default: m.TrackerPage })),
-);
 const ColorRecipesPage = lazyRoute(() =>
   import("@/ui/pages/color-recipes").then((m) => ({
     default: m.ColorRecipesPage,
@@ -127,7 +123,6 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/downloads": DownloadPage.preload,
   "/challans": ChallansPage.preload,
   "/job-work": JobWorkPage.preload,
-  "/tracker": TrackerPage.preload,
   "/color-recipes": ColorRecipesPage.preload,
   "/masters": MastersPage.preload,
   "/recycle-bin": RecycleBinPage.preload,
@@ -182,34 +177,18 @@ function seedRouteQuery(href: string, account: string) {
       return;
     case "/orders":
       if (!company) return;
-      void Promise.all([
-        import("@/lib/job-work-flow-queries"),
-        import("@/lib/orders-queries"),
-        import("@/ui/components/order-rows/use-orders-mode"),
-      ])
-        .then(
-          ([{ orderRowsQuery }, { ordersPageQuery }, { readSavedMode }]) => {
-            if (!companyCurrent()) return;
-            const wanted = params.get("needs");
-            const needs = ORDER_ROW_NEEDS.find((need) => need === wanted);
-            return (params.get("view") ?? readSavedMode()) === "orders"
-              ? appQueryClient.prefetchInfiniteQuery(
-                  ordersPageQuery(account, {
-                    companyId: company,
-                    sort: "date",
-                    direction: "desc",
-                  }),
-                )
-              : appQueryClient.prefetchInfiniteQuery(
-                  orderRowsQuery(account, {
-                    company,
-                    ...(needs ? { needs } : {}),
-                    sort: "date",
-                    direction: "desc",
-                  }),
-                );
-          },
-        )
+      void import("@/lib/orders-queries")
+        .then(({ ordersPageQuery }) => {
+          if (!companyCurrent()) return;
+          return appQueryClient.prefetchInfiniteQuery(
+            ordersPageQuery(account, {
+              companyId: company,
+              status: "open",
+              sort: "date",
+              direction: "desc",
+            }),
+          );
+        })
         .catch(() => {});
       return;
     case "/challans":
@@ -257,6 +236,7 @@ function seedRouteQuery(href: string, account: string) {
         .then(
           ({ jobWorkLotsQuery, jobWorkRejectsQuery, jobWorkWorkersQuery }) => {
             if (!companyCurrent()) return;
+            const worker = params.get("worker")?.trim() || "";
             return Promise.all([
               appQueryClient.prefetchQuery(
                 jobWorkWorkersQuery(account, company),
@@ -267,28 +247,25 @@ function seedRouteQuery(href: string, account: string) {
               appQueryClient.prefetchInfiniteQuery(
                 jobWorkLotsQuery(account, {
                   company,
-                  state: "out",
+                  state: "returned",
                   unassigned: false,
                 }),
               ),
+              ...(worker
+                ? [
+                    appQueryClient.prefetchInfiniteQuery(
+                      jobWorkLotsQuery(account, {
+                        company,
+                        worker,
+                        state: "out",
+                        unassigned: false,
+                      }),
+                    ),
+                  ]
+                : []),
             ]);
           },
         )
-        .catch(() => {});
-      return;
-    case "/tracker":
-      if (!company) return;
-      void import("@/lib/job-work-flow-queries")
-        .then(({ trackerQuery }) => {
-          if (!companyCurrent()) return;
-          return appQueryClient.prefetchInfiniteQuery(
-            trackerQuery(account, {
-              company,
-              tab: "orders",
-              direction: "desc",
-            }),
-          );
-        })
         .catch(() => {});
       return;
     case "/color-recipes":
@@ -495,11 +472,6 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/job-work": (
     <CompanyGate title="Job work">
       <JobWorkPage />
-    </CompanyGate>
-  ),
-  "/tracker": (
-    <CompanyGate title="Tracker">
-      <TrackerPage />
     </CompanyGate>
   ),
   "/color-recipes": <ColorRecipesPage />,

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect } from "./fixtures/app";
+import { addOpenOrders, test, expect } from "./fixtures/app";
 import { hold } from "./fixtures/hold";
 import { openTab } from "./fixtures/work-tab";
 
@@ -199,7 +199,7 @@ test("phone: the More circle never overlaps its neighbours on Challans", async (
   }
 });
 
-test("phone: the More circle moves with the drawer card and hides over Calculator and Search", async ({
+test("phone: the More circle stays put behind the scrim when the drawer opens and hides over Calculator and Search", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
@@ -219,23 +219,17 @@ test("phone: the More circle moves with the drawer card and hides over Calculato
     .first()
     .evaluate((el) => el.getBoundingClientRect().x);
 
-  // Drawer open: More stays inside the page card and travels sideways with it.
+  // Drawer open: the page column and More circle stay put behind the panel and scrim.
+  const drawer = page.locator(".shell-nav-drawer");
   await page
     .getByRole("button", { name: "Open navigation", exact: true })
     .click();
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-drawer-open",
-    "true",
+  await expect(drawer).toBeVisible();
+  const drawerWidth = await drawer.evaluate(
+    (el) => el.getBoundingClientRect().width,
   );
-  const drawerWidth = await page
-    .locator(".shell-nav-drawer")
-    .evaluate((el) => el.clientWidth);
   await expect
-    .poll(() =>
-      page
-        .locator(".app-shell-col")
-        .evaluate((el) => el.getBoundingClientRect().x),
-    )
+    .poll(() => drawer.evaluate((el) => el.getBoundingClientRect().right))
     .toBeCloseTo(drawerWidth, 0);
   await expect
     .poll(async () => (await moreVisibility(page))?.opacity)
@@ -249,14 +243,14 @@ test("phone: the More circle moves with the drawer card and hides over Calculato
     )
     .first()
     .evaluate((el) => el.getBoundingClientRect().x);
+  expect(openColX).toBe(restColX);
+  expect(openMoreX).toBe(restMoreX);
   expect(
-    Math.abs(openMoreX - restMoreX - (openColX - restColX)),
-  ).toBeLessThanOrEqual(1);
+    (await moreVisibility(page))?.hit,
+    "More is covered by the open menu or scrim",
+  ).not.toBe("More challan actions");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".app-shell-root")).not.toHaveAttribute(
-    "data-drawer-open",
-    "true",
-  );
+  await expect(drawer).toBeHidden();
   await expect
     .poll(async () => (await moreVisibility(page))?.opacity)
     .toBe("1");
@@ -386,8 +380,10 @@ test("phone: the More circle stays clear of the Filter circle in the boot frame 
 
 test("wide to phone resize keeps the shell and page mounted and the drawer works", async ({
   page,
+  sampleApi,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "wide", "Wide layout only");
+  await addOpenOrders(sampleApi, 6);
   // A short wide window makes the register scroll so the handoff to the phone
   // scroll container is measured too.
   await page.setViewportSize({ width: 1440, height: 500 });
@@ -398,7 +394,7 @@ test("wide to phone resize keeps the shell and page mounted and the drawer works
   await expect(page.locator(".shell-tab-pane")).toHaveCount(1);
   // Scroll the loaded rows, never the loading frame they replace.
   await expect(
-    page.locator(".order-row-line[data-row-id]").first(),
+    page.locator(".orders-list-line:not([aria-hidden])").first(),
   ).toBeVisible();
   const scrolled = await page.evaluate(async () => {
     const root = document.querySelector<HTMLElement>(".app-shell-root");
@@ -420,7 +416,7 @@ test("wide to phone resize keeps the shell and page mounted and the drawer works
   });
   expect(scrolled, "the wide register scrolls").toBeGreaterThan(0);
   await page.setViewportSize({ width: 390, height: 600 });
-  await expect(page.locator(".drawer-indent-probe")).toHaveCount(1);
+  await expect(page.locator(".shell-nav-drawer")).toHaveCount(1);
   await expect
     .poll(() =>
       page.evaluate(() => ({
@@ -445,28 +441,17 @@ test("wide to phone resize keeps the shell and page mounted and the drawer works
     page.getByRole("heading", { name: "Orders", level: 1 }),
   ).toBeAttached();
 
-  // The drawer still opens, marks the page column active and closes again.
+  // The drawer opens over the page without moving or marking the column.
   await page
     .getByRole("button", { name: "Open navigation", exact: true })
     .click();
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-drawer-open",
-    "true",
-  );
-  await expect(page.locator(".app-shell-col")).toHaveAttribute(
-    "data-active",
-    "",
-  );
   await expect(page.locator(".shell-nav-drawer")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".app-shell-root")).not.toHaveAttribute(
-    "data-drawer-open",
-    "true",
-  );
   await expect(page.locator(".app-shell-col")).not.toHaveAttribute(
     "data-active",
-    "",
   );
+  await expect(page.locator(".app-shell-col")).toHaveCSS("transform", "none");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".shell-nav-drawer")).toBeHidden();
 });
 
 test("wide to phone resize keeps an open work layer mounted", async ({
@@ -482,7 +467,7 @@ test("wide to phone resize keeps an open work layer mounted", async ({
     (element as HTMLElement).dataset.probeForm = "keep";
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator(".drawer-indent-probe")).toHaveCount(1);
+  await expect(page.locator(".shell-nav-drawer")).toHaveCount(1);
   await expect(form).toBeVisible();
   await expect(form).toHaveAttribute("data-probe-form", "keep");
   await expect(page).toHaveURL(/\/orders\?task=new/);
@@ -494,11 +479,11 @@ test("wide to phone resize keeps the page content mounted and work tabs working"
   test.skip(testInfo.project.name !== "wide", "Wide layout only");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/orders");
-  const search = page.getByRole("searchbox", { name: "Search order rows" });
+  const search = page.getByRole("searchbox", { name: "Search orders" });
   await expect(search).toBeVisible();
   await search.fill("ORD-1");
   await expect(
-    page.locator(".order-row-line:not([aria-hidden])").first(),
+    page.locator(".orders-list-line:not([aria-hidden])").first(),
   ).toContainText("ORD-1");
   await page.evaluate(() => {
     const pageNode = document.querySelector<HTMLElement>(

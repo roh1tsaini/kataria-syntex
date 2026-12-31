@@ -262,15 +262,10 @@
     calc(var(--sidebar-closed-w, 0px) + var(--space-1-5))
   );
   --sidebar-icon-size: var(--icon-size);
-  --phone-nav-max-w: 380px;
+  --phone-nav-max-w: 360px;
   --phone-nav-swipe-w: 20px;
-  /* The page card left in view is exactly its Menu circle with one gutter on
-     each side, so the circle sits centered in the strip on every phone: about
-     80% menu and 20% card. */
-  --phone-nav-w: min(
-    var(--phone-nav-max-w),
-    100vw - var(--control-h) - 2 * var(--gutter)
-  );
+  /* The sliding phone menu takes about 85% of the screen, capped at 360px. */
+  --phone-nav-w: min(85vw, var(--phone-nav-max-w));
   --sheet-top-gap: 16px;
   --sheet-island-gap: 12px;
   --approval-dialog-w: 480px;
@@ -362,9 +357,10 @@
   --duration-sheet-exit: 120ms;
   --duration-navigation: 160ms;
   --duration-navigation-exit: 110ms;
-  /* The phone menu: the page card starts fast and lands softly. */
+  /* The phone menu slides in and out over the page. */
   --duration-drawer: 260ms;
   --duration-drawer-exit: 200ms;
+  --stagger-item: 35ms;
   --duration-theme: 120ms;
   --duration-settings-anchor-flash: 1600ms;
   /* A centered dialog settles a touch slower than a small popup: the card is
@@ -760,9 +756,7 @@
   --sliding-thumb: var(--card);
   --phone-bar-surface: var(--background);
   --scrim: rgb(16 16 18 / 42%);
-  /* A dialog dims the page enough to pull the eye into the card in both
-     modes; the phone drawer keeps its lighter band. Overlays paint this flat
-     dim, with no blur behind it. */
+  /* Overlays and the phone menu paint this flat dim with no blur behind it. */
   --overlay-scrim: var(--overlay-scrim-solid);
   --overlay-scrim-solid: rgb(16 16 18 / 46%);
   --wc-icon: var(--muted-foreground);

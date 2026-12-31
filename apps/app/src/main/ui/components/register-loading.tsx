@@ -32,9 +32,7 @@ export type RegisterKind =
   | "users"
   | "lots"
   | "lotsReadOnly"
-  | "lotsWithState"
-  | "lotsReturned"
-  | "lotsWithStateReadOnly";
+  | "lotsReturned";
 
 /**
  * One column of a loading table: the loaded table's own label and cell
@@ -277,49 +275,7 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
     },
   ],
   lotsReadOnly: [...LOT_COLUMNS, ACTIONS],
-  lotsWithState: [
-    {
-      label: "",
-      width: "3.25rem",
-      headClass: "w-10",
-      cell: <Checkbox aria-label="Select" disabled />,
-    },
-    ...LOT_COLUMNS.slice(0, -1),
-    { label: "State", width: 12, cell: <LoadingBadge /> },
-    LOT_COLUMNS[LOT_COLUMNS.length - 1],
-    {
-      ...ACTIONS,
-      width: "12.25rem",
-      cell: (
-        <div className="register-row-actions jw-row-actions-group">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="whitespace-nowrap shrink-0"
-            disabled
-          >
-            <Check aria-hidden />
-            Mark returned
-          </Button>
-          <LoadingMoreButton />
-        </div>
-      ),
-    },
-  ],
-  lotsReturned: [
-    { label: "", width: "3.25rem", headClass: "w-10", cell: null },
-    ...LOT_COLUMNS.slice(0, -1),
-    { label: "State", width: 12, cell: <LoadingBadge /> },
-    LOT_COLUMNS[LOT_COLUMNS.length - 1],
-    ACTIONS,
-  ],
-  lotsWithStateReadOnly: [
-    ...LOT_COLUMNS.slice(0, -1),
-    { label: "State", width: 12, cell: <LoadingBadge /> },
-    LOT_COLUMNS[LOT_COLUMNS.length - 1],
-    ACTIONS,
-  ],
+  lotsReturned: [...LOT_COLUMNS, { ...ACTIONS, width: "12.25rem" }],
 };
 
 /** Every kind, for the reverse lookup below. */
@@ -359,9 +315,7 @@ const TABLE_MIN: Partial<Record<RegisterKind, number>> = {
   users: 42,
   lots: 52,
   lotsReadOnly: 46,
-  lotsWithState: 60,
   lotsReturned: 52,
-  lotsWithStateReadOnly: 52,
 };
 
 /** What a register table wears so its columns follow `RegisterColumns`. */
@@ -539,14 +493,8 @@ function LoadingCard({ kind }: { kind: RegisterKind }) {
     }
     case "lots":
     case "lotsReadOnly":
-    case "lotsWithState":
-    case "lotsReturned":
-    case "lotsWithStateReadOnly": {
-      const selectable = kind === "lots" || kind === "lotsWithState";
-      const hasState =
-        kind === "lotsWithState" ||
-        kind === "lotsReturned" ||
-        kind === "lotsWithStateReadOnly";
+    case "lotsReturned": {
+      const selectable = kind === "lots";
       return (
         <>
           <RegisterCardHeader quantity={cardCones}>
@@ -556,9 +504,7 @@ function LoadingCard({ kind }: { kind: RegisterKind }) {
             </div>
           </RegisterCardHeader>
           {facts("w-11/12")}
-          <RegisterCardActions
-            status={hasState ? <LoadingBadge /> : <span aria-hidden />}
-          >
+          <RegisterCardActions status={<span aria-hidden />}>
             {selectable && (
               <Button type="button" variant="outline" size="sm" disabled>
                 Mark returned

@@ -1,3 +1,4 @@
+import { slashTitle } from "@/ui/components/heading-text";
 import { useMemo, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { PencilLine, Printer, Trash } from "lucide-react";
@@ -231,7 +232,7 @@ export function ChallanDetailsPage({
     <WorkPage
       id="challan-detail"
       width="compact"
-      title={`${record.challanNo} · ${record.partyName}`}
+      title={slashTitle(record.challanNo, record.partyName)}
       description={`${record.typeName} · ${fmtDay(record.date)} · ${financialYearDisplay(financialYear)}`}
       onBack={onBack}
       actions={actions}

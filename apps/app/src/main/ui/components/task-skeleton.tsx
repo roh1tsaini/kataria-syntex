@@ -1,3 +1,4 @@
+import { slashTitle } from "@/ui/components/heading-text";
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import type {
@@ -55,7 +56,9 @@ function cachedOrderTitle(
   ]);
   if (detail) {
     const number = formatOrderNumber(detail.number);
-    return editing ? `Edit ${number}` : `${number} · ${detail.partyName}`;
+    return editing
+      ? slashTitle("Edit order", number)
+      : slashTitle(number, detail.partyName);
   }
   const listEntries = appQueryClient.getQueriesData<{
     pages?: { orders: OrderRecord[] }[];
@@ -65,7 +68,9 @@ function cachedOrderTitle(
       const order = page.orders.find((item) => item.id === id);
       if (order) {
         const number = formatOrderNumber(order.number);
-        return editing ? `Edit ${number}` : `${number} · ${order.partyName}`;
+        return editing
+          ? slashTitle("Edit order", number)
+          : slashTitle(number, order.partyName);
       }
     }
   }
@@ -276,7 +281,7 @@ export function TaskSkeleton({
       const record = cachedJobWork(account, companyId, taskId);
       const title = record
         ? record.challanNo
-          ? `Edit ${record.challanNo}`
+          ? slashTitle("Edit job work", record.challanNo)
           : "Edit job work"
         : undefined;
       return (
@@ -294,7 +299,9 @@ export function TaskSkeleton({
       return (
         <FormLayerSkeleton
           form={workFormForChallanType(record?.challanType)}
-          title={record ? `Edit challan ${record.challanNo}` : undefined}
+          title={
+            record ? slashTitle("Edit challan", record.challanNo) : undefined
+          }
           editing
           onBack={onBack}
         />
@@ -303,7 +310,12 @@ export function TaskSkeleton({
     if (kind === "job" || (route === "/job-work" && kind === "view")) {
       const record = cachedJobWork(account, companyId, taskId);
       const title = record
-        ? `${record.makeChallan && record.challanNo ? record.challanNo : NO_CHALLAN_LABEL} · ${record.jobWorkerName}`
+        ? slashTitle(
+            record.makeChallan && record.challanNo
+              ? record.challanNo
+              : NO_CHALLAN_LABEL,
+            record.jobWorkerName,
+          )
         : "Job work";
       return over(
         <JobWorkDetailsSkeleton
@@ -318,7 +330,7 @@ export function TaskSkeleton({
       return over(
         <ChallanDetailsSkeleton
           title={
-            record ? `${record.challanNo} · ${record.partyName}` : undefined
+            record ? slashTitle(record.challanNo, record.partyName) : undefined
           }
           custom={record?.challanType === "custom"}
           onBack={onBack}

@@ -100,16 +100,16 @@ test("connection loss blocks work, retains the draft and recovery requires an ex
 test("a register load failure offers recovery without inventing successful stock", async ({
   page,
 }) => {
-  await page.route("**/api/orders/rows**", (route) =>
+  await page.route("**/api/orders?**", (route) =>
     route.fulfill({ status: 500, json: { error: "internal_server_error" } }),
   );
   await page.goto("/orders");
   await expect(page.getByRole("alert")).toContainText("Something went wrong");
   const orderRows = page.locator(
-    ".order-row-line:not([aria-hidden]), .order-row-card:not([aria-hidden])",
+    ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
   );
   await expect(orderRows).toHaveCount(0);
-  await page.unroute("**/api/orders/rows**");
+  await page.unroute("**/api/orders?**");
   // The list may also recover by itself before the press lands.
   await expect(async () => {
     const again = page.getByRole("button", { name: "Try again", exact: true });

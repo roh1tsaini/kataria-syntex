@@ -10,11 +10,9 @@ import { serveSampleApi } from "./fixtures/serve-api";
  */
 const SCREENS: { name: string; path: string }[] = [
   { name: "Home", path: "/" },
-  { name: "Order rows", path: "/orders" },
-  { name: "Orders", path: "/orders?view=orders" },
+  { name: "Orders", path: "/orders" },
   { name: "Job work", path: "/job-work" },
   { name: "Challans", path: "/challans" },
-  { name: "Tracker", path: "/tracker" },
   { name: "Companies", path: "/masters" },
   { name: "Parties", path: "/masters?list=party" },
   { name: "Colors", path: "/masters?list=color" },
@@ -79,7 +77,7 @@ const landmarksOf = (page: Page) =>
     const spots: Record<string, [number, number]> = {};
     const seen = new Map<string, number>();
     for (const node of document.querySelectorAll<HTMLElement>(
-      "#main-content :is(h1, h2, h3, th, label, dt, .section-chip, .home-lane-title, .register-status-line, .register-toolbar, .register-figures, .tracker-totals, .challan-type-next-label, [role='columnheader']), :is(.settings-dialog, .work-window) :is(h1, h2, h3, label, dt, .challan-type-next-label)",
+      "#main-content :is(h1, h2, h3, th, label, dt, .section-chip, .home-lane-title, .register-status-line, .register-toolbar, .register-figures, .challan-type-next-label, [role='columnheader']), :is(.settings-dialog, .work-window) :is(h1, h2, h3, label, dt, .challan-type-next-label)",
     )) {
       const box = node.getBoundingClientRect();
       if (!node.getClientRects().length || box.width < 2) continue;
@@ -87,8 +85,7 @@ const landmarksOf = (page: Page) =>
       if (box.top > window.innerHeight * 0.85) continue;
       const words =
         node.className.includes?.("register-") ||
-        node.className.includes?.("jw-") ||
-        node.className.includes?.("tracker-")
+        node.className.includes?.("jw-")
           ? node.className
           : (node.textContent ?? "").replace(/[\d,.\u2007\s]+/g, " ").trim();
       if (!words) continue;

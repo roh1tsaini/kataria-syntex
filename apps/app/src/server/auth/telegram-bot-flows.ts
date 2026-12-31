@@ -9,7 +9,7 @@ import {
   ACCESS_AREAS,
   ACCESS_AREA_LABELS,
   ACCESS_LEVEL_LABELS,
-  AREA_LEVELS,
+  ACCESS_LEVELS,
   USER_ROLES,
   USER_ROLE_LABELS,
   type AccessArea,
@@ -407,7 +407,6 @@ async function showAddReview(
       orders: "hidden",
       job_work: "hidden",
       challans: "hidden",
-      tracker: "hidden",
       color_recipes: "hidden",
       masters: "hidden",
       delete: false,
@@ -1199,12 +1198,11 @@ async function handleAccessButton(
     });
     if (!moved) return true;
     const owner = ownerTag(context);
-    const levels = AREA_LEVELS[area];
     await botShow(
       context,
-      areaLevelsMessage(userName, area, after[area], levels),
+      areaLevelsMessage(userName, area, after[area], ACCESS_LEVELS),
       [
-        levels.map((level, levelIndex) => ({
+        ACCESS_LEVELS.map((level, levelIndex) => ({
           text: `${after[area] === level ? "✓ " : ""}${ACCESS_LEVEL_LABELS[level]}`,
           callback_data: `al:${areaIndex}:${levelIndex}:${moved.revision}:${owner}`,
         })),
@@ -1224,7 +1222,7 @@ async function handleAccessButton(
     const levelIndex = parseSmallIndex(p2);
     const area = areaIndex !== null ? ACCESS_AREAS[areaIndex] : undefined;
     const level: AccessLevel | undefined =
-      area && levelIndex !== null ? AREA_LEVELS[area][levelIndex] : undefined;
+      area && levelIndex !== null ? ACCESS_LEVELS[levelIndex] : undefined;
     if (!area || !level) {
       await botToast(context, toasts.staleStep);
       return true;

@@ -14,7 +14,6 @@ import {
   listOrderRows,
   orderRowNeedsSql,
   orderRowStageSql,
-  readTracker,
   saveJobWorkRecord,
 } from "./job-work-flow";
 
@@ -1016,7 +1015,7 @@ describe("job work flow server concurrency and locking", () => {
   });
 });
 
-describe("readTracker SQL totals, direction, finished rows and redyeOf filter", () => {
+describe("listJobWorkLots SQL filters", () => {
   function mockQueryDb(
     handler: (query: string) => { rows: unknown[][]; fields: string[] },
   ) {
@@ -1053,223 +1052,12 @@ describe("readTracker SQL totals, direction, finished rows and redyeOf filter", 
             }),
             rowsAffected: 0,
           },
-          { headers: { "TiDB-Session": "tracker-test-session" } },
+          { headers: { "TiDB-Session": "lots-test-session" } },
         );
       },
     });
     return { db: drizzle({ client }), queries };
   }
-
-  test("orders tab reads weighedSentKg/weighedReturnedKg from order_line_progress, sorts by direction, and nulls finished left values", async () => {
-    const lineRow = (
-      lineId: string,
-      date: string,
-      status: string,
-      targetCones: number,
-      deliveredCones: number,
-      weighedSentKg: number | null,
-      weighedReturnedKg: number | null,
-    ) => [
-      lineId,
-      `ord-${lineId}`,
-      1,
-      date,
-      "p1",
-      "Party 1",
-      "w1",
-      "Worker 1",
-      "150/48",
-      null,
-      null,
-      targetCones,
-      targetCones,
-      status,
-      targetCones,
-      targetCones,
-      0,
-      0,
-      0,
-      0,
-      deliveredCones,
-      deliveredCones,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      deliveredCones,
-      deliveredCones,
-      weighedSentKg,
-      weighedReturnedKg,
-      1,
-      1,
-      0,
-      0,
-      0,
-      0,
-    ];
-    const fields = [
-      "lineId",
-      "orderId",
-      "orderNumber",
-      "date",
-      "partyId",
-      "partyName",
-      "jobWorkerId",
-      "jobWorkerName",
-      "denier",
-      "colorId",
-      "colorName",
-      "targetCones",
-      "targetKg",
-      "status",
-      "pSentCones",
-      "pSentKg",
-      "pToSendCones",
-      "pToSendKg",
-      "pPendingCones",
-      "pPendingKg",
-      "pGoodCones",
-      "pGoodKg",
-      "pReadyCones",
-      "pReadyKg",
-      "pRejectedCones",
-      "pRejectedOpenCones",
-      "pLostCones",
-      "pLostKg",
-      "pDeliveredCones",
-      "pDeliveredKg",
-      "pWeighedSentKg",
-      "pWeighedReturnedKg",
-      "pCounted",
-      "pHasReturn",
-      "pHasOpenLot",
-      "pNeedToSend",
-      "pNeedAtWorker",
-      "pNeedReady",
-    ];
-    const { db, queries } = mockQueryDb((q) => {
-      if (q.includes("count(*)") && !q.includes("orderedCones")) {
-        return { fields: ["count"], rows: [[2]] };
-      }
-      if (q.includes("coalesce(sum(")) {
-        return {
-          fields: [
-            "orderedCones",
-            "orderedKg",
-            "sentCones",
-            "sentKg",
-            "goodCones",
-            "goodKg",
-            "rejectedCones",
-            "rejectedOpenCones",
-            "lostCones",
-            "lostKg",
-            "deliveredCones",
-            "deliveredKg",
-            "hasLeftCones",
-            "leftCones",
-            "hasLeftKg",
-            "leftKg",
-            "weighedSentKg",
-            "weighedReturnedKg",
-          ],
-          rows: [
-            [
-              200, 200, 200, 200, 150, 150, 0, 0, 0, 0, 150, 150, 1, 50, 1, 50,
-              100, 98.5,
-            ],
-          ],
-        };
-      }
-      return {
-        fields,
-        rows: [
-          lineRow("l1", "2026-12-01", "completed", 100, 90, 100, 98.5),
-          lineRow("l2", "2026-12-05", "open", 100, 50, null, null),
-        ],
-      };
-    });
-
-    const res = await readTracker(
-      db,
-      { company: "comp-1", tab: "orders", direction: "asc" },
-      "s".repeat(43),
-    );
-    expect(res.entries[0]).toMatchObject({
-      id: "l1",
-      orderedCones: 100,
-      deliveredCones: 90,
-      leftCones: null,
-      leftKg: null,
-      weightDiffKg: 1.5,
-    });
-    expect(res.entries[1]).toMatchObject({
-      id: "l2",
-      leftCones: 50,
-      leftKg: 50,
-      weightDiffKg: null,
-    });
-    expect(res.totals.weightDiffKg).toBe(1.5);
-    expect(res.totals.leftCones).toBe(50);
-    // Ascending direction hits SQL order by asc.
-    const pageQuery = queries.find((q) => q.includes("order by"));
-    expect(pageQuery).toContain("`orders`.`date` asc");
-    // No big IN list against job_work_lot_orders / job_work_returns.
-    expect(queries.every((q) => !q.includes("`job_work_lot_orders`"))).toBe(
-      true,
-    );
-    // Left SQL excludes completed rows.
-    const aggQuery = queries.find((q) => q.includes("coalesce(sum("));
-    expect(aggQuery).toContain("<> 'completed'");
-  });
-
-  test("noOrder tab totals in SQL without hydrating all lots and honors direction", async () => {
-    const { db, queries } = mockQueryDb((q) => {
-      if (q.includes("ret_agg")) {
-        return {
-          fields: [
-            "count",
-            "sentCones",
-            "sentKg",
-            "goodCones",
-            "goodKg",
-            "rejectedCones",
-            "rejectedOpenCones",
-            "lostCones",
-            "lostKg",
-            "weighedSentKg",
-            "weighedReturnedKg",
-          ],
-          rows: [[2, 80, 80, 70, 68.5, 5, 2, 0, 0, 80, 78.5]],
-        };
-      }
-      return { fields: ["id"], rows: [] };
-    });
-
-    const res = await readTracker(
-      db,
-      { company: "comp-1", tab: "noOrder", direction: "asc" },
-      "s".repeat(43),
-    );
-    expect(res.count).toBe(2);
-    expect(res.totals).toMatchObject({
-      sentCones: 80,
-      sentKg: 80,
-      goodCones: 70,
-      goodKg: 68.5,
-      rejectedCones: 5,
-      rejectedOpenCones: 2,
-      weightDiffKg: 1.5,
-      leftCones: null,
-      leftKg: null,
-    });
-    const pageQuery = queries.find((q) => q.includes("limit"));
-    expect(pageQuery).toContain("`job_work_lots`.`date` asc");
-    // Only 1 totals query + 1 paged query (no full allLots scan).
-    expect(queries).toHaveLength(2);
-  });
 
   test("listJobWorkLots filters by redyeOf source lot ids in SQL", async () => {
     const { db, queries } = mockQueryDb((q) => {

@@ -1,3 +1,4 @@
+import { slashTitle } from "@/ui/components/heading-text";
 import { useCallback } from "react";
 import {
   Ban,
@@ -76,7 +77,7 @@ export function UserDetailsPage({
     <WorkPage
       id="user-details"
       width="compact"
-      title={user.name}
+      title={slashTitle("User", user.name)}
       onBack={onBack}
       actions={
         <>

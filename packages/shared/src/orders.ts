@@ -137,6 +137,7 @@ export const orderLineRecordSchema = strictObject({
   finishedBy: nullableString,
   progress: orderRowProgressSchema.optional(),
   stage: orderRowStageSchema.optional(),
+  weightDiffKg: number().finite().nullable().optional(),
 });
 export const orderProgressSchema = strictObject({
   orderedKg: number().nonnegative(),
