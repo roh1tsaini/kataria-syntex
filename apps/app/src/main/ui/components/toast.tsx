@@ -371,12 +371,6 @@ const ToastCard = memo(function ToastCard({
           <div id={titleId} className="toast-title">
             <span className="sr-only">{KIND_LABELS[notice.kind]}: </span>
             {notice.title}
-            {notice.count > 1 && (
-              <span className="toast-count" data-toast-count>
-                <span aria-hidden="true">×{notice.count}</span>
-                <span className="sr-only"> ({notice.count} times)</span>
-              </span>
-            )}
           </div>
           {notice.description && (
             <div className="toast-description">{notice.description}</div>

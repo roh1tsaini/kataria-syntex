@@ -372,17 +372,6 @@ export function WorkTabBar({
   const ghostCount = useRef(0);
   // Safety timers that retire closing ghosts whose animationend never fires.
   const ghostTimers = useRef(new Map<string, number>());
-  // Tabs present when the strip first has tabs, or whose opening motion has
-  // ended, never play the opening motion again.
-  const knownIds = useRef<Set<string> | null>(null);
-  if (knownIds.current === null && tabs.length > 0) {
-    knownIds.current = new Set(tabs.map((tab) => tab.id));
-  }
-  // A workspace that starts over, on a company switch, replaces every tab at
-  // once. None of them was opened by hand, so none plays the opening motion.
-  const known = knownIds.current;
-  if (known && tabs.length > 0 && !tabs.some((tab) => known.has(tab.id)))
-    for (const tab of tabs) known.add(tab.id);
   const [closingGhosts, setClosingGhosts] = useState<ClosingTabGhost[]>([]);
   // The tab that replaces a closed lone tab mounts under the pointer that
   // just clicked Close. Its first frames carry `data-fresh`, which holds the
@@ -400,17 +389,6 @@ export function WorkTabBar({
       if (second) cancelAnimationFrame(second);
     };
   }, [freshId]);
-  // A long session opens and closes many tabs, and every closed id would stay
-  // in `knownIds` forever. Once the set outgrows the live tabs, keep only ids
-  // that are still live (or a ghost still on screen), so no live tab ever
-  // replays its opening motion.
-  useEffect(() => {
-    const known = knownIds.current;
-    if (!known || known.size <= tabs.length * 2 + 16) return;
-    const live = new Set(tabs.map((tab) => tab.id));
-    for (const ghost of closingGhosts) live.add(ghost.id);
-    for (const id of known) if (!live.has(id)) known.delete(id);
-  }, [tabs, closingGhosts]);
   const [dropCommitted, setDropCommitted] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -602,9 +580,7 @@ export function WorkTabBar({
     for (const timer of ghostTimers.current.values())
       window.clearTimeout(timer);
     ghostTimers.current.clear();
-    // Reduced motion skips every opening, so none may replay when it ends.
-    for (const tab of tabs) knownIds.current?.add(tab.id);
-  }, [reducedMotion, tabs]);
+  }, [reducedMotion]);
   useEffect(() => {
     if (!reducedMotion) return;
     for (const motion of settleMotions.current) motion.cancel();
@@ -619,12 +595,6 @@ export function WorkTabBar({
     },
     [],
   );
-
-  function finishOpening(slot: HTMLElement) {
-    const id = slot.dataset.workTabSlot;
-    if (id) knownIds.current?.add(id);
-    delete slot.dataset.entering;
-  }
 
   function removeGhost(ghostId: string) {
     const timer = ghostTimers.current.get(ghostId);
@@ -673,7 +643,7 @@ export function WorkTabBar({
       const strip = stripRef.current;
       const slot = source.parentElement;
       if (!strip || !slot) return;
-      // Measure resting geometry: end any settle or opening motion first.
+      // Measure resting geometry: end any settle motion first.
       for (const motion of settleMotions.current) motion.cancel();
       settleMotions.current = [];
       for (const settling of strip.querySelectorAll<HTMLElement>(
@@ -682,13 +652,6 @@ export function WorkTabBar({
         for (const motion of settling.getAnimations({ subtree: true }))
           motion.cancel();
         delete settling.dataset.tabSettling;
-      }
-      for (const opening of strip.querySelectorAll<HTMLElement>(
-        "[data-entering]",
-      )) {
-        for (const motion of opening.getAnimations({ subtree: true }))
-          motion.cancel();
-        finishOpening(opening);
       }
       const scrollLeft = strip.scrollLeft;
       const contentLeft = strip.getBoundingClientRect().left - scrollLeft;
@@ -993,12 +956,10 @@ export function WorkTabBar({
     if (page) useWorkTabs.getState().open({ path: page.to, href: page.to });
     if (fallback !== currentHref) navigate(fallback);
     if (!closingLoneTab) return;
-    // The lone tab is replaced in its own slot: the replacement is known
-    // before it renders, so it never plays the opening motion and the strip
-    // never moves. The swap itself is instant, so nothing blinks.
+    // The lone tab is replaced in its own slot and at once, so the strip never
+    // moves and nothing blinks.
     const replacement = useWorkTabs.getState().activeId;
     if (!replacement) return;
-    knownIds.current?.add(replacement);
     setFreshId(replacement);
   }
 
@@ -1056,10 +1017,6 @@ export function WorkTabBar({
                 ? "right"
                 : undefined;
           const { onPointerDown } = getPointerHandlers(tab.id);
-          const entering =
-            !reducedMotion &&
-            knownIds.current !== null &&
-            !knownIds.current.has(tab.id);
           return [
             ...closingGhosts
               .filter((ghost) => ghost.index === index)
@@ -1070,13 +1027,8 @@ export function WorkTabBar({
               className="work-tab-slot"
               data-work-tab-slot={tab.id}
               data-active-slot={active || undefined}
-              data-entering={entering || undefined}
               data-fresh={tab.id === freshId || undefined}
               data-drag-origin={lifted || undefined}
-              onAnimationEnd={(event) => {
-                if (event.target === event.currentTarget)
-                  finishOpening(event.currentTarget);
-              }}
             >
               <div
                 role="presentation"

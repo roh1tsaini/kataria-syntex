@@ -1063,6 +1063,21 @@ function visibleWorkPageHeading(
 /** How close to the bottom edge a docked action bar has to sit. */
 const WORK_ACTIONS_PINNED_SLACK = 8;
 
+/** Tells the shell, and the notices outside it, how tall the heading row of a
+ *  whole-page task is, or that there is none. */
+function publishWorkHeading(root: HTMLElement, heading: HTMLElement | null) {
+  const page = document.documentElement;
+  setBoolAttr(page, "data-work-heading", heading !== null);
+  for (const target of [root, page]) {
+    if (heading)
+      target.style.setProperty(
+        "--work-heading-h",
+        `${heading.getBoundingClientRect().height}px`,
+      );
+    else target.style.removeProperty("--work-heading-h");
+  }
+}
+
 /**
  * Mirrors the visible page's sticky action bar onto the shell: on phone, one
  * attribute on `.app-shell-col` and the shell root says a bar is on screen, and
@@ -1099,18 +1114,15 @@ function PhoneWorkActionsSync({
     if (!root || !column || !container) return;
     const bar = visibleWorkPageActions(container);
     if (phone) {
-      root.style.removeProperty("--work-heading-h");
+      publishWorkHeading(root, null);
       setBoolAttr(column, "data-work-actions", bar !== null);
       setBoolAttr(root, "data-work-actions", bar !== null);
       setBoolAttr(column, "data-register", pageHasRegister(href));
     } else {
       const heading = visibleWorkPageHeading(container);
       if (heading) {
-        root.style.setProperty(
-          "--work-heading-h",
-          `${heading.getBoundingClientRect().height}px`,
-        );
-      } else root.style.removeProperty("--work-heading-h");
+        publishWorkHeading(root, heading);
+      } else publishWorkHeading(root, null);
       if (!tabbed) setBoolAttr(container, "data-work-actions", bar !== null);
     }
   }, [phone, tabbed, rootRef, href, companySwitches, pageRef, scrollRef]);
@@ -1139,13 +1151,10 @@ function PhoneWorkActionsSync({
           !heading.isConnected ||
           heading.closest("[hidden], [inert], .shell-page-exit") !== null
         ) {
-          root.style.removeProperty("--work-heading-h");
+          publishWorkHeading(root, null);
           return;
         }
-        root.style.setProperty(
-          "--work-heading-h",
-          `${heading.getBoundingClientRect().height}px`,
-        );
+        publishWorkHeading(root, heading);
       };
       const syncHeading = () => {
         const next = phone ? null : visibleWorkPageHeading(container);
@@ -1231,7 +1240,7 @@ function PhoneWorkActionsSync({
         resize.disconnect();
         headingResize.disconnect();
         headingMount?.disconnect();
-        root.style.removeProperty("--work-heading-h");
+        publishWorkHeading(root, null);
         container.removeEventListener("scroll", pinnedFrame.schedule);
         pinnedFrame.cancel();
         unsubscribeKeyboard?.();

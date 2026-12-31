@@ -10,7 +10,10 @@ const collapse = (page: Page) =>
 
 async function openOrder(page: Page) {
   await page.goto("/orders");
-  await page.locator(".record-link:visible").first().click();
+  await page
+    .getByRole("button", { name: /^Details for ORD-/ })
+    .first()
+    .click();
   await expect(view(page, "order-details")).toBeVisible();
 }
 
@@ -49,9 +52,8 @@ for (const reducedMotion of ["reduce", "no-preference"] as const)
     await expect
       .poll(async () => (await order.boundingBox())?.width)
       .toBe(window?.width);
-    await expect(
-      page.getByRole("searchbox", { name: "Search orders" }),
-    ).toBeVisible();
+    // The list is back in view behind the window.
+    await expect(page.locator(".orders-list-frame")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(order).toHaveCount(0);
   });
@@ -67,7 +69,10 @@ test("Back from an expanded record returns to the list, and the next one is a wi
   await expect(
     page.getByRole("searchbox", { name: "Search orders" }),
   ).toBeVisible();
-  await page.locator(".record-link:visible").first().click();
+  await page
+    .getByRole("button", { name: /^Details for ORD-/ })
+    .first()
+    .click();
   await expect(expand(page)).toBeVisible();
 });
 

@@ -274,25 +274,10 @@ test.describe("notification stack", () => {
     await expect(slots(page)).toHaveCount(0);
   });
 
-  test("a folded notice comes to the front when it repeats, changes kind by id, or finishes a promise", async ({
+  test("a folded notice comes to the front when it changes kind by id or finishes a promise", async ({
     page,
   }) => {
     await openApp(page);
-    // Repeat brings folded notice to front with updated count.
-    await page.evaluate(() => {
-      const toast = (window as unknown as Win).__toast;
-      toast.info("Folded repeat", { duration: 0 });
-      toast.info("Top blocker", { duration: 0 });
-    });
-    await expect(front(page).first()).toContainText("Top blocker");
-    await page.evaluate(() => {
-      (window as unknown as Win).__toast.info("Folded repeat", { duration: 0 });
-    });
-    await expect(front(page).first()).toContainText("Folded repeat");
-    await expect(
-      front(page).first().locator("[data-toast-count]"),
-    ).toContainText("×2");
-
     // Same id and same kind stays folded; kind change brings it to front.
     await page.evaluate(() => {
       const toast = (window as unknown as Win).__toast;
@@ -380,36 +365,55 @@ test.describe("notification stack", () => {
     ).toHaveCount(0);
   });
 
-  test("counts an identical notice instead of stacking copies, without announcing it again", async ({
+  test("a repeated notice is a card of its own, never a count", async ({
     page,
   }) => {
+    await page.clock.install();
     await openApp(page);
-    const assertive = page.locator('[data-toast-live="assertive"]');
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
     await page.evaluate(() => {
       const toast = (window as unknown as Win).__toast;
-      toast.error("Could not save", { description: "Network error" });
+      for (let index = 0; index < 4; index += 1)
+        toast.error("Close the open page first");
     });
-    await expect(assertive).toContainText("Could not save");
+    await expect(slots(page)).toHaveCount(4);
+    await expect(front(page)).toHaveCount(1);
+    await expect(page.locator('.toast-slot[data-tier="deck"]')).toHaveCount(2);
+    await expect(page.locator(".toast-region")).not.toContainText("×");
+    // The repeats leave together instead of each waiting for its own turn.
+    await page.clock.runFor(9_000);
+    await expect(slots(page)).toHaveCount(0);
+  });
+
+  test("a notice on a whole page stands below Save, never over it", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "A phone has its actions at the bottom");
+    await openApp(page);
+    await page.getByRole("link", { name: "Challans", exact: true }).click();
+    await page
+      .getByRole("button", { name: "New challan", exact: true })
+      .click();
+    const save = page.getByRole("button", {
+      name: "Save challan",
+      exact: true,
+    });
+    await expect(save).toBeVisible();
     await page.evaluate(() => {
-      const toast = (window as unknown as Win).__toast;
-      const live = document.querySelector('[data-toast-live="assertive"]');
-      if (!live) throw new Error("Missing live region");
-      const win = window as unknown as { __mutations: number };
-      win.__mutations = 0;
-      new MutationObserver((records) => {
-        win.__mutations += records.length;
-      }).observe(live, { childList: true, subtree: true, characterData: true });
-      toast.error("Could not save", { description: "Network error" });
-      toast.error("Could not save", { description: "Network error" });
+      (window as unknown as Win).__toast.error("Close the open page first", {
+        duration: 0,
+      });
     });
-    await expect(slots(page)).toHaveCount(1);
-    await expect(page.locator("[data-toast-count]")).toContainText("×3");
-    await page.waitForTimeout(150);
-    expect(
-      await page.evaluate(
-        () => (window as unknown as { __mutations: number }).__mutations,
-      ),
-    ).toBe(0);
+    const card = front(page).first().locator(".toast-card");
+    await expect(card).toBeVisible();
+    await page.waitForTimeout(300);
+    const [saveBox, cardBox] = await Promise.all([
+      save.boundingBox(),
+      card.boundingBox(),
+    ]);
+    if (!saveBox || !cardBox) throw new Error("Missing geometry");
+    expect(cardBox.y).toBeGreaterThan(saveBox.y + saveBox.height);
   });
 
   test("updates a notice in place by id and resolves a promise helper", async ({

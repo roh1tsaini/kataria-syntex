@@ -50,7 +50,6 @@ async function expectLoneCloseWithoutFlicker(
       if (!slot || !pill || !select || !add)
         throw new Error("Missing strip geometry.");
       return {
-        entering: slot.hasAttribute("data-entering"),
         replacing: slot.hasAttribute("data-replacing"),
         animations: slot.getAnimations({ subtree: true }).length,
         pillOpacity: getComputedStyle(pill).opacity,
@@ -65,7 +64,6 @@ async function expectLoneCloseWithoutFlicker(
         pillWidth: pill.getBoundingClientRect().width,
       };
     });
-    expect(steady.entering).toBe(false);
     expect(steady.replacing).toBe(false);
     // No animation ever runs on the slot or its children.
     expect(steady.animations).toBe(0);
@@ -444,7 +442,7 @@ for (const theme of ["light", "dark"] as const) {
       has: page.getByRole("tab", { name: "Home", exact: true }),
     });
     const lifted = strip.locator('.work-tab[data-dragging="true"]');
-    // A new tab grows into the strip, so its resting place is read afterwards.
+    // Read the tab's resting place once nothing in the strip moves.
     // Ignore the permanent scroll-edge fade animations attached to the list.
     await expect
       .poll(() =>
@@ -860,6 +858,59 @@ test("tab keyboard shortcuts close and reorder without using browser shortcuts",
   await page.keyboard.press("Delete");
   await expect(strip.getByRole("tab")).toHaveCount(1);
   await expect(page).toHaveURL(/\/orders$/);
+});
+
+test("a new tab, its page and its menu row all arrive in one frame", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await startWork(page);
+  // Any motion left would still be running long after the change.
+  await page.evaluate(() => {
+    const root = document.documentElement.style;
+    for (const step of ["fast", "morph-open", "morph-exit", "tab-reorder"])
+      root.setProperty(`--duration-${step}`, "8s");
+  });
+  await page.getByRole("button", { name: "New work tab", exact: true }).click();
+  const pages = page.getByRole("menu", { name: "New work tab pages" });
+  await pages.getByRole("menuitem", { name: "Masters", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/masters$/);
+  const now = await page.evaluate(() => {
+    const tint = document.createElement("i");
+    tint.style.background = "var(--sidebar-active)";
+    document.body.append(tint);
+    const active = getComputedStyle(tint).backgroundColor;
+    tint.remove();
+    const tinted = (selector: string) =>
+      [...document.querySelectorAll(selector)]
+        .filter((item) => getComputedStyle(item).backgroundColor === active)
+        .map((item) => item.textContent?.trim());
+    const strip = document.querySelector(".work-tab-list");
+    return {
+      tabs: tinted(".work-tab"),
+      rows: tinted(".shell-sidebar .shell-nav-link"),
+      widths: [...document.querySelectorAll(".work-tab-slot")].map((slot) =>
+        Math.round(slot.getBoundingClientRect().width),
+      ),
+      motions: strip
+        ?.getAnimations({ subtree: true })
+        .filter(
+          (motion) =>
+            !(
+              motion instanceof CSSAnimation &&
+              motion.animationName.startsWith("scroll-fade-")
+            ),
+        ).length,
+    };
+  });
+  expect(now.tabs).toEqual(["Masters"]);
+  expect(now.rows).toEqual(["Masters"]);
+  expect(now.widths).toEqual([200, 200]);
+  expect(now.motions).toBe(0);
+  await expect(pages).toBeHidden();
 });
 
 test("the + button stops new tabs once the strip is full for the window width", async ({

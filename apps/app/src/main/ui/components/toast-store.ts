@@ -38,8 +38,6 @@ export type ToastNotice = {
   secondaryAction?: ToastAction;
   /** Full on-screen time in milliseconds; Infinity means until dismissed. */
   duration: number;
-  /** How many identical notices this one stands for. */
-  count: number;
   /** Leaving: the exit animation is playing and the notice no longer counts. */
   closing: boolean;
 };
@@ -126,12 +124,28 @@ function needsAttention(notice: ToastNotice) {
   );
 }
 
+/** A newer notice up now says the same words. */
+function saidAgain(notice: ToastNotice) {
+  return state.items
+    .slice(state.items.indexOf(notice) + 1)
+    .some(
+      (later) =>
+        isLive(later) &&
+        later.kind === notice.kind &&
+        later.title === notice.title &&
+        later.description === notice.description,
+    );
+}
+
 /** Plain news counts down wherever it is, so a burst clears together. A
- *  notice that needs attention waits in the deck until it is in front. */
+ *  notice that needs attention waits in the deck until it is in front, unless
+ *  a newer one already says the same. */
 function shouldRun(notice: ToastNotice, rank: number) {
   return (
     isLive(notice) &&
-    (rank < MAX_VISIBLE_TOASTS || !needsAttention(notice)) &&
+    (rank < MAX_VISIBLE_TOASTS ||
+      !needsAttention(notice) ||
+      saidAgain(notice)) &&
     Number.isFinite(notice.duration) &&
     pauseReasons.size === 0
   );
@@ -344,7 +358,6 @@ function add(kind: ToastKind, message: string, options: ToastOptions = {}) {
     const next: ToastNotice = {
       ...base,
       id: requestedId,
-      count: 1,
       closing: false,
     };
     commit({
@@ -362,38 +375,12 @@ function add(kind: ToastKind, message: string, options: ToastOptions = {}) {
     return requestedId;
   }
 
-  // Identical message already showing: count it, restart its timer, bring it
-  // to the front, and say nothing new to screen readers.
-  const twin =
-    requestedId === undefined && kind !== "loading"
-      ? state.items.find(
-          (notice) =>
-            isLive(notice) &&
-            notice.kind === kind &&
-            notice.title === title &&
-            notice.description === detail.description,
-        )
-      : undefined;
-  if (twin) {
-    forgetTimer(twin.id);
-    const next: ToastNotice = {
-      ...twin,
-      ...base,
-      id: twin.id,
-      count: twin.count + 1,
-      closing: false,
-    };
-    // One that was folded into the deck comes forward so the repeat is seen;
-    // one already showing stays put, so nothing else has to move.
-    commit({ items: replaceInView(twin, next) });
-    syncTimers();
-    return twin.id;
-  }
-
+  // Every other notice is a card of its own, a repeat included: it goes in
+  // front and the ones before it move back behind it.
   const id = requestedId ?? ++nextId;
   // A closing notice with the same id is replaced, not revived.
   if (state.items.some((notice) => notice.id === id)) remove(id);
-  const notice: ToastNotice = { ...base, id, count: 1, closing: false };
+  const notice: ToastNotice = { ...base, id, closing: false };
   commit({
     items: evictOverflow([...state.items, notice]),
     ...announce(notice),

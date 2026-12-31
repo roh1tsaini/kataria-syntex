@@ -317,16 +317,20 @@
   line-height: 1.35;
   text-align: left;
   transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    background-color var(--nav-tint-duration, 0s) var(--ease-out),
+    color var(--nav-tint-duration, 0s) var(--ease-out);
+}
+/* The menu row changes in the same frame as the page. Only a hover eases, and
+   only on a row that is not the current page. */
+.shell-nav-link:not(.shell-nav-link-active):hover {
+  --nav-tint-duration: var(--duration-fast);
 }
 .shell-nav-link svg {
   width: var(--sidebar-icon-size);
   height: var(--sidebar-icon-size);
   flex-shrink: 0;
   color: var(--muted-foreground);
-  transition: color var(--duration-fast) var(--ease-out);
+  transition: color var(--nav-tint-duration, 0s) var(--ease-out);
 }
 .shell-nav-link span {
   min-width: 0;
