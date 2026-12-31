@@ -17,12 +17,6 @@
   padding: 0;
 }
 
-.master-dialog[data-kind="color"],
-.master-dialog[data-kind="quality"],
-.master-dialog[data-kind="tare_item"] {
-  --form-dialog-w: 32rem;
-}
-
 .master-dialog-header {
   display: flex;
   min-height: var(--control-h-lg);
@@ -232,12 +226,20 @@
   overflow-wrap: anywhere;
 }
 
-.master-card-info {
-  margin-top: var(--space-unit);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: 1.35;
-  overflow-wrap: break-word;
+.master-recipe-shade-col {
+  width: 5.5rem;
+}
+
+.yarn-swatch.master-recipe-swatch,
+.master-recipe-swatch-bar {
+  display: block;
+  width: 3.25rem;
+  height: 1.375rem;
+  border-radius: var(--shape-sm);
+}
+
+.master-recipe-swatch-bar {
+  background: var(--muted);
 }
 
 @media (width < 768px) {

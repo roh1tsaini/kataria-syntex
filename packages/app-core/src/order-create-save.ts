@@ -64,7 +64,7 @@ export type OrderCreateSaveState =
       error: OrderCreateSaveError;
       retryBlocked?: "conflict" | "expired";
     }
-  | { status: "committed"; order: OrderRecord }
+  | { status: "committed"; orders: readonly OrderRecord[] }
   | {
       status: "rejected";
       reason: OrderCreateSaveRejection;
@@ -149,27 +149,27 @@ function samePayload(
 ): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
-function matchesSavedEntry(
+function matchesSavedEntries(
   payload: OrderCreatePayload,
-  order: OrderRecord,
+  saved: readonly OrderRecord[],
 ): boolean {
   return (
-    order.companyId === payload.companyId &&
-    order.date === payload.date &&
-    order.dueDate === payload.dueDate &&
-    order.partyId === payload.partyId &&
-    order.deliveryLocationId === payload.deliveryLocationId &&
-    order.notes === payload.notes &&
-    order.lines.length === payload.lines.length &&
-    payload.lines.every((line, index) => {
-      const saved = order.lines[index];
+    saved.length === payload.orders.length &&
+    payload.orders.every((entry, index) => {
+      const order = saved[index];
       return (
-        saved !== undefined &&
-        line.denier === saved.denier &&
-        line.colorId === saved.colorId &&
-        line.jobWorkerId === saved.jobWorkerId &&
-        line.targetKg === saved.targetKg &&
-        line.targetCones === saved.targetCones
+        order !== undefined &&
+        order.companyId === payload.companyId &&
+        order.date === payload.date &&
+        order.dueDate === entry.dueDate &&
+        order.partyId === entry.partyId &&
+        order.deliveryLocationId === entry.deliveryLocationId &&
+        order.denier === entry.denier &&
+        order.colorId === entry.colorId &&
+        order.jobWorkerId === entry.jobWorkerId &&
+        order.targetKg === entry.targetKg &&
+        order.targetCones === entry.targetCones &&
+        order.notes === entry.notes
       );
     })
   );
@@ -392,10 +392,10 @@ export class OrderCreateSaveController {
     return this.state;
   }
 
-  private commit(order: OrderRecord): OrderCreateSaveState {
+  private commit(orders: readonly OrderRecord[]): OrderCreateSaveState {
     this.unresolvedPost = false;
     this.retryBlocked = null;
-    this.state = { status: "committed", order: Object.freeze({ ...order }) };
+    this.state = { status: "committed", orders: Object.freeze([...orders]) };
     return this.state;
   }
 
@@ -464,8 +464,11 @@ export class OrderCreateSaveController {
     }
     if (!this.isCurrent(intent, generation)) return this.stale(generation);
     const parsed = orderSaveResultSchema.safeParse(body);
-    if (parsed.success && matchesSavedEntry(intent.payload, parsed.data.order))
-      return this.commit(parsed.data.order);
+    if (
+      parsed.success &&
+      matchesSavedEntries(intent.payload, parsed.data.orders)
+    )
+      return this.commit(parsed.data.orders);
     this.unresolvedPost = true;
     return this.reconcile(intent, generation, {
       status: "uncertain",
@@ -510,10 +513,10 @@ export class OrderCreateSaveController {
     if (
       parsed.data.scope !== ORDER_CREATE_OPERATION_SCOPE ||
       parsed.data.createdAt !== intent.reference.createdAt ||
-      !matchesSavedEntry(intent.payload, parsed.data.result.order)
+      !matchesSavedEntries(intent.payload, parsed.data.result.orders)
     )
       return this.receiptUnavailable(fallback, INVALID_RECEIPT);
-    return this.commit(parsed.data.result.order);
+    return this.commit(parsed.data.result.orders);
   }
 
   private receiptUnavailable(

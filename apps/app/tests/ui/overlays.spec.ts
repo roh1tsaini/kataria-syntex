@@ -62,7 +62,12 @@ test("discard confirmation opens as a bottom action sheet on phone and stays cen
   await page.getByRole("button", { name: "Add recipe", exact: true }).click();
   const form = page.locator('[data-work-page="color-recipe-form"]');
   await form.getByLabel("Note", { exact: true }).fill("Navy 42");
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: isMobile ? "Back" : "Close",
+      exact: true,
+    })
+    .click();
 
   const sheet = page.getByRole("alertdialog", {
     name: "Discard unsaved changes?",
@@ -102,7 +107,7 @@ test("discard confirmation opens as a bottom action sheet on phone and stays cen
   await expect(form.getByLabel("Note", { exact: true })).toHaveValue("Navy 42");
 });
 
-test("a master row opens its form over the register and closing returns to the row", async ({
+test("a master row opens its view over the register and closing returns to the row", async ({
   page,
   isMobile,
 }) => {
@@ -111,25 +116,25 @@ test("a master row opens its form over the register and closing returns to the r
     .locator(isMobile ? "button.receipt-title" : "button.record-link")
     .first();
   await row.click();
-  const form = page.locator(
-    '[data-slot="dialog-content"][data-work-page="master-form"]',
-  );
+  const view = page.locator('[data-work-page="master-details"]');
+  await expect(view).toBeVisible();
+  await expect(page).toHaveURL(/task=view(%3A|:)/);
+  await view.getByRole("button", { name: "Edit", exact: true }).click();
+  const form = page.locator('[data-work-page="master-form"]');
   await expect(form).toBeVisible();
-  await expect(page).toHaveURL(/task=form(%3A|:)/);
-  await form
+  await expect(page).toHaveURL(/task=view(%3A|:).*edit(%3A|:)/);
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(view).toBeVisible();
+  await expect(page).toHaveURL(/task=view(%3A|:)/);
+  await expect(page).not.toHaveURL(/edit(%3A|:)/);
+  await page
     .getByRole("button", {
-      name: isMobile ? "Close" : "Cancel",
+      name: isMobile ? "Back" : "Close",
       exact: true,
     })
     .click();
-  await expect(form).toHaveCount(0);
-  await expect(page).not.toHaveURL(/task=form/);
+  await expect(view).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=/);
   await expect(row).toBeFocused();
-
-  await row.click();
-  await expect(form).toBeVisible();
-  await form.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(form).toHaveCount(0);
-  await expect(page).not.toHaveURL(/task=form/);
-  await expect(row).toBeVisible();
 });

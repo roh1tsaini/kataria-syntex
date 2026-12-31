@@ -4,12 +4,12 @@ import type { RegisterNoun } from "@/ui/components/register-controls";
 /** What each register counts, in its own words. */
 export const ORDER_NOUN: RegisterNoun = { one: "order", many: "orders" };
 export const ORDER_ROW_NOUN: RegisterNoun = {
-  one: "order row",
-  many: "order rows",
+  one: "order",
+  many: "orders",
 };
 export const OPEN_ORDER_ROW_NOUN: RegisterNoun = {
-  one: "open order row",
-  many: "open order rows",
+  one: "open order",
+  many: "open orders",
 };
 export const LOT_NOUN: RegisterNoun = { one: "lot", many: "lots" };
 export const OUT_LOT_NOUN: RegisterNoun = {

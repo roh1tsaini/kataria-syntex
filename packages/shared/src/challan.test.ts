@@ -118,7 +118,6 @@ describe("challan and job work links", () => {
     const firstRow = parsed.rows[0];
     expect(firstRow && "boxId" in firstRow).toBe(false);
     expect(firstRow?.orderId).toBeNull();
-    expect(firstRow?.orderLineId).toBeNull();
     expect(firstRow?.lotId).toBeNull();
   });
 
@@ -196,7 +195,7 @@ describe("challan and job work links", () => {
       totalLessKg: 0.5,
       totalNetKg: 9.5,
       financialYear: "FY 2026-27",
-      finishLineIds: [],
+      finishOrderIds: [],
       reason: "",
       totalRows: 1,
       totalBags: 1,
@@ -209,7 +208,6 @@ describe("challan and job work links", () => {
         rows: challan.rows.map((row) => ({
           ...row,
           orderId: null,
-          orderLineId: null,
           lotId: null,
         })),
         challanNo: number,

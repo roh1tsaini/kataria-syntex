@@ -178,6 +178,43 @@ const ORDER_FILTER_OPTIONS: readonly { value: OrderFilter; label: string }[] = [
   { value: "no_order", label: "No order" },
 ];
 
+function WorkerQtyCell({
+  cones,
+  kg,
+  note,
+  strong = false,
+}: {
+  cones: number;
+  kg: number;
+  note?: string | null;
+  strong?: boolean;
+}) {
+  const hasCones = cones > 0;
+  const hasKg = kg > 0;
+  if (!hasCones && !hasKg) {
+    return (
+      <>
+        <span className="text-muted-foreground">0</span>
+        {note && <div className="jw-worker-sub">{note}</div>}
+      </>
+    );
+  }
+  return (
+    <>
+      <div className={strong ? "font-semibold" : undefined}>
+        {hasCones ? fmtInt(cones) : `${fmtKg(kg)} kg`}
+      </div>
+      {(hasCones && hasKg) || note ? (
+        <div className="jw-worker-sub">
+          {[hasCones && hasKg ? `${fmtKg(kg)} kg` : null, note]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function JobWorkersListSection({
   workers,
   hasSearch,
@@ -279,35 +316,42 @@ function JobWorkersListSection({
                       )}
                     </td>
                     <td>
-                      {formatQtyPair(worker.sentCones, worker.sentKg) ?? "-"}
+                      <WorkerQtyCell
+                        cones={worker.sentCones}
+                        kg={worker.sentKg}
+                      />
                     </td>
                     <td>
-                      <div>
-                        {formatQtyPair(worker.goodCones, worker.goodKg) ?? "-"}
-                      </div>
-                      {uncounted && (
-                        <div className="jw-worker-sub">{uncounted}</div>
-                      )}
+                      <WorkerQtyCell
+                        cones={worker.goodCones}
+                        kg={worker.goodKg}
+                        note={uncounted}
+                      />
                     </td>
                     <td
                       className={
-                        worker.rejectedCones > 0 ? "jw-bad-ink" : undefined
+                        worker.rejectedCones > 0
+                          ? "jw-bad-ink"
+                          : "text-muted-foreground"
                       }
                     >
-                      {worker.rejectedCones > 0
-                        ? fmtInt(worker.rejectedCones)
-                        : "0"}
+                      {fmtInt(worker.rejectedCones)}
+                    </td>
+                    <td
+                      className={
+                        worker.lostCones > 0
+                          ? "jw-bad-ink"
+                          : "text-muted-foreground"
+                      }
+                    >
+                      {fmtInt(worker.lostCones)}
                     </td>
                     <td>
-                      {worker.lostCones > 0 ? fmtInt(worker.lostCones) : "0"}
-                    </td>
-                    <td className="font-semibold">
-                      {worker.pendingCones > 0 || worker.pendingKg > 0
-                        ? (formatQtyPair(
-                            worker.pendingCones,
-                            worker.pendingKg > 0 ? worker.pendingKg : null,
-                          ) ?? "0")
-                        : "0"}
+                      <WorkerQtyCell
+                        cones={worker.pendingCones}
+                        kg={worker.pendingKg}
+                        strong
+                      />
                     </td>
                   </tr>
                 );
@@ -334,8 +378,15 @@ function JobWorkersListSection({
                 <span className="jw-worker-card-name">
                   {worker.jobWorkerName || "Deleted job worker"}
                 </span>
-                <span className="jw-worker-card-pending">
-                  {fmtInt(worker.pendingCones)} cones
+                <span className="text-right">
+                  <span className="jw-worker-card-pending">
+                    {fmtInt(worker.pendingCones)} cones
+                  </span>
+                  {worker.pendingKg > 0 && (
+                    <span className="jw-worker-sub block">
+                      {fmtKg(worker.pendingKg)} kg
+                    </span>
+                  )}
                 </span>
               </div>
               <div className="jw-worker-card-stats">
@@ -348,10 +399,9 @@ function JobWorkersListSection({
                   </span>
                 )}
                 {worker.lostCones > 0 && (
-                  <span>Lost {fmtInt(worker.lostCones)}</span>
-                )}
-                {worker.pendingKg > 0 && (
-                  <span>{fmtKg(worker.pendingKg)} kg</span>
+                  <span className="jw-bad-ink">
+                    Lost {fmtInt(worker.lostCones)}
+                  </span>
                 )}
               </div>
               {worker.conesOutNoOrder > 0 && (
@@ -509,7 +559,7 @@ const LotTableList = memo(function LotTableList({
                           ? "No order"
                           : lot.allocations.map((alloc, index) => (
                               <span
-                                key={alloc.orderLineId}
+                                key={alloc.orderId}
                                 className="jw-table-order"
                               >
                                 {index > 0 ? ", " : null}
@@ -532,15 +582,19 @@ const LotTableList = memo(function LotTableList({
                     </td>
                     <td className="tabular-nums">
                       <div>Sent {formatSentQty(lot)}</div>
-                      <div className="table-secondary">
-                        Back {formatReturnedQty(lot)}
-                        {lot.rejectedCones > 0 ? (
-                          <span className="jw-bad-ink">
-                            {" "}
-                            · {fmtInt(lot.rejectedCones)} rejected
-                          </span>
-                        ) : null}
-                      </div>
+                      {(lot.hasReturn || lot.rejectedCones > 0) && (
+                        <div className="table-secondary">
+                          {lot.hasReturn
+                            ? `Back ${formatReturnedQty(lot)}`
+                            : null}
+                          {lot.rejectedCones > 0 ? (
+                            <span className="jw-bad-ink">
+                              {lot.hasReturn ? " · " : ""}
+                              {fmtInt(lot.rejectedCones)} rejected
+                            </span>
+                          ) : null}
+                        </div>
+                      )}
                     </td>
                     <td className="whitespace-nowrap tabular-nums text-muted-foreground">
                       {fmtDay(lot.date)}

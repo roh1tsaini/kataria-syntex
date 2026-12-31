@@ -3,6 +3,7 @@ import { coerce, iso, object, string, uuid } from "zod";
 import { ORDER_CREATE_OPERATION_SCOPE } from "@kataria-syntex/shared/orders-core";
 import {
   orderCreateInputSchema,
+  orderNumberingSaveSchema,
   orderRegisterCursorValue,
   orderRegisterQuerySchema,
   orderSaveResultSchema,
@@ -27,6 +28,7 @@ import { listOrderRows } from "../modules/job-work-flow";
 import {
   checkDuplicateOrders,
   getOrder,
+  getOrderNumbering,
   listOrderOptions,
   listOrders,
   OrderError,
@@ -35,12 +37,17 @@ import {
   changeOrderStatus,
   createOrder,
   deleteOrder,
+  saveOrderNumbering,
   updateOrder,
 } from "../modules/orders-actions";
 import type { AuthEnv } from "./auth-shared";
 
 const idSchema = string().trim().min(1).max(36);
 const companyQuery = object({ company: idSchema });
+const numberingQuery = object({
+  company: idSchema,
+  date: iso.date().optional(),
+});
 const duplicateQuerySchema = object({
   company: idSchema,
   partyId: idSchema,
@@ -107,7 +114,19 @@ ordersRoute.get("/", requireView("orders"), async (c) => {
     }),
   );
 });
-/** Also offers order rows inside the Job Work and Challan forms. */
+ordersRoute.get("/numbering", requireView("orders"), async (c) => {
+  const query = numberingQuery.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await getOrderNumbering(getDb(c.env), query.data.company, query.data.date),
+  );
+});
+ordersRoute.put("/numbering", requireEdit("orders"), async (c) => {
+  const body = await readJson(c.req, orderNumberingSaveSchema);
+  if (!body) return apiError(c, "invalid_request", 400);
+  return c.json(await saveOrderNumbering(getDb(c.env), c.get("auth"), body));
+});
+/** Also offers orders inside the Job Work and Challan forms. */
 ordersRoute.get(
   "/rows",
   requireView("orders", "job_work", "challans"),
@@ -115,7 +134,7 @@ ordersRoute.get(
     const query = orderRowRegisterQuerySchema.safeParse(c.req.query());
     if (!query.success) return apiError(c, "invalid_request", 400);
     const { cursor: rawCursor, ...criteria } = query.data;
-    // A form only offers live rows: the closed lists and the counts belong
+    // A form only offers live orders: the closed lists and the counts belong
     // to Orders.
     const orderViewer = canView(c.get("auth"), "orders");
     if (

@@ -1,7 +1,7 @@
 import { index, mysqlTable, text, varchar } from "drizzle-orm/mysql-core";
 
 /**
- * Who changed what, kept for 90 days. Holds only the changed fields: it is not
+ * Who changed what, kept for 30 days. Holds only the changed fields: it is not
  * a version of the record. Codes and tokens never belong here.
  */
 export const changeHistory = mysqlTable(

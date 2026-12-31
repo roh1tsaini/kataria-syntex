@@ -30,17 +30,15 @@ async function createOrder(
   input: {
     partyId: string;
     deliveryLocationId: string | null;
-    lines: {
-      denier: string;
-      colorId: string | null;
-      jobWorkerId: string | null;
-      targetCones: number | null;
-      targetKg: number | null;
-    }[];
+    denier: string;
+    colorId: string | null;
+    jobWorkerId: string | null;
+    targetCones: number | null;
+    targetKg: number | null;
   },
 ) {
   const res = await apiJson<{
-    order: { id: string; number: number; lines: { id: string }[] };
+    orders: { id: string; orderNo: string; number: number }[];
   }>(sampleApi, "/api/orders", {
     method: "POST",
     headers: {
@@ -50,21 +48,30 @@ async function createOrder(
     body: JSON.stringify({
       companyId: COMPANY,
       date: "2026-12-20",
-      dueDate: "2026-12-30",
-      partyId: input.partyId,
-      deliveryLocationId: input.deliveryLocationId,
-      notes: null,
-      lines: input.lines,
+      orders: [
+        {
+          partyId: input.partyId,
+          deliveryLocationId: input.deliveryLocationId,
+          denier: input.denier,
+          colorId: input.colorId,
+          jobWorkerId: input.jobWorkerId,
+          targetCones: input.targetCones,
+          targetKg: input.targetKg,
+          dueDate: "2026-12-30",
+          notes: null,
+        },
+      ],
     }),
   });
-  return res.order;
+  const created = res.orders[0];
+  if (!created) throw new Error("Expected created order");
+  return created;
 }
 
 async function createJobWorkAndReturn(
   sampleApi: Parameters<typeof apiJson>[0],
   input: {
     orderId: string;
-    orderLineId: string;
     orderNo: string;
     partyName: string;
     denier: string;
@@ -109,7 +116,6 @@ async function createJobWorkAndReturn(
               allocations: [
                 {
                   orderId: input.orderId,
-                  orderLineId: input.orderLineId,
                   orderNo: input.orderNo,
                   partyName: input.partyName,
                   cones: input.sentCones,
@@ -190,38 +196,26 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   const order1 = await createOrder(sampleApi, {
     partyId: "test-owner",
     deliveryLocationId: "test-owner-location-2",
-    lines: [
-      {
-        denier: "150/48",
-        colorId: "test-color-red",
-        jobWorkerId: "test-worker",
-        targetCones: 100,
-        targetKg: null,
-      },
-    ],
+    denier: "150/48",
+    colorId: "test-color-red",
+    jobWorkerId: "test-worker",
+    targetCones: 100,
+    targetKg: null,
   });
   const order2 = await createOrder(sampleApi, {
     partyId: "test-owner",
     deliveryLocationId: "test-owner-location-2",
-    lines: [
-      {
-        denier: "75/36",
-        colorId: "test-color-sky",
-        jobWorkerId: "test-worker",
-        targetCones: 100,
-        targetKg: null,
-      },
-    ],
+    denier: "75/36",
+    colorId: "test-color-sky",
+    jobWorkerId: "test-worker",
+    targetCones: 100,
+    targetKg: null,
   });
 
-  const line1 = order1.lines[0].id;
-  const line2 = order2.lines[0].id;
-
-  // Order 1 row has TWO returned lots: pick the one with more yarn left (70 > 25).
+  // Order 1 has TWO returned lots: pick the one with more yarn left (70 > 25).
   await createJobWorkAndReturn(sampleApi, {
     orderId: order1.id,
-    orderLineId: line1,
-    orderNo: `ORD-${order1.number}`,
+    orderNo: order1.orderNo,
     partyName: "Shah Textiles",
     denier: "150/48",
     colorId: "test-color-red",
@@ -233,8 +227,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   });
   await createJobWorkAndReturn(sampleApi, {
     orderId: order1.id,
-    orderLineId: line1,
-    orderNo: `ORD-${order1.number}`,
+    orderNo: order1.orderNo,
     partyName: "Shah Textiles",
     denier: "150/48",
     colorId: "test-color-red",
@@ -245,11 +238,10 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
     rejectedCones: 0,
   });
 
-  // Order 2 row has an uncounted return -> should show "sent" and ask to finish!
+  // Order 2 has an uncounted return -> should show "sent" and ask to finish!
   await createJobWorkAndReturn(sampleApi, {
     orderId: order2.id,
-    orderLineId: line2,
-    orderNo: `ORD-${order2.number}`,
+    orderNo: order2.orderNo,
     partyName: "Shah Textiles",
     denier: "75/36",
     colorId: "test-color-sky",
@@ -260,7 +252,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   });
 
   await page.goto(
-    `/challans?task=new&rows=${encodeURIComponent(`${line1},${line2}`)}`,
+    `/challans?task=new&rows=${encodeURIComponent(`${order1.id},${order2.id}`)}`,
   );
   const form = page.locator('[data-work-page="challan-form"]');
   await expect(form).toBeVisible();
@@ -332,7 +324,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   await group2.locator('input[data-dc-field="grossKg"]').first().fill("100");
   await expect(group2).toContainText("95 of 100 sent");
   await expect(group2).toContainText(
-    "Sent 100, delivering 95. Finish this row?",
+    "Sent 100, delivering 95. Complete this order?",
   );
   await expect(group2.getByRole("switch")).toHaveAttribute(
     "aria-checked",
@@ -359,11 +351,11 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
 
   // Open details for the saved challan and verify grouped view.
   const list = await apiJson<{
-    records: { id: string; challanNo: string; finishLineIds: string[] }[];
+    records: { id: string; challanNo: string; finishOrderIds: string[] }[];
   }>(sampleApi, `/api/challans?company=${COMPANY}&q=502`);
   const saved = list.records[0];
   expect(saved).toBeDefined();
-  expect(saved.finishLineIds).toHaveLength(2);
+  expect(saved.finishOrderIds).toHaveLength(2);
   await page.goto(`/challans?task=view:${saved.id}`);
   const detail = page.locator('[data-work-page="challan-detail"]');
   await expect(detail).toBeVisible();
@@ -377,7 +369,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   }
   await expect(detail).toContainText(`ORD-${order1.number}`);
   await expect(detail).toContainText(`ORD-${order2.number}`);
-  await expect(detail).toContainText("Row finished");
+  await expect(detail).toContainText("Order completed");
 
   // Edit challan and toggle off group 1 finish switch -> explains reopen!
   await detail
@@ -387,14 +379,14 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   await expect(editForm).toBeVisible();
   await editForm.locator(".dc-group-card").nth(0).getByRole("switch").click();
   await expect(editForm).toContainText(
-    "Saving will reopen 1 order row that this challan finished.",
+    "Saving will reopen 1 order that this challan completed.",
   );
   await page.getByRole("button", { name: "Back", exact: true }).click();
   const discard = page.getByRole("alertdialog");
   await discard.getByRole("button", { name: /Discard/i }).click();
   await expect(editForm).toBeHidden();
 
-  // Delete confirmation explains reopening 2 order rows.
+  // Delete confirmation explains reopening 2 orders.
   await detail
     .getByRole("button", { name: "Delete challan", exact: true })
     .click();
@@ -402,7 +394,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
     name: /^Delete .+\?$/,
   });
   await expect(confirmDialog).toContainText(
-    "2 order rows finished by this challan will be reopened.",
+    "2 orders completed by this challan will be reopened.",
   );
   await confirmDialog
     .getByRole("button", { name: "Cancel", exact: true })
@@ -417,20 +409,15 @@ test("without an order: pick party to see ready rows, or add standalone yarn wit
   const order = await createOrder(sampleApi, {
     partyId: "test-owner",
     deliveryLocationId: "test-owner-location-1",
-    lines: [
-      {
-        denier: "300/96",
-        colorId: "test-color-sky",
-        jobWorkerId: "test-worker",
-        targetCones: 40,
-        targetKg: null,
-      },
-    ],
+    denier: "300/96",
+    colorId: "test-color-sky",
+    jobWorkerId: "test-worker",
+    targetCones: 40,
+    targetKg: null,
   });
   await createJobWorkAndReturn(sampleApi, {
     orderId: order.id,
-    orderLineId: order.lines[0].id,
-    orderNo: `ORD-${order.number}`,
+    orderNo: order.orderNo,
     partyName: "Shah Textiles",
     denier: "300/96",
     colorId: "test-color-sky",
@@ -446,9 +433,9 @@ test("without an order: pick party to see ready rows, or add standalone yarn wit
 
   await pickOption(page, form, "Party", "Shah", /Shah Textiles/, isMobile);
 
-  // Ready order rows appear after choosing party, and no empty New yarn card sits below.
+  // Ready orders appear after choosing party, and no empty New yarn card sits below.
   const readyPanel = form.getByRole("region", {
-    name: "Order rows for Shah Textiles",
+    name: "Orders for Shah Textiles",
   });
   await expect(readyPanel).toBeVisible();
   const groups = form.locator(".dc-group-card");
@@ -459,7 +446,7 @@ test("without an order: pick party to see ready rows, or add standalone yarn wit
   await expect(rowCheck).toBeVisible();
   await rowCheck.click();
 
-  // Ticked order row shows at the top and the ready picker folds to one line.
+  // Ticked order shows at the top and the ready picker folds to one line.
   await expect(groups).toHaveCount(1);
   await expect(groups.first()).toContainText("Lot 601");
   await groups

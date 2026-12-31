@@ -1,3 +1,4 @@
+import { RECYCLE_RETENTION_MS } from "@kataria-syntex/shared/recycle-bin";
 import { Hono } from "hono";
 import {
   masterInputSchema,
@@ -20,8 +21,6 @@ import {
   registerScope,
   registerWords,
 } from "../../src/server/lib/register-read.ts";
-
-const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 class DevMasterError extends Error {
   constructor(
@@ -175,7 +174,7 @@ export function devMastersApi(data: DevRecords) {
     const entry = deleted.get(id);
     if (!entry || entry.record.kind !== kind)
       throw new DevMasterError(404, "not_found");
-    if (Date.parse(entry.deletedAt) + RETENTION_MS <= Date.now())
+    if (Date.parse(entry.deletedAt) + RECYCLE_RETENTION_MS <= Date.now())
       throw new DevMasterError(404, "not_found");
     if (nameTaken(entry.record, id))
       throw new DevMasterError(409, "master_name_taken");
@@ -189,7 +188,7 @@ export function devMastersApi(data: DevRecords) {
     const now = Date.now();
     const items: RecycleItem[] = [];
     for (const { record, deletedAt } of deleted.values()) {
-      if (Date.parse(deletedAt) + RETENTION_MS <= now) continue;
+      if (Date.parse(deletedAt) + RECYCLE_RETENTION_MS <= now) continue;
       items.push({
         entity: record.kind,
         id: record.id,
@@ -197,7 +196,9 @@ export function devMastersApi(data: DevRecords) {
         description: masterDescription(record),
         companyName: null,
         deletedAt,
-        purgeAt: new Date(Date.parse(deletedAt) + RETENTION_MS).toISOString(),
+        purgeAt: new Date(
+          Date.parse(deletedAt) + RECYCLE_RETENTION_MS,
+        ).toISOString(),
       });
     }
     return items;

@@ -10,35 +10,43 @@ import { useAddedRowMotion } from "@/ui/hooks/use-added-row-motion";
 import { useFocusInvalid } from "@/ui/hooks/use-focus-invalid";
 import { WorkPageElementRefContext } from "@/ui/lib/overlay-registry";
 import { WorkLayerContext } from "@/ui/lib/work-layer-context";
+import { useLayerHeading } from "@/ui/lib/heading-path";
 import { cn } from "@/ui/lib/cn";
+import { HeadingPath, HeadingText } from "./heading-text";
 import { BackButton, CloseButton } from "./icon-button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import "@/ui/styles/masters.css";
+import "./record-view.css";
 import "./work-window.css";
 
 /** `WorkPage` on a PC when the work is short. Pages never render it directly. */
 export function WorkWindow({
   id,
   title,
+  within,
   description,
   onBack,
   backDisabled = false,
   actions,
   actionsClassName,
+  danger,
   headingRef,
   children,
 }: {
   id: string;
   title: string;
+  within?: string;
   description?: string;
   onBack: () => void;
   backDisabled?: boolean;
   actions?: ReactNode;
   actionsClassName?: string;
+  danger?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
   const { top, overWindow } = useContext(WorkLayerContext);
+  const path = useLayerHeading(title, within);
   const elementRef = useRef<HTMLElement | null>(null);
   const rowMotionRef = useAddedRowMotion<HTMLDivElement>();
   const popupRef = useCallback(
@@ -89,9 +97,12 @@ export function WorkWindow({
                 />
               )}
               <div className="work-window-heading">
-                <DialogTitle ref={headingRef} title={title}>
-                  {title}
-                </DialogTitle>
+                <div className="work-window-title-line">
+                  <HeadingPath path={path} />
+                  <DialogTitle ref={headingRef} title={title}>
+                    <HeadingText text={title} />
+                  </DialogTitle>
+                </div>
                 {description && (
                   <p className="work-window-description">{description}</p>
                 )}
@@ -114,11 +125,12 @@ export function WorkWindow({
             >
               {children}
             </div>
-            {actions && (
+            {(actions || danger) && (
               <div
                 className={cn("master-dialog-footer", actionsClassName)}
                 data-slot="work-page-actions"
               >
+                {danger && <div className="record-danger-window">{danger}</div>}
                 {actions}
               </div>
             )}

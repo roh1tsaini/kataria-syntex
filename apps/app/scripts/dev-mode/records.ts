@@ -6,7 +6,7 @@ import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { Company, Party, Quality } from "@kataria-syntex/shared";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
-import type { OrderInput } from "@kataria-syntex/shared/orders";
+import type { OrderFields } from "@kataria-syntex/shared/orders";
 import type { DevChallanType } from "./challan-types.ts";
 import type { ColorRecipeRecord } from "@kataria-syntex/shared/color-recipes";
 
@@ -29,7 +29,13 @@ export const DEV_CODE = "K7MP4XRT";
 export const DEV_TOKEN = "dev-session-token-00123456789abcdefghij0123";
 
 /** An order loaded at startup; its fixed id lets job work and challans link to it. */
-export type DevOrderSeed = OrderInput & { id: string; companyId: string };
+export type DevOrderSeed = OrderFields & {
+  id: string;
+  companyId: string;
+  date: string;
+  status?: "open" | "completed" | "cancelled";
+  statusReason?: string | null;
+};
 
 /** A saved challan loaded into the registers at startup. */
 export type DevOperationSeed = { kind: "challan"; record: ChallanRecord };

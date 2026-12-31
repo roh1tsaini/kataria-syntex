@@ -3,8 +3,6 @@ import { hold } from "./fixtures/hold";
 
 const BASE_ROW = {
   id: "split-1",
-  orderId: "ord-split",
-  orderNumber: 7,
   orderNo: "ORD-7",
   date: "2026-12-10",
   dueDate: "2026-12-20",
@@ -12,7 +10,6 @@ const BASE_ROW = {
   partyName: "Shah Textiles",
   deliveryLocationId: null,
   deliveryLocationAddress: null,
-  position: 0,
   denier: "150/48",
   colorId: "col-1",
   colorName: "Navy Blue",
@@ -199,7 +196,7 @@ test.describe("Home board", () => {
     await checkboxes.nth(1).check();
 
     const bar = page.getByRole("region", {
-      name: "Selected order rows actions",
+      name: "Selected orders actions",
       exact: true,
     });
     await expect(bar).toBeVisible();
@@ -224,7 +221,7 @@ test.describe("Home board", () => {
   }) => {
     test.skip(isMobile, "Inline search bar is shown on PC");
     await page.goto("/");
-    const search = page.getByRole("searchbox", { name: "Search order rows" });
+    const search = page.getByRole("searchbox", { name: "Search orders" });
     await expect(search).toBeVisible();
     const calls: string[] = [];
     page.on("request", (req) => {
@@ -263,8 +260,6 @@ test.describe("Home board", () => {
       Array.from({ length: count }, (_, i) => ({
         ...BASE_ROW,
         id: `long-${start + i}`,
-        orderId: `ord-${start + i}`,
-        orderNumber: start + i,
         orderNo: `ORD-${start + i}`,
         needs: { toSend: true, atWorker: false, ready: false },
         stage: "not_sent" as const,
@@ -297,8 +292,6 @@ test.describe("Home board", () => {
               scope: "s1",
               date: "2026-12-10",
               id: "long-20",
-              orderId: "ord-20",
-              position: 0,
               value: "2026-12-20",
             },
             summary,
@@ -383,8 +376,9 @@ test.describe("Home board", () => {
     expect(Math.abs(after!.top - before!.top)).toBeLessThanOrEqual(2);
   });
 
-  test("Order details shows 8 aligned figures and opens row History", async ({
+  test("Order details shows 7 aligned figures and History table", async ({
     page,
+    isMobile,
   }) => {
     await page.goto("/orders");
     const firstOrder = page
@@ -405,19 +399,17 @@ test.describe("Home board", () => {
       "Lost",
       "Delivered",
       "Left",
-      "Weight diff",
     ]) {
       await expect(
-        detail.getByLabel("Order totals").getByText(label, { exact: true }),
+        detail.getByLabel("Order figures").getByText(label, { exact: true }),
       ).toBeVisible();
     }
-    const historyBtn = detail
-      .locator(".order-detail-row-card")
-      .first()
-      .getByRole("button", { name: "History", exact: true });
-    await expect(historyBtn).toBeVisible();
-    await historyBtn.click();
-    await expect(page.getByRole("list", { name: "Row history" })).toBeVisible();
+    await expect(
+      detail.getByRole(isMobile ? "list" : "table", { name: "Order history" }),
+    ).toBeVisible();
+    await expect(
+      detail.getByRole("button", { name: "History", exact: true }),
+    ).toHaveCount(0);
   });
 
   test("closing an order returns keyboard focus to the row it opened from", async ({

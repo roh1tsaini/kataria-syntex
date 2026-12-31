@@ -160,7 +160,7 @@ function seedRouteQuery(href: string, account: string) {
   switch (key) {
     case "/":
       // Prefetch Home's three urgent order-row lanes directly. They are
-      // order rows, so only for someone who may open Orders.
+      // orders, so only for someone who may open Orders.
       if (!company || !canOpenPath(useAuth.getState().user, "/orders")) return;
       void import("@/lib/job-work-flow-queries")
         .then(({ homeLaneQuery }) => {
@@ -271,7 +271,7 @@ function seedRouteQuery(href: string, account: string) {
     case "/color-recipes":
       // Each recipe pairs a denier with a color from the Colors list, so the register
       // seeds its own list query.
-      void import("@/ui/pages/color-recipes")
+      void import("@/lib/color-recipes-api")
         .then(({ colorRecipesQueryOptions }) => {
           if (!stillCurrent()) return;
           return appQueryClient.prefetchQuery(

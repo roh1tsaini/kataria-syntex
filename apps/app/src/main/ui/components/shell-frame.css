@@ -61,6 +61,45 @@
      and once more on every resize, so a page title would reflow after first
      paint. */
 }
+/* The path and the title share one line. The path gives way first, so the name
+   of what is open stays readable. */
+.page-title-line,
+.work-window-title-line {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: baseline;
+}
+.work-window-title-line > [data-slot="dialog-title"] {
+  flex: 0 1 auto;
+}
+.heading-path {
+  display: flex;
+  min-width: 0;
+  flex: 0 1000 auto;
+  color: var(--muted-foreground);
+  font-family: var(--font-heading);
+  font-weight: 400;
+  letter-spacing: var(--tracking-page);
+  line-height: 1.15;
+  white-space: nowrap;
+  /* The same wide spaces the slash inside a title has. */
+  gap: 0.5em;
+  margin-inline-end: 0.5em;
+}
+.page-title-line > .heading-path {
+  font-size: var(--text-page);
+}
+.work-window-title-line > .heading-path {
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-section);
+  line-height: var(--leading-heading);
+}
+.heading-path-levels {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .page-description {
   max-width: 64ch;
   margin-top: var(--space-inline);
@@ -264,5 +303,6 @@
    than what the page is. */
 .heading-which {
   color: var(--muted-foreground);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }

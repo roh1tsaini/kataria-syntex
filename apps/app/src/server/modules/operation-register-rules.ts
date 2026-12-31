@@ -29,10 +29,7 @@ export function assertCustomChallanStandalone(
   if (
     fields.challanType === "custom" &&
     fields.rows.some(
-      (row) =>
-        (row.orderId ?? null) !== null ||
-        (row.orderLineId ?? null) !== null ||
-        (row.lotId ?? null) !== null,
+      (row) => (row.orderId ?? null) !== null || (row.lotId ?? null) !== null,
     )
   ) {
     throw new RegisterError("invalid_request", 400);
@@ -70,7 +67,7 @@ export function buildChallanRecord(
     reason: input.reason.trim(),
     challanNo: numbered.challanNo,
     typeName: numbered.typeName,
-    finishLineIds: input.finishLineIds ?? [],
+    finishOrderIds: input.finishOrderIds ?? [],
     totalRows: fields.rows.length,
     totalBags: fields.rows.reduce((total, row) => total + Number(row.bags), 0),
     totalCones: fields.rows.reduce(

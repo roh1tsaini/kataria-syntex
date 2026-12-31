@@ -151,7 +151,7 @@ Free-tier numbers for Workers, TiDB Starter Free, R2 Standard, D1 and Pingram ar
 ### S17 - Bounded list loading and save receipts
 
 - Server-side scoped cursor batches and automatic scroll loading are implemented across Overview, Orders, Job Work, Challans, [Masters](apps/app/src/server/modules/master-register.ts) and Recycle bin, with bounded full-match aggregates and no page-size or pager controls.
-- Bin reads never purge records. Restores enforce the rolling 30-day cutoff.
+- Bin reads never purge records; the daily maintenance run does. Restores enforce the rolling 30-day cutoff.
 - Stock writes accept optional operation references (`X-Operation-Id`, `X-Operation-Created-At`) and commit the record and stock atomically.
 - Open in [backlog.md](apps/app/backlog.md): durable cross-restart pending-save recovery, extending operation-reference protection to remaining stock writes, and measuring live TiDB query plans, CPU and RUs under real load.
 

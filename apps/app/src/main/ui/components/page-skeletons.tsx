@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   ToggleRight,
   type LucideIcon,
+  Settings,
 } from "lucide-react";
 
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
@@ -128,35 +129,40 @@ type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
  * real title and a disabled copy of its real primary action, so the header
  * the boot paints is the header the page lands on.
  */
-function BootMoreAction({ label }: { label: string }) {
+function BootSettingsButton({ label }: { label: string }) {
   const phone = useFormFactor();
   const host = useContext(PhonePrimaryActionHostContext);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  useMoreFabOffset(phone && host !== null, host, triggerRef);
-  if (!phone || !host) return null;
-  return createPortal(
-    <DotsButton
-      place="bar"
+  const floats = phone && host !== null;
+  useMoreFabOffset(floats, host, triggerRef);
+  const button = (
+    <Button
       ref={triggerRef}
-      className="more-menu-fab"
+      type="button"
+      variant="outline"
+      size="icon"
+      shape="circle"
+      data-place="bar"
+      className={floats ? "dots-button more-menu-fab" : "dots-button"}
       aria-label={label}
       disabled
-    />,
-    host,
+    >
+      <Settings aria-hidden />
+    </Button>
   );
+  return floats && host ? createPortal(button, host) : button;
 }
 
 function StaticPageActions({
-  more,
+  settings,
   action,
 }: {
-  more?: string;
+  settings?: string;
   action?: { icon: React.ComponentType<{ className?: string }>; label: string };
 }) {
   const phone = useFormFactor();
   const host = useContext(PhonePrimaryActionHostContext);
   const Icon = action?.icon;
-  if (!more && !(action && Icon)) return null;
   const capsule = action && Icon && (
     <PagePrimaryAction
       type="button"
@@ -165,24 +171,18 @@ function StaticPageActions({
       label={action.label}
     />
   );
-  if (phone && host && capsule) {
+  const gear = settings && <BootSettingsButton label={settings} />;
+  if (!gear) return capsule ?? null;
+  if (phone && host && capsule)
     return (
       <>
-        {more && <BootMoreAction label={more} />}
+        {gear}
         {capsule}
       </>
     );
-  }
-  if (!more) return capsule;
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <DotsButton
-        place="bar"
-
-        aria-label={more}
-        title={more}
-        disabled
-      />
+      {gear}
       {capsule}
     </div>
   );
@@ -190,12 +190,12 @@ function StaticPageActions({
 
 function StaticPageHeader({
   title,
-  more,
+  settings,
   action,
 }: {
   title: string;
-  /** The loaded page keeps a header More menu; its own label, disabled. */
-  more?: string;
+  /** The label of the gear the loaded page has, disabled. */
+  settings?: string;
   /** The loaded page's primary action: its real icon and label, disabled. */
   action?: { icon: React.ComponentType<{ className?: string }>; label: string };
 }) {
@@ -207,7 +207,7 @@ function StaticPageHeader({
   return (
     <PageHeader
       title={title}
-      action={<StaticPageActions more={more} action={action} />}
+      action={<StaticPageActions settings={settings} action={action} />}
     />
   );
 }
@@ -309,7 +309,7 @@ function HomeSkeleton() {
             <PendingRegisterToolbar
               title="Home"
               srOnlyTitle
-              searchLabel="Search order rows"
+              searchLabel="Search orders"
               placeholder="Search party, order, denier, color"
               sortLabel="Due date: earliest first"
               sortChars={"Due date: earliest first".length}
@@ -494,7 +494,10 @@ function SettingsSectionPageSkeleton({
             disabled
           />
         </nav>
-        <PageHeader title={SETTINGS_SECTION_META[section].label} />
+        <PageHeader
+          title={SETTINGS_SECTION_META[section].label}
+          path="Settings"
+        />
       </div>
       <SettingsPaneSkeleton pane={section} />
     </PageLayout>
@@ -703,6 +706,7 @@ function OrdersSkeleton() {
   const compactDesktop = useCompactDesktopList();
   const tabId = useContext(WorkTabIdContext);
   const orders = useAccess("orders").edit;
+  const settings = orders ? "Order settings" : undefined;
   const newOrder = orders ? { icon: Plus, label: "New order" } : undefined;
   const rawStatus = keptView<string>(tabId, "/orders:status", "open");
   const activeStatus =
@@ -713,10 +717,16 @@ function OrdersSkeleton() {
       : "open";
   const statusChipsRef = useSectionChipsScroll(activeStatus);
   const actions =
-    wide && newOrder ? <StaticPageActions action={newOrder} /> : undefined;
+    wide && newOrder ? (
+      <StaticPageActions settings={settings} action={newOrder} />
+    ) : undefined;
   return (
     <PageLayout role="status" aria-label="Loading orders…">
-      <StaticPageHeader title="Orders" action={wide ? undefined : newOrder} />
+      <StaticPageHeader
+        title="Orders"
+        settings={wide ? undefined : settings}
+        action={wide ? undefined : newOrder}
+      />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           actions={actions}
@@ -831,8 +841,7 @@ function ChallansSkeleton() {
   const dispatch = challans.edit;
   const jobWork = useAccess("job_work").edit;
   const canEdit = dispatch || jobWork;
-  const hasMore = challans.view || challans.edit;
-  const moreLabel = hasMore ? "More challan actions" : undefined;
+  const settings = dispatch ? "Challan settings" : undefined;
   const newChallan = canEdit ? { icon: Plus, label: "New challan" } : undefined;
   const tabId = useContext(WorkTabIdContext);
   const rawList = keptView<string>(
@@ -855,7 +864,7 @@ function ChallansSkeleton() {
     <PageLayout role="status" aria-label="Loading challans…">
       <StaticPageHeader
         title="Challans"
-        more={wide ? undefined : moreLabel}
+        settings={wide ? undefined : settings}
         action={wide ? undefined : newChallan}
       />
       <section className="register-section" aria-hidden>
@@ -878,7 +887,7 @@ function ChallansSkeleton() {
           }
           actions={
             wide ? (
-              <StaticPageActions more={moreLabel} action={newChallan} />
+              <StaticPageActions settings={settings} action={newChallan} />
             ) : undefined
           }
           lead={
@@ -893,7 +902,7 @@ function ChallansSkeleton() {
         />
         <RegisterCard>
           <RegisterRowsSkeleton
-            kind="challan"
+            kind={isDrafts ? "challanDraft" : "challan"}
             list={challanListKey(activeList)}
             label="Loading challan rows…"
           />

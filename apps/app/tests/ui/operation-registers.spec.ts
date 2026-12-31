@@ -185,11 +185,9 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
   // A saved record opens its read-first page; editing is one step on.
   const savedChallanDetail = page.locator('[data-work-page="challan-detail"]');
   await expect(savedChallanDetail).toBeVisible();
-  const summary = savedChallanDetail.getByLabel("Challan summary", {
-    exact: true,
-  });
-  await expect(summary).toContainText("9.75 kg");
-  await expect(summary).toContainText("Tare 0.25");
+  const figures = savedChallanDetail.locator(".record-figures");
+  await expect(figures).toContainText("9.75 kg");
+  await expect(figures).toContainText("0.25 kg");
   await expect(savedChallanDetail).toContainText("KS-LOCK-1");
   await page.getByRole("button", { name: "Edit challan", exact: true }).click();
   await expect(challanForm).toBeVisible();
@@ -229,7 +227,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await page.getByRole("button", { name: "Add recipe", exact: true }).click();
   const form = page.locator('[data-work-page="color-recipe-form"]');
   await expect(form).toBeVisible();
-  await expect(page).toHaveURL(/\/color-recipes$/);
+  await expect(page).toHaveURL(/\/color-recipes\?task=new$/);
   await expect(
     form.getByRole("heading", { name: "Add recipe", exact: true }),
   ).toBeVisible();
@@ -258,15 +256,8 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await expect(
     form.getByText("Something went wrong on our side. Try again in a moment."),
   ).toBeVisible();
-  // The phone picker is a button that reads its pick; the wide one is an
-  // input that holds the pick as its value.
-  if (isMobile) {
-    await expect(denier).toHaveText("150/48");
-    await expect(color).toHaveText("RED");
-  } else {
-    await expect(denier).toHaveValue("150/48");
-    await expect(color).toHaveValue("RED");
-  }
+  await expect(denier).toHaveValue("150/48");
+  await expect(color).toHaveValue("RED");
   await expect(note).toHaveValue("Peacock blue dye cycle");
   await page.unroute("**/api/color-recipes", failSave);
   await form.getByRole("button", { name: "Add recipe", exact: true }).click();
@@ -278,10 +269,10 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await expect(createdRow).toContainText("150/48");
   await expect(createdRow).toContainText("RED");
   await expect(
-    page.getByRole("button", { name: "Edit 150/48 · RED", exact: true }),
+    page.getByRole("button", { name: "150/48 · RED", exact: true }),
   ).toBeVisible();
 
-  // A second recipe for the same denier and color is refused in the dialog.
+  // A second recipe for the same denier and color is refused in the form.
   await page.getByRole("button", { name: "Add recipe", exact: true }).click();
   await expect(form).toBeVisible();
   await pickOption(page, form, "Denier", "150/48", /^150\/48$/, isMobile);
@@ -291,7 +282,12 @@ test("color recipes add, search, sort and edit denier, color and note records on
     "A recipe already uses this denier and color. Open it or choose another color.",
   );
   await expect(form).toBeVisible();
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: isMobile ? "Back" : "Close",
+      exact: true,
+    })
+    .click();
   const discard = page.getByRole("alertdialog", {
     name: "Discard unsaved changes?",
   });
@@ -306,7 +302,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
     await search.fill("peacock");
     await expect(createdRow).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Edit 150/48 · Maroon", exact: true }),
+      page.getByRole("button", { name: "150/48 · Maroon", exact: true }),
     ).toHaveCount(0);
     await search.fill("");
     const rows = colorRecipeTiles(page);
@@ -327,24 +323,32 @@ test("color recipes add, search, sort and edit denier, color and note records on
     await expect.poll(firstRowName).toContain("75/36");
   }
 
-  // Edit keeps the denier and color picks and updates the note.
-  await page
-    .getByRole("button", { name: "Edit 150/48 · RED", exact: true })
-    .click();
+  // Opening a recipe shows its view first; Edit returns to the view after save.
+  await page.getByRole("button", { name: "150/48 · RED", exact: true }).click();
+  const view = page.locator('[data-work-page="color-recipe-details"]');
+  await expect(view).toBeVisible();
+  await expect(view).toContainText("150/48");
+  await expect(view).toContainText("RED");
+  await expect(view).toContainText("Peacock blue dye cycle");
+  await view.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(
-    form.getByRole("heading", { name: "Edit recipe", exact: true }),
+    form.getByRole("heading", { name: /^150\/48 · RED\s+\/\s+Edit$/ }),
   ).toBeVisible();
-  if (isMobile) {
-    await expect(denier).toHaveText("150/48");
-    await expect(color).toHaveText("RED");
-  } else {
-    await expect(denier).toHaveValue("150/48");
-    await expect(color).toHaveValue("RED");
-  }
+  await expect(denier).toHaveValue("150/48");
+  await expect(color).toHaveValue("RED");
   await expect(note).toHaveValue("Peacock blue dye cycle");
   await note.fill("Peacock blue revised cycle");
   await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(form).toBeHidden();
+  await expect(view).toBeVisible();
+  await expect(view).toContainText("Peacock blue revised cycle");
+  await page
+    .getByRole("button", {
+      name: isMobile ? "Back" : "Close",
+      exact: true,
+    })
+    .click();
+  await expect(view).toBeHidden();
   const updatedRow = colorRecipeTiles(page).filter({
     hasText: "Peacock blue revised cycle",
   });
@@ -357,7 +361,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await page.reload();
   await expect(updatedRow).toHaveCount(1);
   await expect(
-    page.getByRole("button", { name: "Edit 150/48 · RED", exact: true }),
+    page.getByRole("button", { name: "150/48 · RED", exact: true }),
   ).toBeVisible();
   await page.goto("/masters?list=color");
   await page.getByRole("button", { name: "Add color", exact: true }).click();
@@ -408,7 +412,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
 
   await page.goto("/color-recipes");
   await expect(
-    page.getByRole("button", { name: "Edit 150/48 · RED", exact: true }),
+    page.getByRole("button", { name: "150/48 · RED", exact: true }),
   ).toBeVisible();
   await expect(
     colorRecipeTiles(page).filter({ hasText: "Peacock blue revised cycle" }),

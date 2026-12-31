@@ -1,0 +1,320 @@
+/* The one look of a saved record (record-view.tsx). Labels are quiet, values
+   are plain, and everything stands on shared columns. */
+.record-card {
+  min-width: 0;
+  flex-shrink: 0;
+  margin: 0;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+}
+
+.record-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-grid) var(--space-group);
+  padding: var(--space-grid);
+}
+
+.record-facts > div {
+  min-width: 0;
+}
+
+.record-facts > [data-wide] {
+  grid-column: 1 / -1;
+}
+
+.record-facts dt,
+.record-figures dt {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.record-facts dd {
+  margin: var(--space-0-5) 0 0;
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* Equal cells split by hairlines, so eight figures read as one row of a table
+   and never as loose text. The one-pixel overlap hides the outer lines. */
+.record-figures {
+  display: grid;
+  overflow: hidden;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+}
+
+.record-figures > div {
+  min-width: 0;
+  padding: var(--space-3) var(--space-grid);
+  margin: 0 calc(-1 * var(--border-w)) calc(-1 * var(--border-w)) 0;
+  border-right: var(--border-w) solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+.record-figures dd {
+  display: grid;
+  margin: var(--space-0-5) 0 0;
+}
+
+.record-figure-value {
+  font-size: var(--text-section);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: var(--leading-heading);
+  overflow-wrap: anywhere;
+}
+
+.record-figure-unit {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 400;
+}
+
+.record-figure-sub {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-body);
+}
+
+.record-figures [data-tone="danger"] .record-figure-value {
+  color: var(--destructive);
+}
+
+.record-figures [data-tone="muted"] .record-figure-value {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.record-section {
+  display: grid;
+  min-width: 0;
+  flex-shrink: 0;
+  gap: var(--space-3);
+}
+
+.record-section-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.record-empty {
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.record-table-frame {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.record-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.record-table :is(th, td) {
+  padding: var(--space-2-5) var(--space-3);
+  border-bottom: var(--border-w) solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.record-table :is(th, td):first-child {
+  padding-inline-start: var(--space-grid);
+}
+
+.record-table :is(th, td):last-child {
+  padding-inline-end: var(--space-grid);
+}
+
+.record-table thead {
+  position: static;
+}
+
+.record-table th {
+  position: static;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.record-table td {
+  overflow-wrap: anywhere;
+}
+
+.record-table [data-numeric] {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.record-table [data-blank] {
+  color: var(--muted-foreground);
+}
+
+.record-table .record-col-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.record-table:has(.record-col-actions) tbody td {
+  vertical-align: middle;
+}
+
+.record-cell-danger {
+  color: var(--destructive);
+}
+
+.record-cell-muted {
+  color: var(--muted-foreground);
+}
+
+.record-table > :last-child > tr:last-child > td {
+  border-bottom: 0;
+}
+
+.record-table tfoot td {
+  font-weight: 600;
+}
+
+.record-table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.record-rows {
+  padding: 0;
+  list-style: none;
+}
+
+.record-rows > li {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-0-5) var(--space-3);
+  padding: var(--space-3) var(--space-grid);
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+.record-rows > li:last-child {
+  border-bottom: 0;
+}
+
+.record-row-lead,
+.record-row-tail {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--space-0-5) var(--space-2);
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.record-row-tail {
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.record-row-meta {
+  display: flex;
+  min-width: 0;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: var(--space-0-5) var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-body);
+}
+
+.record-row-actions {
+  display: flex;
+  min-width: 0;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1-5);
+}
+
+/* Delete and Block stand at the start of a window's action bar, as far from
+   the main button as it goes. A phone has them at the end of the page. */
+.record-danger-window {
+  margin-inline-end: auto;
+}
+
+.record-danger-page {
+  display: flex;
+}
+
+:is(.record-danger-window, .record-danger-page)
+  [data-variant="destructive-outline"] {
+  background-color: transparent;
+}
+
+@media (hover: hover) {
+  :is(.record-danger-window, .record-danger-page)
+    [data-variant="destructive-outline"]:hover {
+    background-color: var(--destructive-soft);
+  }
+}
+
+@media (width < 768px) {
+  .record-facts > [data-long] {
+    grid-column: 1 / -1;
+  }
+
+  .record-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* One set of columns for every row of figures. What the last row leaves
+     over stays empty, so no divider ever steps sideways. */
+  .record-figures {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .record-figures:has(> :nth-child(5):last-child),
+  .record-figures:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .record-figures > div {
+    padding: var(--space-2-5) var(--space-3);
+  }
+
+  :root[data-text-large] .record-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :root[data-text-large] .record-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width <= 360px) {
+  .record-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

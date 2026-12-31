@@ -257,13 +257,13 @@ test("Drafts shows drafts in the same table or cards, opens and deletes them", a
     await expect(table).toBeVisible();
     await expect(table.locator("thead th")).toHaveCount(5);
     await expect(
-      table.getByRole("button", { name: "Sort by Type / Date" }),
+      table.getByRole("button", { name: "Sort by Date" }),
     ).toHaveCount(0);
     await expect(
       table.getByRole("button", { name: "Sort by Net kg" }),
     ).toHaveCount(0);
     await expect(
-      table.getByRole("button", { name: "Sort by Challan / Party" }),
+      table.getByRole("button", { name: "Sort by Party" }),
     ).toBeVisible();
   }
 

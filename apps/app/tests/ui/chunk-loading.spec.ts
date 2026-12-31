@@ -39,9 +39,13 @@ test("phone page More opens the action sheet without the wide menu chunks", asyn
 }) => {
   test.skip(!isMobile, "Phone opens the page action sheet");
   const requests = recordScriptRequests(page);
-  await page.goto("/challans");
+  await page.goto("/orders");
+  await page
+    .getByRole("button", { name: /^Details for / })
+    .first()
+    .click();
   const trigger = page.getByRole("button", {
-    name: "More challan actions",
+    name: "More order actions",
     exact: true,
   });
   await expect(trigger).toBeVisible();

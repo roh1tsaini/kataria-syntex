@@ -186,13 +186,13 @@ export function orderFormPage(page: Page) {
 }
 
 /**
- * Opens a fresh order form, picks the party every save needs, adds one item
+ * Opens a fresh order form, picks the party every save needs, adds one order
  * (Denier / quality 150/48) and returns the form. A phone new order starts
- * with no item rows, so phone adds the item through the Add item row sheet
- * while wide picks it in the inline Item 1 combobox. A note fills Notes at
- * the bottom of the form so a caller can watch a draft value survive.
+ * with no orders, so phone adds the order through the Add order sheet
+ * while wide picks it in the first inline table row. Passing `cones` fills
+ * Cones so a caller can watch a draft value survive.
  */
-export async function newOrder(page: Page, note?: string) {
+export async function newOrder(page: Page, cones?: string) {
   await page.goto("/orders");
   await expect(
     page
@@ -203,28 +203,33 @@ export async function newOrder(page: Page, note?: string) {
   ).toBeVisible();
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = orderFormPage(page);
-  await form.getByRole("combobox", { name: "Party", exact: true }).click();
-  await page.getByRole("option", { name: /Shah Textiles/ }).click();
   if (phoneLayout(page)) {
     const sheet = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Add item", exact: true }),
-      "Add item",
+      form.getByRole("button", { name: "Add order", exact: true }),
+      "Add order",
     );
+    await sheet.getByRole("combobox", { name: "Party", exact: true }).click();
+    await page.getByRole("option", { name: /Shah Textiles/ }).click();
     await sheet
       .getByRole("combobox", { name: "Denier / quality", exact: true })
       .click();
     await page.getByRole("option", { name: "150/48", exact: true }).click();
-    await saveRowSheet(sheet, "Add item");
+    if (cones) {
+      await sheet.getByLabel("Cones").fill(cones);
+    }
+    await saveRowSheet(sheet, "Add order");
   } else {
-    await form
-      .getByRole("combobox", { name: "Denier / quality", exact: true })
-      .first()
+    const firstRow = form.locator("tbody tr").first();
+    await firstRow.getByRole("combobox", { name: /^Party/ }).click();
+    await page.getByRole("option", { name: /Shah Textiles/ }).click();
+    await firstRow
+      .getByRole("combobox", { name: /^Denier \/ quality/ })
       .click();
     await page.getByRole("option", { name: "150/48", exact: true }).click();
-  }
-  if (note) {
-    await form.getByLabel("Notes", { exact: true }).fill(note);
+    if (cones) {
+      await firstRow.getByLabel(/^Cones/).fill(cones);
+    }
   }
   return form;
 }
@@ -341,13 +346,19 @@ export async function addOpenOrders(
       },
       body: JSON.stringify({
         companyId: "test-company",
-        partyId: "test-supplier-1",
         date: `2026-08-${String(index + 1).padStart(2, "0")}`,
-        dueDate: null,
-        deliveryLocationId: null,
-        notes: null,
-        lines: [
-          { denier: "150/48", colorId: null, targetKg: 10, targetCones: null },
+        orders: [
+          {
+            partyId: "test-supplier-1",
+            deliveryLocationId: null,
+            denier: "150/48",
+            colorId: null,
+            jobWorkerId: null,
+            targetKg: 10,
+            targetCones: null,
+            dueDate: null,
+            notes: null,
+          },
         ],
       }),
     });

@@ -1,30 +1,25 @@
 /**
- * Pure formatting, totals and history-building helpers for order rows.
+ * Pure formatting, totals and history-building helpers for orders.
  * Unknown counts stay "Not counted" (never zero or a warning).
  */
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { roundKg } from "@kataria-syntex/shared/weight";
 import {
   NO_CHALLAN_LABEL,
-  UNCOUNTED_RETURN_LABEL,
-  type OrderRowProgress,
   type OrderRowStage,
 } from "@kataria-syntex/shared/flow-core";
 import type { JobWorkLotStateRecord } from "@kataria-syntex/shared/job-work-flow";
-import { slashTitle } from "@/ui/components/heading-text";
+import type { OrderLinkedRecord } from "@kataria-syntex/shared/orders-core";
 
 export const NOT_COUNTED_LABEL = "Not counted";
-const EMPTY_DASH = "-";
 
 export type OrderHistoryRow = {
   id: string;
-  orderId: string;
   date: string;
-  refNo: string;
-  partyName: string;
   denier: string;
   colorId: string | null;
   colorName: string | null;
+  jobWorkerName?: string | null;
   orderedCones: number | null;
   orderedKg: number | null;
   sentCones: number;
@@ -44,140 +39,7 @@ export type OrderHistoryRow = {
   stage: OrderRowStage;
 };
 
-export type HistoryQtyDisplay = {
-  primary: string;
-  secondary: string | null;
-  muted: boolean;
-};
-
-/**
- * Formats one figure cell: cones first, kg second and quieter.
- * Never prints an unknown value as zero or a warning.
- */
-export function formatHistoryQty(
-  cones: number | null | undefined,
-  kg: number | null | undefined,
-  options?: {
-    uncounted?: boolean;
-    zeroAsDash?: boolean;
-    emptyLabel?: string;
-  },
-): HistoryQtyDisplay {
-  const hasCones = cones !== null && cones !== undefined;
-  const hasKg = kg !== null && kg !== undefined && (!hasCones || kg !== 0);
-
-  if (!hasCones && !hasKg) {
-    if (options?.uncounted) {
-      return { primary: NOT_COUNTED_LABEL, secondary: null, muted: true };
-    }
-    return {
-      primary: options?.emptyLabel ?? EMPTY_DASH,
-      secondary: null,
-      muted: true,
-    };
-  }
-
-  if (
-    hasCones &&
-    cones === 0 &&
-    (kg === null || kg === undefined || kg === 0)
-  ) {
-    if (options?.uncounted) {
-      return { primary: NOT_COUNTED_LABEL, secondary: null, muted: true };
-    }
-    if (options?.zeroAsDash) {
-      return { primary: EMPTY_DASH, secondary: null, muted: true };
-    }
-  }
-
-  // Zero cones beside a real weight means the quantity is only known in kg.
-  if (hasCones && !(cones === 0 && hasKg)) {
-    return {
-      primary: fmtInt(cones),
-      secondary:
-        kg !== null && kg !== undefined && kg > 0 ? `${fmtKg(kg)} kg` : null,
-      muted: false,
-    };
-  }
-
-  return {
-    primary: `${fmtKg(kg ?? 0)} kg`,
-    secondary: null,
-    muted: false,
-  };
-}
-
-/**
- * Formats "Good" quantity while respecting uncounted returns honestly:
- * - No returns yet and nothing sent: "-"
- * - Return happened without counting: "Not counted" (or known count + quiet note)
- * - Otherwise cones primary, kg secondary.
- */
-export function formatHistoryGood(row: {
-  sentCones: number;
-  sentKg: number;
-  goodCones: number;
-  goodKg: number;
-  counted: boolean;
-  hasReturn?: boolean;
-}): HistoryQtyDisplay {
-  const hasSent = row.sentCones > 0 || row.sentKg > 0;
-  if (!row.counted) {
-    if (row.goodCones === 0 && row.goodKg === 0) {
-      return { primary: NOT_COUNTED_LABEL, secondary: null, muted: true };
-    }
-    return {
-      primary:
-        row.goodCones > 0 ? fmtInt(row.goodCones) : `${fmtKg(row.goodKg)} kg`,
-      secondary: NOT_COUNTED_LABEL,
-      muted: false,
-    };
-  }
-  if (!hasSent && !row.hasReturn && row.goodCones === 0 && row.goodKg === 0) {
-    return { primary: EMPTY_DASH, secondary: null, muted: true };
-  }
-  return formatHistoryQty(row.goodCones, row.goodKg);
-}
-
-/**
- * Weight difference (sent kg minus returned kg).
- * Reads "Not counted" when a return happened without counts; otherwise a dash
- * until both sent and returned weights exist.
- */
-export function formatWeightDiff(
-  diffKg: number | null | undefined,
-  options?: { uncounted?: boolean },
-): { text: string; muted: boolean } {
-  if (diffKg === null || diffKg === undefined) {
-    return {
-      text: options?.uncounted ? NOT_COUNTED_LABEL : EMPTY_DASH,
-      muted: true,
-    };
-  }
-  return { text: `${fmtKg(diffKg)} kg`, muted: false };
-}
-
-/** Party and order reference title for an order row history dialog. */
-export function historyRowTitle(
-  row: Pick<OrderHistoryRow, "partyName" | "refNo">,
-): string {
-  const party = row.partyName.trim() || "Unknown party";
-  const ref = row.refNo.trim();
-  return ref ? slashTitle(ref, party) : party;
-}
-
-/** Denier and optional color (blank color stays omitted, never "Undyed"). */
-export function historyRowSubtitle(
-  row: Pick<OrderHistoryRow, "denier" | "colorId" | "colorName">,
-): string {
-  const parts: string[] = [];
-  if (row.denier.trim()) parts.push(row.denier.trim());
-  const color = row.colorId ? row.colorName?.trim() : "";
-  if (color) parts.push(color);
-  return parts.join(" · ");
-}
-
-/** Remaining undelivered quantity for an order row (null when finished, cancelled or untargeted). */
+/** Remaining undelivered quantity for an order (null when finished, cancelled or untargeted). */
 export function computeOrderRowLeft(
   status: string,
   targetCones: number | null,
@@ -198,132 +60,21 @@ export function computeOrderRowLeft(
   };
 }
 
-export type OrderSummaryTotals = {
-  orderedCones: number;
-  orderedKg: number;
-  sentCones: number;
-  sentKg: number;
-  goodCones: number;
-  goodKg: number;
-  rejectedOpenCones: number;
-  lostCones: number;
-  lostKg: number;
-  deliveredCones: number;
-  deliveredKg: number;
-  leftCones: number | null;
-  leftKg: number | null;
-  weightDiffKg: number | null;
-  counted: boolean;
-  hasReturn: boolean;
-};
-
-/** Sums figures across all non-cancelled lines of an order. */
-export function computeOrderSummaryTotals(
-  lines: readonly {
-    status: string;
-    targetCones: number | null;
-    targetKg: number | null;
-    progress: OrderRowProgress;
-    weightDiffKg?: number | null;
-  }[],
-): OrderSummaryTotals {
-  let orderedCones = 0;
-  let orderedKg = 0;
-  let sentCones = 0;
-  let sentKg = 0;
-  let goodCones = 0;
-  let goodKg = 0;
-  let rejectedOpenCones = 0;
-  let lostCones = 0;
-  let lostKg = 0;
-  let deliveredCones = 0;
-  let deliveredKg = 0;
-  let leftCones = 0;
-  let leftKg = 0;
-  let hasLeftCones = false;
-  let hasLeftKg = false;
-  let diffSum = 0;
-  let hasDiff = false;
-  let counted = true;
-  let hasReturn = false;
-
-  for (const line of lines) {
-    if (line.status === "cancelled") continue;
-    const p = line.progress;
-    orderedCones += line.targetCones ?? 0;
-    orderedKg = roundKg(orderedKg + (line.targetKg ?? 0));
-    sentCones += p.sentCones;
-    sentKg = roundKg(sentKg + p.sentKg);
-    goodCones += p.goodCones;
-    goodKg = roundKg(goodKg + p.goodKg);
-    rejectedOpenCones += p.rejectedOpenCones;
-    lostCones += p.lostCones;
-    lostKg = roundKg(lostKg + p.lostKg);
-    deliveredCones += p.deliveredCones;
-    deliveredKg = roundKg(deliveredKg + p.deliveredKg);
-    if (!p.counted) counted = false;
-    if (p.hasReturn) hasReturn = true;
-
-    const left = computeOrderRowLeft(
-      line.status,
-      line.targetCones,
-      line.targetKg,
-      p.deliveredCones,
-      p.deliveredKg,
-    );
-    if (left.leftCones !== null) {
-      hasLeftCones = true;
-      leftCones += left.leftCones;
-    }
-    if (left.leftKg !== null) {
-      hasLeftKg = true;
-      leftKg = roundKg(leftKg + left.leftKg);
-    }
-    if (line.weightDiffKg !== null && line.weightDiffKg !== undefined) {
-      hasDiff = true;
-      diffSum = roundKg(diffSum + line.weightDiffKg);
-    }
-  }
-
-  return {
-    orderedCones: Math.round(orderedCones),
-    orderedKg,
-    sentCones: Math.round(sentCones),
-    sentKg,
-    goodCones: Math.round(goodCones),
-    goodKg,
-    rejectedOpenCones: Math.round(rejectedOpenCones),
-    lostCones: Math.round(lostCones),
-    lostKg,
-    deliveredCones: Math.round(deliveredCones),
-    deliveredKg,
-    leftCones: hasLeftCones ? Math.round(leftCones) : null,
-    leftKg: hasLeftKg ? leftKg : null,
-    weightDiffKg: hasDiff ? diffSum : null,
-    counted,
-    hasReturn,
-  };
-}
-
-type HistoryLink = {
-  label: string;
-  to: string;
-};
-
 export type HistoryEventKind =
-  "order" | "send" | "return" | "redye" | "reject" | "delivery";
+  "order" | "send" | "return" | "reject" | "redye" | "lost" | "delivery";
 
-export type HistoryEvent = {
+export type HistoryTableRow = {
   id: string;
   kind: HistoryEventKind;
   orderRank: number;
   date: string;
-  title: string;
-  detail: string;
-  sub: string | null;
-  rejectedText: string | null;
-  lostText: string | null;
-  links: HistoryLink[];
+  what: string;
+  recordLabel: string;
+  href: string | null;
+  cones: number | null;
+  weightKg: number | null;
+  note: string;
+  danger?: boolean;
 };
 
 export type HistoryDeliveryItem = {
@@ -334,62 +85,94 @@ export type HistoryDeliveryItem = {
   netKg: number;
 };
 
-function formatPairText(
-  cones: number | null | undefined,
-  kg: number | null | undefined,
-): string | null {
-  const parts: string[] = [];
-  if (cones !== null && cones !== undefined) {
-    parts.push(`${fmtInt(cones)} ${cones === 1 ? "cone" : "cones"}`);
-  }
-  if (kg !== null && kg !== undefined && kg > 0) {
-    parts.push(`${fmtKg(kg)} kg`);
-  }
-  return parts.length ? parts.join(" · ") : null;
+function sameName(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  const left = a?.trim().toLowerCase() ?? "";
+  const right = b?.trim().toLowerCase() ?? "";
+  return Boolean(left && right && left === right);
 }
 
-function lotLinkLabel(lot: Pick<JobWorkLotStateRecord, "lotNo">): string {
+function lotText(lot: Pick<JobWorkLotStateRecord, "lotNo">): string {
   return lot.lotNo.trim() ? `Lot ${lot.lotNo.trim()}` : "Lot";
 }
 
-function challanRef(
-  lot: Pick<JobWorkLotStateRecord, "makeChallan" | "challanNo">,
+function jobWorkRecordRef(
+  lot: Pick<JobWorkLotStateRecord, "lotNo" | "makeChallan" | "challanNo">,
+): { label: string; extraLotNote: string | null } {
+  const lotLabel = lotText(lot);
+  if (lot.makeChallan && lot.challanNo?.trim()) {
+    return {
+      label: lot.challanNo.trim(),
+      extraLotNote: lot.lotNo.trim() ? lotLabel : null,
+    };
+  }
+  return {
+    label: lotLabel,
+    extraLotNote: null,
+  };
+}
+
+function shareNoteForLot(
+  orderId: string,
+  lot: Pick<JobWorkLotStateRecord, "allocations" | "sentCones">,
+): string | null {
+  if (lot.allocations.length <= 1) return null;
+  const matching = lot.allocations.find((alloc) => alloc.orderId === orderId);
+  if (matching?.cones !== null && matching?.cones !== undefined) {
+    return lot.sentCones !== null
+      ? `${fmtInt(matching.cones)} of ${fmtInt(lot.sentCones)} cones`
+      : `${fmtInt(matching.cones)} ${matching.cones === 1 ? "cone" : "cones"}`;
+  }
+  return "Shared lot";
+}
+
+function workerNote(
+  eventWorker: string | null | undefined,
+  orderWorker: string | null | undefined,
+): string | null {
+  const name = eventWorker?.trim() ?? "";
+  if (!name || sameName(name, orderWorker)) return null;
+  return name;
+}
+
+function joinNote(
+  parts: readonly (string | null | undefined | false)[],
 ): string {
-  return lot.makeChallan && lot.challanNo ? lot.challanNo : NO_CHALLAN_LABEL;
+  return parts
+    .map((part) => (part ? part.trim() : ""))
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
- * Builds the chronological history of an order row across order, sends,
- * returns, rejects, re-dyeing and deliveries.
+ * Builds the chronological history table rows for an order, oldest first:
+ * Ordered, Sent, Returned, Rejected, Sent for re-dyeing, Lost, Rejects
+ * removed and Delivered. Every linked record is reachable from at least one row.
  */
-export function buildOrderHistoryEvents(params: {
+export function buildOrderHistoryRows(params: {
   row: OrderHistoryRow;
   lots: readonly JobWorkLotStateRecord[];
   forwardRedyes: readonly JobWorkLotStateRecord[];
   deliveries: readonly HistoryDeliveryItem[];
-}): HistoryEvent[] {
-  const { row, lots, forwardRedyes, deliveries } = params;
-  const events: HistoryEvent[] = [];
+  linkedRecords?: readonly OrderLinkedRecord[];
+}): HistoryTableRow[] {
+  const { row, lots, forwardRedyes, deliveries, linkedRecords = [] } = params;
+  const events: HistoryTableRow[] = [];
+  const linkedRecordIds = new Set<string>();
 
-  const orderedQty = formatPairText(row.orderedCones, row.orderedKg);
   events.push({
     id: `order:${row.id}`,
     kind: "order",
     orderRank: 0,
     date: row.date,
-    title: `Ordered · ${row.refNo}`,
-    detail: orderedQty ?? "No quantity entered",
-    sub: row.partyName ? row.partyName : null,
-    rejectedText: null,
-    lostText: null,
-    links: row.orderId
-      ? [
-          {
-            label: `Open ${row.refNo}`,
-            to: `/orders?task=detail:${encodeURIComponent(row.orderId)}`,
-          },
-        ]
-      : [],
+    what: "Ordered",
+    recordLabel: "",
+    href: null,
+    cones: row.orderedCones,
+    weightKg: row.orderedKg && row.orderedKg > 0 ? row.orderedKg : null,
+    note: "",
   });
 
   const seenLotIds = new Set<string>();
@@ -401,46 +184,33 @@ export function buildOrderHistoryEvents(params: {
   }
 
   for (const lot of allLots) {
-    const lotLabel = lotLinkLabel(lot);
-    const refLabel = challanRef(lot);
-    const color = lot.colorId ? lot.colorLabel.trim() : "";
-    const lotQty =
-      formatPairText(lot.sentCones, lot.sentKg) ?? NOT_COUNTED_LABEL;
-    const isShared = lot.allocations.length > 1;
-    const matchingAlloc = lot.allocations.find(
-      (alloc) => alloc.orderLineId === row.id,
-    );
-    const shareNote =
-      isShared &&
-      matchingAlloc?.cones !== null &&
-      matchingAlloc?.cones !== undefined
-        ? `Share for this row: ${fmtInt(matchingAlloc.cones)} ${matchingAlloc.cones === 1 ? "cone" : "cones"} of ${lot.sentCones !== null ? fmtInt(lot.sentCones) : "?"}`
-        : isShared
-          ? "Shared lot across multiple order rows"
-          : null;
+    const ref = jobWorkRecordRef(lot);
+    const href = `/job-work?task=view:${encodeURIComponent(lot.recordId)}`;
+    linkedRecordIds.add(lot.recordId);
+    const diffWorker = workerNote(lot.jobWorkerName, row.jobWorkerName);
+    const shareNote = shareNoteForLot(row.id, lot);
+    const colorNote =
+      lot.colorId &&
+      lot.colorLabel.trim() &&
+      !sameName(lot.colorLabel, row.colorName)
+        ? lot.colorLabel.trim()
+        : null;
 
     if (lot.isRedye) {
       const fromText = lot.redyeOf.length
-        ? `From ${lot.redyeOf.map((ref) => `Lot ${ref.lotNo} (${fmtInt(ref.cones)})`).join(", ")}`
+        ? `From ${lot.redyeOf.map((item) => `Lot ${item.lotNo}`).join(", ")}`
         : null;
       events.push({
         id: `redye:${lot.id}`,
         kind: "redye",
         orderRank: 3,
         date: lot.date,
-        title: `Sent for re-dyeing · ${lotLabel}`,
-        detail: `${lotQty} · ${lot.jobWorkerName}`,
-        sub:
-          [fromText, color || null, refLabel].filter(Boolean).join(" · ") ||
-          null,
-        rejectedText: null,
-        lostText: null,
-        links: [
-          {
-            label: `${lotLabel} · ${refLabel}`,
-            to: `/job-work?task=view:${encodeURIComponent(lot.recordId)}`,
-          },
-        ],
+        what: "Sent for re-dyeing",
+        recordLabel: ref.label,
+        href,
+        cones: lot.sentCones,
+        weightKg: lot.sentKg && lot.sentKg > 0 ? lot.sentKg : null,
+        note: joinNote([ref.extraLotNote, fromText, diffWorker, colorNote]),
       });
     } else {
       events.push({
@@ -448,19 +218,12 @@ export function buildOrderHistoryEvents(params: {
         kind: "send",
         orderRank: 1,
         date: lot.date,
-        title: `Sent to job work · ${lotLabel}`,
-        detail: `${lotQty} · ${lot.jobWorkerName}`,
-        sub:
-          [refLabel, color || null, shareNote].filter(Boolean).join(" · ") ||
-          null,
-        rejectedText: null,
-        lostText: null,
-        links: [
-          {
-            label: `${lotLabel} · ${refLabel}`,
-            to: `/job-work?task=view:${encodeURIComponent(lot.recordId)}`,
-          },
-        ],
+        what: "Sent",
+        recordLabel: ref.label,
+        href,
+        cones: lot.sentCones,
+        weightKg: lot.sentKg && lot.sentKg > 0 ? lot.sentKg : null,
+        note: joinNote([ref.extraLotNote, diffWorker, shareNote, colorNote]),
       });
     }
 
@@ -471,32 +234,40 @@ export function buildOrderHistoryEvents(params: {
         ret.cones !== null ? Math.max(0, ret.cones - ret.rejectedCones) : null;
       const goodKg =
         ret.kg !== null ? roundKg(Math.max(0, ret.kg - ret.rejectedKg)) : null;
-      const goodText = uncounted
-        ? UNCOUNTED_RETURN_LABEL
-        : (formatPairText(goodCones, goodKg) ?? "0 cones");
-      const rejectedText =
-        ret.rejectedCones > 0
-          ? `${fmtInt(ret.rejectedCones)} rejected${ret.rejectedKg > 0 ? ` (${fmtKg(ret.rejectedKg)} kg)` : ""}`
-          : null;
+
       events.push({
         id: `return:${ret.id}`,
         kind: "return",
         orderRank: 2,
         date: ret.date,
-        title: `Returned · ${lotLabel}`,
-        detail: goodText,
-        sub: [lot.jobWorkerName, ret.note.trim() || null]
-          .filter(Boolean)
-          .join(" · "),
-        rejectedText,
-        lostText: null,
-        links: [
-          {
-            label: lotLabel,
-            to: `/job-work?task=view:${encodeURIComponent(lot.recordId)}`,
-          },
-        ],
+        what: "Returned",
+        recordLabel: ref.label,
+        href,
+        cones: uncounted ? null : goodCones,
+        weightKg: uncounted ? null : goodKg && goodKg > 0 ? goodKg : null,
+        note: joinNote([
+          uncounted ? NOT_COUNTED_LABEL : null,
+          ref.extraLotNote,
+          diffWorker,
+          ret.note,
+        ]),
       });
+
+      if (ret.rejectedCones > 0) {
+        events.push({
+          id: `reject:${ret.id}`,
+          kind: "reject",
+          orderRank: 2.2,
+          date: ret.date,
+          what: "Rejected",
+          recordLabel: ref.label,
+          href,
+          cones: ret.rejectedCones,
+          weightKg: ret.rejectedKg > 0 ? ret.rejectedKg : null,
+          note: joinNote([ref.extraLotNote, diffWorker]),
+          danger: true,
+        });
+      }
     }
 
     if (lot.lostCones > 0 || lot.lostKg > 0) {
@@ -506,27 +277,16 @@ export function buildOrderHistoryEvents(params: {
           : (lot.closedAt?.slice(0, 10) ?? lot.date);
       events.push({
         id: `lost:${lot.id}`,
-        kind: "return",
+        kind: "lost",
         orderRank: 2.5,
         date: lastDate,
-        title: `Marked lost · ${lotLabel}`,
-        detail:
-          formatPairText(
-            lot.lostCones > 0 ? lot.lostCones : null,
-            lot.lostKg > 0 ? lot.lostKg : null,
-          ) ?? NOT_COUNTED_LABEL,
-        sub: lot.jobWorkerName,
-        rejectedText: null,
-        lostText:
-          lot.lostCones > 0
-            ? `${fmtInt(lot.lostCones)} lost`
-            : `${fmtKg(lot.lostKg)} kg lost`,
-        links: [
-          {
-            label: lotLabel,
-            to: `/job-work?task=view:${encodeURIComponent(lot.recordId)}`,
-          },
-        ],
+        what: "Lost",
+        recordLabel: ref.label,
+        href,
+        cones: lot.lostCones > 0 ? lot.lostCones : null,
+        weightKg: lot.lostKg > 0 ? lot.lostKg : null,
+        note: joinNote([ref.extraLotNote, diffWorker]),
+        danger: true,
       });
     }
 
@@ -536,40 +296,57 @@ export function buildOrderHistoryEvents(params: {
         kind: "reject",
         orderRank: 4,
         date: lot.closedAt?.slice(0, 10) ?? lot.date,
-        title: `Rejects removed · ${lotLabel}`,
-        detail: `${fmtInt(lot.rejectsRemovedCones)} removed from reject list`,
-        sub: lot.jobWorkerName,
-        rejectedText: null,
-        lostText: null,
-        links: [
-          {
-            label: lotLabel,
-            to: `/job-work?task=view:${encodeURIComponent(lot.recordId)}`,
-          },
-        ],
+        what: "Rejects removed",
+        recordLabel: ref.label,
+        href,
+        cones: lot.rejectsRemovedCones,
+        weightKg: null,
+        note: joinNote([
+          ref.extraLotNote,
+          "Removed from reject list",
+          diffWorker,
+        ]),
       });
     }
   }
 
   for (const delivery of deliveries) {
-    const qty =
-      formatPairText(delivery.cones, delivery.netKg) ?? NOT_COUNTED_LABEL;
+    linkedRecordIds.add(delivery.challanId);
     events.push({
       id: `delivery:${delivery.challanId}`,
       kind: "delivery",
       orderRank: 5,
       date: delivery.date,
-      title: `Delivered · ${delivery.challanNo}`,
-      detail: qty,
-      sub: null,
-      rejectedText: null,
-      lostText: null,
-      links: [
-        {
-          label: `Open ${delivery.challanNo}`,
-          to: `/challans?task=view:${encodeURIComponent(delivery.challanId)}`,
-        },
-      ],
+      what: "Delivered",
+      recordLabel: delivery.challanNo,
+      href: `/challans?task=view:${encodeURIComponent(delivery.challanId)}`,
+      cones: delivery.cones,
+      weightKg: delivery.netKg > 0 ? delivery.netKg : null,
+      note: "",
+    });
+  }
+
+  // Ensure every linked record stays reachable even when lot or challan detail
+  // was not returned (or the viewer lacks detail access on one side).
+  for (const record of linkedRecords) {
+    if (linkedRecordIds.has(record.id)) continue;
+    linkedRecordIds.add(record.id);
+    const isJobWork = record.kind === "job_work";
+    events.push({
+      id: `linked:${record.kind}:${record.id}`,
+      kind: isJobWork ? "send" : "delivery",
+      orderRank: isJobWork ? 1 : 5,
+      date: record.date,
+      what: isJobWork ? "Sent" : "Delivered",
+      recordLabel: record.number || (isJobWork ? NO_CHALLAN_LABEL : "Challan"),
+      href: isJobWork
+        ? `/job-work?task=view:${encodeURIComponent(record.id)}`
+        : `/challans?task=view:${encodeURIComponent(record.id)}`,
+      cones: record.cones !== null && record.cones > 0 ? record.cones : null,
+      weightKg: record.netKg > 0 ? record.netKg : null,
+      note: isJobWork
+        ? (workerNote(record.partyName, row.jobWorkerName) ?? "")
+        : "",
     });
   }
 

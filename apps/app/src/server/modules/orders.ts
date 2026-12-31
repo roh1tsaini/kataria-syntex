@@ -3,49 +3,56 @@ import {
   asc,
   desc,
   eq,
-  exists,
   gt,
   inArray,
-  getTableColumns,
   isNull,
   lt,
   or,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import type { ApiCode } from "@kataria-syntex/shared/errors";
-import { orderRecordSchema } from "@kataria-syntex/shared/orders";
-import type {
-  OrderCursor,
-  OrderEnvelope,
-  OrderLinkedRecord,
-  OrderOption,
-  OrderProgress,
-  OrderRecord,
-  OrderSortKey,
-} from "@kataria-syntex/shared/orders";
-import {
-  emptyOrderProgress,
-  type OrderStatus,
-} from "@kataria-syntex/shared/orders-core";
-import { roundKg } from "@kataria-syntex/shared/challan-core";
+import { formatOperationNumber } from "@kataria-syntex/shared/challan-core";
 import {
   challanRecordSchema,
   type ChallanRecord,
 } from "@kataria-syntex/shared/challan";
-import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
+import {
+  NO_CHALLAN_LABEL,
+  computeOrderRowStage,
+  orderRowNeeds,
+  type OrderRowNeeds,
+  type OrderRowProgress,
+  type OrderRowStage,
+} from "@kataria-syntex/shared/flow-core";
+import { indiaToday } from "@kataria-syntex/shared/india-time";
 import {
   jobWorkRecordSchema,
   type JobWorkRecord,
 } from "@kataria-syntex/shared/job-work-flow";
+import {
+  DEFAULT_ORDER_PREFIX,
+  type OrderStatus,
+} from "@kataria-syntex/shared/orders-core";
+import {
+  orderRecordSchema,
+  type OrderCursor,
+  type OrderEnvelope,
+  type OrderLinkedRecord,
+  type OrderNumbering,
+  type OrderOption,
+  type OrderRecord,
+  type OrderSortKey,
+} from "@kataria-syntex/shared/orders";
+import { roundKg } from "@kataria-syntex/shared/weight";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { computeOrderRowStage } from "@kataria-syntex/shared/flow-core";
 import {
   colors,
   deliveryLines,
   jobWorkLotOrders,
   jobWorkLots,
   operationRecords,
-  orderLines,
+  orderNumbering,
   orders,
   parties,
 } from "../db/schema";
@@ -58,7 +65,7 @@ import {
   registerOrder,
   registerWords,
 } from "../lib/register-read";
-import { computeLineProgressAndWeighed } from "./job-work-flow";
+import { ORDER_COUNTER, counterYear, readSeriesCounter } from "./flow-counters";
 
 export class OrderError extends Error {
   constructor(
@@ -69,124 +76,233 @@ export class OrderError extends Error {
     super(code);
   }
 }
-type OrderRow = typeof orders.$inferSelect;
-type OrderHydrationRow = OrderRow & { partyName?: string | null };
+
+export type OrderRow = typeof orders.$inferSelect;
+const jobWorkerAlias = alias(parties, "job_worker");
+
+export function emptyOrderRowProgress(
+  orderedCones: number | null,
+  orderedKg: number | null,
+): OrderRowProgress {
+  return {
+    orderedCones,
+    orderedKg,
+    sentCones: 0,
+    sentKg: 0,
+    toSendCones:
+      orderedCones !== null && orderedCones > 0 ? orderedCones : null,
+    toSendKg: orderedKg !== null && orderedKg > 0 ? orderedKg : null,
+    pendingCones: 0,
+    pendingKg: 0,
+    goodCones: 0,
+    goodKg: 0,
+    readyCones: 0,
+    readyKg: 0,
+    rejectedCones: 0,
+    rejectedOpenCones: 0,
+    lostCones: 0,
+    lostKg: 0,
+    deliveredCones: 0,
+    deliveredKg: 0,
+    counted: true,
+    hasReturn: false,
+    hasOpenLot: false,
+  };
+}
+
+/** Reads the progress, needs and stage stored directly on an `orders` row. */
+export function orderProgressFromRow(row: {
+  targetCones: number | null;
+  targetKg: number | null;
+  status: string;
+  sentCones: number;
+  sentKg: number;
+  toSendCones: number | null;
+  toSendKg: number | null;
+  pendingCones: number;
+  pendingKg: number;
+  goodCones: number;
+  goodKg: number;
+  readyCones: number | null;
+  readyKg: number | null;
+  rejectedCones: number;
+  rejectedOpenCones: number;
+  lostCones: number;
+  lostKg: number;
+  deliveredCones: number;
+  deliveredKg: number;
+  weighedSentKg: number | null;
+  weighedReturnedKg: number | null;
+  counted: number;
+  hasReturn: number;
+  hasOpenLot: number;
+}): {
+  progress: OrderRowProgress;
+  needs: OrderRowNeeds;
+  stage: OrderRowStage;
+  weightDiffKg: number | null;
+} {
+  const progress: OrderRowProgress = {
+    orderedCones: row.targetCones,
+    orderedKg: row.targetKg,
+    sentCones: row.sentCones,
+    sentKg: row.sentKg,
+    toSendCones: row.toSendCones,
+    toSendKg: row.toSendKg,
+    pendingCones: row.pendingCones,
+    pendingKg: row.pendingKg,
+    goodCones: row.goodCones,
+    goodKg: row.goodKg,
+    readyCones: row.readyCones,
+    readyKg: row.readyKg,
+    rejectedCones: row.rejectedCones,
+    rejectedOpenCones: row.rejectedOpenCones,
+    lostCones: row.lostCones,
+    lostKg: row.lostKg,
+    deliveredCones: row.deliveredCones,
+    deliveredKg: row.deliveredKg,
+    counted: row.counted !== 0,
+    hasReturn: row.hasReturn !== 0,
+    hasOpenLot: row.hasOpenLot !== 0,
+  };
+  const weightDiffKg =
+    row.weighedSentKg !== null && row.weighedReturnedKg !== null
+      ? roundKg(row.weighedSentKg - row.weighedReturnedKg)
+      : null;
+  return {
+    progress,
+    needs: orderRowNeeds(row.status, progress),
+    stage: computeOrderRowStage(row.status, progress),
+    weightDiffKg,
+  };
+}
+
+function presentOrderRecord(
+  row: OrderRow,
+  names: {
+    partyName: string | null;
+    colorName: string | null;
+    jobWorkerName: string | null;
+  },
+  includeProgress: boolean,
+): OrderRecord {
+  const extra = includeProgress ? orderProgressFromRow(row) : null;
+  return orderRecordSchema.parse({
+    id: row.id,
+    companyId: row.companyId,
+    orderNo: row.orderNo,
+    number: row.number,
+    date: row.date,
+    dueDate: row.dueDate,
+    partyId: row.partyId,
+    partyName: names.partyName ?? "Unknown party",
+    deliveryLocationId: row.deliveryLocationId,
+    deliveryLocationAddress: row.deliveryLocationAddress,
+    denier: row.denier,
+    colorId: row.colorId,
+    colorName: names.colorName ?? null,
+    jobWorkerId: row.jobWorkerId,
+    jobWorkerName: names.jobWorkerName ?? null,
+    targetKg: row.targetKg,
+    targetCones: row.targetCones,
+    notes: row.notes,
+    status: row.status,
+    statusReason: row.statusReason,
+    statusChangedAt: row.statusChangedAt,
+    finishedBy: row.finishedBy ?? null,
+    revision: row.revision,
+    ...(extra
+      ? {
+          progress: extra.progress,
+          stage: extra.stage,
+          weightDiffKg: extra.weightDiffKg,
+        }
+      : {}),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  });
+}
 
 /**
- * Lines and party names read the same ids independently. A Drizzle query starts
- * only when it is awaited, so the caller decides whether the two reads run one
- * after another or together: a TiDB transaction over HTTP issues one statement
- * per round trip and rejects overlapping work, while a top-level read pays a
- * single round trip for both.
+ * Sequential hydration inside a transaction (TiDB HTTP rejects overlapping
+ * statements on one transaction handle).
  */
-async function hydrateOrdersWith(
+export async function hydrateOrders(
   db: Db,
-  rows: OrderHydrationRow[],
-  read: <Lines, Parties>(
-    lines: PromiseLike<Lines>,
-    partyRows: PromiseLike<Parties>,
-  ) => Promise<[Lines, Parties]>,
+  rows: readonly OrderRow[],
 ): Promise<OrderRecord[]> {
   if (!rows.length) return [];
-  const missingPartyIds = [
+  const partyIds = [
     ...new Set(
-      rows.filter((row) => !("partyName" in row)).map((row) => row.partyId),
+      rows.flatMap((row) =>
+        row.jobWorkerId ? [row.partyId, row.jobWorkerId] : [row.partyId],
+      ),
     ),
   ];
-  const [lines, partyRows] = await read(
-    db
-      .select({
-        line: getTableColumns(orderLines),
-        colorId: sql<string | null>`${colors.id}`.as("joined_color_id"),
-        colorName: sql<string | null>`${colors.name}`.as("joined_color_name"),
-        jobWorkerName: sql<string | null>`${parties.name}`.as(
-          "joined_job_worker_name",
-        ),
-      })
-      .from(orderLines)
-      .leftJoin(colors, eq(colors.id, orderLines.colorId))
-      .leftJoin(parties, eq(parties.id, orderLines.jobWorkerId))
-      .where(
-        inArray(
-          orderLines.orderId,
-          rows.map((row) => row.id),
-        ),
-      )
-      .orderBy(asc(orderLines.position)),
-    missingPartyIds.length
-      ? db
-          .select({ id: parties.id, name: parties.name })
-          .from(parties)
-          .where(inArray(parties.id, missingPartyIds))
-      : Promise.resolve<{ id: string; name: string }[]>([]),
-  );
-  const partyMap = new Map(partyRows.map((party) => [party.id, party.name]));
-  const linesByOrder = new Map<string, typeof lines>();
-  for (const item of lines) {
-    const group = linesByOrder.get(item.line.orderId) ?? [];
-    group.push(item);
-    linesByOrder.set(item.line.orderId, group);
-  }
-  return rows.map(({ createdBy: _createdBy, deletedAt: _deletedAt, ...row }) =>
-    orderRecordSchema.parse({
-      ...row,
-      partyName:
-        ("partyName" in row ? row.partyName : partyMap.get(row.partyId)) ??
-        "Unknown party",
-      lines: (linesByOrder.get(row.id) ?? []).map(
-        ({ line, colorName, jobWorkerName }) => {
-          return {
-            id: line.id,
-            position: line.position,
-            denier: line.denier,
-            colorId: line.colorId,
-            colorName: colorName ?? null,
-            jobWorkerId: line.jobWorkerId,
-            jobWorkerName: jobWorkerName ?? null,
-            targetKg: line.targetKg,
-            targetCones: line.targetCones,
-            status: line.status,
-            statusReason: line.statusReason,
-            statusChangedAt: line.statusChangedAt,
-            finishedBy: line.finishedBy ?? null,
-          };
-        },
-      ),
-    }),
+  const colorIds = [
+    ...new Set(rows.flatMap((row) => (row.colorId ? [row.colorId] : []))),
+  ];
+  const partyRows = partyIds.length
+    ? await db
+        .select({ id: parties.id, name: parties.name })
+        .from(parties)
+        .where(inArray(parties.id, partyIds))
+    : [];
+  const colorRows = colorIds.length
+    ? await db
+        .select({ id: colors.id, name: colors.name })
+        .from(colors)
+        .where(inArray(colors.id, colorIds))
+    : [];
+  const partyMap = new Map(partyRows.map((p) => [p.id, p.name]));
+  const colorMap = new Map(colorRows.map((c) => [c.id, c.name]));
+  return rows.map((row) =>
+    presentOrderRecord(
+      row,
+      {
+        partyName: partyMap.get(row.partyId) ?? null,
+        colorName: row.colorId ? (colorMap.get(row.colorId) ?? null) : null,
+        jobWorkerName: row.jobWorkerId
+          ? (partyMap.get(row.jobWorkerId) ?? null)
+          : null,
+      },
+      true,
+    ),
   );
 }
 
-/** In-transaction hydration: one statement at a time, as TiDB HTTP requires. */
-export function hydrateOrders(
-  db: Db,
-  rows: OrderHydrationRow[],
-): Promise<OrderRecord[]> {
-  return hydrateOrdersWith(db, rows, async (lines, partyRows) => [
-    await lines,
-    await partyRows,
-  ]);
-}
-
-/** Hydration outside a transaction: both reads share one round trip. */
-function hydrateOrdersConcurrent(
+/** Reads the firm's order numbering format and next number for `date`. */
+export async function getOrderNumbering(
   db: Database,
-  rows: OrderHydrationRow[],
-): Promise<OrderRecord[]> {
-  return hydrateOrdersWith(db, rows, (lines, partyRows) =>
-    Promise.all([lines, partyRows]),
-  );
+  companyId: string,
+  date = indiaToday(),
+): Promise<OrderNumbering> {
+  const [settingsRows, continuousNext, yearlyNext] = await Promise.all([
+    db
+      .select()
+      .from(orderNumbering)
+      .where(eq(orderNumbering.companyId, companyId))
+      .limit(1),
+    readSeriesCounter(db, companyId, ORDER_COUNTER, ""),
+    readSeriesCounter(db, companyId, ORDER_COUNTER, counterYear(true, date)),
+  ]);
+  const settings = settingsRows[0];
+  const prefix = settings?.prefix ?? DEFAULT_ORDER_PREFIX;
+  const suffix = settings?.suffix ?? "";
+  const resetOnFinancialYear = Boolean(settings?.resetOnFinancialYear);
+  const nextNumber = resetOnFinancialYear ? yearlyNext : continuousNext;
+  return {
+    prefix,
+    suffix,
+    resetOnFinancialYear,
+    nextNumber,
+    nextOrderNo: formatOperationNumber(prefix, nextNumber, suffix),
+  };
 }
 
 type LinkedOperation =
   | { kind: "challan"; record: ChallanRecord }
   | { kind: "job_work"; record: JobWorkRecord };
-
-type OrderLink = {
-  records: Map<string, LinkedOperation>;
-  /** Dispatched totals summed from `delivery_lines` for this order. */
-  dispatchedKg: number;
-  dispatchedCones: number;
-};
 
 function decodeLinkedOperation(
   kind: string,
@@ -210,185 +326,75 @@ function decodeLinkedOperation(
   return null;
 }
 
-function addOwner(
-  owners: Map<string, Set<string>>,
-  key: string,
-  owner: string,
-) {
-  const set = owners.get(key) ?? new Set<string>();
-  set.add(owner);
-  owners.set(key, set);
-}
-
 /**
  * Every non-deleted document an order traces: `job_work` records through
  * `job_work_lot_orders` + `job_work_lots`, and delivery challans through
- * `delivery_lines`, each record counted once per order.
+ * `delivery_lines`, each record counted once.
  */
-async function readOrderLinks(
+async function readOrderLinkedRecords(
   db: Database,
   companyId: string,
-  orderIds: readonly string[],
-): Promise<Map<string, OrderLink>> {
-  const links = new Map<string, OrderLink>(
-    orderIds.map((id) => [
-      id,
-      {
-        records: new Map(),
-        dispatchedKg: 0,
-        dispatchedCones: 0,
-      },
-    ]),
-  );
-  if (!orderIds.length) return links;
-
-  const attach = (
-    orderId: string,
-    id: string,
-    item: LinkedOperation | null,
-  ) => {
-    if (!item) return false;
-    const link = links.get(orderId);
-    if (!link || link.records.has(id)) return false;
-    link.records.set(id, item);
-    return true;
-  };
-
+  orderId: string,
+): Promise<OrderLinkedRecord[]> {
   const [jwLinks, deliveredRows] = await Promise.all([
     db
-      .select({
-        orderId: jobWorkLotOrders.orderId,
-        recordId: jobWorkLots.recordId,
-      })
+      .select({ recordId: jobWorkLots.recordId })
       .from(jobWorkLotOrders)
       .innerJoin(jobWorkLots, eq(jobWorkLots.id, jobWorkLotOrders.lotId))
       .where(
         and(
           eq(jobWorkLots.companyId, companyId),
           isNull(jobWorkLots.deletedAt),
-          inArray(jobWorkLotOrders.orderId, [...orderIds]),
+          eq(jobWorkLotOrders.orderId, orderId),
         ),
       ),
     db
-      .select({
-        orderId: deliveryLines.orderId,
-        recordId: deliveryLines.recordId,
-        cones: deliveryLines.cones,
-        netKg: deliveryLines.netKg,
-      })
+      .select({ recordId: deliveryLines.recordId })
       .from(deliveryLines)
       .where(
         and(
           eq(deliveryLines.companyId, companyId),
           isNull(deliveryLines.deletedAt),
-          inArray(deliveryLines.orderId, [...orderIds]),
+          eq(deliveryLines.orderId, orderId),
         ),
       ),
   ]);
-
-  const jwOrdersByRecord = new Map<string, Set<string>>();
-  for (const row of jwLinks) {
-    addOwner(jwOrdersByRecord, row.recordId, row.orderId);
-  }
-  const deliveryOrdersByRecord = new Map<string, Set<string>>();
-  for (const row of deliveredRows) {
-    if (!row.orderId) continue;
-    const link = links.get(row.orderId);
-    if (link) {
-      link.dispatchedKg += row.netKg || 0;
-      link.dispatchedCones += Math.round(row.cones ?? 0);
-    }
-    addOwner(deliveryOrdersByRecord, row.recordId, row.orderId);
-  }
-
   const recordIds = [
-    ...new Set([...jwOrdersByRecord.keys(), ...deliveryOrdersByRecord.keys()]),
+    ...new Set([
+      ...jwLinks.map((row) => row.recordId),
+      ...deliveredRows.map((row) => row.recordId),
+    ]),
   ];
-  if (recordIds.length) {
-    const opRows = await db
-      .select({
-        id: operationRecords.id,
-        kind: operationRecords.kind,
-        data: operationRecords.data,
-      })
-      .from(operationRecords)
-      .where(
-        and(
-          eq(operationRecords.companyId, companyId),
-          inArray(operationRecords.kind, ["job_work", "challan"]),
-          isNull(operationRecords.deletedAt),
-          inArray(operationRecords.id, recordIds),
-        ),
-      );
-    for (const row of opRows) {
-      const item = decodeLinkedOperation(row.kind, row.data);
-      if (!item) continue;
-      const owners =
-        item.kind === "job_work"
-          ? jwOrdersByRecord.get(row.id)
-          : deliveryOrdersByRecord.get(row.id);
-      for (const orderId of owners ?? []) {
-        attach(orderId, row.id, item);
-      }
-    }
+  if (!recordIds.length) return [];
+  const opRows = await db
+    .select({
+      id: operationRecords.id,
+      kind: operationRecords.kind,
+      data: operationRecords.data,
+    })
+    .from(operationRecords)
+    .where(
+      and(
+        eq(operationRecords.companyId, companyId),
+        inArray(operationRecords.kind, ["job_work", "challan"]),
+        isNull(operationRecords.deletedAt),
+        inArray(operationRecords.id, recordIds),
+      ),
+    );
+  const items: OrderLinkedRecord[] = [];
+  for (const row of opRows) {
+    const item = decodeLinkedOperation(row.kind, row.data);
+    if (!item) continue;
+    items.push(linkedRecordOf(row.id, item));
   }
-  return links;
-}
-
-async function orderProgressFor(
-  db: Database,
-  companyId: string,
-  records: readonly OrderRecord[],
-): Promise<Map<string, OrderProgress>> {
-  if (!records.length) return new Map();
-  const allLines = records.flatMap((record) =>
-    record.lines.map((line) => ({
-      id: line.id,
-      status: line.status,
-      targetCones: line.targetCones,
-      targetKg: line.targetKg,
-    })),
-  );
-  const [links, { progressMap: lineProgress }] = await Promise.all([
-    readOrderLinks(
-      db,
-      companyId,
-      records.map((record) => record.id),
-    ),
-    computeLineProgressAndWeighed(db, companyId, allLines),
-  ]);
-  return new Map(
-    records.map((record) => {
-      const progress = emptyOrderProgress();
-      for (const line of record.lines) {
-        progress.orderedKg += line.targetKg ?? 0;
-        progress.orderedCones += line.targetCones ?? 0;
-        const p = lineProgress.get(line.id);
-        if (p) {
-          progress.sentKg += p.sentKg;
-          progress.sentCones += p.sentCones;
-          progress.receivedKg += p.goodKg;
-          progress.receivedCones += p.goodCones;
-        }
-      }
-      const link = links.get(record.id);
-      progress.dispatchedKg = link?.dispatchedKg ?? 0;
-      progress.dispatchedCones = link?.dispatchedCones ?? 0;
-      return [
-        record.id,
-        {
-          orderedKg: roundKg(progress.orderedKg),
-          orderedCones: Math.round(progress.orderedCones),
-          sentKg: roundKg(progress.sentKg),
-          sentCones: Math.round(progress.sentCones),
-          receivedKg: roundKg(progress.receivedKg),
-          receivedCones: Math.round(progress.receivedCones),
-          dispatchedKg: roundKg(progress.dispatchedKg),
-          dispatchedCones: Math.round(progress.dispatchedCones),
-        },
-      ];
-    }),
-  );
+  return items
+    .sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        b.number.localeCompare(a.number) ||
+        a.id.localeCompare(b.id),
+    )
+    .slice(0, 500);
 }
 
 function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
@@ -427,9 +433,17 @@ export async function getOrder(
   id: string,
   companyId?: string,
 ): Promise<OrderEnvelope> {
-  const [row] = await db
-    .select()
+  const [joined] = await db
+    .select({
+      order: orders,
+      partyName: parties.name,
+      colorName: colors.name,
+      jobWorkerName: jobWorkerAlias.name,
+    })
     .from(orders)
+    .leftJoin(parties, eq(parties.id, orders.partyId))
+    .leftJoin(colors, eq(colors.id, orders.colorId))
+    .leftJoin(jobWorkerAlias, eq(jobWorkerAlias.id, orders.jobWorkerId))
     .where(
       and(
         eq(orders.id, id),
@@ -438,76 +452,22 @@ export async function getOrder(
       ),
     )
     .limit(1);
-  if (!row) throw new OrderError("not_found", 404);
-  const [record] = await hydrateOrdersConcurrent(db, [row]);
-  if (!record) throw new OrderError("not_found", 404);
-  const [linksMap, { progressMap: lineProgressMap, weighedByLine }] =
-    await Promise.all([
-      readOrderLinks(db, row.companyId, [row.id]),
-      computeLineProgressAndWeighed(
-        db,
-        row.companyId,
-        record.lines.map((line) => ({
-          id: line.id,
-          status: line.status,
-          targetCones: line.targetCones,
-          targetKg: line.targetKg,
-        })),
-      ),
-    ]);
-  const link = linksMap.get(row.id);
-  const linkedRecords = [...(link?.records ?? [])]
-    .map(([recordId, item]) => linkedRecordOf(recordId, item))
-    .sort(
-      (a, b) =>
-        b.date.localeCompare(a.date) ||
-        b.number.localeCompare(a.number) ||
-        a.id.localeCompare(b.id),
-    )
-    .slice(0, 500);
-  const linesWithProgress = record.lines.map((line) => {
-    const lineProgress = lineProgressMap.get(line.id);
-    if (!lineProgress) return line;
-    const weighed = weighedByLine.get(line.id);
-    const weightDiffKg =
-      weighed && weighed.hasBoth
-        ? roundKg(weighed.sentKg - weighed.returnedKg)
-        : null;
-    return {
-      ...line,
-      progress: lineProgress,
-      stage: computeOrderRowStage(line.status, lineProgress),
-      weightDiffKg,
-    };
-  });
-  const progress = emptyOrderProgress();
-  for (const line of linesWithProgress) {
-    progress.orderedKg += line.targetKg ?? 0;
-    progress.orderedCones += line.targetCones ?? 0;
-    if (line.progress) {
-      progress.sentKg += line.progress.sentKg;
-      progress.sentCones += line.progress.sentCones;
-      progress.receivedKg += line.progress.goodKg;
-      progress.receivedCones += line.progress.goodCones;
-    }
-  }
-  progress.dispatchedKg = link?.dispatchedKg ?? 0;
-  progress.dispatchedCones = link?.dispatchedCones ?? 0;
+  if (!joined) throw new OrderError("not_found", 404);
+  const linkedRecords = await readOrderLinkedRecords(
+    db,
+    joined.order.companyId,
+    joined.order.id,
+  );
   return {
-    order: {
-      ...record,
-      lines: linesWithProgress,
-      progress: {
-        orderedKg: roundKg(progress.orderedKg),
-        orderedCones: Math.round(progress.orderedCones),
-        sentKg: roundKg(progress.sentKg),
-        sentCones: Math.round(progress.sentCones),
-        receivedKg: roundKg(progress.receivedKg),
-        receivedCones: Math.round(progress.receivedCones),
-        dispatchedKg: roundKg(progress.dispatchedKg),
-        dispatchedCones: Math.round(progress.dispatchedCones),
+    order: presentOrderRecord(
+      joined.order,
+      {
+        partyName: joined.partyName,
+        colorName: joined.colorName,
+        jobWorkerName: joined.jobWorkerName,
       },
-    },
+      true,
+    ),
     linkedRecords,
   };
 }
@@ -525,7 +485,8 @@ type ListQuery = {
   sort?: OrderSortKey;
   direction?: "asc" | "desc";
 };
-export async function listOrders(db: Database, query: ListQuery) {
+
+function orderFilterParts(query: ListQuery) {
   const denier = query.denier?.toLowerCase();
   const sort = query.sort ?? "date";
   const direction = query.direction ?? "desc";
@@ -548,42 +509,18 @@ export async function listOrders(db: Database, query: ListQuery) {
     eq(orders.companyId, query.companyId),
     isNull(orders.deletedAt),
     query.partyId ? eq(orders.partyId, query.partyId) : undefined,
-    denier
-      ? exists(
-          db
-            .select({ id: orderLines.id })
-            .from(orderLines)
-            .where(
-              and(
-                eq(orderLines.orderId, orders.id),
-                sql`LOWER(${orderLines.denier}) = ${denier}`,
-              ),
-            ),
-        )
-      : undefined,
+    denier ? sql`lower(${orders.denier}) = ${denier}` : undefined,
     ...words.map((word) =>
-      or(
-        containsWord(
-          word,
-          sql`concat('ord-', ${orders.number})`,
-          partyName,
-          orders.notes,
-          statusLabel,
-          formattedDate,
-          formattedDue,
-        ),
-        exists(
-          db
-            .select({ id: orderLines.id })
-            .from(orderLines)
-            .leftJoin(colors, eq(colors.id, orderLines.colorId))
-            .where(
-              and(
-                eq(orderLines.orderId, orders.id),
-                containsWord(word, orderLines.denier, colors.name),
-              ),
-            ),
-        ),
+      containsWord(
+        word,
+        orders.orderNo,
+        partyName,
+        orders.denier,
+        colors.name,
+        orders.notes,
+        statusLabel,
+        formattedDate,
+        formattedDue,
       ),
     ),
   );
@@ -622,21 +559,48 @@ export async function listOrders(db: Database, query: ListQuery) {
       sort === "due",
     );
   })();
+  const orderBy = reverse
+    ? [
+        ...(sort === "due" ? [desc(isNull(sortColumn))] : []),
+        ...registerOrder(sortColumn, oppositeDirection(direction), false),
+        ...(sort === "date" ? [] : [asc(orders.date)]),
+        asc(orders.id),
+      ]
+    : [
+        ...registerOrder(sortColumn, direction, sort === "due"),
+        ...(sort === "date" ? [] : [desc(orders.date)]),
+        desc(orders.id),
+      ];
+  return { sort, reverse, words, base, cursor, orderBy };
+}
+
+export async function listOrders(db: Database, query: ListQuery) {
+  const { sort, reverse, words, base, cursor, orderBy } =
+    orderFilterParts(query);
   const countsQuery = db
     .select({ status: orders.status, count: sql<number>`count(*)` })
     .from(orders)
     .$dynamic();
   const [counts, rows] = await Promise.all([
     (words.length
-      ? countsQuery.leftJoin(parties, eq(parties.id, orders.partyId))
+      ? countsQuery
+          .leftJoin(parties, eq(parties.id, orders.partyId))
+          .leftJoin(colors, eq(colors.id, orders.colorId))
       : countsQuery
     )
       .where(base)
       .groupBy(orders.status),
     db
-      .select({ ...getTableColumns(orders), partyName: parties.name })
+      .select({
+        order: orders,
+        partyName: parties.name,
+        colorName: colors.name,
+        jobWorkerName: jobWorkerAlias.name,
+      })
       .from(orders)
       .leftJoin(parties, eq(parties.id, orders.partyId))
+      .leftJoin(colors, eq(colors.id, orders.colorId))
+      .leftJoin(jobWorkerAlias, eq(jobWorkerAlias.id, orders.jobWorkerId))
       .where(
         and(
           base,
@@ -644,20 +608,7 @@ export async function listOrders(db: Database, query: ListQuery) {
           cursor,
         ),
       )
-      .orderBy(
-        ...(reverse
-          ? [
-              ...(sort === "due" ? [desc(isNull(sortColumn))] : []),
-              ...registerOrder(sortColumn, oppositeDirection(direction), false),
-              ...(sort === "date" ? [] : [asc(orders.date)]),
-              asc(orders.id),
-            ]
-          : [
-              ...registerOrder(sortColumn, direction, sort === "due"),
-              ...(sort === "date" ? [] : [desc(orders.date)]),
-              desc(orders.id),
-            ]),
-      )
+      .orderBy(...orderBy)
       .limit(51),
   ]);
   const summary = {
@@ -676,12 +627,17 @@ export async function listOrders(db: Database, query: ListQuery) {
   }
   const hasMore = rows.length > 50;
   const ordered = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
-  const hydrated = await hydrateOrdersConcurrent(db, ordered);
-  const progress = await orderProgressFor(db, query.companyId, hydrated);
-  const result = hydrated.map((item) => ({
-    ...item,
-    progress: progress.get(item.id) ?? emptyOrderProgress(),
-  }));
+  const result = ordered.map((item) =>
+    presentOrderRecord(
+      item.order,
+      {
+        partyName: item.partyName,
+        colorName: item.colorName,
+        jobWorkerName: item.jobWorkerName,
+      },
+      true,
+    ),
+  );
   const makeCursor = (item: OrderRecord, cursorEdge?: "prev") => ({
     date: item.date,
     id: item.id,
@@ -715,124 +671,25 @@ export async function listOrders(db: Database, query: ListQuery) {
   };
 }
 
-/**
- * Picker reads keep register filtering and cursor semantics without hydrating
- * full records or discovering downstream operations. Position zero is the
- * first line written and restored by the order actions.
- */
+/** Slim picker read with register filtering and cursor semantics in one query. */
 export async function listOrderOptions(db: Database, query: ListQuery) {
-  const denier = query.denier?.toLowerCase();
-  const sort = query.sort ?? "date";
-  const direction = query.direction ?? "desc";
-  const edge = query.edge ?? "next";
-  const reverse = Boolean(
-    query.beforeDate && query.beforeId && edge === "prev",
-  );
-  const partyName = sql`coalesce(${parties.name}, 'Unknown party')`;
-  const sortColumn = {
-    date: orders.date,
-    due: orders.dueDate,
-    party: sql`lower(${partyName})`,
-    number: orders.number,
-  }[sort];
-  const statusLabel = sql<string>`case ${orders.status} when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
-  const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y'), ''))`;
-  const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%d/%m/%Y'), ''))`;
-  const base = and(
-    eq(orders.companyId, query.companyId),
-    isNull(orders.deletedAt),
-    query.partyId ? eq(orders.partyId, query.partyId) : undefined,
-    denier
-      ? exists(
-          db
-            .select({ id: orderLines.id })
-            .from(orderLines)
-            .where(
-              and(
-                eq(orderLines.orderId, orders.id),
-                sql`LOWER(${orderLines.denier}) = ${denier}`,
-              ),
-            ),
-        )
-      : undefined,
-    ...registerWords(query.q).map((word) =>
-      or(
-        containsWord(
-          word,
-          sql`concat('ord-', ${orders.number})`,
-          partyName,
-          orders.notes,
-          statusLabel,
-          formattedDate,
-          formattedDue,
-        ),
-        exists(
-          db
-            .select({ id: orderLines.id })
-            .from(orderLines)
-            .leftJoin(colors, eq(colors.id, orderLines.colorId))
-            .where(
-              and(
-                eq(orderLines.orderId, orders.id),
-                containsWord(word, orderLines.denier, colors.name),
-              ),
-            ),
-        ),
-      ),
-    ),
-  );
-  const cursor = (() => {
-    const { beforeDate, beforeId } = query;
-    if (!beforeDate || !beforeId) return undefined;
-    const value = sort === "date" ? beforeDate : (query.beforeValue ?? null);
-    if (reverse) {
-      const backwardTie =
-        sort === "date"
-          ? gt(orders.id, beforeId)
-          : or(
-              gt(orders.date, beforeDate),
-              and(eq(orders.date, beforeDate), gt(orders.id, beforeId)),
-            );
-      return registerBefore(
-        sortColumn,
-        direction,
-        value,
-        backwardTie,
-        sort === "due",
-      );
-    }
-    const forwardTie =
-      sort === "date"
-        ? lt(orders.id, beforeId)
-        : or(
-            lt(orders.date, beforeDate),
-            and(eq(orders.date, beforeDate), lt(orders.id, beforeId)),
-          );
-    return registerAfter(
-      sortColumn,
-      direction,
-      value,
-      forwardTie,
-      sort === "due",
-    );
-  })();
+  const { sort, reverse, base, cursor, orderBy } = orderFilterParts(query);
   const rows = await db
     .select({
       id: orders.id,
+      orderNo: orders.orderNo,
       number: orders.number,
       date: orders.date,
       dueDate: orders.dueDate,
       partyId: orders.partyId,
       partyName: parties.name,
-      firstLineDenier: orderLines.denier,
-      firstLineColorId: orderLines.colorId,
+      denier: orders.denier,
+      colorId: orders.colorId,
+      colorName: colors.name,
     })
     .from(orders)
     .leftJoin(parties, eq(parties.id, orders.partyId))
-    .leftJoin(
-      orderLines,
-      and(eq(orderLines.orderId, orders.id), eq(orderLines.position, 0)),
-    )
+    .leftJoin(colors, eq(colors.id, orders.colorId))
     .where(
       and(
         base,
@@ -840,41 +697,27 @@ export async function listOrderOptions(db: Database, query: ListQuery) {
         cursor,
       ),
     )
-    .orderBy(
-      ...(reverse
-        ? [
-            ...(sort === "due" ? [desc(isNull(sortColumn))] : []),
-            ...registerOrder(sortColumn, oppositeDirection(direction), false),
-            ...(sort === "date" ? [] : [asc(orders.date)]),
-            asc(orders.id),
-          ]
-        : [
-            ...registerOrder(sortColumn, direction, sort === "due"),
-            ...(sort === "date" ? [] : [desc(orders.date)]),
-            desc(orders.id),
-          ]),
-    )
+    .orderBy(...orderBy)
     .limit(51);
   const hasMore = rows.length > 50;
   const ordered = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
-  const result: (OrderOption & Pick<OrderRecord, "date" | "dueDate">)[] =
-    ordered.map((item) => ({
+  const result: (OrderOption &
+    Pick<OrderRecord, "date" | "dueDate" | "number">)[] = ordered.map(
+    (item) => ({
       id: item.id,
+      orderNo: item.orderNo,
       number: item.number,
       date: item.date,
       dueDate: item.dueDate,
       partyId: item.partyId,
       partyName: item.partyName ?? "Unknown party",
-      firstLine:
-        item.firstLineDenier === null
-          ? null
-          : {
-              denier: item.firstLineDenier,
-              colorId: item.firstLineColorId,
-            },
-    }));
+      denier: item.denier,
+      colorId: item.colorId,
+      colorName: item.colorName ?? null,
+    }),
+  );
   const makeCursor = (
-    item: OrderOption & Pick<OrderRecord, "date" | "dueDate">,
+    item: OrderOption & Pick<OrderRecord, "date" | "dueDate" | "number">,
     cursorEdge?: "prev",
   ) => ({
     date: item.date,
@@ -894,7 +737,9 @@ export async function listOrderOptions(db: Database, query: ListQuery) {
   const first = result[0];
   const last = result.at(-1);
   return {
-    orders: result.map(({ date: _date, dueDate: _dueDate, ...item }) => item),
+    orders: result.map(
+      ({ date: _date, dueDate: _dueDate, number: _number, ...item }) => item,
+    ),
     nextCursor:
       (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
         ? makeCursor(last)
@@ -913,9 +758,17 @@ export async function checkDuplicateOrders(
   query: { companyId: string; partyId: string; date: string; exclude?: string },
 ) {
   const rows = await db
-    .select({ ...getTableColumns(orders), partyName: parties.name })
+    .select({
+      orderId: orders.id,
+      orderNo: orders.orderNo,
+      date: orders.date,
+      denier: orders.denier,
+      colorId: orders.colorId,
+      colorName: colors.name,
+      status: orders.status,
+    })
     .from(orders)
-    .leftJoin(parties, eq(parties.id, orders.partyId))
+    .leftJoin(colors, eq(colors.id, orders.colorId))
     .where(
       and(
         eq(orders.companyId, query.companyId),
@@ -925,21 +778,15 @@ export async function checkDuplicateOrders(
         eq(orders.status, "open"),
       ),
     );
-  const records = await hydrateOrdersConcurrent(
-    db,
-    rows.filter((row) => row.id !== query.exclude),
-  );
-  return records.flatMap((order) =>
-    order.lines
-      .filter((line) => line.status === "open")
-      .map((line) => ({
-        orderId: order.id,
-        orderNumber: order.number,
-        date: order.date,
-        denier: line.denier,
-        colorId: line.colorId,
-        colorName: line.colorName,
-        status: line.status,
-      })),
-  );
+  return rows
+    .filter((row) => row.orderId !== query.exclude)
+    .map((row) => ({
+      orderId: row.orderId,
+      orderNo: row.orderNo,
+      date: row.date,
+      denier: row.denier,
+      colorId: row.colorId,
+      colorName: row.colorName ?? null,
+      status: row.status as OrderStatus,
+    }));
 }

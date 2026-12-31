@@ -1,7 +1,8 @@
-import { expect, test } from "./fixtures/app";
+import { expect, newOrder, test } from "./fixtures/app";
 
 test("order form closes cleanly when unchanged and confirms discard after edits", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/orders");
   await page.getByRole("button", { name: "New order", exact: true }).click();
@@ -16,11 +17,11 @@ test("order form closes cleanly when unchanged and confirms discard after edits"
   await expect(discardDialog).toHaveCount(0);
   await expect(form).toHaveCount(0);
 
-  // Reopen, edit Notes, and verify keep-editing vs discard choices.
-  await page.getByRole("button", { name: "New order", exact: true }).click();
-  await expect(form).toBeVisible();
-  const notes = form.getByLabel("Notes", { exact: true });
-  await notes.fill("Urgent dispatch");
+  // Reopen, enter an order, and verify keep-editing vs discard choices.
+  await newOrder(page, "40");
+  const entered = isMobile
+    ? form.getByText(/40 cones/).first()
+    : form.getByRole("textbox", { name: /^Cones/ }).first();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(discardDialog).toBeVisible();
 
@@ -29,7 +30,8 @@ test("order form closes cleanly when unchanged and confirms discard after edits"
     .click();
   await expect(discardDialog).toHaveCount(0);
   await expect(form).toBeVisible();
-  await expect(notes).toHaveValue("Urgent dispatch");
+  if (isMobile) await expect(entered).toBeVisible();
+  else await expect(entered).toHaveValue("40");
 
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(discardDialog).toBeVisible();

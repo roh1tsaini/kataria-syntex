@@ -23,12 +23,17 @@ import "@/ui/styles/color-recipes.css";
 import "@/ui/styles/masters.css";
 
 export type RegisterKind =
-  | "masters"
+  | "company"
+  | "companyReadOnly"
+  | "party"
+  | "partyReadOnly"
+  | "tareItem"
+  | "tareItemReadOnly"
   | "mastersSimple"
-  | "mastersReadOnly"
   | "mastersSimpleReadOnly"
   | "recycle"
   | "challan"
+  | "challanDraft"
   | "users"
   | "lots"
   | "lotsReadOnly"
@@ -131,29 +136,48 @@ const LOT_COLUMNS: readonly LoadingColumn[] = [
  * skeleton names, sizes and fills the columns its rows will land in. A loaded
  * table resolves its register kind back from these same labels.
  */
+const COMPANY_COLUMNS: readonly LoadingColumn[] = [
+  { label: "Name", width: 24, cell: <TextBar className="w-36" /> },
+  { label: "Phone", width: 24, cell: <TextBar className="w-28" /> },
+  { label: "Email", width: 27, cell: <TextBar className="w-36" /> },
+  { label: "GST number", width: 25, cell: <TextBar className="w-28" /> },
+];
+
+const PARTY_COLUMNS: readonly LoadingColumn[] = [
+  { label: "Name", width: 30, cell: <TextBar className="w-40" /> },
+  { label: "Phone", width: 24, cell: <TextBar className="w-28" /> },
+  { label: "GST number", width: 30, cell: <TextBar className="w-28" /> },
+  {
+    label: "Addresses",
+    width: 16,
+    headClass: "numeric text-right",
+    cellClass: "text-right",
+    cell: <TextBar className="w-8" />,
+  },
+];
+
+const TARE_ITEM_COLUMNS: readonly LoadingColumn[] = [
+  { label: "Name", width: 46, cell: <TextBar className="w-36" /> },
+  {
+    label: "Weight (kg)",
+    width: 24,
+    headClass: "numeric text-right",
+    cellClass: "text-right",
+    cell: <TextBar className="w-12" />,
+  },
+  { label: "Applies to", width: 30, cell: <TextBar className="w-20" /> },
+];
+
 const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
-  masters: [
-    { label: "Name", width: 34, cell: <TextBar className="w-40" /> },
-    {
-      label: "Details",
-      width: 66,
-      cellClass: "text-(length:--text-dense)",
-      cell: <TextBar className="w-72" />,
-    },
-    ACTIONS,
-  ],
+  company: [...COMPANY_COLUMNS, ACTIONS],
+  companyReadOnly: COMPANY_COLUMNS,
+  party: [...PARTY_COLUMNS, ACTIONS],
+  partyReadOnly: PARTY_COLUMNS,
+  tareItem: [...TARE_ITEM_COLUMNS, ACTIONS],
+  tareItemReadOnly: TARE_ITEM_COLUMNS,
   mastersSimple: [
     { label: "Name", width: 34, cell: <TextBar className="w-40" /> },
     ACTIONS,
-  ],
-  mastersReadOnly: [
-    { label: "Name", width: 34, cell: <TextBar className="w-40" /> },
-    {
-      label: "Details",
-      width: 66,
-      cellClass: "text-(length:--text-dense)",
-      cell: <TextBar className="w-72" />,
-    },
   ],
   mastersSimpleReadOnly: [
     { label: "Name", width: 34, cell: <TextBar className="w-40" /> },
@@ -192,6 +216,48 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
   challan: [
     {
       label: "Challan / Party",
+      width: 30,
+      cell: (
+        <>
+          <TextBar className="w-44" />
+          {second("w-36")}
+        </>
+      ),
+    },
+    {
+      label: "Date",
+      width: 18,
+      cell: <TextBar className="w-20" />,
+    },
+    {
+      label: "Boxes",
+      width: 32,
+      cell: (
+        <>
+          <div>
+            <TextBar className="w-12" />
+          </div>
+          {facts("w-24")}
+        </>
+      ),
+    },
+    {
+      label: "Net kg",
+      width: 20,
+      headClass: "numeric register-col-weight",
+      cellClass: "text-right",
+      cell: (
+        <>
+          <TextBar className="w-14" />
+          {second("w-32")}
+        </>
+      ),
+    },
+    ACTIONS,
+  ],
+  challanDraft: [
+    {
+      label: "Party",
       width: 28,
       cell: (
         <>
@@ -213,7 +279,7 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
       ),
     },
     {
-      label: "Items / Counts",
+      label: "Boxes",
       width: 30,
       cell: (
         <>
@@ -290,27 +356,46 @@ export function masterListRowLayout(
   kind: MasterKind,
   showActions = true,
 ): {
-  /** The wide table keeps a Details column and the phone card a details line. */
+  /** The phone card carries a details line below the name. */
   hasDetails: boolean;
   /** The skeleton kind whose columns match the list's wide table. */
   skeletonKind: RegisterKind;
 } {
-  const hasDetails = kind !== "color" && kind !== "quality";
-  return {
-    hasDetails,
-    skeletonKind: hasDetails
-      ? showActions
-        ? "masters"
-        : "mastersReadOnly"
-      : showActions
-        ? "mastersSimple"
-        : "mastersSimpleReadOnly",
-  };
+  switch (kind) {
+    case "company":
+      return {
+        hasDetails: true,
+        skeletonKind: showActions ? "company" : "companyReadOnly",
+      };
+    case "party":
+      return {
+        hasDetails: true,
+        skeletonKind: showActions ? "party" : "partyReadOnly",
+      };
+    case "tare_item":
+      return {
+        hasDetails: true,
+        skeletonKind: showActions ? "tareItem" : "tareItemReadOnly",
+      };
+    case "color":
+    case "quality":
+      return {
+        hasDetails: false,
+        skeletonKind: showActions ? "mastersSimple" : "mastersSimpleReadOnly",
+      };
+  }
 }
 
 /** The narrowest a table gets before it scrolls sideways, in rem. */
 const TABLE_MIN: Partial<Record<RegisterKind, number>> = {
+  company: 43,
+  companyReadOnly: 39,
+  party: 44,
+  partyReadOnly: 40,
+  tareItem: 32,
+  tareItemReadOnly: 28,
   challan: 42,
+  challanDraft: 42,
   recycle: 42,
   users: 42,
   lots: 52,
@@ -415,17 +500,19 @@ export function ColorRecipeGridSkeleton({
                 <div className="color-recipe-tile-swatch-frame">
                   <span className="color-recipe-tile-swatch-empty" />
                 </div>
-                <div className="color-recipe-tile-head">
-                  <div className="color-recipe-tile-title">
-                    <span className="color-recipe-tile-denier">
-                      <TextBar className="w-12" />
-                    </span>
-                    <span className="color-recipe-tile-color">
-                      <TextBar className="w-24" />
-                    </span>
-                  </div>
-                  <div className="color-recipe-tile-actions">
-                    {showActions && <LoadingMoreButton />}
+                <div className="color-recipe-tile-body">
+                  <div className="color-recipe-tile-head">
+                    <div className="color-recipe-tile-title">
+                      <span className="color-recipe-tile-denier">
+                        <TextBar className="w-12" />
+                      </span>
+                      <span className="color-recipe-tile-color">
+                        <TextBar className="w-24" />
+                      </span>
+                    </div>
+                    <div className="color-recipe-tile-actions">
+                      {showActions && <LoadingMoreButton />}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -466,14 +553,23 @@ const cardWeight = (
 /** One phone card of each register, on the loaded card's own parts. */
 function LoadingCard({ kind }: { kind: RegisterKind }) {
   switch (kind) {
-    case "masters":
+    case "company":
+    case "companyReadOnly":
+    case "party":
+    case "partyReadOnly":
+    case "tareItem":
+    case "tareItemReadOnly":
     case "mastersSimple":
-    case "mastersReadOnly":
     case "mastersSimpleReadOnly": {
-      const hasDetails = kind === "masters" || kind === "mastersReadOnly";
-      const showActions = kind === "masters" || kind === "mastersSimple";
+      const hasDetails =
+        kind !== "mastersSimple" && kind !== "mastersSimpleReadOnly";
+      const showActions =
+        kind === "company" ||
+        kind === "party" ||
+        kind === "tareItem" ||
+        kind === "mastersSimple";
       const info = hasDetails && (
-        <p className="master-card-info">
+        <p className="receipt-details">
           <TextBar className="w-2/3" />
         </p>
       );
@@ -516,6 +612,7 @@ function LoadingCard({ kind }: { kind: RegisterKind }) {
       );
     }
     case "challan":
+    case "challanDraft":
       return (
         <>
           <RegisterCardHeader quantity={cardWeight}>
@@ -597,9 +694,13 @@ export function RegisterRowsSkeleton({
           <table
             className={cn(
               "data-table",
-              (kind === "masters" ||
+              (kind === "company" ||
+                kind === "companyReadOnly" ||
+                kind === "party" ||
+                kind === "partyReadOnly" ||
+                kind === "tareItem" ||
+                kind === "tareItemReadOnly" ||
                 kind === "mastersSimple" ||
-                kind === "mastersReadOnly" ||
                 kind === "mastersSimpleReadOnly") &&
                 "master-table",
             )}

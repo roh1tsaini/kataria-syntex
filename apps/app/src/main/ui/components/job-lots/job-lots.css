@@ -499,90 +499,31 @@ div.jw-reject-check {
 
 /* ── Record detail view ─────────────────────────────────────────────────────── */
 
-.jw-chain-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5);
-  font-size: var(--text-meta);
-  color: var(--muted-foreground);
-}
-
-.jw-chain-link {
-  display: inline-flex;
-  align-items: center;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-capsule);
-  background: var(--muted);
-  color: var(--foreground);
-  padding: 2px var(--space-2-5);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  text-decoration: none;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (hover: hover) {
-  .jw-chain-link:hover {
-    border-color: var(--button-border-hover);
-    background: var(--surface-hover);
-  }
-}
-
-.jw-return-history {
-  display: grid;
-  gap: var(--space-2);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.jw-return-history-item {
+.jw-lot-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  border-top: var(--border-w) solid var(--border);
-  padding-top: var(--space-2);
+  gap: var(--space-2) var(--space-3);
 }
 
-.jw-return-history-item:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-
-.jw-lot-table-wrap {
+.jw-lot-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
   min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--card);
+  font-size: var(--text-meta);
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
 }
 
-.jw-lot-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-dense);
-  font-variant-numeric: tabular-nums;
-}
-
-.jw-lot-table th,
-.jw-lot-table td {
-  padding: var(--space-1-5) var(--space-2-5);
-  text-align: right;
-  border-bottom: var(--border-w) solid var(--border);
-  white-space: nowrap;
-}
-
-.jw-lot-table th:first-child,
-.jw-lot-table td:first-child {
-  text-align: left;
-}
-
-.jw-lot-table tr:last-child td {
-  border-bottom: 0;
+.jw-lot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-inline-start: auto;
 }
 
 /* ── Phone action spacing ───────────────────────────────────────────────────── */
@@ -599,12 +540,7 @@ div.jw-reject-check {
   .jw-return-lot-item {
     flex-wrap: wrap;
   }
-}
-
-/* One line of figures for each lot on PC, instead of two rows of three. */
-@media (width >= 768px) {
-  .job-facts.jw-lot-facts {
-    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
-    gap: var(--space-2) var(--space-3);
+  .jw-lot-actions {
+    margin-inline-start: 0;
   }
 }

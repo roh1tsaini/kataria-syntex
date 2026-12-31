@@ -119,22 +119,23 @@ describe("test dev state persistence", () => {
             body: JSON.stringify({
               companyId: comp.id,
               date: "2026-12-20",
-              partyId: party.id,
-              deliveryLocationId: "loc-1",
-              lines: [
+              orders: [
                 {
+                  partyId: party.id,
+                  deliveryLocationId: "loc-1",
                   denier: "150/48",
                   colorId: color.id,
                   jobWorkerId: worker.id,
                   targetCones: 100,
                   targetKg: 100,
+                  dueDate: null,
+                  notes: null,
                 },
               ],
             }),
           })
-        ).json()) as { order: { id: string; lines: { id: string }[] } }
-      ).order;
-      const lineId = order.lines[0]?.id ?? "";
+        ).json()) as { orders: { id: string; orderNo: string }[] }
+      ).orders[0]!;
 
       const jwRes = await api.request("/api/job-work/records", {
         method: "POST",
@@ -164,8 +165,7 @@ describe("test dev state persistence", () => {
                 allocations: [
                   {
                     orderId: order.id,
-                    orderLineId: lineId,
-                    orderNo: "ORD-1",
+                    orderNo: order.orderNo,
                     partyName: "Persist Party",
                     cones: 100,
                   },
@@ -284,7 +284,7 @@ describe("test dev state persistence", () => {
         unknown
       >;
       disk.flowCounters = { [`${comp.id}|LOT`]: 1, [`${comp.id}|JWBOX`]: 1 };
-      disk.orderCounters = { [comp.id]: 1 };
+      disk.orderCounters = { [`${comp.id}|`]: 1 };
       writeFileSync(file, JSON.stringify(disk), "utf8");
 
       const logs: string[] = [];
@@ -500,12 +500,13 @@ describe("test dev state persistence", () => {
       ...json({ kind: "quality", name: "150/48" }),
     });
 
-    // Seed 120 order rows (across 60 orders of 2 lines) and 120 no-order lots.
-    const createdLineIds = new Set<string>();
+    // Seed 120 orders across 60 saves of 2 orders each, plus 120 no-order lots.
+    const createdOrderIds = new Set<string>();
     for (let i = 0; i < 60; i++) {
       const date = `2026-10-${String((i % 28) + 1).padStart(2, "0")}`;
       const dueDate =
         i % 5 === 0 ? null : `2026-11-${String((i % 28) + 1).padStart(2, "0")}`;
+      const partyId = i % 2 === 0 ? partyA.id : partyB.id;
       const res = await api.request("/api/orders", {
         method: "POST",
         headers: {
@@ -516,31 +517,36 @@ describe("test dev state persistence", () => {
         body: JSON.stringify({
           companyId: comp.id,
           date,
-          dueDate,
-          partyId: i % 2 === 0 ? partyA.id : partyB.id,
-          lines: [
+          orders: [
             {
+              partyId,
+              deliveryLocationId: null,
               denier: "150/48",
               colorId: null,
               jobWorkerId: worker.id,
               targetCones: 10,
               targetKg: 10,
+              dueDate,
+              notes: null,
             },
             {
+              partyId,
+              deliveryLocationId: null,
               denier: "150/48",
               colorId: null,
               jobWorkerId: worker.id,
               targetCones: 10,
               targetKg: 10,
+              dueDate,
+              notes: null,
             },
           ],
         }),
       });
-      const ord = ((await res.json()) as { order: { lines: { id: string }[] } })
-        .order;
-      for (const l of ord.lines) createdLineIds.add(l.id);
+      const saved = ((await res.json()) as { orders: { id: string }[] }).orders;
+      for (const item of saved) createdOrderIds.add(item.id);
     }
-    expect(createdLineIds.size).toBe(120);
+    expect(createdOrderIds.size).toBe(120);
 
     // Create 120 no-order lots in 4 batches of 30 lots.
     const createdLotNos = new Set<string>();

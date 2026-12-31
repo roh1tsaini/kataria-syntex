@@ -112,7 +112,7 @@ test("Masters swaps lists without replacing the header, toolbar or register", as
   });
   await page.goto("/masters");
   await expect(
-    page.getByRole("button", { name: "Edit Kataria Syntex" }),
+    page.getByRole("button", { name: "Kataria Syntex", exact: true }),
   ).toBeVisible();
   const masterLists = page.getByRole("navigation", { name: "Master lists" });
   const monitor = await observeContent(page);
@@ -137,7 +137,7 @@ test("Masters swaps lists without replacing the header, toolbar or register", as
   ).toBeVisible();
   await masterLists.getByRole("link", { name: "Companies" }).click();
   await expect(
-    page.getByRole("button", { name: "Edit Kataria Syntex" }),
+    page.getByRole("button", { name: "Kataria Syntex", exact: true }),
   ).toBeVisible();
   const { skeletons, ...result } = await monitor.evaluate((watch) =>
     watch.stop(),

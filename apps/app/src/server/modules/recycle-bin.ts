@@ -17,10 +17,10 @@ import {
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import { formatPhone } from "@kataria-syntex/shared/phone";
-import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
 import {
+  RECYCLE_RETENTION_MS,
   RECYCLE_BIN_ENTITIES,
   type RecycleBinCriteria,
   type RecycleBinCursor,
@@ -37,7 +37,6 @@ import {
   colors,
   companies,
   operationRecords,
-  orderLines,
   orders,
   parties,
   qualities,
@@ -56,7 +55,6 @@ import {
 } from "../lib/register-read";
 import { operationBinItem } from "./operation-records";
 
-const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const RECYCLE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type RecycleEntity = (typeof RECYCLE_BIN_ENTITIES)[number];
@@ -249,13 +247,10 @@ export async function listRecycleBinPage(
     listed.has(kind),
   );
 
-  const orderLineCountExpr = sql<number>`(select count(*) from ${orderLines} where ${orderLines.orderId} = ${orders.id})`;
-  const orderTitleExpr = sql<string>`concat('ORD-', ${orders.number}, ' · ', coalesce(${parties.name}, ''))`;
+  const orderTitleExpr = sql<string>`concat(${orders.orderNo}, ' · ', coalesce(${parties.name}, ''))`;
   const orderTitleLower = sql<string>`lower(${orderTitleExpr})`;
   const orderDescExpr = sql<string>`concat(
-    ${orderLineCountExpr},
-    ' ',
-    case when ${orderLineCountExpr} = 1 then 'line' else 'lines' end,
+    trim(concat(${orders.denier}, ' ', coalesce(${colors.name}, ''))),
     ' · ordered ',
     ${orders.date},
     ' ',
@@ -478,22 +473,23 @@ export async function listRecycleBinPage(
     })
     .from(orders)
     .innerJoin(parties, eq(parties.id, orders.partyId))
+    .leftJoin(colors, eq(colors.id, orders.colorId))
     .where(ordersBase)
     .as("counts");
   const orderPageQuery = db
     .select({
       id: orders.id,
-      number: orders.number,
+      orderNo: orders.orderNo,
+      denier: orders.denier,
+      colorName: sql<string | null>`${colors.name}`.as("color_name"),
       partyName: sql<string>`${parties.name}`.as("party_name"),
       date: orders.date,
       deletedAt: orders.deletedAt,
-      lineCount: sql<number>`${orderLineCountExpr}`
-        .mapWith(Number)
-        .as("line_count"),
       companyName: sql<string>`${companies.name}`.as("company_name"),
     })
     .from(orders)
     .innerJoin(parties, eq(parties.id, orders.partyId))
+    .leftJoin(colors, eq(colors.id, orders.colorId))
     .leftJoin(companies, eq(companies.id, orders.companyId))
     .where(and(ordersBase, ordersCriteria, ordersCursor))
     .orderBy(
@@ -513,11 +509,12 @@ export async function listRecycleBinPage(
       total: orderCountsQuery.total,
       count: orderCountsQuery.count,
       id: orderPageQuery.id,
-      number: orderPageQuery.number,
+      orderNo: orderPageQuery.orderNo,
+      denier: orderPageQuery.denier,
+      colorName: orderPageQuery.colorName,
       partyName: orderPageQuery.partyName,
       date: orderPageQuery.date,
       deletedAt: orderPageQuery.deletedAt,
-      lineCount: orderPageQuery.lineCount,
       companyName: orderPageQuery.companyName,
     })
     .from(orderCountsQuery)
@@ -632,16 +629,21 @@ export async function listRecycleBinPage(
     ]);
 
   const orderRows = orderCombined.flatMap((row) =>
-    row.id === null
+    row.id === null ||
+    row.orderNo === null ||
+    row.denier === null ||
+    row.partyName === null ||
+    row.date === null
       ? []
       : [
           {
             id: row.id,
-            number: row.number!,
-            partyName: row.partyName!,
-            date: row.date!,
+            orderNo: row.orderNo,
+            denier: row.denier,
+            colorName: row.colorName ?? null,
+            partyName: row.partyName,
+            date: row.date,
             deletedAt: row.deletedAt,
-            lineCount: row.lineCount ?? 0,
             companyName: row.companyName,
           },
         ],
@@ -686,11 +688,12 @@ export async function listRecycleBinPage(
   const candidates: RecycleItem[] = [];
   for (const row of orderRows) {
     if (!row.deletedAt) continue;
+    const yarn = [row.denier, row.colorName].filter(Boolean).join(" ");
     candidates.push({
       entity: "order",
       id: row.id,
-      title: `${formatOrderNumber(row.number)} · ${row.partyName}`,
-      description: `${row.lineCount} ${row.lineCount === 1 ? "line" : "lines"} · ordered ${fmtDay(row.date)}`,
+      title: `${row.orderNo} · ${row.partyName}`,
+      description: `${yarn} · ordered ${fmtDay(row.date)}`,
       companyName: row.companyName,
       deletedAt: row.deletedAt,
       purgeAt: toIso(

@@ -181,7 +181,10 @@ test("TiDB reads open no transaction and transaction bodies stay sequential", ()
 
 test("order hydration and user locking stay safe inside a transaction", () => {
   const orders = stripJsComments(readApp("src/server/modules/orders.ts"));
-  const sequential = functionSource(orders, "export function hydrateOrders(");
+  const sequential = functionSource(
+    orders,
+    "export async function hydrateOrders(",
+  );
   expect(sequential).toContain("db: Db,");
   expect(sequential).not.toContain("Promise.all(");
 

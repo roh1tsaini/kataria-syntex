@@ -29,10 +29,10 @@ const TASK_PARAM = "task";
 const MANAGER_PAGES: ReadonlySet<string> = new Set(["/logs", "/users"]);
 
 /** Task layers that change records. Every other layer only shows one. */
-const EDIT_TASK = /^(?:new|form|form:.*|edit:.*|draft:.*)$/;
+const EDIT_TASK = /^(?:new|edit:.*|draft:.*)$/;
 /** On Challans, layers named for a job work record follow Job work access. */
 const JOB_WORK_TASK = /^job(?:-edit)?:/;
-const CHALLAN_TYPE_TASK = /^types?(?:$|:|-new$)/;
+const CHALLAN_TYPE_TASK = /^types?(?:$|:|-new$|-edit:)/;
 
 /** Addresses without an owner here (Home, Settings) are open to everyone. A
  *  missing user means the profile is not known yet, so nothing is hidden. */

@@ -166,7 +166,6 @@ function createCustomItemRow(packType: PackType = "box"): ChallanItemDraft {
     skipTareIds: [],
     packType,
     orderId: null,
-    orderLineId: null,
     lotId: null,
   };
 }
@@ -190,7 +189,6 @@ function createBlankDeliveryGroup(): DeliveryGroup {
   return {
     key: randomId(),
     orderId: null,
-    orderLineId: null,
     orderNo: "",
     partyName: "",
     denier: "",
@@ -208,7 +206,7 @@ function createBlankDeliveryGroup(): DeliveryGroup {
 }
 
 function isGroupBlankStandalone(group: DeliveryGroup): boolean {
-  if (group.orderLineId || group.lotId) return false;
+  if (group.orderId || group.lotId) return false;
   if (group.denier.trim() || group.colorId || group.lotNo.trim()) return false;
   return group.boxes.every(
     (box) =>
@@ -304,7 +302,7 @@ async function buildGroupFromOrderRow(
     const lotsPage = await listJobWorkLots(
       {
         company: companyId,
-        orderLine: row.id,
+        order: row.id,
         state: "all",
         unassigned: false,
       },
@@ -321,8 +319,7 @@ async function buildGroupFromOrderRow(
   });
   const baseGroup: DeliveryGroup = {
     key: randomId(),
-    orderId: row.orderId,
-    orderLineId: row.id,
+    orderId: row.id,
     orderNo: row.orderNo,
     partyName: row.partyName,
     denier: row.denier,
@@ -347,10 +344,10 @@ async function buildGroupFromOrderRow(
 function groupsFromSavedRows(
   rows: readonly ChallanItemDraft[],
   tareItems: readonly TareItemSnapshot[],
-  originalFinishLineIds: readonly string[],
+  originalFinishOrderIds: readonly string[],
   isEdit: boolean,
 ): DeliveryGroup[] {
-  const finishedSet = new Set(originalFinishLineIds);
+  const finishedSet = new Set(originalFinishOrderIds);
   const grouped = groupChallanRows(rows);
   if (!grouped.length) return [createBlankDeliveryGroup()];
   return grouped.map((g) => {
@@ -376,7 +373,6 @@ function groupsFromSavedRows(
     return {
       key: randomId(),
       orderId: g.orderId,
-      orderLineId: g.orderLineId,
       orderNo: "",
       partyName: "",
       denier: g.denier,
@@ -387,7 +383,7 @@ function groupsFromSavedRows(
       returnedLots: [],
       progress: null,
       priorThisChallan: { cones: priorCones, netKg: roundKg(priorNetKg) },
-      finishRow: Boolean(g.orderLineId && finishedSet.has(g.orderLineId)),
+      finishRow: Boolean(g.orderId && finishedSet.has(g.orderId)),
       finishManual: isEdit,
       boxes,
     };
@@ -892,9 +888,9 @@ export function ChallanForm({
   );
 
   // Delivery grouped state (for challanType === "delivery")
-  const originalFinishLineIds = useMemo(
-    () => initialDraft?.finishLineIds ?? [],
-    [initialDraft?.finishLineIds],
+  const originalFinishOrderIds = useMemo(
+    () => initialDraft?.finishOrderIds ?? [],
+    [initialDraft?.finishOrderIds],
   );
   const [deliveryGroups, setDeliveryGroups] = useState<DeliveryGroup[]>(() => {
     const sourceRows = draftFields?.rows ?? initialDraft?.rows ?? [];
@@ -902,7 +898,7 @@ export function ChallanForm({
       return groupsFromSavedRows(
         sourceRows,
         draftFields?.tareItems ?? initialDraft?.tareItems ?? [],
-        initialDraft?.finishLineIds ?? [],
+        initialDraft?.finishOrderIds ?? [],
         Boolean(initialDraft),
       );
     }
@@ -929,7 +925,6 @@ export function ChallanForm({
         ...row,
         key: row.key || randomId(),
         orderId: null,
-        orderLineId: null,
         lotId: null,
       }));
     }
@@ -981,7 +976,7 @@ export function ChallanForm({
     () =>
       prefillActive ||
       challanType !== "delivery" ||
-      !deliveryGroups.some((group) => Boolean(group.orderLineId)),
+      !deliveryGroups.some((group) => Boolean(group.orderId)),
   );
   const shouldFocusFirstGrossRef = useRef(prefillActive);
   const formRef = useRef<HTMLFormElement>(null);
@@ -997,7 +992,7 @@ export function ChallanForm({
     [],
   );
 
-  // Load prefilled order rows when opened with `?rows=<ids>`.
+  // Load prefilled orders when opened with `?rows=<ids>`.
   useEffect(() => {
     if (!prefillActive) return;
     const controller = new AbortController();
@@ -1012,7 +1007,7 @@ export function ChallanForm({
         ]);
         if (!live) return;
         if (!matched.length) {
-          setPrefillNotice("Could not find those order rows.");
+          setPrefillNotice("Could not find those orders.");
           setPrefillDone(true);
           return;
         }
@@ -1053,7 +1048,7 @@ export function ChallanForm({
         setPrefillDone(true);
       } catch {
         if (!live) return;
-        setPrefillNotice("Could not load the selected order rows.");
+        setPrefillNotice("Could not load the selected orders.");
         setPrefillDone(true);
       }
     })();
@@ -1081,16 +1076,14 @@ export function ChallanForm({
     focusBoxField(firstGroup.key, firstBox.key, "grossKg");
   }, [holdingFormFrame, deliveryGroups, focusBoxField]);
 
-  // Hydrate live order row progress and returned lots when editing a saved challan
-  // or reopening a draft whose rows link to order lines.
+  // Hydrate live order progress and returned lots when editing a saved challan
+  // or reopening a draft whose rows link to orders.
   const hydratedEditRef = useRef(false);
   useEffect(() => {
     if (hydratedEditRef.current || prefillActive || challanType !== "delivery")
       return;
     const linkedIds = [
-      ...new Set(
-        deliveryGroups.flatMap((g) => (g.orderLineId ? [g.orderLineId] : [])),
-      ),
+      ...new Set(deliveryGroups.flatMap((g) => (g.orderId ? [g.orderId] : []))),
     ];
     if (!linkedIds.length) {
       hydratedEditRef.current = true;
@@ -1106,42 +1099,42 @@ export function ChallanForm({
           linkedIds,
           controller.signal,
         );
-        const byLine = new Map(orderRows.map((row) => [row.id, row]));
-        const lotsByLine = new Map<string, DeliveryGroup["returnedLots"]>();
+        const byOrder = new Map(orderRows.map((row) => [row.id, row]));
+        const lotsByOrder = new Map<string, DeliveryGroup["returnedLots"]>();
         await Promise.all(
-          linkedIds.map(async (lineId) => {
+          linkedIds.map(async (orderId) => {
             try {
               const page = await listJobWorkLots(
                 {
                   company: companyId,
-                  orderLine: lineId,
+                  order: orderId,
                   state: "all",
                   unassigned: false,
                 },
                 undefined,
                 controller.signal,
               );
-              lotsByLine.set(
-                lineId,
+              lotsByOrder.set(
+                orderId,
                 page.lots.filter((lot) => lot.hasReturn),
               );
             } catch {
-              lotsByLine.set(lineId, []);
+              lotsByOrder.set(orderId, []);
             }
           }),
         );
         if (!live) return;
         setDeliveryGroups((current) =>
           current.map((group) => {
-            if (!group.orderLineId) return group;
-            const row = byLine.get(group.orderLineId);
+            if (!group.orderId) return group;
+            const row = byOrder.get(group.orderId);
             if (!row) return group;
             return {
               ...group,
               orderNo: row.orderNo,
               partyName: row.partyName,
               progress: row.progress,
-              returnedLots: lotsByLine.get(group.orderLineId) ?? [],
+              returnedLots: lotsByOrder.get(group.orderId) ?? [],
             };
           }),
         );
@@ -1252,7 +1245,7 @@ export function ChallanForm({
   // Keep finishRow synced with suggestFinished while user has not flipped it manually.
   const applyAutoFinish = useCallback(
     (group: DeliveryGroup, nextTareItems: readonly TareItemSnapshot[]) => {
-      if (!group.orderLineId || !group.progress || group.finishManual) {
+      if (!group.orderId || !group.progress || group.finishManual) {
         return group;
       }
       const summary = groupProgressSummary(group, nextTareItems);
@@ -1277,7 +1270,7 @@ export function ChallanForm({
       challanType === "delivery"
         ? deliveryGroups.map((g) => ({
             key: g.key,
-            orderLineId: g.orderLineId,
+            orderId: g.orderId,
             lotId: g.lotId,
             lotNo: g.lotNo,
             denier: g.denier,
@@ -1388,16 +1381,14 @@ export function ChallanForm({
   const reopenCount = useMemo(
     () =>
       initialDraft && challanType === "delivery"
-        ? reopenCountForEdit(originalFinishLineIds, deliveryGroups)
+        ? reopenCountForEdit(originalFinishOrderIds, deliveryGroups)
         : 0,
-    [initialDraft, challanType, originalFinishLineIds, deliveryGroups],
+    [initialDraft, challanType, originalFinishOrderIds, deliveryGroups],
   );
 
   const selectedOrderLineIds = useMemo(
     () =>
-      new Set(
-        deliveryGroups.flatMap((g) => (g.orderLineId ? [g.orderLineId] : [])),
-      ),
+      new Set(deliveryGroups.flatMap((g) => (g.orderId ? [g.orderId] : []))),
     [deliveryGroups],
   );
 
@@ -1521,7 +1512,7 @@ export function ChallanForm({
     (row: OrderRowItem) => {
       if (selectedOrderLineIds.has(row.id)) {
         setDeliveryGroups((current) => {
-          const next = current.filter((g) => g.orderLineId !== row.id);
+          const next = current.filter((g) => g.orderId !== row.id);
           return next.length ? next : [createBlankDeliveryGroup()];
         });
         return;
@@ -1531,7 +1522,7 @@ export function ChallanForm({
       }
       void buildGroupFromOrderRow(companyId, row, tareItems).then((group) => {
         setDeliveryGroups((current) => {
-          if (current.some((g) => g.orderLineId === row.id)) return current;
+          if (current.some((g) => g.orderId === row.id)) return current;
           const nonBlank = current.filter((g) => !isGroupBlankStandalone(g));
           return [...nonBlank, group];
         });
@@ -1697,7 +1688,6 @@ export function ChallanForm({
           skipTareIds: box.skipTareIds,
           packType: box.packType,
           orderId: group.orderId,
-          orderLineId: group.orderLineId,
           lotId: group.lotId,
           lotKey: useLotKey ? group.key : null,
         });
@@ -1715,7 +1705,6 @@ export function ChallanForm({
         : customRows.map((row) => ({
             ...row,
             orderId: null,
-            orderLineId: null,
             lotId: null,
             colorLabel: row.colorId
               ? (colorNameById.get(row.colorId) ?? row.colorLabel)
@@ -1836,7 +1825,7 @@ export function ChallanForm({
         }
       }
       if (visibleDeliveryGroups.length === 0) {
-        allMessages.push("Choose an order row or add yarn.");
+        allMessages.push("Choose an order or add yarn.");
       }
       setHeaderErrors(nextHeader);
       setDeliveryGroupDenierErrors(nextDenierErrors);
@@ -1855,7 +1844,6 @@ export function ChallanForm({
         : customRows.map((row) => ({
             ...row,
             orderId: null,
-            orderLineId: null,
             lotId: null,
             grossKg: formatKgInput(parseWeightField(row.grossKg) ?? 0),
             packingTareKg: packingTareToSave(row.packingTareKg),
@@ -1863,12 +1851,12 @@ export function ChallanForm({
               ? (colorNameById.get(row.colorId) ?? row.colorLabel)
               : "",
           }));
-    const finishLineIds =
+    const finishOrderIds =
       challanType === "delivery"
         ? [
             ...new Set(
               deliveryGroups.flatMap((group) =>
-                group.orderLineId && group.finishRow ? [group.orderLineId] : [],
+                group.orderId && group.finishRow ? [group.orderId] : [],
               ),
             ),
           ]
@@ -1896,7 +1884,7 @@ export function ChallanForm({
         fields: parsed.data,
         revision: initialDraft?.revision ?? null,
         reason,
-        finishLineIds,
+        finishOrderIds,
         ...(draftRecord ? { draftId: draftRecord.id } : {}),
       },
       async (body, reference) => {
@@ -1971,7 +1959,7 @@ export function ChallanForm({
     isGroupBlankStandalone(deliveryGroups[0]);
   const visibleDeliveryGroups = hideBlankStarterCard ? [] : deliveryGroups;
   const formTitle = initialDraft
-    ? slashTitle("Edit challan", initialDraft.challanNo)
+    ? slashTitle(initialDraft.challanNo, "Edit")
     : draftRecord
       ? "Edit challan draft"
       : slashTitle("New challan", chosenType?.nextChallanNo ?? "…");
@@ -2091,9 +2079,9 @@ export function ChallanForm({
                   partyId: undefined,
                 }));
                 if (id !== partyId) {
-                  // Drop order rows from a previous party when switching party.
+                  // Drop orders from a previous party when switching party.
                   setDeliveryGroups((current) => {
-                    const remaining = current.filter((g) => !g.orderLineId);
+                    const remaining = current.filter((g) => !g.orderId);
                     return remaining.length
                       ? remaining
                       : [createBlankDeliveryGroup()];

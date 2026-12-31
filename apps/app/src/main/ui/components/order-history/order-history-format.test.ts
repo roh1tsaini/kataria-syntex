@@ -1,29 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import type { OrderRowProgress } from "@kataria-syntex/shared/flow-core";
 import type { JobWorkLotStateRecord } from "@kataria-syntex/shared/job-work-flow";
-import { slashTitle } from "@/ui/components/heading-text";
 import {
   NOT_COUNTED_LABEL,
-  buildOrderHistoryEvents,
+  buildOrderHistoryRows,
   computeOrderRowLeft,
-  computeOrderSummaryTotals,
-  formatHistoryGood,
-  formatHistoryQty,
-  formatWeightDiff,
-  historyRowSubtitle,
-  historyRowTitle,
   type OrderHistoryRow,
 } from "./order-history-format";
 
 const baseRow: OrderHistoryRow = {
-  id: "line-1",
-  orderId: "ord-1",
+  id: "ord-1",
   date: "2026-12-01",
-  refNo: "ORD-1",
-  partyName: "Shah Textiles",
   denier: "150/48",
   colorId: "color-1",
   colorName: "Red",
+  jobWorkerName: "Surat Dye Works",
   orderedCones: 100,
   orderedKg: 100,
   sentCones: 100,
@@ -43,92 +33,8 @@ const baseRow: OrderHistoryRow = {
   stage: "ready",
 };
 
-const emptyProgress: OrderRowProgress = {
-  orderedCones: 100,
-  orderedKg: 100,
-  sentCones: 0,
-  sentKg: 0,
-  toSendCones: 100,
-  toSendKg: 100,
-  pendingCones: 0,
-  pendingKg: 0,
-  goodCones: 0,
-  goodKg: 0,
-  readyCones: 0,
-  readyKg: 0,
-  rejectedCones: 0,
-  rejectedOpenCones: 0,
-  lostCones: 0,
-  lostKg: 0,
-  deliveredCones: 0,
-  deliveredKg: 0,
-  counted: true,
-  hasReturn: false,
-  hasOpenLot: false,
-};
-
-describe("order history formatting", () => {
-  test("shows cones first and kg second and quieter", () => {
-    expect(formatHistoryQty(100, 99.5)).toEqual({
-      primary: "100",
-      secondary: "99.5 kg",
-      muted: false,
-    });
-    expect(formatHistoryQty(0, 700).primary).toBe("700 kg");
-    expect(formatHistoryQty(null, 50)).toEqual({
-      primary: "50 kg",
-      secondary: null,
-      muted: false,
-    });
-  });
-
-  test("shows Not counted for unknown values instead of zero", () => {
-    expect(
-      formatHistoryGood({
-        ...baseRow,
-        goodCones: 0,
-        goodKg: 0,
-        counted: false,
-      }),
-    ).toEqual({
-      primary: NOT_COUNTED_LABEL,
-      secondary: null,
-      muted: true,
-    });
-    expect(
-      formatHistoryGood({
-        ...baseRow,
-        goodCones: 40,
-        goodKg: 0,
-        counted: false,
-      }),
-    ).toEqual({
-      primary: "40",
-      secondary: NOT_COUNTED_LABEL,
-      muted: false,
-    });
-    expect(formatWeightDiff(null)).toEqual({
-      text: "-",
-      muted: true,
-    });
-    expect(formatWeightDiff(null, { uncounted: true })).toEqual({
-      text: NOT_COUNTED_LABEL,
-      muted: true,
-    });
-  });
-
-  test("omits blank color and formats title", () => {
-    expect(
-      historyRowSubtitle({
-        ...baseRow,
-        colorId: null,
-        colorName: "Undyed",
-      }),
-    ).toBe("150/48");
-    expect(historyRowTitle(baseRow)).toBe(slashTitle("ORD-1", "Shah Textiles"));
-  });
-
-  test("computes left quantity and summary totals excluding cancelled lines", () => {
+describe("order history rows", () => {
+  test("computes left quantity for open, completed and cancelled orders", () => {
     expect(computeOrderRowLeft("open", 100, 200, 40, 80)).toEqual({
       leftCones: 60,
       leftKg: 120,
@@ -141,56 +47,9 @@ describe("order history formatting", () => {
       leftCones: null,
       leftKg: null,
     });
-
-    const totals = computeOrderSummaryTotals([
-      {
-        status: "open",
-        targetCones: 100,
-        targetKg: 100,
-        progress: {
-          ...emptyProgress,
-          sentCones: 100,
-          sentKg: 100,
-          goodCones: 80,
-          goodKg: 79.1,
-          rejectedOpenCones: 4,
-          lostCones: 2,
-          lostKg: 2,
-          deliveredCones: 50,
-          deliveredKg: 49.5,
-          hasReturn: true,
-        },
-        weightDiffKg: 1.5,
-      },
-      {
-        status: "cancelled",
-        targetCones: 50,
-        targetKg: 50,
-        progress: {
-          ...emptyProgress,
-          orderedCones: 50,
-          orderedKg: 50,
-        },
-        weightDiffKg: 5,
-      },
-    ]);
-    expect(totals).toMatchObject({
-      orderedCones: 100,
-      orderedKg: 100,
-      sentCones: 100,
-      goodCones: 80,
-      rejectedOpenCones: 4,
-      lostCones: 2,
-      deliveredCones: 50,
-      leftCones: 50,
-      leftKg: 50.5,
-      weightDiffKg: 1.5,
-      counted: true,
-      hasReturn: true,
-    });
   });
 
-  test("orders history events chronologically with links", () => {
+  test("builds oldest-first event rows with separate reject row and links", () => {
     const lot1: JobWorkLotStateRecord = {
       id: "lot-1",
       recordId: "rec-1",
@@ -228,10 +87,15 @@ describe("order history formatting", () => {
       allocations: [
         {
           orderId: "ord-1",
-          orderLineId: "line-1",
           orderNo: "ORD-1",
           partyName: "Shah Textiles",
-          cones: 80,
+          cones: 50,
+        },
+        {
+          orderId: "ord-2",
+          orderNo: "ORD-2",
+          partyName: "Shah Textiles",
+          cones: 30,
         },
       ],
       redyeOf: [],
@@ -257,6 +121,8 @@ describe("order history formatting", () => {
       challanNo: null,
       makeChallan: false,
       lotNo: "104",
+      jobWorkerId: "worker-2",
+      jobWorkerName: "Om Dyeing",
       date: "2026-12-06",
       sentCones: 6,
       sentKg: null,
@@ -279,7 +145,7 @@ describe("order history formatting", () => {
       redyeOf: [{ lotId: "lot-1", lotNo: "102", cones: 6 }],
       returns: [],
     };
-    const events = buildOrderHistoryEvents({
+    const rows = buildOrderHistoryRows({
       row: baseRow,
       lots: [lot1],
       forwardRedyes: [redyeLot],
@@ -292,17 +158,115 @@ describe("order history formatting", () => {
           netKg: 49.5,
         },
       ],
+      linkedRecords: [
+        {
+          kind: "job_work",
+          id: "rec-1",
+          number: "JW1-1",
+          date: "2026-12-03",
+          partyName: "Surat Dye Works",
+          status: "returned",
+          netKg: 80,
+          cones: 80,
+        },
+        {
+          kind: "challan",
+          id: "dc-extra",
+          number: "DC1-2",
+          date: "2026-12-09",
+          partyName: "Shah Textiles",
+          status: "delivered",
+          netKg: 10,
+          cones: 10,
+        },
+      ],
     });
-    expect(events.map((event) => event.kind)).toEqual([
-      "order",
-      "send",
-      "return",
-      "redye",
-      "delivery",
+    expect(rows.map((item) => item.what)).toEqual([
+      "Ordered",
+      "Sent",
+      "Returned",
+      "Rejected",
+      "Sent for re-dyeing",
+      "Delivered",
+      "Delivered",
     ]);
-    expect(events[0]?.links[0]?.to).toBe("/orders?task=detail:ord-1");
-    expect(events[1]?.links[0]?.to).toBe("/job-work?task=view:rec-1");
-    expect(events[3]?.links[0]?.to).toBe("/job-work?task=view:rec-2");
-    expect(events[4]?.links[0]?.to).toBe("/challans?task=view:dc-1");
+    expect(rows[0]?.href).toBeNull();
+    expect(rows[1]?.recordLabel).toBe("JW1-1");
+    expect(rows[1]?.href).toBe("/job-work?task=view:rec-1");
+    expect(rows[1]?.note).toBe("Lot 102 · 50 of 80 cones");
+    expect(rows[2]?.cones).toBe(70);
+    expect(rows[2]?.weightKg).toBe(69.3);
+    expect(rows[2]?.note).toBe("Lot 102 · Patchy shade");
+    expect(rows[3]?.cones).toBe(10);
+    expect(rows[3]?.danger).toBe(true);
+    expect(rows[4]?.recordLabel).toBe("Lot 104");
+    expect(rows[4]?.note).toBe("From Lot 102 · Om Dyeing");
+    expect(rows[5]?.href).toBe("/challans?task=view:dc-1");
+    expect(rows[6]?.recordLabel).toBe("DC1-2");
+    expect(rows[6]?.href).toBe("/challans?task=view:dc-extra");
+  });
+
+  test("marks uncounted returns clearly without printing zero", () => {
+    const lot: JobWorkLotStateRecord = {
+      id: "lot-u",
+      recordId: "rec-u",
+      challanNo: "JW1-9",
+      makeChallan: true,
+      position: 0,
+      lotNo: "109",
+      denier: "150/48",
+      colorId: null,
+      colorLabel: "",
+      jobWorkerId: "worker-1",
+      jobWorkerName: "Surat Dye Works",
+      date: "2026-12-02",
+      sentCones: 40,
+      sentKg: null,
+      isRedye: false,
+      closedAt: "2026-12-04T09:00:00.000Z",
+      lostCones: 0,
+      lostKg: 0,
+      rejectsRemovedCones: 0,
+      state: "returned",
+      counted: false,
+      hasReturn: true,
+      returnedCones: null,
+      returnedKg: null,
+      goodCones: null,
+      goodKg: null,
+      rejectedCones: 0,
+      rejectedKg: 0,
+      pendingCones: 0,
+      pendingKg: 0,
+      availableRejectsCones: 0,
+      weightDiffKg: null,
+      redyedFromCones: 0,
+      allocations: [],
+      redyeOf: [],
+      returns: [
+        {
+          id: "ret-u",
+          lotId: "lot-u",
+          date: "2026-12-04",
+          cones: null,
+          kg: null,
+          rejectedCones: 0,
+          rejectedKg: 0,
+          note: "",
+          createdBy: "u-1",
+          createdAt: "2026-12-04T09:00:00.000Z",
+        },
+      ],
+    };
+    const rows = buildOrderHistoryRows({
+      row: baseRow,
+      lots: [lot],
+      forwardRedyes: [],
+      deliveries: [],
+    });
+    const returned = rows.find((item) => item.what === "Returned");
+    expect(returned?.cones).toBeNull();
+    expect(returned?.weightKg).toBeNull();
+    expect(returned?.note).toContain(NOT_COUNTED_LABEL);
   });
 });

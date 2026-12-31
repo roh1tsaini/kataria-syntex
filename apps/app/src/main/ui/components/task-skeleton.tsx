@@ -14,7 +14,6 @@ import type {
 } from "@kataria-syntex/shared/job-work-flow";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { masterKindSchema } from "@kataria-syntex/shared/masters";
-import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
@@ -26,11 +25,16 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import {
   ChallanDetailsSkeleton,
+  ChallanTypeDetailsSkeleton,
   ChallanTypeFormSkeleton,
   ChallanTypesSkeleton,
+  ColorRecipeDetailsSkeleton,
+  ColorRecipeFormSkeleton,
+  OrderSettingsSkeleton,
   FormLayerSkeleton,
   JobWorkDetailsSkeleton,
-  MasterLoadingDialog,
+  MasterDetailsSkeleton,
+  MasterFormSkeleton,
   OrderDetailsPhoneSkeleton,
   OrderDetailsWindowSkeleton,
   UserDetailsSkeleton,
@@ -55,10 +59,9 @@ function cachedOrderTitle(
     id,
   ]);
   if (detail) {
-    const number = formatOrderNumber(detail.number);
     return editing
-      ? slashTitle("Edit order", number)
-      : slashTitle(number, detail.partyName);
+      ? slashTitle(detail.orderNo, "Edit")
+      : slashTitle(detail.orderNo, detail.partyName);
   }
   const listEntries = appQueryClient.getQueriesData<{
     pages?: { orders: OrderRecord[] }[];
@@ -67,10 +70,9 @@ function cachedOrderTitle(
     for (const page of data?.pages ?? []) {
       const order = page.orders.find((item) => item.id === id);
       if (order) {
-        const number = formatOrderNumber(order.number);
         return editing
-          ? slashTitle("Edit order", number)
-          : slashTitle(number, order.partyName);
+          ? slashTitle(order.orderNo, "Edit")
+          : slashTitle(order.orderNo, order.partyName);
       }
     }
   }
@@ -79,11 +81,11 @@ function cachedOrderTitle(
   }>({ queryKey: ["orders", account, companyId, "rows"] });
   for (const [, data] of rowEntries) {
     for (const page of data?.pages ?? []) {
-      const row = page.rows.find((item) => item.orderId === id);
+      const row = page.rows.find((item) => item.id === id);
       if (row) {
         return editing
-          ? `Edit ${row.orderNo}`
-          : `${row.orderNo} · ${row.partyName}`;
+          ? slashTitle(row.orderNo, "Edit")
+          : slashTitle(row.orderNo, row.partyName);
       }
     }
   }
@@ -216,14 +218,18 @@ export function TaskSkeleton({
     );
   if (route === "/orders") {
     const title = cachedOrderTitle(account, companyId, taskId, editing);
-    if (kind === "new" || editing)
+    if (kind === "new")
       return (
+        <FormLayerSkeleton form="order" title="New order" onBack={onBack} />
+      );
+    if (editing)
+      return over(
         <FormLayerSkeleton
           form="order"
-          title={editing ? title : "New order"}
-          editing={editing}
+          title={title}
+          editing
           onBack={onBack}
-        />
+        />,
       );
     if (kind === "detail")
       return over(
@@ -233,13 +239,20 @@ export function TaskSkeleton({
           <OrderDetailsPhoneSkeleton title={title} onBack={onBack} />
         ),
       );
+    if (kind === "settings")
+      return over(<OrderSettingsSkeleton onBack={onBack} />);
   }
   if (route === "/challans" || route === "/job-work") {
     if (kind === "types") return over(<ChallanTypesSkeleton onBack={onBack} />);
-    if (kind === "type-new" || kind === "type")
+    if (kind === "type-new" || kind === "type-edit")
       return over(
-        <ChallanTypeFormSkeleton editing={kind === "type"} onBack={onBack} />,
+        <ChallanTypeFormSkeleton
+          editing={kind === "type-edit"}
+          onBack={onBack}
+        />,
       );
+    if (kind === "type")
+      return over(<ChallanTypeDetailsSkeleton onBack={onBack} />);
     if (kind === "new") {
       const handoff = readChallanHandoff(params);
       const customParam = params.get("type") === "custom" ? "custom" : null;
@@ -281,7 +294,7 @@ export function TaskSkeleton({
       const record = cachedJobWork(account, companyId, taskId);
       const title = record
         ? record.challanNo
-          ? slashTitle("Edit job work", record.challanNo)
+          ? slashTitle(record.challanNo, "Edit")
           : "Edit job work"
         : undefined;
       return (
@@ -299,9 +312,7 @@ export function TaskSkeleton({
       return (
         <FormLayerSkeleton
           form={workFormForChallanType(record?.challanType)}
-          title={
-            record ? slashTitle("Edit challan", record.challanNo) : undefined
-          }
+          title={record ? slashTitle(record.challanNo, "Edit") : undefined}
           editing
           onBack={onBack}
         />
@@ -338,23 +349,32 @@ export function TaskSkeleton({
       );
     }
   }
-  if (route === "/masters" && kind === "form") {
+  if (route === "/masters") {
     const parsedKind = masterKindSchema.safeParse(params.get("list"));
     const masterKind = parsedKind.success ? parsedKind.data : "company";
     const list =
       MASTER_LISTS.find((item) => item.kind === masterKind) ?? MASTER_LISTS[0];
-    const editingMaster = Boolean(taskId);
-    return (
-      <>
-        {page}
-        <MasterLoadingDialog
+    if (kind === "new" || editing) {
+      return over(
+        <MasterFormSkeleton
           kind={masterKind}
-          editing={editingMaster}
-          title={`${editingMaster ? "Edit" : "Add"} ${list.singular}`}
+          editing={editing}
+          title={editing ? undefined : `Add ${list.singular}`}
           onBack={onBack}
-        />
-      </>
-    );
+        />,
+      );
+    }
+    if (kind === "view") {
+      return over(<MasterDetailsSkeleton kind={masterKind} onBack={onBack} />);
+    }
+  }
+  if (route === "/color-recipes") {
+    if (kind === "new" || editing)
+      return over(
+        <ColorRecipeFormSkeleton editing={editing} onBack={onBack} />,
+      );
+    if (kind === "view")
+      return over(<ColorRecipeDetailsSkeleton onBack={onBack} />);
   }
   if (route === "/users") {
     if (kind === "new" || editing)

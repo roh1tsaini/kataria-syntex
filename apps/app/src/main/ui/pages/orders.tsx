@@ -24,10 +24,7 @@ import {
   type InfiniteData,
 } from "@tanstack/react-query";
 import { fmtDay } from "@kataria-syntex/shared/format";
-import {
-  formatOrderNumber,
-  type OrderStatus,
-} from "@kataria-syntex/shared/orders-core";
+import { type OrderStatus } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -56,7 +53,6 @@ import {
   useWorkLayers,
   WORK_LAYER_PARAM,
 } from "@/ui/lib/work-layers";
-import { useWorkTabLabel } from "@/ui/lib/work-tab-label";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
@@ -69,14 +65,14 @@ import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { OrdersListSkeleton } from "@/ui/components/flow-skeletons";
 import { slashTitle } from "@/ui/components/heading-text";
-import { LoadingButton } from "@/ui/components/loading-button";
 import {
-  orderItemsShort,
+  orderYarnLabel,
   orderTotalOrdered,
 } from "@/ui/components/order-board/order-row-helpers";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { PageSettingsButton } from "@/ui/components/page-settings-button";
 import {
   RegisterActions,
   RegisterCard,
@@ -97,15 +93,6 @@ import {
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/ui/components/ui/alert-dialog";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -127,6 +114,7 @@ import {
   FormLayerSkeleton,
   OrderDetailsPhoneSkeleton,
   OrderDetailsWindowSkeleton,
+  OrderSettingsSkeleton,
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
@@ -150,22 +138,37 @@ const OrderNotAvailablePage = lazyRoute(() =>
     default: module.OrderNotAvailablePage,
   })),
 );
+const OrderSettingsPage = lazyRoute(() =>
+  import("@/ui/components/order-settings").then((module) => ({
+    default: module.OrderSettingsPage,
+  })),
+);
 const preloadOrderDetails = () => {
   void OrderDetailsPage.preload().catch(() => {});
 };
+const preloadOrderSettings = () => {
+  void OrderSettingsPage.preload().catch(() => {});
+};
 const ORDER_LAYERS = [OrderForm, OrderDetailsPage];
 
-type Layer = { kind: "new" } | { kind: "detail" | "edit"; id: string };
+type Layer =
+  | { kind: "new" }
+  | { kind: "settings" }
+  | { kind: "detail" | "edit"; id: string };
 
 const stack = createWorkLayers<Layer>(
   (part) => {
     if (part === "new") return { kind: "new" };
+    if (part === "settings") return { kind: "settings" };
     const match = /^(detail|edit):(.+)$/.exec(part);
     return match && isWorkLayerId(match[2])
       ? { kind: match[1] as "detail" | "edit", id: match[2] }
       : null;
   },
-  (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
+  (layer) =>
+    layer.kind === "new" || layer.kind === "settings"
+      ? layer.kind
+      : `${layer.kind}:${layer.id}`,
 );
 
 const ORDER_STATUS_DEFS: readonly { id: OrderStatus; label: string }[] = [
@@ -180,7 +183,7 @@ const STATUS_EMPTY: Record<OrderStatus, string> = {
   cancelled: "No cancelled orders",
 };
 
-const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
+const orderName = (row: OrderRecord) => row.orderNo;
 
 type SortKey = "date" | "due" | "party" | "number";
 const sortOptions: RegisterSortOption<SortKey>[] = [
@@ -201,19 +204,15 @@ const sortOptions: RegisterSortOption<SortKey>[] = [
 ];
 
 function canTransitionOrder(order: OrderRecord, target: OrderStatus): boolean {
-  if (target === "completed")
-    return order.lines.some((line) => line.status === "open");
-  if (target === "cancelled")
-    return order.lines.some((line) => line.status !== "cancelled");
-  return order.lines.some(
-    (line) => line.status === "completed" || line.status === "cancelled",
-  );
+  if (target === "completed") return order.status === "open";
+  if (target === "cancelled") return order.status !== "cancelled";
+  return order.status === "completed" || order.status === "cancelled";
 }
 
 function unsupportedOrderDropReason(target: OrderStatus): string {
   if (target === "completed") return "Only open orders can be completed.";
   if (target === "cancelled") return "This order is already cancelled.";
-  return "Only orders with completed or cancelled lines can be reopened.";
+  return "Only completed or cancelled orders can be reopened.";
 }
 
 function transitionActionLabel(target: OrderStatus): string {
@@ -318,7 +317,7 @@ const OrdersCardList = memo(function OrdersCardList({
                     )}
                   </div>
                 </div>
-                <p className="orders-card-items">{orderItemsShort(row)}</p>
+                <p className="orders-card-items">{orderYarnLabel(row)}</p>
                 <p className="orders-card-meta">
                   <span className="tabular-nums">{fmtDay(row.date)}</span>
                   {row.dueDate && (
@@ -383,7 +382,7 @@ const OrdersTableList = memo(function OrdersTableList({
     >
       <div className="orders-list-header-row" role="row">
         <span role="columnheader">Order / party</span>
-        <span role="columnheader">Items</span>
+        <span role="columnheader">Yarn</span>
         <span role="columnheader">Dates</span>
         <span role="columnheader" className="orders-list-num">
           Ordered
@@ -428,7 +427,7 @@ const OrdersTableList = memo(function OrdersTableList({
                   {link(row)}
                 </div>
                 <div className="orders-list-cell-items" role="cell">
-                  {orderItemsShort(row)}
+                  {orderYarnLabel(row)}
                 </div>
                 <div className="orders-list-cell-dates" role="cell">
                   <span className="tabular-nums">{fmtDay(row.date)}</span>
@@ -548,12 +547,6 @@ export function OrdersPage() {
   const [mastersError, setMastersError] = useState<string | null>(null);
   const [statusPickerOrder, setStatusPickerOrder] =
     useState<OrderRecord | null>(null);
-  const [cancelScopeOrder, setCancelScopeOrder] = useState<OrderRecord | null>(
-    null,
-  );
-  const [cancelBusy, setCancelBusy] = useState<"remaining" | "all" | null>(
-    null,
-  );
   const [reasonDraft, setReasonDraft] =
     useState<OrderCompletionReasonDraft | null>(null);
   const consumeReasonDraft = useCallback(() => setReasonDraft(null), []);
@@ -636,7 +629,9 @@ export function OrdersPage() {
   const detailIds = useMemo(
     () => [
       ...new Set(
-        layers.flatMap((layer) => (layer.kind === "new" ? [] : [layer.id])),
+        layers.flatMap((layer) =>
+          layer.kind === "detail" || layer.kind === "edit" ? [layer.id] : [],
+        ),
       ),
     ],
     [layers],
@@ -667,15 +662,10 @@ export function OrdersPage() {
   );
   const topLayer = layers[layers.length - 1];
   const topDetail =
-    topLayer && topLayer.kind !== "new"
+    topLayer && (topLayer.kind === "detail" || topLayer.kind === "edit")
       ? detailById.get(topLayer.id)?.data
       : undefined;
   const topRecord = topDetail?.companyId === companyId ? topDetail : undefined;
-  useWorkTabLabel(
-    topLayer?.kind === "detail" && topRecord
-      ? `Order ${formatOrderNumber(topRecord.number)}`
-      : null,
-  );
 
   const refresh = useCallback(() => {
     if (!companyId) {
@@ -707,27 +697,37 @@ export function OrdersPage() {
     [accountId, companyId],
   );
 
-  const saved = (order: OrderRecord) => {
-    cacheOrder(order);
-    replaceLayers([{ kind: "detail", id: order.id }]);
+  const saved = (savedOrders: readonly OrderRecord[]) => {
+    for (const order of savedOrders) cacheOrder(order);
+    const first = savedOrders[0];
+    const last = savedOrders[savedOrders.length - 1];
+    if (first) {
+      toastSuccess(
+        savedOrders.length > 1 && last
+          ? `${first.orderNo} to ${last.orderNo} saved`
+          : `${first.orderNo} saved`,
+      );
+    }
+    if (savedOrders.length === 1 && first) {
+      replaceLayers([{ kind: "detail", id: first.id }]);
+    } else {
+      closeLayers(0);
+    }
     refresh();
   };
 
   const recoverRowFocusRef = useRef<(id: string) => void>(() => undefined);
 
   const undoCompletedOrder = useCallback(
-    async (previousOrder: OrderRecord, completedOrder: OrderRecord) => {
+    async (completedOrder: OrderRecord) => {
       if (statusBusyRef.current) return;
       statusBusyRef.current = true;
       try {
-        const reverted = await undoOrderCompletion(
-          previousOrder,
-          completedOrder,
-        );
+        const reverted = await undoOrderCompletion(completedOrder);
         cacheOrder(reverted);
         if (reverted.status !== status) recoverRowFocusRef.current(reverted.id);
         toastSuccess(
-          `${formatOrderNumber(reverted.number)} marked ${orderStatusLabel(reverted.status).toLowerCase()}.`,
+          `${reverted.orderNo} marked ${orderStatusLabel(reverted.status).toLowerCase()}.`,
         );
         refresh();
       } catch (failure) {
@@ -745,9 +745,9 @@ export function OrdersPage() {
   );
 
   const openCompletionReason = useCallback(
-    (previousOrder: OrderRecord, completedOrder: OrderRecord) => {
+    (completedOrder: OrderRecord) => {
       cacheOrder(completedOrder);
-      setReasonDraft({ orderId: completedOrder.id, previousOrder });
+      setReasonDraft({ orderId: completedOrder.id });
       const top = layers[layers.length - 1];
       if (top?.kind !== "detail" || top.id !== completedOrder.id) {
         appendLayer({ kind: "detail", id: completedOrder.id });
@@ -757,44 +757,35 @@ export function OrdersPage() {
   );
 
   const applyOrderStatus = useCallback(
-    async (
-      order: OrderRecord,
-      target: OrderStatus,
-      cancelScope?: "remaining" | "all",
-    ) => {
+    async (order: OrderRecord, target: OrderStatus) => {
       if (statusBusyRef.current) return;
       statusBusyRef.current = true;
       try {
         const updated = await changeOrderStatus(order.companyId, order.id, {
-          target: "order",
           status: target,
           revision: order.revision,
           reason: null,
-          ...(cancelScope ? { cancelScope } : {}),
         });
         cacheOrder(updated);
         if (target !== status) recoverRowFocusRef.current(order.id);
         if (target === "completed") {
-          toast.success(
-            `${formatOrderNumber(updated.number)} marked completed.`,
-            {
-              action: {
-                label: "Undo",
-                onClick: () => {
-                  void undoCompletedOrder(order, updated);
-                },
-              },
-              secondaryAction: {
-                label: "Add reason",
-                onClick: () => {
-                  openCompletionReason(order, updated);
-                },
+          toast.success(`${updated.orderNo} marked completed.`, {
+            action: {
+              label: "Undo",
+              onClick: () => {
+                void undoCompletedOrder(updated);
               },
             },
-          );
+            secondaryAction: {
+              label: "Add reason",
+              onClick: () => {
+                openCompletionReason(updated);
+              },
+            },
+          });
         } else {
           toastSuccess(
-            `${formatOrderNumber(updated.number)} marked ${orderStatusLabel(updated.status).toLowerCase()}.`,
+            `${updated.orderNo} marked ${orderStatusLabel(updated.status).toLowerCase()}.`,
           );
         }
         refresh();
@@ -815,7 +806,7 @@ export function OrdersPage() {
         toastError(unsupportedOrderDropReason(target));
         return;
       }
-      const orderNo = formatOrderNumber(order.number);
+      const orderNo = order.orderNo;
       const pendingKg = orderPendingKg(order);
       if (target === "open") {
         void applyOrderStatus(order, target).catch(() => undefined);
@@ -834,17 +825,7 @@ export function OrdersPage() {
         void applyOrderStatus(order, target).catch(() => undefined);
         return;
       }
-      const hasCompleted = order.lines.some(
-        (line) => line.status === "completed",
-      );
-      const hasActive = order.lines.some((line) => line.status === "open");
-      if (hasCompleted && hasActive) {
-        setCancelScopeOrder(order);
-        return;
-      }
-      const description = hasCompleted
-        ? `All lines for ${order.partyName}, including completed lines, will be cancelled.`
-        : `All active lines for ${order.partyName} will be cancelled.`;
+      const description = `${orderNo} for ${order.partyName} will be cancelled.`;
       void confirm({
         title: `Cancel ${orderNo}?`,
         description:
@@ -853,7 +834,7 @@ export function OrdersPage() {
             : description,
         confirmLabel: "Cancel order",
         destructive: true,
-        onConfirm: () => applyOrderStatus(order, "cancelled", "all"),
+        onConfirm: () => applyOrderStatus(order, "cancelled"),
       });
     },
     [applyOrderStatus, confirm],
@@ -968,7 +949,7 @@ export function OrdersPage() {
         type="button"
         className="record-link"
         data-opens-order={row.id}
-        aria-label={`Details for ${formatOrderNumber(row.number)} · ${row.partyName}`}
+        aria-label={`Details for ${row.orderNo} · ${row.partyName}`}
         onPointerEnter={preloadOrderDetails}
         onFocus={preloadOrderDetails}
         onClick={() => open(row.id)}
@@ -983,7 +964,7 @@ export function OrdersPage() {
 
   const actionsFor = useCallback(
     (row: OrderRecord): RegisterAction[] => {
-      const num = formatOrderNumber(row.number);
+      const num = row.orderNo;
       const list: RegisterAction[] = [];
       if (!canEdit) return list;
       if (row.status === "completed" || row.status === "cancelled") {
@@ -1026,7 +1007,7 @@ export function OrdersPage() {
   }, [statusPickerOrder]);
 
   const statusPickerTitle = statusPickerOrder
-    ? slashTitle("Change status", formatOrderNumber(statusPickerOrder.number))
+    ? slashTitle("Change status", statusPickerOrder.orderNo)
     : "Change status";
   const statusPickerOptions = statusPickerOrder ? (
     <div className="action-sheet-options">
@@ -1087,15 +1068,23 @@ export function OrdersPage() {
     />
   );
 
-  const newOrderAction = canEdit ? (
-    <PagePrimaryAction
-      disabled={!companyId}
-      onClick={startNewOrder}
-      onPointerEnter={preloadOrderForm}
-      onFocus={preloadOrderForm}
-      icon={<Plus aria-hidden />}
-      label="New order"
-    />
+  const orderActions = canEdit ? (
+    <>
+      <PageSettingsButton
+        label="Order settings"
+        disabled={!companyId}
+        onPreload={preloadOrderSettings}
+        onClick={() => appendLayer({ kind: "settings" })}
+      />
+      <PagePrimaryAction
+        disabled={!companyId}
+        onClick={startNewOrder}
+        onPointerEnter={preloadOrderForm}
+        onFocus={preloadOrderForm}
+        icon={<Plus aria-hidden />}
+        label="New order"
+      />
+    </>
   ) : undefined;
 
   return (
@@ -1105,6 +1094,70 @@ export function OrdersPage() {
         layers={layers.map((layer, index) => {
           const visible = index === layers.length - 1;
           const back = () => closeLayers(index);
+          if (layer.kind === "settings")
+            return {
+              key: `settings-${index}`,
+              content: (
+                <>
+                  {!companyId && error ? (
+                    <WorkPage
+                      id="order-settings-error"
+                      width="form"
+                      title="Order settings"
+                      onBack={back}
+                    >
+                      <ScreenNotice
+                        tone="error"
+                        action={
+                          <Button variant="outline" size="sm" onClick={refresh}>
+                            Try again
+                          </Button>
+                        }
+                      >
+                        {error}
+                      </ScreenNotice>
+                    </WorkPage>
+                  ) : !companyId ? (
+                    <OrderSettingsSkeleton onBack={back} />
+                  ) : (
+                    <LazyLoadBoundary
+                      fallback={
+                        <WorkPage
+                          id="order-settings-error"
+                          width="form"
+                          title="Order settings"
+                          onBack={back}
+                        >
+                          <ScreenNotice
+                            tone="error"
+                            action={
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={back}
+                              >
+                                Close
+                              </Button>
+                            }
+                          >
+                            This page could not load. Close it and try again.
+                          </ScreenNotice>
+                        </WorkPage>
+                      }
+                    >
+                      <Suspense
+                        fallback={<OrderSettingsSkeleton onBack={back} />}
+                      >
+                        <OrderSettingsPage
+                          companyId={companyId}
+                          onBack={back}
+                        />
+                      </Suspense>
+                    </LazyLoadBoundary>
+                  )}
+                </>
+              ),
+            };
           if (layer.kind === "new")
             return {
               key: `new-${index}`,
@@ -1134,7 +1187,7 @@ export function OrdersPage() {
                       fallback={
                         <WorkPage
                           id="order-form-error"
-                          width="standard"
+                          width="wide"
                           title="New order"
                           onBack={back}
                         >
@@ -1189,9 +1242,7 @@ export function OrdersPage() {
             }>({ queryKey: ["orders", accountId, companyId, "rows"] });
             for (const [, data] of rowEntries) {
               for (const page of data?.pages ?? []) {
-                const match = page.rows.find(
-                  (item) => item.orderId === layer.id,
-                );
+                const match = page.rows.find((item) => item.id === layer.id);
                 if (match) {
                   cachedRowMatch = {
                     orderNo: match.orderNo,
@@ -1203,16 +1254,14 @@ export function OrdersPage() {
               if (cachedRowMatch) break;
             }
           }
-          const orderNoLabel = named
-            ? formatOrderNumber(named.number)
-            : cachedRowMatch?.orderNo;
+          const orderNoLabel = named ? named.orderNo : cachedRowMatch?.orderNo;
           const rowTitle = named
-            ? slashTitle(formatOrderNumber(named.number), named.partyName)
+            ? slashTitle(named.orderNo, named.partyName)
             : cachedRowMatch
               ? slashTitle(cachedRowMatch.orderNo, cachedRowMatch.partyName)
               : undefined;
           const editTitle = orderNoLabel
-            ? slashTitle("Edit order", orderNoLabel)
+            ? slashTitle(orderNoLabel, "Edit")
             : undefined;
           const recordFailure = detail?.error
             ? orderLoadFailure(detail.error)
@@ -1342,7 +1391,6 @@ export function OrdersPage() {
                     >
                       <OrderDetailsPage
                         order={record}
-                        visible={visible}
                         onBack={back}
                         onEdit={() =>
                           appendLayer({ kind: "edit", id: layer.id })
@@ -1382,7 +1430,7 @@ export function OrdersPage() {
                     fallback={
                       <WorkPage
                         id="order-error"
-                        width="standard"
+                        width="form"
                         title="Order"
                         onBack={back}
                       >
@@ -1427,7 +1475,7 @@ export function OrdersPage() {
         <PageLayout>
           <PageHeader
             title="Orders"
-            action={wide && companyId ? undefined : newOrderAction}
+            action={wide && companyId ? undefined : orderActions}
           />
           {companiesLoaded && companies.length === 0 ? (
             <RegisterCard>
@@ -1508,7 +1556,7 @@ export function OrdersPage() {
                   filters={filters}
                   onClearFilters={clearFilters}
                   onClearAll={clear}
-                  actions={wide ? newOrderAction : undefined}
+                  actions={wide ? orderActions : undefined}
                   noun={ORDER_NOUN}
                   lead={
                     <div
@@ -1641,74 +1689,6 @@ export function OrdersPage() {
               </DialogContent>
             </Dialog>
           )}
-          <AlertDialog
-            open={cancelScopeOrder !== null}
-            onOpenChange={(next) => {
-              if (!next && cancelBusy === null) setCancelScopeOrder(null);
-            }}
-          >
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  Cancel{" "}
-                  {cancelScopeOrder
-                    ? formatOrderNumber(cancelScopeOrder.number)
-                    : "order"}
-                  ?
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  Some lines are already completed. Cancel only the remaining
-                  active lines (keeping completed lines), or cancel the entire
-                  order.
-                  {cancelScopeOrder && orderPendingKg(cancelScopeOrder) > 0
-                    ? ` ${orderPendingWarning(orderPendingKg(cancelScopeOrder), "cancel")}`
-                    : ""}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel
-                  disabled={cancelBusy !== null}
-                  onClick={() => setCancelScopeOrder(null)}
-                >
-                  Keep order
-                </AlertDialogCancel>
-                <LoadingButton
-                  variant="destructive-outline"
-                  loading={cancelBusy === "remaining"}
-                  disabled={cancelBusy !== null && cancelBusy !== "remaining"}
-                  onClick={() => {
-                    if (!cancelScopeOrder) return;
-                    setCancelBusy("remaining");
-                    void applyOrderStatus(
-                      cancelScopeOrder,
-                      "cancelled",
-                      "remaining",
-                    )
-                      .then(() => setCancelScopeOrder(null))
-                      .catch(() => undefined)
-                      .finally(() => setCancelBusy(null));
-                  }}
-                >
-                  Cancel remaining lines
-                </LoadingButton>
-                <LoadingButton
-                  variant="destructive-solid"
-                  loading={cancelBusy === "all"}
-                  disabled={cancelBusy !== null && cancelBusy !== "all"}
-                  onClick={() => {
-                    if (!cancelScopeOrder) return;
-                    setCancelBusy("all");
-                    void applyOrderStatus(cancelScopeOrder, "cancelled", "all")
-                      .then(() => setCancelScopeOrder(null))
-                      .catch(() => undefined)
-                      .finally(() => setCancelBusy(null));
-                  }}
-                >
-                  Cancel entire order
-                </LoadingButton>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
         </PageLayout>
       </WorkLayerStack>
     </>

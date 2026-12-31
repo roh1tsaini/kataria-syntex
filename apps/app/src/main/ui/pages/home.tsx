@@ -46,7 +46,7 @@ import { useMarkReturned } from "@/ui/components/job-lots/return-sheet";
 import { sectionsFor } from "@/ui/components/nav-config";
 import {
   OrderReturnSheetHost,
-  findOpenLotIdsForLines,
+  findOpenLotIdsForOrders,
 } from "@/ui/components/order-board/lazy-return-sheet";
 import {
   groupRowsByJobWorker,
@@ -220,7 +220,7 @@ export function HomePage() {
   const [tick, setTick] = useState(0);
   const [returningRowId, setReturningRowId] = useState<string | null>(null);
   const [rowBusy, setRowBusy] = useState(false);
-  const [returnLineIds, setReturnLineIds] = useState<string[] | null>(null);
+  const [returnOrderIds, setReturnOrderIds] = useState<string[] | null>(null);
   const [workerQueue, setWorkerQueue] = useState<{
     missingWorker: OrderRowItem[];
     groups: WorkerSendGroup[];
@@ -275,7 +275,7 @@ export function HomePage() {
     party || worker || denier || color || query,
   );
 
-  // Every column is a list of order rows with its count, which belong to
+  // Every column is a list of orders with its count, which belong to
   // Orders. Each column's button needs Edit where that work happens.
   const enabled = Boolean(
     orders.view && user?.id && companyId && companiesLoaded,
@@ -419,7 +419,7 @@ export function HomePage() {
       try {
         const res = await listJobWorkLots({
           company: companyId,
-          orderLine: row.id,
+          order: row.id,
           state: "out",
           unassigned: false,
         });
@@ -451,13 +451,13 @@ export function HomePage() {
     [companyId, returningRowId, navigate, quickReturn, clearSelection, refresh],
   );
 
-  const handleMarkReturnedLineIds = useCallback(
-    async (lineIds: readonly string[], label?: string) => {
-      if (!companyId || lineIds.length === 0 || quickReturn.isPending) return;
+  const handleMarkReturnedOrderIds = useCallback(
+    async (orderIds: readonly string[], label?: string) => {
+      if (!companyId || orderIds.length === 0 || quickReturn.isPending) return;
       try {
-        const lotIds = await findOpenLotIdsForLines(companyId, lineIds);
+        const lotIds = await findOpenLotIdsForOrders(companyId, orderIds);
         if (lotIds.length === 0) {
-          toastError("No open lots found for those rows.");
+          toastError("No open lots found for those orders.");
           return;
         }
         await quickReturn.markReturned(lotIds, {
@@ -479,12 +479,12 @@ export function HomePage() {
       if (targetRows.length === 0) return;
       const label =
         targetRows.length === 1 ? orderRowHeadline(targetRows[0]) : undefined;
-      void handleMarkReturnedLineIds(
+      void handleMarkReturnedOrderIds(
         targetRows.map((row) => row.id),
         label,
       );
     },
-    [handleMarkReturnedLineIds],
+    [handleMarkReturnedOrderIds],
   );
 
   const handleSendRows = useCallback(
@@ -512,7 +512,7 @@ export function HomePage() {
     [navigate],
   );
 
-  const applyLineStatus = useCallback(
+  const applyOrderStatus = useCallback(
     async (
       row: OrderRowItem,
       nextStatus: "open" | "completed" | "cancelled",
@@ -521,10 +521,8 @@ export function HomePage() {
       if (!companyId || rowBusy) return;
       setRowBusy(true);
       try {
-        const latest = await fetchOrder(companyId, row.orderId);
-        await changeOrderStatus(companyId, row.orderId, {
-          target: "line",
-          lineId: row.id,
+        const latest = await fetchOrder(companyId, row.id);
+        await changeOrderStatus(companyId, row.id, {
           status: nextStatus,
           reason: null,
           revision: latest.revision,
@@ -532,7 +530,7 @@ export function HomePage() {
         toastSuccess(successMessage);
         refresh();
       } catch (cause) {
-        toastError(friendlyError(cause, "Could not update order row."));
+        toastError(friendlyError(cause, "Could not update order."));
         refresh();
       } finally {
         setRowBusy(false);
@@ -559,26 +557,30 @@ export function HomePage() {
     () => ({
       onSend: (row: OrderRowItem) => handleSendRows([row]),
       onMarkReturned: (row: OrderRowItem) => void handleMarkReturnedRow(row),
-      onReturnWithCount: (row: OrderRowItem) => setReturnLineIds([row.id]),
+      onReturnWithCount: (row: OrderRowItem) => setReturnOrderIds([row.id]),
       onDeliver: (row: OrderRowItem) => handleDeliverRows([row]),
       onOpenOrder,
       onEditOrder,
       onFinishRow: (row: OrderRowItem) =>
-        void applyLineStatus(
+        void applyOrderStatus(
           row,
           "completed",
           `${orderRowHeadline(row)} finished.`,
         ),
       onReopenRow: (row: OrderRowItem) =>
-        void applyLineStatus(row, "open", `${orderRowHeadline(row)} reopened.`),
+        void applyOrderStatus(
+          row,
+          "open",
+          `${orderRowHeadline(row)} reopened.`,
+        ),
       onCancelRow: (row: OrderRowItem) => {
         void confirm({
           title: `Cancel ${orderRowHeadline(row)}?`,
-          description: `This row from ${row.partyName} (${row.orderNo}) will stop counting as ordered or pending. You can reopen it later.`,
-          confirmLabel: "Cancel row",
+          description: `${row.orderNo} for ${row.partyName} will stop counting as ordered or pending. You can reopen it later.`,
+          confirmLabel: "Cancel order",
           destructive: true,
           onConfirm: () =>
-            applyLineStatus(
+            applyOrderStatus(
               row,
               "cancelled",
               `${orderRowHeadline(row)} cancelled.`,
@@ -592,7 +594,7 @@ export function HomePage() {
       handleDeliverRows,
       onOpenOrder,
       onEditOrder,
-      applyLineStatus,
+      applyOrderStatus,
       confirm,
     ],
   );
@@ -934,7 +936,7 @@ export function HomePage() {
               manager && (
                 <PagePrimaryAction
                   onClick={() =>
-                    navigate("/masters?list=company&task=form&select=1")
+                    navigate("/masters?list=company&task=new&select=1")
                   }
                   icon={<Plus aria-hidden />}
                   label="Add company"
@@ -1001,7 +1003,7 @@ export function HomePage() {
                 <PendingRegisterToolbar
                   title="Home"
                   srOnlyTitle
-                  searchLabel="Search order rows"
+                  searchLabel="Search orders"
                   placeholder="Search party, order, denier, color"
                   sortLabel="Due date: earliest first"
                   sortChars={"Due date: earliest first".length}
@@ -1073,7 +1075,7 @@ export function HomePage() {
                 noun={ORDER_ROW_NOUN}
                 search={search}
                 onSearchChange={setSearch}
-                searchLabel="Search order rows"
+                searchLabel="Search orders"
                 placeholder="Search party, order, denier, color"
                 sort={sort}
                 sortOptions={BOARD_SORT_OPTIONS}
@@ -1142,13 +1144,13 @@ export function HomePage() {
         </PageLayout>
       </div>
       {quickReturn.sheet}
-      {companyId && returnLineIds && (
+      {companyId && returnOrderIds && (
         <OrderReturnSheetHost
           companyId={companyId}
-          orderLineIds={returnLineIds}
-          onClose={() => setReturnLineIds(null)}
+          orderIds={returnOrderIds}
+          onClose={() => setReturnOrderIds(null)}
           onReturned={() => {
-            setReturnLineIds(null);
+            setReturnOrderIds(null);
             clearSelection();
             refresh();
           }}
@@ -1195,7 +1197,7 @@ export function HomePage() {
                     variant="outline"
                     onClick={() => {
                       setWorkerQueue(null);
-                      onEditOrder(row.orderId);
+                      onEditOrder(row.id);
                     }}
                   >
                     Edit order

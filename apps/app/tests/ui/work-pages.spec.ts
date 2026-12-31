@@ -204,7 +204,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
   await expect(detail).toBeVisible();
   const taskHref = page.url();
   if (wide) {
-    await expect(detail.locator(".order-details-pane")).toHaveJSProperty(
+    await expect(detail.locator(".work-window-body")).toHaveJSProperty(
       "scrollTop",
       0,
     );
@@ -327,7 +327,7 @@ test("Settings follows section history and keyboard access at each width", async
   if (!isMobile) {
     await page.goto("/orders");
     const search = page.getByRole("searchbox", {
-      name: /Search orders|Search order rows/,
+      name: /Search orders|Search orders/,
     });
     await search.fill("SETTINGS-WORKSPACE");
     const opener = page
@@ -878,6 +878,9 @@ test("wide work pages keep Back, title and actions on the sticky top row", async
   await expect(heading).toHaveCSS("position", "sticky");
   await expect(heading).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
+  // Enough lines that the page has somewhere to scroll.
+  const add = form.getByRole("button", { name: "Add order", exact: true });
+  for (let line = 0; line < 14; line += 1) await add.click();
   await scroller.evaluate((element) => {
     element.scrollTop = 600;
   });

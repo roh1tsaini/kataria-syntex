@@ -238,10 +238,9 @@ function buildQueueFromOrderRows(
   return [...byWorker.values()].map((group) => {
     const suggestedLots = lotsFromOrderRows(
       group.rows.map((row) => ({
-        orderId: row.orderId,
+        orderId: row.id,
         orderNo: row.orderNo,
         partyName: row.partyName,
-        orderLineId: row.id,
         denier: row.denier,
         colorId: row.colorId,
         colorLabel: row.colorName ?? "",
@@ -597,7 +596,7 @@ export function JobWorkForm({
         .then(([rows, partyData]) => {
           if (controller.signal.aborted) return;
           if (!rows.length) {
-            setPrefillError("No matching order rows were found.");
+            setPrefillError("No matching orders were found.");
             setPrefillLoading(false);
             return;
           }
@@ -625,7 +624,7 @@ export function JobWorkForm({
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
-          setPrefillError(friendlyError(error, "Could not load order rows."));
+          setPrefillError(friendlyError(error, "Could not load orders."));
           setPrefillLoading(false);
         });
     } else if (hasRedyePrefill) {
@@ -1131,7 +1130,7 @@ export function JobWorkForm({
 
   const title = isEditing
     ? initialRecord?.challanNo
-      ? slashTitle("Edit job work", initialRecord.challanNo)
+      ? slashTitle(initialRecord.challanNo, "Edit")
       : "Edit job work"
     : isDraft
       ? "Edit job work draft"
@@ -1394,10 +1393,7 @@ export function JobWorkForm({
                   lot.redyeOf.length > 0) && (
                   <div className="jw-lot-meta-list">
                     {lot.allocations.map((alloc) => (
-                      <span
-                        key={alloc.orderLineId}
-                        className="jw-lot-meta-chip"
-                      >
+                      <span key={alloc.orderId} className="jw-lot-meta-chip">
                         {alloc.partyName || "Order"} {alloc.orderNo}
                         {alloc.cones !== null
                           ? ` · ${fmtInt(alloc.cones)} cones`

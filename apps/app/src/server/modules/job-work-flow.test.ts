@@ -29,45 +29,45 @@ const stubDb = drizzle({
 });
 
 describe("orderRowStageSql and orderRowNeedsSql agreement with shared functions", () => {
-  test("every stage and need produces SQL backed by order_line_progress matching Section 9 precedence", () => {
+  test("every stage and need produces SQL backed by orders matching Section 9 precedence", () => {
     const cancelled = dialect.sqlToQuery(
       orderRowStageSql(stubDb, "comp-1", "cancelled"),
     ).sql;
-    expect(cancelled).toContain("`order_lines`.`status` = ?");
+    expect(cancelled).toContain("`orders`.`status` = ?");
 
     const finished = dialect.sqlToQuery(
       orderRowStageSql(stubDb, "comp-1", "finished"),
     ).sql;
-    expect(finished).toContain("`order_lines`.`status` = ?");
+    expect(finished).toContain("`orders`.`status` = ?");
 
     const ready = dialect.sqlToQuery(
       orderRowStageSql(stubDb, "comp-1", "ready"),
     ).sql;
     expect(ready).toContain("not in");
-    expect(ready).toContain("`order_line_progress`.`need_ready` = ?");
+    expect(ready).toContain("`orders`.`need_ready` = ?");
 
     const atWorker = dialect.sqlToQuery(
       orderRowStageSql(stubDb, "comp-1", "at_worker"),
     ).sql;
     expect(atWorker).toContain("not in");
-    expect(atWorker).toContain("`order_line_progress`.`need_ready`");
-    expect(atWorker).toContain("`order_line_progress`.`need_at_worker` = ?");
+    expect(atWorker).toContain("`orders`.`need_ready`");
+    expect(atWorker).toContain("`orders`.`need_at_worker` = ?");
 
     const notSent = dialect.sqlToQuery(
       orderRowStageSql(stubDb, "comp-1", "not_sent"),
     ).sql;
     expect(notSent).toContain("not in");
-    expect(notSent).toContain("`order_line_progress`.`need_ready`");
-    expect(notSent).toContain("`order_line_progress`.`need_at_worker`");
+    expect(notSent).toContain("`orders`.`need_ready`");
+    expect(notSent).toContain("`orders`.`need_at_worker`");
 
     expect(dialect.sqlToQuery(orderRowNeedsSql("to_send")).sql).toContain(
-      "`order_line_progress`.`need_to_send` = ?",
+      "`orders`.`need_to_send` = ?",
     );
     expect(dialect.sqlToQuery(orderRowNeedsSql("at_worker")).sql).toContain(
-      "`order_line_progress`.`need_at_worker` = ?",
+      "`orders`.`need_at_worker` = ?",
     );
     expect(dialect.sqlToQuery(orderRowNeedsSql("ready")).sql).toContain(
-      "`order_line_progress`.`need_ready` = ?",
+      "`orders`.`need_ready` = ?",
     );
     expect(dialect.sqlToQuery(orderRowNeedsSql()).sql).toContain("not in");
 
@@ -118,7 +118,7 @@ describe("orderRowStageSql and orderRowNeedsSql agreement with shared functions"
     }
   });
 
-  test("stored order_line_progress equals recomputed progress across 40 random actions", () => {
+  test("stored order progress equals recomputed progress across 40 random actions", () => {
     // Deterministic PRNG (mulberry32).
     let seed = 0x5eed1234;
     const rand = () => {
@@ -146,7 +146,6 @@ describe("orderRowStageSql and orderRowNeedsSql agreement with shared functions"
       }[];
       allocations: {
         orderId: string;
-        orderLineId: string;
         cones: number | null;
       }[];
     };
@@ -157,8 +156,8 @@ describe("orderRowStageSql and orderRowNeedsSql agreement with shared functions"
     const deliveries: { cones: number | null; netKg: number }[] = [];
     let lotSeq = 0;
 
-    // Maintain stored row incrementally after every mutation, then compare with full recompute.
-    let stored = computeOrderRowProgress("line-1", {
+    // Maintain stored progress incrementally after every mutation, then compare with full recompute.
+    let stored = computeOrderRowProgress("o-1", {
       orderedCones,
       orderedKg: null,
       status,
@@ -181,7 +180,7 @@ describe("orderRowStageSql and orderRowNeedsSql agreement with shared functions"
           rejectsRemovedCones: 0,
           redyedFromCones: 0,
           returns: [],
-          allocations: [{ orderId: "o-1", orderLineId: "line-1", cones }],
+          allocations: [{ orderId: "o-1", cones }],
         });
       } else if (action === 1) {
         const lot = lots[Math.floor(rand() * lots.length)];
@@ -220,9 +219,7 @@ describe("orderRowStageSql and orderRowNeedsSql agreement with shared functions"
             rejectsRemovedCones: 0,
             redyedFromCones: 0,
             returns: [],
-            allocations: [
-              { orderId: "o-1", orderLineId: "line-1", cones: take },
-            ],
+            allocations: [{ orderId: "o-1", cones: take }],
           });
         }
       } else if (action === 3) {
@@ -236,8 +233,8 @@ describe("orderRowStageSql and orderRowNeedsSql agreement with shared functions"
         deliveries.push({ cones: del, netKg: del });
       }
 
-      // Simulate transactional recalc writing `order_line_progress`.
-      stored = computeOrderRowProgress("line-1", {
+      // Simulate transactional recalc writing progress columns on `orders`.
+      stored = computeOrderRowProgress("o-1", {
         orderedCones,
         orderedKg: null,
         status,
@@ -246,7 +243,7 @@ describe("orderRowStageSql and orderRowNeedsSql agreement with shared functions"
       });
 
       // Full recompute from raw rows must match identically.
-      const recomputed = computeOrderRowProgress("line-1", {
+      const recomputed = computeOrderRowProgress("o-1", {
         orderedCones,
         orderedKg: null,
         status,
@@ -1084,12 +1081,12 @@ describe("listJobWorkLots SQL filters", () => {
     ).toBe(true);
   });
 
-  test("listOrderRows breaks ties by order id desc, row position asc, line id asc (and cursor)", async () => {
+  test("listOrderRows breaks ties by order id desc (and cursor)", async () => {
     const { db, queries } = mockQueryDb((q) => {
       if (q.includes("count(*)")) return { fields: ["count"], rows: [[0]] };
       if (q.includes("activeCount"))
         return { fields: ["activeCount"], rows: [[0]] };
-      return { fields: ["lineId"], rows: [] };
+      return { fields: ["id"], rows: [] };
     });
 
     await listOrderRows(
@@ -1103,15 +1100,11 @@ describe("listJobWorkLots SQL filters", () => {
       {
         scope: "s".repeat(43),
         date: "2026-12-20",
-        id: "line-a",
-        orderId: "ord-1",
-        position: 1,
+        id: "ord-1",
       },
     );
     const pageQuery = queries.find((q) => q.includes("order by"));
     expect(pageQuery).toContain("`orders`.`id` desc");
-    expect(pageQuery).toContain("`order_lines`.`position` asc");
-    expect(pageQuery).toContain("`order_lines`.`id` asc");
-    expect(pageQuery).toContain("`order_lines`.`position` > 1");
+    expect(pageQuery).toContain("`orders`.`id` < 'ord-1'");
   });
 });

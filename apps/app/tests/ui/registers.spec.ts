@@ -549,7 +549,7 @@ test("a register heading sorts by date from a click and from the keyboard", asyn
   test.skip(isPhoneViewport(page), "Phone sorts from its sheet");
   await page.goto("/challans");
   const heading = page.getByRole("button", {
-    name: "Sort by Type / Date",
+    name: "Sort by Date",
     exact: true,
   });
   const sorted = page.locator("th[aria-sort]");

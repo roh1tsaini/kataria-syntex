@@ -79,8 +79,7 @@ const nonNegativeKg = zNumber()
 
 export const jobWorkAllocationSchema = object({
   orderId: id,
-  orderLineId: id,
-  orderNo: text(32).default(""),
+  orderNo: text(MAX_OPERATION_NUMBER_LENGTH).default(""),
   partyName: text(120).default(""),
   cones: nonNegativeInt.nullable().default(null),
 });
@@ -334,7 +333,6 @@ export const jobWorkLotAssignSchema = object({
   allocations: array(
     object({
       orderId: id,
-      orderLineId: id,
       cones: nonNegativeInt.nullable().default(null),
     }),
   )
@@ -413,7 +411,7 @@ export const jobWorkLotsQuerySchema = object({
   ids: idsList,
   worker: id.optional(),
   state: zEnum(["out", "returned", "all"]).default("all"),
-  orderLine: id.optional(),
+  order: id.optional(),
   /** Lots re-dyed from any of these lots. */
   redyeOf: idsList,
   unassigned: zEnum(["1", "true", "0", "false"])
@@ -486,8 +484,6 @@ export const orderRowCursorSchema = strictObject({
   scope: string().min(1).max(128),
   date: iso.date(),
   id,
-  orderId: id,
-  position: zNumber().int().nonnegative(),
   value: union([string().max(250), zNull()]).optional(),
 });
 export type OrderRowCursor = ZodInfer<typeof orderRowCursorSchema>;
@@ -511,16 +507,13 @@ export type OrderRowRegisterQuery = ZodInfer<
 
 export const orderRowItemSchema = object({
   id,
-  orderId: id,
-  orderNumber: zNumber().int().positive(),
-  orderNo: text(32),
+  orderNo: text(MAX_OPERATION_NUMBER_LENGTH),
   date: iso.date(),
   dueDate: iso.date().nullable(),
   partyId: id,
   partyName: text(120),
   deliveryLocationId: id.nullable(),
   deliveryLocationAddress: text(1000).nullable(),
-  position: zNumber().int().nonnegative(),
   denier: text(60),
   colorId: id.nullable(),
   colorName: text(120).nullable(),

@@ -4,17 +4,6 @@ import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 const FORMS = [
   {
-    name: "Order",
-    path: "/orders?task=new",
-    page: "order-form",
-    partyLabel: "Party",
-    partyName: "Shah Textiles",
-    defaultAddressTitle: "Shah Textiles Godown",
-    addressTitle: "Shah Textiles Warehouse",
-    addressText: "Near Diamond Market",
-    placeholder: "Choose party first",
-  },
-  {
     name: "Challan",
     path: "/challans?task=new",
     page: "challan-form",
@@ -173,29 +162,38 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
   await page.goto("/orders?task=new");
   let form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
-  await pickOption(
-    page,
-    form,
-    "Party",
-    "Shah Textiles",
-    /Shah Textiles/,
-    isMobile,
-  );
-  await expect(
-    form.getByRole("combobox", { name: "Address", exact: true }),
-  ).toHaveValue("Shah Textiles Godown");
   if (isMobile) {
     const sheet = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Add item", exact: true }),
-      "Add item",
+      form.getByRole("button", { name: "Add order", exact: true }),
+      "Add order",
     );
+    await pickOption(
+      page,
+      sheet,
+      "Party",
+      "Shah Textiles",
+      /Shah Textiles/,
+      true,
+    );
+    await expect(
+      sheet.getByRole("combobox", { name: "Address", exact: true }),
+    ).toContainText("Shah Textiles Godown");
     await pickDenier(page, sheet, "150/48", true);
     await sheet.getByLabel("Rough weight").fill("10");
-    await saveRowSheet(sheet, "Add item");
+    await saveRowSheet(sheet, "Add order");
   } else {
-    await pickDenier(page, form, "150/48", false);
-    await form.getByLabel("Rough weight").first().fill("10");
+    const firstRow = form.locator("tbody tr").first();
+    await firstRow.getByRole("combobox", { name: /^Party/ }).click();
+    await page.getByRole("option", { name: /Shah Textiles/ }).click();
+    await expect(
+      firstRow.getByRole("combobox", { name: /^Address/ }),
+    ).toHaveValue("Shah Textiles Godown");
+    await firstRow
+      .getByRole("combobox", { name: /^Denier \/ quality/ })
+      .click();
+    await page.getByRole("option", { name: "150/48", exact: true }).click();
+    await firstRow.getByLabel(/^Rough weight/).fill("10");
   }
   await form.getByRole("button", { name: "Save order", exact: true }).click();
   const orderDetail = page.locator('[data-work-page="order-details"]');
@@ -217,7 +215,7 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
   await pickOption(page, form, "Address", "Warehouse", /Warehouse/, isMobile);
   // Shah Textiles has returned yarn ready, so plain yarn is added by hand.
   await expect(
-    form.getByRole("region", { name: "Order rows for Shah Textiles" }),
+    form.getByRole("region", { name: "Orders for Shah Textiles" }),
   ).toBeVisible();
   await form
     .getByRole("button", { name: "Add yarn without an order", exact: true })

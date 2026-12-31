@@ -650,8 +650,8 @@
 .shell-sidebar .company-switcher-rail[data-slot="button"]:active {
   background: var(--sidebar-pressed);
 }
-/* The phone menu's company pill: a full capsule like the app's other phone
-   controls, with a round mark, the name and the signed-in person under it. */
+/* The phone menu's company button, with its mark, the name and the signed-in
+   person under it. It shares the field corner with the page rows below. */
 .ui-button.company-switcher-drawer[data-slot="button"] {
   width: 100%;
   height: auto;
@@ -669,7 +669,7 @@
       var(--drawer-icon-center) - var(--drawer-mark-size) / 2 - var(--border-w)
     );
   border: var(--border-w) solid var(--navigation-control-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-control);
   background: var(--navigation-control-surface);
   font-size: var(--text-section);
 }
@@ -679,7 +679,7 @@
 .company-switcher-drawer .company-switcher-mark {
   width: var(--drawer-mark-size);
   height: var(--drawer-mark-size);
-  border-radius: var(--radius-full);
+  border-radius: var(--shape-md);
 }
 .company-switcher-drawer .company-switcher-mark svg {
   width: 18px;
@@ -757,7 +757,7 @@
   min-height: 0;
   overflow: hidden;
   border-right: var(--border-w) solid var(--sidebar-border);
-  border-radius: 0 var(--radius-navigation) var(--radius-navigation) 0;
+  border-radius: 0 var(--radius-surface) var(--radius-surface) 0;
   background: var(--sidebar);
   background-clip: padding-box;
   color: var(--foreground);
@@ -960,9 +960,12 @@
     flex-wrap: nowrap;
     align-items: flex-start;
   }
+  .work-page-heading[data-work-page-actions="true"] .page-title-line {
+    flex: 1 1 0;
+  }
   .work-page-heading[data-work-page-actions="true"] .page-title {
     min-width: 0;
-    flex: 1 1 0;
+    flex: 0 1 auto;
     overflow: hidden;
     overflow-wrap: normal;
     text-overflow: ellipsis;
@@ -1046,10 +1049,12 @@
      clipping it to an ellipsis. */
   .work-page[data-work-page="challan-form"]
     .work-page-heading[data-work-page-actions="true"]
-    .page-title,
+    .page-title-line
+    > *,
   .work-page[data-work-page="job-work-send-form"]
     .work-page-heading[data-work-page-actions="true"]
-    .page-title {
+    .page-title-line
+    > * {
     font-size: var(--text-title);
   }
   .work-page-heading[data-work-page-actions="true"]
@@ -1968,9 +1973,19 @@
     grid-area: 1 / 1;
     min-width: 0;
     max-width: 100%;
+  }
+  .mobile-shell-header :is(.shell-page-topic-path, .shell-page-topic-title) {
+    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* Where the open page sits: one quiet line over its own name. */
+  .mobile-shell-header .shell-page-topic-path {
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 400;
+    letter-spacing: normal;
   }
   /* The leaving copy of a crossfade shares the one grid cell with the incoming
      label, so the header stays steady while only the words change. */
@@ -2164,8 +2179,8 @@
   .page-title {
     font-size: var(--text-page);
   }
-  /* The pages sit straight on the menu, with no boxes around them. Rows are
-     full capsules, so the current page reads like the app's other pills. */
+  /* The pages sit straight on the menu, with no boxes around them. The
+     current page is filled to the same corner a field has. */
   .shell-nav-drawer .shell-navigation {
     gap: var(--space-5);
     padding: 0;
@@ -2182,7 +2197,7 @@
     min-height: max(48px, var(--control-h));
     padding: var(--space-2) var(--drawer-row-pad-x);
     gap: var(--drawer-row-gap);
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-control);
     font-size: var(--text-section);
     font-weight: 500;
   }
@@ -2200,7 +2215,8 @@
     text-overflow: clip;
     white-space: normal;
   }
-  /* Settings circle and Search capsule share one surface, hairline and height
+  /* Settings circle and Search capsule, round like the phone's other floating
+     buttons, share one surface, hairline and height
      in the drawer's fixed bottom bar. */
   .shell-nav-drawer .shell-drawer-search[data-slot="button"] {
     height: var(--control-h);

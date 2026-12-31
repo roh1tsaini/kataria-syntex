@@ -535,7 +535,7 @@ test("phone: opening over a work page keeps Menu and closing restores Back, draf
   isMobile,
 }) => {
   test.skip(!isMobile, "A work page on the phone");
-  const form = await newOrder(page, "CALCULATOR-DRAFT");
+  const form = await newOrder(page, "123");
   const url = page.url();
   await expect(backCircle(page)).toBeVisible();
   const scrolled = await page.evaluate(() => {
@@ -557,9 +557,7 @@ test("phone: opening over a work page keeps Menu and closing restores Back, draf
   await expect(menuCircle(page)).toHaveCount(0);
   await expect(topicPill(page)).not.toHaveText("Calculator");
   await expect(page).toHaveURL(url);
-  await expect(form.getByLabel("Notes", { exact: true })).toHaveValue(
-    "CALCULATOR-DRAFT",
-  );
+  await expect(form.getByRole("region").first()).toContainText("123 cones");
   expect(
     await page.evaluate(
       () => document.querySelector(".shell-scroll")?.scrollTop,
@@ -1260,7 +1258,7 @@ test("wide: unsaved work held below 768px uses full-screen page with working clo
 }) => {
   test.skip(isMobile, "Held wide shell below 768px");
   await page.setViewportSize({ width: 1280, height: 800 });
-  const form = await newOrder(page, "HELD-DRAFT");
+  const form = await newOrder(page, "456");
   const dock = await openWideDocked(page);
   await focusReading(dock);
   await page.keyboard.type("12+34=");
@@ -1287,9 +1285,7 @@ test("wide: unsaved work held below 768px uses full-screen page with working clo
   await expect(calculatorDock(page)).toBeVisible();
   await expect(calculatorPage(page)).toHaveCount(0);
   await expect(result(calculatorDock(page))).toHaveText("46");
-  await expect(form.getByLabel("Notes", { exact: true })).toHaveValue(
-    "HELD-DRAFT",
-  );
+  await expect(form.getByLabel(/^Cones/).first()).toHaveValue("456");
   await expect.poll(async () => (await entryState(page)).idx).toBe(base.idx);
 
   // Narrow again and close the full-screen page directly: draft survives.
@@ -1299,9 +1295,7 @@ test("wide: unsaved work held below 768px uses full-screen page with working clo
     .getByRole("button", { name: "Close calculator", exact: true })
     .click();
   await expect(calcPage).toHaveCount(0);
-  await expect(form.getByLabel("Notes", { exact: true })).toHaveValue(
-    "HELD-DRAFT",
-  );
+  await expect(form.getByLabel(/^Cones/).first()).toHaveValue("456");
 });
 
 for (const width of [768, 900, 1099, 1100, 1440]) {

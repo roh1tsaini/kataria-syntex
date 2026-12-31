@@ -65,6 +65,7 @@ import {
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import {
   ChallanDetailsSkeleton,
+  ChallanTypeDetailsSkeleton,
   ChallanTypeFormSkeleton,
   ChallanTypesSkeleton,
   FormLayerSkeleton,
@@ -114,6 +115,7 @@ import type {
 import { deleteJobWorkRecord } from "@kataria-syntex/app-core/job-work-flow";
 import {
   ChallanForm,
+  ChallanTypeDetailsPage,
   ChallanTypeForm,
   ChallanTypesPage,
   EditChallanTypePage,
@@ -156,7 +158,7 @@ import {
 } from "@/ui/components/register-controls";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import { MoreMenu } from "@/ui/components/more-menu";
+import { PageSettingsButton } from "@/ui/components/page-settings-button";
 import { toast } from "@/ui/components/toast";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
@@ -182,11 +184,12 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 
-type RecordLayer = "view" | "edit" | "job" | "job-edit" | "draft" | "type";
+type RecordLayer =
+  "view" | "edit" | "job" | "job-edit" | "draft" | "type" | "type-edit";
 type ChallanLayer =
   { kind: "new" | "types" | "type-new" } | { kind: RecordLayer; id: string };
 
-const RECORD_LAYER = /^(view|edit|job|job-edit|draft|type):(.+)$/;
+const RECORD_LAYER = /^(view|edit|job|job-edit|draft|type|type-edit):(.+)$/;
 
 /** `view` and `edit` open a challan; `job` and `job-edit` a job work one. */
 const challanLayers = createWorkLayers<ChallanLayer>(
@@ -383,6 +386,7 @@ const ChallanCardList = memo(function ChallanCardList({
   records,
   windowKey,
   list,
+  resetTypeIds,
   actionsFor,
   onOpen,
   footer,
@@ -390,6 +394,7 @@ const ChallanCardList = memo(function ChallanCardList({
   records: readonly ChallanRow[];
   windowKey: string;
   list: string;
+  resetTypeIds: ReadonlySet<string>;
   actionsFor: (row: ChallanRow) => readonly RegisterAction[];
   onOpen: (row: ChallanRow) => void;
   footer: ReactNode;
@@ -480,10 +485,11 @@ const ChallanCardList = memo(function ChallanCardList({
                       ]
                     : [
                         fmtDay(row.date),
-                        row.financialYear
+                        row.financialYear &&
+                        row.record.typeId &&
+                        resetTypeIds.has(row.record.typeId)
                           ? financialYearDisplay(row.financialYear)
                           : null,
-                        row.typeName,
                         registerLotSummary(row.lots) || null,
                         row.cones > 0
                           ? fmtCount(row.cones, "cone", "cones")
@@ -512,6 +518,7 @@ const ChallanTableList = memo(function ChallanTableList({
   windowKey,
   list,
   draftsMode,
+  resetTypeIds,
   sort,
   draftSort,
   onSortChange,
@@ -524,6 +531,7 @@ const ChallanTableList = memo(function ChallanTableList({
   windowKey: string;
   list: string;
   draftsMode: boolean;
+  resetTypeIds: ReadonlySet<string>;
   sort: RegisterSort<ChallanSortKey>;
   draftSort: RegisterSort<DraftSortKey>;
   onSortChange: (next: RegisterSort<ChallanSortKey>) => void;
@@ -549,7 +557,7 @@ const ChallanTableList = memo(function ChallanTableList({
       footer={footer}
     >
       <table className="data-table" style={registerTableStyle("challan")}>
-        <RegisterColumns kind="challan" />
+        <RegisterColumns kind={draftsMode ? "challanDraft" : "challan"} />
         <thead>
           <tr>
             {draftsMode ? (
@@ -558,7 +566,7 @@ const ChallanTableList = memo(function ChallanTableList({
                 sort={draftSort}
                 onSortChange={onDraftSortChange}
               >
-                Challan / Party
+                Party
               </SortableHeading>
             ) : (
               <SortableHeading
@@ -577,10 +585,10 @@ const ChallanTableList = memo(function ChallanTableList({
                 sort={sort}
                 onSortChange={onSortChange}
               >
-                Type / Date
+                Date
               </SortableHeading>
             )}
-            <th scope="col">Items / Counts</th>
+            <th scope="col">Boxes</th>
             {draftsMode ? (
               <th scope="col" className="register-col-weight text-right">
                 Net kg
@@ -650,11 +658,15 @@ const ChallanTableList = memo(function ChallanTableList({
                     </div>
                   </td>
                   <td>
-                    <div>{row.typeName}</div>
+                    {/* The chosen chip names the type of every challan listed. */}
+                    {isDraft && <div>{row.typeName}</div>}
                     <RegisterCardFacts
                       facts={[
                         row.date ? fmtDay(row.date) : "No date",
-                        row.financialYear
+                        row.kind === "challan" &&
+                        row.financialYear &&
+                        row.record.typeId &&
+                        resetTypeIds.has(row.record.typeId)
                           ? financialYearDisplay(row.financialYear)
                           : null,
                       ]}
@@ -764,6 +776,15 @@ export function ChallansPage() {
     summary: ChallanSummary;
   } | null>(null);
   const activeTypes = typesQuery.data?.types ?? EMPTY_TYPES;
+  const resetTypeIds = useMemo(
+    () =>
+      new Set(
+        activeTypes
+          .filter((type) => type.resetOnFinancialYear)
+          .map((type) => type.id),
+      ),
+    [activeTypes],
+  );
   const typesLoaded = Boolean(typesQuery.data);
   const chipSummary =
     keptSummary && keptSummary.companyId === companyId
@@ -1044,7 +1065,6 @@ export function ChallansPage() {
     [pages],
   );
   const summary = firstPage?.summary;
-  const firmTotal = chipSummary?.total ?? 0;
   const listTotal = summary
     ? activeList && activeList !== "drafts"
       ? (summary.types.find((entry) => entry.typeId === activeList)?.count ?? 0)
@@ -1243,34 +1263,13 @@ export function ChallansPage() {
         }),
       );
   };
-  const [reportPrinting, setReportPrinting] = useState(false);
-  const printReport = () => {
-    if (!companyId || reportPrinting) return;
-    setReportPrinting(true);
-    void import("@/lib/operation-print")
-      .then(({ printSalesChallanReport }) =>
-        printSalesChallanReport({
-          company: companyId,
-          q: criteria.q,
-          first: criteria.first,
-          last: criteria.last,
-        }),
-      )
-      .catch((error: unknown) =>
-        toast.error("Could not print the sales report", {
-          description: friendlyError(error),
-        }),
-      )
-      .finally(() => setReportPrinting(false));
-  };
-
   // Deletion is asked for here so the register row and the detail page share
   // one confirmation, one toast and one focus restore.
   const deleteChallan = useCallback(
     (row: SavedChallanRow["record"]) => {
       if (!companyId) return;
       const finishedCount =
-        row.kind === "challan" ? row.finishLineIds.length : 0;
+        row.kind === "challan" ? row.finishOrderIds.length : 0;
       void confirm({
         title: `Delete ${row.challanNo ?? "this challan"}?`,
         description:
@@ -1400,34 +1399,14 @@ export function ChallansPage() {
 
   const headerActions = (
     <>
-      <MoreMenu
-        label="More challan actions"
-        onPreload={() => void ChallanTypesPage.preload().catch(() => {})}
-        items={[
-          ...(access.edit
-            ? [
-                {
-                  id: "types",
-                  label: "Challan types",
-                  icon: Settings,
-                  disabled: !companyId,
-                  onSelect: () => appendLayer({ kind: "types" }),
-                },
-              ]
-            : []),
-          ...(access.view
-            ? [
-                {
-                  id: "sales-report",
-                  label: "Sales report",
-                  icon: Printer,
-                  disabled: !companyId || firmTotal === 0 || reportPrinting,
-                  onSelect: printReport,
-                },
-              ]
-            : []),
-        ]}
-      />
+      {access.edit && (
+        <PageSettingsButton
+          label="Challan settings"
+          disabled={!companyId}
+          onPreload={() => void ChallanTypesPage.preload().catch(() => {})}
+          onClick={() => appendLayer({ kind: "types" })}
+        />
+      )}
       {canMake && (
         <PagePrimaryAction
           disabled={!companyId}
@@ -1471,7 +1450,7 @@ export function ChallansPage() {
               form={workFormForChallanType(listedChallan?.challanType)}
               title={
                 listedChallan
-                  ? slashTitle("Edit challan", listedChallan.challanNo)
+                  ? slashTitle(listedChallan.challanNo, "Edit")
                   : undefined
               }
               editing
@@ -1511,12 +1490,13 @@ export function ChallansPage() {
                 ) : layer.kind === "types" ? (
                   lazy(
                     <ChallanTypesSkeleton onBack={back} />,
-                    "Challan types",
+                    "Challan settings",
                     <ChallanTypesPage
                       companyId={companyId}
                       onBack={back}
                       onAdd={() => appendLayer({ kind: "type-new" })}
                       onOpen={(id) => appendLayer({ kind: "type", id })}
+                      onEdit={(id) => appendLayer({ kind: "type-edit", id })}
                     />,
                   )
                 ) : layer.kind === "type-new" ? (
@@ -1530,6 +1510,20 @@ export function ChallansPage() {
                     />,
                   )
                 ) : layer.kind === "type" ? (
+                  lazy(
+                    <ChallanTypeDetailsSkeleton onBack={back} />,
+                    "Challan type",
+                    <ChallanTypeDetailsPage
+                      companyId={companyId}
+                      id={layer.id}
+                      onBack={back}
+                      onEdit={() =>
+                        appendLayer({ kind: "type-edit", id: layer.id })
+                      }
+                      onDeleted={back}
+                    />,
+                  )
+                ) : layer.kind === "type-edit" ? (
                   lazy(
                     <ChallanTypeFormSkeleton editing onBack={back} />,
                     "Challan type",
@@ -1576,7 +1570,7 @@ export function ChallansPage() {
                     title={
                       listedJobWork
                         ? listedJobWork.challanNo
-                          ? slashTitle("Edit job work", listedJobWork.challanNo)
+                          ? slashTitle(listedJobWork.challanNo, "Edit")
                           : "Edit job work"
                         : undefined
                     }
@@ -1814,7 +1808,7 @@ export function ChallansPage() {
                   </div>
                 ) : showRegisterLoading ? (
                   <RegisterRowsSkeleton
-                    kind="challan"
+                    kind={isDrafts ? "challanDraft" : "challan"}
                     list={listKey}
                     label={isDrafts ? "Loading drafts…" : "Loading challans…"}
                   />
@@ -1836,6 +1830,7 @@ export function ChallansPage() {
                     records={activeRows}
                     windowKey={windowKey}
                     list={listKey}
+                    resetTypeIds={resetTypeIds}
                     actionsFor={actionsFor}
                     onOpen={openRow}
                     footer={serverEnd}
@@ -1846,6 +1841,7 @@ export function ChallansPage() {
                     windowKey={windowKey}
                     list={listKey}
                     draftsMode={isDrafts}
+                    resetTypeIds={resetTypeIds}
                     sort={sort}
                     draftSort={draftSort}
                     onSortChange={setSort}

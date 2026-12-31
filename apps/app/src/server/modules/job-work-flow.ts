@@ -21,6 +21,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { operationRequestResultSchema } from "@kataria-syntex/shared/challan";
 import {
   DC_BOX_COUNTER,
@@ -64,12 +65,6 @@ import {
   type OrderRowPage,
   type OrderRowRegisterQuery,
 } from "@kataria-syntex/shared/job-work-flow";
-import {
-  deriveOrderStatus,
-  formatOrderNumber,
-  ORDER_STATUSES,
-  type OrderStatus,
-} from "@kataria-syntex/shared/orders-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { roundKg } from "@kataria-syntex/shared/weight";
@@ -85,8 +80,6 @@ import {
   jobWorkRedyes,
   jobWorkReturns,
   operationRecords,
-  orderLineProgress,
-  orderLines,
   orders,
   parties,
 } from "../db/schema";
@@ -234,53 +227,48 @@ export async function getPastCones(
   return { cones: top };
 }
 
-/** Loads order line metadata (orderNo, partyName) for allocations. */
+/** Loads order metadata (orderNo, partyName) for lot allocations. */
 async function resolveAllocations(
   tx: Transaction,
   companyId: string,
   allocations: readonly {
     orderId: string;
-    orderLineId: string;
     cones: number | null;
   }[],
 ): Promise<
   {
     orderId: string;
-    orderLineId: string;
     orderNo: string;
     partyName: string;
     cones: number | null;
   }[]
 > {
   if (!allocations.length) return [];
-  const lineIds = [...new Set(allocations.map((alloc) => alloc.orderLineId))];
+  const orderIds = [...new Set(allocations.map((alloc) => alloc.orderId))];
   const rows = await tx
     .select({
-      lineId: orderLines.id,
       orderId: orders.id,
-      orderNumber: orders.number,
+      orderNo: orders.orderNo,
       partyName: parties.name,
     })
-    .from(orderLines)
-    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .from(orders)
     .innerJoin(parties, eq(parties.id, orders.partyId))
     .where(
       and(
-        inArray(orderLines.id, lineIds),
+        inArray(orders.id, orderIds),
         eq(orders.companyId, companyId),
         isNull(orders.deletedAt),
       ),
     );
-  const byLine = new Map(rows.map((row) => [row.lineId, row]));
+  const byOrder = new Map(rows.map((row) => [row.orderId, row]));
   return allocations.map((alloc) => {
-    const info = byLine.get(alloc.orderLineId);
-    if (!info || info.orderId !== alloc.orderId) {
+    const info = byOrder.get(alloc.orderId);
+    if (!info) {
       throw new RegisterError("invalid_request", 400);
     }
     return {
       orderId: info.orderId,
-      orderLineId: info.lineId,
-      orderNo: formatOrderNumber(info.orderNumber),
+      orderNo: info.orderNo,
       partyName: info.partyName,
       cones: alloc.cones,
     };
@@ -314,10 +302,9 @@ async function hydrateLotStates(
       .select({
         lotId: jobWorkLotOrders.lotId,
         orderId: jobWorkLotOrders.orderId,
-        orderLineId: jobWorkLotOrders.orderLineId,
         cones: jobWorkLotOrders.cones,
         position: jobWorkLotOrders.position,
-        orderNumber: orders.number,
+        orderNo: orders.orderNo,
         partyName: parties.name,
       })
       .from(jobWorkLotOrders)
@@ -386,8 +373,7 @@ async function hydrateLotStates(
     const list = allocsByLot.get(row.lotId) ?? [];
     list.push({
       orderId: row.orderId,
-      orderLineId: row.orderLineId,
-      orderNo: row.orderNumber ? formatOrderNumber(row.orderNumber) : "",
+      orderNo: row.orderNo ?? "",
       partyName: row.partyName ?? "",
       cones: row.cones,
     });
@@ -517,10 +503,9 @@ async function hydrateLotStatesSequential(
     .select({
       lotId: jobWorkLotOrders.lotId,
       orderId: jobWorkLotOrders.orderId,
-      orderLineId: jobWorkLotOrders.orderLineId,
       cones: jobWorkLotOrders.cones,
       position: jobWorkLotOrders.position,
-      orderNumber: orders.number,
+      orderNo: orders.orderNo,
       partyName: parties.name,
     })
     .from(jobWorkLotOrders)
@@ -587,8 +572,7 @@ async function hydrateLotStatesSequential(
     const list = allocsByLot.get(row.lotId) ?? [];
     list.push({
       orderId: row.orderId,
-      orderLineId: row.orderLineId,
-      orderNo: row.orderNumber ? formatOrderNumber(row.orderNumber) : "",
+      orderNo: row.orderNo ?? "",
       partyName: row.partyName ?? "",
       cones: row.cones,
     });
@@ -935,7 +919,7 @@ export async function syncJobWorkLotsDeletion(
       .select({ sourceLotId: jobWorkRedyes.sourceLotId })
       .from(jobWorkRedyes)
       .where(inArray(jobWorkRedyes.targetLotId, lotIds));
-    await recalculateOrderLineProgressForLots(
+    await recalculateOrderProgressForLots(
       tx,
       companyId,
       [...lotIds, ...sourceRedyes.map((r) => r.sourceLotId)],
@@ -1226,20 +1210,20 @@ export function saveJobWorkRecord(
           });
         }
 
-        // Capture order lines and re-dye sources touched before replacing rows.
+        // Capture orders and re-dye sources touched before replacing rows.
         const touchedLotIds = [
           ...new Set([
             ...existingLots.map((lot) => lot.id),
             ...savedLots.map((lot) => lot.id),
           ]),
         ];
-        const prevAllocLineIds = touchedLotIds.length
+        const prevAllocOrderIds = touchedLotIds.length
           ? (
               await tx
-                .select({ orderLineId: jobWorkLotOrders.orderLineId })
+                .select({ orderId: jobWorkLotOrders.orderId })
                 .from(jobWorkLotOrders)
                 .where(inArray(jobWorkLotOrders.lotId, touchedLotIds))
-            ).map((row) => row.orderLineId)
+            ).map((row) => row.orderId)
           : [];
         const prevRedyeSourceIds = touchedLotIds.length
           ? (
@@ -1327,7 +1311,6 @@ export function saveJobWorkRecord(
             allocInserts.push({
               lotId: lot.id,
               orderId: alloc.orderId,
-              orderLineId: alloc.orderLineId,
               cones: alloc.cones,
               position,
             });
@@ -1357,28 +1340,23 @@ export function saveJobWorkRecord(
             ...redyeInserts.map((r) => r.sourceLotId),
           ]),
         ];
-        const sourceLineIds = affectedSourceLotIds.length
+        const sourceOrderIds = affectedSourceLotIds.length
           ? (
               await tx
-                .select({ orderLineId: jobWorkLotOrders.orderLineId })
+                .select({ orderId: jobWorkLotOrders.orderId })
                 .from(jobWorkLotOrders)
                 .where(inArray(jobWorkLotOrders.lotId, affectedSourceLotIds))
-            ).map((row) => row.orderLineId)
+            ).map((row) => row.orderId)
           : [];
-        const affectedLineIds = [
+        const affectedOrderIds = [
           ...new Set([
-            ...prevAllocLineIds,
-            ...allocInserts.map((a) => a.orderLineId),
-            ...sourceLineIds,
+            ...prevAllocOrderIds,
+            ...allocInserts.map((a) => a.orderId),
+            ...sourceOrderIds,
           ]),
         ];
-        if (affectedLineIds.length) {
-          await recalculateOrderLineProgress(
-            tx,
-            companyId,
-            affectedLineIds,
-            now,
-          );
+        if (affectedOrderIds.length) {
+          await recalculateOrderProgress(tx, companyId, affectedOrderIds, now);
         }
 
         if (draft) {
@@ -1456,7 +1434,7 @@ export async function listJobWorkLots(
     isNull(jobWorkLots.deletedAt),
     query.ids?.length ? inArray(jobWorkLots.id, query.ids) : undefined,
     query.worker ? eq(jobWorkLots.jobWorkerId, query.worker) : undefined,
-    query.orderLine
+    query.order
       ? exists(
           db
             .select({ lotId: jobWorkLotOrders.lotId })
@@ -1464,7 +1442,7 @@ export async function listJobWorkLots(
             .where(
               and(
                 eq(jobWorkLotOrders.lotId, jobWorkLots.id),
-                eq(jobWorkLotOrders.orderLineId, query.orderLine),
+                eq(jobWorkLotOrders.orderId, query.order),
               ),
             ),
         )
@@ -1682,7 +1660,7 @@ export async function createJobWorkReturn(
       })
       .where(eq(jobWorkLots.id, lotId));
 
-    await recalculateOrderLineProgressForLots(tx, companyId, [lotId], now);
+    await recalculateOrderProgressForLots(tx, companyId, [lotId], now);
 
     const updatedLot: LotRow = {
       ...lot,
@@ -1769,7 +1747,7 @@ export async function createBulkJobWorkReturns(
       .update(jobWorkLots)
       .set({ closedAt: now, updatedAt: now })
       .where(inArray(jobWorkLots.id, uniqueIds));
-    await recalculateOrderLineProgressForLots(tx, companyId, uniqueIds, now);
+    await recalculateOrderProgressForLots(tx, companyId, uniqueIds, now);
     const updatedLots = lots.map((lot) => ({
       ...lot,
       closedAt: now,
@@ -1865,7 +1843,7 @@ export async function updateJobWorkReturn(
       })
       .where(eq(jobWorkLots.id, lot.id));
 
-    await recalculateOrderLineProgressForLots(tx, companyId, [lot.id], now);
+    await recalculateOrderProgressForLots(tx, companyId, [lot.id], now);
 
     const updatedLot: LotRow = {
       ...lot,
@@ -1972,7 +1950,7 @@ export async function deleteJobWorkReturn(
       })
       .where(eq(jobWorkLots.id, lot.id));
 
-    await recalculateOrderLineProgressForLots(tx, companyId, [lot.id], now);
+    await recalculateOrderProgressForLots(tx, companyId, [lot.id], now);
 
     const updatedLot: LotRow = {
       ...lot,
@@ -2026,7 +2004,7 @@ export async function reopenJobWorkLot(
       .update(jobWorkLots)
       .set({ closedAt: null, lostCones: 0, lostKg: 0, updatedAt: now })
       .where(eq(jobWorkLots.id, lotId));
-    await recalculateOrderLineProgressForLots(tx, companyId, [lotId], now);
+    await recalculateOrderProgressForLots(tx, companyId, [lotId], now);
     const [hydrated] = await hydrateLotStatesSequential(
       tx,
       companyId,
@@ -2083,7 +2061,6 @@ export async function assignJobWorkLot(
     let resolvedAllocs:
       | {
           orderId: string;
-          orderLineId: string;
           orderNo: string;
           partyName: string;
           cones: number | null;
@@ -2091,7 +2068,7 @@ export async function assignJobWorkLot(
       | undefined;
     if (input.allocations !== undefined) {
       const prevAllocRows = await tx
-        .select({ orderLineId: jobWorkLotOrders.orderLineId })
+        .select({ orderId: jobWorkLotOrders.orderId })
         .from(jobWorkLotOrders)
         .where(eq(jobWorkLotOrders.lotId, lotId));
       resolvedAllocs = await resolveAllocations(
@@ -2107,7 +2084,6 @@ export async function assignJobWorkLot(
           resolvedAllocs.map((alloc, position) => ({
             lotId,
             orderId: alloc.orderId,
-            orderLineId: alloc.orderLineId,
             cones: alloc.cones,
             position,
           })),
@@ -2117,12 +2093,12 @@ export async function assignJobWorkLot(
         .update(jobWorkLots)
         .set({ updatedAt: now })
         .where(eq(jobWorkLots.id, lotId));
-      await recalculateOrderLineProgress(
+      await recalculateOrderProgress(
         tx,
         companyId,
         [
-          ...prevAllocRows.map((row) => row.orderLineId),
-          ...resolvedAllocs.map((alloc) => alloc.orderLineId),
+          ...prevAllocRows.map((row) => row.orderId),
+          ...resolvedAllocs.map((alloc) => alloc.orderId),
         ],
         now,
       );
@@ -2293,7 +2269,7 @@ export async function removeJobWorkRejects(
       .update(jobWorkLots)
       .set({ rejectsRemovedCones: nextRemoved, updatedAt: now })
       .where(eq(jobWorkLots.id, lotId));
-    await recalculateOrderLineProgressForLots(tx, companyId, [lotId], now);
+    await recalculateOrderProgressForLots(tx, companyId, [lotId], now);
     const [hydrated] = await hydrateLotStatesSequential(
       tx,
       companyId,
@@ -2381,11 +2357,11 @@ export async function listJobWorkWorkers(
   };
 }
 
-/** Computes OrderRowProgress plus weighed sent/returned kg per line. */
-export async function computeLineProgressAndWeighed(
+/** Computes OrderRowProgress plus weighed sent/returned kg per order. */
+export async function computeOrderProgressAndWeighed(
   db: Db,
   companyId: string,
-  lineRows: readonly {
+  orderRows: readonly {
     id: string;
     status: string;
     targetCones: number | null;
@@ -2394,20 +2370,20 @@ export async function computeLineProgressAndWeighed(
   sequential = false,
 ): Promise<{
   progressMap: Map<string, OrderRowProgress>;
-  weighedByLine: Map<
+  weighedByOrder: Map<
     string,
     { sentKg: number; returnedKg: number; hasBoth: boolean }
   >;
 }> {
   const result = new Map<string, OrderRowProgress>();
-  if (!lineRows.length) {
-    return { progressMap: result, weighedByLine: new Map() };
+  if (!orderRows.length) {
+    return { progressMap: result, weighedByOrder: new Map() };
   }
-  const lineIds = lineRows.map((row) => row.id);
+  const orderIds = orderRows.map((row) => row.id);
 
   let linkRows: LotOrderRow[];
   let deliveryRows: {
-    orderLineId: string | null;
+    orderId: string | null;
     cones: number | null;
     netKg: number;
   }[];
@@ -2415,10 +2391,10 @@ export async function computeLineProgressAndWeighed(
     linkRows = await db
       .select()
       .from(jobWorkLotOrders)
-      .where(inArray(jobWorkLotOrders.orderLineId, lineIds));
+      .where(inArray(jobWorkLotOrders.orderId, orderIds));
     deliveryRows = await db
       .select({
-        orderLineId: deliveryLines.orderLineId,
+        orderId: deliveryLines.orderId,
         cones: deliveryLines.cones,
         netKg: deliveryLines.netKg,
       })
@@ -2427,7 +2403,7 @@ export async function computeLineProgressAndWeighed(
         and(
           eq(deliveryLines.companyId, companyId),
           isNull(deliveryLines.deletedAt),
-          inArray(deliveryLines.orderLineId, lineIds),
+          inArray(deliveryLines.orderId, orderIds),
         ),
       );
   } else {
@@ -2435,10 +2411,10 @@ export async function computeLineProgressAndWeighed(
       db
         .select()
         .from(jobWorkLotOrders)
-        .where(inArray(jobWorkLotOrders.orderLineId, lineIds)),
+        .where(inArray(jobWorkLotOrders.orderId, orderIds)),
       db
         .select({
-          orderLineId: deliveryLines.orderLineId,
+          orderId: deliveryLines.orderId,
           cones: deliveryLines.cones,
           netKg: deliveryLines.netKg,
         })
@@ -2447,7 +2423,7 @@ export async function computeLineProgressAndWeighed(
           and(
             eq(deliveryLines.companyId, companyId),
             isNull(deliveryLines.deletedAt),
-            inArray(deliveryLines.orderLineId, lineIds),
+            inArray(deliveryLines.orderId, orderIds),
           ),
         ),
     ]);
@@ -2550,35 +2526,35 @@ export async function computeLineProgressAndWeighed(
     returnsByLot.set(row.lotId, list);
   }
   const activeLotById = new Map(lots.map((lot) => [lot.id, lot]));
-  const lotsByLine = new Map<string, LotRow[]>();
+  const lotsByOrder = new Map<string, LotRow[]>();
   for (const link of linkRows) {
     const lot = activeLotById.get(link.lotId);
     if (!lot) continue;
-    const list = lotsByLine.get(link.orderLineId) ?? [];
+    const list = lotsByOrder.get(link.orderId) ?? [];
     if (!list.some((item) => item.id === lot.id)) list.push(lot);
-    lotsByLine.set(link.orderLineId, list);
+    lotsByOrder.set(link.orderId, list);
   }
-  const deliveriesByLine = new Map<
+  const deliveriesByOrder = new Map<
     string,
     { cones: number | null; netKg: number }[]
   >();
   for (const row of deliveryRows) {
-    if (!row.orderLineId) continue;
-    const list = deliveriesByLine.get(row.orderLineId) ?? [];
+    if (!row.orderId) continue;
+    const list = deliveriesByOrder.get(row.orderId) ?? [];
     list.push({ cones: row.cones, netKg: row.netKg });
-    deliveriesByLine.set(row.orderLineId, list);
+    deliveriesByOrder.set(row.orderId, list);
   }
 
-  const weighedByLine = new Map<
+  const weighedByOrder = new Map<
     string,
     { sentKg: number; returnedKg: number; hasBoth: boolean }
   >();
-  for (const line of lineRows) {
-    const lineLots = lotsByLine.get(line.id) ?? [];
+  for (const order of orderRows) {
+    const orderLots = lotsByOrder.get(order.id) ?? [];
     let weighedSent = 0;
     let weighedRet = 0;
     let hasBoth = false;
-    for (const lot of lineLots) {
+    for (const lot of orderLots) {
       const lotRets = returnsByLot.get(lot.id) ?? [];
       const hasRetKg = lotRets.some((ret) => ret.kg !== null);
       if (lot.sentKg !== null && hasRetKg) {
@@ -2587,16 +2563,16 @@ export async function computeLineProgressAndWeighed(
         weighedRet += lotRets.reduce((sum, ret) => sum + (ret.kg ?? 0), 0);
       }
     }
-    weighedByLine.set(line.id, {
+    weighedByOrder.set(order.id, {
       sentKg: roundKg(weighedSent),
       returnedKg: roundKg(weighedRet),
       hasBoth,
     });
-    const progress = computeOrderRowProgress(line.id, {
-      orderedCones: line.targetCones,
-      orderedKg: line.targetKg,
-      status: line.status,
-      lots: lineLots.map((lot) => ({
+    const progress = computeOrderRowProgress(order.id, {
+      orderedCones: order.targetCones,
+      orderedKg: order.targetKg,
+      status: order.status,
+      lots: orderLots.map((lot) => ({
         id: lot.id,
         sentCones: lot.sentCones,
         sentKg: lot.sentKg,
@@ -2609,111 +2585,62 @@ export async function computeLineProgressAndWeighed(
         returns: returnsByLot.get(lot.id) ?? [],
         allocations: (allocsByLot.get(lot.id) ?? []).map((alloc) => ({
           orderId: alloc.orderId,
-          orderLineId: alloc.orderLineId,
           cones: alloc.cones,
         })),
       })),
-      deliveries: deliveriesByLine.get(line.id) ?? [],
+      deliveries: deliveriesByOrder.get(order.id) ?? [],
     });
-    result.set(line.id, progress);
+    result.set(order.id, progress);
   }
-  return { progressMap: result, weighedByLine };
-}
-
-/** Computes OrderRowProgress for a set of order line ids in batched reads. */
-export async function computeProgressForLines(
-  db: Db,
-  companyId: string,
-  lineRows: readonly {
-    id: string;
-    status: string;
-    targetCones: number | null;
-    targetKg: number | null;
-  }[],
-  sequential = false,
-): Promise<Map<string, OrderRowProgress>> {
-  const { progressMap } = await computeLineProgressAndWeighed(
-    db,
-    companyId,
-    lineRows,
-    sequential,
-  );
-  return progressMap;
+  return { progressMap: result, weighedByOrder };
 }
 
 /**
- * Recomputes and persists `order_line_progress` rows inside the caller's
- * transaction (sequential queries for TiDB HTTP safety). Deletes rows for any
- * missing line or deleted order.
+ * Recomputes and stores progress columns on `orders` inside the caller's
+ * transaction (sequential queries for TiDB HTTP safety).
  */
-export async function recalculateOrderLineProgress(
+export async function recalculateOrderProgress(
   tx: Transaction,
   companyId: string,
-  lineIds: readonly string[],
+  orderIds: readonly string[],
   now = new Date().toISOString(),
 ): Promise<void> {
-  const uniqueIds = [...new Set(lineIds.filter(Boolean))];
+  const uniqueIds = [...new Set(orderIds.filter(Boolean))];
   if (!uniqueIds.length) return;
 
-  const lines = await tx
+  const orderRows = await tx
     .select({
-      id: orderLines.id,
-      status: orderLines.status,
-      targetCones: orderLines.targetCones,
-      targetKg: orderLines.targetKg,
+      id: orders.id,
+      status: orders.status,
+      targetCones: orders.targetCones,
+      targetKg: orders.targetKg,
     })
-    .from(orderLines)
-    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .from(orders)
     .where(
       and(
-        inArray(orderLines.id, uniqueIds),
+        inArray(orders.id, uniqueIds),
         eq(orders.companyId, companyId),
         isNull(orders.deletedAt),
       ),
     );
+  if (!orderRows.length) return;
 
-  const existingIds = new Set(lines.map((line) => line.id));
-  const missingIds = uniqueIds.filter((id) => !existingIds.has(id));
-  if (missingIds.length) {
-    await tx
-      .delete(orderLineProgress)
-      .where(
-        and(
-          eq(orderLineProgress.companyId, companyId),
-          inArray(orderLineProgress.orderLineId, missingIds),
-        ),
-      );
-  }
-  if (!lines.length) return;
-
-  const { progressMap, weighedByLine } = await computeLineProgressAndWeighed(
+  const { progressMap, weighedByOrder } = await computeOrderProgressAndWeighed(
     tx,
     companyId,
-    lines,
+    orderRows,
     true,
   );
-  await tx.delete(orderLineProgress).where(
-    and(
-      eq(orderLineProgress.companyId, companyId),
-      inArray(
-        orderLineProgress.orderLineId,
-        lines.map((line) => line.id),
-      ),
-    ),
-  );
-  const rowsToInsert: (typeof orderLineProgress.$inferInsert)[] = lines.map(
-    (line) => {
-      const progress =
-        progressMap.get(line.id) ??
-        emptyProgress(line.targetCones, line.targetKg);
-      const weighed = weighedByLine.get(line.id);
-      const needs = orderRowNeeds(line.status, progress);
-      const stage = computeOrderRowStage(line.status, progress);
-      return {
-        orderLineId: line.id,
-        companyId,
-        orderedCones: progress.orderedCones,
-        orderedKg: progress.orderedKg,
+  for (const order of orderRows) {
+    const progress =
+      progressMap.get(order.id) ??
+      emptyProgress(order.targetCones, order.targetKg);
+    const weighed = weighedByOrder.get(order.id);
+    const needs = orderRowNeeds(order.status, progress);
+    const stage = computeOrderRowStage(order.status, progress);
+    await tx
+      .update(orders)
+      .set({
         sentCones: progress.sentCones,
         sentKg: progress.sentKg,
         toSendCones: progress.toSendCones,
@@ -2740,13 +2667,12 @@ export async function recalculateOrderLineProgress(
         needReady: needs.ready ? 1 : 0,
         stage,
         updatedAt: now,
-      };
-    },
-  );
-  await tx.insert(orderLineProgress).values(rowsToInsert);
+      })
+      .where(and(eq(orders.id, order.id), eq(orders.companyId, companyId)));
+  }
 }
 
-async function recalculateOrderLineProgressForLots(
+async function recalculateOrderProgressForLots(
   tx: Transaction,
   companyId: string,
   lotIds: readonly string[],
@@ -2755,12 +2681,12 @@ async function recalculateOrderLineProgressForLots(
   const uniqueLotIds = [...new Set(lotIds.filter(Boolean))];
   if (!uniqueLotIds.length) return;
   const links = await tx
-    .select({ orderLineId: jobWorkLotOrders.orderLineId })
+    .select({ orderId: jobWorkLotOrders.orderId })
     .from(jobWorkLotOrders)
     .where(inArray(jobWorkLotOrders.lotId, uniqueLotIds));
-  const lineIds = [...new Set(links.map((row) => row.orderLineId))];
-  if (lineIds.length) {
-    await recalculateOrderLineProgress(tx, companyId, lineIds, now);
+  const orderIds = [...new Set(links.map((row) => row.orderId))];
+  if (orderIds.length) {
+    await recalculateOrderProgress(tx, companyId, orderIds, now);
   }
 }
 
@@ -2794,30 +2720,27 @@ function emptyProgress(
   };
 }
 
-/** SQL filter predicate for `needs` backed by `order_line_progress`. */
+/** SQL filter predicate for `needs` backed by `orders` stored columns. */
 export function orderRowNeedsSql(need?: OrderRowNeed): SQL {
-  const activeStatus = notInArray(orderLines.status, [
-    "cancelled",
-    "completed",
-  ]);
+  const activeStatus = notInArray(orders.status, ["cancelled", "completed"]);
   switch (need) {
     case "cancelled":
-      return eq(orderLines.status, "cancelled");
+      return eq(orders.status, "cancelled");
     case "finished":
-      return eq(orderLines.status, "completed");
+      return eq(orders.status, "completed");
     case "to_send":
-      return and(activeStatus, eq(orderLineProgress.needToSend, 1)) as SQL;
+      return and(activeStatus, eq(orders.needToSend, 1)) as SQL;
     case "at_worker":
-      return and(activeStatus, eq(orderLineProgress.needAtWorker, 1)) as SQL;
+      return and(activeStatus, eq(orders.needAtWorker, 1)) as SQL;
     case "ready":
-      return and(activeStatus, eq(orderLineProgress.needReady, 1)) as SQL;
+      return and(activeStatus, eq(orders.needReady, 1)) as SQL;
     default:
       return activeStatus;
   }
 }
 
 /**
- * SQL predicate for `OrderRowStage` backed by `order_line_progress`, matching
+ * SQL predicate for `OrderRowStage` backed by `orders` stored columns, matching
  * `computeOrderRowStage` precedence (cancelled, finished, ready, at_worker, not_sent).
  */
 export function orderRowStageSql(
@@ -2825,171 +2748,117 @@ export function orderRowStageSql(
   _companyId: string,
   stage: OrderRowStage,
 ): SQL {
-  const activeStatus = notInArray(orderLines.status, [
-    "cancelled",
-    "completed",
-  ]);
+  const activeStatus = notInArray(orders.status, ["cancelled", "completed"]);
   switch (stage) {
     case "cancelled":
-      return eq(orderLines.status, "cancelled");
+      return eq(orders.status, "cancelled");
     case "finished":
-      return eq(orderLines.status, "completed");
+      return eq(orders.status, "completed");
     case "ready":
-      return and(activeStatus, eq(orderLineProgress.needReady, 1)) as SQL;
+      return and(activeStatus, eq(orders.needReady, 1)) as SQL;
     case "at_worker":
       return and(
         activeStatus,
-        sql`coalesce(${orderLineProgress.needReady}, 0) = 0`,
-        eq(orderLineProgress.needAtWorker, 1),
+        eq(orders.needReady, 0),
+        eq(orders.needAtWorker, 1),
       ) as SQL;
     case "not_sent":
       return and(
         activeStatus,
-        sql`coalesce(${orderLineProgress.needReady}, 0) = 0`,
-        sql`coalesce(${orderLineProgress.needAtWorker}, 0) = 0`,
+        eq(orders.needReady, 0),
+        eq(orders.needAtWorker, 0),
       ) as SQL;
   }
 }
 
-function progressFromStoredRow(
-  row: {
-    targetCones: number | null;
-    targetKg: number | null;
-    pSentCones: number | null;
-    pSentKg: number | null;
-    pToSendCones: number | null;
-    pToSendKg: number | null;
-    pPendingCones: number | null;
-    pPendingKg: number | null;
-    pGoodCones: number | null;
-    pGoodKg: number | null;
-    pReadyCones: number | null;
-    pReadyKg: number | null;
-    pRejectedCones: number | null;
-    pRejectedOpenCones: number | null;
-    pLostCones: number | null;
-    pLostKg: number | null;
-    pDeliveredCones: number | null;
-    pDeliveredKg: number | null;
-    pCounted: number | null;
-    pHasReturn: number | null;
-    pHasOpenLot: number | null;
-    pNeedToSend: number | null;
-    pNeedAtWorker: number | null;
-    pNeedReady: number | null;
-  },
-  status: string,
-): { progress: OrderRowProgress; needs: OrderRowNeeds; stage: OrderRowStage } {
-  if (row.pSentCones === null) {
-    const progress = emptyProgress(row.targetCones, row.targetKg);
-    return {
-      progress,
-      needs: orderRowNeeds(status, progress),
-      stage: computeOrderRowStage(status, progress),
-    };
-  }
+const jobWorkerAlias = alias(parties, "job_worker");
+
+function progressFromStoredOrder(row: {
+  targetCones: number | null;
+  targetKg: number | null;
+  status: string;
+  sentCones: number;
+  sentKg: number;
+  toSendCones: number | null;
+  toSendKg: number | null;
+  pendingCones: number;
+  pendingKg: number;
+  goodCones: number;
+  goodKg: number;
+  readyCones: number | null;
+  readyKg: number | null;
+  rejectedCones: number;
+  rejectedOpenCones: number;
+  lostCones: number;
+  lostKg: number;
+  deliveredCones: number;
+  deliveredKg: number;
+  counted: number;
+  hasReturn: number;
+  hasOpenLot: number;
+}): { progress: OrderRowProgress; needs: OrderRowNeeds; stage: OrderRowStage } {
   const progress: OrderRowProgress = {
     orderedCones: row.targetCones,
     orderedKg: row.targetKg,
-    sentCones: row.pSentCones,
-    sentKg: row.pSentKg ?? 0,
-    toSendCones: row.pToSendCones,
-    toSendKg: row.pToSendKg,
-    pendingCones: row.pPendingCones ?? 0,
-    pendingKg: row.pPendingKg ?? 0,
-    goodCones: row.pGoodCones ?? 0,
-    goodKg: row.pGoodKg ?? 0,
-    readyCones: row.pReadyCones,
-    readyKg: row.pReadyKg,
-    rejectedCones: row.pRejectedCones ?? 0,
-    rejectedOpenCones: row.pRejectedOpenCones ?? 0,
-    lostCones: row.pLostCones ?? 0,
-    lostKg: row.pLostKg ?? 0,
-    deliveredCones: row.pDeliveredCones ?? 0,
-    deliveredKg: row.pDeliveredKg ?? 0,
-    counted: (row.pCounted ?? 1) !== 0,
-    hasReturn: (row.pHasReturn ?? 0) !== 0,
-    hasOpenLot: (row.pHasOpenLot ?? 0) !== 0,
+    sentCones: row.sentCones,
+    sentKg: row.sentKg,
+    toSendCones: row.toSendCones,
+    toSendKg: row.toSendKg,
+    pendingCones: row.pendingCones,
+    pendingKg: row.pendingKg,
+    goodCones: row.goodCones,
+    goodKg: row.goodKg,
+    readyCones: row.readyCones,
+    readyKg: row.readyKg,
+    rejectedCones: row.rejectedCones,
+    rejectedOpenCones: row.rejectedOpenCones,
+    lostCones: row.lostCones,
+    lostKg: row.lostKg,
+    deliveredCones: row.deliveredCones,
+    deliveredKg: row.deliveredKg,
+    counted: row.counted !== 0,
+    hasReturn: row.hasReturn !== 0,
+    hasOpenLot: row.hasOpenLot !== 0,
   };
   return {
     progress,
-    needs: orderRowNeeds(status, progress),
-    stage: computeOrderRowStage(status, progress),
+    needs: orderRowNeeds(row.status, progress),
+    stage: computeOrderRowStage(row.status, progress),
   };
 }
 
-const storedProgressColumns = {
-  pSentCones: orderLineProgress.sentCones,
-  pSentKg: orderLineProgress.sentKg,
-  pToSendCones: orderLineProgress.toSendCones,
-  pToSendKg: orderLineProgress.toSendKg,
-  pPendingCones: orderLineProgress.pendingCones,
-  pPendingKg: orderLineProgress.pendingKg,
-  pGoodCones: orderLineProgress.goodCones,
-  pGoodKg: orderLineProgress.goodKg,
-  pReadyCones: orderLineProgress.readyCones,
-  pReadyKg: orderLineProgress.readyKg,
-  pRejectedCones: orderLineProgress.rejectedCones,
-  pRejectedOpenCones: orderLineProgress.rejectedOpenCones,
-  pLostCones: orderLineProgress.lostCones,
-  pLostKg: orderLineProgress.lostKg,
-  pDeliveredCones: orderLineProgress.deliveredCones,
-  pDeliveredKg: orderLineProgress.deliveredKg,
-  pWeighedSentKg: orderLineProgress.weighedSentKg,
-  pWeighedReturnedKg: orderLineProgress.weighedReturnedKg,
-  pCounted: orderLineProgress.counted,
-  pHasReturn: orderLineProgress.hasReturn,
-  pHasOpenLot: orderLineProgress.hasOpenLot,
-  pNeedToSend: orderLineProgress.needToSend,
-  pNeedAtWorker: orderLineProgress.needAtWorker,
-  pNeedReady: orderLineProgress.needReady,
-};
-
-/** Order rows register (`GET /orders/rows`) with SQL stage filtering and paging. */
+/** Order board register (`GET /orders/rows`) with SQL stage filtering and paging. */
 export async function listOrderRows(
   db: Database,
   query: Omit<OrderRowRegisterQuery, "cursor">,
   scope: string,
   cursor?: OrderRowCursor,
 ): Promise<OrderRowPage> {
-  const workerAlias = parties;
-  const partyNameExpr = sql<string>`coalesce((select p.name from parties p where p.id = ${orders.partyId}), 'Unknown party')`;
+  const partyNameExpr = sql<string>`coalesce(${parties.name}, 'Unknown party')`;
   const base = and(
     eq(orders.companyId, query.company),
     isNull(orders.deletedAt),
-    query.ids?.length ? inArray(orderLines.id, query.ids) : undefined,
+    query.ids?.length ? inArray(orders.id, query.ids) : undefined,
     query.party ? eq(orders.partyId, query.party) : undefined,
-    query.worker ? eq(orderLines.jobWorkerId, query.worker) : undefined,
+    query.worker ? eq(orders.jobWorkerId, query.worker) : undefined,
     query.denier
-      ? sql`lower(${orderLines.denier}) = ${query.denier.trim().toLowerCase()}`
+      ? sql`lower(${orders.denier}) = ${query.denier.trim().toLowerCase()}`
       : undefined,
-    query.color ? eq(orderLines.colorId, query.color) : undefined,
+    query.color ? eq(orders.colorId, query.color) : undefined,
     ...registerWords(query.q).map((word) =>
-      or(
-        containsWord(
-          word,
-          sql`concat('ord-', ${orders.number})`,
-          orderLines.denier,
-          colors.name,
-          partyNameExpr,
-        ),
-        exists(
-          db
-            .select({ id: workerAlias.id })
-            .from(workerAlias)
-            .where(
-              and(
-                eq(workerAlias.id, orderLines.jobWorkerId),
-                containsWord(word, workerAlias.name),
-              ),
-            ),
-        ),
+      containsWord(
+        word,
+        orders.orderNo,
+        orders.denier,
+        colors.name,
+        partyNameExpr,
+        jobWorkerAlias.name,
       ),
     ),
   );
 
   // When `ids` is supplied without an explicit `needs`, return all asked-for
-  // rows (including finished or cancelled).
+  // orders (including finished or cancelled).
   const needsFilter = query.needs
     ? orderRowNeedsSql(query.needs)
     : query.ids?.length
@@ -3006,26 +2875,13 @@ export async function listOrderRows(
         ? sql<string>`lower(${partyNameExpr})`
         : orders.date;
   const nullable = query.sort === "due";
-  const orderRowTie = cursor
+  const sameDateTie = cursor ? lt(orders.id, cursor.id) : undefined;
+  const otherDateTie = cursor
     ? or(
-        sql`${orders.id} < ${cursor.orderId}`,
-        and(
-          eq(orders.id, cursor.orderId),
-          or(
-            sql`${orderLines.position} > ${cursor.position}`,
-            and(
-              eq(orderLines.position, cursor.position),
-              sql`${orderLines.id} > ${cursor.id}`,
-            ),
-          ),
-        ),
+        lt(orders.date, cursor.date),
+        and(eq(orders.date, cursor.date), lt(orders.id, cursor.id)),
       )
     : undefined;
-  const sameDateTie = orderRowTie;
-  const otherDateTie = or(
-    sql`${orders.date} < ${cursor?.date ?? ""}`,
-    and(eq(orders.date, cursor?.date ?? ""), orderRowTie),
-  );
   const cursorPredicate = cursor
     ? registerAfter(
         sortCol,
@@ -3036,45 +2892,85 @@ export async function listOrderRows(
       )
     : undefined;
 
-  const activeSql = notInArray(orderLines.status, ["cancelled", "completed"]);
+  const activeSql = notInArray(orders.status, ["cancelled", "completed"]);
+  const hasWords = registerWords(query.q).length > 0;
+  const summaryBase = db
+    .select({
+      activeCount:
+        sql<number>`coalesce(sum(case when ${activeSql} then 1 else 0 end), 0)`.mapWith(
+          Number,
+        ),
+      cancelledCount:
+        sql<number>`coalesce(sum(case when ${eq(orders.status, "cancelled")} then 1 else 0 end), 0)`.mapWith(
+          Number,
+        ),
+      finishedCount:
+        sql<number>`coalesce(sum(case when ${eq(orders.status, "completed")} then 1 else 0 end), 0)`.mapWith(
+          Number,
+        ),
+      toSendCount:
+        sql<number>`coalesce(sum(case when ${and(activeSql, eq(orders.needToSend, 1))} then 1 else 0 end), 0)`.mapWith(
+          Number,
+        ),
+      atWorkerCount:
+        sql<number>`coalesce(sum(case when ${and(activeSql, eq(orders.needAtWorker, 1))} then 1 else 0 end), 0)`.mapWith(
+          Number,
+        ),
+      readyCount:
+        sql<number>`coalesce(sum(case when ${and(activeSql, eq(orders.needReady, 1))} then 1 else 0 end), 0)`.mapWith(
+          Number,
+        ),
+    })
+    .from(orders)
+    .$dynamic();
   const [rows, totalRows, summaryRows] = await Promise.all([
     db
       .select({
-        lineId: orderLines.id,
-        orderId: orders.id,
-        orderNumber: orders.number,
+        id: orders.id,
+        orderNo: orders.orderNo,
         date: orders.date,
         dueDate: orders.dueDate,
         partyId: orders.partyId,
         partyName: partyNameExpr,
         deliveryLocationId: orders.deliveryLocationId,
         deliveryLocationAddress: orders.deliveryLocationAddress,
-        position: orderLines.position,
-        denier: orderLines.denier,
-        colorId: orderLines.colorId,
+        denier: orders.denier,
+        colorId: orders.colorId,
         colorName: colors.name,
-        jobWorkerId: orderLines.jobWorkerId,
-        jobWorkerName: parties.name,
-        targetCones: orderLines.targetCones,
-        targetKg: orderLines.targetKg,
-        status: orderLines.status,
-        ...storedProgressColumns,
+        jobWorkerId: orders.jobWorkerId,
+        jobWorkerName: jobWorkerAlias.name,
+        targetCones: orders.targetCones,
+        targetKg: orders.targetKg,
+        status: orders.status,
+        sentCones: orders.sentCones,
+        sentKg: orders.sentKg,
+        toSendCones: orders.toSendCones,
+        toSendKg: orders.toSendKg,
+        pendingCones: orders.pendingCones,
+        pendingKg: orders.pendingKg,
+        goodCones: orders.goodCones,
+        goodKg: orders.goodKg,
+        readyCones: orders.readyCones,
+        readyKg: orders.readyKg,
+        rejectedCones: orders.rejectedCones,
+        rejectedOpenCones: orders.rejectedOpenCones,
+        lostCones: orders.lostCones,
+        lostKg: orders.lostKg,
+        deliveredCones: orders.deliveredCones,
+        deliveredKg: orders.deliveredKg,
+        counted: orders.counted,
+        hasReturn: orders.hasReturn,
+        hasOpenLot: orders.hasOpenLot,
       })
-      .from(orderLines)
-      .innerJoin(orders, eq(orders.id, orderLines.orderId))
-      .leftJoin(
-        orderLineProgress,
-        eq(orderLineProgress.orderLineId, orderLines.id),
-      )
-      .leftJoin(colors, eq(colors.id, orderLines.colorId))
-      .leftJoin(parties, eq(parties.id, orderLines.jobWorkerId))
+      .from(orders)
+      .leftJoin(parties, eq(parties.id, orders.partyId))
+      .leftJoin(colors, eq(colors.id, orders.colorId))
+      .leftJoin(jobWorkerAlias, eq(jobWorkerAlias.id, orders.jobWorkerId))
       .where(and(base, needsFilter, cursorPredicate))
       .orderBy(
         ...registerOrder(sortCol, query.direction, nullable),
         ...(query.sort === "date" ? [] : [desc(orders.date)]),
         desc(orders.id),
-        asc(orderLines.position),
-        asc(orderLines.id),
       )
       .limit(rowPageSize + 1),
     db
@@ -3085,65 +2981,33 @@ export async function listOrderRows(
             Number,
           ),
       })
-      .from(orderLines)
-      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .from(orders)
       .where(
         and(eq(orders.companyId, query.company), isNull(orders.deletedAt)),
       ),
-    db
-      .select({
-        activeCount:
-          sql<number>`coalesce(sum(case when ${activeSql} then 1 else 0 end), 0)`.mapWith(
-            Number,
-          ),
-        cancelledCount:
-          sql<number>`coalesce(sum(case when ${eq(orderLines.status, "cancelled")} then 1 else 0 end), 0)`.mapWith(
-            Number,
-          ),
-        finishedCount:
-          sql<number>`coalesce(sum(case when ${eq(orderLines.status, "completed")} then 1 else 0 end), 0)`.mapWith(
-            Number,
-          ),
-        toSendCount:
-          sql<number>`coalesce(sum(case when ${and(activeSql, eq(orderLineProgress.needToSend, 1))} then 1 else 0 end), 0)`.mapWith(
-            Number,
-          ),
-        atWorkerCount:
-          sql<number>`coalesce(sum(case when ${and(activeSql, eq(orderLineProgress.needAtWorker, 1))} then 1 else 0 end), 0)`.mapWith(
-            Number,
-          ),
-        readyCount:
-          sql<number>`coalesce(sum(case when ${and(activeSql, eq(orderLineProgress.needReady, 1))} then 1 else 0 end), 0)`.mapWith(
-            Number,
-          ),
-      })
-      .from(orderLines)
-      .innerJoin(orders, eq(orders.id, orderLines.orderId))
-      .leftJoin(
-        orderLineProgress,
-        eq(orderLineProgress.orderLineId, orderLines.id),
-      )
-      .leftJoin(colors, eq(colors.id, orderLines.colorId))
-      .where(base),
+    (hasWords
+      ? summaryBase
+          .leftJoin(parties, eq(parties.id, orders.partyId))
+          .leftJoin(colors, eq(colors.id, orders.colorId))
+          .leftJoin(jobWorkerAlias, eq(jobWorkerAlias.id, orders.jobWorkerId))
+      : summaryBase
+    ).where(base),
   ]);
 
   const page = rows.slice(0, rowPageSize);
   const last = page.at(-1);
 
   const items: OrderRowItem[] = page.map((row) => {
-    const { progress, needs, stage } = progressFromStoredRow(row, row.status);
+    const { progress, needs, stage } = progressFromStoredOrder(row);
     return {
-      id: row.lineId,
-      orderId: row.orderId,
-      orderNumber: row.orderNumber,
-      orderNo: formatOrderNumber(row.orderNumber),
+      id: row.id,
+      orderNo: row.orderNo,
       date: row.date,
       dueDate: row.dueDate,
       partyId: row.partyId,
       partyName: row.partyName,
       deliveryLocationId: row.deliveryLocationId,
       deliveryLocationAddress: row.deliveryLocationAddress,
-      position: row.position,
       denier: row.denier,
       colorId: row.colorId,
       colorName: row.colorName ?? null,
@@ -3177,9 +3041,7 @@ export async function listOrderRows(
         ? {
             scope,
             date: last.date,
-            id: last.lineId,
-            orderId: last.orderId,
-            position: last.position,
+            id: last.id,
             ...(query.sort === "date"
               ? {}
               : {
@@ -3204,159 +3066,117 @@ export async function listOrderRows(
   };
 }
 
-/** An order row as read before a Delivery Challan changes its status. */
+/** An order as read before a Delivery Challan changes its status. */
 const finishingColumns = {
-  id: orderLines.id,
-  orderId: orderLines.orderId,
-  position: orderLines.position,
-  status: orderLines.status,
-  orderNumber: orders.number,
-  orderStatus: orders.status,
+  id: orders.id,
+  orderNo: orders.orderNo,
+  status: orders.status,
+  statusReason: orders.statusReason,
 };
 type FinishingRow = {
   id: string;
-  orderId: string;
-  position: number;
+  orderNo: string;
   status: string;
-  orderNumber: number;
-  orderStatus: string;
+  statusReason: string | null;
 };
 
-/** One History record for each order whose rows changed status. */
-function finishedRowHistory(
+function finishedOrderHistory(
   companyId: string,
   rows: readonly FinishingRow[],
-  rowStatus: ReadonlyMap<string, OrderStatus>,
-  orderStatus: ReadonlyMap<string, OrderStatus>,
+  nextStatus: string,
 ): HistoryRecord[] {
-  const byOrder = new Map<string, FinishingRow[]>();
-  for (const row of rows) {
-    const list = byOrder.get(row.orderId) ?? [];
-    list.push(row);
-    byOrder.set(row.orderId, list);
-  }
-  const state = (row: FinishingRow, status: string) => ({
-    id: row.id,
-    position: row.position,
-    status,
-    statusReason: null,
-  });
-  return [...byOrder].flatMap(([orderId, list]) => {
-    list.sort((a, b) => a.position - b.position);
-    const [first] = list;
-    if (!first) return [];
-    const order = { status: first.orderStatus, statusReason: null };
-    return orderHistory(
+  return rows.map((row) =>
+    orderHistory(
       "edited",
-      { id: orderId, number: first.orderNumber, companyId },
-      orderStatusChanges(
-        order,
-        { ...order, status: orderStatus.get(orderId) ?? order.status },
-        list.map((row) => state(row, row.status)),
-        list.map((row) => state(row, rowStatus.get(row.id) ?? row.status)),
-      ),
-    );
-  });
+      { id: row.id, orderNo: row.orderNo, companyId },
+      orderStatusChanges(row, { status: nextStatus, statusReason: null }),
+    ),
+  );
 }
 
 /**
- * Syncs `order_lines.finished_by` when a delivery challan is saved:
- * - Marks every line in `finishLineIds` as `completed` with `finishedBy = challanId`.
- * - Reopens lines finished by this challan that are absent from `finishLineIds`.
- * - Updates parent order status accordingly.
+ * Syncs `orders.finished_by` when a delivery challan is saved:
+ * - Marks every order in `finishOrderIds` as `completed` with `finishedBy = challanId`.
+ * - Reopens orders finished by this challan that are absent from `finishOrderIds`.
  * Returns the History records of the orders it changed.
  */
-export async function syncChallanFinishedLines(
+export async function syncChallanFinishedOrders(
   tx: Transaction,
   companyId: string,
   challanId: string,
-  finishLineIds: readonly string[],
+  finishOrderIds: readonly string[],
   now: string,
 ): Promise<HistoryRecord[]> {
   const previous = await tx
     .select(finishingColumns)
-    .from(orderLines)
-    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .from(orders)
     .where(
-      and(
-        eq(orders.companyId, companyId),
-        eq(orderLines.finishedBy, challanId),
-      ),
+      and(eq(orders.companyId, companyId), eq(orders.finishedBy, challanId)),
     )
     .for("update");
 
-  const nextSet = new Set(finishLineIds);
-  const reopenIds = previous
-    .filter((row) => !nextSet.has(row.id))
-    .map((row) => row.id);
-  const affectedOrderIds = new Set(previous.map((row) => row.orderId));
-  // Rows that may change status, as they were.
-  const touched: FinishingRow[] = previous.filter(
-    (row) => !nextSet.has(row.id),
-  );
-  const rowStatus = new Map<string, OrderStatus>(
-    reopenIds.map((id) => [id, "open"]),
-  );
+  const nextSet = new Set(finishOrderIds);
+  const reopenRows = previous.filter((row) => !nextSet.has(row.id));
+  const reopenIds = reopenRows.map((row) => row.id);
+  const history: HistoryRecord[] = [];
 
   if (reopenIds.length) {
     await tx
-      .update(orderLines)
+      .update(orders)
       .set({
         status: "open",
+        statusReason: null,
         finishedBy: null,
         statusChangedAt: now,
+        revision: sql`${orders.revision} + 1`,
         updatedAt: now,
       })
-      .where(inArray(orderLines.id, reopenIds));
+      .where(inArray(orders.id, reopenIds));
+    history.push(...finishedOrderHistory(companyId, reopenRows, "open"));
   }
 
-  if (finishLineIds.length) {
+  if (finishOrderIds.length) {
     const targets = await tx
       .select(finishingColumns)
-      .from(orderLines)
-      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .from(orders)
       .where(
         and(
-          inArray(orderLines.id, [...nextSet]),
+          inArray(orders.id, [...nextSet]),
           eq(orders.companyId, companyId),
           isNull(orders.deletedAt),
-          ne(orderLines.status, "cancelled"),
+          ne(orders.status, "cancelled"),
         ),
       )
       .for("update");
     if (targets.length !== nextSet.size) {
       throw new RegisterError("invalid_request", 400);
     }
-    for (const target of targets) {
-      affectedOrderIds.add(target.orderId);
-      touched.push(target);
-      rowStatus.set(target.id, "completed");
-    }
+    const newlyCompleted = targets.filter((row) => row.status !== "completed");
     await tx
-      .update(orderLines)
+      .update(orders)
       .set({
         status: "completed",
+        statusReason: null,
         finishedBy: challanId,
         statusChangedAt: now,
+        revision: sql`${orders.revision} + 1`,
         updatedAt: now,
       })
-      .where(inArray(orderLines.id, [...nextSet]));
+      .where(inArray(orders.id, [...nextSet]));
+    history.push(
+      ...finishedOrderHistory(companyId, newlyCompleted, "completed"),
+    );
   }
 
-  const orderStatus = await refreshOrderStatuses(
-    tx,
-    [...affectedOrderIds],
-    now,
-  );
-  const touchedLineIds = [...new Set([...reopenIds, ...finishLineIds])];
-  if (touchedLineIds.length) {
-    await recalculateOrderLineProgress(tx, companyId, touchedLineIds, now);
+  const touchedOrderIds = [...new Set([...reopenIds, ...finishOrderIds])];
+  if (touchedOrderIds.length) {
+    await recalculateOrderProgress(tx, companyId, touchedOrderIds, now);
   }
-  return finishedRowHistory(companyId, touched, rowStatus, orderStatus);
+  return history;
 }
 
-/** Reopens any order lines finished by a deleted delivery challan. */
-export async function reopenLinesFinishedBy(
+/** Reopens any orders finished by a deleted delivery challan. */
+export async function reopenOrdersFinishedBy(
   tx: Transaction,
   companyId: string,
   challanId: string,
@@ -3364,70 +3184,26 @@ export async function reopenLinesFinishedBy(
 ): Promise<HistoryRecord[]> {
   const finished = await tx
     .select(finishingColumns)
-    .from(orderLines)
-    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .from(orders)
     .where(
-      and(
-        eq(orders.companyId, companyId),
-        eq(orderLines.finishedBy, challanId),
-      ),
+      and(eq(orders.companyId, companyId), eq(orders.finishedBy, challanId)),
     )
     .for("update");
   if (!finished.length) return [];
+  const finishedIds = finished.map((row) => row.id);
   await tx
-    .update(orderLines)
+    .update(orders)
     .set({
       status: "open",
+      statusReason: null,
       finishedBy: null,
       statusChangedAt: now,
+      revision: sql`${orders.revision} + 1`,
       updatedAt: now,
     })
-    .where(
-      inArray(
-        orderLines.id,
-        finished.map((row) => row.id),
-      ),
-    );
-  const orderIds = [...new Set(finished.map((row) => row.orderId))];
-  const orderStatus = await refreshOrderStatuses(tx, orderIds, now);
-  await recalculateOrderLineProgress(
-    tx,
-    companyId,
-    finished.map((row) => row.id),
-    now,
-  );
-  return finishedRowHistory(
-    companyId,
-    finished,
-    new Map(finished.map((row) => [row.id, "open"])),
-    orderStatus,
-  );
-}
-
-async function refreshOrderStatuses(
-  tx: Transaction,
-  orderIds: readonly string[],
-  now: string,
-): Promise<Map<string, OrderStatus>> {
-  const statuses = new Map<string, OrderStatus>();
-  for (const orderId of orderIds) {
-    const lines = await tx
-      .select({ status: orderLines.status })
-      .from(orderLines)
-      .where(eq(orderLines.orderId, orderId));
-    const parsed = lines.map((line) => ({
-      status: (ORDER_STATUSES.includes(line.status as OrderStatus)
-        ? line.status
-        : "open") as OrderStatus,
-    }));
-    const nextStatus = deriveOrderStatus(parsed);
-    statuses.set(orderId, nextStatus);
-    await tx
-      .update(orders)
-      .set({ status: nextStatus, statusChangedAt: now, updatedAt: now })
-      .where(eq(orders.id, orderId));
-  }
-  return statuses;
+    .where(inArray(orders.id, finishedIds));
+  await recalculateOrderProgress(tx, companyId, finishedIds, now);
+  return finishedOrderHistory(companyId, finished, "open");
 }
 
 /** Soft-deletes or restores `delivery_lines` for a delivery challan. */
@@ -3439,7 +3215,7 @@ export async function syncDeliveryLinesDeletion(
   now = new Date().toISOString(),
 ): Promise<void> {
   const affected = await tx
-    .select({ orderLineId: deliveryLines.orderLineId })
+    .select({ orderId: deliveryLines.orderId })
     .from(deliveryLines)
     .where(
       and(
@@ -3456,10 +3232,10 @@ export async function syncDeliveryLinesDeletion(
         eq(deliveryLines.companyId, companyId),
       ),
     );
-  const lineIds = affected.flatMap((row) =>
-    row.orderLineId ? [row.orderLineId] : [],
+  const orderIds = affected.flatMap((row) =>
+    row.orderId ? [row.orderId] : [],
   );
-  if (lineIds.length) {
-    await recalculateOrderLineProgress(tx, companyId, lineIds, now);
+  if (orderIds.length) {
+    await recalculateOrderProgress(tx, companyId, orderIds, now);
   }
 }

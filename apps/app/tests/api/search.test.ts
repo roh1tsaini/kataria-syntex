@@ -259,7 +259,7 @@ describe("workspace search", () => {
         category: "masters",
         title: "Carton",
         badge: "Tare",
-        href: "/masters?list=tare_item&task=form:tare-1",
+        href: "/masters?list=tare_item&task=view:tare-1",
       }),
     );
     const tareQuery = queries.find((query) =>

@@ -1,12 +1,13 @@
-import { HeadingText, slashTitle } from "@/ui/components/heading-text";
+import {
+  HeadingPath,
+  HeadingText,
+  slashTitle,
+} from "@/ui/components/heading-text";
 import { PhoneInputSkeleton } from "@/ui/components/phone-field";
 import { Badge } from "@/ui/components/ui/badge";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
-import {
-  formatQtyPair,
-  lotTitleText,
-} from "@/ui/components/job-lots/job-work-format";
+import { lotTitleText } from "@/ui/components/job-lots/job-work-format";
 import { useContext, type ReactNode } from "react";
 import {
   Ellipsis,
@@ -46,19 +47,18 @@ import { RegisterCard } from "@/ui/components/register-card";
 import { EmptyLoading, LoadingBadge } from "@/ui/components/register-loading";
 import { Radio } from "@/ui/components/ui/checkbox";
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
-import { Field, FieldLabel } from "@/ui/components/ui/field";
-import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
+  RecordFacts,
+  RecordSection,
+  RecordTable,
+  type RecordColumn,
+} from "@/ui/components/record-view";
 import { Switch } from "@/ui/components/ui/switch";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { cn } from "@/ui/lib/cn";
 import { usePageHeading } from "@/ui/components/page-heading";
 import { useShellBackAction } from "@/ui/components/shell-back";
-import { useAccess } from "@/ui/hooks/use-access";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
+import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
 import { DotsButton } from "@/ui/components/dots-button";
@@ -68,6 +68,7 @@ import {
   useWorkPresentation,
   type WorkPageWidth,
 } from "@/ui/lib/work-layer-context";
+import { useLayerHeading } from "@/ui/lib/heading-path";
 import { loadingRows } from "@/ui/lib/loaded-shape";
 import {
   LotCards,
@@ -78,10 +79,15 @@ import {
   TYPED_LOT_SPANS,
   boxColumns,
 } from "@/ui/components/box-table-parts";
-import { savedBoxColumns } from "@/ui/components/saved-box-table";
+import {
+  savedBoxColumns,
+  type SavedBoxColumnFlags,
+} from "@/ui/components/saved-box-table";
+import { RecordFigures } from "@/ui/components/record-view";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
 // The work page geometry this placeholder borrows rides with it, so the page
 // header and body never paint unstyled while the route chunk loads.
+import "@/ui/components/record-view.css";
 import "@/ui/components/shell.css";
 import "@/ui/components/box-rows.css";
 import "@/ui/components/challan-delivery.css";
@@ -89,11 +95,11 @@ import "@/ui/components/challan-types.css";
 import "@/ui/components/tare-controls.css";
 import "@/ui/components/work-window.css";
 import "@/ui/styles/masters.css";
+import "@/ui/styles/color-recipes.css";
 import "@/ui/components/settings-group.css";
 import "@/ui/components/job-lots/job-lots.css";
 import "@/ui/styles/draft-forms.css";
 import "@/ui/styles/job-work.css";
-import "@/ui/styles/order-details.css";
 import "@/ui/styles/order-rows.css";
 import "@/ui/styles/users.css";
 
@@ -123,9 +129,42 @@ function SkeletonBack({
 /** The name the loaded list is remembered under. */
 export const CHALLAN_TYPES_LIST = "Challan types";
 
+const CHALLAN_TYPE_SKELETON_COLUMNS: readonly RecordColumn<{ id: number }>[] = [
+  {
+    key: "name",
+    label: "Name",
+    className: "challan-type-col-name",
+    cell: () => <TextBar className="w-36" />,
+  },
+  {
+    key: "type",
+    label: "Type",
+    className: "challan-type-col-type",
+    cell: () => <TextBar className="w-20" />,
+  },
+  {
+    key: "nextNumber",
+    label: "Next number",
+    numeric: true,
+    cell: () => <TextBar className="w-14" />,
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    numeric: true,
+    className: "challan-type-col-actions",
+    cell: () => (
+      <div className="register-row-actions">
+        <DotsButton place="row" className="register-more-button" disabled />
+      </div>
+    ),
+  },
+];
+
 /** The firm's challan types while they load. */
 export function ChallanTypeRowsSkeleton() {
-  const rows = loadingRows(CHALLAN_TYPES_LIST, 2, 12);
+  const phone = useFormFactor();
+  const rows = loadingRows(CHALLAN_TYPES_LIST, 3, 12);
   if (rows === 0) {
     return (
       <div role="status" aria-label="Loading challan types…">
@@ -133,39 +172,102 @@ export function ChallanTypeRowsSkeleton() {
       </div>
     );
   }
+  const items = Array.from({ length: rows }, (_, id) => ({ id }));
+  if (phone) {
+    return (
+      <RegisterCard>
+        <div
+          className="receipt-cards"
+          role="status"
+          aria-label="Loading challan types…"
+        >
+          {items.map((item, index) => (
+            <div
+              key={item.id}
+              className="receipt-card"
+              data-last={index === items.length - 1 ? "" : undefined}
+              aria-hidden
+            >
+              <div className="receipt-card-head">
+                <div className="receipt-card-head-text">
+                  <p className="receipt-title">
+                    <TextBar className="w-36" />
+                  </p>
+                  <p className="receipt-details">
+                    <TextBar className="w-40" />
+                  </p>
+                </div>
+                <div className="receipt-card-head-actions">
+                  <DotsButton
+                    place="row"
+                    className="register-more-button"
+                    disabled
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </RegisterCard>
+    );
+  }
   return (
-    <RegisterCard>
-      <div
-        className="draft-list"
-        role="status"
-        aria-label="Loading challan types…"
-      >
-        {Array.from({ length: rows }, (_, row) => (
-          <div key={row} className="draft-row" aria-hidden>
-            <div className="register-record draft-row-text">
-              <span className="record-link draft-row-title">
-                <TextBar className="w-40" />
-              </span>
-              <p className="register-record-secondary">
-                <TextBar className="w-24" />
-              </p>
-            </div>
-            <div className="challan-type-next">
-              <span className="challan-type-next-label">Next number</span>
-              <span className="challan-type-next-value">
-                <TextBar className="w-14" />
-              </span>
-            </div>
-            <DotsButton
-              place="row"
-
-              className="register-more-button"
-              disabled
-            />
-          </div>
-        ))}
+    <div role="status" aria-label="Loading challan types…">
+      <div aria-hidden>
+        <RecordTable
+          label="Challan types"
+          columns={CHALLAN_TYPE_SKELETON_COLUMNS}
+          rows={items}
+          rowKey={(item) => item.id}
+        />
       </div>
-    </RegisterCard>
+    </div>
+  );
+}
+
+/** One challan type's view while it loads. */
+export function ChallanTypeDetailsSkeleton({
+  title,
+  onBack,
+}: {
+  title?: string;
+  onBack: () => void;
+}) {
+  const access = useAccess("challans");
+  return (
+    <WorkLayerFrame
+      width="compact"
+      title={title}
+      within="Challan settings"
+      onBack={onBack}
+      actions={
+        access.edit ? (
+          <Button disabled>
+            <PencilLine aria-hidden />
+            Edit
+          </Button>
+        ) : undefined
+      }
+      danger={
+        access.remove ? (
+          <Button variant="destructive-outline" disabled>
+            <Trash aria-hidden />
+            Delete
+          </Button>
+        ) : undefined
+      }
+    >
+      <RecordFacts
+        facts={[
+          { label: "Type", value: <TextBar className="w-20" /> },
+          { label: "Next number", value: <TextBar className="w-16" /> },
+          {
+            label: "Restarts every 1 April",
+            value: <TextBar className="w-8" />,
+          },
+        ]}
+      />
+    </WorkLayerFrame>
   );
 }
 
@@ -173,7 +275,7 @@ export function ChallanTypesSkeleton({ onBack }: { onBack: () => void }) {
   return (
     <WorkLayerFrame
       width="compact"
-      title="Challan types"
+      title="Challan settings"
       onBack={onBack}
       actions={
         <Button disabled>
@@ -183,6 +285,66 @@ export function ChallanTypesSkeleton({ onBack }: { onBack: () => void }) {
       }
     >
       <ChallanTypeRowsSkeleton />
+    </WorkLayerFrame>
+  );
+}
+
+/** `NumberingFields` while it loads. */
+function NumberingSkeleton({
+  nextLabel,
+  previewLabel,
+}: {
+  nextLabel: string;
+  previewLabel: string;
+}) {
+  return (
+    <>
+      <div className="challan-type-numbers">
+        <FieldSkeleton label="Prefix" />
+        <FieldSkeleton label={nextLabel} />
+        <FieldSkeleton label="Suffix" />
+      </div>
+      <div className="challan-type-preview">
+        <span className="challan-type-hint">{previewLabel}</span>
+        <span className="challan-type-preview-value">
+          <TextBar className="w-14" />
+        </span>
+      </div>
+      <div className="settings-list">
+        <div className="settings-list-row">
+          <p className="settings-list-title settings-list-main">
+            Start again from 1 every 1 April
+          </p>
+          <Switch
+            checked={false}
+            disabled
+            aria-label="Start again from 1 every 1 April"
+            onCheckedChange={() => undefined}
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Order settings while the numbering loads. */
+export function OrderSettingsSkeleton({ onBack }: { onBack: () => void }) {
+  return (
+    <WorkLayerFrame
+      width="form"
+      title="Order settings"
+      description="Orders already made keep their number."
+      onBack={onBack}
+      actions={<Button disabled>Save changes</Button>}
+    >
+      <div className="work-page-form">
+        <div className="challan-type-section">
+          <NumberingSkeleton
+            nextLabel="Next number"
+            previewLabel="Next order"
+          />
+        </div>
+      </div>
     </WorkLayerFrame>
   );
 }
@@ -203,6 +365,7 @@ export function ChallanTypeFormSkeleton({
     <WorkLayerFrame
       width="form"
       title={editing ? undefined : "Add challan type"}
+      within="Challan settings"
       description={
         first ? "Set this up once, then your challan opens." : undefined
       }
@@ -242,30 +405,10 @@ export function ChallanTypeFormSkeleton({
         <FieldSkeleton label="Name" />
         <section className="challan-type-section">
           <h2 className="sub-title">Numbering</h2>
-          <div className="challan-type-numbers">
-            <FieldSkeleton label="Prefix" />
-            <FieldSkeleton label={editing ? "Next number" : "Start from"} />
-            <FieldSkeleton label="Suffix" />
-          </div>
-          <div className="challan-type-preview">
-            <span className="challan-type-hint">Next challan prints as</span>
-            <span className="challan-type-preview-value">
-              <TextBar className="w-14" />
-            </span>
-          </div>
-          <div className="settings-list">
-            <div className="settings-list-row">
-              <p className="settings-list-title settings-list-main">
-                Start again from 1 every 1 April
-              </p>
-              <Switch
-                checked={false}
-                disabled
-                aria-label="Start again from 1 every 1 April"
-                onCheckedChange={() => undefined}
-              />
-            </div>
-          </div>
+          <NumberingSkeleton
+            nextLabel={editing ? "Next number" : "Start from"}
+            previewLabel="Next challan prints as"
+          />
         </section>
         <FieldSkeleton label="Terms" area={4} />
       </div>
@@ -286,240 +429,124 @@ function DisabledMoreButton({ label }: { label: string }) {
   );
 }
 
-/** Order linked-records loading frame, shared by loaded and loading states. */
-export function OrderLinkedRecordsSkeleton({ wide }: { wide: boolean }) {
-  if (!wide) {
-    return (
-      <ul className="job-list" aria-label="Loading linked lots and challans…">
-        {[0, 1].map((row) => (
-          <li key={row} aria-hidden>
-            <div className="grid min-w-0 gap-1">
-              <span className="register-badges">
-                <TextBar className="w-20" />
-                <LoadingBadge />
-              </span>
-              <span className="job-fact-note">
-                <TextBar className="w-36" />
-              </span>
-            </div>
-            <span className="job-list-value">
-              <TextBar className="w-16" />
-            </span>
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  return (
-    <div
-      className="order-details-table-frame"
-      role="status"
-      aria-label="Loading linked lots and challans…"
-    >
-      <div className="order-details-table-wrap">
-        <table className="order-details-table">
-          <thead>
-            <tr>
-              <th scope="col">Record</th>
-              <th scope="col">Type</th>
-              <th scope="col">Status</th>
-              <th scope="col">Date</th>
-              <th scope="col">Party</th>
-              <th scope="col" className="order-details-num">
-                Net weight (kg)
-              </th>
-              <th scope="col" className="order-details-num">
-                Cones
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {[0, 1].map((row) => (
-              <tr key={row} aria-hidden>
-                <td>
-                  <TextBar className="w-20" />
-                </td>
-                <td>
-                  <TextBar className="w-16" />
-                </td>
-                <td>
-                  <LoadingBadge />
-                </td>
-                <td>
-                  <TextBar className="w-20" />
-                </td>
-                <td>
-                  <TextBar className="w-28" />
-                </td>
-                <td className="order-details-num">
-                  <TextBar className="w-14" />
-                </td>
-                <td className="order-details-num">
-                  <TextBar className="w-10" />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
+const ORDER_HISTORY_SKELETON_COLUMNS: readonly RecordColumn<number>[] = [
+  {
+    key: "date",
+    label: "Date",
+    phone: "meta",
+    cell: () => <TextBar className="w-20" />,
+  },
+  {
+    key: "what",
+    label: "What happened",
+    phone: "lead",
+    className: "whitespace-nowrap",
+    cell: () => <TextBar className="w-24" />,
+  },
+  {
+    key: "record",
+    label: "Record",
+    phone: "meta",
+    cell: () => <TextBar className="w-16" />,
+  },
+  {
+    key: "cones",
+    label: "Cones",
+    numeric: true,
+    phone: "tail",
+    cell: () => <TextBar className="w-10" />,
+  },
+  {
+    key: "weight",
+    label: "Weight (kg)",
+    numeric: true,
+    phone: "meta",
+    cell: () => <TextBar className="w-14" />,
+  },
+  {
+    key: "note",
+    label: "Note",
+    phone: "meta",
+    cell: () => <TextBar className="w-28" />,
+  },
+];
 
-function OrderDetailsFiguresSkeleton() {
-  return (
-    <div className="order-detail-figures" aria-hidden>
-      {[
-        "Ordered",
-        "Sent",
-        "Good",
-        "Rejected",
-        "Lost",
-        "Delivered",
-        "Left",
-        "Weight diff",
-      ].map((label) => (
-        <div key={label} className="order-detail-figure">
-          <dt>{label}</dt>
-          <dd>
-            <span className="order-detail-figure-value">
-              <TextBar className="w-10" />
-            </span>
-          </dd>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function OrderDetailsBodySkeleton({ wide }: { wide: boolean }) {
+function OrderDetailsBodySkeleton() {
   return (
     <>
-      <section className="order-detail-compact-summary">
-        <div className="order-detail-summary-top">
-          <LoadingBadge />
-        </div>
-        <div className="order-detail-meta-grid">
-          {["w-40", "w-28", "w-32"].map((width) => (
-            <div key={width} className="order-detail-meta-item">
-              <TextBar className={width} />
-            </div>
-          ))}
-        </div>
-        <div className="order-detail-summary-totals">
-          <OrderDetailsFiguresSkeleton />
-        </div>
-      </section>
-      <section
-        className={wide ? "order-details-section" : "job-section"}
-        aria-label="Rows"
-      >
-        <h2 className="section-title">Rows</h2>
-        <div className="order-detail-row-list">
-          {[0, 1].map((row) => (
-            <div key={row} className="order-detail-row-card">
-              <div className="order-row-top">
-                <div className="order-row-identity">
-                  <div className="order-row-title-row">
-                    <span className="text-(length:--text-body) font-semibold">
-                      <TextBar className="w-40" />
-                    </span>
-                    <LoadingBadge />
-                  </div>
-                </div>
-              </div>
-              <OrderDetailsFiguresSkeleton />
-              <div className="order-row-foot">
-                <p className="order-row-now">
-                  <TextBar className="w-28" />
-                </p>
-                <div className="order-row-foot-actions">
-                  <Button type="button" size="sm" variant="outline" disabled>
-                    History
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section
-        className="order-details-section"
-        aria-label="Linked lots and challans"
-      >
-        <h2 className="section-title">Linked lots and challans</h2>
-        {wide ? (
-          <OrderLinkedRecordsSkeleton wide />
-        ) : (
-          <div className="order-detail-compact-summary">
-            <OrderLinkedRecordsSkeleton wide={false} />
-          </div>
-        )}
-      </section>
-    </>
-  );
-}
-
-/** Wide order details open as a Settings-style dialog; this placeholder
- * wears the same frame, scrim, headings and footer so the window lands in one
- * box with no blink or jump. */
-export function OrderDetailsWindowSkeleton({ title }: { title?: string }) {
-  const takesOver = useWindowHandoff("loading");
-  const orders = useAccess("orders");
-  return (
-    <>
-      <span className="sr-only" role="status">
-        Loading order…
-      </span>
-      <div
-        data-slot="dialog-overlay"
-        data-takeover={takesOver || undefined}
-        className="fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)"
-        aria-hidden
+      <RecordFigures
+        label="Order figures"
+        figures={[
+          "Ordered",
+          "Sent",
+          "Good",
+          "Rejected",
+          "Lost",
+          "Delivered",
+          "Left",
+        ].map((label) => ({
+          label,
+          value: <TextBar className="w-10" />,
+        }))}
       />
-      <div
-        data-slot="dialog-content"
-        data-takeover={takesOver || undefined}
-        className="ui-dialog settings-dialog order-details-dialog fixed z-(--z-overlay) rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
-        aria-hidden
-      >
-        <header className="settings-dialog-header">
-          <h1 className="settings-dialog-section-title">
-            {title ? (
-              <HeadingText text={title} />
-            ) : (
-              <TextBar className="w-48" />
-            )}
-          </h1>
-          <CloseButton
-            label="Close order"
-            className="settings-dialog-close"
-            disabled
-          />
-        </header>
-        <div className="order-details-body">
-          <section className="settings-dialog-pane order-details-pane">
-            <OrderDetailsBodySkeleton wide />
-          </section>
-          {(orders.edit || orders.remove) && (
-            <footer className="order-details-footer">
-              {orders.remove && (
-                <Button variant="destructive-outline" disabled>
-                  <Trash aria-hidden />
-                  Delete order
-                </Button>
-              )}
-              {orders.edit && (
-                <div className="order-details-footer-actions">
-                  <DisabledMoreButton label="More order actions" />
-                  <Button disabled>Edit order</Button>
-                </div>
-              )}
-            </footer>
-          )}
-        </div>
-      </div>
+      <RecordFacts
+        facts={[
+          { label: "Status", value: <LoadingBadge /> },
+          { label: "Order date", value: <TextBar className="w-20" /> },
+          { label: "Denier", value: <TextBar className="w-16" /> },
+        ]}
+      />
+      <RecordSection title="History">
+        <RecordTable
+          label="Order history"
+          columns={ORDER_HISTORY_SKELETON_COLUMNS}
+          rows={[0, 1, 2]}
+          rowKey={(row) => row}
+        />
+      </RecordSection>
     </>
+  );
+}
+
+/** Wide order details open inside `WorkWindow` matching `OrderDetailsPage`. */
+export function OrderDetailsWindowSkeleton({
+  title,
+  onBack = () => undefined,
+}: {
+  title?: string;
+  onBack?: () => void;
+}) {
+  const orders = useAccess("orders");
+  const jobWork = useAccess("job_work");
+  const challans = useAccess("challans");
+  const hasActions = orders.edit || jobWork.edit || challans.edit;
+  return (
+    <WorkLayerFrame
+      width="compact"
+      title={title}
+      onBack={onBack}
+      actionsClassName="job-detail-footer"
+      danger={
+        orders.remove ? (
+          <Button variant="destructive-outline" disabled>
+            <Trash aria-hidden />
+            Delete order
+          </Button>
+        ) : undefined
+      }
+      actions={
+        hasActions ? (
+          <>
+            <DisabledMoreButton label="More order actions" />
+            <Button disabled>
+              <TextBar className="w-24" />
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      <OrderDetailsBodySkeleton />
+    </WorkLayerFrame>
   );
 }
 
@@ -532,35 +559,39 @@ export function OrderDetailsPhoneSkeleton({
   onBack: () => void;
 }) {
   const orders = useAccess("orders");
+  const jobWork = useAccess("job_work");
+  const challans = useAccess("challans");
+  const hasActions = orders.edit || jobWork.edit || challans.edit;
   return (
     <WorkLayerFrame
       width="compact"
       title={title}
       onBack={onBack}
       actionsClassName="job-detail-footer"
-      actions={
-        orders.edit ? (
-          <>
-            <DisabledMoreButton label="More order actions" />
-            <Button disabled>Edit order</Button>
-          </>
-        ) : undefined
-      }
-    >
-      <OrderDetailsBodySkeleton wide={false} />
-      {orders.remove && (
-        <div className="job-detail-danger">
+      danger={
+        orders.remove ? (
           <Button variant="destructive-outline" disabled>
             <Trash aria-hidden />
             Delete order
           </Button>
-        </div>
-      )}
+        ) : undefined
+      }
+      actions={
+        hasActions ? (
+          <>
+            <DisabledMoreButton label="More order actions" />
+            <Button disabled>
+              <TextBar className="w-24" />
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      <OrderDetailsBodySkeleton />
     </WorkLayerFrame>
   );
 }
 
-/** Saved box table skeleton shared by Challan and Job work detail frames. */
 /** One lot of a saved record, as far as it is known. */
 type KnownLot = {
   key: string;
@@ -577,94 +608,140 @@ const UNKNOWN_LOTS: readonly KnownLot[] = [
 function SavedBoxTableSkeleton({
   label,
   lots = UNKNOWN_LOTS,
+  hideLotHead = false,
+  flags,
 }: {
   label: string;
   lots?: readonly KnownLot[];
+  hideLotHead?: boolean;
+  flags?: SavedBoxColumnFlags;
 }) {
+  const phone = useFormFactor();
+  const columns = savedBoxColumns(flags);
+  const headRow = (
+    <tr>
+      {columns.map((column) => (
+        <th
+          key={column.label}
+          scope="col"
+          className={column.numeric ? "entry-th-num" : undefined}
+        >
+          {column.label}
+        </th>
+      ))}
+    </tr>
+  );
   return (
     <LotCards label={label}>
-      {lots.map((lot) => (
-        <SavedLotTable key={lot.key}>
-          <LotHead
-            columns={savedBoxColumns()}
-            cells={[
-              {
-                key: "lot",
-                span: 1,
-                content: (
-                  <LotFact label="Lot">
-                    {lot.lotNo || <TextBar className="w-12" />}
-                  </LotFact>
-                ),
-              },
-              {
-                key: "denier",
-                span: 2,
-                content: (
-                  <LotFact label="Denier">
-                    {lot.denier || <TextBar className="w-20" />}
-                  </LotFact>
-                ),
-              },
-              {
-                key: "color",
-                span: 2,
-                content: (
-                  <LotFact label="Color">
-                    {lot.color ||
-                      (lot.denier ? "-" : <TextBar className="w-16" />)}
-                  </LotFact>
-                ),
-              },
-            ]}
-          />
-          {Array.from({ length: lot.boxes }, (_, row) => (
-            <tr key={row}>
-              <td>
-                <TextBar className="w-10" />
-              </td>
-              <td className="br-num">
-                <TextBar className="w-10" />
-              </td>
-              <td className="br-num">
-                <TextBar className="w-14" />
-              </td>
-              <td className="br-num">
-                <TextBar className="w-12" />
-              </td>
-              <td className="br-num br-strong">
-                <TextBar className="w-14" />
-              </td>
-            </tr>
-          ))}
-        </SavedLotTable>
-      ))}
+      {lots.map((lot) => {
+        const useInlineHead = hideLotHead || phone;
+        const phoneTitle =
+          phone && !hideLotHead
+            ? [lot.lotNo ? `Lot ${lot.lotNo}` : "", lot.denier, lot.color]
+                .filter(Boolean)
+                .join(" · ")
+            : "";
+        return (
+          <SavedLotTable
+            key={lot.key}
+            label={label}
+            header={
+              phone && !hideLotHead ? (
+                <div className="br-saved-lot-bar">
+                  <span className="br-saved-lot-title">
+                    {phoneTitle || <TextBar className="w-36" />}
+                  </span>
+                </div>
+              ) : undefined
+            }
+            head={useInlineHead ? headRow : undefined}
+          >
+            {!hideLotHead && !phone && (
+              <LotHead
+                columns={columns}
+                cells={[
+                  {
+                    key: "lot",
+                    span: 1,
+                    content: (
+                      <LotFact label="Lot">
+                        {lot.lotNo || <TextBar className="w-12" />}
+                      </LotFact>
+                    ),
+                  },
+                  {
+                    key: "denier",
+                    span: columns.length >= 5 ? 2 : 1,
+                    content: (
+                      <LotFact label="Denier">
+                        {lot.denier || <TextBar className="w-20" />}
+                      </LotFact>
+                    ),
+                  },
+                  {
+                    key: "color",
+                    content: (
+                      <LotFact label="Color">
+                        {lot.color ||
+                          (lot.denier ? "-" : <TextBar className="w-16" />)}
+                      </LotFact>
+                    ),
+                  },
+                ]}
+              />
+            )}
+            {Array.from({ length: lot.boxes }, (_, row) => (
+              <tr key={row}>
+                {columns.map((column, colIdx) => (
+                  <td
+                    key={column.label}
+                    className={
+                      column.numeric
+                        ? colIdx === columns.length - 1
+                          ? "br-num br-strong"
+                          : "br-num"
+                        : undefined
+                    }
+                  >
+                    <TextBar className={column.numeric ? "w-12" : "w-10"} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </SavedLotTable>
+        );
+      })}
     </LotCards>
   );
 }
 
-/** Challan detail placeholder matching the real summary, boxes and actions. */
+/** Challan detail placeholder matching `ChallanDetailsPage`. */
 export function ChallanDetailsSkeleton({
   title,
-  description,
   custom = false,
   onBack,
 }: {
   title?: string;
-  description?: string;
   custom?: boolean;
   onBack: () => void;
 }) {
-  const phone = useFormFactor();
   const access = useAccess("challans");
-  const sectionLabel = custom ? "Items" : "Yarn";
+  const tableLabel = custom ? "Items" : "Yarn";
+  const boxTable = <SavedBoxTableSkeleton label={tableLabel} />;
   return (
     <WorkLayerFrame
       width="compact"
       title={title}
-      description={description ?? <TextBar className="w-56" />}
       onBack={onBack}
       actionsClassName="job-detail-footer"
+      danger={
+        access.remove ? (
+          <Button variant="destructive-outline" disabled>
+            <Trash aria-hidden />
+            Delete challan
+          </Button>
+        ) : undefined
+      }
       actions={
         <>
           <DisabledMoreButton label="More challan actions" />
@@ -677,120 +754,88 @@ export function ChallanDetailsSkeleton({
         </>
       }
     >
-      <section className="ui-surface job-summary dc-summary-card">
-        <div className="job-summary-head">
-          <div className="job-summary-lead">
-            <span className="job-summary-label">Total net</span>
-            <div className="job-summary-figure">
-              <span className="job-summary-value">
-                <TextBar className="w-24" />
-              </span>
-            </div>
-            <p className="text-(length:--text-meta) text-muted-foreground">
-              Gross <TextBar className="w-14" /> · Tare{" "}
-              <TextBar className="w-12" /> kg
-            </p>
-          </div>
-        </div>
-        <dl className="job-facts">
-          <div>
-            <dt>Address</dt>
-            <dd>
-              <TextBar className="w-40" />
-            </dd>
-          </div>
-        </dl>
-      </section>
-      <section className="job-section" aria-label={sectionLabel}>
-        <h2 className="section-title">{sectionLabel}</h2>
-        {!phone ? (
-          <SavedBoxTableSkeleton label={sectionLabel} />
-        ) : (
-          <section className="job-batch">
-            <div className="dc-detail-group-head">
-              <h3 className="sub-title">
-                <TextBar className="w-36" />
-              </h3>
-            </div>
-            <div className="dc-detail-table-wrap">
-              <table className="dc-detail-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Box</th>
-                    <th scope="col">Cones</th>
-                    <th scope="col">Gross</th>
-                    <th scope="col">Tare</th>
-                    <th scope="col">Net</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[0, 1].map((row) => (
-                    <tr key={row}>
-                      <td>
-                        <TextBar className="w-8" />
-                      </td>
-                      <td>
-                        <TextBar className="w-8" />
-                      </td>
-                      <td>
-                        <TextBar className="w-12" />
-                      </td>
-                      <td>
-                        <TextBar className="w-10" />
-                      </td>
-                      <td>
-                        <TextBar className="w-12" />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="dc-detail-unit-note">Weights in kg.</p>
-          </section>
-        )}
-      </section>
-      {access.remove && (
-        <div className="job-detail-danger">
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            Delete challan
-          </Button>
-        </div>
+      <RecordFigures
+        label="Challan figures"
+        figures={[
+          {
+            label: "Net weight",
+            value: <TextBar className="w-14" />,
+            unit: "kg",
+          },
+          { label: "Gross", value: <TextBar className="w-14" />, unit: "kg" },
+          { label: "Tare", value: <TextBar className="w-12" />, unit: "kg" },
+          { label: "Boxes", value: <TextBar className="w-8" /> },
+          { label: "Cones", value: <TextBar className="w-10" /> },
+        ]}
+      />
+      <RecordFacts
+        facts={[
+          { label: "Challan type", value: <TextBar className="w-28" /> },
+          { label: "Date", value: <TextBar className="w-20" /> },
+        ]}
+      />
+      {custom ? (
+        <RecordSection title="Items">{boxTable}</RecordSection>
+      ) : (
+        boxTable
       )}
     </WorkLayerFrame>
   );
 }
 
-/** Job work detail placeholder matching the real summary, lots, boxes and actions. */
+/** Job work detail placeholder matching `JobWorkDetails`. */
 export function JobWorkDetailsSkeleton({
   title = "Job work",
-  description,
   makeChallan,
   record,
   onBack,
 }: {
   title?: string;
-  description?: string;
   makeChallan?: boolean;
-  /** The saved record, when the list it was opened from already holds it. Only
-   *  what has come back since is then still to be read. */
+  /** The saved record, when the list it was opened from already holds it. */
   record?: JobWorkRecord;
   onBack: () => void;
 }) {
-  const phone = useFormFactor();
   const access = useAccess("job_work");
-  const canViewOrders = useAccess("orders").view;
   const showMore = makeChallan !== false;
   const lots = record?.lots ?? [null];
-  const weighed = record && record.totalGrossKg !== null;
+  const weighed = !record || record.totalGrossKg !== null;
+  const summaryFigures = weighed
+    ? [
+        {
+          label: "Net weight",
+          value: <TextBar className="w-14" />,
+          unit: "kg",
+        },
+        { label: "Gross", value: <TextBar className="w-14" />, unit: "kg" },
+        { label: "Tare", value: <TextBar className="w-12" />, unit: "kg" },
+        { label: "Boxes", value: <TextBar className="w-8" /> },
+        { label: "Cones", value: <TextBar className="w-10" /> },
+      ]
+    : [
+        ...(record.totalLots > 1
+          ? [{ label: "Lots", value: fmtInt(record.totalLots) }]
+          : []),
+        { label: "Boxes", value: fmtInt(record.totalBoxes) },
+        {
+          label: "Cones",
+          value: record.totalCones !== null ? fmtInt(record.totalCones) : "-",
+        },
+      ];
   return (
     <WorkLayerFrame
       width="compact"
       title={title}
-      description={description ?? <TextBar className="w-56" />}
       onBack={onBack}
       actionsClassName="job-detail-footer"
+      danger={
+        access.remove ? (
+          <Button variant="destructive-outline" disabled>
+            <Trash aria-hidden />
+            Delete job work
+          </Button>
+        ) : undefined
+      }
       actions={
         access.edit || showMore ? (
           <>
@@ -805,201 +850,87 @@ export function JobWorkDetailsSkeleton({
         ) : undefined
       }
     >
-      <section className="jw-panel job-summary">
-        <div className="job-summary-head">
-          <div className="job-summary-lead">
-            <span className="job-summary-label">Total sent</span>
-            <div className="job-summary-figure">
-              <span className="job-summary-value">
-                {(record &&
-                  formatQtyPair(record.totalCones, record.totalNetKg)) || (
-                  <TextBar className="w-32" />
-                )}
-              </span>
+      <RecordFigures label="Job work figures" figures={summaryFigures} />
+      <RecordFacts
+        facts={[
+          ...(makeChallan !== false
+            ? [{ label: "Challan type", value: <TextBar className="w-28" /> }]
+            : []),
+          { label: "Date", value: <TextBar className="w-20" /> },
+          ...(record?.deliveryLocationLabel
+            ? [
+                {
+                  label: "Address",
+                  value: record.deliveryLocationLabel,
+                  wide: true,
+                },
+              ]
+            : []),
+          ...(record?.remarks
+            ? [{ label: "Remarks", value: record.remarks, wide: true }]
+            : []),
+        ]}
+      />
+      {lots.map((lot, index) => (
+        <RecordSection
+          key={lot?.key ?? index}
+          title={
+            lot ? lotTitleText(lot.lotNo, lot.colorLabel, lot.denier) : "Lot"
+          }
+          aside={<LoadingBadge className="w-24" />}
+        >
+          {access.edit && (
+            <div className="jw-lot-bar">
+              <div className="jw-lot-links">
+                <TextBar className="w-32" />
+              </div>
+              <div className="jw-lot-actions">
+                <Button type="button" variant="outline" size="sm" disabled>
+                  <Tag aria-hidden />
+                  {lot?.allocations.length
+                    ? "Edit color / order"
+                    : "Set color / order"}
+                </Button>
+                <Button type="button" variant="outline" size="sm" disabled>
+                  Return with count
+                </Button>
+                <Button type="button" size="sm" disabled>
+                  <Check aria-hidden />
+                  Mark returned
+                </Button>
+              </div>
             </div>
-            {weighed && (
-              <p className="text-(length:--text-meta) text-muted-foreground">
-                <TextBar className="w-40" />
-              </p>
-            )}
-          </div>
-        </div>
-        {record &&
-          (record.tareItems.length > 0 ||
-            record.deliveryLocationLabel ||
-            record.remarks) && (
-            <dl className="job-facts">
-              {record.tareItems.length > 0 && (
-                <div>
-                  <dt>Tare items</dt>
-                  <dd>
-                    <TextBar className="w-40" />
-                  </dd>
-                </div>
-              )}
-              {record.deliveryLocationLabel && (
-                <div>
-                  <dt>Address</dt>
-                  <dd className="whitespace-pre-wrap wrap-anywhere">
-                    {record.deliveryLocationLabel}
-                  </dd>
-                </div>
-              )}
-              {record.remarks && (
-                <div>
-                  <dt>Remarks</dt>
-                  <dd className="whitespace-pre-wrap wrap-anywhere">
-                    {record.remarks}
-                  </dd>
-                </div>
-              )}
-            </dl>
           )}
-      </section>
-      <section className="job-section" aria-label="Lots">
-        <h2 className="section-title">Lots</h2>
-        {lots.map((lot, index) => (
-          <article key={lot?.key ?? index} className="job-batch">
-            <div className="flex flex-wrap items-start justify-between gap-(--space-2)">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-(--space-2)">
-                  <h3 className="sub-title tabular-nums">
-                    {lot ? (
-                      lotTitleText(lot.lotNo, lot.colorLabel, lot.denier)
-                    ) : (
-                      <TextBar className="w-40" />
-                    )}
-                  </h3>
-                  <LoadingBadge className="w-28" />
-                  {lot?.isRedye && <Badge variant="warning">Re-dye</Badge>}
-                </div>
-                <div className="jw-lot-meta-list mt-(--space-1)">
-                  {lot ? (
-                    lot.allocations.length > 0 ? (
-                      lot.allocations.map((order) => (
-                        <span
-                          key={order.orderLineId}
-                          className={
-                            canViewOrders ? "jw-chain-link" : undefined
-                          }
-                        >
-                          {order.partyName || "Order"} {order.orderNo}
-                          {order.cones !== null && ` (${fmtInt(order.cones)})`}
-                        </span>
-                      ))
-                    ) : (
-                      <span>No order</span>
-                    )
-                  ) : (
-                    <TextBar className="w-32" />
-                  )}
-                </div>
-              </div>
-              {access.edit && (
-                <div className="flex flex-wrap gap-(--space-1-5)">
-                  <Button type="button" variant="outline" size="sm" disabled>
-                    <Tag aria-hidden />
-                    {lot?.allocations.length
-                      ? "Edit color / order"
-                      : "Set color / order"}
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" disabled>
-                    Return with count
-                  </Button>
-                  <Button type="button" size="sm" disabled>
-                    <Check aria-hidden />
-                    Mark returned
-                  </Button>
-                </div>
-              )}
-            </div>
-            <dl className="job-facts jw-lot-facts">
-              {[
-                "Sent",
-                "Returned good",
-                "Rejected",
-                "Lost",
-                "Still with job worker",
-              ].map((label) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>
-                    <TextBar className="w-20" />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            {phone && (
-              <div className="jw-lot-table-wrap">
-                <table className="jw-lot-table">
-                  <thead>
-                    <tr>
-                      <th>Box</th>
-                      <th>Cones</th>
-                      <th>Gross kg</th>
-                      <th>Tare kg</th>
-                      <th>Net kg</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Array.from(
-                      { length: lot?.boxes.length ?? 2 },
-                      (_, row) => (
-                        <tr key={row}>
-                          <td>
-                            <TextBar className="w-8" />
-                          </td>
-                          <td>
-                            <TextBar className="w-8" />
-                          </td>
-                          <td>
-                            <TextBar className="w-12" />
-                          </td>
-                          <td>
-                            <TextBar className="w-10" />
-                          </td>
-                          <td>
-                            <TextBar className="w-12" />
-                          </td>
-                        </tr>
-                      ),
-                    )}
-                  </tbody>
-                </table>
-              </div>
+          <RecordFigures
+            label="Lot summary"
+            figures={["Sent", "Good", "Rejected", "Lost", "Still there"].map(
+              (label) => ({
+                label,
+                value: <TextBar className="w-10" />,
+              }),
             )}
-          </article>
-        ))}
-      </section>
-      {!phone && (
-        <section className="job-section" aria-label="Boxes">
-          <h2 className="section-title">Boxes</h2>
+          />
           <SavedBoxTableSkeleton
             label="Boxes"
-            lots={record?.lots.map((lot) => ({
-              key: lot.key,
-              lotNo: lot.lotNo,
-              denier: lot.denier,
-              color: lot.colorLabel,
-              boxes: lot.boxes.length,
-            }))}
+            hideLotHead
+            lots={[
+              {
+                key: lot?.key ?? `lot-${index}`,
+                lotNo: lot?.lotNo ?? "",
+                denier: lot?.denier ?? "",
+                color: lot?.colorLabel ?? "",
+                boxes: lot?.boxes.length ?? 2,
+              },
+            ]}
           />
-        </section>
-      )}
-      {access.remove && (
-        <div className="job-detail-danger">
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            Delete job work
-          </Button>
-        </div>
-      )}
+        </RecordSection>
+      ))}
     </WorkLayerFrame>
   );
 }
 
-/** Master form dialog placeholder matching each master kind's exact fields. */
-export function MasterLoadingDialog({
+/** Master form placeholder matching each master kind's exact fields. */
+export function MasterFormSkeleton({
   kind,
   editing = false,
   title,
@@ -1007,127 +938,270 @@ export function MasterLoadingDialog({
 }: {
   kind: MasterKind;
   editing?: boolean;
-  title: string;
+  title?: string;
   onBack: () => void;
 }) {
-  const phone = useFormFactor();
   const singular =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
   const submitLabel = editing ? "Save changes" : `Add ${singular}`;
   return (
-    <Dialog
-      handoff="loading"
-      open
-      onOpenChange={(next) => {
-        if (!next) onBack();
-      }}
+    <WorkLayerFrame
+      width="form"
+      title={title}
+      onBack={onBack}
+      actions={<Button disabled>{submitLabel}</Button>}
     >
-      <DialogContent
-        presentation="form"
-        className="master-dialog"
-        showCloseButton={false}
-        data-kind={kind}
-        aria-describedby={undefined}
-      >
-        {phone ? (
-          <SheetTopBar
-            title={title}
-            back={{ label: "Close", onClick: onBack }}
-            action={{ label: submitLabel, disabled: true }}
-          />
+      <div className="master-fields">
+        {kind === "tare_item" ? (
+          <>
+            <div className="master-field-grid">
+              <FieldSkeleton label="Name" required />
+              <FieldSkeleton label="Weight (kg)" />
+            </div>
+            <Field>
+              <FieldLabel>Applies to</FieldLabel>
+              <div className="tick-choice-list">
+                {TARE_APPLIES_TO.map((option) => (
+                  <div key={option} className="tick-choice-row">
+                    <Radio
+                      name="loading-tare-applies"
+                      checked={false}
+                      disabled
+                      onChange={() => undefined}
+                    />
+                    <span className="tick-choice-label">
+                      {TARE_APPLIES_TO_LABELS[option]}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Field>
+          </>
         ) : (
-          <div className="master-dialog-header">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogClose
-              render={<CloseButton className="master-dialog-close" />}
-            />
-          </div>
+          <FieldSkeleton label="Name" required />
         )}
-        <div className="master-dialog-body" role="status" aria-label="Loading…">
-          <div className="master-fields" aria-hidden>
-            {kind === "tare_item" ? (
-              <>
-                <div className="master-field-grid">
-                  <FieldSkeleton label="Name" />
-                  <FieldSkeleton label="Weight (kg)" />
-                </div>
-                <Field>
-                  <FieldLabel>Applies to</FieldLabel>
-                  <div className="tick-choice-list">
-                    {TARE_APPLIES_TO.map((option) => (
-                      <div key={option} className="tick-choice-row">
-                        <Radio
-                          name="loading-tare-applies"
-                          checked={false}
-                          disabled
-                          onChange={() => undefined}
-                        />
-                        <span className="tick-choice-label">
-                          {TARE_APPLIES_TO_LABELS[option]}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </Field>
-              </>
-            ) : (
-              <FieldSkeleton label="Name" />
-            )}
-            {kind === "company" && (
-              <>
-                <FieldSkeleton label="Address" area={2} />
-                <Field>
-                  <FieldLabel>Phone numbers</FieldLabel>
-                  <div className="master-phone-list">
-                    <div className="master-phone-row">
-                      <div className="master-phone-entry">
-                        <PhoneInputSkeleton />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="master-phone-add">
-                    <AddButton label="Add phone" size="sm" />
-                  </div>
-                </Field>
-                <div className="master-field-grid">
-                  <FieldSkeleton label="Email" />
-                  <FieldSkeleton label="Website" />
-                </div>
-                <div className="master-field-grid">
-                  <FieldSkeleton label="GST number" />
-                  <FieldSkeleton label="PAN number" />
-                </div>
-              </>
-            )}
-            {kind === "party" && (
-              <>
-                <div className="master-field-grid">
-                  <FieldSkeleton label="GSTIN" />
-                  <Field>
-                    <FieldLabel>Mobile number</FieldLabel>
+        {kind === "company" && (
+          <>
+            <FieldSkeleton label="Address" area={2} />
+            <Field>
+              <FieldLabel>Phone numbers</FieldLabel>
+              <div className="master-phone-list">
+                <div className="master-phone-row">
+                  <div className="master-phone-entry">
                     <PhoneInputSkeleton />
-                  </Field>
+                  </div>
                 </div>
-                <section className="master-fields">
-                  <div className="master-section-head">
-                    <h3 className="sub-title">Addresses</h3>
-                  </div>
-                  <div className="entry-table-toolbar">
-                    <AddButton label="Add address" size="sm" />
-                  </div>
-                </section>
-              </>
-            )}
-          </div>
-        </div>
-        {!phone && (
-          <div className="master-dialog-footer">
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
-            <Button disabled>{submitLabel}</Button>
-          </div>
+              </div>
+              <div className="master-phone-add">
+                <AddButton label="Add phone" size="sm" />
+              </div>
+            </Field>
+            <div className="master-field-grid">
+              <FieldSkeleton label="Email" />
+              <FieldSkeleton label="Website" />
+            </div>
+            <div className="master-field-grid">
+              <FieldSkeleton label="GST number" />
+              <FieldSkeleton label="PAN number" />
+            </div>
+          </>
         )}
-      </DialogContent>
-    </Dialog>
+        {kind === "party" && (
+          <>
+            <div className="master-field-grid">
+              <FieldSkeleton label="GST number" />
+              <Field>
+                <FieldLabel>Phone</FieldLabel>
+                <PhoneInputSkeleton />
+              </Field>
+            </div>
+            <section className="master-fields">
+              <div className="master-section-head">
+                <h3 className="sub-title">Addresses</h3>
+              </div>
+              <div className="entry-table-toolbar">
+                <AddButton label="Add address" size="sm" />
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+    </WorkLayerFrame>
+  );
+}
+
+/** Master view placeholder matching `MasterDetailsPage` for each kind. */
+export function MasterDetailsSkeleton({
+  kind,
+  title,
+  onBack,
+}: {
+  kind: MasterKind;
+  title?: string;
+  onBack: () => void;
+}) {
+  const access = useAccess("masters");
+  const manager = useIsManager();
+  const canViewRecipes = useAccess("color_recipes").view;
+  const canEdit = kind === "company" ? manager : access.edit;
+  const canDelete = kind === "company" ? manager : access.remove;
+  const recipeColumns: readonly RecordColumn<{ id: string }>[] = [
+    {
+      key: "name",
+      label: kind === "color" ? "Denier" : "Color",
+      phone: "lead",
+      cell: () => <TextBar className="w-20" />,
+    },
+    {
+      key: "shade",
+      label: "Shade",
+      phone: "tail",
+      className: "master-recipe-shade-col",
+      cell: () => <span className="master-recipe-swatch-bar" />,
+    },
+    {
+      key: "note",
+      label: "Note",
+      phone: "meta",
+      cell: () => <TextBar className="w-40" />,
+    },
+  ];
+  return (
+    <WorkLayerFrame
+      width="compact"
+      title={title}
+      onBack={onBack}
+      actions={
+        canEdit ? (
+          <Button disabled>
+            <PencilLine aria-hidden />
+            Edit
+          </Button>
+        ) : undefined
+      }
+      danger={
+        canDelete ? (
+          <Button variant="destructive-outline" disabled>
+            <Trash aria-hidden />
+            Delete
+          </Button>
+        ) : undefined
+      }
+    >
+      {kind === "company" && (
+        <RecordFacts
+          facts={[
+            { label: "Phone", value: <TextBar className="w-28" /> },
+            { label: "Email", value: <TextBar className="w-36" /> },
+            { label: "Website", value: <TextBar className="w-32" /> },
+            { label: "GST number", value: <TextBar className="w-28" /> },
+            { label: "PAN number", value: <TextBar className="w-24" /> },
+            {
+              label: "Address",
+              value: <TextBar className="w-56" />,
+              wide: true,
+            },
+          ]}
+        />
+      )}
+      {kind === "party" && (
+        <RecordFacts
+          facts={[
+            { label: "Phone", value: <TextBar className="w-28" /> },
+            { label: "GST number", value: <TextBar className="w-28" /> },
+          ]}
+        />
+      )}
+      {kind === "tare_item" && (
+        <RecordFacts
+          facts={[
+            { label: "Weight (kg)", value: <TextBar className="w-12" /> },
+            { label: "Applies to", value: <TextBar className="w-20" /> },
+          ]}
+        />
+      )}
+      {(kind === "color" || kind === "quality") && canViewRecipes && (
+        <RecordSection title="Color recipes">
+          <RecordTable
+            label="Color recipes"
+            columns={recipeColumns}
+            rows={[{ id: "row-1" }, { id: "row-2" }]}
+            rowKey={(row) => row.id}
+          />
+        </RecordSection>
+      )}
+    </WorkLayerFrame>
+  );
+}
+
+/** Color recipe view placeholder matching `ColorRecipeDetailsPage`. */
+export function ColorRecipeDetailsSkeleton({ onBack }: { onBack: () => void }) {
+  const access = useAccess("color_recipes");
+  return (
+    <WorkLayerFrame
+      width="compact"
+      onBack={onBack}
+      actions={
+        access.edit ? (
+          <Button disabled>
+            <PencilLine aria-hidden />
+            Edit
+          </Button>
+        ) : undefined
+      }
+      danger={
+        access.remove ? (
+          <Button variant="destructive-outline" disabled>
+            <Trash aria-hidden />
+            Delete
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="record-card color-recipe-detail" data-has-swatch="true">
+        <Skeleton className="color-recipe-detail-swatch" />
+        <dl className="record-facts color-recipe-detail-facts">
+          <div>
+            <dt>Denier</dt>
+            <dd>
+              <TextBar className="w-16" />
+            </dd>
+          </div>
+          <div data-wide>
+            <dt>Note</dt>
+            <dd>
+              <TextBar className="w-56" />
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </WorkLayerFrame>
+  );
+}
+
+/** Color recipe form placeholder matching `ColorRecipeFormPage`. */
+export function ColorRecipeFormSkeleton({
+  editing = false,
+  onBack,
+}: {
+  editing?: boolean;
+  onBack: () => void;
+}) {
+  return (
+    <WorkLayerFrame
+      width="form"
+      title={editing ? undefined : "Add recipe"}
+      onBack={onBack}
+      actions={
+        <Button disabled>{editing ? "Save changes" : "Add recipe"}</Button>
+      }
+    >
+      <div className="work-page-form">
+        <FieldSkeleton label="Denier" required />
+        <FieldSkeleton label="Color" required />
+        <FieldSkeleton label="Note" area={3} />
+      </div>
+    </WorkLayerFrame>
   );
 }
 
@@ -1322,11 +1396,14 @@ export function ReturnSheetBodySkeleton({
 type FrameProps = {
   width: WorkPageWidth;
   title?: string;
+  /** The same extra level the loaded layer names. */
+  within?: string;
   description?: ReactNode;
   onBack: () => void;
   backLabel?: string;
   actions?: ReactNode;
   actionsClassName?: string;
+  danger?: ReactNode;
   children: ReactNode;
 };
 
@@ -1343,12 +1420,15 @@ function WorkLayerFrame(props: FrameProps) {
 /** `WorkWindow` without its dialog, so the frame costs no overlay code. */
 function WindowFrame({
   title,
+  within,
   description,
   onBack,
   actions,
+  danger,
   children,
 }: FrameProps) {
   const { top, overWindow } = useContext(WorkLayerContext);
+  const path = useLayerHeading(title, within);
   const takesOver = useWindowHandoff("loading");
   if (!top) return null;
   return (
@@ -1370,16 +1450,19 @@ function WindowFrame({
         <div className="master-dialog-header">
           {overWindow && <BackButton label="Back" onClick={onBack} />}
           <div className="work-window-heading">
-            <h2
-              data-slot="dialog-title"
-              className="font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-section)"
-            >
-              {title ? (
-                <HeadingText text={title} />
-              ) : (
-                <TextBar className="w-48" />
-              )}
-            </h2>
+            <div className="work-window-title-line">
+              <HeadingPath path={path} />
+              <h2
+                data-slot="dialog-title"
+                className="font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-section)"
+              >
+                {title ? (
+                  <HeadingText text={title} />
+                ) : (
+                  <TextBar className="w-48" />
+                )}
+              </h2>
+            </div>
             {description && (
               <p className="work-window-description">{description}</p>
             )}
@@ -1391,8 +1474,9 @@ function WindowFrame({
         <div className="master-dialog-body work-window-body" aria-hidden>
           {children}
         </div>
-        {actions && (
+        {(actions || danger) && (
           <div className="master-dialog-footer" aria-hidden>
+            {danger && <div className="record-danger-window">{danger}</div>}
             {actions}
           </div>
         )}
@@ -1405,16 +1489,19 @@ function WindowFrame({
 function PageFrame({
   width,
   title,
+  within,
   description,
   onBack,
   backLabel = "Back",
   actions,
   actionsClassName,
+  danger,
   children,
 }: FrameProps) {
+  const path = useLayerHeading(title, within);
   // The placeholder heading is the loaded page's heading, so the phone title
   // pill names this layer exactly as it will once the record arrives.
-  const headingRef = usePageHeading(title ?? "");
+  const headingRef = usePageHeading(title ?? "…", undefined, path);
   const wide = useWideLayout();
   const renderedActions = actions ? (
     <WorkPageActions
@@ -1436,13 +1523,16 @@ function PageFrame({
         </div>
         <div className="page-header" aria-hidden>
           <div className="page-header-main">
-            <h1 ref={headingRef} className="page-title">
-              {title ? (
-                <HeadingText text={title} />
-              ) : (
-                <TextBar className="w-48" />
-              )}
-            </h1>
+            <div className="page-title-line">
+              <HeadingPath path={path} />
+              <h1 ref={headingRef} className="page-title">
+                {title ? (
+                  <HeadingText text={title} />
+                ) : (
+                  <TextBar className="w-48" />
+                )}
+              </h1>
+            </div>
             {wide && renderedActions && (
               <div className="page-header-action">{renderedActions}</div>
             )}
@@ -1452,6 +1542,7 @@ function PageFrame({
       </div>
       <div className="work-page-body" aria-hidden>
         {children}
+        {danger && <div className="record-danger-page">{danger}</div>}
         {!wide && renderedActions}
       </div>
     </PageLayout>
@@ -1505,40 +1596,26 @@ export function WorkLayerSkeleton({
   );
 }
 
-/** A record's summary card and row cards, the shape every record page has. */
+/** A record's facts card and one section, matching every record view. */
 function RecordBodySkeleton() {
   return (
     <>
-      <section className="order-detail-compact-summary">
-        <div className="order-detail-summary-top">
-          <LoadingBadge />
-        </div>
-        <div className="order-detail-meta-grid">
-          {["w-40", "w-28", "w-32"].map((width) => (
-            <div key={width} className="order-detail-meta-item">
-              <TextBar className={width} />
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="job-section">
+      <RecordFacts
+        facts={[
+          { label: "Status", value: <LoadingBadge /> },
+          { label: "Date", value: <TextBar className="w-20" /> },
+          { label: "Party", value: <TextBar className="w-28" /> },
+        ]}
+      />
+      <section className="record-section">
         <h2 className="section-title">
           <TextBar className="w-20" />
         </h2>
-        <div className="order-detail-row-list">
-          {[0, 1].map((row) => (
-            <div key={row} className="order-detail-row-card">
-              <p className="order-row-title">
-                <TextBar className="w-40" />
-              </p>
-              <p className="order-row-sub">
-                <TextBar className="w-56" />
-              </p>
-              <p className="order-row-now">
-                <TextBar className="w-28" />
-              </p>
-            </div>
-          ))}
+        <div className="record-card p-(--space-grid)">
+          <div className="grid gap-(--space-2)">
+            <TextBar className="w-40" />
+            <TextBar className="w-56" />
+          </div>
         </div>
       </section>
     </>
@@ -1573,12 +1650,15 @@ function FieldSkeleton({
 type EntryColumn = { label: string; className?: string };
 
 const ORDER_COLUMNS: readonly EntryColumn[] = [
-  { label: "#" },
+  { label: "No." },
+  { label: "Party", className: "entry-col-picker" },
+  { label: "Address", className: "entry-col-picker" },
   { label: "Denier / quality", className: "entry-col-picker" },
   { label: "Color", className: "entry-col-picker" },
   { label: "Cones", className: "entry-th-num entry-col-count" },
   { label: "Rough weight (kg)", className: "entry-th-num entry-col-num" },
   { label: "Job worker", className: "entry-col-picker" },
+  { label: "Delivery date" },
 ];
 
 const CUSTOM_CHALLAN_COLUMNS: readonly EntryColumn[] = [
@@ -1710,6 +1790,10 @@ function EntryTableSkeleton({
                 <td key={column.label}>
                   {column.label === "#" ? (
                     <div className="entry-row-index">1</div>
+                  ) : column.label === "No." ? (
+                    <div className="entry-row-index">
+                      <TextBar className="w-12" />
+                    </div>
                   ) : column.label === "Box / Bag" ? (
                     <PackSwitch
                       value="box"
@@ -1784,40 +1868,58 @@ export function FormLayerSkeleton({
   const phone = useFormFactor();
   const save = editing ? "Save changes" : null;
   if (form === "order") {
+    if (editing) {
+      return (
+        <WorkLayerFrame
+          width="form"
+          title={title}
+          onBack={onBack}
+          actions={<Button disabled>Save changes</Button>}
+        >
+          <div className="work-page-form">
+            <FieldSkeleton label="Order date" required />
+            <div className="job-field-grid">
+              <FieldSkeleton label="Party" required />
+              <FieldSkeleton label="Address" />
+              <FieldSkeleton label="Denier / quality" required />
+              <FieldSkeleton label="Color" />
+              <FieldSkeleton label="Cones" />
+              <FieldSkeleton label="Rough weight" />
+              <FieldSkeleton label="Job worker" />
+              <FieldSkeleton label="Delivery date" />
+            </div>
+            <FieldSkeleton label="Note" area />
+          </div>
+        </WorkLayerFrame>
+      );
+    }
     return (
       <WorkLayerFrame
-        width="standard"
+        width="wide"
         title={title}
         onBack={onBack}
-        actions={<Button disabled>{save ?? "Save order"}</Button>}
+        actions={<Button disabled>Save order</Button>}
       >
         <div className="work-page-form">
-          <div className="receipt-details-grid order-header-grid">
-            <div className="party-address-pair">
-              <FieldSkeleton label="Party" />
-              <FieldSkeleton label="Address" />
+          <div className="max-w-xs">
+            <FieldSkeleton label="Order date" required />
+          </div>
+          {phone ? (
+            <div className="job-section">
+              <AddButton label="Add order" size="sm" />
             </div>
-            <FieldSkeleton label="Order date" />
-            <FieldSkeleton label="Delivery date" />
-          </div>
-          <div className="job-section">
-            <h2 className="section-title">Items</h2>
-            {phone ? (
-              <AddButton label="Add item" size="sm" />
-            ) : (
-              <>
-                <EntryTableSkeleton
-                  columns={ORDER_COLUMNS}
-                  className="order-entry-table"
-                  actions={false}
-                />
-                <div className="entry-table-toolbar">
-                  <AddButton label="Add item" size="sm" />
-                </div>
-              </>
-            )}
-          </div>
-          <FieldSkeleton label="Notes" area />
+          ) : (
+            <div className="grid gap-(--space-3)">
+              <EntryTableSkeleton
+                columns={ORDER_COLUMNS}
+                className="order-entry-table"
+                actions={false}
+              />
+              <div className="entry-table-toolbar">
+                <AddButton label="Add order" size="sm" />
+              </div>
+            </div>
+          )}
         </div>
       </WorkLayerFrame>
     );
@@ -1871,10 +1973,10 @@ export function FormLayerSkeleton({
               <>
                 {editing && (
                   <div className="dc-group-card">
-                    <p className="order-row-title">
+                    <p className="dc-group-title">
                       <TextBar className="w-20" />
                     </p>
-                    <p className="order-row-sub">
+                    <p className="dc-group-sub">
                       <TextBar className="w-44" />
                     </p>
                   </div>

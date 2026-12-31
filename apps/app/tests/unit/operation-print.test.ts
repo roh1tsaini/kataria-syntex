@@ -15,12 +15,10 @@ import {
   paginateChallanRows,
   type DeliveryChallanRow,
 } from "@kataria-syntex/shared/delivery-challan-html";
-import { dispatchReportHtml } from "../../src/main/lib/dispatch-report-html";
 import {
   colorMap,
   deliveryChallanView,
-  dispatchReportView,
-} from "../../src/main/lib/operation-print-models";
+} from "@kataria-syntex/shared/challan-view";
 import {
   escapeHtml,
   financialYearLabel,
@@ -75,7 +73,7 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
     remarks: "Keep lots separate",
     challanNo: "DC1-267",
     financialYear: "FY 2026-27",
-    finishLineIds: [],
+    finishOrderIds: [],
     reason: "",
     totalRows: 2,
     totalBags: 0,
@@ -98,7 +96,6 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
         skipTareIds: [],
         packType: "box",
         orderId: null,
-        orderLineId: null,
         lotId: null,
       },
       {
@@ -115,7 +112,6 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
         skipTareIds: [],
         packType: "box",
         orderId: null,
-        orderLineId: null,
         lotId: null,
       },
     ],
@@ -475,139 +471,5 @@ describe("printing with soft-deleted masters", () => {
       appQueryClient.removeQueries({ queryKey: ["operations", account] });
       useAuth.setState({ status: "loading", user: null });
     }
-  });
-});
-
-describe("sales challan report", () => {
-  test("escapes date fallback text and preserves literal firm characters", () => {
-    const html = dispatchReportHtml({
-      firmName: "Yarn $& Co",
-      from: "A < B",
-      to: "A & B",
-      partyName: null,
-      printedAt: "",
-      groups: [],
-    });
-    expect(html).toContain("FROM : A &lt; B &nbsp; TO : A &amp; B");
-    expect(html).toContain('content:"Yarn $& Co · Sales challan report"');
-  });
-  const records = [
-    challan({ id: "a", challanNo: "DC1-10", date: "2026-08-09" }),
-    challan({ id: "b", challanNo: "DC1-9", date: "2026-08-09" }),
-    challan({ id: "c", challanNo: "DC1-2", date: "2026-08-01" }),
-    challan({
-      id: "d",
-      challanNo: "CH1-1",
-      challanType: "custom",
-      typeId: "ch1",
-      typeName: "Gate Pass",
-    }),
-  ];
-
-  test("covers delivery challans in date and number order", () => {
-    const view = dispatchReportView(records, {
-      firmName: "KATARIA SYNTEX",
-      from: undefined,
-      to: undefined,
-      printedAt: "09-08-2026 18:36",
-      colors,
-    });
-    expect(view.groups.map((group) => group.challanNo)).toEqual([
-      "DC1-2",
-      "DC1-9",
-      "DC1-10",
-    ]);
-    expect(view.from).toBe("2026-08-01");
-    expect(view.to).toBe("2026-08-09");
-    expect(view.partyName).toBe("SHRI RAM EMBROIDERY");
-    expect(view.groups[0].rows[0]).toMatchObject({
-      boxNo: "BOX-1596",
-      netKg: 36.65,
-      color: "COFFEE",
-    });
-  });
-
-  test("names no single party when several appear", () => {
-    const view = dispatchReportView(
-      [...records, challan({ id: "e", partyName: "OTHER PARTY" })],
-      {
-        firmName: "KATARIA SYNTEX",
-        from: "2026-08-01",
-        to: "2026-08-31",
-        printedAt: "",
-        colors,
-      },
-    );
-    expect(view.partyName).toBeNull();
-    const html = dispatchReportHtml(view);
-    expect(html).toContain("PARTY NAME : <b>All parties</b>");
-    expect(html).toContain("FROM : 01-08-2026");
-  });
-
-  test("counts a loose row by its bags, like the challan", () => {
-    const loose = challan({
-      rows: [
-        challan().rows[0],
-        {
-          ...challan().rows[1],
-          key: "loose",
-          boxNo: "",
-          bags: "3",
-          cones: "",
-        },
-      ],
-    });
-    const html = dispatchReportHtml(
-      dispatchReportView([loose], {
-        firmName: "KATARIA SYNTEX",
-        from: "2026-08-08",
-        to: "2026-08-08",
-        printedAt: "",
-        colors,
-      }),
-    );
-    expect(html).toContain("<td>3 bags</td>");
-    expect(html).toContain("Grand Total · 1 challan · 4 boxes");
-  });
-
-  test("prints the grouped register words and grand total", () => {
-    const html = dispatchReportHtml(
-      dispatchReportView(records, {
-        firmName: "KATARIA SYNTEX",
-        from: "2026-08-01",
-        to: "2026-08-09",
-        printedAt: "09-08-2026 18:36",
-        colors,
-      }),
-    );
-    for (const word of [
-      "SALES CHALLAN REPORT (DATE-PARTY WISE)",
-      "Date",
-      "Ch. No.",
-      "Party Name",
-      "Box No.",
-      "Lot No.",
-      "Gross Wt.",
-      "Tare Wt.",
-      "Net Wt.",
-      "Denier Name",
-      "Color Name",
-      "Remarks",
-      "Grand Total · 3 challans · 6 boxes",
-      "225.000",
-      "@page{size:A4 landscape",
-    ])
-      expect(html).toContain(word);
-  });
-
-  test("leaves the empty reference list off a delivery challan", () => {
-    const view = deliveryChallanView(challan(), {
-      company,
-      companyName: "Fallback",
-      party,
-      colors,
-    });
-    const html = deliveryChallanHtml(view);
-    expect(html).not.toContain('<dl class="extras">');
   });
 });

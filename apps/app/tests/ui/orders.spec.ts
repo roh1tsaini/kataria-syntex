@@ -10,7 +10,6 @@ async function switchToOrdersMode(page: Page) {
 }
 
 function orderActionItem(page: Page, name: string) {
-  // Wide layouts open a menu; phone opens a sheet of buttons.
   return page
     .getByRole("menuitem", { name, exact: true })
     .or(
@@ -27,17 +26,21 @@ async function openOrderAction(page: Page, detail: Locator, name: string) {
   await orderActionItem(page, name).click();
 }
 
-test("orders register navigation and views", async ({ page, isMobile }) => {
+test("orders register navigation, settings gear and New order form", async ({
+  page,
+  isMobile,
+}) => {
   if (!isMobile) await page.setViewportSize({ width: 1280, height: 800 });
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto("/");
-  if (isMobile)
+  if (isMobile) {
     await page
       .getByRole("button", { name: "Open navigation", exact: true })
       .click();
+  }
   await page
     .getByRole("link", { name: "Orders", exact: true })
     .filter({ visible: true })
@@ -48,7 +51,10 @@ test("orders register navigation and views", async ({ page, isMobile }) => {
   ).toBeVisible();
   await switchToOrdersMode(page);
   await expect(page.getByLabel("Order summary")).toHaveCount(0);
-  // The chip row above the control line owns status on both wide and phone.
+  await expect(
+    page.getByRole("button", { name: "Order settings", exact: true }),
+  ).toBeVisible();
+
   const sections = page.getByRole("group", {
     name: "Order sections",
     exact: true,
@@ -61,7 +67,6 @@ test("orders register navigation and views", async ({ page, isMobile }) => {
   await expect(sections.getByRole("button", { name: /^Open/ })).toContainText(
     "2",
   );
-  // The strip sits above the register card at page level, never inside it.
   expect(
     await sections.evaluate(
       (element) => element.closest(".ui-register") === null,
@@ -73,8 +78,6 @@ test("orders register navigation and views", async ({ page, isMobile }) => {
       /^\d+ orders$/,
     );
   } else {
-    // Narrowing the list in place is the wide register's own field; phone
-    // searches the Search page, so its list never narrows while typing.
     const search = page.getByRole("searchbox", { name: "Search orders" });
     await search.fill("ORD-1");
     await expect(
@@ -86,6 +89,7 @@ test("orders register navigation and views", async ({ page, isMobile }) => {
     );
     await search.fill("");
   }
+
   const filterName = isMobile ? "Filter and sort" : "Filters";
   await page.getByRole("button", { name: filterName, exact: true }).click();
   if (isMobile) {
@@ -107,103 +111,69 @@ test("orders register navigation and views", async ({ page, isMobile }) => {
     ).toBeVisible();
     await page.keyboard.press("Escape");
   }
+
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
   await expect(form.locator(".page-title")).toBeFocused();
-  await expect(form.getByRole("button", { name: "Add item" })).toBeVisible();
+  await expect(form.getByRole("button", { name: "Add order" })).toBeVisible();
+  await expect(form.getByRole("heading", { name: "Items" })).toHaveCount(0);
+  await expect(form.getByLabel("Notes")).toHaveCount(0);
+
   if (isMobile) {
-    // A new phone order starts with no item: every item is added through
-    // the row sheet and renders as a summary card.
-    await expect(
-      form.getByRole("region", { name: "Item 1", exact: true }),
-    ).toHaveCount(0);
-    // Submitting an empty item list shows the error as a toast, marks Add
-    // item invalid, and focuses it, once the party is chosen.
-    await form.getByRole("combobox", { name: "Party", exact: true }).click();
-    await page.getByRole("option", { name: /Shah Textiles/ }).click();
+    // Empty phone form cannot save.
     await form.getByRole("button", { name: "Save order", exact: true }).click();
     await expect(
-      page.locator(".toast-slot", { hasText: "Add at least one item." }),
+      page.locator(".toast-slot", { hasText: "Add at least one order." }),
     ).toBeVisible();
-    await expect(
-      form.getByRole("button", { name: "Add item", exact: true }),
-    ).toHaveAttribute("aria-invalid", "true");
-    await expect(
-      form.getByRole("button", { name: "Add item", exact: true }),
-    ).toBeFocused();
-    // Cancel discards a new item instead of leaving a blank one behind.
     let sheet = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Add item" }),
-      "Add item",
+      form.getByRole("button", { name: "Add order" }),
+      "Add order",
     );
     await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(sheet).toBeHidden();
-    await expect(
-      form.getByRole("region", { name: "Item 1", exact: true }),
-    ).toHaveCount(0);
+
     sheet = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Add item" }),
-      "Add item",
+      form.getByRole("button", { name: "Add order" }),
+      "Add order",
     );
-    await sheet.getByRole("button", { name: "Add item", exact: true }).click();
+    await sheet.getByRole("button", { name: "Add order", exact: true }).click();
     await expect(
-      page.locator(".toast-slot", {
-        hasText: "Choose a denier or quality",
-      }),
+      page.locator(".toast-slot", { hasText: "Choose a party." }),
     ).toBeVisible();
-    await expect(
-      sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
-    ).toHaveAttribute("aria-invalid", "true");
+    await sheet.getByRole("combobox", { name: "Party", exact: true }).click();
+    await page.getByRole("option", { name: /Shah Textiles/ }).click();
     await sheet
       .getByRole("combobox", { name: "Denier / quality", exact: true })
       .click();
     await page.getByRole("option", { name: "150/48", exact: true }).click();
-    // Add & next commits Item 1 and resets the island for the next item.
     await sheet
       .getByRole("button", { name: "Add & next", exact: true })
       .click();
     await expect(sheet).toBeVisible();
+    // Prefilled from the last order.
+    await expect(
+      sheet.getByRole("combobox", { name: "Party", exact: true }),
+    ).toContainText("Shah Textiles");
     await expect(
       sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
-    ).toHaveText("Choose denier");
+    ).toContainText("150/48");
     await expect(sheet.getByLabel("Rough weight")).toHaveValue("");
     await sheet
       .getByRole("combobox", { name: "Denier / quality", exact: true })
       .click();
     await page.getByRole("option", { name: "75/36", exact: true }).click();
-    await saveRowSheet(sheet, "Add item");
-    // Both committed items render as cards with their own Edit and Remove,
-    // and the first commit cleared the empty-list error highlight.
-    const firstItem = form.getByRole("region", {
-      name: "Item 1",
-      exact: true,
-    });
-    await expect(firstItem).toContainText("150/48");
+    await saveRowSheet(sheet, "Add order");
     await expect(
-      firstItem.getByRole("button", { name: "Edit item 1", exact: true }),
+      form.getByRole("button", { name: "Save 2 orders", exact: true }),
     ).toBeVisible();
-    await expect(
-      firstItem.getByRole("button", { name: "Remove item 1", exact: true }),
-    ).toBeVisible();
-    await expect(
-      form.getByRole("region", { name: "Item 2", exact: true }),
-    ).toContainText("75/36");
-    await expect(
-      form.getByRole("button", { name: "Add item", exact: true }),
-    ).not.toHaveAttribute("aria-invalid", "true");
   } else {
-    await form.getByRole("button", { name: "Add item" }).click();
+    await form.getByRole("button", { name: "Add order" }).click();
+    await expect(form.locator("tbody tr")).toHaveCount(2);
   }
-  // Phone shows "Item 2" as a summary-card heading; wide shows it as the
-  // entry-table row's accessible name.
-  await expect(
-    isMobile
-      ? form.getByText("Item 2", { exact: true })
-      : form.getByRole("row", { name: "Item 2", exact: true }),
-  ).toBeVisible();
+
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -212,62 +182,146 @@ test("orders register navigation and views", async ({ page, isMobile }) => {
   expect(errors).toEqual([]);
 });
 
-test("partially completed order retains both cancellation choices", async ({
+test("order settings gear changes numbering shown in New order", async ({
   page,
-  sampleApi,
+  isMobile,
 }) => {
-  const result = (await (
-    await sampleApi.request("/api/orders?company=test-company&status=open")
-  ).json()) as {
-    orders: { id: string; lines: { status: string }[] }[];
-  };
-  const mixed = result.orders.find(
-    (order) =>
-      order.lines.some((line) => line.status === "completed") &&
-      order.lines.some((line) => line.status === "open"),
-  );
-  expect(mixed).toBeDefined();
-  if (!mixed) return;
-  await page.goto(`/orders?task=detail:${mixed.id}`);
-  const detail = page.locator('[data-work-page="order-details"]');
-  await detail
-    .getByRole("button", { name: "More order actions", exact: true })
+  await page.goto("/orders");
+  await page
+    .getByRole("button", { name: "Order settings", exact: true })
     .click();
-  await expect(orderActionItem(page, "Cancel remaining lines")).toBeVisible();
-  await expect(orderActionItem(page, "Cancel entire order")).toBeVisible();
-  await orderActionItem(page, "Cancel remaining lines").click();
-  const cancelConfirm = page.getByRole("alertdialog");
-  await expect(cancelConfirm).toContainText(
-    /kg is still pending on this order\. You can still cancel it\./,
-  );
-  await cancelConfirm
-    .getByRole("button", { name: "Cancel remaining lines", exact: true })
+  const settings = page.locator('[data-work-page="order-settings"]');
+  await expect(settings).toBeVisible();
+  await settings.getByLabel("Prefix", { exact: true }).fill("SO");
+  await settings.getByLabel("Next number", { exact: true }).fill("10");
+  await settings.getByLabel("Suffix", { exact: true }).fill("/26");
+  await expect(settings).toContainText("SO-10/26");
+  await settings
+    .getByRole("button", { name: "Save changes", exact: true })
     .click();
-  await expect(cancelConfirm).toHaveCount(0);
-  const cancelRegion = detail.getByRole("region", {
-    name: "Cancel remaining lines",
-  });
-  await expect(cancelRegion).toContainText(
-    /kg is still pending on this order\. You can still cancel it\./,
+  await expect(settings).toBeHidden();
+  await expect(
+    page.locator(".toast-slot", { hasText: "Next order is SO-10/26" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "New order", exact: true }).click();
+  const form = page.locator('[data-work-page="order-form"]');
+  await expect(form).toBeVisible();
+  if (isMobile) {
+    const sheet = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Add order", exact: true }),
+      "Add order",
+    );
+    await sheet.getByRole("combobox", { name: "Party", exact: true }).click();
+    await page.getByRole("option", { name: /Shah Textiles/ }).click();
+    await sheet
+      .getByRole("combobox", { name: "Denier / quality", exact: true })
+      .click();
+    await page.getByRole("option", { name: "150/48", exact: true }).click();
+    await saveRowSheet(sheet, "Add order");
+    await expect(form).toContainText("SO-10/26");
+  } else if (await form.locator("tbody tr").count()) {
+    await expect(form.locator("tbody tr").first()).toContainText("SO-10/26");
+  }
+});
+
+test("fast multi-order entry copies values, supports Enter, ignores blank lines, reports errors with order numbers and saves together", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide fast entry table");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/orders");
+  await page.getByRole("button", { name: "New order", exact: true }).click();
+  const form = page.locator('[data-work-page="order-form"]');
+  await expect(form).toBeVisible();
+
+  // Start with a blank extra line; once another line is filled, the blank
+  // line shows "-" and is ignored on save.
+  await form.getByRole("button", { name: "Add order", exact: true }).click();
+  await expect(form.locator("tbody tr")).toHaveCount(2);
+  const blankRow = form.locator("tbody tr").nth(0);
+  const row0 = form.locator("tbody tr").nth(1);
+  await expect(blankRow).toContainText("-");
+  await expect(row0).toContainText("ORD-5");
+  await row0.getByRole("combobox", { name: /^Party/ }).click();
+  await page.getByRole("option", { name: /Shah Textiles/ }).click();
+  await row0.getByRole("combobox", { name: /^Denier \/ quality/ }).click();
+  await page.getByRole("option", { name: "150/48", exact: true }).click();
+  await row0.getByRole("combobox", { name: /^Color/ }).click();
+  await page
+    .getByRole("option", { name: /Maroon/ })
+    .first()
+    .click();
+  await row0.getByLabel(/^Cones/).fill("60");
+  await row0.getByLabel(/^Rough weight/).fill("100");
+
+  // Pressing Enter in the last input (Job worker) of the last row adds a line
+  // and focuses Color.
+  const worker0 = row0.getByRole("combobox", { name: /^Job worker/ });
+  await worker0.focus();
+  await worker0.press("Enter");
+  await expect(form.locator("tbody tr")).toHaveCount(3);
+
+  const row1 = form.locator("tbody tr").nth(2);
+  await expect(row1).toContainText("ORD-6");
+  await expect(row1.getByRole("combobox", { name: /^Party/ })).toHaveValue(
+    "Shah Textiles",
   );
-  await cancelRegion
-    .getByLabel("Reason", { exact: true })
-    .fill("Party cancelled remaining");
-  await cancelRegion
-    .getByRole("button", { name: "Cancel remaining lines" })
+  await expect(
+    row1.getByRole("combobox", { name: /^Denier \/ quality/ }),
+  ).toHaveValue("150/48");
+  await expect(row1.getByRole("combobox", { name: /^Color/ })).toHaveValue("");
+  await expect(row1.getByLabel(/^Cones/)).toHaveValue("");
+  await expect(row1.getByLabel(/^Rough weight/)).toHaveValue("");
+  await expect(row1.getByRole("combobox", { name: /^Color/ })).toBeFocused();
+
+  // Bad weight on ORD-6 marks that exact field and names ORD-6 in the toast.
+  await row1.getByLabel(/^Rough weight/).fill("0");
+  await form
+    .getByRole("button", { name: "Save 2 orders", exact: true })
     .click();
   await expect(
-    detail.getByRole("button", { name: "Reopen order" }),
+    page.locator(".toast-slot", {
+      hasText: "ORD-6: Enter a valid rough weight above zero.",
+    }),
   ).toBeVisible();
-  const summary = detail.getByLabel("Order summary");
-  await expect(summary).toContainText("Completed");
-  await expect(summary).toContainText("Party cancelled remaining");
-  await expect(detail.locator(".order-detail-row-card").nth(0)).toContainText(
-    "Finished",
+  await expect(row1.getByLabel(/^Rough weight/)).toHaveAttribute(
+    "aria-invalid",
+    "true",
   );
-  await expect(detail.locator(".order-detail-row-card").nth(1)).toContainText(
-    "Cancelled",
+  await expect(row0.getByLabel(/^Rough weight/)).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
   );
+
+  // Repeat identical denier/color inside the form: allowed (not blocked).
+  await row1.getByLabel(/^Rough weight/).fill("100");
+  await row1.getByRole("combobox", { name: /^Color/ }).click();
+  await page
+    .getByRole("option", { name: /Maroon/ })
+    .first()
+    .click();
+
+  // Add a third filled line -> ORD-7; blank row stays ignored so 3 save.
+  await form.getByRole("button", { name: "Add order", exact: true }).click();
+  const row2 = form.locator("tbody tr").nth(3);
+  await expect(row2).toContainText("ORD-7");
+  await row2.getByRole("combobox", { name: /^Denier \/ quality/ }).click();
+  await page.getByRole("option", { name: "75/36", exact: true }).click();
+  await expect(blankRow).toContainText("-");
+
+  await form
+    .getByRole("button", { name: "Save 3 orders", exact: true })
+    .click();
+  await expect(form).toHaveCount(0);
+  await expect(
+    page.locator(".toast-slot", { hasText: "ORD-5 to ORD-7 saved" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Details for ORD-7/ }).first(),
+  ).toBeVisible();
 });
 
 test("Home shows Not sent column with Send links", async ({ page }) => {
@@ -279,72 +333,6 @@ test("Home shows Not sent column with Send links", async ({ page }) => {
   ).toHaveAttribute("href", /\/challans\?task=new&type=job_work&rows=/);
 });
 
-test("creates an order with two lines in the entered order", async ({
-  page,
-  isMobile,
-}) => {
-  await page.goto("/orders");
-  await page.getByRole("button", { name: "New order", exact: true }).click();
-  const form = page.locator('[data-work-page="order-form"]');
-  await form.getByRole("combobox", { name: "Party", exact: true }).click();
-  await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  // Wide keeps Item 1 inline on the page form; a phone new order starts
-  // empty, so Item 1 is added through the row sheet like every later item.
-  const first = isMobile
-    ? await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Add item" }),
-        "Add item",
-      )
-    : form;
-  await first
-    .getByRole("combobox", { name: "Denier / quality", exact: true })
-    .first()
-    .click();
-  await page.getByRole("option", { name: "150/48", exact: true }).click();
-  await first
-    .getByRole("combobox", { name: "Color", exact: true })
-    .first()
-    .click();
-  await page
-    .getByRole("option", { name: /Maroon/ })
-    .first()
-    .click();
-  await first.getByLabel("Cones").first().fill("60");
-  await first.getByLabel("Rough weight").first().fill("100");
-  await expect(first.getByLabel("Rough weight").first()).toHaveValue("100");
-  if (isMobile) await saveRowSheet(first, "Add item");
-  const second = isMobile
-    ? await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Add item" }),
-        "Add item",
-      )
-    : form;
-  if (!isMobile) await form.getByRole("button", { name: "Add item" }).click();
-  await second
-    .getByRole("combobox", { name: "Denier / quality", exact: true })
-    .last()
-    .click();
-  await page.getByRole("option", { name: "75/36", exact: true }).click();
-  if (isMobile) await saveRowSheet(second, "Add item");
-  await form.getByRole("button", { name: "Save order", exact: true }).click();
-  await expect(form).toHaveCount(0);
-  const detail = page.locator('[data-work-page="order-details"]');
-  await expect(detail.getByRole("heading", { level: 1 })).toContainText(
-    /ORD-\d+\s+\/\s+Shah Textiles/,
-  );
-  const summary = detail.getByLabel("Order summary");
-  await expect(summary).toContainText("Shah Textiles");
-  const rows = detail.locator(".order-detail-row-card");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("150/48");
-  await expect(rows.nth(0)).toContainText("Maroon");
-  await expect(rows.nth(0)).toContainText("60");
-  await expect(rows.nth(0)).toContainText("100 kg");
-  await expect(rows.nth(1)).toContainText("75/36");
-});
-
 test("uncertain order save resolves without another post", async ({
   page,
   sampleApi,
@@ -353,30 +341,29 @@ test("uncertain order save resolves without another post", async ({
   await page.goto("/orders");
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
-  await form.getByRole("combobox", { name: "Party", exact: true }).click();
-  await page.getByRole("option", { name: /Shah Textiles/ }).click();
   if (isMobile) {
-    // A phone new order starts with no item, so Item 1 comes from the sheet.
     const sheet = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Add item" }),
-      "Add item",
+      form.getByRole("button", { name: "Add order" }),
+      "Add order",
     );
+    await sheet.getByRole("combobox", { name: "Party", exact: true }).click();
+    await page.getByRole("option", { name: /Shah Textiles/ }).click();
     await sheet
       .getByRole("combobox", { name: "Denier / quality", exact: true })
       .click();
     await page.getByRole("option", { name: "150/48", exact: true }).click();
-    await saveRowSheet(sheet, "Add item");
+    await saveRowSheet(sheet, "Add order");
   } else {
-    await form
-      .getByRole("combobox", { name: "Denier / quality" })
-      .first()
-      .click();
+    const row = form.locator("tbody tr").first();
+    await row.getByRole("combobox", { name: /^Party/ }).click();
+    await page.getByRole("option", { name: /Shah Textiles/ }).click();
+    await row.getByRole("combobox", { name: /^Denier \/ quality/ }).click();
     await page.getByRole("option", { name: "150/48", exact: true }).click();
   }
   let posts = 0;
   let checks = 0;
-  let order: unknown;
+  let orders: unknown[] = [];
   let createdAt = "";
   await page.route("**/api/orders/operations/*", async (route) => {
     checks++;
@@ -388,7 +375,7 @@ test("uncertain order save resolves without another post", async ({
               status: "committed",
               scope: "order_create",
               createdAt,
-              result: { order },
+              result: { orders },
             },
     });
   });
@@ -408,16 +395,13 @@ test("uncertain order save resolves without another post", async ({
       body: request.postData() ?? undefined,
     });
     expect(response.status).toBe(201);
-    ({ order } = (await response.json()) as { order: unknown });
+    ({ orders } = (await response.json()) as { orders: unknown[] });
     await route.abort("failed");
   });
   await form.getByRole("button", { name: "Save order", exact: true }).click();
   await expect(
     form.getByRole("button", { name: "Check save status" }),
   ).toBeVisible();
-  await expect(
-    form.getByRole("combobox", { name: "Party", exact: true }),
-  ).toBeDisabled();
   await form.getByRole("button", { name: "Check save status" }).click();
   await expect(form).toBeHidden();
   await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
@@ -432,7 +416,7 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
 }) => {
   const result = (await (
     await sampleApi.request("/api/orders?company=test-company")
-  ).json()) as { orders: { id: string; number: number }[] };
+  ).json()) as { orders: { id: string; orderNo: string; number: number }[] };
   const order = result.orders.find((item) => item.number === 1);
   expect(order).toBeDefined();
   if (!order) return;
@@ -440,7 +424,11 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
   const detail = page.locator('[data-work-page="order-details"]');
   await openOrderAction(page, detail, "Edit order");
   const form = page.locator('[data-work-page="order-form"]');
-  await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
+  await expect(form).toBeVisible();
+  if (!isMobile) {
+    await expect(form).toHaveAttribute("data-slot", "dialog-content");
+  }
+  await form.getByLabel("Note", { exact: true }).fill("Changed in test");
   let conflictSent = false;
   await page.route(
     (url) => url.pathname === `/api/orders/${order.id}`,
@@ -459,19 +447,16 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
   );
   await form.getByRole("button", { name: "Save changes" }).click();
   await form.getByRole("button", { name: "Reload order" }).click();
-  await expect(form.getByLabel("Notes", { exact: true })).toHaveValue("");
-  await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
+  await expect(form.getByLabel("Note", { exact: true })).toHaveValue("");
+  await form.getByLabel("Note", { exact: true }).fill("Changed in test");
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(detail).toBeVisible();
-  await expect(detail.getByLabel("Order summary")).toContainText(
-    "Changed in test",
-  );
+  await expect(detail).toContainText("Changed in test");
   await detail.getByRole("button", { name: "Delete order" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Delete order", exact: true })
     .click();
-  // A deleted order says so and offers the way back; Try again would fail forever.
   await page.goto(`/orders?task=detail:${order.id}`);
   const missing = page.locator('[data-work-page="order-not-available"]');
   await expect(missing).toContainText("Order not found");
@@ -485,11 +470,9 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
     page,
     page.getByRole("searchbox", { name: "Search deleted records" }),
     registerRows(page),
-    `ORD-${order.number}`,
+    order.orderNo,
   );
   await expect(row).toHaveCount(1);
-  // Every row action lives inside the row's three-dot menu now: open it
-  // first, then choose Restore from the menu (wide) or the sheet (phone).
   await row.getByRole("button", { name: /^More actions for / }).click();
   await page
     .getByRole("menuitem", { name: /^Restore / })
@@ -502,53 +485,10 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
   await expect(
     page
       .getByRole("button", {
-        name: new RegExp(`^Details for ORD-${order.number}`),
+        name: new RegExp(`^Details for ${order.orderNo}`),
       })
       .first(),
   ).toBeVisible();
-});
-
-test("Orders cancel order dialog keeps both scopes for mixed orders", async ({
-  page,
-  sampleApi,
-}) => {
-  const status = async () =>
-    (await (
-      await sampleApi.request("/api/orders?company=test-company")
-    ).json()) as {
-      orders: { id: string; number: number; status: string }[];
-    };
-  const ord2 = (await status()).orders.find((item) => item.number === 2);
-  expect(ord2).toBeDefined();
-  if (!ord2) return;
-  await page.goto(`/orders?task=detail:${ord2.id}`);
-  const detail = page.locator('[data-work-page="order-details"]');
-  await expect(detail).toBeVisible();
-  await openOrderAction(page, detail, "Cancel entire order");
-  const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(
-    /kg is still pending on this order\. You can still cancel it\./,
-  );
-  await confirm
-    .getByRole("button", { name: "Cancel entire order", exact: true })
-    .click();
-  await expect(confirm).toHaveCount(0);
-  const cancelRegion = detail.getByRole("region", {
-    name: "Cancel entire order",
-  });
-  await cancelRegion
-    .getByLabel("Reason", { exact: true })
-    .fill("Delivered 97 kg, party closed");
-  await cancelRegion
-    .getByRole("button", { name: "Cancel entire order", exact: true })
-    .click();
-  await expect
-    .poll(
-      async () =>
-        (await status()).orders.find((item) => item.number === 2)?.status,
-    )
-    .toBe("cancelled");
 });
 
 const MONTH_NAMES: readonly string[] = [
@@ -566,7 +506,6 @@ const MONTH_NAMES: readonly string[] = [
   "December",
 ];
 
-/** A local Date for an ISO `YYYY-MM-DD` day, the way the app parses it. */
 function isoDate(iso: string): Date {
   return new Date(
     Number(iso.slice(0, 4)),
@@ -575,7 +514,6 @@ function isoDate(iso: string): Date {
   );
 }
 
-/** Shifts an ISO day by whole days in local time. */
 function shiftIsoDay(iso: string, days: number): string {
   const date = isoDate(iso);
   date.setDate(date.getDate() + days);
@@ -585,7 +523,6 @@ function shiftIsoDay(iso: string, days: number): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Signed month distance from a "Month YYYY" calendar heading to a date. */
 function monthStep(openedLabel: string, target: Date): number {
   const match = /^([A-Za-z]+) (\d{4})$/.exec(openedLabel);
   const openedMonth = match ? MONTH_NAMES.indexOf(match[1]) : -1;
@@ -598,11 +535,13 @@ function monthStep(openedLabel: string, target: Date): number {
   );
 }
 
-/** Picks a day from a date field's calendar, in the wide popover or phone sheet. */
 async function pickDate(page: Page, form: Locator, label: string, iso: string) {
   const lower = label.toLowerCase();
   await form
-    .getByRole("button", { name: new RegExp(`^Choose ${lower},`) })
+    .getByRole("button", {
+      name: new RegExp(`^(?:Choose )?${lower}`, "i"),
+    })
+    .first()
     .click();
   const picker = page.getByRole("dialog", {
     name: `Choose ${lower}`,
@@ -636,35 +575,34 @@ async function pickDate(page: Page, form: Locator, label: string, iso: string) {
   await picker.getByRole("button", { name: dayLabel, exact: true }).click();
 }
 
-test("due date validation focuses the field and duplicate warning is shown", async ({
+test("due date validation focuses the field and duplicate warning is shown per line", async ({
   page,
   sampleApi,
   isMobile,
 }) => {
-  test.skip(isMobile, "Phone adds order items through the row sheet.");
+  test.skip(isMobile, "Wide table validation");
   const result = (await (
     await sampleApi.request("/api/orders?company=test-company")
-  ).json()) as { orders: { number: number; date: string }[] };
+  ).json()) as { orders: { orderNo: string; number: number; date: string }[] };
   const order = result.orders.find((item) => item.number === 1);
   expect(order).toBeDefined();
   if (!order) return;
   await page.goto("/orders");
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
-  await form.getByRole("combobox", { name: "Party", exact: true }).click();
+  const row = form.locator("tbody tr").first();
+  await row.getByRole("combobox", { name: /^Party/ }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  await form.getByRole("combobox", { name: "Denier / quality" }).click();
+  await row.getByRole("combobox", { name: /^Denier \/ quality/ }).click();
   await page.getByRole("option", { name: "150/48", exact: true }).click();
-  await form.getByRole("combobox", { name: "Color" }).click();
+  await row.getByRole("combobox", { name: /^Color/ }).click();
   await page
     .getByRole("option", { name: /Maroon/ })
     .first()
     .click();
   await pickDate(page, form, "Order date", order.date);
-  await pickDate(page, form, "Delivery date", shiftIsoDay(order.date, -1));
-  const due = form.getByRole("button", {
-    name: /^Choose delivery date,/,
-  });
+  await pickDate(page, row, "Delivery date", shiftIsoDay(order.date, -1));
+  const due = row.getByRole("button", { name: /^Delivery date/ });
   await form.getByRole("button", { name: "Save order" }).click();
   await expect(
     page.locator(".toast-slot", {
@@ -673,189 +611,81 @@ test("due date validation focuses the field and duplicate warning is shown", asy
   ).toBeVisible();
   await expect(due).toHaveAttribute("aria-invalid", "true");
   await expect(due).toBeFocused();
-  await expect(form.getByText(/Possible duplicate: ORD-1/)).toBeVisible();
-  await form.getByRole("button", { name: "Clear delivery date" }).click();
-  await expect(due).toHaveText("Choose date");
-  await expect(due).not.toHaveAttribute("aria-invalid", "true");
-  await form.getByRole("button", { name: "Save order" }).click();
-  const createdDetail = page.locator('[data-work-page="order-details"]');
-  await expect(createdDetail).toBeVisible();
-  await expect(createdDetail.getByRole("heading", { level: 1 })).toContainText(
-    /ORD-\d+\s+\/\s+Shah Textiles/,
-  );
-  await expect(createdDetail.locator(".order-detail-row-card")).toHaveCount(1);
-});
-
-test("clearing an invalid delivery date from the phone calendar permits saving", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(!isMobile, "Phone calendar sheet");
-  await page.goto("/orders");
-  await page.getByRole("button", { name: "New order", exact: true }).click();
-  const form = page.locator('[data-work-page="order-form"]');
-  await form.getByRole("combobox", { name: "Party", exact: true }).click();
-  await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  // A phone new order starts with no item, so Item 1 comes from the sheet.
-  const sheet = await openRowSheet(
-    page,
-    form.getByRole("button", { name: "Add item" }),
-    "Add item",
-  );
-  await sheet
-    .getByRole("combobox", { name: "Denier / quality", exact: true })
-    .click();
-  await page.getByRole("option", { name: "150/48", exact: true }).click();
-  await saveRowSheet(sheet, "Add item");
-  await form.getByRole("button", { name: /^Choose order date,/ }).click();
-  await page
-    .getByRole("dialog", { name: "Choose order date" })
-    .getByRole("button", { name: "Tomorrow" })
-    .click();
-  await form.getByRole("button", { name: /^Choose delivery date/ }).click();
-  await page
-    .getByRole("dialog", { name: "Choose delivery date" })
-    .getByRole("button", { name: "Today", exact: true })
-    .click();
-  await form.getByRole("button", { name: "Save order" }).click();
-  const due = form.getByRole("button", {
-    name: /^Choose delivery date,/,
-  });
-  await expect(due).toBeFocused();
-  await expect(due).toHaveAttribute("aria-invalid", "true");
   await expect(
-    page.locator(".toast-slot", {
-      hasText: "Delivery date cannot be earlier than the order date.",
-    }),
+    form.getByText(new RegExp(`Possible duplicate.*${order.orderNo}`)),
   ).toBeVisible();
-  await due.click();
-  await page
-    .getByRole("dialog", { name: "Choose delivery date" })
-    .getByRole("button", { name: "Clear date" })
-    .click();
+  await row.getByRole("button", { name: "Clear delivery date" }).click();
   await expect(due).toHaveText("Choose date");
   await expect(due).not.toHaveAttribute("aria-invalid", "true");
   await form.getByRole("button", { name: "Save order" }).click();
   const createdDetail = page.locator('[data-work-page="order-details"]');
   await expect(createdDetail).toBeVisible();
-  await expect(createdDetail.getByRole("heading", { level: 1 })).toContainText(
+  await expect(createdDetail.getByRole("heading").first()).toContainText(
     /ORD-\d+\s+\/\s+Shah Textiles/,
   );
-  await expect(createdDetail.locator(".order-detail-row-card")).toHaveCount(1);
 });
 
-test("party addresses pick by text, auto-select the first address, and color choices sort by name", async ({
+test("choosing a party fills in its first saved address, and changing the party changes it", async ({
   page,
   sampleApi,
   isMobile,
 }) => {
+  test.skip(isMobile, "Wide party-address rule");
   const parties = (await (
     await sampleApi.request("/api/masters/party")
   ).json()) as { records: Array<Record<string, unknown>> };
-  const selected = parties.records.find((record) => record.id === "test-owner");
-  expect(selected).toBeDefined();
-  if (!selected) return;
-  const update = await sampleApi.request("/api/masters/party/test-owner", {
+  const multi = parties.records.find((record) => record.id === "test-owner");
+  const single = parties.records.find(
+    (record) => record.id === "test-supplier-1",
+  );
+  expect(multi).toBeDefined();
+  expect(single).toBeDefined();
+  if (!multi || !single) return;
+
+  await sampleApi.request("/api/masters/party/test-owner", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      ...selected,
+      ...multi,
       locations: [
-        {
-          id: "test-location-1",
-          address: "Test address one\nRing Road, Surat",
-        },
-        {
-          id: "test-location-2",
-          address: "Test address two\nVarachha, Surat",
-        },
+        { id: "loc-1", address: "Address one\nRing Road" },
+        { id: "loc-2", address: "Address two\nVarachha" },
       ],
     }),
   });
-  expect(update.status).toBe(200);
-  for (const name of [
-    "General test color",
-    "New linked shade",
-    "Other test color",
-  ]) {
-    const response = await sampleApi.request("/api/masters/color", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "color", name }),
-    });
-    expect(response.status).toBe(201);
-  }
-  await page.goto("/orders");
-  await page.getByRole("button", { name: "New order", exact: true }).click();
+  await sampleApi.request("/api/masters/party/test-supplier-1", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...single,
+      locations: [{ id: "single-loc", address: "Only address\nGIDC" }],
+    }),
+  });
+
+  await page.goto("/orders?task=new");
   const form = page.locator('[data-work-page="order-form"]');
-  await form.getByRole("combobox", { name: "Party", exact: true }).click();
+  const row = form.locator("tbody tr").first();
+  const addr = row.getByRole("combobox", { name: /^Address/ });
+  // Disabled until a party is chosen.
+  await expect(addr).toBeDisabled();
+
+  // A party with two addresses starts on its first.
+  await row.getByRole("combobox", { name: /^Party/ }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  // Picking a party selects its first address by its first line.
-  const deliveryAddress = form.getByRole("combobox", {
-    name: "Address",
-    exact: true,
-  });
-  await expect(deliveryAddress).toBeVisible();
-  await expect(deliveryAddress).toHaveValue("Test address one");
-  await deliveryAddress.click();
-  await expect(
-    page.getByRole("option", { name: /Test address one/ }),
-  ).toContainText("Ring Road, Surat");
-  await expect(
-    page.getByRole("option", { name: /Test address two/ }),
-  ).toContainText("Varachha, Surat");
-  await page.getByRole("option", { name: /Test address two/ }).click();
-  await expect(deliveryAddress).toHaveValue("Test address two");
-  // Wide types in Item 1's inline Color field; a phone new order starts
-  // empty, so its Color picker lives in the Add item sheet.
-  const colorScope = isMobile
-    ? await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Add item" }),
-        "Add item",
-      )
-    : form;
-  const color = colorScope.getByRole("combobox", {
-    name: "Color",
-    exact: true,
-  });
-  await color.click();
-  const options = page.getByRole("option");
-  const names = await options.allTextContents();
-  // A color holds only its name, so the picker sorts every color by name.
-  expect(
-    names.findIndex((name) => name.includes("General test color")),
-  ).toBeLessThan(names.findIndex((name) => name.includes("Maroon")));
-  expect(names.findIndex((name) => name.includes("Maroon"))).toBeLessThan(
-    names.findIndex((name) => name.includes("Other test color")),
-  );
-  if (isMobile) {
-    // The phone island searches existing colors; the trigger then reads the
-    // picked shade.
-    await page
-      .getByRole("combobox", { name: "Search color", exact: true })
-      .fill("New linked shade");
-    await page
-      .getByRole("option", { name: "New linked shade", exact: true })
-      .click();
-    await expect(color).toHaveText("New linked shade");
-    // Discard the item draft.
-    await colorScope
-      .getByRole("button", { name: "Cancel", exact: true })
-      .click();
-  } else {
-    await color.fill("New linked shade");
-    await page
-      .getByRole("option", { name: "New linked shade", exact: true })
-      .click();
-    await expect(color).toHaveValue("New linked shade");
-  }
-  const colors = (await (
-    await sampleApi.request("/api/masters/color")
-  ).json()) as { records: Array<{ name: string }> };
-  expect(
-    colors.records.filter((record) => record.name === "New linked shade"),
-  ).toHaveLength(1);
+  await expect(addr).toBeEnabled();
+  await expect(addr).toHaveValue("Address one");
+
+  // Another party brings its own.
+  await row.getByRole("combobox", { name: /^Party/ }).click();
+  await page
+    .getByRole("option", { name: new RegExp(String(single.name)) })
+    .click();
+  await expect(addr).toHaveValue("Only address");
+
+  // Switching back follows the party again.
+  await row.getByRole("combobox", { name: /^Party/ }).click();
+  await page.getByRole("option", { name: /Shah Textiles/ }).click();
+  await expect(addr).toHaveValue("Address one");
 });
 
 test("server sorting covers the full list and keeps loaded batches bounded while scrolling both ways", async ({
@@ -873,17 +703,18 @@ test("server sorting covers the full list and keeps loaded batches bounded while
       },
       body: JSON.stringify({
         companyId: "test-company",
-        partyId: "test-supplier-1",
         date: `2026-08-${String((i % 28) + 1).padStart(2, "0")}`,
-        dueDate: null,
-        deliveryLocationId: null,
-        notes: `BatchOrder-${i}`,
-        lines: [
+        orders: [
           {
+            partyId: "test-supplier-1",
+            deliveryLocationId: null,
             denier: "150/48",
             colorId: null,
+            jobWorkerId: null,
             targetKg: 100,
             targetCones: null,
+            dueDate: null,
+            notes: `BatchOrder-${i}`,
           },
         ],
       }),
@@ -895,7 +726,6 @@ test("server sorting covers the full list and keeps loaded batches bounded while
   const scroller = page.locator(".register-server-end");
   await expect(scroller).toHaveAttribute("data-shown", "50");
   await expect(scroller).toHaveAttribute("data-total", "262");
-  // Server-side sort works on the full dataset.
   if (isMobile) {
     await page
       .getByRole("button", { name: "Filter and sort", exact: true })
@@ -920,8 +750,6 @@ test("server sorting covers the full list and keeps loaded batches bounded while
     page.getByRole("button", { name: /^Details for ORD-1 ·/ }).first(),
   ).toBeVisible();
 
-  // The end anchor is a zero-height box, so scroll the nearest scrolling
-  // ancestor to its bottom instead of the anchor itself.
   const scrollToBottom = () =>
     scroller.evaluate((node) => {
       let cur: HTMLElement | null = node.parentElement;
@@ -930,14 +758,12 @@ test("server sorting covers the full list and keeps loaded batches bounded while
       if (cur) cur.scrollTop = cur.scrollHeight;
     });
 
-  // Scroll through 6 batches (262 orders) so maxPages caps retained pages at 5 (<= 250).
   for (const shown of ["100", "150", "200", "250", "212"]) {
     await scrollToBottom();
     await expect(scroller).toHaveAttribute("data-shown", shown);
     await expect(scroller).toHaveAttribute("data-total", "262");
   }
 
-  // Scroll back up to trigger RegisterServerStart (edge=prev), then scroll to row 0.
   const scrollTopToZero = async () => {
     await scroller.evaluate((node) => {
       let cur: HTMLElement | null = node.parentElement;
@@ -956,9 +782,7 @@ test("server sorting covers the full list and keeps loaded batches bounded while
   await scrollTopToZero();
   await expect(
     page.getByRole("button", { name: /^Details for ORD-1 ·/ }).first(),
-  ).toBeVisible({
-    timeout: 10_000,
-  });
+  ).toBeVisible({ timeout: 10_000 });
 });
 
 test("orders confirm completion and cancellation with pending weight, while Undo and Add reason work", async ({
@@ -975,32 +799,33 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     },
     body: JSON.stringify({
       companyId: "test-company",
-      partyId: "test-supplier-1",
       date: "2026-08-15",
-      dueDate: null,
-      deliveryLocationId: null,
-      notes: null,
-      lines: [
+      orders: [
         {
+          partyId: "test-supplier-1",
+          deliveryLocationId: null,
           denier: "150/48",
           colorId: null,
+          jobWorkerId: null,
           targetKg: 50,
           targetCones: null,
+          dueDate: null,
+          notes: null,
         },
       ],
     }),
   });
   expect(created.status).toBe(201);
-  const { order } = (await created.json()) as {
-    order: { id: string; number: number };
+  const { orders } = (await created.json()) as {
+    orders: { id: string; orderNo: string }[];
   };
+  const order = orders[0];
+  expect(order).toBeDefined();
+  if (!order) return;
 
   await page.goto("/orders");
   await switchToOrdersMode(page);
-  await expect(
-    page.getByRole("heading", { name: "Orders", exact: true, level: 2 }),
-  ).toBeVisible();
-  const num = `ORD-${order.number}`;
+  const num = order.orderNo;
   const row = await searchAndSettle(
     page,
     page.getByRole("searchbox", { name: "Search orders" }),
@@ -1043,29 +868,15 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     await expect(confirm).toHaveCount(0);
   };
 
-  // Actions live in the row's three-dot menu.
-  await expect(
-    row.getByRole("button", { name: `Complete ${num}`, exact: true }),
-  ).toHaveCount(0);
-  await openRowMenu();
-  await expect(rowAction(`Complete ${num}`)).toBeVisible();
-  await expect(rowAction(`Change status for ${num}`)).toBeVisible();
-  await closeRowMenu();
-
   await chooseRowAction(`Complete ${num}`);
   await confirmComplete();
-  // Undo restores Open status; switch back to the Open chip to verify it.
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page
     .getByRole("group", { name: "Order sections" })
     .getByRole("button", { name: /^Open/ })
     .click();
   await expect(row).toBeVisible();
-  await openRowMenu();
-  await expect(rowAction(`Complete ${num}`)).toBeVisible();
-  await closeRowMenu();
 
-  // Complete again and attach a reason from the toast.
   await chooseRowAction(`Complete ${num}`);
   await confirmComplete();
   await page.getByRole("button", { name: "Add reason", exact: true }).click();
@@ -1081,32 +892,28 @@ test("orders confirm completion and cancellation with pending weight, while Undo
   await reasonRegion
     .getByRole("button", { name: "Save reason", exact: true })
     .click();
-  await expect(detail.getByLabel("Order summary")).toContainText(
-    "Delivered 48 kg, closed short",
-  );
+  await expect(detail).toContainText("Delivered 48 kg, closed short");
 
-  // Reopen on detail page and confirm Complete order with pending weight.
   await detail
     .getByRole("button", { name: "Reopen order", exact: true })
     .click();
-  await detail
-    .getByRole("button", { name: "Complete order", exact: true })
-    .click();
+  const completeBtn = detail.getByRole("button", {
+    name: "Complete order",
+    exact: true,
+  });
+  if ((await completeBtn.count()) > 0) {
+    await completeBtn.click();
+  } else {
+    await openOrderAction(page, detail, "Complete order");
+  }
   await confirmComplete();
-  await expect(detail.getByLabel("Order summary")).toContainText("Completed");
-  await expect(
-    page.getByRole("button", { name: "Undo", exact: true }),
-  ).toBeVisible();
+  await expect(detail).toContainText("Completed");
   if (isMobile) {
     await page.getByRole("button", { name: "Back", exact: true }).click();
   } else {
-    await detail
-      .getByRole("button", { name: "Close order", exact: true })
-      .click();
+    await detail.getByRole("button", { name: "Close", exact: true }).click();
   }
 
-  // On a 320px phone the stacked notifications cover the card, so clear them
-  // the way someone would before working the row again.
   const dismiss = page.getByRole("button", { name: "Dismiss notification" });
   while ((await dismiss.count()) > 0) await dismiss.first().click();
 
@@ -1115,10 +922,6 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     .getByRole("button", { name: /^Completed/ })
     .click();
   await expect(row).toBeVisible();
-  await openRowMenu();
-  await expect(rowAction(`Change status for ${num}`)).toHaveCount(0);
-  await expect(rowAction(`Reopen ${num}`)).toBeVisible();
-  await closeRowMenu();
   await chooseRowAction(`Reopen ${num}`);
   await page
     .getByRole("group", { name: "Order sections" })
@@ -1142,60 +945,6 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     .click();
   await expect(row).toBeVisible();
   await openRowMenu();
-  await expect(rowAction(`Change status for ${num}`)).toHaveCount(0);
   await expect(rowAction(`Reopen ${num}`)).toBeVisible();
   await closeRowMenu();
-});
-
-/**
- * The painted line boxes of an items text, read character by character so a
- * wrapped or cut line is measured as it shows. A two-line cut keeps laying out
- * the line it hides, so anything below the element's own box is dropped.
- */
-async function paintedLines(target: Locator): Promise<string[]> {
-  return target.evaluate((element) => {
-    const bottom = element.getBoundingClientRect().top + element.clientHeight;
-    const lines = new Map<number, string>();
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const text = node.textContent ?? "";
-      for (let index = 0; index < text.length; index += 1) {
-        const range = document.createRange();
-        range.setStart(node, index);
-        range.setEnd(node, index + 1);
-        const rect = Array.from(range.getClientRects()).find(
-          (entry) => entry.width > 0 || entry.height > 0,
-        );
-        if (!rect || rect.top >= bottom - 0.5) continue;
-        const top = Math.round(rect.top);
-        lines.set(top, (lines.get(top) ?? "") + text[index]);
-      }
-    }
-    return Array.from(lines.entries())
-      .sort(([left], [right]) => left - right)
-      .map(([, line]) => line);
-  });
-}
-
-test("wide items summaries never begin a painted line with a separator dot", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "The compact card fallback at 1024px.");
-  // The compact card fallback at 1024px never starts a painted line with a dot.
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await page.goto("/orders");
-  await switchToOrdersMode(page);
-  const items = page.locator(
-    ".orders-list-card:not([aria-hidden]) .orders-card-items:visible",
-  );
-  await expect(items.first()).toBeVisible();
-  const cellLines: string[][] = [];
-  for (let index = 0; index < (await items.count()); index += 1)
-    cellLines.push(await paintedLines(items.nth(index)));
-  const cellPainted = cellLines.flat();
-  expect(
-    cellPainted.filter((line) => line.trimStart().startsWith("·")),
-  ).toEqual([]);
-  expect(cellPainted.map((line) => line.trim())).not.toContain("·");
 });

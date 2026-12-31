@@ -158,8 +158,8 @@ test("desktop restarts by itself only when idle and nothing is unsaved", async (
   await desktop(page);
   await page.goto("/orders?task=new");
   await ready(page);
-  const note = page.getByLabel("Notes", { exact: true });
-  await note.fill("Half written");
+  const note = page.getByRole("textbox", { name: /^Cones/ }).first();
+  await note.fill("40");
 
   // Ten quiet minutes with a half-written form: it stays.
   await idle(page, 3_600);
@@ -174,7 +174,7 @@ test("desktop restarts by itself only when idle and nothing is unsaved", async (
   await expect(question).toBeVisible();
   await question.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(question).toHaveCount(0);
-  await expect(note).toHaveValue("Half written");
+  await expect(note).toHaveValue("40");
   expect(await restarts(page)).toEqual([]);
 
   // With the form clean again, someone working still holds it back.

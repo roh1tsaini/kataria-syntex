@@ -592,7 +592,22 @@ test("phone drawer traps focus, sits straight on canvas and hands focus back on 
       height: el.getBoundingClientRect().height,
     };
   });
-  expect(pillShape.radius).toBeGreaterThanOrEqual(pillShape.height / 2 - 1);
+  // Gently rounded like a field, never a full pill, and the same as a row.
+  expect(pillShape.radius).toBeGreaterThan(8);
+  expect(pillShape.radius).toBeLessThan(pillShape.height / 2 - 4);
+  await expect(drawer.locator(".shell-nav-link").first()).toHaveCSS(
+    "border-top-left-radius",
+    `${pillShape.radius}px`,
+  );
+  // Settings and Search are round, like the phone's floating buttons.
+  for (const control of [settingsLink, searchButton])
+    expect(
+      await control.evaluate(
+        (el) =>
+          Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) >=
+          el.getBoundingClientRect().height / 2,
+      ),
+    ).toBe(true);
   // Rows sit straight on the canvas with no white boxes/cards around groups.
   const listBgs = await drawer
     .locator(".shell-nav-list")

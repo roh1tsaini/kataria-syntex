@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures/app";
 
-test("Make delivery challan on an order row opens a challan holding that row", async ({
+test("Make delivery challan on an order opens a challan holding that order", async ({
   page,
   sampleApi,
 }) => {
@@ -9,47 +9,44 @@ test("Make delivery challan on an order row opens a challan holding that row", a
   ).json()) as {
     orders: {
       id: string;
-      number: number;
+      orderNo: string;
       partyName: string;
-      lines: { id: string; status: string }[];
+      status: string;
     }[];
   };
-  const order = result.orders.find((item) =>
-    item.lines.some((line) => line.status === "completed"),
-  );
-  if (!order) throw new Error("Expected mixed order");
+  const order = result.orders[0];
+  if (!order) throw new Error("Expected open order");
 
   await page.goto(`/orders?task=detail:${order.id}`);
   const detail = page.locator('[data-work-page="order-details"]');
   await expect(detail).toBeVisible();
 
-  // A completed row shows Reopen row and cannot be cancelled until reopened.
-  const firstRow = detail.locator(".order-detail-row-card").nth(0);
-  await firstRow
-    .getByRole("button", { name: "More actions for row 1", exact: true })
-    .click();
-  await expect(
-    page
-      .getByRole("menuitem", { name: "Reopen row", exact: true })
-      .or(page.getByRole("button", { name: "Reopen row", exact: true }))
-      // On a PC the row behind the menu has the same button.
-      .first(),
-  ).toBeVisible();
-  await expect(
-    page
-      .getByRole("menuitem", { name: "Cancel row", exact: true })
-      .or(page.getByRole("button", { name: "Cancel row", exact: true })),
-  ).toHaveCount(0);
-  await page
-    .getByRole("menuitem", { name: "Make delivery challan", exact: true })
-    .or(
-      page.getByRole("button", { name: "Make delivery challan", exact: true }),
-    )
-    .click();
-  // The challan opens already holding that order row.
+  const primaryDeliver = detail.getByRole("button", {
+    name: "Make delivery challan",
+    exact: true,
+  });
+  if (await primaryDeliver.isVisible().catch(() => false)) {
+    await primaryDeliver.click();
+  } else {
+    await detail
+      .getByRole("button", { name: "More order actions", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Make delivery challan", exact: true })
+      .or(
+        page
+          .getByRole("dialog", { name: "More order actions", exact: true })
+          .getByRole("button", {
+            name: "Make delivery challan",
+            exact: true,
+          }),
+      )
+      .click();
+  }
+
   await expect(page).toHaveURL(/\/challans/);
   const form = page.locator('[data-work-page="challan-form"]');
   await expect(form.locator(".dc-group-card").first()).toContainText(
-    `ORD-${order.number}`,
+    order.orderNo,
   );
 });

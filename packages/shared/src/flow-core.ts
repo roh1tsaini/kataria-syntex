@@ -54,7 +54,6 @@ export type OrderRowNeeds = {
 /** Shared lot-allocation reference. */
 export type LotAllocationInput = {
   orderId: string;
-  orderLineId: string;
   cones: number | null;
 };
 
@@ -142,7 +141,6 @@ export type OrderRowInputForLot = {
   orderId: string;
   orderNo: string;
   partyName: string;
-  orderLineId: string;
   denier: string;
   colorId: string | null;
   colorLabel: string;
@@ -153,7 +151,6 @@ export type OrderRowInputForLot = {
 
 export type SuggestedLotAllocation = {
   orderId: string;
-  orderLineId: string;
   orderNo: string;
   partyName: string;
   cones: number | null;
@@ -609,13 +606,13 @@ export function splitLotAmongAllocations(
 }
 
 /**
- * Computes progress for a single order row.
+ * Computes progress for one order.
  * - `sent` excludes re-dye lots so re-dyeing never counts twice.
  * - `good`, `pending`, `rejected` and `lost` include re-dye lots.
  * - Shared lots split by largest remainder (cones, or equal when unknown).
  */
 export function computeOrderRowProgress(
-  orderLineId: string,
+  orderId: string,
   input: OrderRowProgressInput,
 ): OrderRowProgress {
   let sentCones = 0;
@@ -635,7 +632,7 @@ export function computeOrderRowProgress(
   for (const lot of input.lots) {
     const indices: number[] = [];
     lot.allocations.forEach((alloc, idx) => {
-      if (alloc.orderLineId === orderLineId) indices.push(idx);
+      if (alloc.orderId === orderId) indices.push(idx);
     });
     if (!indices.length) continue;
 
@@ -908,7 +905,6 @@ export function lotsFromOrderRows(
     }
     group.allocations.push({
       orderId: row.orderId,
-      orderLineId: row.orderLineId,
       orderNo: row.orderNo,
       partyName: row.partyName,
       cones: row.targetCones,

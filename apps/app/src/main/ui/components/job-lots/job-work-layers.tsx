@@ -139,7 +139,7 @@ export function JobWorkEditLayer({
       title={
         held
           ? held.record.challanNo
-            ? slashTitle("Edit job work", held.record.challanNo)
+            ? slashTitle(held.record.challanNo, "Edit")
             : "Edit job work"
           : (title ?? "Edit job work")
       }

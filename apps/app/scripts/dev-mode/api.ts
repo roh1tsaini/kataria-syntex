@@ -17,7 +17,6 @@ import { z } from "zod";
 import {
   recycleBinCriteriaSchema,
   recycleBinCursorSchema,
-  formatOrderNumber,
   type RecycleBinCriteria,
   type RecycleBinCursor,
   type QrLoginInfo,
@@ -111,11 +110,6 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
         id: string,
       ) => { companyId: string; orderNo: string; partyId: string } | null)
     | null = null;
-  let findOrderLine:
-    | ((
-        lineId: string,
-      ) => { companyId: string; orderId: string; partyId: string } | null)
-    | null = null;
   let flowRef: ReturnType<typeof createDevJobWorkFlow> | null = null;
   const types = createDevChallanTypes(data.challanTypes);
   const operations = devOperationRegisters(
@@ -124,15 +118,20 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     (id) => findOrder?.(id) ?? null,
     masters.findMaster,
     () => flowRef,
-    (lineId) => findOrderLine?.(lineId) ?? null,
   );
   const orders = devOrdersApi(
     data,
     operations,
     masters,
-    (companyId, lineId, status, targetCones, targetKg) =>
+    (companyId, orderId, status, targetCones, targetKg) =>
       flowRef
-        ? flowRef.lineProgress(companyId, lineId, status, targetCones, targetKg)
+        ? flowRef.orderProgressFor(
+            companyId,
+            orderId,
+            status,
+            targetCones,
+            targetKg,
+          )
         : {
             orderedCones: targetCones,
             orderedKg: targetKg,
@@ -157,8 +156,8 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
             hasReturn: false,
             hasOpenLot: false,
           },
-    (companyId, lineId) =>
-      flowRef ? flowRef.lineWeightDiffKg(companyId, lineId) : null,
+    (companyId, orderId) =>
+      flowRef ? flowRef.orderWeightDiffKg(companyId, orderId) : null,
     () => flowRef,
   );
   findOrder = (id) => {
@@ -166,24 +165,10 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     return order
       ? {
           companyId: order.companyId,
-          orderNo: formatOrderNumber(order.number),
+          orderNo: order.orderNo,
           partyId: order.partyId,
         }
       : null;
-  };
-  findOrderLine = (lineId) => {
-    for (const company of data.companies) {
-      for (const order of orders.allActiveOrders(company.id)) {
-        if (order.lines.some((l) => l.id === lineId)) {
-          return {
-            companyId: order.companyId,
-            orderId: order.id,
-            partyId: order.partyId,
-          };
-        }
-      }
-    }
-    return null;
   };
   const flow = createDevJobWorkFlow(
     data,
@@ -191,11 +176,22 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     () => ({
       allActiveOrders: orders.allActiveOrders,
       findOrder: orders.findOrder,
-      syncOrderStatus: orders.syncOrderStatus,
     }),
     operations.consumeJobWorkDraft,
   );
   flowRef = flow;
+  for (const seed of data.operationSeeds) {
+    if (seed.kind !== "challan" || seed.record.challanType !== "delivery")
+      continue;
+    flow.syncDeliveryChallan(
+      seed.record.companyId,
+      seed.record.id,
+      seed.record.rows,
+      seed.record.tareItems,
+      seed.record.finishOrderIds,
+      seed.record.updatedAt,
+    );
+  }
   app.get("/api/orders/rows", flow.orderRowsHandler);
   app.route("/api/orders", orders.app);
   app.route("/api/job-work", flow.jobWorkApp);
@@ -616,6 +612,7 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
       masters: masters.exportState(),
       colorRecipes: ops.colorRecipes,
       orders: ord.orders,
+      orderNumbering: ord.orderNumbering,
       orderCounters: ord.counters,
       operationRecords: ops.records,
       drafts: ops.drafts,
@@ -646,6 +643,7 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     });
     orders.replaceState({
       orders: snapshot.orders,
+      orderNumbering: snapshot.orderNumbering,
       counters: snapshot.orderCounters,
     });
     flow.replaceState({

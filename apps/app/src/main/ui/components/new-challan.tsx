@@ -29,6 +29,11 @@ export const ChallanTypesPage = lazyRoute(() =>
     default: module.ChallanTypesPage,
   })),
 );
+export const ChallanTypeDetailsPage = lazyRoute(() =>
+  import("./challan-types").then((module) => ({
+    default: module.ChallanTypeDetailsPage,
+  })),
+);
 export const EditChallanTypePage = lazyRoute(() =>
   import("./challan-types").then((module) => ({
     default: module.EditChallanTypePage,
@@ -127,7 +132,7 @@ export function NewChallan({
     );
   }
 
-  // Order rows and rejected cones only fit the kind of challan they came for.
+  // Orders and rejected cones only fit the kind of challan they came for.
   const onSwitchType = linked ? undefined : setPickedId;
   return (
     <LazyLoadBoundary

@@ -4,28 +4,18 @@
  * dialog. The same HTML prints on web, desktop and Android.
  */
 import { printDocument } from "@kataria-syntex/app-core/adapter";
-import {
-  listChallans,
-  type OperationCursor,
-} from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
-import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/challan-core";
 import { useMasters } from "@/store/masters";
 import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
-import { dispatchReportHtml } from "./dispatch-report-html";
 import {
   colorMap,
   deliveryChallanView,
-  dispatchReportView,
-  firmFromMaster,
-} from "./operation-print-models";
-import { jobWorkView } from "@kataria-syntex/shared/challan-view";
+  jobWorkView,
+} from "@kataria-syntex/shared/challan-view";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
-import { INDIA_TIME_ZONE, indiaDay } from "@kataria-syntex/shared/india-time";
-import { printShortDate } from "@kataria-syntex/shared/print-format";
 import { challanTypesQuery } from "./challan-types";
 import { appQueryClient, registerAccountKey } from "./query";
 import { masterListQuery } from "./masters-api";
@@ -42,14 +32,6 @@ function companyName(companyId: string) {
   return (
     useMasters.getState().companies.find((row) => row.id === companyId)?.name ??
     ""
-  );
-}
-
-async function firm(companyId: string) {
-  const companies = await masters("company");
-  return firmFromMaster(
-    companies.find((row) => row.id === companyId),
-    companyName(companyId),
   );
 }
 
@@ -172,60 +154,5 @@ export async function printJobWorkRecord(
     deliveryChallanHtml(view),
     `${record.typeName} ${record.challanNo}`,
     "a5-landscape",
-  );
-}
-
-/** Enough for years of daily dispatch in one report; narrower dates beyond it. */
-const REPORT_PAGE_LIMIT = 100;
-
-const PRINT_TIME = new Intl.DateTimeFormat("en-GB", {
-  timeZone: INDIA_TIME_ZONE,
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-const stamp = (now: Date) =>
-  `${printShortDate(indiaDay(now))} ${PRINT_TIME.format(now)}`;
-
-/**
- * Sales challan report for the register's current search and dates: every
- * matching delivery challan, loaded page by page from the server.
- */
-export async function printSalesChallanReport(
-  criteria: Omit<
-    ChallanRegisterCriteria,
-    "challanType" | "typeId" | "sort" | "direction"
-  >,
-): Promise<void> {
-  const records: ChallanRecord[] = [];
-  let cursor: OperationCursor | undefined;
-  for (let page = 0; ; page += 1) {
-    if (page === REPORT_PAGE_LIMIT)
-      throw new Error("Too many challans for one report. Choose fewer dates.");
-    const result = await listChallans(
-      { ...criteria, challanType: "delivery", sort: "date", direction: "asc" },
-      cursor,
-    );
-    records.push(
-      ...result.records.flatMap((row) => (row.kind === "challan" ? [row] : [])),
-    );
-    if (!result.next) break;
-    cursor = result.next;
-  }
-  const [firmDetails, colors] = await Promise.all([
-    firm(criteria.company),
-    masters("color"),
-  ]);
-  const view = dispatchReportView(records, {
-    firmName: firmDetails.name,
-    from: criteria.first,
-    to: criteria.last,
-    printedAt: stamp(new Date()),
-    colors: colorMap(colors),
-  });
-  await printDocument(
-    dispatchReportHtml(view),
-    "Sales challan report",
-    "a4-landscape",
   );
 }

@@ -4,17 +4,15 @@ import { expect, test } from "./fixtures/app";
 const COMPANY = "test-company";
 const typesPage = (page: Page) =>
   page.locator('[data-work-page="challan-types"]');
+const typeDetails = (page: Page) =>
+  page.locator('[data-work-page="challan-type-details"]');
 const typeForm = (page: Page) =>
   page.locator('[data-work-page="challan-type"]');
 
 async function openTypes(page: Page) {
   await page.goto("/challans");
   await page
-    .getByRole("button", { name: "More challan actions", exact: true })
-    .click();
-  await page
-    .getByRole("menuitem", { name: "Challan types", exact: true })
-    .or(page.getByRole("button", { name: "Challan types", exact: true }))
+    .getByRole("button", { name: "Challan settings", exact: true })
     .click();
   await expect(typesPage(page)).toBeVisible();
 }
@@ -48,13 +46,21 @@ test("a firm adds, renumbers and deletes its own challan type", async ({
 
   await expect(form).toHaveCount(0);
   const row = typesPage(page)
-    .getByRole("listitem")
+    .getByRole("row")
+    .or(typesPage(page).getByRole("listitem"))
     .filter({ hasText: "Export challan" });
   await expect(row).toContainText("EXP/41/26");
 
   await row
     .getByRole("button", { name: "Export challan", exact: true })
     .click();
+  const details = typeDetails(page);
+  await expect(details).toBeVisible();
+  await expect(details).toContainText("Delivery");
+  await expect(details).toContainText("EXP/41/26");
+  await expect(details).toContainText("No");
+  await expect(details).toContainText("Export terms.");
+  await details.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(form.getByLabel("Terms", { exact: true })).toHaveValue(
     "Export terms.",
   );
@@ -65,12 +71,15 @@ test("a firm adds, renumbers and deletes its own challan type", async ({
     .getByRole("switch", { name: "Start again from 1 every 1 April" })
     .click();
   await form.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(row.locator(".challan-type-next-value")).toHaveText("7");
-  await expect(row).toContainText("Restarts every 1 April");
+  await expect(form).toHaveCount(0);
+  await expect(details).toBeVisible();
+  await expect(details).toContainText("7");
+  await expect(details).toContainText("Yes");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(row).toContainText("7");
 
   await row
-    .getByRole("button", { name: /Export challan/ })
-    .last()
+    .getByRole("button", { name: /More actions for Export challan/ })
     .click();
   await page
     .getByRole("menuitem", { name: /Delete/ })
@@ -87,7 +96,7 @@ test("a firm adds, renumbers and deletes its own challan type", async ({
 test("a number already printed is refused with a plain reason", async ({
   page,
 }) => {
-  await page.goto("/challans?task=types,type:dc1");
+  await page.goto("/challans?task=types,type-edit:dc1");
   const form = typeForm(page);
   await form.getByLabel("Next number", { exact: true }).fill("1");
   await form.getByRole("button", { name: "Save changes", exact: true }).click();

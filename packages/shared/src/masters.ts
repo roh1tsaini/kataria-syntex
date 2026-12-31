@@ -39,7 +39,7 @@ const gstin = optionalText(15)
   .transform((s) => s.toUpperCase())
   .refine(
     (s) => !s || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s),
-    "Enter a 15-character GSTIN.",
+    "Enter a 15-character GST number.",
   );
 const email = optionalText(254).refine(
   (s) => !s || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s),

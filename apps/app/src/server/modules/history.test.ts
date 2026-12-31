@@ -269,7 +269,7 @@ describe("History of masters", () => {
     expect(fixture.history[0]).toMatchObject({
       title: "Party Ramesh Textiles",
       changes: [
-        { field: "Mobile", before: null, after: "+91 98765 43210" },
+        { field: "Phone", before: null, after: "+91 98765 43210" },
         { field: "Address 1", before: "Plot 1", after: "Plot 9" },
         { field: "Address 2", before: "Plot 2", after: null },
       ],
@@ -442,22 +442,40 @@ describe("History of orders", () => {
   const order: FixtureRow = {
     id: "order-1",
     company_id: "firm",
+    order_no: "ORD-12",
     number: 12,
     date: "2026-11-01",
     party_id: "p1",
-    status: "open",
-    revision: 1,
-    created_by: "user-ravi",
-    created_at: stamp,
-    updated_at: stamp,
-  };
-  const line: FixtureRow = {
-    id: "line-1",
-    order_id: "order-1",
-    position: 0,
     denier: "75D",
     target_cones: 10,
     status: "open",
+    revision: 1,
+    sent_cones: 0,
+    sent_kg: 0,
+    to_send_cones: 10,
+    to_send_kg: null,
+    pending_cones: 0,
+    pending_kg: 0,
+    good_cones: 0,
+    good_kg: 0,
+    ready_cones: 0,
+    ready_kg: 0,
+    rejected_cones: 0,
+    rejected_open_cones: 0,
+    lost_cones: 0,
+    lost_kg: 0,
+    delivered_cones: 0,
+    delivered_kg: 0,
+    weighed_sent_kg: null,
+    weighed_returned_kg: null,
+    counted: 1,
+    has_return: 0,
+    has_open_lot: 0,
+    need_to_send: 1,
+    need_at_worker: 0,
+    need_ready: 0,
+    stage: "not_sent",
+    created_by: "user-ravi",
     created_at: stamp,
     updated_at: stamp,
   };
@@ -465,56 +483,43 @@ describe("History of orders", () => {
     { id: "p1", name: "Ramesh Textiles" },
     { id: "p2", name: "Suresh Mills" },
   ];
-  const newLine = {
+  const newOrder = {
+    partyId: "p1",
+    deliveryLocationId: null,
+    dueDate: null,
     denier: "75D",
     colorId: null,
     jobWorkerId: null,
     targetKg: null,
     targetCones: 10,
+    notes: null,
   };
-  const keptLine = { id: "line-1", ...newLine };
   const input = {
     date: "2026-11-01",
-    dueDate: null,
-    partyId: "p1",
-    deliveryLocationId: null,
-    notes: null,
-    lines: [keptLine],
+    ...newOrder,
   };
-  const reads = (after: Partial<FixtureRow>, afterLine = line) =>
+  const reads = (after: Partial<FixtureRow>) =>
     answers([
       [
         /^select .* from `orders`/,
         [[order], [{ ...order, ...after }]] as FixtureRow[][],
       ],
-      [
-        /^select .* from `order_lines` left join/,
-        [[line], [afterLine]] as FixtureRow[][],
-      ],
-      [/^select `id`, `position`|^select `id`, `order_id`/, [[line]]],
-      [
-        /^select `id`, .* from `order_lines` where/,
-        [{ ...line }] as FixtureRow[],
-      ],
       [/^select `id`, `name` from `parties` where `parties`\.`id` in/, parties],
-      [/from `parties`.*for update$/, [{ id: "p1" }]],
+      [/from `parties`.*for update$/, parties],
       [/from `qualities`/, [{ name: "75D" }]],
     ]);
   const title = "Order ORD-12";
 
-  test("records changed fields with names, rows by number", async () => {
+  test("records changed fields with names", async () => {
     const fixture = historyDatabase(
       "user-ravi",
-      reads(
-        { party_id: "p2", notes: "urgent", revision: 2 },
-        { ...line, target_cones: 12 },
-      ),
+      reads({ party_id: "p2", notes: "urgent", target_cones: 12, revision: 2 }),
     );
     await updateOrder(fixture.db, ravi, "firm", "order-1", {
       ...input,
       partyId: "p2",
       notes: "urgent",
-      lines: [{ ...keptLine, targetCones: 12 }],
+      targetCones: 12,
       revision: 1,
     });
     expect(fixture.history).toEqual([
@@ -526,8 +531,8 @@ describe("History of orders", () => {
         companyId: "firm",
         changes: [
           { field: "Party", before: "Ramesh Textiles", after: "Suresh Mills" },
+          { field: "Target cones", before: "10", after: "12" },
           { field: "Notes", before: null, after: "urgent" },
-          { field: "Row 1, target cones", before: "10", after: "12" },
         ],
       }),
     ]);
@@ -543,7 +548,7 @@ describe("History of orders", () => {
     expect(lastStatement(fixture.queries)).toBe("COMMIT");
   });
 
-  test("records a finished row and the order status it moved", async () => {
+  test("records a finished order status change", async () => {
     const fixture = historyDatabase(
       "user-ravi",
       answers([
@@ -551,16 +556,10 @@ describe("History of orders", () => {
           /^select .* from `orders`/,
           [[order], [{ ...order, status: "completed" }]] as FixtureRow[][],
         ],
-        [
-          /^select .* from `order_lines` left join/,
-          [{ ...line, status: "completed" }],
-        ],
-        [/^select .* from `order_lines` where/, [line]],
         [/from `parties`/, parties],
       ]),
     );
     await changeOrderStatus(fixture.db, ravi, "firm", "order-1", {
-      target: "order",
       status: "completed",
       reason: null,
       revision: 1,
@@ -568,10 +567,7 @@ describe("History of orders", () => {
     expect(fixture.history[0]).toMatchObject({
       action: "edited",
       title,
-      changes: [
-        { field: "Status", before: "Open", after: "Completed" },
-        { field: "Row 1, status", before: "Open", after: "Finished" },
-      ],
+      changes: [{ field: "Status", before: "Open", after: "Completed" }],
     });
   });
 
@@ -593,12 +589,9 @@ describe("History of orders", () => {
   });
 
   const create = (failing?: RegExp) => {
-    let id = "";
     let receipt: FixtureRow | undefined;
     const fixture = historyDatabase("user-ravi", (query) => {
       if (failing?.test(query)) return new Error("connection lost");
-      if (query.startsWith("insert into `orders`"))
-        id = /[0-9a-f]{8}-[0-9a-f-]{27,}/.exec(query)?.[0] ?? "";
       if (/from `stock_operations`/.test(query))
         return receipt ? [receipt] : [];
       if (query.startsWith("update `stock_operations`"))
@@ -614,8 +607,6 @@ describe("History of orders", () => {
         };
       if (/from `companies`/.test(query)) return [{ id: "firm" }];
       if (/from `qualities`/.test(query)) return [{ name: "75D" }];
-      if (/from `order_lines` left join/.test(query))
-        return [{ ...line, order_id: id }];
       if (/from `parties`/.test(query)) return parties;
       return [];
     });
@@ -629,7 +620,7 @@ describe("History of orders", () => {
       createOrder(
         fixture.db,
         ravi,
-        { ...input, companyId: "firm", lines: [newLine] },
+        { companyId: "firm", date: "2026-11-01", orders: [newOrder] },
         request,
       );
     return { fixture, run };
@@ -1035,7 +1026,7 @@ describe("History of challans", () => {
     updatedAt: stamp,
     challanNo: "DC1-15",
     financialYear: "2026-27",
-    finishLineIds: [],
+    finishOrderIds: [],
     reason: "",
     totalRows: 1,
     totalBags: 1,
@@ -1053,12 +1044,9 @@ describe("History of challans", () => {
     updated_at: stamp,
   };
   const finishing: FixtureRow = {
-    id: "line-1",
-    order_id: "order-1",
-    position: 0,
-    "order_lines.status": "open",
-    "orders.status": "open",
-    number: 12,
+    id: "order-1",
+    order_no: "ORD-12",
+    status: "open",
   };
   const storedType: FixtureRow = {
     id: "dc1",
@@ -1079,17 +1067,16 @@ describe("History of challans", () => {
     [/from `parties`/, [{ id: "p1", name: "Ramesh Textiles" }]],
   ];
 
-  test("records a new challan and the order rows it finishes", async () => {
+  test("records a new challan and the orders it finishes", async () => {
     const fixture = historyDatabase(
       "user-ravi",
       answers([
         [/^select `next_number`/, [{ next_number: 15 }]],
         [/from `challan_types`/, [{ ...storedType, prefix: "DC1" }]],
         [
-          /^select .* from `order_lines` inner join `orders`.*in \('line-1'\).*<> 'cancelled'/,
+          /^select .* from `orders`.*in \('order-1'\).*<> 'cancelled'/,
           [finishing],
         ],
-        [/^select `status` from `order_lines`/, [{ status: "completed" }]],
         ...base,
       ]),
     );
@@ -1098,7 +1085,7 @@ describe("History of challans", () => {
       ravi,
       {
         kind: "challan",
-        input: { ...save(null), finishLineIds: ["line-1"] },
+        input: { ...save(null), finishOrderIds: ["order-1"] },
       },
       null,
       operation(),
@@ -1116,10 +1103,7 @@ describe("History of challans", () => {
         area: "orders",
         action: "edited",
         title: "Order ORD-12",
-        changes: [
-          { field: "Status", before: "Open", after: "Completed" },
-          { field: "Row 1, status", before: "Open", after: "Finished" },
-        ],
+        changes: [{ field: "Status", before: "Open", after: "Completed" }],
       }),
     ]);
     expect(
@@ -1161,22 +1145,20 @@ describe("History of challans", () => {
     expect(lastStatement(same.fixture.queries)).toBe("COMMIT");
   });
 
-  test("records delete, with the rows it reopens, and restore", async () => {
+  test("records delete, with the orders it reopens, and restore", async () => {
     const deleted = historyDatabase(
       "user-ravi",
       answers([
         [/from `operation_records`/, [storedRow]],
         [
-          /^select .* from `order_lines` inner join `orders`.*`finished_by` = /,
+          /^select .* from `orders`.*`finished_by` = /,
           [
             {
               ...finishing,
-              "order_lines.status": "completed",
-              "orders.status": "completed",
+              status: "completed",
             },
           ],
         ],
-        [/^select `status` from `order_lines`/, [{ status: "open" }]],
         ...base,
       ]),
     );
@@ -1331,7 +1313,7 @@ describe("reading History", () => {
     expect(next.queries[0]).toContain("'2026-12-27T10:00:00.000Z'");
   });
 
-  test("never returns entries older than 90 days", async () => {
+  test("never returns entries older than 30 days", async () => {
     setSystemTime(now);
     const fixture = historyDatabase("user-ravi", () => []);
     await listHistory(fixture.db, {
@@ -1341,7 +1323,7 @@ describe("reading History", () => {
       q: "Ravi ord",
     });
     const [query] = fixture.queries;
-    expect(query).toContain("`change_history`.`at` >= '2026-09-29T12:00:00");
+    expect(query).toContain("`change_history`.`at` >= '2026-11-28T12:00:00");
     for (const part of ["'orders'", "'edited'", "'firm'", "'ravi'", "'ord'"])
       expect(query).toContain(part);
   });
@@ -1354,7 +1336,7 @@ describe("reading History", () => {
     expect(fixture.queries).toEqual([]);
   });
 
-  test("removes entries past 90 days in bounded batches", async () => {
+  test("removes entries past 30 days in bounded batches", async () => {
     const statements: string[] = [];
     const fixture = historyDatabase("user-ravi", (query) => {
       statements.push(query);
@@ -1363,7 +1345,7 @@ describe("reading History", () => {
     await purgeExpiredHistory(fixture.db, now);
     expect(statements).toEqual([
       expect.stringContaining(
-        "delete from `change_history` where `change_history`.`at` < '2026-09-29T12:00:00",
+        "delete from `change_history` where `change_history`.`at` < '2026-11-28T12:00:00",
       ),
     ]);
     expect(statements[0]).toContain("limit 500");

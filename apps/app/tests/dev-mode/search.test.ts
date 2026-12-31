@@ -67,7 +67,7 @@ test("master links use the selected kind", async () => {
     expect(body.masters).toContainEqual(
       expect.objectContaining({
         id: master.id,
-        href: `/masters?list=${master.kind}&task=form:${master.id}`,
+        href: `/masters?list=${master.kind}&task=view:${master.id}`,
       }),
     );
   }
@@ -557,25 +557,28 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
       headers: operationHeaders(),
       body: JSON.stringify({
         companyId,
-        partyId: "test-owner",
         date: "2026-11-26",
-        dueDate: null,
-        deliveryLocationId: null,
-        notes: `BIN-${companyId}`,
-        lines: [
+        orders: [
           {
+            partyId: "test-owner",
+            deliveryLocationId: null,
+            dueDate: null,
             denier: "150/48",
             colorId: null,
+            jobWorkerId: null,
             targetKg: 10,
             targetCones: null,
+            notes: `BIN-${companyId}`,
           },
         ],
       }),
     });
     expect(response.status).toBe(201);
-    const { order } = (await response.json()) as {
-      order: { id: string; revision: number };
+    const { orders } = (await response.json()) as {
+      orders: { id: string; revision: number }[];
     };
+    const order = orders[0];
+    if (!order) throw new Error("Expected created order");
     const deleted = await api.request(
       `/api/orders/${order.id}?company=${companyId}&revision=${order.revision}`,
       { method: "DELETE" },

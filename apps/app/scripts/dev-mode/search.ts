@@ -2,11 +2,9 @@ import { Hono } from "hono";
 import { canView } from "@kataria-syntex/shared/access";
 import { phoneSearchTerm } from "@kataria-syntex/shared/phone";
 import {
-  formatOrderNumber,
   searchQuerySchema,
   searchResponseSchema,
   TARE_APPLIES_TO_LABELS,
-  type ChallanRecord,
   type MasterRecord,
   type SearchResponse,
 } from "@kataria-syntex/shared";
@@ -36,9 +34,6 @@ export function devSearchApi({
       values.some((value) => value?.toLowerCase().includes(query));
     const compactQuery = query.replace(/[\s-]/g, "");
     const orderNumberQuery = /^(?:ord)?(\d+)$/.exec(compactQuery)?.[1] ?? null;
-    const orderNumberMatch = (num: number) =>
-      (orderNumberQuery !== null && String(num) === orderNumberQuery) ||
-      formatOrderNumber(num).toLowerCase().includes(query);
     const numberMatch = (value: string) =>
       compactQuery.length > 0 &&
       value.toLowerCase().replace(/[\s-]/g, "").includes(compactQuery);
@@ -56,12 +51,10 @@ export function devSearchApi({
         .listActiveOrders(company)
         .filter(
           (o) =>
-            orderNumberMatch(o.number) ||
-            match(
-              o.partyName,
-              o.notes,
-              ...o.lines.flatMap((line) => [line.denier, line.colorName]),
-            ),
+            numberMatch(o.orderNo) ||
+            (orderNumberQuery !== null &&
+              String(o.number) === orderNumberQuery) ||
+            match(o.orderNo, o.partyName, o.denier, o.colorName, o.notes),
         )
         .sort(
           (a, b) =>
@@ -72,13 +65,14 @@ export function devSearchApi({
         .map((o) => ({
           id: o.id,
           category: "orders",
-          title: `${formatOrderNumber(o.number)} · ${o.partyName}`,
+          title: o.orderNo,
           subtitle: [
+            o.partyName,
+            [o.denier, o.colorName].filter(Boolean).join(" "),
             o.date,
-            ...o.lines.map((line) =>
-              [line.denier, line.colorName].filter(Boolean).join(" "),
-            ),
-          ].join(" · "),
+          ]
+            .filter(Boolean)
+            .join(" · "),
           badge: o.status,
           href: `/orders?task=detail:${o.id}`,
         }));
@@ -204,7 +198,7 @@ export function devSearchApi({
         category: "masters",
         title: m.name,
         badge: badgeFor[m.kind],
-        href: `/masters?list=${m.kind}&task=form:${m.id}`,
+        href: `/masters?list=${m.kind}&task=view:${m.id}`,
       }));
     }
     return c.json(searchResponseSchema.parse(result));

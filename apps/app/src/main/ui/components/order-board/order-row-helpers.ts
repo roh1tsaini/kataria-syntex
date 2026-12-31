@@ -1,9 +1,6 @@
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
-import { roundKg } from "@kataria-syntex/shared/weight";
 import {
   UNCOUNTED_RETURN_LABEL,
-  computeOrderRowStage,
-  orderRowNeeds,
   type OrderRowProgress,
   type OrderRowStage,
 } from "@kataria-syntex/shared/flow-core";
@@ -22,7 +19,7 @@ const ORDER_ROW_STAGE_DEFS: readonly OrderRowStageDef[] = [
   { id: "not_sent", label: "Not sent", tone: "secondary" },
   { id: "at_worker", label: "With job worker", tone: "warning" },
   { id: "ready", label: "Ready to deliver", tone: "default" },
-  { id: "finished", label: "Finished", tone: "success" },
+  { id: "finished", label: "Completed", tone: "success" },
   { id: "cancelled", label: "Cancelled", tone: "secondary" },
 ] as const;
 
@@ -90,36 +87,23 @@ export function orderRowIsOverdue(
   return row.dueDate < today;
 }
 
-/** Short summary of an order's items for the Orders list (e.g. "Navy · 20/1, +2 more"). */
-export function orderItemsShort(order: OrderRecord): string {
-  const activeLines = order.lines.filter((line) => line.status !== "cancelled");
-  const lines = activeLines.length > 0 ? activeLines : order.lines;
-  const first = lines[0];
-  if (!first) return "No items";
-  const label = orderRowHeadline({
-    colorId: first.colorId,
-    colorName: first.colorName,
-    denier: first.denier,
+/** Yarn label for one order in the Orders list (e.g. "Navy · 20/1"). */
+export function orderYarnLabel(order: OrderRecord): string {
+  return orderRowHeadline({
+    colorId: order.colorId,
+    colorName: order.colorName,
+    denier: order.denier,
   });
-  return lines.length > 1
-    ? `${label}, +${fmtInt(lines.length - 1)} more`
-    : label;
 }
 
-/** Total ordered cones and kg for the Orders list (cones first, kg quieter). */
+/** Ordered cones and kg for the Orders list (cones first, kg quieter). */
 export function orderTotalOrdered(order: OrderRecord): {
   primary: string;
   secondary: string | null;
   muted: boolean;
 } {
-  const activeLines = order.lines.filter((line) => line.status !== "cancelled");
-  const lines = activeLines.length > 0 ? activeLines : order.lines;
-  let cones = 0;
-  let kg = 0;
-  for (const line of lines) {
-    cones += line.targetCones ?? 0;
-    kg = roundKg(kg + (line.targetKg ?? 0));
-  }
+  const cones = order.targetCones ?? 0;
+  const kg = order.targetKg ?? 0;
   const hasCones = cones > 0;
   const hasKg = kg > KG_EPSILON;
   if (hasCones && hasKg) {
@@ -200,12 +184,12 @@ export function boardColumnQty(
       };
     }
     return {
-      primary: "Not sent yet",
+      primary: "-",
       secondary: null,
       rejected,
       muted: true,
       tone: "neutral",
-      accessible: "Not sent yet",
+      accessible: "No quantity entered",
     };
   }
 
@@ -237,12 +221,12 @@ export function boardColumnQty(
       };
     }
     return {
-      primary: "At job worker",
+      primary: "-",
       secondary: null,
       rejected,
       muted: true,
       tone: "neutral",
-      accessible: "At job worker",
+      accessible: "No quantity entered",
     };
   }
 
@@ -289,147 +273,12 @@ export function boardColumnQty(
     };
   }
   return {
-    primary: "Ready to deliver",
+    primary: "-",
     secondary: null,
     rejected,
     muted: true,
     tone: "neutral",
-    accessible: "Ready to deliver",
-  };
-}
-
-/** Uses cones as the primary count when any cone figure exists on the row. */
-function rowUsesCones(progress: OrderRowProgress): boolean {
-  return (
-    (progress.orderedCones !== null && progress.orderedCones > 0) ||
-    progress.sentCones > 0 ||
-    progress.goodCones > 0 ||
-    progress.rejectedCones > 0 ||
-    progress.deliveredCones > 0 ||
-    progress.pendingCones > 0
-  );
-}
-
-type OrderRowStatusLine = {
-  main: string;
-  rejected?: string;
-  tone: "neutral" | "active" | "ready" | "warning" | "done" | "cancelled";
-};
-
-function qtyUnitText(cones: number, kg: number, useCones: boolean): string {
-  return useCones ? fmtInt(cones) : `${fmtKg(kg)} kg`;
-}
-
-/**
- * Names every active part of a row at once (used in Order details).
- * Shows `rejectedOpenCones` (re-dyed or removed rejects are no longer open).
- */
-export function orderRowStatusLine(row: {
-  status: string;
-  stage?: OrderRowStage;
-  jobWorkerName: string | null;
-  progress: OrderRowProgress;
-}): OrderRowStatusLine {
-  const { status, jobWorkerName, progress } = row;
-  const stage = row.stage ?? computeOrderRowStage(status, progress);
-  const useCones = rowUsesCones(progress);
-  const worker = jobWorkerName?.trim() || "job worker";
-
-  if (stage === "cancelled") {
-    return { main: "Cancelled", tone: "cancelled" };
-  }
-  if (stage === "finished") {
-    return { main: "Finished", tone: "done" };
-  }
-
-  const needs = orderRowNeeds(status, progress);
-  const segments: string[] = [];
-
-  if (needs.ready) {
-    if (progress.hasReturn && !progress.counted) {
-      const readyQty = useCones ? progress.readyCones : progress.readyKg;
-      if (readyQty !== null && readyQty > 0) {
-        segments.push(
-          `${qtyUnitText(progress.readyCones ?? 0, progress.readyKg ?? 0, useCones)} ready`,
-        );
-      } else {
-        segments.push(UNCOUNTED_RETURN_LABEL);
-      }
-    } else if (
-      useCones &&
-      progress.readyCones !== null &&
-      progress.readyCones > 0
-    ) {
-      segments.push(`${fmtInt(progress.readyCones)} ready`);
-    } else if (
-      !useCones &&
-      progress.readyKg !== null &&
-      progress.readyKg > KG_EPSILON
-    ) {
-      segments.push(`${fmtKg(progress.readyKg)} kg ready`);
-    } else {
-      segments.push("Ready to deliver");
-    }
-  }
-
-  if (needs.atWorker) {
-    const pendingQty = useCones ? progress.pendingCones : progress.pendingKg;
-    if (pendingQty > 0) {
-      segments.push(
-        `${qtyUnitText(progress.pendingCones, progress.pendingKg, useCones)} with ${worker}`,
-      );
-    } else {
-      segments.push(`With ${worker}`);
-    }
-  }
-
-  if (needs.toSend) {
-    if (progress.toSendCones !== null && progress.toSendCones > 0) {
-      segments.push(`${fmtInt(progress.toSendCones)} not sent`);
-    } else if (
-      progress.toSendKg !== null &&
-      progress.toSendKg > KG_EPSILON &&
-      (progress.sentCones === 0 || progress.sentKg > KG_EPSILON)
-    ) {
-      segments.push(`${fmtKg(progress.toSendKg)} kg not sent`);
-    } else if (
-      progress.orderedCones === null &&
-      progress.orderedKg === null &&
-      segments.length === 0
-    ) {
-      segments.push("Not sent yet");
-    }
-  }
-
-  const rejected =
-    progress.rejectedOpenCones > 0
-      ? `${fmtInt(progress.rejectedOpenCones)} rejected`
-      : undefined;
-
-  if (segments.length === 0) {
-    if (progress.deliveredCones > 0 || progress.deliveredKg > 0) {
-      return {
-        main: `${qtyUnitText(progress.deliveredCones, progress.deliveredKg, useCones)} delivered`,
-        rejected,
-        tone: "ready",
-      };
-    }
-    return { main: "Not sent yet", rejected, tone: "neutral" };
-  }
-
-  const tone: OrderRowStatusLine["tone"] =
-    progress.hasReturn && !progress.counted && progress.readyCones === null
-      ? "warning"
-      : needs.ready
-        ? "ready"
-        : needs.atWorker
-          ? "active"
-          : "neutral";
-
-  return {
-    main: segments.join(", "),
-    rejected,
-    tone,
+    accessible: "No quantity entered",
   };
 }
 
@@ -466,7 +315,7 @@ export function orderRowPrimaryAction(
     case "cancelled":
       return {
         kind: "reopen",
-        label: "Reopen row",
+        label: "Reopen order",
         shortLabel: "Reopen",
       };
   }

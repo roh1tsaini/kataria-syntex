@@ -16,8 +16,8 @@ import {
 
 type Rule = (user: AccessHolder) => boolean;
 
-/** One order by id, not `options`, `duplicate-check` or a deeper path. */
-const ORDER_ID = /^(?!options$|duplicate-check$)[^/]+$/;
+/** One order by id, not `options`, `duplicate-check`, `numbering` or `rows`. */
+const ORDER_ID = /^(?!options$|duplicate-check$|numbering$|rows$)[^/]+$/;
 
 const view =
   (...areas: AccessArea[]): Rule =>

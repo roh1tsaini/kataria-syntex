@@ -151,18 +151,26 @@ export function LotTable({
   );
 }
 
-/** One saved lot, read only. */
+/** One saved lot, read only. Shares the record-card frame on phone and PC. */
 export function SavedLotTable({
   label,
+  header,
+  head,
   children,
 }: {
   label?: string;
+  /** Compact lot heading line rendered inside the card frame on phone. */
+  header?: ReactNode;
+  /** Optional `<thead>` rows when the lot heading is already outside the table. */
+  head?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="entry-table-frame">
-      <div className="entry-table-wrap">
+    <div className="entry-table-frame br-saved-frame">
+      {header}
+      <div className="entry-table-wrap br-saved-wrap">
         <table className="entry-table br-saved-table" aria-label={label}>
+          {head && <thead>{head}</thead>}
           <tbody>{children}</tbody>
         </table>
       </div>

@@ -1,5 +1,6 @@
 import {
   array,
+  boolean,
   coerce,
   discriminatedUnion,
   iso,
@@ -14,15 +15,20 @@ import {
 } from "zod";
 import type { RefinementCtx, ZodType, output as ZodOutput } from "zod";
 import { hasAtMostThreeDecimals } from "./weight";
+import {
+  MAX_CHALLAN_START_NUMBER,
+  MAX_OPERATION_NUMBER_LENGTH,
+  MAX_SERIES_PREFIX_LENGTH,
+  MAX_SERIES_SUFFIX_LENGTH,
+} from "./challan-core";
 import { orderRowProgressSchema, orderRowStageSchema } from "./job-work-flow";
 
 import {
   ORDER_CREATE_OPERATION_SCOPE,
   ORDER_LINKED_RECORD_KINDS,
   ORDER_STATUSES,
-  MAX_ORDER_LINES,
+  MAX_ORDERS_PER_SAVE,
   type OrderLinkedRecord,
-  type OrderProgress,
 } from "./orders-core";
 export * from "./orders-core";
 
@@ -43,112 +49,72 @@ const positiveMeasurementKg = number()
   .max(100_000_000)
   .refine(hasAtMostThreeDecimals, "Use no more than three decimal places.")
   .min(0.001);
-export const orderLineInputSchema = strictObject({
-  id: id.optional(),
+/** One order is one yarn for one party: a color of a denier, and how much. */
+const orderFieldsSchema = strictObject({
+  partyId: id,
+  deliveryLocationId: optionalId,
   denier: string().trim().min(1).max(60),
   colorId: optionalId,
   jobWorkerId: optionalId,
-  targetKg: positiveMeasurementKg.nullable(),
   targetCones: positiveInt.nullable(),
-});
-export const orderCreateLineInputSchema = orderLineInputSchema.omit({
-  id: true,
-});
-export const orderInputFieldsSchema = strictObject({
-  date: iso.date(),
+  targetKg: positiveMeasurementKg.nullable(),
   dueDate: iso
     .date()
     .nullish()
     .transform((value) => value ?? null),
-  partyId: id,
-  deliveryLocationId: optionalId,
   notes: note(1000),
-  lines: array(orderLineInputSchema).min(1).max(MAX_ORDER_LINES),
 });
-function checkInput(
-  value: ZodOutput<typeof orderInputFieldsSchema>,
-  ctx: RefinementCtx,
-) {
-  if (value.dueDate !== null && value.dueDate < value.date)
-    ctx.addIssue({
-      code: "custom",
-      path: ["dueDate"],
-      message: "Delivery date cannot be earlier than the order date.",
-    });
-  const ids = value.lines.flatMap((line) => (line.id ? [line.id] : []));
-  if (new Set(ids).size !== ids.length)
-    ctx.addIssue({
-      code: "custom",
-      path: ["lines"],
-      message: "Each line reference must be unique.",
-    });
-}
-export const orderInputSchema = orderInputFieldsSchema.superRefine(checkInput);
-export type OrderInput = ZodOutput<typeof orderInputSchema>;
-export const orderCreateInputSchema = orderInputFieldsSchema
-  .extend({
-    companyId: id,
-    lines: array(orderCreateLineInputSchema).min(1).max(MAX_ORDER_LINES),
-  })
-  .superRefine((value, ctx) => {
-    if (value.dueDate !== null && value.dueDate < value.date)
+export type OrderFields = ZodOutput<typeof orderFieldsSchema>;
+const EARLY_DUE_DATE = "Delivery date cannot be earlier than the order date.";
+/** Several orders entered together. Each one gets its own number. */
+export const orderCreateInputSchema = strictObject({
+  companyId: id,
+  date: iso.date(),
+  orders: array(orderFieldsSchema).min(1).max(MAX_ORDERS_PER_SAVE),
+}).superRefine((value, ctx) => {
+  value.orders.forEach((order, index) => {
+    if (order.dueDate !== null && order.dueDate < value.date)
       ctx.addIssue({
         code: "custom",
-        path: ["dueDate"],
-        message: "Delivery date cannot be earlier than the order date.",
+        path: ["orders", index, "dueDate"],
+        message: EARLY_DUE_DATE,
       });
   });
-export type OrderCreateInput = ZodOutput<typeof orderCreateInputSchema>;
-export const orderUpdateInputSchema = orderInputFieldsSchema
-  .extend({ revision: positiveInt })
-  .superRefine(checkInput);
-export type OrderUpdateInput = ZodOutput<typeof orderUpdateInputSchema>;
-export const orderStatusActionSchema = discriminatedUnion("target", [
-  strictObject({
-    target: literal("order"),
-    status: orderStatusSchema,
-    reason: note(1000),
-    revision: positiveInt,
-    cancelScope: zEnum(["remaining", "all"]).optional(),
-  }),
-  strictObject({
-    target: literal("line"),
-    lineId: id,
-    status: orderStatusSchema,
-    reason: note(1000),
-    revision: positiveInt,
-  }),
-]);
-export type OrderStatusAction = ZodOutput<typeof orderStatusActionSchema>;
-const nullableString = string().nullable();
-export const orderLineRecordSchema = strictObject({
-  id,
-  position: number().int().nonnegative(),
-  denier: string(),
-  colorId: nullableString,
-  colorName: nullableString,
-  jobWorkerId: nullableString,
-  jobWorkerName: nullableString,
-  targetKg: positiveMeasurementKg.nullable(),
-  targetCones: positiveInt.nullable(),
-  status: orderStatusSchema,
-  statusReason: nullableString,
-  statusChangedAt: nullableString,
-  finishedBy: nullableString,
-  progress: orderRowProgressSchema.optional(),
-  stage: orderRowStageSchema.optional(),
-  weightDiffKg: number().finite().nullable().optional(),
 });
-export const orderProgressSchema = strictObject({
-  orderedKg: number().nonnegative(),
-  orderedCones: number().int().nonnegative(),
-  sentKg: number().nonnegative(),
-  sentCones: number().int().nonnegative(),
-  receivedKg: number().nonnegative(),
-  receivedCones: number().int().nonnegative(),
-  dispatchedKg: number().nonnegative(),
-  dispatchedCones: number().int().nonnegative(),
-}) satisfies ZodType<OrderProgress>;
+export type OrderCreateInput = ZodOutput<typeof orderCreateInputSchema>;
+export const orderUpdateInputSchema = orderFieldsSchema
+  .extend({ date: iso.date(), revision: positiveInt })
+  .refine((value) => value.dueDate === null || value.dueDate >= value.date, {
+    path: ["dueDate"],
+    message: EARLY_DUE_DATE,
+  });
+export type OrderUpdateInput = ZodOutput<typeof orderUpdateInputSchema>;
+export const orderStatusActionSchema = strictObject({
+  status: orderStatusSchema,
+  reason: note(1000),
+  revision: positiveInt,
+});
+export type OrderStatusAction = ZodOutput<typeof orderStatusActionSchema>;
+
+/** How a firm numbers its orders. Orders already made keep their number. */
+export const orderNumberingSchema = strictObject({
+  prefix: string().max(MAX_SERIES_PREFIX_LENGTH),
+  suffix: string().max(MAX_SERIES_SUFFIX_LENGTH),
+  resetOnFinancialYear: boolean(),
+  nextNumber: positiveInt,
+  nextOrderNo: string().min(1),
+});
+export type OrderNumbering = ZodOutput<typeof orderNumberingSchema>;
+export const orderNumberingSaveSchema = strictObject({
+  companyId: id,
+  prefix: string().trim().max(MAX_SERIES_PREFIX_LENGTH),
+  suffix: string().trim().max(MAX_SERIES_SUFFIX_LENGTH),
+  resetOnFinancialYear: boolean(),
+  /** Left out when the person did not change it. */
+  nextNumber: positiveInt.max(MAX_CHALLAN_START_NUMBER).optional(),
+});
+export type OrderNumberingSave = ZodOutput<typeof orderNumberingSaveSchema>;
+const nullableString = string().nullable();
 export const orderLinkedRecordSchema = strictObject({
   kind: zEnum(ORDER_LINKED_RECORD_KINDS),
   id,
@@ -162,20 +128,33 @@ export const orderLinkedRecordSchema = strictObject({
 export const orderRecordSchema = strictObject({
   id,
   companyId: id,
-  number: number().int().positive(),
+  /** The number as people read it, fixed when the order was made. */
+  orderNo: string().min(1).max(MAX_OPERATION_NUMBER_LENGTH),
+  /** The running number behind it, used only to sort. */
+  number: positiveInt,
   date: iso.date(),
   dueDate: iso.date().nullable(),
   partyId: id,
   partyName: string(),
   deliveryLocationId: nullableString,
   deliveryLocationAddress: nullableString,
+  denier: string(),
+  colorId: nullableString,
+  colorName: nullableString,
+  jobWorkerId: nullableString,
+  jobWorkerName: nullableString,
+  targetKg: positiveMeasurementKg.nullable(),
+  targetCones: positiveInt.nullable(),
   notes: nullableString,
   status: orderStatusSchema,
   statusReason: nullableString,
   statusChangedAt: nullableString,
+  /** The delivery challan that completed it, if one did. */
+  finishedBy: nullableString,
   revision: positiveInt,
-  lines: array(orderLineRecordSchema).max(MAX_ORDER_LINES),
-  progress: orderProgressSchema.optional(),
+  progress: orderRowProgressSchema.optional(),
+  stage: orderRowStageSchema.optional(),
+  weightDiffKg: number().finite().nullable().optional(),
   createdAt: string(),
   updatedAt: string(),
 });
@@ -248,16 +227,14 @@ export const orderCursorSchema = strictObject({
   edge: zEnum(["next", "prev"]).optional(),
 });
 export type OrderCursor = ZodOutput<typeof orderCursorSchema>;
-export const orderOptionFirstLineSchema = strictObject({
-  denier: string(),
-  colorId: nullableString,
-});
 export const orderOptionSchema = strictObject({
   id,
-  number: number().int().positive(),
+  orderNo: string().min(1),
   partyId: id,
   partyName: string(),
-  firstLine: orderOptionFirstLineSchema.nullable(),
+  denier: string(),
+  colorId: nullableString,
+  colorName: nullableString,
 });
 export type OrderOption = ZodOutput<typeof orderOptionSchema>;
 export const orderOptionsPageSchema = strictObject({
@@ -278,8 +255,11 @@ export const orderEnvelopeSchema = strictObject({
   linkedRecords: array(orderLinkedRecordSchema).max(500).optional(),
 });
 export type OrderEnvelope = ZodOutput<typeof orderEnvelopeSchema>;
-export const orderSaveResultSchema = orderEnvelopeSchema;
-export type OrderSaveResult = OrderEnvelope;
+/** The orders one save made, in the order they were entered. */
+export const orderSaveResultSchema = strictObject({
+  orders: array(orderRecordSchema).min(1).max(MAX_ORDERS_PER_SAVE),
+});
+export type OrderSaveResult = ZodOutput<typeof orderSaveResultSchema>;
 export const orderCreateOperationLookupSchema = discriminatedUnion("status", [
   strictObject({ status: literal("unknown") }),
   strictObject({
@@ -291,7 +271,7 @@ export const orderCreateOperationLookupSchema = discriminatedUnion("status", [
 ]);
 export const orderDuplicateMatchSchema = strictObject({
   orderId: id,
-  orderNumber: number().int().positive(),
+  orderNo: string().min(1),
   date: iso.date(),
   denier: string(),
   colorId: nullableString,

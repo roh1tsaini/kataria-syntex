@@ -4,60 +4,59 @@ import {
   OrderCreateSaveController,
   type OrderCreateSaveContext,
 } from "./order-create-save";
-import type { OrderInput, OrderRecord } from "@kataria-syntex/shared";
+import type { OrderCreateInput, OrderRecord } from "@kataria-syntex/shared";
+
 const context: OrderCreateSaveContext = {
   userId: "u",
   companyId: "c",
   authVersion: 1,
 };
-const input: OrderInput = {
+
+const input: Omit<OrderCreateInput, "companyId"> = {
+  date: "2026-01-02",
+  orders: [
+    {
+      partyId: "p",
+      deliveryLocationId: null,
+      denier: "30",
+      colorId: null,
+      jobWorkerId: null,
+      targetKg: null,
+      targetCones: null,
+      dueDate: null,
+      notes: null,
+    },
+  ],
+};
+
+const order: OrderRecord = {
+  id: "order-1",
+  companyId: "c",
+  orderNo: "ORD-1",
+  number: 1,
   date: "2026-01-02",
   dueDate: null,
   partyId: "p",
-  deliveryLocationId: null,
-  notes: null,
-  lines: [
-    {
-      denier: "30",
-      colorId: null,
-      jobWorkerId: null,
-      targetKg: null,
-      targetCones: null,
-    },
-  ],
-};
-const order: OrderRecord = {
-  ...input,
-  id: "order-1",
-  companyId: "c",
-  number: 1,
   partyName: "Party",
   deliveryLocationId: null,
   deliveryLocationAddress: null,
+  denier: "30",
+  colorId: null,
+  colorName: null,
+  jobWorkerId: null,
+  jobWorkerName: null,
+  targetKg: null,
+  targetCones: null,
+  notes: null,
   status: "open",
   statusReason: null,
   statusChangedAt: null,
+  finishedBy: null,
   revision: 1,
   createdAt: "2026-01-02T00:00:00.000Z",
   updatedAt: "2026-01-02T00:00:00.000Z",
-  lines: [
-    {
-      denier: "30",
-      colorId: null,
-      jobWorkerId: null,
-      jobWorkerName: null,
-      targetKg: null,
-      targetCones: null,
-      id: "line-1",
-      position: 0,
-      colorName: null,
-      status: "open",
-      statusReason: null,
-      statusChangedAt: null,
-      finishedBy: null,
-    },
-  ],
 };
+
 function setup(transport: NonNullable<PlatformAdapter["transport"]>) {
   configureCore({
     host: "web",
@@ -71,6 +70,7 @@ function setup(transport: NonNullable<PlatformAdapter["transport"]>) {
     printDocument: async () => {},
   });
 }
+
 test("uncertain save retains original payload and reference and blocks changed payload", async () => {
   const posts: { body: unknown; headers: Record<string, string> }[] = [];
   setup(async (_path, init) => {
@@ -84,9 +84,14 @@ test("uncertain save retains original payload and reference and blocks changed p
     readCurrentContext: () => context,
   });
   expect((await controller.submit(input)).status).toBe("uncertain");
-  expect((await controller.submit({ ...input, notes: "changed" })).status).toBe(
-    "rejected",
-  );
+  expect(
+    (
+      await controller.submit({
+        ...input,
+        orders: [{ ...input.orders[0]!, notes: "changed" }],
+      })
+    ).status,
+  ).toBe("rejected");
   expect((await controller.retryOriginal()).status).toBe("uncertain");
   expect(posts).toHaveLength(2);
   expect(posts[1]?.body).toEqual(posts[0]?.body);
@@ -99,6 +104,7 @@ test("uncertain save retains original payload and reference and blocks changed p
   expect(posts[0]?.headers["X-Operation-Id"]).toBeTruthy();
   expect(posts[0]?.headers["X-Operation-Created-At"]).toBeTruthy();
 });
+
 test("conflict blocks retry and scope changes invalidate", async () => {
   let calls = 0;
   setup(async () => {
@@ -115,6 +121,7 @@ test("conflict blocks retry and scope changes invalidate", async () => {
   current = { ...context, companyId: "other" };
   expect(controller.getState().status).toBe("invalidated");
 });
+
 test("definitive rejection permits a fresh save", async () => {
   let calls = 0;
   setup(async () => {
@@ -125,9 +132,13 @@ test("definitive rejection permits a fresh save", async () => {
     readCurrentContext: () => context,
   });
   await controller.submit(input);
-  await controller.submit({ ...input, notes: "corrected" });
+  await controller.submit({
+    ...input,
+    orders: [{ ...input.orders[0]!, notes: "corrected" }],
+  });
   expect(calls).toBe(2);
 });
+
 test("an invalid authVersion is rejected before transport", async () => {
   let calls = 0;
   setup(async () => {
@@ -163,7 +174,7 @@ for (const explicitCheck of [false, true]) {
                 status: "committed",
                 scope: "order_create",
                 createdAt,
-                result: { order },
+                result: { orders: [order] },
               },
         headers: {},
       };
@@ -176,10 +187,10 @@ for (const explicitCheck of [false, true]) {
       expect(initial.status).toBe("uncertain");
       expect(await controller.checkStatus()).toEqual({
         status: "committed",
-        order,
+        orders: [order],
       });
     } else {
-      expect(initial).toEqual({ status: "committed", order });
+      expect(initial).toEqual({ status: "committed", orders: [order] });
     }
     expect(checks).toBe(explicitCheck ? 2 : 1);
   });
@@ -189,8 +200,8 @@ for (const invalid of [
   "schema",
   "scope",
   "createdAt",
-  "order",
-  "line",
+  "notes",
+  "denier",
   "worker",
 ] as const) {
   test(`rejects a receipt with invalid ${invalid}`, async () => {
@@ -200,14 +211,11 @@ for (const invalid of [
         createdAt = init.headers["X-Operation-Created-At"] ?? "";
         throw new Error("offline");
       }
-      const savedOrder = {
+      const savedOrder: OrderRecord = {
         ...order,
-        notes: invalid === "order" ? "different" : order.notes,
-        lines: order.lines.map((line) => ({
-          ...line,
-          denier: invalid === "line" ? "different" : line.denier,
-          jobWorkerId: invalid === "worker" ? "other-worker" : line.jobWorkerId,
-        })),
+        notes: invalid === "notes" ? "different" : order.notes,
+        denier: invalid === "denier" ? "different" : order.denier,
+        jobWorkerId: invalid === "worker" ? "other-worker" : order.jobWorkerId,
       };
       return {
         status: 200,
@@ -218,7 +226,7 @@ for (const invalid of [
                 status: "committed",
                 scope: invalid === "scope" ? "other" : "order_create",
                 createdAt: invalid === "createdAt" ? "different" : createdAt,
-                result: { order: savedOrder },
+                result: { orders: [savedOrder] },
               },
         headers: {},
       };

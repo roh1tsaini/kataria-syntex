@@ -88,24 +88,11 @@ test("typing a name nobody carries offers no create row in the denier and color 
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
-  const party = form.getByRole("combobox", {
-    name: "Party",
-    exact: true,
-  });
-  await party.fill("A customer nobody carries");
-  await expectNoCreateRow(page);
-  await party.fill("Shah");
-  await expect(page.getByRole("option", { name: /^Add / })).toHaveCount(0);
-  await page
-    .getByRole("option", { name: "Shah Textiles", exact: true })
-    .click();
-  await expect(party).toHaveValue("Shah Textiles");
-
   if (isMobile) {
     const sheet = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Add item", exact: true }),
-      "Add item",
+      form.getByRole("button", { name: "Add order", exact: true }),
+      "Add order",
     );
     const denier = sheet.getByRole("combobox", {
       name: "Denier / quality",
@@ -150,9 +137,19 @@ test("typing a name nobody carries offers no create row in the denier and color 
     return;
   }
 
-  const denier = form.getByRole("combobox", {
-    name: "Denier / quality",
-    exact: true,
+  const firstRow = form.locator("tbody tr").first();
+  const party = firstRow.getByRole("combobox", { name: /^Party/ });
+  await party.fill("A customer nobody carries");
+  await expectNoCreateRow(page);
+  await party.fill("Shah");
+  await expect(page.getByRole("option", { name: /^Add / })).toHaveCount(0);
+  await page
+    .getByRole("option", { name: "Shah Textiles", exact: true })
+    .click();
+  await expect(party).toHaveValue("Shah Textiles");
+
+  const denier = firstRow.getByRole("combobox", {
+    name: /^Denier \/ quality/,
   });
   await denier.fill("A denier nobody carries");
   await expectNoCreateRow(page);
@@ -161,9 +158,8 @@ test("typing a name nobody carries offers no create row in the denier and color 
   await page.getByRole("option", { name: "150/48", exact: true }).click();
   await expect(denier).toHaveValue("150/48");
 
-  const color = form.getByRole("combobox", {
-    name: "Color",
-    exact: true,
+  const color = firstRow.getByRole("combobox", {
+    name: /^Color/,
   });
   await color.fill("A color nobody carries");
   await expectNoCreateRow(page);

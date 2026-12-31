@@ -120,16 +120,16 @@ test("order detail loading fallback matches the destination frame", async ({
     const skeleton = page.locator(".work-page");
     await expect(skeleton).toBeVisible();
     await expect(skeleton.locator(".page-title")).toHaveText(title);
-    await expect(page.locator(".shell-page-topic")).toHaveText(title);
+    await expect(page.locator(".shell-page-topic-title")).toHaveText(title);
     await expect(page.locator(".mobile-search-circle")).toHaveCount(0);
     await expect(page.locator(".work-page-actions")).toBeVisible();
   } else {
-    const dialog = page.locator(".settings-dialog");
+    const dialog = page.locator(".work-window");
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator(".settings-dialog-section-title")).toHaveText(
+    await expect(dialog.locator('[data-slot="dialog-title"]')).toHaveText(
       title,
     );
-    await expect(dialog.locator(".settings-dialog-close")).toBeVisible();
+    await expect(dialog.locator(".master-dialog-close")).toBeVisible();
     await expect(page.locator('[data-slot="dialog-overlay"]')).toBeVisible();
     await expect(page.locator(".work-page-back")).toHaveCount(0);
   }

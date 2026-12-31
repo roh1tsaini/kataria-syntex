@@ -47,10 +47,6 @@ import {
   operationRequestResultSchema,
 } from "@kataria-syntex/shared/challan";
 import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
-import {
-  deriveOrderStatus,
-  formatOrderNumber,
-} from "@kataria-syntex/shared/orders-core";
 import type { OrderLinkedRecord } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
@@ -91,7 +87,7 @@ type DevLot = {
   rejectsRemovedCones: number;
   updatedAt: string;
   deletedAt: string | null;
-  allocations: { orderId: string; orderLineId: string; cones: number | null }[];
+  allocations: { orderId: string; cones: number | null }[];
   redyeOf: { sourceLotId: string; cones: number }[];
 };
 
@@ -114,7 +110,6 @@ type DevDeliveryLine = {
   recordId: string;
   companyId: string;
   orderId: string | null;
-  orderLineId: string | null;
   lotId: string | null;
   cones: number | null;
   netKg: number;
@@ -129,7 +124,6 @@ type DevFlowRecord = {
 type OrdersAccess = {
   allActiveOrders: (companyId: string) => OrderRecord[];
   findOrder: (id: string) => OrderRecord | null;
-  syncOrderStatus: (orderId: string, now: string) => void;
 };
 
 class DevFlowError extends Error {
@@ -278,8 +272,7 @@ export function createDevJobWorkFlow(
         const order = ordersApi.findOrder(alloc.orderId);
         return {
           orderId: alloc.orderId,
-          orderLineId: alloc.orderLineId,
-          orderNo: order ? formatOrderNumber(order.number) : "",
+          orderNo: order?.orderNo ?? "",
           partyName: order?.partyName ?? "",
           cones: alloc.cones,
         };
@@ -426,13 +419,9 @@ export function createDevJobWorkFlow(
         if (!order || order.companyId !== companyId) {
           throw new DevFlowError("invalid_request", 400);
         }
-        if (!order.lines.some((line) => line.id === alloc.orderLineId)) {
-          throw new DevFlowError("invalid_request", 400);
-        }
         return {
           orderId: order.id,
-          orderLineId: alloc.orderLineId,
-          orderNo: formatOrderNumber(order.number),
+          orderNo: order.orderNo,
           partyName: order.partyName,
           cones: alloc.cones,
         };
@@ -590,7 +579,6 @@ export function createDevJobWorkFlow(
         deletedAt: null,
         allocations: lot.allocations.map((alloc) => ({
           orderId: alloc.orderId,
-          orderLineId: alloc.orderLineId,
           cones: alloc.cones,
         })),
         redyeOf: [...mergedRedyes.entries()].map(([sourceLotId, cones]) => ({
@@ -680,7 +668,6 @@ export function createDevJobWorkFlow(
     recordId: string,
     rows: readonly {
       orderId: string | null;
-      orderLineId: string | null;
       lotId: string | null;
       cones: string;
       grossKg: string;
@@ -689,7 +676,7 @@ export function createDevJobWorkFlow(
       bags: string;
     }[],
     tareItems: Parameters<typeof challanRowWeights>[1],
-    finishLineIds: readonly string[],
+    finishOrderIds: readonly string[],
     now: string,
   ) {
     for (const [key, del] of deliveryLines) {
@@ -703,42 +690,39 @@ export function createDevJobWorkFlow(
         recordId,
         companyId,
         orderId: row.orderId,
-        orderLineId: row.orderLineId,
         lotId: row.lotId,
         cones: row.cones ? Number(row.cones) : null,
         netKg: weights.netKg,
         deletedAt: null,
       });
     }
-    syncFinishedLines(companyId, recordId, finishLineIds, now);
+    syncFinishedOrders(companyId, recordId, finishOrderIds, now);
   }
 
-  function syncFinishedLines(
+  function syncFinishedOrders(
     companyId: string,
     challanId: string,
-    finishLineIds: readonly string[],
+    finishOrderIds: readonly string[],
     now: string,
   ) {
     const ordersApi = getOrders();
-    const nextSet = new Set(finishLineIds);
-    const affectedOrders = new Set<string>();
+    const nextSet = new Set(finishOrderIds);
     for (const order of ordersApi.allActiveOrders(companyId)) {
-      for (const line of order.lines) {
-        if (line.finishedBy === challanId && !nextSet.has(line.id)) {
-          line.status = "open";
-          line.finishedBy = null;
-          line.statusChangedAt = now;
-          affectedOrders.add(order.id);
-        } else if (nextSet.has(line.id) && line.status !== "cancelled") {
-          line.status = "completed";
-          line.finishedBy = challanId;
-          line.statusChangedAt = now;
-          affectedOrders.add(order.id);
-        }
+      if (order.finishedBy === challanId && !nextSet.has(order.id)) {
+        order.status = "open";
+        order.statusReason = null;
+        order.finishedBy = null;
+        order.statusChangedAt = now;
+        order.updatedAt = now;
+        order.revision += 1;
+      } else if (nextSet.has(order.id) && order.status !== "cancelled") {
+        order.status = "completed";
+        order.statusReason = null;
+        order.finishedBy = challanId;
+        order.statusChangedAt = now;
+        order.updatedAt = now;
+        order.revision += 1;
       }
-    }
-    for (const orderId of affectedOrders) {
-      ordersApi.syncOrderStatus(orderId, now);
     }
   }
 
@@ -749,33 +733,33 @@ export function createDevJobWorkFlow(
   }
 
   function reopenFinishedBy(companyId: string, challanId: string, now: string) {
-    syncFinishedLines(companyId, challanId, [], now);
+    syncFinishedOrders(companyId, challanId, [], now);
   }
 
-  function lineProgress(
+  function orderProgressFor(
     companyId: string,
-    lineId: string,
+    orderId: string,
     status: string,
     targetCones: number | null,
     targetKg: number | null,
   ): OrderRowProgress {
-    const lineLots = [...lots.values()].filter(
+    const orderLots = [...lots.values()].filter(
       (lot) =>
         lot.companyId === companyId &&
         lot.deletedAt === null &&
-        lot.allocations.some((alloc) => alloc.orderLineId === lineId),
+        lot.allocations.some((alloc) => alloc.orderId === orderId),
     );
-    const lineDeliveries = [...deliveryLines.values()].filter(
+    const orderDeliveries = [...deliveryLines.values()].filter(
       (del) =>
         del.companyId === companyId &&
         del.deletedAt === null &&
-        del.orderLineId === lineId,
+        del.orderId === orderId,
     );
-    return computeOrderRowProgress(lineId, {
+    return computeOrderRowProgress(orderId, {
       orderedCones: targetCones,
       orderedKg: targetKg,
       status,
-      lots: lineLots.map((lot) => ({
+      lots: orderLots.map((lot) => ({
         id: lot.id,
         sentCones: lot.sentCones,
         sentKg: lot.sentKg,
@@ -788,24 +772,27 @@ export function createDevJobWorkFlow(
         returns: lotReturns(lot.id),
         allocations: lot.allocations,
       })),
-      deliveries: lineDeliveries.map((del) => ({
+      deliveries: orderDeliveries.map((del) => ({
         cones: del.cones,
         netKg: del.netKg,
       })),
     });
   }
 
-  function lineWeightDiffKg(companyId: string, lineId: string): number | null {
-    const lineLots = [...lots.values()].filter(
+  function orderWeightDiffKg(
+    companyId: string,
+    orderId: string,
+  ): number | null {
+    const orderLots = [...lots.values()].filter(
       (lot) =>
         lot.companyId === companyId &&
         lot.deletedAt === null &&
-        lot.allocations.some((alloc) => alloc.orderLineId === lineId),
+        lot.allocations.some((alloc) => alloc.orderId === orderId),
     );
     let sentKg = 0;
     let returnedKg = 0;
     let hasBoth = false;
-    for (const lot of lineLots) {
+    for (const lot of orderLots) {
       const rets = lotReturns(lot.id);
       const hasRetKg = rets.some((ret) => ret.kg !== null);
       if (lot.sentKg !== null && hasRetKg) {
@@ -1095,8 +1082,8 @@ export function createDevJobWorkFlow(
         if (criteria.worker && lot.jobWorkerId !== criteria.worker)
           return false;
         if (
-          criteria.orderLine &&
-          !lot.allocations.some((a) => a.orderLineId === criteria.orderLine)
+          criteria.order &&
+          !lot.allocations.some((a) => a.orderId === criteria.order)
         ) {
           return false;
         }
@@ -1318,17 +1305,12 @@ export function createDevJobWorkFlow(
       const ordersApi = getOrders();
       for (const alloc of body.data.allocations) {
         const order = ordersApi.findOrder(alloc.orderId);
-        if (
-          !order ||
-          order.companyId !== company ||
-          !order.lines.some((l) => l.id === alloc.orderLineId)
-        ) {
+        if (!order || order.companyId !== company) {
           return c.json({ error: "invalid_request" }, 400);
         }
       }
       lot.allocations = body.data.allocations.map((a) => ({
         orderId: a.orderId,
-        orderLineId: a.orderLineId,
         cones: a.cones,
       }));
     }
@@ -1351,8 +1333,7 @@ export function createDevJobWorkFlow(
                   const order = ordersApi.findOrder(alloc.orderId);
                   return {
                     orderId: alloc.orderId,
-                    orderLineId: alloc.orderLineId,
-                    orderNo: order ? formatOrderNumber(order.number) : "",
+                    orderNo: order?.orderNo ?? "",
                     partyName: order?.partyName ?? "",
                     cones: alloc.cones,
                   };
@@ -1488,41 +1469,34 @@ export function createDevJobWorkFlow(
 
   function buildOrderRowItems(companyId: string): OrderRowItem[] {
     const ordersApi = getOrders();
-    const allRows: OrderRowItem[] = [];
-    for (const order of ordersApi.allActiveOrders(companyId)) {
-      for (const line of order.lines) {
-        const progress = lineProgress(
-          companyId,
-          line.id,
-          line.status,
-          line.targetCones,
-          line.targetKg,
-        );
-        allRows.push({
-          id: line.id,
-          orderId: order.id,
-          orderNumber: order.number,
-          orderNo: formatOrderNumber(order.number),
-          date: order.date,
-          dueDate: order.dueDate,
-          partyId: order.partyId,
-          partyName: order.partyName,
-          deliveryLocationId: order.deliveryLocationId,
-          deliveryLocationAddress: order.deliveryLocationAddress,
-          position: line.position,
-          denier: line.denier,
-          colorId: line.colorId,
-          colorName: line.colorName,
-          jobWorkerId: line.jobWorkerId,
-          jobWorkerName: line.jobWorkerName,
-          status: line.status,
-          stage: computeOrderRowStage(line.status, progress),
-          needs: orderRowNeeds(line.status, progress),
-          progress,
-        });
-      }
-    }
-    return allRows;
+    return ordersApi.allActiveOrders(companyId).map((order) => {
+      const progress = orderProgressFor(
+        companyId,
+        order.id,
+        order.status,
+        order.targetCones,
+        order.targetKg,
+      );
+      return {
+        id: order.id,
+        orderNo: order.orderNo,
+        date: order.date,
+        dueDate: order.dueDate,
+        partyId: order.partyId,
+        partyName: order.partyName,
+        deliveryLocationId: order.deliveryLocationId,
+        deliveryLocationAddress: order.deliveryLocationAddress,
+        denier: order.denier,
+        colorId: order.colorId,
+        colorName: order.colorName,
+        jobWorkerId: order.jobWorkerId,
+        jobWorkerName: order.jobWorkerName,
+        status: order.status,
+        stage: computeOrderRowStage(order.status, progress),
+        needs: orderRowNeeds(order.status, progress),
+        progress,
+      };
+    });
   }
 
   function orderLinkedJobWork(
@@ -1559,28 +1533,18 @@ export function createDevJobWorkFlow(
   }
 
   function orderJobWorkTotals(companyId: string, order: OrderRecord) {
-    let sentKg = 0;
-    let sentCones = 0;
-    let receivedKg = 0;
-    let receivedCones = 0;
-    for (const line of order.lines) {
-      const p = lineProgress(
-        companyId,
-        line.id,
-        line.status,
-        line.targetCones,
-        line.targetKg,
-      );
-      sentKg += p.sentKg;
-      sentCones += p.sentCones;
-      receivedKg += p.goodKg;
-      receivedCones += p.goodCones;
-    }
+    const p = orderProgressFor(
+      companyId,
+      order.id,
+      order.status,
+      order.targetCones,
+      order.targetKg,
+    );
     return {
-      sentKg: roundKg(sentKg),
-      sentCones: Math.round(sentCones),
-      receivedKg: roundKg(receivedKg),
-      receivedCones: Math.round(receivedCones),
+      sentKg: roundKg(p.sentKg),
+      sentCones: Math.round(p.sentCones),
+      receivedKg: roundKg(p.goodKg),
+      receivedCones: Math.round(p.goodCones),
     };
   }
 
@@ -1662,9 +1626,7 @@ export function createDevJobWorkFlow(
         return (
           dir * cmp ||
           (criteria.sort === "date" ? 0 : b.date.localeCompare(a.date)) ||
-          b.orderId.localeCompare(a.orderId) ||
-          a.position - b.position ||
-          a.id.localeCompare(b.id)
+          b.id.localeCompare(a.id)
         );
       });
     const afterCursor = cursor
@@ -1690,13 +1652,7 @@ export function createDevJobWorkFlow(
             if (cmp !== 0) return cmp > 0;
             if (row.date !== cursor.date) return row.date < cursor.date;
           }
-          if (row.orderId !== cursor.orderId) {
-            return row.orderId < cursor.orderId;
-          }
-          if (row.position !== cursor.position) {
-            return row.position > cursor.position;
-          }
-          return row.id > cursor.id;
+          return row.id < cursor.id;
         })
       : filtered;
     const rowPageSize = idSet
@@ -1712,8 +1668,6 @@ export function createDevJobWorkFlow(
               scope,
               date: last.date,
               id: last.id,
-              orderId: last.orderId,
-              position: last.position,
               ...(criteria.sort === "date"
                 ? {}
                 : {
@@ -1805,8 +1759,8 @@ export function createDevJobWorkFlow(
     syncDeliveryChallan,
     setDeliveryLinesDeleted,
     reopenFinishedBy,
-    lineProgress,
-    lineWeightDiffKg,
+    orderProgressFor,
+    orderWeightDiffKg,
     buildOrderRowItems,
     orderLinkedJobWork,
     orderJobWorkTotals,

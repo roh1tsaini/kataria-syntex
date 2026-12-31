@@ -1,5 +1,5 @@
 /**
- * Assign color and/or order row to a job work lot (e.g. yarn sent in advance
+ * Assign color and/or order to a job work lot (e.g. yarn sent in advance
  * without an order or without a color).
  */
 import { useMemo, useState } from "react";
@@ -48,8 +48,8 @@ export function AssignLotDialog({
 }) {
   const account = useAuth((state) => registerAccountKey(state.user));
   const [colorId, setColorId] = useState<string | null>(lot.colorId);
-  const [selectedOrderLineId, setSelectedOrderLineId] = useState<string | null>(
-    lot.allocations[0]?.orderLineId ?? null,
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
+    lot.allocations[0]?.orderId ?? null,
   );
   const [conesText, setConesText] = useState(
     lot.allocations[0]?.cones !== null &&
@@ -115,9 +115,9 @@ export function AssignLotDialog({
       };
     });
     for (const existing of lot.allocations) {
-      if (!opts.some((opt) => opt.id === existing.orderLineId)) {
+      if (!opts.some((opt) => opt.id === existing.orderId)) {
         opts.unshift({
-          id: existing.orderLineId,
+          id: existing.orderId,
           name: `${existing.partyName || "Order"} · ${existing.orderNo}`,
         });
       }
@@ -134,22 +134,20 @@ export function AssignLotDialog({
     }
 
     let nextAllocations:
-      | { orderId: string; orderLineId: string; cones: number | null }[]
-      | undefined;
+      { orderId: string; cones: number | null }[] | undefined;
 
-    if (selectedOrderLineId === null) {
+    if (selectedOrderId === null) {
       nextAllocations = [];
     } else {
-      const picked = rowById.get(selectedOrderLineId);
+      const picked = rowById.get(selectedOrderId);
       const existing = lot.allocations.find(
-        (alloc) => alloc.orderLineId === selectedOrderLineId,
+        (alloc) => alloc.orderId === selectedOrderId,
       );
-      const orderId = picked?.orderId ?? existing?.orderId;
+      const orderId = picked?.id ?? existing?.orderId;
       if (orderId) {
         nextAllocations = [
           {
             orderId,
-            orderLineId: selectedOrderLineId,
             cones,
           },
         ];
@@ -201,25 +199,25 @@ export function AssignLotDialog({
             onChange={setColorId}
           />
           <PickerField
-            label="Order row"
-            value={selectedOrderLineId}
+            label="Order"
+            value={selectedOrderId}
             options={orderRowOptions}
-            placeholder="Choose order row"
+            placeholder="Choose order"
             optional
             clearLabel="No order"
             onSearchChange={setOrderSearch}
             hasMore={Boolean(rowsQuery.hasNextPage)}
             loadingMore={rowsQuery.isFetchingNextPage}
             onLoadMore={() => void rowsQuery.fetchNextPage()}
-            onChange={(lineId) => {
-              setSelectedOrderLineId(lineId);
-              if (lineId) {
-                const picked = rowById.get(lineId);
+            onChange={(nextOrderId) => {
+              setSelectedOrderId(nextOrderId);
+              if (nextOrderId) {
+                const picked = rowById.get(nextOrderId);
                 if (picked?.colorId && !colorId) setColorId(picked.colorId);
               }
             }}
           />
-          {selectedOrderLineId && (
+          {selectedOrderId && (
             <Field>
               <FieldLabel>Cones for this order</FieldLabel>
               <Input

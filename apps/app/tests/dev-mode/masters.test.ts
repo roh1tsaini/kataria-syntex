@@ -578,14 +578,12 @@ describe("test tare weights and color recipes", () => {
       dueDate: order.dueDate,
       partyId: order.partyId,
       deliveryLocationId: order.deliveryLocationId,
+      denier: order.denier,
+      colorId: order.colorId,
+      jobWorkerId: order.jobWorkerId,
+      targetKg: order.targetKg,
+      targetCones: order.targetCones,
       notes: order.notes,
-      lines: order.lines.map((line) => ({
-        id: line.id,
-        denier: line.denier,
-        colorId: line.colorId,
-        targetKg: line.targetKg,
-        targetCones: line.targetCones,
-      })),
     });
     const edited = await api.request(
       `/api/orders/${orderId}?company=test-company`,
@@ -602,11 +600,9 @@ describe("test tare weights and color recipes", () => {
     const editedBody = (await edited.json()) as TestOrderView;
     expect(editedBody.order).toMatchObject({
       partyName: "Shah Textiles",
-      notes: "Edited after binned masters",
-    });
-    expect(editedBody.order.lines[0]).toMatchObject({
       colorId: "test-color",
       colorName: "Maroon",
+      notes: "Edited after binned masters",
     });
 
     const changedParty = await api.request(
@@ -628,9 +624,7 @@ describe("test tare weights and color recipes", () => {
         headers: jsonHeaders,
         body: JSON.stringify({
           ...bodyFor(editedBody.order),
-          lines: bodyFor(editedBody.order).lines.map((line, index) =>
-            index === 0 ? { ...line, colorId: "test-color-sky" } : line,
-          ),
+          colorId: "test-color-sky",
         }),
       },
     );

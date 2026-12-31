@@ -1,5 +1,5 @@
 /**
- * Home board: three columns of order rows that need work now (Not sent, With
+ * Home board: three columns of orders that need work now (Not sent, With
  * job worker, Ready to deliver). On PC (>= 1100px) all three columns fill the
  * remaining window height and scroll independently with sticky headers and
  * scroll fades. Below 1100px (including phone), the three names sit in the
@@ -167,7 +167,7 @@ const BoardCard = memo(function BoardCard({
   const meta = orderRowMetaFacts(row);
   const qty = boardColumnQty(laneId, row.progress);
   const overdue = orderRowIsOverdue(row, today);
-  const detailTo = `/orders?task=detail:${encodeURIComponent(row.orderId)}`;
+  const detailTo = `/orders?task=detail:${encodeURIComponent(row.id)}`;
   const isReturning = returningRowId === row.id;
   const rowLabel = `${headline}, ${meta.orderAndParty}`;
   const showCheckbox = selectable && (!phone || selectionActive || selected);
@@ -221,7 +221,7 @@ const BoardCard = memo(function BoardCard({
             <Link
               to={detailTo}
               className="board-card-title"
-              data-opens-order={row.orderId}
+              data-opens-order={row.id}
               onClick={(event) => {
                 if (phone && selectionActive) {
                   event.preventDefault();
@@ -252,7 +252,6 @@ const BoardCard = memo(function BoardCard({
                 data-overdue={overdue ? "true" : undefined}
               >
                 Due {meta.dueLabel}
-                {overdue && <span className="sr-only"> (Overdue)</span>}
               </span>
             )}
             {qty.rejected && (
@@ -784,7 +783,7 @@ export function ProcessOverview({
               <div className="home-empty-steps">
                 {start.addParty && (
                   <Link
-                    to="/masters?list=party&task=form"
+                    to="/masters?list=party&task=new"
                     className={buttonClass({ variant: "outline", size: "sm" })}
                   >
                     Add a party
@@ -792,7 +791,7 @@ export function ProcessOverview({
                 )}
                 {start.addDenier && (
                   <Link
-                    to="/masters?list=quality&task=form"
+                    to="/masters?list=quality&task=new"
                     className={buttonClass({ variant: "outline", size: "sm" })}
                   >
                     Add a denier

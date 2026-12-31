@@ -29,7 +29,7 @@ import {
   TARE_APPLIES_TO_LABELS,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
-import { fmtKg } from "@kataria-syntex/shared/format";
+import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import { deleteMasterRecord } from "@/lib/business-api";
 import { lazyRoute } from "@/lib/lazy-route";
@@ -60,11 +60,15 @@ import {
   registerTableStyle,
   masterListRowLayout,
 } from "@/ui/components/register-loading";
-import { MasterLoadingDialog } from "@/ui/components/work-layer-skeleton";
+import {
+  MasterDetailsSkeleton,
+  MasterFormSkeleton,
+} from "@/ui/components/work-layer-skeleton";
+import { MasterDetailsPage } from "@/ui/components/master-details";
 import {
   RegisterActions,
   RegisterCard,
-  RegisterCardActions,
+  RegisterCardFacts,
   RegisterCardHead,
   RegisterTable,
   type RegisterAction,
@@ -86,14 +90,8 @@ import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
-import { CloseButton } from "@/ui/components/icon-button";
-import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
+import { WorkLayerStack } from "@/ui/components/work-layer-stack";
+import { WorkPage } from "@/ui/components/work-page";
 import {
   Empty,
   EmptyHeader,
@@ -126,58 +124,140 @@ const SEARCH_PLACEHOLDERS: Record<MasterKind, string> = {
   tare_item: "Search tare items",
 };
 
-type MasterLayer = { kind: "form"; id: string | null };
-
-/** Master create and edit open as dedicated work pages. */
-const masterLayers = createWorkLayers<MasterLayer>(
-  (part) => {
-    if (part === "form") return { kind: "form", id: null };
-    const formMatch = /^form:(.+)$/.exec(part);
-    if (formMatch && isWorkLayerId(formMatch[1]))
-      return { kind: "form", id: formMatch[1] };
-    return null;
-  },
-  (layer) => (layer.id === null ? "form" : `form:${layer.id}`),
-);
-
-/** The line under a master's name on both layouts. */
-type MasterDetail = { text: string };
-
-/** Joins the facts a record holds, or omits the line when it holds none. */
-function facts(
-  parts: readonly (string | false | null | undefined)[],
-): MasterDetail | undefined {
-  const text = parts.filter(Boolean).join(" · ");
-  return text ? { text } : undefined;
+function masterTitle(singular: string): string {
+  return singular.slice(0, 1).toUpperCase() + singular.slice(1);
 }
 
-function details(record: MasterRecord): MasterDetail | undefined {
+type MasterLayer = { kind: "new" } | { kind: "view" | "edit"; id: string };
+
+const masterLayers = createWorkLayers<MasterLayer>(
+  (part) => {
+    if (part === "new") return { kind: "new" };
+    const match = /^(view|edit):(.+)$/.exec(part);
+    if (!match || !isWorkLayerId(match[2])) return null;
+    return { kind: match[1] === "view" ? "view" : "edit", id: match[2] };
+  },
+  (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
+);
+
+function cardFacts(record: MasterRecord): readonly string[] {
   switch (record.kind) {
     case "company":
-      return facts([
+      return [
         record.phones.map(formatPhone).join(", "),
         record.email,
         record.gstin,
-        record.address,
-      ]);
+      ].filter(Boolean);
     case "party":
-      return facts([
+      return [
         record.mobile ? formatPhone(record.mobile) : "",
         record.gstin,
         record.locations.length
-          ? `${record.locations.length} address${record.locations.length === 1 ? "" : "es"}`
+          ? `${fmtInt(record.locations.length)} address${record.locations.length === 1 ? "" : "es"}`
           : "",
-      ]);
-    case "color":
-      // A color holds only its name, so its row carries no details line.
-      return undefined;
-    case "quality":
-      // A quality holds only its name, so its row carries no details line.
-      return undefined;
+      ].filter(Boolean);
     case "tare_item":
-      return {
-        text: `${fmtKg(record.weightKg ?? 0)} kg · ${TARE_APPLIES_TO_LABELS[record.appliesTo]}`,
-      };
+      return [
+        `${fmtKg(record.weightKg ?? 0)} kg`,
+        TARE_APPLIES_TO_LABELS[record.appliesTo],
+      ];
+    case "color":
+    case "quality":
+      return [];
+  }
+}
+
+function BlankCell() {
+  return <span className="text-muted-foreground">-</span>;
+}
+
+function renderMasterCells(record: MasterRecord) {
+  switch (record.kind) {
+    case "company":
+      return (
+        <>
+          <td className="tabular-nums">
+            {record.phones.length > 0 ? (
+              record.phones.map((phone) => (
+                <div key={phone} className="whitespace-nowrap">
+                  {formatPhone(phone)}
+                </div>
+              ))
+            ) : (
+              <BlankCell />
+            )}
+          </td>
+          <td className="wrap-anywhere">{record.email || <BlankCell />}</td>
+          <td className="tabular-nums whitespace-nowrap">
+            {record.gstin || <BlankCell />}
+          </td>
+        </>
+      );
+    case "party":
+      return (
+        <>
+          <td className="tabular-nums whitespace-nowrap">
+            {record.mobile ? formatPhone(record.mobile) : <BlankCell />}
+          </td>
+          <td className="tabular-nums whitespace-nowrap">
+            {record.gstin || <BlankCell />}
+          </td>
+          <td className="text-right tabular-nums">
+            {record.locations.length > 0 ? (
+              fmtInt(record.locations.length)
+            ) : (
+              <BlankCell />
+            )}
+          </td>
+        </>
+      );
+    case "tare_item":
+      return (
+        <>
+          <td className="text-right tabular-nums">
+            {fmtKg(record.weightKg ?? 0)}
+          </td>
+          <td>{TARE_APPLIES_TO_LABELS[record.appliesTo]}</td>
+        </>
+      );
+    case "color":
+    case "quality":
+      return null;
+  }
+}
+
+function renderMasterHeaders(kind: MasterKind) {
+  switch (kind) {
+    case "company":
+      return (
+        <>
+          <th scope="col">Phone</th>
+          <th scope="col">Email</th>
+          <th scope="col">GST number</th>
+        </>
+      );
+    case "party":
+      return (
+        <>
+          <th scope="col">Phone</th>
+          <th scope="col">GST number</th>
+          <th scope="col" className="numeric text-right">
+            Addresses
+          </th>
+        </>
+      );
+    case "tare_item":
+      return (
+        <>
+          <th scope="col" className="numeric text-right">
+            Weight (kg)
+          </th>
+          <th scope="col">Applies to</th>
+        </>
+      );
+    case "color":
+    case "quality":
+      return null;
   }
 }
 
@@ -187,8 +267,8 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   isLast,
   start,
   measure,
-  info,
-  startForm,
+  onOpen,
+  onEdit,
   onDelete,
 }: {
   record: MasterRecord;
@@ -196,20 +276,17 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   isLast: boolean;
   start?: number;
   measure: (element: HTMLElement | null) => void;
-  info: MasterDetail | undefined;
-  /** Null without Edit, or for firms when not a manager. */
-  startForm: ((record: MasterRecord) => void) | null;
+  onOpen: (record: MasterRecord) => void;
+  onEdit: ((record: MasterRecord) => void) | null;
   onDelete: ((record: MasterRecord) => void) | null;
 }) {
-  // The name button opens the record itself; the menu carries the row's
-  // other actions, Edit and Delete.
   const actions: RegisterAction[] = [];
-  if (startForm)
+  if (onEdit)
     actions.push({
       label: "Edit",
       name: `Edit ${record.name}`,
       icon: PencilLine,
-      onSelect: () => startForm(record),
+      onSelect: () => onEdit(record),
     });
   if (onDelete)
     actions.push({
@@ -219,26 +296,8 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       destructive: true,
       onSelect: () => onDelete(record),
     });
-  // One mapping owns how this list paints its rows, so the card, the wide
-  // row and the loading skeleton never drift apart.
-  const { hasDetails } = masterListRowLayout(record.kind);
   if (start !== undefined) {
-    const titleButton = startForm ? (
-      <button
-        type="button"
-        className="receipt-title text-left"
-        aria-label={`Edit ${record.name}`}
-        onClick={() => startForm(record)}
-      >
-        {record.name}
-      </button>
-    ) : (
-      <p className="receipt-title">{record.name}</p>
-    );
-    const infoLine = info ? (
-      <p className="master-card-info">{info.text}</p>
-    ) : null;
-    const menu = <RegisterActions record={record.name} actions={actions} />;
+    const facts = cardFacts(record);
     return (
       <li
         data-index={index}
@@ -249,9 +308,21 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
           transform: `translateY(${start}px)`,
         }}
       >
-        <RegisterCardHead actions={actions.length > 0 ? menu : null}>
-          {titleButton}
-          {infoLine}
+        <RegisterCardHead
+          actions={
+            actions.length > 0 ? (
+              <RegisterActions record={record.name} actions={actions} />
+            ) : null
+          }
+        >
+          <button
+            type="button"
+            className="receipt-title text-left"
+            onClick={() => onOpen(record)}
+          >
+            {record.name}
+          </button>
+          {facts.length > 0 && <RegisterCardFacts facts={facts} />}
         </RegisterCardHead>
       </li>
     );
@@ -259,24 +330,15 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   return (
     <tr data-index={index} ref={measure} data-opens-record="">
       <td>
-        {startForm ? (
-          <button
-            type="button"
-            className="record-link text-left"
-            aria-label={`Edit ${record.name}`}
-            onClick={() => startForm(record)}
-          >
-            {record.name}
-          </button>
-        ) : (
-          <span className="font-medium text-foreground">{record.name}</span>
-        )}
+        <button
+          type="button"
+          className="record-link text-left"
+          onClick={() => onOpen(record)}
+        >
+          {record.name}
+        </button>
       </td>
-      {hasDetails && (
-        <td className="text-(length:--text-dense) text-muted-foreground">
-          {info?.text}
-        </td>
-      )}
+      {renderMasterCells(record)}
       {actions.length > 0 && (
         <td className="register-col-actions text-right" data-actions="">
           <div className="register-row-actions">
@@ -293,15 +355,15 @@ const MasterCardList = memo(function MasterCardList({
   records,
   label,
   windowKey,
-  detailsById,
-  startForm,
+  onOpen,
+  onEdit,
   onDelete,
 }: {
   records: readonly MasterRecord[];
   label: string;
   windowKey: string;
-  detailsById: ReadonlyMap<string, MasterDetail | undefined>;
-  startForm: ((record: MasterRecord | null) => void) | null;
+  onOpen: (record: MasterRecord) => void;
+  onEdit: ((record: MasterRecord) => void) | null;
   onDelete: ((record: MasterRecord) => void) | null;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -329,8 +391,8 @@ const MasterCardList = memo(function MasterCardList({
             isLast={virtualRow.index === records.length - 1}
             start={virtualRow.start}
             measure={cardsWindow.measureElement}
-            info={detailsById.get(record.id)}
-            startForm={startForm}
+            onOpen={onOpen}
+            onEdit={onEdit}
             onDelete={onDelete}
           />
         );
@@ -341,26 +403,25 @@ const MasterCardList = memo(function MasterCardList({
 
 /** Owns the wide table virtualizer so scrolling never re-renders MastersPage chrome. */
 const MasterTableList = memo(function MasterTableList({
+  kind,
   records,
   windowKey,
   label,
   sort,
   onSortChange,
-  hasDetails,
-  detailsById,
-  startForm,
+  onOpen,
+  onEdit,
   onDelete,
   footer,
 }: {
+  kind: MasterKind;
   records: readonly MasterRecord[];
   windowKey: string;
   label: string;
   sort: RegisterSort<"name">;
   onSortChange: (next: RegisterSort<"name">) => void;
-  /** Lists whose records hold no facts paint no Details column. */
-  hasDetails: boolean;
-  detailsById: ReadonlyMap<string, MasterDetail | undefined>;
-  startForm: ((record: MasterRecord | null) => void) | null;
+  onOpen: (record: MasterRecord) => void;
+  onEdit: ((record: MasterRecord) => void) | null;
   onDelete: ((record: MasterRecord) => void) | null;
   footer: ReactNode;
 }) {
@@ -374,15 +435,11 @@ const MasterTableList = memo(function MasterTableList({
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const hasActions = Boolean(startForm || onDelete);
-  const columnCount = 1 + (hasDetails ? 1 : 0) + (hasActions ? 1 : 0);
-  const kind = hasDetails
-    ? hasActions
-      ? "masters"
-      : "mastersReadOnly"
-    : hasActions
-      ? "mastersSimple"
-      : "mastersSimpleReadOnly";
+  const hasActions = Boolean(onEdit || onDelete);
+  const { skeletonKind } = masterListRowLayout(kind, hasActions);
+  const extraCols =
+    kind === "company" || kind === "party" ? 3 : kind === "tare_item" ? 2 : 0;
+  const columnCount = 1 + extraCols + (hasActions ? 1 : 0);
   return (
     <RegisterTable
       label={`${label} records`}
@@ -391,10 +448,10 @@ const MasterTableList = memo(function MasterTableList({
     >
       <table
         className="data-table master-table"
-        style={registerTableStyle(kind)}
+        style={registerTableStyle(skeletonKind)}
       >
         <caption className="sr-only">{label}</caption>
-        <RegisterColumns kind={kind} />
+        <RegisterColumns kind={skeletonKind} />
         <thead>
           <tr>
             <SortableHeading
@@ -404,7 +461,7 @@ const MasterTableList = memo(function MasterTableList({
             >
               Name
             </SortableHeading>
-            {hasDetails && <th scope="col">Details</th>}
+            {renderMasterHeaders(kind)}
             {hasActions && (
               <th scope="col" className="register-col-actions text-right">
                 Actions
@@ -425,8 +482,8 @@ const MasterTableList = memo(function MasterTableList({
                   index={virtualRow.index}
                   isLast={virtualRow.index === records.length - 1}
                   measure={tableWindow.measureElement}
-                  info={detailsById.get(record.id)}
-                  startForm={startForm}
+                  onOpen={onOpen}
+                  onEdit={onEdit}
                   onDelete={onDelete}
                 />
               );
@@ -439,60 +496,32 @@ const MasterTableList = memo(function MasterTableList({
   );
 });
 
-/** A popup error shown when a layer's record fails to load. */
-function MasterErrorDialog({
+function MasterErrorPage({
+  title,
   message,
   onBack,
   onRetry,
   retryLabel = "Try again",
 }: {
+  title: string;
   message: string;
   onBack: () => void;
   onRetry: () => void;
   retryLabel?: string;
 }) {
-  const phone = useFormFactor();
   return (
-    <Dialog
-      handoff="window"
-      open
-      onOpenChange={(next) => {
-        if (!next) onBack();
-      }}
-    >
-      <DialogContent
-        presentation="form"
-        className="master-dialog"
-        showCloseButton={false}
-        data-work-page="master-error"
+    <WorkPage id="master-error" width="compact" title={title} onBack={onBack}>
+      <ScreenNotice
+        tone="error"
+        action={
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            {retryLabel}
+          </Button>
+        }
       >
-        {phone ? (
-          <SheetTopBar
-            title="Master record"
-            back={{ label: "Close", onClick: onBack }}
-          />
-        ) : (
-          <div className="master-dialog-header">
-            <DialogTitle>Master record</DialogTitle>
-            <DialogClose
-              render={<CloseButton className="master-dialog-close" />}
-            />
-          </div>
-        )}
-        <div className="master-dialog-body">
-          <ScreenNotice
-            tone="error"
-            action={
-              <Button variant="outline" size="sm" onClick={onRetry}>
-                {retryLabel}
-              </Button>
-            }
-          >
-            {message}
-          </ScreenNotice>
-        </div>
-      </DialogContent>
-    </Dialog>
+        {message}
+      </ScreenNotice>
+    </WorkPage>
   );
 }
 
@@ -557,16 +586,12 @@ export function MastersPage() {
   const manager = useIsManager();
   const canEdit = kind === "company" ? manager : access.edit;
   const canDelete = kind === "company" ? manager : access.remove;
-  // One mapping owns the list's row shape for the table, the cards and the
-  // loading skeleton alike.
   const rowLayout = masterListRowLayout(kind, canEdit || canDelete);
   const acceptRecord = useMasters((s) => s.acceptRecord);
   const removeRecord = useMasters((s) => s.removeRecord);
   const setActiveCompany = useMasters((s) => s.setActiveCompany);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
-  // The task stack is derived from the URL: browser/Android Back walks the
-  // open pages, and a reload restores them.
   const layers = useMemo(
     () => masterLayers.parse(searchParams.get(WORK_LAYER_PARAM)),
     [searchParams],
@@ -592,18 +617,17 @@ export function MastersPage() {
     setLayerParams,
   );
   const detailIds = [
-    ...new Set(layers.flatMap((layer) => (layer.id ? [layer.id] : []))),
+    ...new Set(
+      layers.flatMap((layer) => (layer.kind === "new" ? [] : [layer.id])),
+    ),
   ];
   const detailQueries = useQueries({
     queries: detailIds.map((id) => {
-      const listed =
-        kind === requestedKind
-          ? records?.find(
-              (item) => item.id === id && item.kind === requestedKind,
-            )
-          : undefined;
+      const listed = records?.find(
+        (item) => item.id === id && item.kind === kind,
+      );
       return {
-        ...masterDetailQuery(account, requestedKind, id),
+        ...masterDetailQuery(account, kind, id),
         enabled: Boolean(account),
         initialData: listed ? { record: listed } : undefined,
         initialDataUpdatedAt: listed ? 0 : undefined,
@@ -622,9 +646,6 @@ export function MastersPage() {
       .catch(() => undefined);
   }, [account]);
 
-  // Opening Masters prefetches the sibling lists once the active list has
-  // settled, so switching lists shows rows instead of a skeleton; the
-  // active read always finishes first and is never competed with.
   useEffect(() => {
     if (!account || !query.isSuccess) return;
     for (const { kind: sibling } of MASTER_LISTS) {
@@ -635,9 +656,6 @@ export function MastersPage() {
     }
   }, [account, kind, query.isSuccess]);
 
-  // Chip hover/focus warms the sibling both at its default shape (what a
-  // switch lands on, since switching resets search and sort) and at the
-  // shape currently on screen, when that differs.
   const warmSiblingList = (sibling: MasterKind) => {
     void appQueryClient.prefetchInfiniteQuery(
       masterRegisterPageQuery(account, sibling),
@@ -648,11 +666,6 @@ export function MastersPage() {
       );
   };
 
-  const detailsById = useMemo(() => {
-    return new Map(
-      (records ?? []).map((record) => [record.id, details(record)]),
-    );
-  }, [records]);
   const filtered = records ?? [];
   const viewKey = useMemo(
     () => JSON.stringify([kind, searchQuery, sort]),
@@ -682,25 +695,28 @@ export function MastersPage() {
     />
   );
   const missing = layers.findIndex((layer) => {
-    const error = layer.id ? detailById.get(layer.id)?.error : null;
-    return error instanceof ApiError && error.status === 404;
+    const detailError =
+      layer.kind === "new" ? null : detailById.get(layer.id)?.error;
+    return detailError instanceof ApiError && detailError.status === 404;
   });
   useEffect(() => {
     if (missing === -1) return;
     toastError("That record isn't available anymore.");
     closeLayers(missing);
   }, [missing, closeLayers]);
-  const startForm = useCallback(
-    (record: MasterRecord | null) => {
-      appendLayer({ kind: "form", id: record?.id ?? null });
+  const openView = useCallback(
+    (record: MasterRecord) => {
+      appendLayer({ kind: "view", id: record.id });
     },
     [appendLayer],
   );
-  const saved = (record: MasterRecord) => {
-    if (registerAccountKey(useAuth.getState().user) !== account) return;
-    acceptRecord(record);
-  };
-  const formSaved = (record: MasterRecord, editing: boolean) => {
+  const openEdit = useCallback(
+    (record: MasterRecord) => {
+      appendLayer({ kind: "edit", id: record.id });
+    },
+    [appendLayer],
+  );
+  const formSaved = (record: MasterRecord, editing: boolean, index: number) => {
     const accountMatches =
       registerAccountKey(useAuth.getState().user) === account;
     const hadActiveCompany = Boolean(useMasters.getState().activeCompanyId);
@@ -709,12 +725,19 @@ export function MastersPage() {
       !editing &&
       record.kind === "company" &&
       (searchParams.get("select") === "1" || !hadActiveCompany);
-    saved(record);
-    closeLayers(layers.length - 1);
+    if (accountMatches) {
+      acceptRecord(record);
+      if (record.kind === "color" || record.kind === "quality") {
+        void appQueryClient.invalidateQueries({
+          queryKey: ["color-recipes", account],
+        });
+      }
+    }
+    closeLayers(index);
     if (shouldSelect) setActiveCompany(record.id);
   };
   const deleteRecord = useCallback(
-    (record: MasterRecord) => {
+    (record: MasterRecord, closeAfter = false) => {
       void confirm({
         title: "Move to Recycle bin?",
         confirmLabel: "Delete",
@@ -723,6 +746,7 @@ export function MastersPage() {
           try {
             await deleteMasterRecord(record.kind, record.id);
             const current = registerAccountKey(useAuth.getState().user);
+            if (closeAfter) closeLayers(0);
             if (current === account) {
               removeRecord(record.kind, record.id);
               if (record.kind === "company") {
@@ -736,118 +760,20 @@ export function MastersPage() {
               queryKey: ["recycle-bin"],
             });
             toastSuccess("Moved to the Recycle bin");
-          } catch (error) {
-            toastError("Could not delete", friendlyError(error));
-            throw error;
+          } catch (cause) {
+            toastError("Could not delete", friendlyError(cause));
+            throw cause;
           }
         },
       });
     },
-    [account, confirm, removeRecord],
+    [account, closeLayers, confirm, removeRecord],
   );
-  const renderLayer = (layer: MasterLayer, index: number) => {
-    // Only the top layer renders; each layer is a popup Dialog over the
-    // register, which stays mounted and visible underneath.
-    if (index !== layers.length - 1) return null;
-    const detail = layer.id ? detailById.get(layer.id) : undefined;
-    const detailRecord = detail?.data?.record;
-    const record = detailRecord?.kind === kind ? detailRecord : undefined;
-    if (
-      detail?.error &&
-      !(detail.error instanceof ApiError && detail.error.status === 404)
-    )
-      return (
-        <MasterErrorDialog
-          key={`${layer.kind}:${index}`}
-          message={friendlyError(detail.error)}
-          onBack={() => closeLayers(index)}
-          onRetry={() => void detail.refetch()}
-        />
-      );
-    if (layer.id && !record) {
-      // The heading of the layer being opened is static per list and mode,
-      // so the loading popup already shows it.
-      const loadingTitle = slashTitle(`Edit ${list.singular}`, "…");
-      return (
-        <MasterLoadingDialog
-          key={`${layer.kind}:${index}`}
-          kind={kind}
-          editing={Boolean(layer.id)}
-          title={loadingTitle}
-          onBack={() => closeLayers(index)}
-        />
-      );
-    }
-    if (layer.id === null) {
-      return (
-        <LazyLoadBoundary
-          key={`${kind}:form:new`}
-          fallback={
-            <MasterErrorDialog
-              message="This form could not load. Close it and try again."
-              retryLabel="Close"
-              onBack={() => closeLayers(index)}
-              onRetry={() => closeLayers(index)}
-            />
-          }
-        >
-          <Suspense
-            fallback={
-              <MasterLoadingDialog
-                kind={kind}
-                title={`Add ${list.singular}`}
-                onBack={() => closeLayers(index)}
-              />
-            }
-          >
-            <MasterFormPage
-              kind={kind}
-              editing={null}
-              onBack={() => closeLayers(index)}
-              onSaved={(savedRecord) => formSaved(savedRecord, false)}
-            />
-          </Suspense>
-        </LazyLoadBoundary>
-      );
-    }
-    if (!record) return null;
-    return (
-      <LazyLoadBoundary
-        key={`${kind}:form:${record.id}`}
-        fallback={
-          <MasterErrorDialog
-            message="This form could not load. Close it and try again."
-            retryLabel="Close"
-            onBack={() => closeLayers(index)}
-            onRetry={() => closeLayers(index)}
-          />
-        }
-      >
-        <Suspense
-          fallback={
-            <MasterLoadingDialog
-              kind={kind}
-              editing
-              title={slashTitle(`Edit ${list.singular}`, record.name)}
-              onBack={() => closeLayers(index)}
-            />
-          }
-        >
-          <MasterFormPage
-            kind={kind}
-            editing={record}
-            onBack={() => closeLayers(index)}
-            onSaved={(savedRecord) => formSaved(savedRecord, true)}
-          />
-        </Suspense>
-      </LazyLoadBoundary>
-    );
-  };
   const addLabel = `Add ${list.singular}`;
   const addAction = canEdit && (
     <PagePrimaryAction
       disabled={records === null && !error}
-      onClick={() => startForm(null)}
+      onClick={() => appendLayer({ kind: "new" })}
       onPointerEnter={preloadMasterForm}
       onFocus={preloadMasterForm}
       icon={<Plus aria-hidden />}
@@ -875,9 +801,135 @@ export function MastersPage() {
       </div>
     </nav>
   );
+  const viewTitle = masterTitle(list.singular);
+
   return (
     <>
-      <div className="work-page-host">
+      <WorkLayerStack
+        layers={layers.map((layer, index) => {
+          const back = () => closeLayers(index);
+          const detail =
+            layer.kind === "new" ? undefined : detailById.get(layer.id);
+          const detailRecord = detail?.data?.record;
+          const record = detailRecord?.kind === kind ? detailRecord : undefined;
+          // The list already knows the name, so the loading frame carries it.
+          const listedName =
+            layer.kind === "new"
+              ? undefined
+              : records?.find((item) => item.id === layer.id)?.name;
+          const key =
+            layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`;
+          let content: ReactNode;
+          if (layer.kind === "new") {
+            content = (
+              <LazyLoadBoundary
+                fallback={
+                  <MasterErrorPage
+                    title={addLabel}
+                    message="This form could not load. Close it and try again."
+                    retryLabel="Close"
+                    onBack={back}
+                    onRetry={back}
+                  />
+                }
+              >
+                <Suspense
+                  fallback={
+                    <MasterFormSkeleton
+                      kind={kind}
+                      title={addLabel}
+                      onBack={back}
+                    />
+                  }
+                >
+                  <MasterFormPage
+                    kind={kind}
+                    editing={null}
+                    onBack={back}
+                    onSaved={(savedRecord) =>
+                      formSaved(savedRecord, false, index)
+                    }
+                  />
+                </Suspense>
+              </LazyLoadBoundary>
+            );
+          } else if (
+            detail?.error &&
+            !(detail.error instanceof ApiError && detail.error.status === 404)
+          ) {
+            content = (
+              <MasterErrorPage
+                title={listedName ?? viewTitle}
+                message={friendlyError(detail.error)}
+                onBack={back}
+                onRetry={() => void detail.refetch()}
+              />
+            );
+          } else if (!record) {
+            content =
+              layer.kind === "edit" ? (
+                <MasterFormSkeleton
+                  kind={kind}
+                  editing
+                  title={listedName && slashTitle(listedName, "Edit")}
+                  onBack={back}
+                />
+              ) : (
+                <MasterDetailsSkeleton
+                  kind={kind}
+                  title={listedName}
+                  onBack={back}
+                />
+              );
+          } else if (layer.kind === "view") {
+            content = (
+              <MasterDetailsPage
+                record={record}
+                canEdit={canEdit}
+                canDelete={canDelete}
+                onBack={back}
+                onEdit={() => openEdit(record)}
+                onDelete={() => deleteRecord(record, true)}
+              />
+            );
+          } else {
+            content = (
+              <LazyLoadBoundary
+                fallback={
+                  <MasterErrorPage
+                    title={slashTitle(record.name, "Edit")}
+                    message="This form could not load. Close it and try again."
+                    retryLabel="Close"
+                    onBack={back}
+                    onRetry={back}
+                  />
+                }
+              >
+                <Suspense
+                  fallback={
+                    <MasterFormSkeleton
+                      kind={kind}
+                      editing
+                      title={slashTitle(record.name, "Edit")}
+                      onBack={back}
+                    />
+                  }
+                >
+                  <MasterFormPage
+                    kind={kind}
+                    editing={record}
+                    onBack={back}
+                    onSaved={(savedRecord) =>
+                      formSaved(savedRecord, true, index)
+                    }
+                  />
+                </Suspense>
+              </LazyLoadBoundary>
+            );
+          }
+          return { key, content };
+        })}
+      >
         <PageLayout>
           <PageHeader
             title="Masters"
@@ -967,18 +1019,15 @@ export function MastersPage() {
                   {revealStart}
                   {!phone ? (
                     <MasterTableList
-                      // The table names its register kind from its own
-                      // column labels once, so a list switch remounts it
-                      // rather than keeping the previous list's kind.
                       key={kind}
+                      kind={kind}
                       records={filtered}
                       windowKey={viewKey}
                       label={list.label}
                       sort={sort}
                       onSortChange={setSort}
-                      hasDetails={rowLayout.hasDetails}
-                      detailsById={detailsById}
-                      startForm={canEdit ? startForm : null}
+                      onOpen={openView}
+                      onEdit={canEdit ? openEdit : null}
                       onDelete={canDelete ? deleteRecord : null}
                       footer={revealEnd}
                     />
@@ -987,8 +1036,8 @@ export function MastersPage() {
                       label={list.label}
                       records={filtered}
                       windowKey={viewKey}
-                      detailsById={detailsById}
-                      startForm={canEdit ? startForm : null}
+                      onOpen={openView}
+                      onEdit={canEdit ? openEdit : null}
                       onDelete={canDelete ? deleteRecord : null}
                     />
                   )}
@@ -998,8 +1047,7 @@ export function MastersPage() {
             </RegisterCard>
           </section>
         </PageLayout>
-      </div>
-      {layers.map(renderLayer)}
+      </WorkLayerStack>
       {confirmDialog}
     </>
   );

@@ -34,11 +34,11 @@ export function challanHistory(
 }
 
 type Row = ChallanRecord["rows"][number];
-/** Order numbers as a person knows them, keyed by order id and order row id. */
+/** Order numbers as a person knows them, keyed by order id. */
 export type OrderNames = ReadonlyMap<string, string>;
 
-const orderRowName = (row: Row, names: OrderNames) =>
-  names.get(row.orderLineId ?? "") ?? names.get(row.orderId ?? "") ?? null;
+const orderName = (row: Row, names: OrderNames) =>
+  names.get(row.orderId ?? "") ?? null;
 
 const rowSummary = (row: Row) =>
   [
@@ -97,7 +97,7 @@ export function challanChanges(
         "gross kg": row.grossKg,
         "packing tare kg": row.packingTareKg,
         "tare items left out": skippedTareNames(row, tareItems),
-        order: orderRowName(row, names),
+        order: orderName(row, names),
       }),
       summary: rowSummary,
     }),

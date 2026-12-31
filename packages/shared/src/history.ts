@@ -7,7 +7,7 @@ import { ACCESS_AREAS } from "./access";
  * An entry holds only what changed. It is not a version and cannot be restored.
  */
 
-export const HISTORY_RETENTION_DAYS = 90;
+export const HISTORY_RETENTION_DAYS = 30;
 
 export const HISTORY_AREAS = [...ACCESS_AREAS, "users"] as const;
 export type HistoryArea = (typeof HISTORY_AREAS)[number];

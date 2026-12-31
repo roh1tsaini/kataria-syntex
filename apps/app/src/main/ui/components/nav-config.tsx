@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AccessHolder } from "@kataria-syntex/shared/access";
+import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { isPlainBrowser } from "@/lib/platform";
 import { canOpenPath } from "@/ui/lib/route-access";
 export type NavItem = {
@@ -134,14 +135,16 @@ export function taskTabLabel(path: string, href: string): string | null {
   if (!top) return null;
   if (path === "/orders") {
     if (top === "new") return "New order";
+    if (top === "settings") return "Order settings";
     if (top.startsWith("detail:")) return "Order";
     if (top.startsWith("edit:")) return "Edit order";
   }
   if (path === "/challans") {
     if (top === "new") return "New challan";
-    if (top === "types") return "Challan types";
+    if (top === "types") return "Challan settings";
     if (top === "type-new") return "Add challan type";
-    if (top.startsWith("type:")) return "Edit challan type";
+    if (top.startsWith("type:")) return "Challan type";
+    if (top.startsWith("type-edit:")) return "Edit challan type";
     if (/^(?:view|job):/.test(top)) return "Challan";
     if (/^(?:edit|job-edit):/.test(top)) return "Edit challan";
     if (top.startsWith("draft:")) return "Challan draft";
@@ -151,8 +154,18 @@ export function taskTabLabel(path: string, href: string): string | null {
     if (top.startsWith("edit:")) return "Edit job work";
   }
   if (path === "/masters") {
-    if (top === "form") return "Add master";
-    if (top.startsWith("form:")) return "Edit master";
+    const listKind = url.searchParams.get("list") ?? "company";
+    const item =
+      MASTER_LISTS.find((entry) => entry.kind === listKind) ?? MASTER_LISTS[0];
+    if (top === "new") return `Add ${item.singular}`;
+    if (top.startsWith("view:"))
+      return item.singular.slice(0, 1).toUpperCase() + item.singular.slice(1);
+    if (top.startsWith("edit:")) return `Edit ${item.singular}`;
+  }
+  if (path === "/color-recipes") {
+    if (top === "new") return "Add recipe";
+    if (top.startsWith("view:")) return "Color recipe";
+    if (top.startsWith("edit:")) return "Edit recipe";
   }
   if (path === "/users") {
     if (top === "new") return "Add user";

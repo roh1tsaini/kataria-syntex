@@ -68,7 +68,6 @@ const challanItem = object({
   skipTareIds: array(id).max(50).default([]),
   packType: zEnum(PACK_TYPES).default("box"),
   orderId: id.nullable().default(null),
-  orderLineId: id.nullable().default(null),
   lotId: id.nullable().default(null),
   /** Optional client grouping key so blank-lot boxes share one auto LOT. */
   lotKey: text(36).nullable().optional(),
@@ -94,10 +93,7 @@ export const challanFieldsSchema = challan.refine((value) => {
   // Paper alone: a print-only challan never touches an order or a lot.
   if (
     value.challanType === "custom" &&
-    value.rows.some(
-      (row) =>
-        row.orderId !== null || row.orderLineId !== null || row.lotId !== null,
-    )
+    value.rows.some((row) => row.orderId !== null || row.lotId !== null)
   )
     return false;
   return (
@@ -119,7 +115,7 @@ const save = {
 export const challanSaveSchema = object({
   ...save,
   draftId: id.nullable().optional(),
-  finishLineIds: array(id).max(100).optional().default([]),
+  finishOrderIds: array(id).max(100).optional().default([]),
   fields: challanFieldsSchema,
 });
 export const operationDeleteSchema = object({ revision });
@@ -148,7 +144,6 @@ const storedChallanItem = challanItem.extend({
   skipTareIds: array(id).max(50),
   packType: zEnum(PACK_TYPES),
   orderId: id.nullable(),
-  orderLineId: id.nullable(),
   lotId: id.nullable(),
 });
 
@@ -160,7 +155,7 @@ export const challanRecordSchema = challan.extend({
   challanNo: text(MAX_OPERATION_NUMBER_LENGTH).min(1),
   financialYear: text(16),
   reason: text(1000),
-  finishLineIds: array(id).max(100),
+  finishOrderIds: array(id).max(100),
   totalRows: zNumber(),
   totalBags: zNumber(),
 });
@@ -231,7 +226,6 @@ const draftRow = object({
   skipTareIds: array(id).max(50).default([]),
   packType: zEnum(PACK_TYPES).default("box"),
   orderId: draftNullableId.default(null),
-  orderLineId: draftNullableId.default(null),
   lotId: draftNullableId.default(null),
   lotKey: string().trim().max(36).nullable().optional(),
 });

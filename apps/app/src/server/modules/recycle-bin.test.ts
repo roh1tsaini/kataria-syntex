@@ -98,12 +98,13 @@ describe("listRecycleBinPage", () => {
     const now = new Date("2026-11-26T12:00:00.000Z");
     const orderRows: SqlRecord[] = Array.from({ length: 30 }, (_, index) => ({
       id: `ord-${String(index + 1).padStart(3, "0")}`,
-      number: 100 + index,
+      orderNo: `ORD-${100 + index}`,
+      denier: "150/48",
+      colorName: null,
       partyName: "Kataria Client",
       companyName: "Kataria Syntex",
       date: "2026-11-21",
       deletedAt: `2026-11-25T10:${String(59 - index).padStart(2, "0")}:00.000Z`,
-      lineCount: 2,
     }));
     const operationRows: SqlRecord[] = Array.from(
       { length: 25 },
@@ -520,12 +521,13 @@ describe("firm scoping in the recycle bin", () => {
     });
     const orderRow: SqlRecord = {
       id: "order-a",
-      number: 7,
+      orderNo: "ORD-7",
+      denier: "150/48",
+      colorName: null,
       partyName: "Firm A Party",
       companyName: "Firm A",
       date: "2026-11-21",
       deletedAt: "2026-11-25T10:00:00.000Z",
-      lineCount: 1,
     };
     const operationRow: SqlRecord = {
       id: "send-a",

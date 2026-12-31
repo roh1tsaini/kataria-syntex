@@ -354,53 +354,39 @@ describe("planPageTransition", () => {
     ).toEqual({ kind: "pop", resetScroll: false });
   });
 
-  test("a masters form sheet is not a page layer on phone or wide", () => {
+  test("masters tasks behave as standard work layers on phone and wide", () => {
     expect(
       planPageTransition(
         "/masters?list=company",
-        "/masters?list=company&task=form:test-company",
+        "/masters?list=company&task=view:test-company",
         phone,
       ),
-    ).toBeNull();
+    ).toEqual({ kind: "push", resetScroll: false });
     expect(
       planPageTransition(
-        "/masters?list=company&task=form:test-company",
+        "/masters?list=company&task=view:test-company",
+        "/masters?list=company&task=view:test-company,edit:test-company",
+        phone,
+      ),
+    ).toEqual({ kind: "push", resetScroll: false });
+    expect(
+      planPageTransition(
+        "/masters?list=company&task=view:test-company",
         "/masters?list=company",
         phone,
       ),
-    ).toBeNull();
+    ).toEqual({ kind: "pop", resetScroll: false });
     expect(
       planPageTransition(
         "/masters?list=company",
-        "/masters?list=company&task=form",
-        phone,
-      ),
-    ).toBeNull();
-    expect(
-      planPageTransition(
-        "/masters?list=company&task=form:test-company",
-        "/masters?list=company&task=form:test-party",
-        phone,
-      ),
-    ).toBeNull();
-    expect(
-      planPageTransition(
-        "/masters?list=company",
-        "/masters?list=company&task=form:test-company",
+        "/masters?list=company&task=view:test-company",
         wide,
       ),
-    ).toBeNull();
-    expect(
-      planPageTransition(
-        "/masters?list=company&task=form:test-company",
-        "/masters?list=company",
-        wide,
-      ),
-    ).toBeNull();
+    ).toEqual({ kind: "instant", resetScroll: false });
     // Leaving the register for another route is still a page change.
     expect(
       planPageTransition(
-        "/masters?list=company&task=form:test-company",
+        "/masters?list=company&task=view:test-company",
         "/orders",
         phone,
       ),
@@ -459,26 +445,23 @@ describe("parseTransitionLocation", () => {
     ).toBe(1);
   });
 
-  test("a masters form task stays outside the page layers in both parsers", () => {
-    for (const href of [
-      "/masters?list=company&task=form:test-company",
-      "/masters?list=company&task=form",
-      "/masters?list=company&task=form%3Atest-company",
-      "/masters?list=company&ta%73k=form:test-company",
-    ]) {
-      expect(parseTransitionLocation(href)).toEqual({
-        pathname: "/masters",
-        layerKey: "/masters|s=|t=",
-        depth: 0,
-      });
-    }
+  test("masters task parts parse as normal work layers", () => {
     expect(
-      planPageTransition(
-        "/masters?list=company",
-        "/masters?list=company&ta%73k=form:test-company",
-        { phone: true, reduced: false },
+      parseTransitionLocation("/masters?list=company&task=view:test-company"),
+    ).toEqual({
+      pathname: "/masters",
+      layerKey: "/masters|s=|t=view:test-company",
+      depth: 1,
+    });
+    expect(
+      parseTransitionLocation(
+        "/masters?list=company&task=view:test-company,edit:test-company",
       ),
-    ).toBeNull();
+    ).toEqual({
+      pathname: "/masters",
+      layerKey: "/masters|s=|t=view:test-company,edit:test-company",
+      depth: 2,
+    });
   });
 
   test("matches new URL on encoded dot-segments", () => {

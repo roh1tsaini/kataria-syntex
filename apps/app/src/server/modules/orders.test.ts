@@ -1,26 +1,39 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
+import { challanRecordSchema } from "@kataria-syntex/shared/challan";
+import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
+import { financialYearKey } from "@kataria-syntex/shared/print-format";
+import { indiaToday } from "@kataria-syntex/shared/india-time";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import {
   changeOrderStatus,
   createOrder,
   deleteOrder,
+  saveOrderNumbering,
   updateOrder,
 } from "./orders-actions";
-import { checkDuplicateOrders, listOrderOptions, listOrders } from "./orders";
+import {
+  checkDuplicateOrders,
+  getOrder,
+  getOrderNumbering,
+  listOrderOptions,
+  listOrders,
+} from "./orders";
 
 type Row = Record<string, string | number | null>;
 type Step = { query: RegExp; rows?: Row[]; inspect?: (query: string) => void };
+
 function database(steps: Step[]) {
   let cursor = 0;
+  const queries: string[] = [];
   const client = connect({
     host: "database.example.invalid",
     username: "test",
     password: "test",
     database: "test",
     fetch: async (_url, init) => {
-      const body: unknown = JSON.parse(init?.body ?? "{}");
+      const body: unknown = JSON.parse(String(init?.body ?? "{}"));
       if (
         !body ||
         typeof body !== "object" ||
@@ -29,8 +42,9 @@ function database(steps: Step[]) {
       )
         throw new Error("invalid_test_request");
       const query = body.query;
+      queries.push(query);
       const step = steps[cursor++];
-      if (!step) throw new Error(`Unexpected query: ${query}`);
+      if (!step) throw new Error(`Unexpected query #${cursor}: ${query}`);
       expect(query).toMatch(step.query);
       step.inspect?.(query);
       const rows = step.rows ?? [];
@@ -48,9 +62,13 @@ function database(steps: Step[]) {
         }
       }
       parts.push(rawSelect.slice(start));
-      const fields = parts.map(
-        (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
-      );
+      const fields = parts.map((field) => {
+        const trimmed = field.trim();
+        const alias = /\bas\s+`([^`]+)`$/i.exec(trimmed)?.[1];
+        if (alias) return alias;
+        if (trimmed === "`colors`.`name`") return "color_name";
+        return [...trimmed.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? trimmed;
+      });
       return Response.json(
         {
           rows: rows.map((row) =>
@@ -70,9 +88,11 @@ function database(steps: Step[]) {
   });
   return {
     db: drizzle({ client }),
+    queries,
     done: () => expect(cursor).toBe(steps.length),
   };
 }
+
 const auth = fixtureAuth("user");
 const start: Step[] = [
   { query: /^BEGIN$/ },
@@ -82,40 +102,123 @@ const start: Step[] = [
   })),
 ];
 const rollback: Step = { query: /^ROLLBACK$/ };
+const commit: Step = { query: /^COMMIT$/ };
 const historyInsert: Step = { query: /^insert into `change_history`/ };
-const input = {
-  companyId: "company",
-  date: "2026-11-01",
-  dueDate: null,
-  partyId: "party",
-  deliveryLocationId: null,
-  notes: null,
-  lines: [
-    {
-      denier: "75D",
-      colorId: null,
-      jobWorkerId: null,
-      targetKg: null,
-      targetCones: null,
-    },
-  ],
-};
-const operation = {
-  id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b4",
-  createdAt: new Date().toISOString(),
-};
-const recalcEmptySteps: Step[] = [
-  { query: /^select .* from `order_lines` inner join `orders`/, rows: [] },
-  { query: /^delete from `order_line_progress`/ },
-];
 const operationStart: Step[] = [
   { query: /^select .* from `stock_operations`.*for update$/ },
   { query: /^insert into `stock_operations`/ },
 ];
+const timestamp = "2026-11-01T00:00:00.000Z";
+
+const entry = {
+  partyId: "party",
+  deliveryLocationId: null,
+  dueDate: null,
+  denier: "75D",
+  colorId: null,
+  jobWorkerId: null,
+  targetKg: null,
+  targetCones: null,
+  notes: null,
+};
+
+const createInput = {
+  companyId: "company",
+  date: "2026-11-01",
+  orders: [entry],
+};
+
+const operation = {
+  id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b4",
+  createdAt: new Date().toISOString(),
+};
+
+function orderRow(
+  id: string,
+  number: number,
+  status = "open",
+  overrides: Partial<Row> = {},
+): Row {
+  return {
+    id,
+    company_id: "company",
+    order_no: `ORD-${number}`,
+    number,
+    date: "2026-11-01",
+    due_date: null,
+    party_id: "party",
+    delivery_location_id: null,
+    delivery_location_address: null,
+    denier: "75D",
+    color_id: null,
+    job_worker_id: null,
+    target_kg: null,
+    target_cones: null,
+    notes: null,
+    status,
+    status_reason: null,
+    status_changed_at: null,
+    finished_by: null,
+    revision: 1,
+    sent_cones: 0,
+    sent_kg: 0,
+    to_send_cones: null,
+    to_send_kg: null,
+    pending_cones: 0,
+    pending_kg: 0,
+    good_cones: 0,
+    good_kg: 0,
+    ready_cones: 0,
+    ready_kg: 0,
+    rejected_cones: 0,
+    rejected_open_cones: 0,
+    lost_cones: 0,
+    lost_kg: 0,
+    delivered_cones: 0,
+    delivered_kg: 0,
+    weighed_sent_kg: null,
+    weighed_returned_kg: null,
+    counted: 1,
+    has_return: 0,
+    has_open_lot: 0,
+    need_to_send: 1,
+    need_at_worker: 0,
+    need_ready: 0,
+    stage:
+      status === "cancelled"
+        ? "cancelled"
+        : status === "completed"
+          ? "finished"
+          : "not_sent",
+    created_by: "user",
+    created_at: timestamp,
+    updated_at: timestamp,
+    deleted_at: null,
+    ...overrides,
+  };
+}
+
+const partyRead: Step = {
+  query: /^select .* from `parties`/,
+  rows: [{ id: "party", name: "Customer" }],
+};
+
 const orderLock: Step = {
   query: /^select .* from `orders`.*for update$/,
-  rows: [{ id: "order", revision: 2 }],
+  rows: [orderRow("order", 1, "open", { revision: 2 })],
 };
+
+const recalcEmptySteps: Step[] = [
+  {
+    query: /^select .* from `orders` where/,
+    rows: [
+      { id: "order", status: "open", target_cones: null, target_kg: null },
+    ],
+  },
+  { query: /^select .* from `job_work_lot_orders`/, rows: [] },
+  { query: /^select .* from `delivery_lines`/, rows: [] },
+  { query: /^update `orders` set / },
+];
 
 describe("order transactions", () => {
   test("unknown denier rolls back before allocating an order number", async () => {
@@ -130,14 +233,15 @@ describe("order transactions", () => {
       rollback,
     ]);
     await expect(
-      createOrder(fixture.db, auth, input, operation),
+      createOrder(fixture.db, auth, createInput, operation),
     ).rejects.toMatchObject({
       code: "invalid_request",
       status: 400,
-      field: "lines",
+      field: "orders",
     });
     fixture.done();
   });
+
   test("unknown job worker rolls back before allocating an order number", async () => {
     const fixture = database([
       ...start,
@@ -163,18 +267,19 @@ describe("order transactions", () => {
         fixture.db,
         auth,
         {
-          ...input,
-          lines: [{ ...input.lines[0], jobWorkerId: "missing-worker" }],
+          ...createInput,
+          orders: [{ ...entry, jobWorkerId: "missing-worker" }],
         },
         operation,
       ),
     ).rejects.toMatchObject({
       code: "invalid_request",
       status: 400,
-      field: "lines",
+      field: "orders",
     });
     fixture.done();
   });
+
   test("foreign delivery location rolls back before allocating an order number", async () => {
     const fixture = database([
       ...start,
@@ -201,7 +306,10 @@ describe("order transactions", () => {
       createOrder(
         fixture.db,
         auth,
-        { ...input, deliveryLocationId: "foreign" },
+        {
+          ...createInput,
+          orders: [{ ...entry, deliveryLocationId: "foreign" }],
+        },
         operation,
       ),
     ).rejects.toMatchObject({
@@ -211,6 +319,56 @@ describe("order transactions", () => {
     });
     fixture.done();
   });
+
+  test("bad later entry in a multi-order save rolls back with no number taken", async () => {
+    const fixture = database([
+      ...start,
+      ...operationStart,
+      {
+        query: /^select .* from `companies`.*for update$/,
+        rows: [{ id: "company" }],
+      },
+      { query: /^select .* from `qualities`/, rows: [{ name: "75D" }] },
+      {
+        query: /^select .* from `parties`.*for update$/,
+        rows: [{ id: "party" }],
+      },
+      {
+        query: /^select .* from `colors`/,
+        rows: [],
+      },
+      rollback,
+    ]);
+    await expect(
+      createOrder(
+        fixture.db,
+        auth,
+        {
+          companyId: "company",
+          date: "2026-11-01",
+          orders: [
+            { ...entry, denier: "75D" },
+            { ...entry, denier: "75D", colorId: "missing-color" },
+          ],
+        },
+        operation,
+      ),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      status: 400,
+      field: "orders",
+    });
+    expect(
+      fixture.queries.some((query) =>
+        query.includes("from `operation_sequences`"),
+      ),
+    ).toBe(false);
+    expect(
+      fixture.queries.some((query) => query.startsWith("insert into `orders`")),
+    ).toBe(false);
+    fixture.done();
+  });
+
   test("order actions reject an order from another firm", async () => {
     const wrongLock: Step = {
       query: /^select .* from `orders`.*for update$/,
@@ -221,21 +379,23 @@ describe("order transactions", () => {
     const update = database([...start, wrongLock, rollback]);
     await expect(
       updateOrder(update.db, auth, "firm-b", "order", {
-        ...input,
+        date: "2026-11-01",
+        ...entry,
         revision: 2,
       }),
     ).rejects.toMatchObject({ code: "not_found", status: 404 });
     update.done();
+
     const status = database([...start, wrongLock, rollback]);
     await expect(
       changeOrderStatus(status.db, auth, "firm-b", "order", {
-        target: "order",
         status: "completed",
         reason: null,
         revision: 2,
       }),
     ).rejects.toMatchObject({ code: "not_found", status: 404 });
     status.done();
+
     const deletion = database([...start, wrongLock, rollback]);
     await expect(
       deleteOrder(deletion.db, auth, "firm-b", "order", 2),
@@ -247,27 +407,537 @@ describe("order transactions", () => {
     const update = database([...start, orderLock, rollback]);
     await expect(
       updateOrder(update.db, auth, "company", "order", {
-        ...input,
+        date: "2026-11-01",
+        ...entry,
         revision: 1,
       }),
     ).rejects.toMatchObject({ code: "order_revision_conflict", status: 409 });
     update.done();
+
     const status = database([...start, orderLock, rollback]);
     await expect(
       changeOrderStatus(status.db, auth, "company", "order", {
-        target: "order",
         status: "completed",
         reason: null,
         revision: 1,
       }),
     ).rejects.toMatchObject({ code: "order_revision_conflict", status: 409 });
     status.done();
+
     const deletion = database([...start, orderLock, rollback]);
     await expect(
       deleteOrder(deletion.db, auth, "company", "order", 1),
     ).rejects.toMatchObject({ code: "order_revision_conflict", status: 409 });
     deletion.done();
   });
+
+  test("multi-order create takes consecutive numbers, advances both counters, and replays or conflicts on operation", async () => {
+    let requestHash = "";
+    const batchInput = {
+      companyId: "company",
+      date: "2026-11-01",
+      orders: [
+        { ...entry, targetCones: 10 },
+        { ...entry, targetCones: 20 },
+        { ...entry, targetCones: 30 },
+      ],
+    };
+    const fixture = database([
+      ...start,
+      { query: /^select .* from `stock_operations`.*for update$/ },
+      {
+        query: /^insert into `stock_operations`/,
+        inspect: (query) => {
+          requestHash = query.match(/[a-f0-9]{64}/)?.[0] ?? "";
+        },
+      },
+      {
+        query: /^select .* from `companies`.*for update$/,
+        rows: [{ id: "company" }],
+      },
+      { query: /^select .* from `qualities`/, rows: [{ name: "75D" }] },
+      {
+        query: /^select .* from `parties`.*for update$/,
+        rows: [{ id: "party" }],
+      },
+      { query: /^select .* from `order_numbering`.*for update$/, rows: [] },
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+        rows: [{ next_number: 5 }],
+      },
+      {
+        query: /^insert into `operation_sequences`.*greatest/i,
+        inspect: (query) => {
+          expect(query).toContain("'ORDER'");
+          expect(query).toContain("''");
+          expect(query).toContain("'2026-27'");
+          expect(query).toContain(", 8");
+        },
+      },
+      {
+        query: /^insert into `orders`/,
+        inspect: (query) => {
+          expect(query).toContain("'ORD-5'");
+          expect(query).toContain("'ORD-6'");
+          expect(query).toContain("'ORD-7'");
+        },
+      },
+      partyRead,
+      historyInsert,
+      { query: /^update `stock_operations`/ },
+      commit,
+    ]);
+    const saved = await createOrder(fixture.db, auth, batchInput, operation);
+    expect(saved.orders.map((order) => order.orderNo)).toEqual([
+      "ORD-5",
+      "ORD-6",
+      "ORD-7",
+    ]);
+    expect(saved.orders.map((order) => order.targetCones)).toEqual([
+      10, 20, 30,
+    ]);
+    fixture.done();
+
+    const receipt = {
+      created_at: operation.createdAt,
+      scope: "order_create",
+      request_hash: requestHash,
+      state: "committed",
+      result_version: 1,
+      result: JSON.stringify(saved),
+    };
+    const replay = database([
+      ...start,
+      {
+        query: /^select .* from `stock_operations`.*for update$/,
+        rows: [receipt],
+      },
+      commit,
+    ]);
+    expect(await createOrder(replay.db, auth, batchInput, operation)).toEqual(
+      saved,
+    );
+    replay.done();
+
+    const conflict = database([
+      ...start,
+      {
+        query: /^select .* from `stock_operations`.*for update$/,
+        rows: [receipt],
+      },
+      rollback,
+    ]);
+    await expect(
+      createOrder(
+        conflict.db,
+        auth,
+        { ...batchInput, date: "2026-11-02" },
+        operation,
+      ),
+    ).rejects.toMatchObject({ code: "operation_conflict", status: 409 });
+    conflict.done();
+  });
+
+  test("concurrent creates serialize under the company row lock and get non-overlapping numbers", async () => {
+    let companyLocked = false;
+    let waitForFirstRelease!: () => void;
+    let releaseFirst = () => {};
+    let nextNumber = 1;
+    const allocated: string[] = [];
+    const sessionLock = new Map<string, number>();
+    let sessionSeq = 0;
+
+    // Simulates TiDB's FOR UPDATE lock on `companies`: only one transaction holds it at a time.
+    const client = connect({
+      host: "database.example.invalid",
+      username: "test",
+      password: "test",
+      database: "test",
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          query: string;
+        };
+        const query = body.query;
+        const incomingSession = init?.headers?.["TiDB-Session"];
+        const session =
+          typeof incomingSession === "string" && incomingSession !== ""
+            ? incomingSession
+            : `concurrent-${++sessionSeq}`;
+
+        if (/^select .* from `companies`.*for update$/.test(query)) {
+          while (companyLocked) {
+            await new Promise<void>((resolve) => {
+              waitForFirstRelease = resolve;
+            });
+          }
+          companyLocked = true;
+          sessionLock.set(session, 1);
+          return Response.json(
+            {
+              rows: [["company"]],
+              types: [{ name: "id", type: "VARCHAR" }],
+              rowsAffected: 1,
+            },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        if (query === "COMMIT" || query === "ROLLBACK") {
+          if (sessionLock.has(session)) {
+            sessionLock.delete(session);
+            companyLocked = false;
+            releaseFirst();
+            waitForFirstRelease?.();
+          }
+          return Response.json(
+            { rows: [], types: [], rowsAffected: 0 },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        if (/^select `next_number` from `operation_sequences`/.test(query)) {
+          return Response.json(
+            {
+              rows: [[String(nextNumber)]],
+              types: [{ name: "next_number", type: "INT" }],
+              rowsAffected: 1,
+            },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        if (/^insert into `operation_sequences`.*greatest/i.test(query)) {
+          const matches = [...query.matchAll(/, (\d+)\)/g)];
+          const updated = Number(matches.at(-1)?.[1] ?? nextNumber);
+          nextNumber = Math.max(nextNumber, updated);
+          // Yield while holding the company lock so the second save collides if unlocked.
+          await new Promise<void>((resolve) => {
+            if (allocated.length === 0) {
+              releaseFirst = resolve;
+              setTimeout(resolve, 10);
+            } else {
+              resolve();
+            }
+          });
+          return Response.json(
+            { rows: [], types: [], rowsAffected: 1 },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        if (/^insert into `orders`/.test(query)) {
+          for (const match of query.matchAll(/'(ORD-\d+)'/g)) {
+            if (match[1]) allocated.push(match[1]);
+          }
+          return Response.json(
+            { rows: [], types: [], rowsAffected: 1 },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        if (/^select .* from `users`/.test(query)) {
+          return Response.json(
+            {
+              rows: [
+                [
+                  auth.userId,
+                  "Test user",
+                  "+910000000001",
+                  "test@example.com",
+                  "active",
+                  "1",
+                ],
+              ],
+              types: [
+                { name: "id", type: "VARCHAR" },
+                { name: "name", type: "VARCHAR" },
+                { name: "phone", type: "VARCHAR" },
+                { name: "email", type: "VARCHAR" },
+                { name: "status", type: "VARCHAR" },
+                { name: "auth_version", type: "INT" },
+              ],
+              rowsAffected: 1,
+            },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        if (/^select .* from `devices`/.test(query)) {
+          return Response.json(
+            {
+              rows: [["test-device", null, timestamp]],
+              types: [
+                { name: "id", type: "VARCHAR" },
+                { name: "revoked_at", type: "VARCHAR" },
+                { name: "last_seen_at", type: "VARCHAR" },
+              ],
+              rowsAffected: 1,
+            },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        if (/^select .* from `sessions`/.test(query)) {
+          return Response.json(
+            {
+              rows: [["test-session", null, "2099-01-01T00:00:00.000Z"]],
+              types: [
+                { name: "id", type: "VARCHAR" },
+                { name: "revoked_at", type: "VARCHAR" },
+                { name: "expires_at", type: "VARCHAR" },
+              ],
+              rowsAffected: 1,
+            },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        if (/^select .* from `qualities`/.test(query)) {
+          return Response.json(
+            {
+              rows: [["75D"]],
+              types: [{ name: "name", type: "VARCHAR" }],
+              rowsAffected: 1,
+            },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        if (/^select .* from `parties`/.test(query)) {
+          const checkingDeleted = query.includes("`deleted_at`");
+          return Response.json(
+            {
+              rows: [checkingDeleted ? ["party", null] : ["party", "Customer"]],
+              types: checkingDeleted
+                ? [
+                    { name: "id", type: "VARCHAR" },
+                    { name: "deleted_at", type: "VARCHAR" },
+                  ]
+                : [
+                    { name: "id", type: "VARCHAR" },
+                    { name: "name", type: "VARCHAR" },
+                  ],
+              rowsAffected: 1,
+            },
+            { headers: { "TiDB-Session": session } },
+          );
+        }
+        return Response.json(
+          { rows: [], types: [], rowsAffected: 1 },
+          { headers: { "TiDB-Session": session } },
+        );
+      },
+    });
+    const db = drizzle({ client });
+    const [first, second] = await Promise.all([
+      createOrder(
+        db,
+        auth,
+        {
+          companyId: "company",
+          date: "2026-11-01",
+          orders: [entry, entry],
+        },
+        {
+          id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b1",
+          createdAt: operation.createdAt,
+        },
+      ),
+      createOrder(
+        db,
+        auth,
+        {
+          companyId: "company",
+          date: "2026-11-01",
+          orders: [entry, entry],
+        },
+        {
+          id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b2",
+          createdAt: operation.createdAt,
+        },
+      ),
+    ]);
+    const numbers = [
+      ...first.orders.map((order) => order.orderNo),
+      ...second.orders.map((order) => order.orderNo),
+    ].sort();
+    expect(numbers).toEqual(["ORD-1", "ORD-2", "ORD-3", "ORD-4"]);
+    expect(allocated.sort()).toEqual(["ORD-1", "ORD-2", "ORD-3", "ORD-4"]);
+  });
+
+  test("saveOrderNumbering refuses used numbers including Recycle bin rows and records history on valid updates", async () => {
+    const today = indiaToday();
+    const year = financialYearKey(today);
+    const refused = database([
+      ...start,
+      {
+        query: /^select .* from `companies`.*for update$/,
+        rows: [{ id: "company" }],
+      },
+      { query: /^select .* from `order_numbering`.*for update$/, rows: [] },
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+        rows: [{ next_number: 5 }],
+      },
+      {
+        query:
+          /^select `order_no`, `date` from `orders` where `orders`\.`company_id` = 'company'$/,
+        inspect: (query) => expect(query).not.toContain("deleted_at"),
+        rows: [{ order_no: "PO-10", date: today }],
+      },
+      rollback,
+    ]);
+    await expect(
+      saveOrderNumbering(refused.db, auth, {
+        companyId: "company",
+        prefix: "PO-",
+        suffix: "",
+        resetOnFinancialYear: false,
+        nextNumber: 10,
+      }),
+    ).rejects.toMatchObject({ code: "order_number_used", status: 409 });
+    refused.done();
+
+    const updated = database([
+      ...start,
+      {
+        query: /^select .* from `companies`.*for update$/,
+        rows: [{ id: "company" }],
+      },
+      { query: /^select .* from `order_numbering`.*for update$/, rows: [] },
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+        rows: [{ next_number: 5 }],
+      },
+      {
+        query:
+          /^select `order_no`, `date` from `orders` where `orders`\.`company_id` = 'company'$/,
+        rows: [{ order_no: "PO-10", date: today }],
+      },
+      {
+        query: /^insert into `order_numbering`/,
+        inspect: (query) => {
+          expect(query).toContain("'PO-'");
+          expect(query).toContain("'/A'");
+        },
+      },
+      {
+        query: /^insert into `operation_sequences`/,
+        inspect: (query) => {
+          expect(query).toContain("'ORDER'");
+          expect(query).toContain("''");
+          expect(query).toContain(`'${year}'`);
+          expect(query).toContain(", 11");
+          expect(query).not.toMatch(/greatest/i);
+        },
+      },
+      historyInsert,
+      commit,
+    ]);
+    await expect(
+      saveOrderNumbering(updated.db, auth, {
+        companyId: "company",
+        prefix: "PO-",
+        suffix: "/A",
+        resetOnFinancialYear: false,
+        nextNumber: 11,
+      }),
+    ).resolves.toEqual({
+      prefix: "PO-",
+      suffix: "/A",
+      resetOnFinancialYear: false,
+      nextNumber: 11,
+      nextOrderNo: "PO-11/A",
+    });
+    updated.done();
+  });
+
+  test("yearly restart on 1 April reads the right financial year counter and advances both counters", async () => {
+    const preApril = database([
+      {
+        query: /^select `next_number` from `operation_sequences`/,
+        inspect: (query) => expect(query).toContain("''"),
+        rows: [{ next_number: 25 }],
+      },
+      {
+        query: /^select `next_number` from `operation_sequences`/,
+        inspect: (query) => expect(query).toContain("'2026-27'"),
+        rows: [{ next_number: 9 }],
+      },
+      {
+        query: /^select .* from `order_numbering`/,
+        rows: [
+          {
+            company_id: "company",
+            prefix: "ORD",
+            suffix: "",
+            reset_on_financial_year: 1,
+            updated_at: timestamp,
+          },
+        ],
+      },
+    ]);
+    await expect(
+      getOrderNumbering(preApril.db, "company", "2027-03-31"),
+    ).resolves.toEqual({
+      prefix: "ORD",
+      suffix: "",
+      resetOnFinancialYear: true,
+      nextNumber: 9,
+      nextOrderNo: "ORD-9",
+    });
+    preApril.done();
+
+    const newYear = database([
+      ...start,
+      ...operationStart,
+      {
+        query: /^select .* from `companies`.*for update$/,
+        rows: [{ id: "company" }],
+      },
+      { query: /^select .* from `qualities`/, rows: [{ name: "75D" }] },
+      {
+        query: /^select .* from `parties`.*for update$/,
+        rows: [{ id: "party" }],
+      },
+      {
+        query: /^select .* from `order_numbering`.*for update$/,
+        rows: [
+          {
+            company_id: "company",
+            prefix: "ORD",
+            suffix: "",
+            reset_on_financial_year: 1,
+            updated_at: timestamp,
+          },
+        ],
+      },
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+        inspect: (query) => expect(query).toContain("'2027-28'"),
+        rows: [{ next_number: 1 }],
+      },
+      {
+        query: /^insert into `operation_sequences`.*greatest/i,
+        inspect: (query) => {
+          expect(query).toContain("''");
+          expect(query).toContain("'2027-28'");
+          expect(query).toContain(", 2");
+        },
+      },
+      {
+        query: /^insert into `orders`/,
+        inspect: (query) => expect(query).toContain("'ORD-1'"),
+      },
+      partyRead,
+      historyInsert,
+      { query: /^update `stock_operations`/ },
+      commit,
+    ]);
+    const created = await createOrder(
+      newYear.db,
+      auth,
+      { companyId: "company", date: "2027-04-01", orders: [entry] },
+      {
+        id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b9",
+        createdAt: operation.createdAt,
+      },
+    );
+    expect(created.orders[0]?.orderNo).toBe("ORD-1");
+    newYear.done();
+  });
+
   test("list counts join parties only when searching words", async () => {
     const fixture = database([
       {
@@ -294,6 +964,7 @@ describe("order transactions", () => {
     expect(result.orders).toEqual([]);
     fixture.done();
   });
+
   test("list counts all statuses while applying status to rows", async () => {
     const fixture = database([
       {
@@ -330,42 +1001,6 @@ describe("order transactions", () => {
   });
 });
 
-const timestamp = "2026-11-01T00:00:00.000Z";
-function orderRow(id: string, number: number, status = "open"): Row {
-  return {
-    id,
-    number,
-    status,
-    company_id: "company",
-    party_id: "party",
-    date: "2026-11-01",
-    revision: 1,
-    created_by: "user",
-    created_at: timestamp,
-    updated_at: timestamp,
-  };
-}
-function lineRow(
-  id: string,
-  orderId: string,
-  position: number,
-  status: string,
-): Row {
-  return {
-    id,
-    order_id: orderId,
-    position,
-    status,
-    denier: "75D",
-    created_at: timestamp,
-    updated_at: timestamp,
-  };
-}
-const partyRead: Step = {
-  query: /^select .* from `parties`/,
-  rows: [{ id: "party", name: "Customer" }],
-};
-
 describe("order reads and transitions", () => {
   test("lists slim picker options with one company-scoped read", async () => {
     const fixture = database([
@@ -375,16 +1010,21 @@ describe("order reads and transitions", () => {
           {
             ...orderRow("found", 1),
             name: "Customer",
-            denier: "75D",
             color_id: "color-1",
+            color_name: "Maroon",
           },
-          { ...orderRow("missing", 2), name: null, denier: null },
+          {
+            ...orderRow("missing", 2),
+            name: null,
+            color_id: null,
+            color_name: null,
+          },
         ],
         inspect: (query) => {
           expect(query).toContain("company_id");
           expect(query).toContain("'company'");
-          expect(query).toContain("left join `order_lines`");
-          expect(query).toContain("position` = 0");
+          expect(query).toContain("left join `colors`");
+          expect(query).not.toContain("order_lines");
         },
       },
     ]);
@@ -396,17 +1036,21 @@ describe("order reads and transitions", () => {
       orders: [
         {
           id: "found",
-          number: 1,
+          orderNo: "ORD-1",
           partyId: "party",
           partyName: "Customer",
-          firstLine: { denier: "75D", colorId: "color-1" },
+          denier: "75D",
+          colorId: "color-1",
+          colorName: "Maroon",
         },
         {
           id: "missing",
-          number: 2,
+          orderNo: "ORD-2",
           partyId: "party",
           partyName: "Unknown party",
-          firstLine: null,
+          denier: "75D",
+          colorId: null,
+          colorName: null,
         },
       ],
       nextCursor: null,
@@ -419,8 +1063,8 @@ describe("order reads and transitions", () => {
     const rows = Array.from({ length: 51 }, (_, index) => ({
       ...orderRow(`order-${String(index).padStart(2, "0")}`, index + 1),
       name: "Customer",
-      denier: "75D",
       color_id: null,
+      color_name: null,
     }));
     const firstFixture = database([
       {
@@ -478,7 +1122,7 @@ describe("order reads and transitions", () => {
   });
 
   test.each([50, 51])(
-    "paginates %i rows at the fiftieth order",
+    "paginates %i rows at the fiftieth order without extra hydration reads",
     async (count) => {
       const rows = Array.from({ length: count }, (_, index) =>
         orderRow(`order-${String(index).padStart(2, "0")}`, index + 1),
@@ -493,9 +1137,6 @@ describe("order reads and transitions", () => {
           rows,
           inspect: (query) => expect(query).toMatch(/limit 51$/),
         },
-        { query: /^select .* from `order_lines`/ },
-        { query: /^select .* from `job_work_lot_orders`/ },
-        { query: /^select .* from `delivery_lines`/ },
       ]);
       const result = await listOrders(fixture.db, { companyId: "company" });
       expect(result.orders).toHaveLength(50);
@@ -506,83 +1147,32 @@ describe("order reads and transitions", () => {
     },
   );
 
-  test("joined colors and missing lookups preserve order details", async () => {
-    const fixture = database([
-      {
-        query: /^select .* from `orders`/,
-        rows: [{ status: "open", "count(*)": 2 }],
-      },
-      {
-        query: /^select .* from `orders`/,
-        rows: [
-          { ...orderRow("found", 1), name: "Customer" },
-          orderRow("missing", 2),
-        ],
-        inspect: (q) => expect(q).toContain("left join `parties`"),
-      },
-      {
-        query: /^select .* from `order_lines`/,
-        rows: [
-          {
-            ...lineRow("colored", "found", 0, "open"),
-            color_id: "color",
-            joined_color_id: "color",
-            joined_color_name: "Blue",
-          },
-          {
-            ...lineRow("missing-color", "missing", 0, "open"),
-            color_id: "gone",
-          },
-        ],
-        inspect: (q) => {
-          expect(q).toContain("left join `colors`");
-          expect(q).not.toContain("`recipe`");
-        },
-      },
-      { query: /^select .* from `job_work_lot_orders`/ },
-      { query: /^select .* from `delivery_lines`/ },
-      { query: /^select .* from `job_work_lot_orders`/ },
-      { query: /^select .* from `delivery_lines`/ },
-    ]);
-    const result = await listOrders(fixture.db, { companyId: "company" });
-    expect(result.orders[0]).toMatchObject({
-      partyName: "Customer",
-      lines: [
-        {
-          colorName: "Blue",
-        },
-      ],
-    });
-    expect(result.orders[1]).toMatchObject({
-      partyName: "Unknown party",
-      lines: [
-        {
-          colorId: "gone",
-          colorName: null,
-        },
-      ],
-    });
-    fixture.done();
-  });
-
-  test("duplicate check includes active lines only and excludes the requested order", async () => {
+  test("duplicate check includes open orders only and excludes the requested order", async () => {
     const fixture = database([
       {
         query: /^select .* from `orders`/,
         rows: [
-          orderRow("mixed", 1, "open"),
-          orderRow("blank-color", 2),
-          orderRow("excluded", 3),
+          {
+            id: "open-1",
+            order_no: "ORD-1",
+            date: "2026-11-01",
+            denier: "75D",
+            color_id: null,
+            name: null,
+            status: "open",
+          },
+          {
+            id: "excluded",
+            order_no: "ORD-3",
+            date: "2026-11-01",
+            denier: "75D",
+            color_id: null,
+            name: null,
+            status: "open",
+          },
         ],
-      },
-      {
-        query: /^select .* from `order_lines`/,
-        rows: [
-          lineRow("active", "mixed", 0, "open"),
-          lineRow("done", "mixed", 1, "completed"),
-          lineRow("blank", "blank-color", 0, "open"),
-        ],
-        inspect: (query) => expect(query).not.toContain("'excluded'"),
+        inspect: (query) =>
+          expect(query).toContain("`orders`.`status` = 'open'"),
       },
     ]);
     const result = await checkDuplicateOrders(fixture.db, {
@@ -593,17 +1183,8 @@ describe("order reads and transitions", () => {
     });
     expect(result).toEqual([
       {
-        orderId: "mixed",
-        orderNumber: 1,
-        date: "2026-11-01",
-        denier: "75D",
-        colorId: null,
-        colorName: null,
-        status: "open",
-      },
-      {
-        orderId: "blank-color",
-        orderNumber: 2,
+        orderId: "open-1",
+        orderNo: "ORD-1",
         date: "2026-11-01",
         denier: "75D",
         colorId: null,
@@ -611,31 +1192,6 @@ describe("order reads and transitions", () => {
         status: "open",
       },
     ]);
-    fixture.done();
-  });
-
-  test("cancelling a partially completed order requires a scope", async () => {
-    const lines = [
-      lineRow("done", "order", 0, "completed"),
-      lineRow("open", "order", 1, "open"),
-    ];
-    const fixture = database([
-      ...start,
-      {
-        query: /^select .* from `orders`.*for update$/,
-        rows: [orderRow("order", 1, "open")],
-      },
-      { query: /^select .* from `order_lines`/, rows: lines },
-      rollback,
-    ]);
-    await expect(
-      changeOrderStatus(fixture.db, auth, "company", "order", {
-        target: "order",
-        status: "cancelled",
-        reason: null,
-        revision: 1,
-      }),
-    ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
     fixture.done();
   });
 
@@ -657,9 +1213,6 @@ describe("order reads and transitions", () => {
           expect(query).toContain("`orders`.`due_date` > '2026-11-10'");
         },
       },
-      { query: /^select .* from `order_lines`/ },
-      { query: /^select .* from `job_work_lot_orders`/ },
-      { query: /^select .* from `delivery_lines`/ },
     ]);
     const duePage = await listOrders(dueFixture.db, {
       companyId: "company",
@@ -702,9 +1255,6 @@ describe("order reads and transitions", () => {
           );
         },
       },
-      { query: /^select .* from `order_lines`/ },
-      { query: /^select .* from `job_work_lot_orders`/ },
-      { query: /^select .* from `delivery_lines`/ },
     ]);
     const prevPage = await listOrders(prevFixture.db, {
       companyId: "company",
@@ -724,997 +1274,363 @@ describe("order reads and transitions", () => {
     });
     prevFixture.done();
   });
-});
 
-test("a line status no-op is rejected without writes", async () => {
-  const lines = [lineRow("line", "order", 0, "open")];
-  const fixture = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [orderRow("order", 1)],
-    },
-    { query: /^select .* from `order_lines`/, rows: lines },
-    rollback,
-  ]);
-  await expect(
-    changeOrderStatus(fixture.db, auth, "company", "order", {
-      target: "line",
-      lineId: "line",
-      status: "open",
-      reason: null,
-      revision: 1,
-    }),
-  ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
-  fixture.done();
-});
-
-test("cancelling a completed line directly is rejected without writes", async () => {
-  const lines = [lineRow("line", "order", 0, "completed")];
-  const fixture = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [orderRow("order", 1, "completed")],
-    },
-    { query: /^select .* from `order_lines`/, rows: lines },
-    rollback,
-  ]);
-  await expect(
-    changeOrderStatus(fixture.db, auth, "company", "order", {
-      target: "line",
-      lineId: "line",
-      status: "cancelled",
-      reason: "reason",
-      revision: 1,
-    }),
-  ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
-  fixture.done();
-});
-
-test("deleting an order increments its revision", async () => {
-  const fixture = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [orderRow("order", 1)],
-    },
-    {
-      query: /^update `orders`/,
-      inspect: (query) => {
-        expect(query).toMatch(/`deleted_at` = '[^']+'/);
-        expect(query).toContain("`revision` = 2");
-      },
-    },
-    historyInsert,
-    { query: /^COMMIT$/ },
-  ]);
-  await deleteOrder(fixture.db, auth, "company", "order", 1);
-  fixture.done();
-});
-
-test("create allocates a number and replays or conflicts on the operation", async () => {
-  let requestHash = "";
-  const createdLines = [
-    lineRow("first", "", 0, "open"),
-    lineRow("second", "", 1, "open"),
-  ];
-  const createInput = {
-    ...input,
-    lines: [input.lines[0], { ...input.lines[0], targetCones: 5 }],
-  };
-  const fixture = database([
-    ...start,
-    { query: /^select .* from `stock_operations`.*for update$/ },
-    {
-      query: /^insert into `stock_operations`/,
-      inspect: (q) => {
-        requestHash = q.match(/[a-f0-9]{64}/)?.[0] ?? "";
-      },
-    },
-    {
-      query: /^select .* from `companies`.*for update$/,
-      rows: [{ id: "company" }],
-    },
-    { query: /^select .* from `qualities`/, rows: [{ name: "75D" }] },
-    {
-      query: /^select .* from `parties`.*for update$/,
-      rows: [{ id: "party" }],
-    },
-    { query: /^select .* from `order_sequences`.*for update$/ },
-    {
-      query: /^insert into `order_sequences`/,
-      inspect: (q) => expect(q).toMatch(/'company', 2/),
-    },
-    {
-      query: /^insert into `orders`/,
-      inspect: (q) => {
-        expect(q).toMatch(/'company', 1/);
-        const id = q.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/)?.[0] ?? "";
-        expect(id).not.toBe("");
-        for (const line of createdLines) line.order_id = id;
-      },
-    },
-    {
-      query: /^insert into `order_lines`/,
-      inspect: (q) => {
-        expect(q).toMatch(/, 0, '75D'/);
-        expect(q).toMatch(/, 1, '75D'/);
-        expect(q).toContain(", 5,");
-      },
-    },
-    ...recalcEmptySteps,
-    {
-      query: /^select .* from `order_lines`/,
-      rows: createdLines,
-    },
-    partyRead,
-    historyInsert,
-    { query: /^update `stock_operations`/ },
-    { query: /^COMMIT$/ },
-  ]);
-  const saved = await createOrder(fixture.db, auth, createInput, operation);
-  expect(saved.order.number).toBe(1);
-  expect(saved.order.lines.map((line) => line.position)).toEqual([0, 1]);
-  fixture.done();
-  expect(requestHash).toHaveLength(64);
-  const receipt = {
-    created_at: operation.createdAt,
-    scope: "order_create",
-    request_hash: requestHash,
-    state: "committed",
-    result_version: 1,
-    result: JSON.stringify(saved),
-  };
-  const replay = database([
-    ...start,
-    {
-      query: /^select .* from `stock_operations`.*for update$/,
-      rows: [receipt],
-    },
-    { query: /^COMMIT$/ },
-  ]);
-  expect(await createOrder(replay.db, auth, createInput, operation)).toEqual(
-    saved,
-  );
-  replay.done();
-  const conflict = database([
-    ...start,
-    {
-      query: /^select .* from `stock_operations`.*for update$/,
-      rows: [receipt],
-    },
-    rollback,
-  ]);
-  await expect(
-    createOrder(
-      conflict.db,
-      auth,
-      { ...createInput, notes: "changed" },
-      operation,
-    ),
-  ).rejects.toMatchObject({ code: "operation_conflict", status: 409 });
-  conflict.done();
-});
-
-test("update retains closed line status and accepts a renamed denier", async () => {
-  const old = {
-    ...lineRow("line", "order", 0, "completed"),
-    status_reason: "done",
-    status_changed_at: timestamp,
-  };
-  const fixture = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [orderRow("order", 1, "completed")],
-    },
-    { query: /^select .* from `order_lines`/, rows: [old] },
-    partyRead,
-    {
-      query: /^select .* from `qualities`/,
-      rows: [{ name: "100D" }],
-      inspect: (q) => {
-        expect(q).toContain("lower(trim(");
-        expect(q).toContain("'100d'");
-      },
-    },
-    {
-      query: /^select .* from `parties`.*for update$/,
-      rows: [{ id: "party" }],
-    },
-    {
-      query: /^update `orders`/,
-      inspect: (q) => expect(q).toContain("'open'"),
-    },
-    {
-      query: /^insert into `order_lines`/,
-      inspect: (q) => {
-        expect(q).toContain("'open'");
-        expect(q).toContain("'100D'");
-        expect(q).not.toContain("'completed'");
-        expect(q).not.toContain("'done'");
-        expect(q).not.toContain(timestamp);
-      },
-    },
-    ...recalcEmptySteps,
-    {
-      query: /^select .* from `orders`/,
-      rows: [{ ...orderRow("order", 1, "open"), revision: 2 }],
-    },
-    {
-      query: /^select .* from `order_lines`/,
-      rows: [old, { ...lineRow("new", "order", 1, "open"), denier: "100D" }],
-    },
-    partyRead,
-    historyInsert,
-    { query: /^COMMIT$/ },
-  ]);
-  const result = await updateOrder(fixture.db, auth, "company", "order", {
-    ...input,
-    revision: 1,
-    lines: [
-      { ...input.lines[0], id: "line" },
-      { ...input.lines[0], denier: "100D" },
-    ],
-  });
-  expect(result.order.status).toBe("open");
-  expect(result.order.lines.map((line) => line.status)).toEqual([
-    "completed",
-    "open",
-  ]);
-  fixture.done();
-});
-
-test("update writes only changed, added and removed lines", async () => {
-  const unchanged = lineRow("a", "order", 0, "open");
-  const changed = lineRow("b", "order", 1, "open");
-  const removed = lineRow("c", "order", 2, "open");
-  const fixture = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [orderRow("order", 1)],
-    },
-    {
-      query: /^select .* from `order_lines`/,
-      rows: [unchanged, changed, removed],
-    },
-    partyRead,
-    {
-      query: /^select .* from `qualities`/,
-      rows: [{ name: "100D" }],
-      inspect: (q) => expect(q).toContain("'100d'"),
-    },
-    {
-      query: /^select .* from `parties`.*for update$/,
-      rows: [{ id: "party" }],
-    },
-    {
-      query: /^update `orders`/,
-      inspect: (q) => expect(q).toContain("'open'"),
-    },
-    {
-      query: /^delete from `order_lines`/,
-      inspect: (q) => {
-        expect(q).toContain("'c'");
-        expect(q).not.toContain("'a'");
-        expect(q).not.toContain("'b'");
-      },
-    },
-    {
-      query: /^insert into `order_lines`/,
-      inspect: (q) => {
-        expect(q).toContain("'open'");
-        expect(q).not.toContain("'a'");
-        expect(q).not.toContain("'b'");
-        expect(q).not.toContain("'c'");
-        expect(q).not.toContain("'100D'");
-      },
-    },
-    {
-      query: /^update `order_lines`/,
-      inspect: (q) => {
-        expect(q).toContain("'100D'");
-        expect(q).toContain("`id` = 'b'");
-        expect(q).not.toContain("'a'");
-        expect(q).not.toContain("'c'");
-        expect(q).not.toContain(timestamp);
-      },
-    },
-    ...recalcEmptySteps,
-    {
-      query: /^select .* from `orders`/,
-      rows: [{ ...orderRow("order", 1), revision: 2 }],
-    },
-    {
-      query: /^select .* from `order_lines`/,
-      rows: [
-        unchanged,
-        { ...changed, denier: "100D" },
-        { ...lineRow("new", "order", 2, "open") },
-      ],
-    },
-    partyRead,
-    historyInsert,
-    { query: /^COMMIT$/ },
-  ]);
-  const result = await updateOrder(fixture.db, auth, "company", "order", {
-    ...input,
-    revision: 1,
-    lines: [
-      { ...input.lines[0], id: "a" },
-      { ...input.lines[0], id: "b", denier: "100D" },
-      { ...input.lines[0] },
-    ],
-  });
-  expect(result.order.lines.map((line) => line.denier)).toEqual([
-    "75D",
-    "100D",
-    "75D",
-  ]);
-  fixture.done();
-});
-
-test("order status transitions handle remaining, all and reopening", async () => {
-  for (const scenario of [
-    {
-      status: "cancelled" as const,
-      scope: "remaining" as const,
-      expected: "completed" as const,
-      changed: ["open"],
-      homogeneous: false,
-    },
-    {
-      status: "cancelled" as const,
-      scope: "all" as const,
-      expected: "cancelled" as const,
-      changed: ["done", "open"],
-      homogeneous: false,
-    },
-    {
-      status: "open" as const,
-      scope: undefined,
-      expected: "open" as const,
-      changed: ["done"],
-      homogeneous: false,
-    },
-    {
-      status: "completed" as const,
-      scope: undefined,
-      expected: "completed" as const,
-      changed: ["done", "open"],
-      homogeneous: true,
-    },
-  ]) {
-    const lines = [
-      lineRow("done", "order", 0, scenario.homogeneous ? "open" : "completed"),
-      lineRow("open", "order", 1, "open"),
-    ];
-    const fixture = database([
+  test("status no-op is rejected without writes, and changing status clears finishedBy", async () => {
+    const noOp = database([
       ...start,
       {
         query: /^select .* from `orders`.*for update$/,
         rows: [orderRow("order", 1, "open")],
       },
-      { query: /^select .* from `order_lines`/, rows: lines },
+      rollback,
+    ]);
+    await expect(
+      changeOrderStatus(noOp.db, auth, "company", "order", {
+        status: "open",
+        reason: null,
+        revision: 1,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
+    noOp.done();
+
+    const changed = database([
+      ...start,
       {
-        query: /^update `orders`/,
-        inspect: (q) => expect(q).toContain(`'${scenario.expected}'`),
+        query: /^select .* from `orders`.*for update$/,
+        rows: [orderRow("order", 1, "completed", { finished_by: "ch-1" })],
       },
       {
-        query: /^update `order_lines`/,
-        inspect: (q) => {
-          for (const id of scenario.changed) expect(q).toContain(`'${id}'`);
-          expect(q).toContain("`order_id`");
-          expect(q).toContain(
-            scenario.status === "open" ? "`status_reason` = null" : "'reason'",
-          );
+        query: /^update `orders`/,
+        inspect: (query) => {
+          expect(query).toContain("`status` = 'open'");
+          expect(query).toContain("`finished_by` = null");
+          expect(query).toContain("`status_reason` = null");
         },
       },
       ...recalcEmptySteps,
       {
         query: /^select .* from `orders`/,
-        rows: [orderRow("order", 1, scenario.expected)],
-      },
-      {
-        query: /^select .* from `order_lines`/,
-        rows: lines.map((line) =>
-          scenario.changed.includes(String(line.id))
-            ? { ...line, status: scenario.status }
-            : line,
-        ),
+        rows: [
+          orderRow("order", 1, "open", { revision: 2, finished_by: null }),
+        ],
       },
       partyRead,
       historyInsert,
-      { query: /^COMMIT$/ },
+      commit,
     ]);
     const result = await changeOrderStatus(
-      fixture.db,
+      changed.db,
       auth,
       "company",
       "order",
       {
-        target: "order",
-        status: scenario.status,
-        reason: scenario.status === "open" ? null : "reason",
+        status: "open",
+        reason: null,
         revision: 1,
-        ...(scenario.scope ? { cancelScope: scenario.scope } : {}),
       },
     );
-    expect(result.order.status).toBe(scenario.expected);
-    fixture.done();
-  }
-});
-
-test("a line change keeps the order status timestamp unless the order status moves", async () => {
-  const openedAt = "2020-01-01T00:00:00.000Z";
-  const assigned = (query: string) =>
-    /`status_changed_at` = '([^']+)'/.exec(query)?.[1];
-  const lockedRow = (status: string): Row => ({
-    ...orderRow("order", 1, status),
-    status_changed_at: openedAt,
+    expect(result.order.status).toBe("open");
+    expect(result.order.finishedBy).toBeNull();
+    changed.done();
   });
 
-  // Another open line holds the order open, so the order status
-  // did not change and its timestamp must stay.
-  const mixed = [
-    lineRow("done", "order", 0, "completed"),
-    lineRow("moving", "order", 1, "open"),
-    lineRow("open", "order", 2, "open"),
-  ];
-  const sameStatus = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [lockedRow("open")],
-    },
-    { query: /^select .* from `order_lines`/, rows: mixed },
-    {
-      query: /^update `orders`/,
-      inspect: (query) => expect(assigned(query)).toBe(openedAt),
-    },
-    { query: /^update `order_lines`/ },
-    ...recalcEmptySteps,
-    { query: /^select .* from `orders`/, rows: [lockedRow("open")] },
-    {
-      query: /^select .* from `order_lines`/,
-      rows: mixed.map((line) =>
-        line.id === "open" ? { ...line, status: "completed" } : line,
-      ),
-    },
-    partyRead,
-    historyInsert,
-    { query: /^COMMIT$/ },
-  ]);
-  const kept = await changeOrderStatus(
-    sameStatus.db,
-    auth,
-    "company",
-    "order",
-    {
-      target: "line",
-      lineId: "open",
-      status: "completed",
-      reason: null,
-      revision: 1,
-    },
-  );
-  expect(kept.order.status).toBe("open");
-  sameStatus.done();
-
-  // Completing the last open line moves the order itself, so its timestamp moves.
-  const openOnly = [lineRow("open", "order", 0, "open")];
-  const moved = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [lockedRow("open")],
-    },
-    { query: /^select .* from `order_lines`/, rows: openOnly },
-    {
-      query: /^update `orders`/,
-      inspect: (query) => {
-        const changedAt = assigned(query);
-        expect(changedAt).toBeDefined();
-        expect(changedAt).not.toBe(openedAt);
-      },
-    },
-    { query: /^update `order_lines`/ },
-    ...recalcEmptySteps,
-    {
-      query: /^select .* from `orders`/,
-      rows: [
-        { ...orderRow("order", 1, "completed"), status_changed_at: timestamp },
-      ],
-    },
-    {
-      query: /^select .* from `order_lines`/,
-      rows: [{ ...openOnly[0], status: "completed" }],
-    },
-    partyRead,
-    historyInsert,
-    { query: /^COMMIT$/ },
-  ]);
-  const changed = await changeOrderStatus(moved.db, auth, "company", "order", {
-    target: "line",
-    lineId: "open",
-    status: "completed",
-    reason: null,
-    revision: 1,
-  });
-  expect(changed.order.status).toBe("completed");
-  moved.done();
-});
-
-test("an edit may drop an open line but never a completed or cancelled one", async () => {
-  const closed = [
-    { ...lineRow("done", "order", 0, "completed"), status_reason: "done" },
-    lineRow("cancelled", "order", 1, "cancelled"),
-    lineRow("open", "order", 2, "open"),
-  ];
-  const editedLine = input.lines[0];
-
-  // Dropping a closed line would move the order back to open with no status
-  // change, so the edit is refused before any write.
-  for (const dropped of ["done", "cancelled"]) {
+  test("deleting an order increments its revision", async () => {
     const fixture = database([
       ...start,
       {
         query: /^select .* from `orders`.*for update$/,
-        rows: [orderRow("order", 1, "completed")],
+        rows: [orderRow("order", 1)],
       },
-      { query: /^select .* from `order_lines`/, rows: closed },
+      {
+        query: /^update `orders`/,
+        inspect: (query) => {
+          expect(query).toMatch(/`deleted_at` = '[^']+'/);
+          expect(query).toContain("`revision` = 2");
+        },
+      },
+      historyInsert,
+      commit,
+    ]);
+    await deleteOrder(fixture.db, auth, "company", "order", 1);
+    fixture.done();
+  });
+
+  test("editing an order keeps an unchanged binned party and color and rejects switching to another binned one", async () => {
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const current = orderRow("order", 1, "open", { color_id: "color" });
+    const kept = database([
+      ...start,
+      {
+        query: /^select .* from `orders`.*for update$/,
+        rows: [current],
+      },
       partyRead,
+      {
+        query: /^select `id`, `name` from `colors`/,
+        rows: [{ id: "color", name: "Blue" }],
+      },
+      {
+        query: /^select `id`, `deleted_at` from `parties`.*for update$/,
+        rows: [{ id: "party", deleted_at: recent }],
+      },
+      {
+        query: /^select `id`, `deleted_at` from `colors`/,
+        rows: [{ id: "color", deleted_at: recent }],
+      },
+      { query: /^update `orders`/ },
+      ...recalcEmptySteps,
+      {
+        query: /^select .* from `orders`/,
+        rows: [{ ...current, revision: 2 }],
+      },
+      partyRead,
+      {
+        query: /^select `id`, `name` from `colors`/,
+        rows: [{ id: "color", name: "Blue" }],
+      },
+      commit,
+    ]);
+    const result = await updateOrder(kept.db, auth, "company", "order", {
+      date: "2026-11-01",
+      ...entry,
+      colorId: "color",
+      revision: 1,
+    });
+    expect(result.order).toMatchObject({
+      partyId: "party",
+      colorId: "color",
+      colorName: "Blue",
+      revision: 2,
+    });
+    kept.done();
+
+    const changedParty = database([
+      ...start,
+      {
+        query: /^select .* from `orders`.*for update$/,
+        rows: [current],
+      },
+      partyRead,
+      {
+        query: /^select `id`, `name` from `colors`/,
+        rows: [{ id: "color", name: "Blue" }],
+      },
+      {
+        query: /^select `id`, `deleted_at` from `parties`.*for update$/,
+        rows: [{ id: "deleted-party", deleted_at: recent }],
+      },
       rollback,
     ]);
     await expect(
-      updateOrder(fixture.db, auth, "company", "order", {
-        ...input,
+      updateOrder(changedParty.db, auth, "company", "order", {
+        date: "2026-11-01",
+        ...entry,
+        partyId: "deleted-party",
+        colorId: "color",
         revision: 1,
-        lines: closed
-          .filter((line) => line.id !== dropped)
-          .map((line) => ({ ...editedLine, id: String(line.id) })),
       }),
-    ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
-    fixture.done();
-  }
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      status: 400,
+      field: "partyId",
+    });
+    changedParty.done();
 
-  // An open line is still removable, and the kept closed lines keep their status.
-  const kept = closed.filter((line) => line.id !== "open");
-  const fixture = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [orderRow("order", 1, "completed")],
-    },
-    { query: /^select .* from `order_lines`/, rows: closed },
-    partyRead,
-    {
-      query: /^select .* from `parties`.*for update$/,
-      rows: [{ id: "party" }],
-    },
-    {
-      query: /^update `orders`/,
-      inspect: (query) => expect(query).toContain("'completed'"),
-    },
-    {
-      query: /^delete from `order_lines`/,
-      inspect: (query) => {
-        expect(query).toContain("'open'");
-        expect(query).not.toContain("'done'");
-        expect(query).not.toContain("'cancelled'");
-      },
-    },
-    ...recalcEmptySteps,
-    {
-      query: /^select .* from `orders`/,
-      rows: [orderRow("order", 1, "completed")],
-    },
-    { query: /^select .* from `order_lines`/, rows: kept },
-    partyRead,
-    historyInsert,
-    { query: /^COMMIT$/ },
-  ]);
-  const result = await updateOrder(fixture.db, auth, "company", "order", {
-    ...input,
-    revision: 1,
-    lines: kept.map((line) => ({ ...editedLine, id: String(line.id) })),
-  });
-  expect(result.order.status).toBe("completed");
-  expect(result.order.lines.map((line) => line.status)).toEqual([
-    "completed",
-    "cancelled",
-  ]);
-  fixture.done();
-});
-
-test("editing an order keeps an unchanged binned party and color", async () => {
-  const recent = new Date(Date.now() - 86_400_000).toISOString();
-  const oldLine = {
-    ...lineRow("line", "order", 0, "open"),
-    color_id: "color",
-  };
-  const fixture = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [orderRow("order", 1)],
-    },
-    { query: /^select .* from `order_lines`/, rows: [oldLine] },
-    partyRead,
-    {
-      query: /^select `id` from `parties`.*for update$/,
-      rows: [{ id: "party" }],
-      inspect: (query) => expect(query).not.toContain("deleted_at"),
-    },
-    {
-      query: /^select `id`, `deleted_at` from `colors`/,
-      rows: [{ id: "color", deleted_at: recent }],
-    },
-    { query: /^update `orders`/ },
-    {
-      query: /^select .* from `orders`/,
-      rows: [{ ...orderRow("order", 1), revision: 2 }],
-    },
-    { query: /^select .* from `order_lines`/, rows: [oldLine] },
-    partyRead,
-    { query: /^COMMIT$/ },
-  ]);
-  const result = await updateOrder(fixture.db, auth, "company", "order", {
-    ...input,
-    revision: 1,
-    partyId: "party",
-    lines: [{ ...input.lines[0], id: "line", colorId: "color" }],
-  });
-  expect(result.order).toMatchObject({
-    partyId: "party",
-    revision: 2,
-    lines: [{ id: "line", colorId: "color" }],
-  });
-  fixture.done();
-});
-
-test("editing an order rejects switching to a different binned party or color", async () => {
-  const recent = new Date(Date.now() - 86_400_000).toISOString();
-  const oldLine = lineRow("line", "order", 0, "open");
-  const changedParty = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [orderRow("order", 1)],
-    },
-    { query: /^select .* from `order_lines`/, rows: [oldLine] },
-    partyRead,
-    {
-      query: /^select `id` from `parties`.*for update$/,
-      inspect: (query) => expect(query).toContain("deleted_at"),
-    },
-    rollback,
-  ]);
-  await expect(
-    updateOrder(changedParty.db, auth, "company", "order", {
-      ...input,
-      revision: 1,
-      partyId: "deleted-party",
-      lines: [{ ...input.lines[0], id: "line" }],
-    }),
-  ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
-  changedParty.done();
-
-  const coloredLine = { ...oldLine, color_id: "color" };
-  const changedColor = database([
-    ...start,
-    {
-      query: /^select .* from `orders`.*for update$/,
-      rows: [orderRow("order", 1)],
-    },
-    { query: /^select .* from `order_lines`/, rows: [coloredLine] },
-    partyRead,
-    {
-      query: /^select `id` from `parties`.*for update$/,
-      rows: [{ id: "party" }],
-    },
-    {
-      query: /^select `id`, `deleted_at` from `colors`/,
-      rows: [{ id: "other-color", deleted_at: recent }],
-    },
-    rollback,
-  ]);
-  await expect(
-    updateOrder(changedColor.db, auth, "company", "order", {
-      ...input,
-      revision: 1,
-      lines: [{ ...input.lines[0], id: "line", colorId: "other-color" }],
-    }),
-  ).rejects.toMatchObject({
-    code: "invalid_request",
-    status: 400,
-    field: "lines",
-  });
-  changedColor.done();
-});
-
-import { getOrder } from "./orders";
-import { challanRecordSchema } from "@kataria-syntex/shared/challan";
-import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
-
-test("order detail links job_work via job_work_lot_orders and delivery challans via delivery_lines once each", async () => {
-  const timestamp = "2026-12-20T09:00:00.000Z";
-  const jw = jobWorkRecordSchema.parse({
-    companyId: "company",
-    date: "2026-12-18",
-    jobWorkerId: "worker-1",
-    jobWorkerName: "Surat Dye Works",
-    deliveryLocationId: null,
-    deliveryLocationLabel: "",
-    remarks: "",
-    makeChallan: true,
-    tareItems: [],
-    typeId: "jw1",
-    typeName: "Job Work Challan",
-    lots: [
+    const changedColor = database([
+      ...start,
       {
-        key: "lot-k1",
-        id: "lot-1",
-        lotNo: "101",
-        denier: "150/48",
-        colorId: null,
-        colorLabel: "",
-        allocations: [
-          {
-            orderId: "order",
-            orderLineId: "line",
-            orderNo: "ORD-1",
-            partyName: "Party",
-            cones: 60,
-          },
-        ],
-        redyeOf: [],
-        isRedye: false,
-        sentCones: 60,
-        sentKg: 60,
-        boxes: [
-          {
-            key: "b1",
-            boxNo: "1",
-            cones: "30",
-            grossKg: "32",
-            packingTareKg: "2",
-            skipTareIds: [],
-            packType: "box",
-          },
-          {
-            key: "b2",
-            boxNo: "2",
-            cones: "30",
-            grossKg: "32",
-            packingTareKg: "2",
-            skipTareIds: [],
-            packType: "box",
-          },
-        ],
+        query: /^select .* from `orders`.*for update$/,
+        rows: [current],
       },
-    ],
-    id: "jw-1",
-    revision: 1,
-    updatedAt: timestamp,
-    challanNo: "JW1-1",
-    financialYear: "FY 2026-27",
-    reason: "",
-    totalLots: 1,
-    totalBoxes: 2,
-    totalCones: 60,
-    totalGrossKg: 64,
-    totalLessKg: 4,
-    totalNetKg: 60,
-  });
-  const challan = challanRecordSchema.parse({
-    companyId: "company",
-    challanType: "delivery",
-    typeId: "dc1",
-    typeName: "Delivery Challan",
-    date: "2026-12-20",
-    partyId: "party",
-    partyName: "Party",
-    deliveryLocationId: null,
-    deliveryLocationLabel: "",
-    tareItems: [],
-    remarks: "",
-    rows: [
+      partyRead,
       {
-        key: "r1",
-        boxNo: "1",
-        lotNo: "101",
-        denier: "150/48",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "30",
-        grossKg: "31",
-        packingTareKg: "1",
-        skipTareIds: [],
-        packType: "box",
-        orderId: "order",
-        orderLineId: "line",
-        lotId: "lot-1",
+        query: /^select `id`, `name` from `colors`/,
+        rows: [{ id: "color", name: "Blue" }],
       },
-    ],
-    id: "ch-1",
-    revision: 1,
-    updatedAt: timestamp,
-    challanNo: "DC1-1",
-    financialYear: "FY 2026-27",
-    reason: "",
-    finishLineIds: [],
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 30,
-    totalGrossKg: 31,
-    totalLessKg: 1,
-    totalNetKg: 30,
+      {
+        query: /^select `id`, `deleted_at` from `parties`.*for update$/,
+        rows: [{ id: "party", deleted_at: null }],
+      },
+      {
+        query: /^select `id`, `deleted_at` from `colors`/,
+        rows: [{ id: "other-color", deleted_at: recent }],
+      },
+      rollback,
+    ]);
+    await expect(
+      updateOrder(changedColor.db, auth, "company", "order", {
+        date: "2026-11-01",
+        ...entry,
+        colorId: "other-color",
+        revision: 1,
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      status: 400,
+      field: "colorId",
+    });
+    changedColor.done();
   });
 
-  const db = database([
-    {
-      query: /^select .* from `orders`/,
-      rows: [
+  test("order detail links job_work and delivery challans once each and reads stored progress", async () => {
+    const jwTimestamp = "2026-12-20T09:00:00.000Z";
+    const jw = jobWorkRecordSchema.parse({
+      companyId: "company",
+      date: "2026-12-18",
+      jobWorkerId: "worker-1",
+      jobWorkerName: "Surat Dye Works",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      remarks: "",
+      makeChallan: true,
+      tareItems: [],
+      typeId: "jw1",
+      typeName: "Job Work Challan",
+      lots: [
         {
-          id: "order",
-          company_id: "company",
-          number: 1,
-          date: "2026-12-15",
-          due_date: null,
-          party_id: "party",
-          delivery_location_id: null,
-          delivery_location_address: null,
-          notes: null,
-          status: "open",
-          status_reason: null,
-          status_changed_at: null,
-          revision: 1,
-          created_at: timestamp,
-          updated_at: timestamp,
-          deleted_at: null,
-        },
-      ],
-    },
-    {
-      query: /^select .* from `order_lines`/,
-      rows: [
-        {
-          id: "line",
-          order_id: "order",
-          position: 0,
-          denier: "150/48",
-          color_id: null,
-          color_name: null,
-          job_worker_id: null,
-          job_worker_name: null,
-          target_kg: 100,
-          target_cones: 100,
-          status: "open",
-          status_reason: null,
-          status_changed_at: null,
-          finished_by: null,
-        },
-      ],
-    },
-    {
-      query: /^select .* from `parties`/,
-      rows: [{ id: "party", name: "Party" }],
-    },
-    {
-      query: /^select .* from `job_work_lot_orders` inner join `job_work_lots`/,
-      rows: [
-        { order_id: "order", record_id: "jw-1" },
-        { order_id: "order", record_id: "jw-1" },
-      ],
-    },
-    {
-      query: /^select .* from `delivery_lines`/,
-      rows: [
-        { order_id: "order", record_id: "ch-1", cones: 30, net_kg: 30 },
-        { order_id: "order", record_id: "ch-1", cones: 30, net_kg: 30 },
-      ],
-    },
-    {
-      query: /^select .* from `job_work_lot_orders` where/,
-      rows: [
-        {
-          lot_id: "lot-1",
-          order_id: "order",
-          order_line_id: "line",
-          cones: 60,
-          position: 0,
-        },
-      ],
-    },
-    {
-      query: /^select .* from `delivery_lines`/,
-      rows: [{ order_line_id: "line", cones: 30, net_kg: 30 }],
-    },
-    {
-      query: /^select .* from `operation_records`/,
-      rows: [
-        { id: "jw-1", kind: "job_work", data: JSON.stringify(jw) },
-        { id: "ch-1", kind: "challan", data: JSON.stringify(challan) },
-      ],
-    },
-    {
-      query: /^select .* from `job_work_lots`/,
-      rows: [
-        {
+          key: "lot-k1",
           id: "lot-1",
-          record_id: "jw-1",
-          company_id: "company",
-          position: 0,
-          lot_no: "101",
+          lotNo: "101",
           denier: "150/48",
-          color_id: null,
-          job_worker_id: "worker-1",
-          date: "2026-12-18",
-          sent_cones: 60,
-          sent_kg: 60,
-          is_redye: 0,
-          closed_at: timestamp,
-          lost_cones: 0,
-          lost_kg: 0,
-          rejects_removed_cones: 0,
-          updated_at: timestamp,
-          deleted_at: null,
+          colorId: null,
+          colorLabel: "",
+          allocations: [
+            {
+              orderId: "order",
+              orderNo: "ORD-1",
+              partyName: "Party",
+              cones: 60,
+            },
+          ],
+          redyeOf: [],
+          isRedye: false,
+          sentCones: 60,
+          sentKg: 60,
+          boxes: [
+            {
+              key: "b1",
+              boxNo: "1",
+              cones: "30",
+              grossKg: "32",
+              packingTareKg: "2",
+              skipTareIds: [],
+              packType: "box",
+            },
+          ],
         },
       ],
-    },
-    {
-      query: /^select .* from `job_work_lot_orders`/,
+      id: "jw-1",
+      revision: 1,
+      updatedAt: jwTimestamp,
+      challanNo: "JW1-1",
+      financialYear: "FY 2026-27",
+      reason: "",
+      totalLots: 1,
+      totalBoxes: 1,
+      totalCones: 30,
+      totalGrossKg: 32,
+      totalLessKg: 2,
+      totalNetKg: 30,
+    });
+    const challan = challanRecordSchema.parse({
+      companyId: "company",
+      challanType: "delivery",
+      typeId: "dc1",
+      typeName: "Delivery Challan",
+      date: "2026-12-20",
+      partyId: "party",
+      partyName: "Party",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      tareItems: [],
+      remarks: "",
       rows: [
         {
-          lot_id: "lot-1",
-          order_id: "order",
-          order_line_id: "line",
-          cones: 60,
-          position: 0,
+          key: "r1",
+          boxNo: "1",
+          lotNo: "101",
+          denier: "150/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "30",
+          grossKg: "31",
+          packingTareKg: "1",
+          skipTareIds: [],
+          packType: "box",
+          orderId: "order",
+          lotId: "lot-1",
         },
       ],
-    },
-    {
-      query: /^select .* from `job_work_returns`/,
-      rows: [
-        {
-          id: "ret-1",
-          lot_id: "lot-1",
-          company_id: "company",
-          date: "2026-12-19",
-          cones: 60,
-          kg: 59,
-          rejected_cones: 0,
-          rejected_kg: 0,
-          note: "",
-          created_by: "u1",
-          created_at: timestamp,
-        },
-      ],
-    },
-    {
-      query: /^select .* from `job_work_redyes`/,
-      rows: [],
-    },
-  ]);
-
-  const result = await getOrder(db.db, "order", "company");
-  expect(result.linkedRecords?.map((item) => [item.kind, item.id])).toEqual([
-    ["challan", "ch-1"],
-    ["job_work", "jw-1"],
-  ]);
-  expect(result.order.progress).toEqual({
-    orderedKg: 100,
-    orderedCones: 100,
-    sentKg: 60,
-    sentCones: 60,
-    receivedKg: 59,
-    receivedCones: 60,
-    dispatchedKg: 60,
-    dispatchedCones: 60,
+      id: "ch-1",
+      revision: 1,
+      updatedAt: jwTimestamp,
+      challanNo: "DC1-1",
+      financialYear: "FY 2026-27",
+      reason: "",
+      finishOrderIds: [],
+      totalRows: 1,
+      totalBags: 1,
+      totalCones: 30,
+      totalGrossKg: 31,
+      totalLessKg: 1,
+      totalNetKg: 30,
+    });
+    const db = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: [
+          orderRow("order", 1, "open", {
+            denier: "150/48",
+            target_kg: 100,
+            target_cones: 100,
+            sent_cones: 60,
+            sent_kg: 60,
+            to_send_cones: 40,
+            to_send_kg: 40,
+            good_cones: 60,
+            good_kg: 59,
+            delivered_cones: 30,
+            delivered_kg: 30,
+            ready_cones: 30,
+            ready_kg: 29,
+            has_return: 1,
+            name: "Party",
+          }),
+        ],
+      },
+      {
+        query:
+          /^select .* from `job_work_lot_orders` inner join `job_work_lots`/,
+        rows: [{ record_id: "jw-1" }, { record_id: "jw-1" }],
+      },
+      {
+        query: /^select .* from `delivery_lines`/,
+        rows: [{ record_id: "ch-1" }, { record_id: "ch-1" }],
+      },
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [
+          { id: "jw-1", kind: "job_work", data: JSON.stringify(jw) },
+          { id: "ch-1", kind: "challan", data: JSON.stringify(challan) },
+        ],
+      },
+    ]);
+    const result = await getOrder(db.db, "order", "company");
+    expect(result.linkedRecords?.map((item) => [item.kind, item.id])).toEqual([
+      ["challan", "ch-1"],
+      ["job_work", "jw-1"],
+    ]);
+    expect(result.order.progress).toMatchObject({
+      orderedKg: 100,
+      orderedCones: 100,
+      sentKg: 60,
+      sentCones: 60,
+      goodKg: 59,
+      goodCones: 60,
+      deliveredKg: 30,
+      deliveredCones: 30,
+    });
+    db.done();
   });
 });

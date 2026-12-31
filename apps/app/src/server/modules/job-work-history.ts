@@ -107,7 +107,7 @@ function lotDetailChanges(
       before.allocations,
       after.allocations,
       {
-        id: (row) => row.orderLineId,
+        id: (row) => row.orderId,
         name: (row) => `${lot}, ${row.orderNo}`,
         fields: (row) => ({ cones: showCount(row.cones) }),
         summary: (row) => cones(row.cones),

@@ -1121,6 +1121,7 @@ function SettingsPage() {
         <PageHeader
           titleRef={titleRef}
           title={active ? SECTION_META[active].label : "Settings"}
+          path={active ? "Settings" : undefined}
         />
       </div>
       {active ? (

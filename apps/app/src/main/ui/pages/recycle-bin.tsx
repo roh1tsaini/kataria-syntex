@@ -452,7 +452,7 @@ function periodIsoBounds(period: RecycleFilters["period"]) {
   };
 }
 
-/** Records older than 30 days are hidden from the list but stay stored. */
+/** Records older than 30 days are deleted for good. */
 export function RecycleBinPage() {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);

@@ -25,7 +25,13 @@ const SCREENS: { name: string; path: string }[] = [
   { name: "New challan", path: "/challans?task=new" },
   { name: "New job work", path: "/challans?task=new&type=job_work" },
   { name: "Challan types", path: "/challans?task=types" },
-  { name: "Challan type", path: "/challans?task=types,type:dc1" },
+  { name: "Challan type view", path: "/challans?task=types,type:dc1" },
+  { name: "Challan type", path: "/challans?task=types,type-edit:dc1" },
+  {
+    name: "Tare item view",
+    path: "/masters?list=tare_item&task=view:test-tube",
+  },
+  { name: "Color recipe view", path: "/color-recipes?task=view:test-recipe-1" },
 ];
 
 /** What a screen may only say once it knows. */
@@ -77,7 +83,7 @@ const landmarksOf = (page: Page) =>
     const spots: Record<string, [number, number]> = {};
     const seen = new Map<string, number>();
     for (const node of document.querySelectorAll<HTMLElement>(
-      "#main-content :is(h1, h2, h3, th, label, dt, .section-chip, .home-lane-title, .register-status-line, .register-toolbar, .register-figures, .challan-type-next-label, [role='columnheader']), :is(.settings-dialog, .work-window) :is(h1, h2, h3, label, dt, .challan-type-next-label)",
+      "#main-content :is(h1, h2, h3, th, label, dt, .section-chip, .home-lane-title, .register-status-line, .register-toolbar, .register-figures, .receipt-cards, [role='columnheader']), :is(.settings-dialog, .work-window) :is(h1, h2, h3, label, dt, th)",
     )) {
       const box = node.getBoundingClientRect();
       if (!node.getClientRects().length || box.width < 2) continue;
@@ -85,7 +91,8 @@ const landmarksOf = (page: Page) =>
       if (box.top > window.innerHeight * 0.85) continue;
       const words =
         node.className.includes?.("register-") ||
-        node.className.includes?.("jw-")
+        node.className.includes?.("jw-") ||
+        node.className.includes?.("receipt-cards")
           ? node.className
           : (node.textContent ?? "").replace(/[\d,.\u2007\s]+/g, " ").trim();
       if (!words) continue;

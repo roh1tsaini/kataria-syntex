@@ -33,6 +33,8 @@ const SERVER_MESSAGES = {
   challan_type_taken: "Another challan type already has this name.",
   challan_number_used:
     "Challans of this type already use these numbers. Start from a higher number or change the prefix.",
+  order_number_used:
+    "Orders already use these numbers. Start from a higher number or change the prefix.",
   operation_conflict:
     "This entry was already saved with different details. Check the saved entry before saving again.",
   operation_expired:

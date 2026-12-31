@@ -16,16 +16,22 @@ describe("work tab editor identity", () => {
     expect(workTabEditorKeys("/orders?task=edit:ord-1")).toEqual([
       "/orders:edit:ord-1",
     ]);
-    expect(workTabEditorKeys("/masters?task=form:party-1")).toEqual([
-      "/masters:form:party-1",
+    expect(workTabEditorKeys("/masters?task=edit:party-1")).toEqual([
+      "/masters:edit:party-1",
     ]);
-    expect(workTabEditorKeys("/masters?task=form")).toEqual([]);
+    expect(workTabEditorKeys("/masters?task=new")).toEqual([]);
+    expect(workTabEditorKeys("/masters?task=view:party-1")).toEqual([]);
+    expect(workTabEditorKeys("/color-recipes?task=edit:r-1")).toEqual([
+      "/color-recipes:edit:r-1",
+    ]);
+    expect(workTabEditorKeys("/color-recipes?task=view:r-1")).toEqual([]);
   });
 
   test("knows a job work record is one editor on both pages", () => {
-    expect(workTabEditorKeys("/challans?task=types,type:t1")).toEqual([
-      "/challans:type:t1",
+    expect(workTabEditorKeys("/challans?task=types,type-edit:t1")).toEqual([
+      "/challans:type-edit:t1",
     ]);
+    expect(workTabEditorKeys("/challans?task=types,type:t1")).toEqual([]);
     expect(workTabEditorKeys("/challans?task=types")).toEqual([]);
     expect(
       workTabEditorsConflict(

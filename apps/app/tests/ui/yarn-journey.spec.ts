@@ -89,64 +89,75 @@ async function seedJourney(sampleApi: ApiClient) {
     { kind: "color", name: `Black ${tag}` },
   );
 
-  const orderA = await apiJson<{
-    order: { id: string; number: number; lines: { id: string }[] };
+  const ordersA = await apiJson<{
+    orders: { id: string; orderNo: string; number: number }[];
   }>(
     sampleApi,
     "/api/orders",
     "POST",
     {
       companyId: COMPANY,
-      partyId: partyA.record.id,
-      deliveryLocationId: null,
       date: "2026-12-26",
-      dueDate: "2026-12-30",
-      notes: "",
-      lines: [
+      orders: [
         {
+          partyId: partyA.record.id,
+          deliveryLocationId: null,
           denier: quality.record.name,
           colorId: red.record.id,
           jobWorkerId: worker.record.id,
           targetCones: 50,
           targetKg: null,
+          dueDate: "2026-12-30",
+          notes: null,
         },
         {
+          partyId: partyA.record.id,
+          deliveryLocationId: null,
           denier: quality.record.name,
           colorId: black.record.id,
           jobWorkerId: worker.record.id,
           targetCones: 200,
           targetKg: null,
+          dueDate: "2026-12-30",
+          notes: null,
         },
       ],
     },
     opHeaders(),
   );
 
-  const orderB = await apiJson<{
-    order: { id: string; number: number; lines: { id: string }[] };
+  const ordersB = await apiJson<{
+    orders: { id: string; orderNo: string; number: number }[];
   }>(
     sampleApi,
     "/api/orders",
     "POST",
     {
       companyId: COMPANY,
-      partyId: partyB.record.id,
-      deliveryLocationId: null,
       date: "2026-12-25",
-      dueDate: "2026-12-30",
-      notes: "",
-      lines: [
+      orders: [
         {
+          partyId: partyB.record.id,
+          deliveryLocationId: null,
           denier: quality.record.name,
           colorId: red.record.id,
           jobWorkerId: worker.record.id,
           targetCones: 50,
           targetKg: null,
+          dueDate: "2026-12-30",
+          notes: null,
         },
       ],
     },
     opHeaders(),
   );
+
+  const orderARed = ordersA.orders[0];
+  const orderABlack = ordersA.orders[1];
+  const orderBRed = ordersB.orders[0];
+  if (!orderARed || !orderABlack || !orderBRed) {
+    throw new Error("Expected seeded orders");
+  }
 
   return {
     partyA: partyA.record,
@@ -155,11 +166,9 @@ async function seedJourney(sampleApi: ApiClient) {
     quality: quality.record,
     red: red.record,
     black: black.record,
-    orderA: orderA.order,
-    orderB: orderB.order,
-    lineARed: orderA.order.lines[0].id,
-    lineABlack: orderA.order.lines[1].id,
-    lineBRed: orderB.order.lines[0].id,
+    lineARed: orderARed.id,
+    lineABlack: orderABlack.id,
+    lineBRed: orderBRed.id,
   };
 }
 
@@ -194,7 +203,7 @@ async function narrowToQuality(
 ) {
   if (!isMobile) {
     await page
-      .getByRole("searchbox", { name: "Search order rows" })
+      .getByRole("searchbox", { name: "Search orders" })
       .fill(qualityName);
   }
 }
@@ -241,7 +250,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
 
   // 2. Send both Red rows together as ONE lot of 100 with typed gross and tare.
   await page
-    .getByRole("region", { name: "Selected order rows actions" })
+    .getByRole("region", { name: "Selected orders actions" })
     .getByRole("button", { name: "Send to job work", exact: true })
     .click();
 
@@ -425,7 +434,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   await group.locator('input[data-dc-field="grossKg"]').first().fill("46");
   await group.locator('input[data-dc-field="packingTareKg"]').first().fill("2");
   await expect(group).toContainText("44 of 44 cones ready");
-  // Because 3 cones are still out with the job worker, Row finished stays OFF!
+  // Because 3 cones are still out with the job worker, Order completed stays OFF!
   await expect(group.getByRole("switch")).toHaveAttribute(
     "aria-checked",
     "false",
@@ -460,7 +469,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   await lossDialog.getByText("3 lost").click();
   await lossDialog.getByRole("button", { name: "Save return" }).click();
   await expect(lossDialog).toBeHidden();
-  await expect(jwDetail).toContainText("3 cones");
+  await expect(jwDetail.getByLabel("Lot summary")).toContainText("Lost3");
 
   // Verify lot is now returned with 3 lost and 0 pending.
   const lotsAfterLoss = await apiJson<{
@@ -493,7 +502,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
     fx.red.name,
     isMobile,
   );
-  await finishMenu.filter({ hasText: "Finish row" }).first().click();
+  await finishMenu.filter({ hasText: "Complete order" }).first().click();
   await expect(
     page
       .locator(".toast-title, .toast-description")

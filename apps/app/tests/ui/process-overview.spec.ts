@@ -46,15 +46,12 @@ test("Home orders rows earliest due date first and exposes one next action per c
   isMobile,
 }) => {
   const rowBase = {
-    orderId: "ord-1",
-    orderNumber: 1,
     orderNo: "ORD-1",
     date: "2026-12-20",
     partyId: "party-1",
     partyName: "Shah Textiles",
     deliveryLocationId: null,
     deliveryLocationAddress: null,
-    position: 0,
     denier: "150/48",
     colorId: "col-1",
     colorName: "Navy",
@@ -249,11 +246,11 @@ test("empty Home shows the three first steps with links", async ({ page }) => {
   await expect(page.getByText("Ready to start")).toBeVisible();
   await expect(page.getByRole("link", { name: "Add a party" })).toHaveAttribute(
     "href",
-    "/masters?list=party&task=form",
+    "/masters?list=party&task=new",
   );
   await expect(
     page.getByRole("link", { name: "Add a denier" }),
-  ).toHaveAttribute("href", "/masters?list=quality&task=form");
+  ).toHaveAttribute("href", "/masters?list=quality&task=new");
   await expect(
     page.getByRole("link", { name: "Make an order" }),
   ).toHaveAttribute("href", "/orders?task=new");

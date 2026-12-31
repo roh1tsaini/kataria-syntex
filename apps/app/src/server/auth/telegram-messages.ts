@@ -376,7 +376,7 @@ export function requestsMessage(
 const SHOWN_CHANGES = 12;
 
 export function historyMessage(entries: readonly HistoryEntry[]): Markup {
-  if (!entries.length) return tg`No changes in the last 90 days.`;
+  if (!entries.length) return tg`No changes in the last 30 days.`;
   return tgJoin(
     [
       tg`<b>Logs</b>`,

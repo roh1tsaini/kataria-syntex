@@ -22,11 +22,9 @@ export function orderStatusBadgeVariant(
  */
 export function orderPendingKg(order: OrderRecord): number {
   const progress = order.progress;
-  const orderedKg =
-    progress?.orderedKg ??
-    order.lines.reduce((sum, line) => sum + (line.targetKg ?? 0), 0);
-  const dispatchedKg = progress?.dispatchedKg ?? 0;
-  return Math.max(0, Math.round((orderedKg - dispatchedKg) * 1000) / 1000);
+  const orderedKg = progress?.orderedKg ?? order.targetKg ?? 0;
+  const deliveredKg = progress?.deliveredKg ?? 0;
+  return Math.max(0, Math.round((orderedKg - deliveredKg) * 1000) / 1000);
 }
 
 export function orderPendingWarning(

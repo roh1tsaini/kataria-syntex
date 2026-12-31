@@ -173,13 +173,22 @@ test("seeded color recipes show woven yarn swatches and keep Scan color phone-on
   await expect(form).toBeVisible();
   if (isMobile) await expect(scan).toBeVisible();
   else await expect(scan).toHaveCount(0);
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: isMobile ? "Back" : "Close",
+      exact: true,
+    })
+    .click();
   await expect(form).toBeHidden();
 
   await rows
     .filter({ hasText: "150/48" })
-    .getByRole("button", { name: "Edit 150/48 · Maroon", exact: true })
+    .getByRole("button", { name: "150/48 · Maroon", exact: true })
     .click();
+  const view = page.locator('[data-work-page="color-recipe-details"]');
+  await expect(view).toBeVisible();
+  await expect(view).not.toContainText("#7a1e2e");
+  await view.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(form).toBeVisible();
   await expect(
     form.getByRole("group", { name: "Color swatch", exact: true }),
@@ -498,7 +507,11 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
   await expect(rows).toHaveCount(3);
   await rows
     .filter({ hasText: "150/48" })
-    .getByRole("button", { name: "Edit 150/48 · Maroon", exact: true })
+    .getByRole("button", { name: "150/48 · Maroon", exact: true })
+    .click();
+  await page
+    .locator('[data-work-page="color-recipe-details"]')
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   const form = page.locator('[data-work-page="color-recipe-form"]');
   await expect(form).toBeVisible();
@@ -584,6 +597,7 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
   );
   await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(form).toBeHidden();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
 
   const savedRow = rows.filter({ hasText: "150/48" });
   await expect(savedRow.locator(".yarn-swatch")).toHaveCSS(
@@ -598,7 +612,11 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
   ).toBe(adjustedHex);
 
   await savedRow
-    .getByRole("button", { name: "Edit 150/48 · Maroon", exact: true })
+    .getByRole("button", { name: "150/48 · Maroon", exact: true })
+    .click();
+  await page
+    .locator('[data-work-page="color-recipe-details"]')
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Remove", exact: true }).click();
@@ -608,6 +626,7 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
   await expect(form.locator(".color-recipe-form-swatch")).toHaveCount(0);
   await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(form).toBeHidden();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(savedRow.locator(".yarn-swatch")).toHaveCount(0);
 
   const clearedList = (await (
@@ -822,7 +841,7 @@ test("phone yarn scanner keeps focus and zero overflow in light and dark", async
     await expect(scanner).toBeHidden();
     await expect(form).toBeVisible();
     await expect(scan).toBeFocused();
-    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(form).toBeHidden();
   }
   expect(errors).toEqual([]);
@@ -899,7 +918,7 @@ test("phone yarn scanner fits a 360 by 640 screen with the single shade slider",
 
     await page.keyboard.press("Escape");
     await expect(scanner).toBeHidden();
-    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(form).toBeHidden();
   }
 });
@@ -951,7 +970,7 @@ test("phone yarn scanner reads a live fake camera feed and stays steady in light
 
     await page.keyboard.press("Escape");
     await expect(scanner).toBeHidden();
-    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(form).toBeHidden();
   }
 });
@@ -1006,11 +1025,15 @@ async function expectCompanySwitcher(page: Page, name: string) {
 
 test("company details validate, survive a failed save and update the switcher", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/masters");
   await page
-    .getByRole("button", { name: "Edit Kataria Syntex", exact: true })
+    .getByRole("button", { name: "Kataria Syntex", exact: true })
     .click();
+  const view = page.locator('[data-work-page="master-details"]');
+  await expect(view).toBeVisible();
+  await view.getByRole("button", { name: "Edit", exact: true }).click();
   const form = page.locator('[data-work-page="master-form"]');
   // Save stays enabled on every edit, like the other work forms.
   await expect(
@@ -1037,7 +1060,9 @@ test("company details validate, survive a failed save and update the switcher", 
   await form.getByLabel("GST number", { exact: true }).fill("BAD");
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(
-    page.locator(".toast-slot", { hasText: "Enter a 15-character GSTIN." }),
+    page.locator(".toast-slot", {
+      hasText: "Enter a 15-character GST number.",
+    }),
   ).toBeVisible();
   await expect(form.getByLabel("GST number", { exact: true })).toHaveAttribute(
     "aria-invalid",
@@ -1069,14 +1094,11 @@ test("company details validate, survive a failed save and update the switcher", 
   await fits(page);
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(form).not.toBeVisible();
-  await expect(
-    page.getByText(
-      "+91 98765 43210, +91 98765 43211 · accounts@katariasyntex.com",
-    ),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Edit Kataria Syntex Trading", exact: true })
-    .click();
+  await expect(view).toBeVisible();
+  await expect(view).toContainText("+91 98765 43210");
+  await expect(view).toContainText("+91 98765 43211");
+  await expect(view).toContainText("accounts@katariasyntex.com");
+  await view.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(form.getByLabel("Phone number 1", { exact: true })).toHaveValue(
     "9876543210",
   );
@@ -1089,8 +1111,15 @@ test("company details validate, survive a failed save and update the switcher", 
   await expect(form.getByLabel("Website", { exact: true })).toHaveValue(
     "https://katariasyntex.com",
   );
-  await form.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(form).not.toBeVisible();
+  await page
+    .getByRole("button", {
+      name: isMobile ? "Back" : "Close",
+      exact: true,
+    })
+    .click();
+  await expect(view).not.toBeVisible();
   await expectCompanySwitcher(page, "Kataria Syntex Trading");
 });
 
@@ -1113,11 +1142,15 @@ test("a party's addresses add, edit, remove and persist as plain text", async ({
   await form.getByRole("button", { name: "Add party", exact: true }).click();
   await expect(form).not.toBeVisible();
 
-  const edit = page.getByRole("button", {
-    name: "Edit Surat Dyeing Works",
+  const row = page.getByRole("button", {
+    name: "Surat Dyeing Works",
     exact: true,
   });
-  await edit.click();
+  await row.click();
+  const view = page.locator('[data-work-page="master-details"]');
+  await expect(view).toContainText("Factory road");
+  await expect(view).toContainText("Ring road");
+  await view.getByRole("button", { name: "Edit", exact: true }).click();
   const first = form.getByLabel("Address 1", { exact: true });
   const second = form.getByLabel("Address 2", { exact: true });
   await expect(first).toHaveValue("Factory road");
@@ -1129,8 +1162,10 @@ test("a party's addresses add, edit, remove and persist as plain text", async ({
   await expect(second).toHaveCount(0);
   await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(form).not.toBeVisible();
+  await expect(view).toContainText("Ring road updated");
+  await expect(view).not.toContainText("Factory road");
 
-  await edit.click();
+  await view.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(first).toHaveValue("Ring road updated");
   await expect(second).toHaveCount(0);
 });
@@ -1152,16 +1187,19 @@ test("the Colors form saves and renames a color by its name", async ({
   await form.getByRole("button", { name: "Add color", exact: true }).click();
   await expect(form).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Edit Test Maroon 2", exact: true }),
+    page.getByRole("button", { name: "Test Maroon 2", exact: true }),
   ).toBeVisible();
 
-  // The edit form renames the color.
+  // The view opens first; Edit renames the color and returns to the view.
   await page
-    .getByRole("button", { name: "Edit Test Maroon 2", exact: true })
+    .getByRole("button", { name: "Test Maroon 2", exact: true })
     .click();
+  const view = page.locator('[data-work-page="master-details"]');
+  await expect(view).toContainText("No color recipes yet.");
+  await view.getByRole("button", { name: "Edit", exact: true }).click();
   const edit = page.locator('[data-work-page="master-form"]');
   await expect(
-    edit.getByRole("heading", { name: /^Edit color\s+\/\s+Test Maroon 2$/ }),
+    edit.getByRole("heading", { name: /^Test Maroon 2\s+\/\s+Edit$/ }),
   ).toBeVisible();
   await expect(edit.getByLabel("Name", { exact: true })).toHaveValue(
     "Test Maroon 2",
@@ -1170,12 +1208,13 @@ test("the Colors form saves and renames a color by its name", async ({
   await edit.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(edit).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Edit Test Maroon 3", exact: true }),
+    view.getByRole("heading", { name: "Test Maroon 3", exact: true }),
   ).toBeVisible();
 });
 
 test("tare item master saves a kg weight and applies-to choice", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/masters?list=tare_item");
   await page
@@ -1219,11 +1258,16 @@ test("tare item master saves a kg weight and applies-to choice", async ({
   await expect(form).not.toBeVisible();
   const savedRow = registerRows(page).filter({ hasText: "Measured tube" });
   await expect(savedRow).toHaveCount(1);
-  await expect(savedRow).toContainText("0.025 kg · Per row");
+  await expect(savedRow).toContainText(isMobile ? "0.025 kg" : "0.025");
+  await expect(savedRow).toContainText("Per row");
   await expect(savedRow).not.toContainText("25 g");
   await page
-    .getByRole("button", { name: "Edit Measured tube", exact: true })
+    .getByRole("button", { name: "Measured tube", exact: true })
     .click();
+  const view = page.locator('[data-work-page="master-details"]');
+  await expect(view).toContainText("0.025");
+  await expect(view).toContainText("Per row");
+  await view.getByRole("button", { name: "Edit", exact: true }).click();
   const edit = page.locator('[data-work-page="master-form"]');
   await expect(
     edit.getByRole("textbox", { name: "Weight (kg)", exact: true }),
@@ -1233,8 +1277,15 @@ test("tare item master saves a kg weight and applies-to choice", async ({
       .getByRole("radiogroup", { name: "Applies to", exact: true })
       .getByRole("radio", { name: "Per row", exact: true }),
   ).toBeChecked();
-  await edit.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(edit).toBeHidden();
+  await page
+    .getByRole("button", {
+      name: isMobile ? "Back" : "Close",
+      exact: true,
+    })
+    .click();
+  await expect(view).toBeHidden();
 
   // A blank weight saves and reads as 0 kg with the default Per cone.
   await page
@@ -1246,7 +1297,8 @@ test("tare item master saves a kg weight and applies-to choice", async ({
   await expect(blankForm).not.toBeVisible();
   const blankRow = registerRows(page).filter({ hasText: "Unmeasured tube" });
   await expect(blankRow).toHaveCount(1);
-  await expect(blankRow).toContainText("0 kg · Per cone");
+  await expect(blankRow).toContainText(isMobile ? "0 kg" : "0");
+  await expect(blankRow).toContainText("Per cone");
   await expect(blankRow).not.toContainText("0 g");
 });
 
@@ -1275,7 +1327,7 @@ test("denier creation updates entry pickers and master searches show an empty re
     await page.getByRole("button", { name: "Clear all", exact: true }).click();
   }
   await expect(
-    page.getByRole("button", { name: "Edit 600/192", exact: true }),
+    page.getByRole("button", { name: "600/192", exact: true }),
   ).toBeVisible();
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
@@ -1299,9 +1351,13 @@ test("masters remain within the viewport across skins, modes and doubled text", 
   await page.goto("/masters?list=party");
   await page
     .getByRole("button", {
-      name: "Edit Mahavir Polyester and Yarn Trading",
+      name: "Mahavir Polyester and Yarn Trading",
       exact: true,
     })
+    .click();
+  await page
+    .locator('[data-work-page="master-details"]')
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   const form = page.locator('[data-work-page="master-form"]');
   await form
@@ -1374,7 +1430,7 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
   // name, so the card carries no details line.
   await page.goto("/masters?list=color");
   await expect(
-    page.getByRole("button", { name: "Edit Maroon", exact: true }),
+    page.getByRole("button", { name: "Maroon", exact: true }),
   ).toBeVisible();
   await expectActiveMasterTabVisible(page, "Colors");
 
@@ -1397,7 +1453,7 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
       pageOverflow:
         document.documentElement.scrollWidth > window.innerWidth + 1,
       cardOverflow: maroon ? maroon.scrollWidth > maroon.clientWidth + 1 : true,
-      hasDetailsLine: Boolean(maroon?.querySelector(".master-card-info")),
+      hasDetailsLine: Boolean(maroon?.querySelector(".receipt-details")),
       // The menu shares the title row: their boxes overlap vertically and
       // the menu hugs the card's right padding instead of sitting in a
       // footer row below the name.
@@ -1420,7 +1476,7 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
   expect(colorLayout.menuHeight).toBeGreaterThanOrEqual(44);
   expect(colorLayout.overlaps).toBe(false);
 
-  // Scroll the main view down, open Edit Maroon, then close it: main scroll stays restored and Colors stays visible.
+  // Scroll the main view down, open Maroon view, then close it: main scroll stays restored and Colors stays visible.
   const scrolledBefore = await page.evaluate(() => {
     const scroller =
       document.querySelector<HTMLElement>(".app-main") ??
@@ -1429,13 +1485,10 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
     scroller.scrollTop = 90;
     return scroller.scrollTop;
   });
-  await page.getByRole("button", { name: "Edit Maroon", exact: true }).click();
-  await expect(page.locator('[data-work-page="master-form"]')).toBeVisible();
-  await page
-    .locator('[data-work-page="master-form"]')
-    .getByRole("button", { name: "Close", exact: true })
-    .click();
-  await expect(page.locator('[data-work-page="master-form"]')).toBeHidden();
+  await page.getByRole("button", { name: "Maroon", exact: true }).click();
+  await expect(page.locator('[data-work-page="master-details"]')).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator('[data-work-page="master-details"]')).toBeHidden();
   await expectActiveMasterTabVisible(page, "Colors");
   const scrolledAfter = await page.evaluate(() => {
     const scroller =
@@ -1457,7 +1510,7 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
     const cards = [...document.querySelectorAll(".receipt-card")];
     const first = cards[0];
     const title = first?.querySelector(".receipt-title");
-    const info = first?.querySelector(".master-card-info");
+    const info = first?.querySelector(".receipt-details");
     // Every card action lives inside the one three-dot trigger now.
     const more = first?.querySelector(".register-more-button");
     const titleRect = title?.getBoundingClientRect();
@@ -1501,7 +1554,7 @@ test("master tabs stay visible across viewports and keyboard navigation", async 
 }) => {
   await page.goto("/masters?list=color");
   await expect(
-    page.getByRole("button", { name: "Edit Maroon", exact: true }),
+    page.getByRole("button", { name: "Maroon", exact: true }),
   ).toBeVisible();
   await expectActiveMasterTabVisible(page, "Colors");
 
@@ -1542,7 +1595,7 @@ test("wide masters puts the chips above one row of search, sort and Add; phone k
 }) => {
   await page.goto("/masters");
   await expect(
-    page.getByRole("button", { name: "Edit Kataria Syntex", exact: true }),
+    page.getByRole("button", { name: "Kataria Syntex", exact: true }),
   ).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Master lists" });
   const chips = page.locator(".master-list-nav");
@@ -1739,7 +1792,7 @@ test("a quality saves by name alone and a case and whitespace variant is refused
     const search = page.getByRole("searchbox");
     await search.fill("3/30");
     await expect(
-      page.getByRole("button", { name: "Edit 3/30 SPUN", exact: true }),
+      page.getByRole("button", { name: "3/30 SPUN", exact: true }),
     ).toBeVisible();
     await search.fill("");
   }
@@ -1794,7 +1847,7 @@ test("a deleted master waits in the shared Recycle bin without a firm label and 
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Edit Bin test color", exact: true }),
+    page.getByRole("button", { name: "Bin test color", exact: true }),
   ).toHaveCount(0);
 
   await page.goto("/recycle-bin");
@@ -1826,7 +1879,7 @@ test("a deleted master waits in the shared Recycle bin without a firm label and 
 
   await page.goto("/masters?list=color");
   await expect(
-    page.getByRole("button", { name: "Edit Bin test color", exact: true }),
+    page.getByRole("button", { name: "Bin test color", exact: true }),
   ).toBeVisible();
 });
 
@@ -1855,7 +1908,7 @@ test("deleting the last active firm is blocked with a clear message", async ({
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Edit Second test company", exact: true }),
+    page.getByRole("button", { name: "Second test company", exact: true }),
   ).toHaveCount(0);
 
   await page
@@ -1892,7 +1945,7 @@ test("deleting the last active firm is blocked with a clear message", async ({
     .click();
   await expect(lastConfirm).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Edit Kataria Syntex", exact: true }),
+    page.getByRole("button", { name: "Kataria Syntex", exact: true }),
   ).toBeVisible();
 });
 
@@ -1991,7 +2044,7 @@ test("entry pickers list quality and color names, and the tare strip lists every
   // card, which leads the list by name.
   if (!isMobile) await page.getByRole("searchbox").fill("test cone");
   await expect(
-    page.getByRole("button", { name: "Edit Test cone 42", exact: true }),
+    page.getByRole("button", { name: "Test cone 42", exact: true }),
   ).toBeVisible();
 
   await page.goto("/challans?task=new");
@@ -2016,7 +2069,7 @@ test("wide masters lists fill the page and the first tab keeps its whole focus r
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/masters?list=color");
   await expect(
-    page.getByRole("button", { name: "Edit RED", exact: true }),
+    page.getByRole("button", { name: "RED", exact: true }),
   ).toBeVisible();
   const tabs = page.locator(".master-list-nav");
   const [card, row, frame] = await Promise.all([

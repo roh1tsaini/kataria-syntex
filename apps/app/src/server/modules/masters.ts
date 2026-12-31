@@ -1,3 +1,4 @@
+import { RECYCLE_RETENTION_MS } from "@kataria-syntex/shared/recycle-bin";
 import {
   and,
   asc,
@@ -75,7 +76,7 @@ function masterFields(record: MasterInput): HistoryFields {
       return {
         Name: record.name,
         Address: record.address,
-        GSTIN: record.gstin,
+        "GST number": record.gstin,
         PAN: record.pan,
         Phones: record.phones.map(formatPhone).join(", "),
         Email: record.email,
@@ -84,8 +85,8 @@ function masterFields(record: MasterInput): HistoryFields {
     case "party":
       return {
         Name: record.name,
-        GSTIN: record.gstin,
-        Mobile: record.mobile ? formatPhone(record.mobile) : "",
+        "GST number": record.gstin,
+        Phone: record.mobile ? formatPhone(record.mobile) : "",
       };
     case "quality":
     case "color":
@@ -272,8 +273,6 @@ export async function listMasters(
     }
   }
 }
-
-const MASTER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * One settings row per master kind serializes saves, deletes and restores, so
@@ -588,7 +587,7 @@ export async function restoreMaster(
       .for("update");
     if (
       !locked?.deletedAt ||
-      Date.parse(locked.deletedAt) + MASTER_RETENTION_MS <= Date.now()
+      Date.parse(locked.deletedAt) + RECYCLE_RETENTION_MS <= Date.now()
     )
       throw new MasterError("not_found");
     await assertMasterNameAvailable(tx, kind, locked.name, id);

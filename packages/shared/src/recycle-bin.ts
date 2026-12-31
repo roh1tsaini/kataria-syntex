@@ -12,6 +12,9 @@ import type { output as ZodOutput, ZodType } from "zod";
 import type { RecycleItem } from "./business";
 import { SWATCH_HEX_REGEX } from "./color-recipes";
 
+/** How long a deleted record can be restored. After that it is gone for good. */
+export const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 /**
  * Every entity the recycle bin can list.
  *

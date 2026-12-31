@@ -84,6 +84,12 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
 
   ["GET /api/orders", "/api/orders?company=firm", view("orders")],
   [
+    "GET /api/orders/numbering",
+    "/api/orders/numbering?company=firm",
+    view("orders"),
+  ],
+  ["PUT /api/orders/numbering", "/api/orders/numbering", edit("orders")],
+  [
     "GET /api/orders/rows",
     "/api/orders/rows?company=firm",
     view("orders", "job_work", "challans"),

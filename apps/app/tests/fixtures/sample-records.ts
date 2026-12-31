@@ -18,7 +18,6 @@ import {
   roundKg,
 } from "@kataria-syntex/shared/challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
-import type { OrderInput } from "@kataria-syntex/shared/orders";
 import type {
   DevOperationSeed,
   DevOrderSeed,
@@ -237,23 +236,13 @@ export function createSampleRecords(): DevRecords {
       date: isoDay(-12),
       dueDate: isoDay(7),
       deliveryLocationId: "test-owner-location-1",
+      denier: "150/48",
+      colorId: "test-color",
+      jobWorkerId: "test-worker",
+      targetKg: 100,
+      targetCones: null,
       notes: null,
-      lines: [
-        {
-          denier: "150/48",
-          colorId: "test-color",
-          jobWorkerId: "test-worker",
-          targetKg: 100,
-          targetCones: null,
-        },
-        {
-          denier: "75/36",
-          colorId: null,
-          jobWorkerId: null,
-          targetKg: 200,
-          targetCones: null,
-        },
-      ],
+      status: "open",
     },
     {
       id: "0a000000-0000-4000-8000-000000000002",
@@ -262,23 +251,13 @@ export function createSampleRecords(): DevRecords {
       date: isoDay(-11),
       dueDate: null,
       deliveryLocationId: null,
+      denier: "75/36",
+      colorId: null,
+      jobWorkerId: "test-worker",
+      targetKg: 200,
+      targetCones: null,
       notes: null,
-      lines: [
-        {
-          denier: "150/48",
-          colorId: "test-color",
-          jobWorkerId: "test-worker",
-          targetKg: 100,
-          targetCones: null,
-        },
-        {
-          denier: "75/36",
-          colorId: null,
-          jobWorkerId: null,
-          targetKg: 200,
-          targetCones: null,
-        },
-      ],
+      status: "open",
     },
     {
       id: "0a000000-0000-4000-8000-000000000003",
@@ -287,16 +266,14 @@ export function createSampleRecords(): DevRecords {
       date: isoDay(-10),
       dueDate: null,
       deliveryLocationId: null,
+      denier: "300/96",
+      colorId: null,
+      jobWorkerId: null,
+      targetKg: 100,
+      targetCones: null,
       notes: null,
-      lines: [
-        {
-          denier: "300/96",
-          colorId: null,
-          jobWorkerId: null,
-          targetKg: 100,
-          targetCones: null,
-        },
-      ],
+      status: "completed",
+      statusReason: "Delivered 97 kg, party closed",
     },
     {
       id: "0a000000-0000-4000-8000-000000000004",
@@ -305,16 +282,13 @@ export function createSampleRecords(): DevRecords {
       date: isoDay(-9),
       dueDate: null,
       deliveryLocationId: null,
+      denier: "300/96",
+      colorId: null,
+      jobWorkerId: null,
+      targetKg: 100,
+      targetCones: null,
       notes: null,
-      lines: [
-        {
-          denier: "300/96",
-          colorId: null,
-          jobWorkerId: null,
-          targetKg: 100,
-          targetCones: null,
-        },
-      ],
+      status: "cancelled",
     },
   ];
 
@@ -368,7 +342,6 @@ export function createSampleRecords(): DevRecords {
       skipTareIds: [],
       packType: "box" as const,
       orderId: input.challanType === "custom" ? null : (input.orderId ?? null),
-      orderLineId: null,
       lotId: null,
     }));
     const weights = rows.map((row) => challanRowWeights(row, tareItems));
@@ -391,7 +364,7 @@ export function createSampleRecords(): DevRecords {
       challanNo: input.challanNo,
       financialYear: financialYearLabel(input.date),
       reason: "",
-      finishLineIds: [],
+      finishOrderIds: [],
       totalRows: rows.length,
       totalBags: rows.reduce((sum, row) => sum + Number(row.bags), 0),
       ...totals(weights, rows),

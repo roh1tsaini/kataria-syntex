@@ -1,6 +1,4 @@
-import { useContext, useLayoutEffect, useSyncExternalStore } from "react";
-import { useLocation } from "react-router-dom";
-import { WorkTabIdContext } from "./tab-work-state";
+import { useSyncExternalStore } from "react";
 
 type LabelEntry = { href: string; label: string };
 
@@ -13,15 +11,10 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
-/** Sets the label one tab shows for its current page. */
-function setWorkTabLabel(tabId: string, href: string, label: string | null) {
+/** Sets the label one tab shows for its current address. Hidden tabs keep
+ *  theirs, and moving the tab to another address leaves the old one unused. */
+export function setWorkTabLabel(tabId: string, href: string, label: string) {
   const current = labels.get(tabId);
-  if (label === null) {
-    if (!current) return;
-    labels.delete(tabId);
-    emit();
-    return;
-  }
   if (current?.href === href && current.label === label) return;
   labels.set(tabId, { href, label });
   emit();
@@ -59,19 +52,4 @@ export function useWorkTabLabelsVersion() {
     () => version,
     () => 0,
   );
-}
-
-/**
- * Registers the label the active work tab shows while this page is open.
- * Hidden tabs keep their label because the entry is keyed by the tab's
- * address; navigating the tab to another page leaves the old entry unused.
- */
-export function useWorkTabLabel(label: string | null) {
-  const tabId = useContext(WorkTabIdContext);
-  const location = useLocation();
-  const href = `${location.pathname}${location.search}${location.hash}`;
-  useLayoutEffect(() => {
-    if (!tabId) return;
-    setWorkTabLabel(tabId, href, label);
-  }, [tabId, href, label]);
 }

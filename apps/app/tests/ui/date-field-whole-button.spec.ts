@@ -94,13 +94,13 @@ test("the whole date field is one button", async ({ page }) => {
 
 test("the date text stays left-aligned with the clear button", async ({
   page,
+  isMobile,
 }) => {
-  await page.goto("/orders");
-  await page.getByRole("button", { name: "New order", exact: true }).click();
+  await page.goto("/orders?task=new");
+  if (isMobile)
+    await page.getByRole("button", { name: "Add order", exact: true }).click();
 
-  const due = page.getByRole("button", {
-    name: /^Choose delivery date,/,
-  });
+  const due = page.getByRole("button", { name: /elivery date, / });
   await expect(due).toBeVisible();
   await expect(due).toHaveText("Choose date");
 

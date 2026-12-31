@@ -16,6 +16,7 @@ import {
   useWorkPresentation,
   type WorkPageWidth,
 } from "@/ui/lib/work-layer-context";
+import { useLayerHeading } from "@/ui/lib/heading-path";
 import { WorkWindow } from "@/ui/components/work-window";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
 import { PageHeader } from "@/ui/components/page-header";
@@ -24,6 +25,7 @@ import {
   useWorkPageRef,
   WorkPageElementRefContext,
 } from "@/ui/lib/overlay-registry";
+import "./record-view.css";
 import "./shell.css";
 
 function assignRef(
@@ -37,6 +39,8 @@ function assignRef(
 type WorkPageProps = {
   id: string;
   title: string;
+  /** The level between the page and this layer, when the address has none. */
+  within?: string;
   description?: string;
   width?: WorkPageWidth;
   onBack: () => void;
@@ -44,6 +48,8 @@ type WorkPageProps = {
   /** Page-level button controls only, not explanatory text. */
   actions?: ReactNode;
   actionsClassName?: string;
+  /** Delete, Block: apart from the other actions, and never beside them. */
+  danger?: ReactNode;
   children: ReactNode;
   /** Forwarded to the heading element; used by parents to restore focus. */
   headingRef?: Ref<HTMLHeadingElement>;
@@ -77,16 +83,19 @@ export function WorkPage(props: WorkPageProps) {
 function FullWorkPage({
   id,
   title,
+  within,
   description,
   width = "compact",
   onBack,
   backDisabled,
   actions,
   actionsClassName,
+  danger,
   children,
   headingRef,
 }: WorkPageProps) {
   const phone = useFormFactor();
+  const path = useLayerHeading(title, within);
   const wide = useWideLayout();
   useShellBackAction({ onBack, disabled: backDisabled, label: "Back" });
   const localRef = useRef<HTMLHeadingElement | null>(null);
@@ -163,6 +172,7 @@ function FullWorkPage({
           )}
           <PageHeader
             title={title}
+            path={path}
             description={description}
             titleRef={mergedRef}
             action={wide ? renderedActions : undefined}
@@ -170,6 +180,7 @@ function FullWorkPage({
         </div>
         <div className="work-page-body">
           {children}
+          {danger && <div className="record-danger-page">{danger}</div>}
           {!wide && renderedActions}
         </div>
       </PageLayout>

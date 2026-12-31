@@ -188,16 +188,14 @@ test("short numbers are refused and saved numbers display as +91 98765 43210 for
   await page.getByRole("button", { name: "Add party", exact: true }).click();
   const partyForm = page.locator('[data-work-page="master-form"]');
   await partyForm.getByLabel("Name", { exact: true }).fill("Kiran Textiles");
-  await partyForm.getByLabel("Mobile number", { exact: true }).fill("98765");
+  await partyForm.getByLabel("Phone", { exact: true }).fill("98765");
   await partyForm.getByRole("button", { name: "Add party" }).click();
   await expect(
     page.locator(".toast-slot", {
       hasText: "Enter all 10 digits of the phone number.",
     }),
   ).toBeVisible();
-  await partyForm
-    .getByLabel("Mobile number", { exact: true })
-    .fill("09876543210");
+  await partyForm.getByLabel("Phone", { exact: true }).fill("09876543210");
   await partyForm.getByRole("button", { name: "Add party" }).click();
   await expect(partyForm).toBeHidden();
   await expect(

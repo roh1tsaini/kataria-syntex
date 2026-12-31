@@ -93,7 +93,7 @@ describe("job work flow end-to-end (test API)", () => {
     });
     const red = ((await colorRes.json()) as { record: { id: string } }).record;
 
-    // Create order with 2 lines (one Red, one blank color).
+    // Create 2 orders together (one Red, one blank color).
     const orderRes = await api.request("/api/orders", {
       method: "POST",
       headers: {
@@ -104,39 +104,41 @@ describe("job work flow end-to-end (test API)", () => {
       body: JSON.stringify({
         companyId: company.id,
         date: "2026-12-20",
-        partyId: customer.id,
-        deliveryLocationId: "cust-loc-1",
-        lines: [
+        orders: [
           {
+            partyId: customer.id,
+            deliveryLocationId: "cust-loc-1",
             denier: "150/48",
             colorId: red.id,
             jobWorkerId: worker.id,
             targetCones: 100,
             targetKg: 100,
+            dueDate: null,
+            notes: null,
           },
           {
+            partyId: customer.id,
+            deliveryLocationId: "cust-loc-1",
             denier: "150/48",
             colorId: null,
             jobWorkerId: worker.id,
             targetCones: 50,
             targetKg: null,
+            dueDate: null,
+            notes: null,
           },
         ],
       }),
     });
     expect(orderRes.status).toBe(201);
-    const order = (
+    const createdOrders = (
       (await orderRes.json()) as {
-        order: {
-          id: string;
-          number: number;
-          lines: { id: string; colorId: string | null }[];
-        };
+        orders: { id: string; orderNo: string; colorId: string | null }[];
       }
-    ).order;
-    const lineRed = order.lines[0];
-    const lineBlank = order.lines[1];
-    expect(lineRed && lineBlank).toBeTruthy();
+    ).orders;
+    const orderRed = createdOrders[0];
+    const orderBlank = createdOrders[1];
+    expect(orderRed && orderBlank).toBeTruthy();
 
     // Send 2 lots: first typed "20" (moves counter past 20 -> next auto is 21), second auto.
     const jwPayload = {
@@ -167,9 +169,8 @@ describe("job work flow end-to-end (test API)", () => {
             colorLabel: "Red",
             allocations: [
               {
-                orderId: order.id,
-                orderLineId: lineRed?.id,
-                orderNo: "ORD-1",
+                orderId: orderRed?.id,
+                orderNo: orderRed?.orderNo,
                 partyName: "Shah Customer",
                 cones: 100,
               },
@@ -204,9 +205,8 @@ describe("job work flow end-to-end (test API)", () => {
             colorLabel: "",
             allocations: [
               {
-                orderId: order.id,
-                orderLineId: lineBlank?.id,
-                orderNo: "ORD-1",
+                orderId: orderBlank?.id,
+                orderNo: orderBlank?.orderNo,
                 partyName: "Shah Customer",
                 cones: 50,
               },
@@ -457,7 +457,7 @@ describe("job work flow end-to-end (test API)", () => {
       body: JSON.stringify({
         revision: null,
         reason: "",
-        finishLineIds: [lineBlank?.id],
+        finishOrderIds: [orderBlank?.id],
         fields: {
           companyId: company.id,
           challanType: "delivery",
@@ -489,8 +489,7 @@ describe("job work flow end-to-end (test API)", () => {
               packingTareKg: "0",
               skipTareIds: [],
               packType: "box",
-              orderId: order.id,
-              orderLineId: lineRed?.id,
+              orderId: orderRed?.id,
               lotId: lot20?.id,
             },
           ],
@@ -531,8 +530,8 @@ describe("job work flow end-to-end (test API)", () => {
         cancelledCount: number;
       };
     };
-    const rowRed = orderRows.rows.find((r) => r.id === lineRed?.id);
-    expect(orderRows.rows.some((r) => r.id === lineBlank?.id)).toBe(false);
+    const rowRed = orderRows.rows.find((r) => r.id === orderRed?.id);
+    expect(orderRows.rows.some((r) => r.id === orderBlank?.id)).toBe(false);
     expect(rowRed?.stage).toBe("at_worker");
     expect(rowRed?.needs).toEqual({
       toSend: false,
@@ -551,7 +550,7 @@ describe("job work flow end-to-end (test API)", () => {
     ).json()) as {
       rows: { id: string; stage: string; progress: { counted: boolean } }[];
     };
-    const rowBlank = finishedRows.rows.find((r) => r.id === lineBlank?.id);
+    const rowBlank = finishedRows.rows.find((r) => r.id === orderBlank?.id);
     expect(rowBlank?.stage).toBe("finished");
     expect(rowBlank?.progress.counted).toBe(false);
 
@@ -586,9 +585,9 @@ describe("job work flow end-to-end (test API)", () => {
     const orderRowsAfter = (await (
       await api.request(`/api/orders/rows?company=${company.id}`)
     ).json()) as { rows: { id: string; stage: string }[] };
-    expect(orderRowsAfter.rows.find((r) => r.id === lineBlank?.id)?.stage).toBe(
-      "ready",
-    );
+    expect(
+      orderRowsAfter.rows.find((r) => r.id === orderBlank?.id)?.stage,
+    ).toBe("ready");
   });
 
   test("tare items reduce what a job work challan sent, box by box", async () => {
@@ -734,21 +733,24 @@ describe("job work flow end-to-end (test API)", () => {
           body: JSON.stringify({
             companyId: comp.id,
             date: "2026-12-20",
-            partyId: cust.id,
-            lines: [
+            orders: [
               {
+                partyId: cust.id,
+                deliveryLocationId: null,
                 denier: "150/48",
                 colorId: null,
                 jobWorkerId: worker.id,
                 targetCones: 500,
                 targetKg: 500,
+                dueDate: null,
+                notes: null,
               },
             ],
           }),
         })
-      ).json()) as { order: { id: string; lines: { id: string }[] } }
-    ).order;
-    const lineId = order.lines[0]?.id ?? "";
+      ).json()) as { orders: { id: string; orderNo: string }[] }
+    ).orders[0]!;
+    const orderId = order.id;
 
     // Send two lots: 80 cones (lot 10) and 100 cones (lot 11).
     const jw1 = (
@@ -780,9 +782,8 @@ describe("job work flow end-to-end (test API)", () => {
                   colorLabel: "",
                   allocations: [
                     {
-                      orderId: order.id,
-                      orderLineId: lineId,
-                      orderNo: "ORD-1",
+                      orderId,
+                      orderNo: order.orderNo,
                       partyName: "S9 Customer",
                       cones: 80,
                     },
@@ -808,9 +809,8 @@ describe("job work flow end-to-end (test API)", () => {
                   colorLabel: "",
                   allocations: [
                     {
-                      orderId: order.id,
-                      orderLineId: lineId,
-                      orderNo: "ORD-1",
+                      orderId,
+                      orderNo: order.orderNo,
                       partyName: "S9 Customer",
                       cones: 100,
                     },
@@ -940,7 +940,7 @@ describe("job work flow end-to-end (test API)", () => {
           readyCount: number;
         };
       };
-      expect(page.rows.map((r) => r.id)).toEqual([lineId]);
+      expect(page.rows.map((r) => r.id)).toEqual([orderId]);
       expect(page.rows[0]?.stage).toBe("ready");
       expect(page.rows[0]?.progress.toSendCones).toBe(320);
       expect(page.rows[0]?.progress.readyCones).toBe(50);
@@ -974,9 +974,8 @@ describe("job work flow end-to-end (test API)", () => {
               colorLabel: "",
               allocations: [
                 {
-                  orderId: order.id,
-                  orderLineId: lineId,
-                  orderNo: "ORD-1",
+                  orderId,
+                  orderNo: order.orderNo,
                   partyName: "S9 Customer",
                   cones: 6,
                 },
@@ -1076,7 +1075,7 @@ describe("job work flow end-to-end (test API)", () => {
       body: JSON.stringify({
         revision: null,
         reason: "",
-        finishLineIds: [lineId],
+        finishOrderIds: [orderId],
         fields: {
           companyId: comp.id,
           challanType: "delivery",
@@ -1108,8 +1107,7 @@ describe("job work flow end-to-end (test API)", () => {
               packingTareKg: "0",
               skipTareIds: [],
               packType: "box",
-              orderId: order.id,
-              orderLineId: lineId,
+              orderId,
               lotId: lot10?.id,
             },
           ],
@@ -1141,7 +1139,7 @@ describe("job work flow end-to-end (test API)", () => {
     expect(filtered.lots.map((l) => l.lotNo)).toEqual(["104"]);
   });
 
-  test("order rows keep order row position order even across page boundaries", async () => {
+  test("order rows page cleanly across boundaries with flat ids", async () => {
     const api = createSampleApi();
     const json = (body: unknown) => ({
       headers: {
@@ -1151,60 +1149,40 @@ describe("job work flow end-to-end (test API)", () => {
       },
       body: JSON.stringify(body),
     });
-    // Create 49 single-line orders + 1 three-line order on the same date so the 3-row order spans the 50-row page boundary.
     const compId = "test-company";
     const partyId = "test-owner";
-    for (let i = 0; i < 49; i++) {
-      const r = await api.request("/api/orders", {
+    const batch = Array.from({ length: 52 }, (_, i) => ({
+      partyId,
+      deliveryLocationId: null,
+      denier: i % 3 === 0 ? "150/48" : i % 3 === 1 ? "300/96" : "75/36",
+      colorId: null,
+      jobWorkerId: null,
+      targetKg: 10 + i,
+      targetCones: 10 + i,
+      dueDate: null,
+      notes: `item-${i}`,
+    }));
+    // One save takes at most 50 orders, so the rest go in a second one.
+    const saved: { id: string }[] = [];
+    for (const orders of [batch.slice(0, 50), batch.slice(50)]) {
+      const created = await api.request("/api/orders", {
         method: "POST",
-        ...json({
-          companyId: compId,
-          partyId,
-          date: "2026-12-20",
-          dueDate: null,
-          deliveryLocationId: null,
-          notes: `filler-${i}`,
-          lines: [
-            { denier: "150/48", colorId: null, targetKg: 10, targetCones: 10 },
-          ],
-        }),
+        ...json({ companyId: compId, date: "2026-12-20", orders }),
       });
-      expect(r.status).toBe(201);
+      expect(created.status).toBe(201);
+      saved.push(
+        ...((await created.json()) as { orders: { id: string }[] }).orders,
+      );
     }
-    const threeLine = await api.request("/api/orders", {
-      method: "POST",
-      ...json({
-        companyId: compId,
-        partyId,
-        date: "2026-12-20",
-        dueDate: null,
-        deliveryLocationId: null,
-        notes: "three-line",
-        lines: [
-          { denier: "150/48", colorId: null, targetKg: 10, targetCones: 10 },
-          { denier: "300/96", colorId: null, targetKg: 20, targetCones: 20 },
-          { denier: "75/36", colorId: null, targetKg: 30, targetCones: 30 },
-        ],
-      }),
-    });
-    expect(threeLine.status).toBe(201);
-    const threeOrderId = ((await threeLine.json()) as { order: { id: string } })
-      .order.id;
+    expect(saved).toHaveLength(52);
 
     const p1 = (await (
       await api.request(`/api/orders/rows?company=${compId}&q=150/48`)
     ).json()) as { rows: { id: string }[] };
     expect(p1.rows.length).toBeGreaterThan(0);
 
-    const allRows: {
-      id: string;
-      orderId: string;
-      position: number;
-      denier: string;
-    }[] = [];
-    let cursor: { orderId?: string; position?: number } | null | undefined =
-      undefined;
-    let firstNext: { orderId?: string; position?: number } | null = null;
+    const allRows: { id: string }[] = [];
+    let cursor: { id: string; date: string; scope: string } | null = null;
     for (let pageIdx = 0; pageIdx < 4; pageIdx++) {
       const qs = new URLSearchParams({
         company: compId,
@@ -1213,32 +1191,16 @@ describe("job work flow end-to-end (test API)", () => {
       const res = (await (
         await api.request(`/api/orders/rows?${qs.toString()}`)
       ).json()) as {
-        rows: {
-          id: string;
-          orderId: string;
-          position: number;
-          denier: string;
-        }[];
-        next: { orderId?: string; position?: number } | null;
+        rows: { id: string }[];
+        next: { id: string; date: string; scope: string } | null;
       };
-      if (pageIdx === 0) firstNext = res.next;
       allRows.push(...res.rows);
       if (!res.next) break;
       cursor = res.next;
     }
-    expect(firstNext?.orderId).toBeDefined();
-    expect(firstNext?.position).toBeDefined();
     expect(new Set(allRows.map((r) => r.id)).size).toBe(allRows.length);
-    const threeRows = allRows.filter((r) => r.orderId === threeOrderId);
-    expect(threeRows.map((r) => [r.position, r.denier])).toEqual([
-      [0, "150/48"],
-      [1, "300/96"],
-      [2, "75/36"],
-    ]);
-    // Verify the three rows appear contiguously in order.
-    const idx0 = allRows.findIndex((r) => r.orderId === threeOrderId);
-    expect(allRows.slice(idx0, idx0 + 3).map((r) => r.position)).toEqual([
-      0, 1, 2,
-    ]);
+    for (const item of saved) {
+      expect(allRows.some((r) => r.id === item.id)).toBe(true);
+    }
   });
 });

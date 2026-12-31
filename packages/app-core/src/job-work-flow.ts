@@ -90,7 +90,7 @@ export function listJobWorkLots(
   if (criteria.worker) params.set("worker", criteria.worker);
   if (criteria.state && criteria.state !== "all")
     params.set("state", criteria.state);
-  if (criteria.orderLine) params.set("orderLine", criteria.orderLine);
+  if (criteria.order) params.set("order", criteria.order);
   if (criteria.redyeOf?.length)
     params.set("redyeOf", criteria.redyeOf.join(","));
   if (criteria.unassigned) params.set("unassigned", "1");

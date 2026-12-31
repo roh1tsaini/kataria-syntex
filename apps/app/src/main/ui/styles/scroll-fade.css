@@ -354,24 +354,6 @@
     margin-bottom: calc(-1 * var(--scroll-fade-pane-pb));
   }
 
-  /* Flex-column panes add a `--space-4` gap after ::before and before ::after;
-     absorb that gap so neither strip shifts the pane's content or scroll height. */
-  .settings-dialog-pane.order-details-pane {
-    --scroll-fade-pane-pb: var(--space-6);
-  }
-
-  .settings-dialog-pane.order-details-pane::before {
-    margin-bottom: calc(
-      var(--overlay-padding) - var(--scroll-fade-y) - var(--space-4)
-    );
-  }
-
-  .settings-dialog-pane.order-details-pane::after {
-    margin-top: calc(
-      var(--scroll-fade-pane-pb) - var(--scroll-fade-y) - var(--space-4)
-    );
-  }
-
   /* ── 3. Wide-table frame overlays (beside pinned columns, zero per-cell) ── */
   .register-table-frame {
     position: relative;
@@ -405,27 +387,8 @@
     scroll-timeline: --entry-table-x inline;
   }
 
-  .order-details-table-frame {
-    position: relative;
-    min-width: 0;
-    max-width: 100%;
-    timeline-scope: --order-details-table-x;
-  }
-
-  .order-details-table-frame > .order-details-table-wrap {
-    scroll-timeline: --order-details-table-x inline;
-  }
-
-  :is(
-    .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
-  )::before,
-  :is(
-    .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
-  )::after {
+  :is(.register-table-frame, .entry-table-frame)::before,
+  :is(.register-table-frame, .entry-table-frame)::after {
     content: "";
     position: absolute;
     z-index: var(--z-base);
@@ -441,27 +404,15 @@
 
   /* Match the table header tint and body fill with one overlay per side so
      there is no seam where header cells travel past the edge. */
-  :is(
-    .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
-  )::before,
-  :is(
-    .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
-  )::after {
+  :is(.register-table-frame, .entry-table-frame)::before,
+  :is(.register-table-frame, .entry-table-frame)::after {
     background: linear-gradient(
       to bottom,
       var(--table-head-surface) 0 var(--table-head-h),
       var(--card) var(--table-head-h)
     );
   }
-  :is(
-    .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
-  )::before {
+  :is(.register-table-frame, .entry-table-frame)::before {
     mask-image: linear-gradient(
       to right,
       black 0%,
@@ -471,11 +422,7 @@
     );
   }
 
-  :is(
-    .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
-  )::after {
+  :is(.register-table-frame, .entry-table-frame)::after {
     mask-image: linear-gradient(
       to left,
       black 0%,
@@ -525,20 +472,6 @@
     animation-timeline: --entry-table-x !important;
     animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
   }
-
-  .order-details-table-frame::before {
-    inset-inline-start: var(--border-w);
-    animation-name: scroll-fade-in !important;
-    animation-timeline: --order-details-table-x !important;
-    animation-range: 0px var(--scroll-fade-travel) !important;
-  }
-
-  .order-details-table-frame::after {
-    inset-inline-end: var(--border-w);
-    animation-name: scroll-fade-out !important;
-    animation-timeline: --order-details-table-x !important;
-    animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
-  }
 }
 
 /* ── Off under contrast modes, forced colors and print ──────────────────── */
@@ -581,15 +514,13 @@
     .shell-scroll:not(.shell-tab-pane-whatsapp),
     .settings-dialog-pane,
     .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
+    .entry-table-frame
   )::before,
   :is(
     .shell-scroll:not(.shell-tab-pane-whatsapp),
     .settings-dialog-pane,
     .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
+    .entry-table-frame
   )::after {
     display: none !important;
     animation-name: none !important;
@@ -636,16 +567,14 @@
     .shell-scroll:not(.shell-tab-pane-whatsapp),
     .settings-dialog-pane,
     .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
+    .entry-table-frame
   )::before,
 :root[data-contrast]
   :is(
     .shell-scroll:not(.shell-tab-pane-whatsapp),
     .settings-dialog-pane,
     .register-table-frame,
-    .entry-table-frame,
-    .order-details-table-frame
+    .entry-table-frame
   )::after {
   display: none !important;
   animation-name: none !important;

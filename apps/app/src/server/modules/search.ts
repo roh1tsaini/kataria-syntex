@@ -27,7 +27,7 @@ import {
   qualities,
   tareItems,
 } from "../db/schema";
-import { orders, orderLines } from "../db/orders";
+import { orders } from "../db/orders";
 import type { Database } from "../lib/db";
 
 const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
@@ -68,7 +68,6 @@ export async function searchWorkspaceData(
     (!query.category || query.category === category) && canView(auth, category);
   const orderNumber = query.q.match(/^(?:ord[\s-]*)?(\d+)$/i)?.[1];
   const compact = query.q.replace(/[\s-]/g, "");
-  const sendNumber = sql`CONCAT('ORD-', ${orders.number})`;
   /** A register record's saved field, read out of its JSON document. */
   const recordField = (path: string) =>
     sql`json_unquote(json_extract(${operationRecords.data}, ${path}))`;
@@ -92,18 +91,22 @@ export async function searchWorkspaceData(
           const rows = await db
             .select({
               id: orders.id,
-              number: orders.number,
+              orderNo: orders.orderNo,
               name: parties.name,
+              colorName: colors.name,
+              denier: orders.denier,
               date: orders.date,
               status: orders.status,
             })
             .from(orders)
             .leftJoin(parties, eq(parties.id, orders.partyId))
+            .leftJoin(colors, eq(colors.id, orders.colorId))
             .where(
               and(
                 eq(orders.companyId, query.company ?? ""),
                 isNull(orders.deletedAt),
                 or(
+                  compactOrLike(orders.orderNo),
                   orderNumber
                     ? eq(orders.number, Number(orderNumber))
                     : undefined,
@@ -111,31 +114,15 @@ export async function searchWorkspaceData(
                     ? and(
                         ...queryWords.map((word) =>
                           or(
-                            wordLike(sendNumber, word),
+                            wordLike(orders.orderNo, word),
                             wordLike(parties.name, word),
+                            wordLike(orders.denier, word),
+                            wordLike(colors.name, word),
                             wordLike(orders.notes, word),
-                            exists(
-                              db
-                                .select({ id: orderLines.id })
-                                .from(orderLines)
-                                .leftJoin(
-                                  colors,
-                                  eq(colors.id, orderLines.colorId),
-                                )
-                                .where(
-                                  and(
-                                    eq(orderLines.orderId, orders.id),
-                                    or(
-                                      wordLike(orderLines.denier, word),
-                                      wordLike(colors.name, word),
-                                    ),
-                                  ),
-                                ),
-                            ),
                           ),
                         ),
                       )
-                    : like(sendNumber),
+                    : like(orders.orderNo),
                 ),
               ),
             )
@@ -144,9 +131,15 @@ export async function searchWorkspaceData(
           return rows.map((r) => ({
             id: r.id,
             category: "orders",
-            title: `ORD-${r.number}`,
+            title: r.orderNo,
             subtitle:
-              [r.name, fmtDay(r.date)].filter(Boolean).join(" · ") || undefined,
+              [
+                r.name,
+                [r.denier, r.colorName].filter(Boolean).join(" "),
+                fmtDay(r.date),
+              ]
+                .filter(Boolean)
+                .join(" · ") || undefined,
             badge: orderStatusLabel(r.status),
             href: `/orders?task=detail:${r.id}`,
           }));
@@ -365,7 +358,7 @@ export async function searchWorkspaceData(
                   category: "masters" as const,
                   title: r.name,
                   badge: badges[i],
-                  href: `/masters?list=${kinds[i]}&task=form:${r.id}`,
+                  href: `/masters?list=${kinds[i]}&task=view:${r.id}`,
                 },
               ];
             }),

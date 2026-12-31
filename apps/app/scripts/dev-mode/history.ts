@@ -13,7 +13,6 @@ import {
   type HistoryQuery,
 } from "@kataria-syntex/shared/history";
 import { fmtDay } from "@kataria-syntex/shared/format";
-import { formatOrderNumber } from "@kataria-syntex/shared/orders";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { DevStateSnapshot } from "./state-store.ts";
 
@@ -72,13 +71,13 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
         Address: text(record.address),
         Phones: text(record.phones.map(formatPhone).join(", ")),
         Email: text(record.email),
-        GSTIN: text(record.gstin),
+        "GST number": text(record.gstin),
         PAN: text(record.pan),
       });
     if (record.kind === "party")
       Object.assign(fields, {
         Phone: text(record.mobile ? formatPhone(record.mobile) : ""),
-        GSTIN: text(record.gstin),
+        "GST number": text(record.gstin),
         Addresses: text(record.locations.map((row) => row.address).join("; ")),
       });
     if (record.kind === "tare_item")
@@ -110,7 +109,7 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
   for (const { order, deletedAt } of snapshot.orders)
     records.set(`order:${order.id}`, {
       area: "orders",
-      title: `Order ${formatOrderNumber(order.number)}`,
+      title: `Order ${order.orderNo}`,
       companyId: order.companyId,
       deleted: deletedAt !== null,
       fields: {
@@ -118,23 +117,27 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
         "Order date": day(order.date),
         "Delivery date": day(order.dueDate),
         Address: order.deliveryLocationAddress,
+        Denier: order.denier,
+        Color: order.colorName,
+        "Job worker": order.jobWorkerName,
+        "Target kg": text(order.targetKg),
+        "Target cones": text(order.targetCones),
         Notes: order.notes,
         Status: order.status,
-        Rows: text(
-          order.lines
-            .map((line) =>
-              [
-                line.denier,
-                line.colorName,
-                line.targetCones ? `${line.targetCones} cones` : null,
-                line.targetKg ? `${line.targetKg} kg` : null,
-                line.status === "open" ? null : line.status,
-              ]
-                .filter(Boolean)
-                .join(" "),
-            )
-            .join("; "),
-        ),
+      },
+    });
+  for (const [companyId, settings] of Object.entries(snapshot.orderNumbering))
+    records.set(`order-numbering:${companyId}`, {
+      area: "orders",
+      title: "Order numbers",
+      companyId,
+      deleted: false,
+      fields: {
+        Prefix: text(settings.prefix),
+        Suffix: text(settings.suffix),
+        "Restart each financial year": settings.resetOnFinancialYear
+          ? "Yes"
+          : "No",
       },
     });
   for (const { id, record, deletedAt } of snapshot.operationRecords)
@@ -193,7 +196,7 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
         "Closed on": text(lot.closedAt?.slice(0, 10)),
         "Lost cones": text(lot.lostCones || null),
         "Removed rejects": text(lot.rejectsRemovedCones || null),
-        "Order rows": text(lot.allocations.length || null),
+        Orders: text(lot.allocations.length || null),
       },
     });
   }

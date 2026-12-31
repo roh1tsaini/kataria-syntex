@@ -166,7 +166,7 @@ export function UserFormPage({
     <WorkPage
       id="user-form"
       width="form"
-      title={user ? slashTitle("Edit user", user.name) : "Add user"}
+      title={user ? slashTitle(user.name, "Edit") : "Add user"}
       onBack={requestBack}
       backDisabled={saving}
       actions={

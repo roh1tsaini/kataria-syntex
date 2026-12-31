@@ -396,7 +396,7 @@ export function MasterFields({
         <>
           <div className="master-field-grid">
             <TextField
-              label="GSTIN"
+              label="GST number"
               value={value.gstin}
               onChange={fieldHandler("gstin")}
               maxLength={15}
@@ -405,7 +405,7 @@ export function MasterFields({
               error={errors.gstin}
             />
             <Field data-invalid={Boolean(errors.mobile)}>
-              <FieldLabel htmlFor={mobileId}>Mobile number</FieldLabel>
+              <FieldLabel htmlFor={mobileId}>Phone</FieldLabel>
               <PhoneInput
                 id={mobileId}
                 value={value.mobile}

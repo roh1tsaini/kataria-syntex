@@ -201,7 +201,7 @@ section.dc-group-card {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Ready order rows picker and collapsed one-line toggle ───────────────── */
+/* ── Ready orders picker and collapsed one-line toggle ───────────────── */
 
 .dc-ready-panel {
   display: grid;
@@ -314,72 +314,6 @@ section.dc-group-card {
   gap: var(--space-2) var(--space-3);
 }
 
-/* ── Delivery details grouped box table ──────────────────────────────────── */
-
-.dc-detail-group-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.dc-detail-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5);
-}
-
-.dc-detail-table-wrap {
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--card);
-}
-
-.dc-detail-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-dense);
-  font-variant-numeric: tabular-nums;
-}
-
-.dc-detail-table th,
-.dc-detail-table td {
-  padding: var(--space-1-5) var(--space-2-5);
-  text-align: right;
-  border-bottom: var(--border-w) solid var(--border);
-  white-space: nowrap;
-}
-
-.dc-detail-table th:first-child,
-.dc-detail-table td:first-child {
-  text-align: left;
-}
-
-.dc-detail-table th {
-  color: var(--muted-foreground);
-  font-weight: 500;
-  background: var(--muted);
-}
-
-.dc-detail-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.dc-summary-card {
-  padding: var(--space-4);
-}
-
-.dc-detail-unit-note {
-  margin: 0;
-  font-size: var(--text-meta);
-  color: var(--muted-foreground);
-}
-
 @media (width < 768px) {
   section.dc-group-card {
     padding: var(--space-3);
@@ -387,9 +321,5 @@ section.dc-group-card {
   .dc-group-head-end {
     width: 100%;
     justify-content: space-between;
-  }
-  .dc-detail-table th,
-  .dc-detail-table td {
-    padding: var(--space-1-5) var(--space-1-5);
   }
 }

@@ -589,45 +589,53 @@ test("rows= handoff groups same denier/color/worker into one lot, uses remaining
   const { companyId, workerA, workerB, party, quality, red } =
     await seedMasters(sampleApi);
   const created = await apiJson<{
-    order: { id: string; lines: { id: string }[] };
+    orders: { id: string }[];
   }>(
     sampleApi,
     "/api/orders",
     "POST",
     {
       companyId,
-      partyId: party.id,
-      deliveryLocationId: null,
       date: "2026-12-26",
-      dueDate: null,
-      notes: "",
-      lines: [
+      orders: [
         {
+          partyId: party.id,
+          deliveryLocationId: null,
           denier: quality.name,
           colorId: red.id,
           jobWorkerId: workerA.id,
           targetCones: 40,
           targetKg: 80,
+          dueDate: null,
+          notes: null,
         },
         {
+          partyId: party.id,
+          deliveryLocationId: null,
           denier: quality.name,
           colorId: red.id,
           jobWorkerId: workerA.id,
           targetCones: 60,
           targetKg: 120,
+          dueDate: null,
+          notes: null,
         },
         {
+          partyId: party.id,
+          deliveryLocationId: null,
           denier: quality.name,
           colorId: red.id,
           jobWorkerId: workerB.id,
           targetCones: 30,
           targetKg: 60,
+          dueDate: null,
+          notes: null,
         },
       ],
     },
     opHeaders(),
   );
-  const ids = created.order.lines.map((line) => line.id).join(",");
+  const ids = created.orders.map((order) => order.id).join(",");
 
   await page.goto(
     `/challans?task=new&type=job_work&rows=${encodeURIComponent(ids)}`,
@@ -651,35 +659,37 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
 }) => {
   const { companyId, workerA, party, quality, red } =
     await seedMasters(sampleApi);
-  const order = await apiJson<{
-    order: { id: string; lines: { id: string }[] };
+  const createdOrder = await apiJson<{
+    orders: { id: string }[];
   }>(
     sampleApi,
     "/api/orders",
     "POST",
     {
       companyId,
-      partyId: party.id,
-      deliveryLocationId: null,
       date: "2026-12-26",
-      dueDate: null,
-      notes: "",
-      lines: [
+      orders: [
         {
+          partyId: party.id,
+          deliveryLocationId: null,
           denier: quality.name,
           colorId: red.id,
           jobWorkerId: workerA.id,
           targetCones: 50,
           targetKg: 100,
+          dueDate: null,
+          notes: null,
         },
       ],
     },
     opHeaders(),
   );
-  const orderLineId = order.order.lines[0].id;
+  const firstOrder = createdOrder.orders[0];
+  if (!firstOrder) throw new Error("Expected created order");
+  const orderId = firstOrder.id;
   const createLot = (
     lotNo: string,
-    allocations: { orderId: string; orderLineId: string; cones: number }[],
+    allocations: { orderId: string; cones: number }[],
   ) =>
     apiJson<{ id: string }>(
       sampleApi,
@@ -725,13 +735,9 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
       },
       opHeaders(),
     );
-  const linked = await createLot("701", [
-    { orderId: order.order.id, orderLineId, cones: 50 },
-  ]);
+  const linked = await createLot("701", [{ orderId, cones: 50 }]);
   const advance = await createLot("702", []);
-  const retLinked = await createLot("703", [
-    { orderId: order.order.id, orderLineId, cones: 50 },
-  ]);
+  const retLinked = await createLot("703", [{ orderId, cones: 50 }]);
   const retAdvance = await createLot("704", []);
   for (const created of [retLinked, retAdvance]) {
     const detail = await apiJson<{ lotStates: { id: string }[] }>(

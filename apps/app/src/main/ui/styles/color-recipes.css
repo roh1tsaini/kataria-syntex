@@ -181,19 +181,29 @@
   --color-recipe-pad: var(--space-2);
 }
 
+.color-recipe-tile-body {
+  display: contents;
+}
+
 .color-recipe-grid[data-view="list"] .color-recipe-tile {
   display: grid;
   grid-template-columns: minmax(88px, 120px) minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  grid-template-areas:
-    "swatch head"
-    "swatch note";
+  grid-template-areas: "swatch body";
   align-items: center;
   column-gap: var(--space-4);
   min-height: 116px;
   padding: var(--space-3) var(--space-2);
   border-bottom: var(--border-w) solid var(--register-divider);
   border-radius: 0;
+}
+
+.color-recipe-grid[data-view="list"] .color-recipe-tile-body {
+  grid-area: body;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
 }
 
 .color-recipe-grid[data-view="list"]
@@ -240,8 +250,7 @@
 }
 
 .color-recipe-grid[data-view="list"] .color-recipe-tile-note {
-  grid-area: note;
-  margin-top: var(--space-1);
+  margin-top: 0;
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
@@ -307,10 +316,33 @@
   border-radius: var(--radius-overlay-inner);
 }
 
-/* The phone form island uses the shared top bar, whose edge-to-edge margins
-   cancel the dialog padding this form dialog does not carry. */
-.master-dialog[data-work-page="color-recipe-form"] > .sheet-top-bar {
-  margin-inline: 0;
+.color-recipe-detail {
+  display: grid;
+  grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-group);
+  padding: var(--space-grid);
+}
+
+.color-recipe-detail[data-has-swatch="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.color-recipe-detail-swatch {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-control);
+}
+
+.record-facts.color-recipe-detail-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+}
+
+@media (width < 768px) {
+  .color-recipe-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .color-recipe-swatch-actions {

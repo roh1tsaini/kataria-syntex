@@ -1,132 +1,209 @@
 import { describe, expect, test } from "bun:test";
 import {
-  deriveOrderStatus,
-  emptyOrderProgress,
+  DEFAULT_ORDER_PREFIX,
   findDuplicateOrderMatches,
-  formatOrderNumber,
-  orderInputSchema,
   orderCreateInputSchema,
-  orderUpdateInputSchema,
-  orderLineInputSchema,
   orderLinkedRecordSchema,
-  orderProgressSchema,
-  type OrderStatus,
+  orderNumberingSaveSchema,
+  orderNumberingSchema,
+  orderRecordSchema,
+  orderSaveResultSchema,
+  orderStatusActionSchema,
+  orderUpdateInputSchema,
 } from "./orders";
-const line = {
+
+const entry = {
+  partyId: "party",
+  deliveryLocationId: null,
   denier: "30",
   colorId: null,
   jobWorkerId: null,
   targetKg: null,
   targetCones: null,
-};
-const order = {
-  date: "2026-01-02",
   dueDate: null,
-  partyId: "party",
-  deliveryLocationId: null,
   notes: null,
-  lines: [line],
 };
+
+const batch = {
+  companyId: "company",
+  date: "2026-01-02",
+  orders: [entry],
+};
+
 describe("orders", () => {
-  test("formats order numbers", () => {
-    expect(formatOrderNumber(1)).toBe("ORD-1");
-    expect(formatOrderNumber(42)).toBe("ORD-42");
-  });
-  test("derives every pair of statuses and empty", () => {
-    const statuses: OrderStatus[] = ["open", "completed", "cancelled"];
-    const expected: OrderStatus[][] = [
-      ["open", "open", "open"],
-      ["open", "completed", "completed"],
-      ["open", "completed", "cancelled"],
-    ];
-    expect(deriveOrderStatus([])).toBe("open");
-    statuses.forEach((a, i) =>
-      statuses.forEach((b, j) =>
-        expect(deriveOrderStatus([{ status: a }, { status: b }])).toBe(
-          expected[i]?.[j],
-        ),
-      ),
-    );
-  });
-  test("validates weight and cones", () => {
+  test("validates weight and cones on each order entry", () => {
     for (const targetKg of [0.001, 1.234, 100_000_000])
       expect(
-        orderLineInputSchema.safeParse({ ...line, targetKg }).success,
+        orderCreateInputSchema.safeParse({
+          ...batch,
+          orders: [{ ...entry, targetKg }],
+        }).success,
       ).toBe(true);
     for (const targetKg of [0, 1.2345, 100_000_001])
       expect(
-        orderLineInputSchema.safeParse({ ...line, targetKg }).success,
+        orderCreateInputSchema.safeParse({
+          ...batch,
+          orders: [{ ...entry, targetKg }],
+        }).success,
       ).toBe(false);
     for (const targetCones of [1, Number.MAX_SAFE_INTEGER])
       expect(
-        orderLineInputSchema.safeParse({ ...line, targetCones }).success,
+        orderCreateInputSchema.safeParse({
+          ...batch,
+          orders: [{ ...entry, targetCones }],
+        }).success,
       ).toBe(true);
     for (const targetCones of [0, 1.1, Number.MAX_SAFE_INTEGER + 1])
       expect(
-        orderLineInputSchema.safeParse({ ...line, targetCones }).success,
+        orderCreateInputSchema.safeParse({
+          ...batch,
+          orders: [{ ...entry, targetCones }],
+        }).success,
       ).toBe(false);
   });
-  test("normalizes an optional row job worker", () => {
-    expect(orderLineInputSchema.parse(line).jobWorkerId).toBeNull();
+
+  test("normalizes an optional job worker", () => {
     expect(
-      orderLineInputSchema.parse({ ...line, jobWorkerId: " worker " })
-        .jobWorkerId,
+      orderCreateInputSchema.parse(batch).orders[0]?.jobWorkerId,
+    ).toBeNull();
+    expect(
+      orderCreateInputSchema.parse({
+        ...batch,
+        orders: [{ ...entry, jobWorkerId: " worker " }],
+      }).orders[0]?.jobWorkerId,
     ).toBe("worker");
     expect(
-      orderLineInputSchema.safeParse({ ...line, jobWorkerId: "   " }).success,
-    ).toBe(false);
-  });
-  test("validates dates and unique line ids", () => {
-    expect(
-      orderInputSchema.safeParse({ ...order, dueDate: "2026-01-01" }).success,
-    ).toBe(false);
-    expect(
-      orderInputSchema.safeParse({ ...order, date: "2026-02-30" }).success,
-    ).toBe(false);
-    expect(
-      orderInputSchema.safeParse({
-        ...order,
-        lines: [
-          { ...line, id: "a" },
-          { ...line, id: "a" },
-        ],
+      orderCreateInputSchema.safeParse({
+        ...batch,
+        orders: [{ ...entry, jobWorkerId: "   " }],
       }).success,
     ).toBe(false);
   });
-  test("create rejects line ids while updates accept them", () => {
-    const withId = { ...order, lines: [{ ...line, id: "line" }] };
-    expect(
-      orderCreateInputSchema.safeParse({ ...withId, companyId: "company" })
-        .success,
-    ).toBe(false);
-    expect(
-      orderCreateInputSchema.safeParse({ ...order, companyId: "company" })
-        .success,
-    ).toBe(true);
-    expect(
-      orderUpdateInputSchema.safeParse({ ...withId, revision: 1 }).success,
-    ).toBe(true);
+
+  test("validates dates, empty batch and unknown client ids", () => {
     expect(
       orderCreateInputSchema.safeParse({
-        ...order,
-        companyId: "company",
+        ...batch,
+        orders: [{ ...entry, dueDate: "2026-01-01" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      orderCreateInputSchema.safeParse({ ...batch, date: "2026-02-30" })
+        .success,
+    ).toBe(false);
+    expect(
+      orderCreateInputSchema.safeParse({ ...batch, orders: [] }).success,
+    ).toBe(false);
+    expect(
+      orderCreateInputSchema.safeParse({
+        ...batch,
+        orders: [{ ...entry, id: "client" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      orderUpdateInputSchema.safeParse({
+        ...entry,
+        date: "2026-01-02",
+        revision: 1,
+      }).success,
+    ).toBe(true);
+    expect(
+      orderUpdateInputSchema.safeParse({
+        ...entry,
+        date: "2026-01-02",
         dueDate: "2026-01-01",
+        revision: 1,
       }).success,
     ).toBe(false);
   });
-  test("starts an empty progress trace at zero and validates every quantity", () => {
-    const empty = emptyOrderProgress();
-    expect(orderProgressSchema.parse(empty)).toEqual(empty);
-    expect(Object.values(empty).every((value) => value === 0)).toBe(true);
-    expect("packedKg" in empty).toBe(false);
-    expect("packedCones" in empty).toBe(false);
+
+  test("validates status action and numbering schemas", () => {
     expect(
-      orderProgressSchema.safeParse({ ...empty, sentKg: -1 }).success,
+      orderStatusActionSchema.parse({
+        status: "completed",
+        reason: "  done  ",
+        revision: 2,
+      }),
+    ).toEqual({ status: "completed", reason: "done", revision: 2 });
+    expect(
+      orderStatusActionSchema.safeParse({
+        target: "order",
+        status: "completed",
+        reason: null,
+        revision: 1,
+      }).success,
     ).toBe(false);
+    expect(DEFAULT_ORDER_PREFIX).toBe("ORD");
     expect(
-      orderProgressSchema.safeParse({ ...empty, dispatchedCones: 1.5 }).success,
+      orderNumberingSchema.parse({
+        prefix: "ORD",
+        suffix: "/26",
+        resetOnFinancialYear: true,
+        nextNumber: 4,
+        nextOrderNo: "ORD-4/26",
+      }).nextOrderNo,
+    ).toBe("ORD-4/26");
+    expect(
+      orderNumberingSaveSchema.parse({
+        companyId: "c1",
+        prefix: " PO ",
+        suffix: "",
+        resetOnFinancialYear: false,
+      }),
+    ).toEqual({
+      companyId: "c1",
+      prefix: "PO",
+      suffix: "",
+      resetOnFinancialYear: false,
+    });
+    expect(
+      orderNumberingSaveSchema.safeParse({
+        companyId: "c1",
+        prefix: "PO",
+        suffix: "",
+        resetOnFinancialYear: false,
+        nextNumber: 0,
+      }).success,
     ).toBe(false);
   });
+
+  test("validates flat order record and batch save result", () => {
+    const record = {
+      id: "order-1",
+      companyId: "company",
+      orderNo: "ORD-1",
+      number: 1,
+      date: "2026-01-02",
+      dueDate: null,
+      partyId: "party",
+      partyName: "Party",
+      deliveryLocationId: null,
+      deliveryLocationAddress: null,
+      denier: "30",
+      colorId: null,
+      colorName: null,
+      jobWorkerId: null,
+      jobWorkerName: null,
+      targetKg: 10,
+      targetCones: 5,
+      notes: null,
+      status: "open" as const,
+      statusReason: null,
+      statusChangedAt: null,
+      finishedBy: null,
+      revision: 1,
+      createdAt: "2026-01-02T00:00:00.000Z",
+      updatedAt: "2026-01-02T00:00:00.000Z",
+    };
+    expect(orderRecordSchema.parse(record)).toEqual(record);
+    expect(orderSaveResultSchema.parse({ orders: [record] })).toEqual({
+      orders: [record],
+    });
+    expect(orderSaveResultSchema.safeParse({ order: record }).success).toBe(
+      false,
+    );
+  });
+
   test("validates one linked downstream record", () => {
     const linked = {
       kind: "job_work" as const,
@@ -146,6 +223,7 @@ describe("orders", () => {
       orderLinkedRecordSchema.safeParse({ ...linked, kind: "invoice" }).success,
     ).toBe(false);
   });
+
   test("matches normalized denier and blank color among active orders", () => {
     const matches = [
       { denier: " 30D ", colorId: null, status: "open" as const },
@@ -153,13 +231,7 @@ describe("orders", () => {
       { denier: "30d", colorId: "red", status: "open" as const },
     ];
     expect(
-      findDuplicateOrderMatches([{ denier: "30d", colorId: null }], matches),
+      findDuplicateOrderMatches({ denier: "30d", colorId: null }, matches),
     ).toEqual([matches[0]]);
-  });
-  test("rejects per-row notes on order line input", () => {
-    expect(
-      orderLineInputSchema.safeParse({ ...line, notes: "no row notes" })
-        .success,
-    ).toBe(false);
   });
 });

@@ -1,35 +1,10 @@
 export const ORDER_CREATE_OPERATION_SCOPE = "order_create";
-export function formatOrderNumber(number: number): string {
-  return `ORD-${number}`;
-}
+/** Orders count under this prefix until the firm sets its own. */
+export const DEFAULT_ORDER_PREFIX = "ORD";
 export const ORDER_STATUSES = ["open", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
-export const MAX_ORDER_LINES = 100;
-
-/** Live quantities an order traces across job work and dispatch. */
-export type OrderProgress = {
-  orderedKg: number;
-  orderedCones: number;
-  sentKg: number;
-  sentCones: number;
-  receivedKg: number;
-  receivedCones: number;
-  dispatchedKg: number;
-  dispatchedCones: number;
-};
-
-export function emptyOrderProgress(): OrderProgress {
-  return {
-    orderedKg: 0,
-    orderedCones: 0,
-    sentKg: 0,
-    sentCones: 0,
-    receivedKg: 0,
-    receivedCones: 0,
-    dispatchedKg: 0,
-    dispatchedCones: 0,
-  };
-}
+/** Orders one New order form can save together. */
+export const MAX_ORDERS_PER_SAVE = 50;
 
 export const ORDER_LINKED_RECORD_KINDS = ["job_work", "challan"] as const;
 export type OrderLinkedRecordKind = (typeof ORDER_LINKED_RECORD_KINDS)[number];
@@ -45,35 +20,19 @@ export type OrderLinkedRecord = {
   cones: number | null;
   status: string | null;
 };
-export function deriveOrderStatus(
-  lines: readonly { status: OrderStatus }[],
-): OrderStatus {
-  if (!lines.length) return "open";
-  if (lines.every((line) => line.status === "cancelled")) return "cancelled";
-  if (
-    lines.every(
-      (line) => line.status === "completed" || line.status === "cancelled",
-    )
-  )
-    return "completed";
-  return "open";
-}
 
 /** Existing candidates must already be scoped to the company, party and date. */
 export function findDuplicateOrderMatches<
   T extends { denier: string; colorId: string | null; status: OrderStatus },
 >(
-  lines: readonly { denier: string; colorId: string | null }[],
+  entry: { denier: string; colorId: string | null },
   existingMatches: readonly T[],
 ): T[] {
+  const denier = entry.denier.trim().toLowerCase();
   return existingMatches.filter(
     (match) =>
       match.status === "open" &&
-      lines.some(
-        (line) =>
-          line.denier.trim().toLowerCase() ===
-            match.denier.trim().toLowerCase() &&
-          (line.colorId || null) === (match.colorId || null),
-      ),
+      match.denier.trim().toLowerCase() === denier &&
+      (match.colorId || null) === (entry.colorId || null),
   );
 }

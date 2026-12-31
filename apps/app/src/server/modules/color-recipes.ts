@@ -4,6 +4,7 @@ import {
   type ColorRecipeInput,
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
+import { RECYCLE_RETENTION_MS } from "@kataria-syntex/shared/recycle-bin";
 import { businessTransaction } from "../auth/permissions";
 import type { Actor } from "../auth/session";
 import { appSettings, colorRecipes, colors, qualities } from "../db/schema";
@@ -46,7 +47,6 @@ type JoinedColorRecipeRow = StoredColorRecipeRow & {
   colorName: string;
 };
 
-const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const COLOR_RECIPE_SAVE_LOCK_KEY = "lock:color_recipe:save";
 
 function record(row: JoinedColorRecipeRow): ColorRecipeRecord {

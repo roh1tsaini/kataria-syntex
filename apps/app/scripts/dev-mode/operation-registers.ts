@@ -82,7 +82,7 @@ export type DevFlowHooks = {
     recordId: string,
     rows: readonly ChallanRecord["rows"][number][],
     tareItems: ChallanRecord["tareItems"],
-    finishLineIds: readonly string[],
+    finishOrderIds: readonly string[],
     now: string,
   ) => void;
   setDeliveryLinesDeleted: (recordId: string, deletedAt: string | null) => void;
@@ -98,9 +98,6 @@ export function devOperationRegisters(
   ) => { companyId: string; orderNo: string; partyId?: string } | null,
   findMaster: (id: string) => MasterRecord | null = () => null,
   getFlow?: () => DevFlowHooks | null,
-  findOrderLine?: (
-    lineId: string,
-  ) => { companyId: string; orderId: string; partyId: string } | null,
 ) {
   const app = new Hono();
   const records = new Map<
@@ -786,23 +783,9 @@ export function devOperationRegisters(
         const flow = getFlow?.() ?? null;
         const autoLotByKey = new Map<string, string>();
         const numberedRows = fields.rows.map((row) => {
-          let orderId = row.orderId ?? null;
-          const orderLineId = row.orderLineId ?? null;
+          const orderId = row.orderId ?? null;
           const lotId = row.lotId ?? null;
-          if (orderLineId && findOrderLine) {
-            const line = findOrderLine(orderLineId);
-            if (
-              !line ||
-              line.companyId !== fields.companyId ||
-              line.partyId !== fields.partyId
-            ) {
-              throw new RegisterError("invalid_request", 400);
-            }
-            if (orderId && orderId !== line.orderId) {
-              throw new RegisterError("invalid_request", 400);
-            }
-            orderId = line.orderId;
-          } else if (orderId && findOrder) {
+          if (orderId && findOrder) {
             const order = findOrder(orderId);
             if (
               !order ||
@@ -846,7 +829,6 @@ export function devOperationRegisters(
             boxNo,
             lotNo,
             orderId,
-            orderLineId,
             lotId,
             lotKey: null,
           };
@@ -873,7 +855,7 @@ export function devOperationRegisters(
             id,
             numberedRows,
             fields.tareItems,
-            input.finishLineIds ?? [],
+            input.finishOrderIds ?? [],
             now,
           );
         }

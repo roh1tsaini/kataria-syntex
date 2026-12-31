@@ -297,7 +297,7 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
   });
 
   test("order row progress excludes re-dye lots from sent but includes them in good and pending", () => {
-    const progress = computeOrderRowProgress("line-a", {
+    const progress = computeOrderRowProgress("o1", {
       orderedCones: 100,
       orderedKg: 100,
       status: "open",
@@ -313,8 +313,8 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
           rejectsRemovedCones: 0,
           returns: [{ cones: 100, kg: 98, rejectedCones: 10, rejectedKg: 10 }],
           allocations: [
-            { orderId: "o1", orderLineId: "line-a", cones: 60 },
-            { orderId: "o2", orderLineId: "line-b", cones: 40 },
+            { orderId: "o1", cones: 60 },
+            { orderId: "o2", cones: 40 },
           ],
         },
         {
@@ -328,8 +328,8 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
           rejectsRemovedCones: 0,
           returns: [],
           allocations: [
-            { orderId: "o1", orderLineId: "line-a", cones: 6 },
-            { orderId: "o2", orderLineId: "line-b", cones: 4 },
+            { orderId: "o1", cones: 6 },
+            { orderId: "o2", cones: 4 },
           ],
         },
       ],
@@ -354,7 +354,7 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
   });
 
   test("mixed row shows all three needs at once and rejectedOpenCones drops after re-dye", () => {
-    const mixed = computeOrderRowProgress("line-mix", {
+    const mixed = computeOrderRowProgress("o1", {
       orderedCones: 500,
       orderedKg: 500,
       status: "open",
@@ -370,7 +370,7 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
           rejectsRemovedCones: 0,
           redyedFromCones: 6,
           returns: [{ cones: 80, kg: 79, rejectedCones: 10, rejectedKg: 9 }],
-          allocations: [{ orderId: "o1", orderLineId: "line-mix", cones: 80 }],
+          allocations: [{ orderId: "o1", cones: 80 }],
         },
         {
           id: "lot-out",
@@ -382,7 +382,7 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
           lostKg: 0,
           rejectsRemovedCones: 0,
           returns: [],
-          allocations: [{ orderId: "o1", orderLineId: "line-mix", cones: 100 }],
+          allocations: [{ orderId: "o1", cones: 100 }],
         },
       ],
       deliveries: [],
@@ -414,7 +414,7 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
     });
 
     // Uncounted return with delivered below sent keeps readyCones null and ready true.
-    const uncounted = computeOrderRowProgress("line-u", {
+    const uncounted = computeOrderRowProgress("o1", {
       orderedCones: 100,
       orderedKg: null,
       status: "open",
@@ -429,7 +429,7 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
           lostKg: 0,
           rejectsRemovedCones: 0,
           returns: [{ cones: null, kg: null, rejectedCones: 0, rejectedKg: 0 }],
-          allocations: [{ orderId: "o1", orderLineId: "line-u", cones: 100 }],
+          allocations: [{ orderId: "o1", cones: 100 }],
         },
       ],
       deliveries: [{ cones: 40, netKg: 40 }],
@@ -543,7 +543,6 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
         orderId: "o1",
         orderNo: "ORD-1",
         partyName: "Shah",
-        orderLineId: "l1",
         denier: "150/48",
         colorId: "c-red",
         colorLabel: "Red",
@@ -555,7 +554,6 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
         orderId: "o2",
         orderNo: "ORD-2",
         partyName: "Om",
-        orderLineId: "l2",
         denier: "  150/48 ",
         colorId: "c-red",
         colorLabel: "Red",
@@ -567,7 +565,6 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
         orderId: "o3",
         orderNo: "ORD-3",
         partyName: "Om",
-        orderLineId: "l3",
         denier: "150/48",
         colorId: null,
         colorLabel: "Ignored",

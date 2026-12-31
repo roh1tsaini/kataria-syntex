@@ -22,11 +22,47 @@ import { LoadingBadge } from "@/ui/components/register-loading";
 import { DeviceRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
+import {
+  RecordFacts,
+  RecordSection,
+  RecordTable,
+  type RecordColumn,
+} from "@/ui/components/record-view";
 import { WorkPage } from "@/ui/components/work-page";
 import type { useUserActions } from "./use-user-actions";
 import { UserDevices } from "./user-devices";
 import { lastSeenText, USER_STATUS } from "./user-text";
 import "@/ui/components/settings-group.css";
+
+type AccessRow = { area: string; level: string; none: boolean };
+
+const ACCESS_COLUMNS: readonly RecordColumn<AccessRow>[] = [
+  { key: "area", label: "Area", phone: "lead", cell: (row) => row.area },
+  {
+    key: "level",
+    label: "Level",
+    phone: "tail",
+    numeric: true,
+    cell: (row) => (
+      <span className={row.none ? "text-muted-foreground" : undefined}>
+        {row.level}
+      </span>
+    ),
+  },
+];
+
+const accessRows = (user: ManagedUser): AccessRow[] => [
+  ...ACCESS_AREAS.map((area) => ({
+    area: ACCESS_AREA_LABELS[area],
+    level: ACCESS_LEVEL_LABELS[user.access[area]],
+    none: user.access[area] === "hidden",
+  })),
+  {
+    area: "Delete and restore",
+    level: user.access.delete ? "Yes" : "No",
+    none: !user.access.delete,
+  },
+];
 
 export function UserDetailsPage({
   user,
@@ -77,7 +113,7 @@ export function UserDetailsPage({
     <WorkPage
       id="user-details"
       width="compact"
-      title={slashTitle("User", user.name)}
+      title={user.name}
       onBack={onBack}
       actions={
         <>
@@ -89,88 +125,8 @@ export function UserDetailsPage({
         </>
       }
       actionsClassName="job-detail-footer"
-    >
-      <dl className="job-facts">
-        <div>
-          <dt>Role</dt>
-          <dd>{USER_ROLE_LABELS[user.role]}</dd>
-        </div>
-        <div>
-          <dt>Status</dt>
-          <dd>
-            <Badge variant={status.badge}>{status.label}</Badge>
-          </dd>
-        </div>
-        <div>
-          <dt>Last seen</dt>
-          <dd>{lastSeenText(user.lastSeenAt)}</dd>
-        </div>
-        {user.phone && (
-          <div>
-            <dt>Phone</dt>
-            <dd>{formatPhone(user.phone)}</dd>
-          </div>
-        )}
-        {user.email && (
-          <div>
-            <dt>Email</dt>
-            <dd className="wrap-anywhere">{user.email}</dd>
-          </div>
-        )}
-      </dl>
-
-      <section className="job-section" aria-labelledby="user-access-heading">
-        <h2 id="user-access-heading" className="section-title">
-          Access
-        </h2>
-        {user.role === "admin" ? (
-          <p className="job-detail-empty">Admins can do everything.</p>
-        ) : (
-          <dl className="settings-list">
-            {ACCESS_AREAS.map((area) => (
-              <div key={area} className="settings-list-row">
-                <dt className="settings-list-title">
-                  {ACCESS_AREA_LABELS[area]}
-                </dt>
-                <dd
-                  className={
-                    user.access[area] === "hidden"
-                      ? "text-muted-foreground"
-                      : undefined
-                  }
-                >
-                  {ACCESS_LEVEL_LABELS[user.access[area]]}
-                </dd>
-              </div>
-            ))}
-            <div className="settings-list-row">
-              <dt className="settings-list-title">Can delete and restore</dt>
-              <dd
-                className={
-                  user.access.delete ? undefined : "text-muted-foreground"
-                }
-              >
-                {user.access.delete ? "Yes" : "No"}
-              </dd>
-            </div>
-          </dl>
-        )}
-      </section>
-
-      <section className="job-section" aria-labelledby="user-devices-heading">
-        <h2
-          id="user-devices-heading"
-          ref={startAtDevices}
-          tabIndex={-1}
-          className="section-title"
-        >
-          Devices
-        </h2>
-        <UserDevices user={user} />
-      </section>
-
-      <div className="job-detail-danger">
-        {blocked ? (
+      danger={
+        blocked ? (
           <Button variant="outline" onClick={() => void actions.unblock(user)}>
             <LockOpen aria-hidden />
             Unblock
@@ -183,8 +139,50 @@ export function UserDetailsPage({
             <Ban aria-hidden />
             Block
           </Button>
+        )
+      }
+    >
+      <RecordFacts
+        facts={[
+          { label: "Role", value: USER_ROLE_LABELS[user.role] },
+          {
+            label: "Status",
+            value: <Badge variant={status.badge}>{status.label}</Badge>,
+          },
+          { label: "Last seen", value: lastSeenText(user.lastSeenAt) },
+          ...(user.phone
+            ? [{ label: "Phone", value: formatPhone(user.phone) }]
+            : []),
+          ...(user.email
+            ? [{ label: "Email", value: user.email, long: true }]
+            : []),
+        ]}
+      />
+
+      <RecordSection title="Access">
+        {user.role === "admin" ? (
+          <p className="record-empty">Admins can do everything.</p>
+        ) : (
+          <RecordTable
+            label="Access"
+            columns={ACCESS_COLUMNS}
+            rows={accessRows(user)}
+            rowKey={(row) => row.area}
+          />
         )}
-      </div>
+      </RecordSection>
+
+      <section className="job-section" aria-labelledby="user-devices-heading">
+        <h2
+          id="user-devices-heading"
+          ref={startAtDevices}
+          tabIndex={-1}
+          className="section-title"
+        >
+          Devices
+        </h2>
+        <UserDevices user={user} />
+      </section>
     </WorkPage>
   );
 }

@@ -445,25 +445,27 @@ describe("local UI test", () => {
         },
         body: JSON.stringify({
           companyId: "test-company",
-          partyId: "test-owner",
           date: "2026-10-28",
-          dueDate: null,
-          deliveryLocationId: null,
-          notes: `BIN-${refBase}-${index + 1}`,
-          lines: [
+          orders: [
             {
+              partyId: "test-owner",
+              deliveryLocationId: null,
               denier: "150/48",
               colorId: null,
+              jobWorkerId: null,
               targetKg: 80 + index,
               targetCones: null,
+              dueDate: null,
+              notes: `BIN-${refBase}-${index + 1}`,
             },
           ],
         }),
       });
       expect(created.status).toBe(201);
-      const { order } = (await created.json()) as {
-        order: { id: string; number: number; revision: number };
+      const { orders: createdOrders } = (await created.json()) as {
+        orders: { id: string; number: number; revision: number }[];
       };
+      const order = createdOrders[0]!;
       lastNumber = order.number;
       const deleted = await api.request(
         `/api/orders/${order.id}?company=test-company&revision=${order.revision}`,
@@ -1472,17 +1474,18 @@ describe("blank Dev mode", () => {
       headers: opHeaders(),
       body: JSON.stringify({
         companyId: company.id,
-        partyId: buyer.id,
         date: "2026-12-22",
-        dueDate: null,
-        deliveryLocationId: null,
-        notes: "First order",
-        lines: [
+        orders: [
           {
+            partyId: buyer.id,
+            deliveryLocationId: null,
             denier: quality.name,
             colorId: color.id,
+            jobWorkerId: null,
             targetKg: 50,
             targetCones: null,
+            dueDate: null,
+            notes: "First order",
           },
         ],
       }),
@@ -1490,9 +1493,9 @@ describe("blank Dev mode", () => {
     expect(orderResponse.status).toBe(201);
     const order = (
       (await orderResponse.json()) as {
-        order: { id: string; number: number; lines: { id: string }[] };
+        orders: { id: string; number: number; orderNo: string }[];
       }
-    ).order;
+    ).orders[0]!;
     expect(order.number).toBe(1);
 
     const challanResponse = await api.request("/api/challans", {
@@ -1573,8 +1576,7 @@ describe("blank Dev mode", () => {
               allocations: [
                 {
                   orderId: order.id,
-                  orderLineId: order.lines[0]?.id ?? "",
-                  orderNo: "ORD-1",
+                  orderNo: order.orderNo,
                   partyName: buyer.name,
                   cones: 2,
                 },

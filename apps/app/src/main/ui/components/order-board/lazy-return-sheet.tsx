@@ -102,20 +102,20 @@ function FallbackReturnDialog({
 
 /**
  * Finds all currently open (not yet returned) lots linked to the given order
- * line IDs, keeping the full lot records so the return sheet skips a refetch.
+ * IDs, keeping the full lot records so the return sheet skips a refetch.
  */
-export async function findOpenLotsForLines(
+export async function findOpenLotsForOrders(
   companyId: string,
-  orderLineIds: readonly string[],
+  orderIds: readonly string[],
   signal?: AbortSignal,
 ): Promise<JobWorkLotStateRecord[]> {
-  if (orderLineIds.length === 0) return [];
+  if (orderIds.length === 0) return [];
   const results = await Promise.all(
-    orderLineIds.map((lineId) =>
+    orderIds.map((orderId) =>
       listJobWorkLots(
         {
           company: companyId,
-          orderLine: lineId,
+          order: orderId,
           state: "out",
           unassigned: false,
         },
@@ -137,29 +137,29 @@ export async function findOpenLotsForLines(
 
 /**
  * Finds all currently open (not yet returned) lot IDs linked to the given
- * order line IDs. Shared by one-tap Mark returned and the counting sheet host.
+ * order IDs. Shared by one-tap Mark returned and the counting sheet host.
  */
-export async function findOpenLotIdsForLines(
+export async function findOpenLotIdsForOrders(
   companyId: string,
-  orderLineIds: readonly string[],
+  orderIds: readonly string[],
   signal?: AbortSignal,
 ): Promise<string[]> {
-  const lots = await findOpenLotsForLines(companyId, orderLineIds, signal);
+  const lots = await findOpenLotsForOrders(companyId, orderIds, signal);
   return lots.map((lot) => lot.id);
 }
 
 /**
- * Loads open lots for the selected order rows and opens the shared ReturnSheet
+ * Loads open lots for the selected orders and opens the shared ReturnSheet
  * from Job Work in place, reusing those loaded records.
  */
 export function OrderReturnSheetHost({
   companyId,
-  orderLineIds,
+  orderIds,
   onClose,
   onReturned,
 }: {
   companyId: string;
-  orderLineIds: readonly string[];
+  orderIds: readonly string[];
   onClose: () => void;
   onReturned?: () => void;
 }) {
@@ -171,9 +171,9 @@ export function OrderReturnSheetHost({
     let live = true;
     const load = async () => {
       try {
-        const unique = await findOpenLotsForLines(
+        const unique = await findOpenLotsForOrders(
           companyId,
-          orderLineIds,
+          orderIds,
           controller.signal,
         );
         if (!live) return;
@@ -189,7 +189,7 @@ export function OrderReturnSheetHost({
       live = false;
       controller.abort();
     };
-  }, [companyId, orderLineIds]);
+  }, [companyId, orderIds]);
 
   if (error) {
     return (
@@ -205,8 +205,8 @@ export function OrderReturnSheetHost({
     return (
       <ReturnSheetFrameSkeleton
         title="Return with count"
-        count={orderLineIds.length}
-        multi={orderLineIds.length > 1}
+        count={orderIds.length}
+        multi={orderIds.length > 1}
         onClose={onClose}
       />
     );
@@ -216,7 +216,7 @@ export function OrderReturnSheetHost({
     return (
       <FallbackReturnDialog
         onClose={onClose}
-        message="No open lots were found for the selected rows. Check Job Work if they were already returned."
+        message="No open lots were found for the selected orders. Check Job Work if they were already returned."
       />
     );
   }

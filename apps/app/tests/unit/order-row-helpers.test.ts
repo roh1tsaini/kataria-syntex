@@ -10,13 +10,12 @@ import {
   boardColumnQty,
   emptyOrderRowProgress,
   groupRowsByJobWorker,
-  orderItemsShort,
   orderRowHeadline,
   orderRowMetaFacts,
   orderRowPrimaryAction,
   orderRowSelectionSummary,
-  orderRowStatusLine,
   orderTotalOrdered,
+  orderYarnLabel,
 } from "../../src/main/ui/components/order-board/order-row-helpers";
 import {
   newChallanHref,
@@ -34,9 +33,7 @@ function makeRow(overrides: Partial<OrderRowItem> = {}): OrderRowItem {
   const rowProgress = overrides.progress ?? progress();
   const status = overrides.status ?? "open";
   return {
-    id: "line-1",
-    orderId: "ord-1",
-    orderNumber: 12,
+    id: "ord-1",
     orderNo: "ORD-12",
     date: "2026-12-01",
     dueDate: "2026-12-20",
@@ -44,7 +41,6 @@ function makeRow(overrides: Partial<OrderRowItem> = {}): OrderRowItem {
     partyName: "Shah Textiles",
     deliveryLocationId: null,
     deliveryLocationAddress: null,
-    position: 0,
     denier: "150/48",
     colorId: "col-red",
     colorName: "Red",
@@ -139,7 +135,7 @@ describe("order board helpers", () => {
     });
   });
 
-  test("a 500-cone row sent in batches names every part and follows stage precedence", () => {
+  test("a 500-cone row sent in batches follows stage precedence", () => {
     const rowProgress = progress({
       orderedCones: 500,
       orderedKg: 1000,
@@ -160,31 +156,9 @@ describe("order board helpers", () => {
       ready: true,
     });
     expect(batchRow.stage).toBe("ready");
-    expect(orderRowStatusLine(batchRow)).toMatchObject({
-      main: "80 ready, 100 with Surat Dye Works, 320 not sent",
-    });
     expect(orderRowPrimaryAction(batchRow.stage).label).toBe(
       "Make delivery challan",
     );
-  });
-
-  test("status lines show rejectedOpenCones rather than total rejectedCones", () => {
-    const row = makeRow({
-      progress: progress({
-        orderedCones: 100,
-        sentCones: 100,
-        toSendCones: 0,
-        goodCones: 80,
-        readyCones: 80,
-        rejectedCones: 20,
-        rejectedOpenCones: 5,
-        hasReturn: true,
-      }),
-    });
-    expect(orderRowStatusLine(row)).toMatchObject({
-      main: "80 ready",
-      rejected: "5 rejected",
-    });
   });
 
   test("multi-select disables invalid actions with plain reasons", () => {
@@ -258,10 +232,11 @@ describe("order board helpers", () => {
     });
   });
 
-  test("orderItemsShort and orderTotalOrdered summarize orders without progress", () => {
+  test("orderYarnLabel and orderTotalOrdered summarize an order without progress", () => {
     const order: OrderRecord = {
       id: "ord-1",
       companyId: "test-company",
+      orderNo: "ORD-1",
       number: 1,
       partyId: "party-1",
       partyName: "Shah Textiles",
@@ -269,65 +244,26 @@ describe("order board helpers", () => {
       dueDate: null,
       deliveryLocationId: null,
       deliveryLocationAddress: null,
+      denier: "20/1",
+      colorId: "c-1",
+      colorName: "Navy Blue",
+      jobWorkerId: null,
+      jobWorkerName: null,
+      targetKg: 100,
+      targetCones: 50,
       notes: null,
       status: "open",
       statusReason: null,
       statusChangedAt: null,
+      finishedBy: null,
       revision: 1,
       createdAt: "2026-12-01T00:00:00Z",
       updatedAt: "2026-12-01T00:00:00Z",
-      lines: [
-        {
-          id: "l1",
-          position: 0,
-          denier: "20/1",
-          colorId: "c-1",
-          colorName: "Navy Blue",
-          jobWorkerId: null,
-          jobWorkerName: null,
-          targetKg: 100,
-          targetCones: 50,
-          status: "open",
-          statusReason: null,
-          statusChangedAt: null,
-          finishedBy: null,
-        },
-        {
-          id: "l2",
-          position: 1,
-          denier: "30/1",
-          colorId: null,
-          colorName: null,
-          jobWorkerId: null,
-          jobWorkerName: null,
-          targetKg: 40,
-          targetCones: 20,
-          status: "open",
-          statusReason: null,
-          statusChangedAt: null,
-          finishedBy: null,
-        },
-        {
-          id: "l3",
-          position: 2,
-          denier: "40/1",
-          colorId: null,
-          colorName: null,
-          jobWorkerId: null,
-          jobWorkerName: null,
-          targetKg: 80,
-          targetCones: 40,
-          status: "cancelled",
-          statusReason: null,
-          statusChangedAt: null,
-          finishedBy: null,
-        },
-      ],
     };
-    expect(orderItemsShort(order)).toBe("Navy Blue · 20/1, +1 more");
+    expect(orderYarnLabel(order)).toBe("Navy Blue · 20/1");
     expect(orderTotalOrdered(order)).toEqual({
-      primary: "70",
-      secondary: "140 kg",
+      primary: "50",
+      secondary: "100 kg",
       muted: false,
     });
   });

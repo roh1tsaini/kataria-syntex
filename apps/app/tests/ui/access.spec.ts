@@ -86,7 +86,7 @@ test.describe("staff who may only view Orders", () => {
     await expect(details).toBeVisible();
     await expect(
       details.getByRole("button", {
-        name: /Edit order|Delete order|Complete order|Finish row/,
+        name: /Edit order|Delete order|Complete order/,
       }),
     ).toHaveCount(0);
     // Orders list has nothing to do per record, so no Actions column for it.
@@ -145,6 +145,20 @@ test.describe("staff who may edit Masters and Color recipes", () => {
     await expect(
       page.getByRole("button", { name: /^More actions for / }),
     ).toHaveCount(0);
+    // Non-managers can still open a company's read-only view.
+    await registerRows(page).first().getByRole("button").first().click();
+    const companyView = page.locator('[data-work-page="master-details"]');
+    await expect(companyView).toBeVisible();
+    await expect(
+      companyView.getByRole("button", { name: /^(Edit|Delete)$/ }),
+    ).toHaveCount(0);
+    await page
+      .getByRole("button", {
+        name: phoneLayout(page) ? "Back" : "Close",
+        exact: true,
+      })
+      .click();
+    await expect(companyView).toHaveCount(0);
     await page.goto("/color-recipes");
     await expect(
       page.getByRole("button", { name: "Add recipe", exact: true }),
@@ -152,6 +166,40 @@ test.describe("staff who may edit Masters and Color recipes", () => {
     await expect(page.getByRole("link", { name: "Recycle bin" })).toHaveCount(
       0,
     );
+    expect(refused).toEqual([]);
+  });
+});
+
+test.describe("staff who may only view Masters and Color recipes", () => {
+  test.use({ staff: { masters: "view", color_recipes: "view" } });
+
+  test("open read-only master and color recipe views without Edit or Delete", async ({
+    page,
+  }) => {
+    const refused = watchRefusals(page);
+    await page.goto("/masters?list=party");
+    await page
+      .getByRole("button", { name: "Shah Textiles", exact: true })
+      .click();
+    const partyView = page.locator('[data-work-page="master-details"]');
+    await expect(partyView).toBeVisible();
+    await expect(partyView).toContainText("+91 98765 43220");
+    await expect(partyView).toContainText("24ABCDE1234F1Z5");
+    await expect(
+      partyView.getByRole("button", { name: /^(Edit|Delete)$/ }),
+    ).toHaveCount(0);
+    await page.goto("/color-recipes");
+    await page
+      .getByRole("button", { name: "150/48 · Maroon", exact: true })
+      .click();
+    const recipeView = page.locator('[data-work-page="color-recipe-details"]');
+    await expect(recipeView).toBeVisible();
+    await expect(recipeView).toContainText("150/48");
+    await expect(recipeView).toContainText("Maroon");
+    await expect(recipeView).not.toContainText("#7a1e2e");
+    await expect(
+      recipeView.getByRole("button", { name: /^(Edit|Delete)$/ }),
+    ).toHaveCount(0);
     expect(refused).toEqual([]);
   });
 });

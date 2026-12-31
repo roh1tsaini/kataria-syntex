@@ -104,6 +104,8 @@ const todayDate = () => parseIso(todayIso()) ?? new Date();
 
 export function DateField({
   label,
+  accessibleLabel,
+  hideLabel = false,
   value,
   onChange,
   onInvalidChange,
@@ -112,6 +114,8 @@ export function DateField({
   error,
 }: {
   label: string;
+  accessibleLabel?: string;
+  hideLabel?: boolean;
   value: string;
   onChange: (iso: string) => void;
   onInvalidChange?: (invalid: boolean) => void;
@@ -283,7 +287,10 @@ export function DateField({
         type="button"
         data-slot="input-group-control"
         className="date-field-trigger"
-        aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
+        aria-label={
+          accessibleLabel ??
+          `Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`
+        }
         aria-required={required ? "true" : undefined}
         aria-invalid={effectiveInvalid || undefined}
         aria-haspopup="dialog"
@@ -323,7 +330,12 @@ export function DateField({
 
   return (
     <Field data-invalid={effectiveInvalid || undefined}>
-      <FieldLabel id={labelId} htmlFor={inputId} required={required}>
+      <FieldLabel
+        id={labelId}
+        htmlFor={inputId}
+        required={required}
+        className={hideLabel ? "sr-only" : undefined}
+      >
         {label}
       </FieldLabel>
       {triggerButton}

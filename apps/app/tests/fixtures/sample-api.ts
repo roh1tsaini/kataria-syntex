@@ -3,7 +3,6 @@ import {
   type DevInstance,
 } from "../../scripts/dev-mode/api";
 import { NO_ACCESS, type StaffAccess } from "@kataria-syntex/shared/access";
-import { formatOrderNumber } from "@kataria-syntex/shared/orders";
 import { createSampleRecords } from "./sample-records";
 
 const DAY = 86_400_000;
@@ -38,15 +37,10 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
   const isoDay = (offset: number) =>
     new Date(Date.now() + offset * DAY).toISOString().slice(0, 10);
 
-  // Ensure every state has a live order row and lot when seeded.
   if (!ord1 || !ord2) return;
-  const ord1Line0 = ord1.lines[0];
-  const ord1Line1 = ord1.lines[1] ?? ord1Line0;
-  const ord2Line0 = ord2.lines[0];
-  if (!ord1Line0 || !ord2Line0) return;
 
-  // 1. Out lot (no return yet) for ORD-1 line 0 at Surat Dye Works
-  const jw1 = saveRecord(
+  // 1. Out lot (no return yet) for ORD-1 at Surat Dye Works
+  saveRecord(
     {
       revision: null,
       reason: "",
@@ -65,14 +59,13 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
           {
             key: "seed-l1",
             lotNo: "101",
-            denier: ord1Line0.denier,
-            colorId: ord1Line0.colorId,
-            colorLabel: ord1Line0.colorName ?? "",
+            denier: ord1.denier,
+            colorId: ord1.colorId,
+            colorLabel: ord1.colorName ?? "",
             allocations: [
               {
                 orderId: ord1.id,
-                orderLineId: ord1Line0.id,
-                orderNo: formatOrderNumber(ord1.number),
+                orderNo: ord1.orderNo,
                 partyName: ord1.partyName,
                 cones: 60,
               },
@@ -105,7 +98,7 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
     null,
   );
 
-  // 2. Shared lot split across two order rows + partial return with rejects + re-dye!
+  // 2. Shared lot split across two orders + partial return with rejects + re-dye!
   const jw2 = saveRecord(
     {
       revision: null,
@@ -125,28 +118,22 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
           {
             key: "seed-l2",
             lotNo: "102",
-            denier: ord2Line0.denier,
-            colorId: ord2Line0.colorId,
-            colorLabel: ord2Line0.colorName ?? "",
+            denier: ord2.denier,
+            colorId: ord2.colorId,
+            colorLabel: ord2.colorName ?? "",
             allocations: [
               {
                 orderId: ord2.id,
-                orderLineId: ord2Line0.id,
-                orderNo: formatOrderNumber(ord2.number),
+                orderNo: ord2.orderNo,
                 partyName: ord2.partyName,
                 cones: 50,
               },
-              ...(ord1Line1
-                ? [
-                    {
-                      orderId: ord1.id,
-                      orderLineId: ord1Line1.id,
-                      orderNo: formatOrderNumber(ord1.number),
-                      partyName: ord1.partyName,
-                      cones: 30,
-                    },
-                  ]
-                : []),
+              {
+                orderId: ord1.id,
+                orderNo: ord1.orderNo,
+                partyName: ord1.partyName,
+                cones: 30,
+              },
             ],
             redyeOf: [],
             boxes: [
@@ -212,7 +199,7 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
     });
 
     // Re-dye 6 of those 10 rejects with "No challan" (leaving 4 available!)
-    const redyeRec = saveRecord(
+    saveRecord(
       {
         revision: null,
         reason: "",
@@ -231,9 +218,9 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
             {
               key: "seed-l4",
               lotNo: "104",
-              denier: ord2Line0.denier,
-              colorId: ord2Line0.colorId,
-              colorLabel: ord2Line0.colorName ?? "",
+              denier: ord2.denier,
+              colorId: ord2.colorId,
+              colorLabel: ord2.colorName ?? "",
               allocations: [],
               redyeOf: [
                 {
@@ -259,12 +246,10 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
       },
       null,
     );
-    void redyeRec;
   }
 
-  // 3. Partial counted return with pending rest + uncounted return on another lot
-  const ord3Line0 = ord3?.lines[0];
-  if (ord3 && ord3Line0) {
+  // 3. Uncounted return on another lot
+  if (ord3) {
     const jw3 = saveRecord(
       {
         revision: null,
@@ -284,14 +269,13 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
             {
               key: "seed-l5",
               lotNo: "105",
-              denier: ord3Line0.denier,
-              colorId: ord3Line0.colorId,
-              colorLabel: ord3Line0.colorName ?? "",
+              denier: ord3.denier,
+              colorId: ord3.colorId,
+              colorLabel: ord3.colorName ?? "",
               allocations: [
                 {
                   orderId: ord3.id,
-                  orderLineId: ord3Line0.id,
-                  orderNo: formatOrderNumber(ord3.number),
+                  orderNo: ord3.orderNo,
                   partyName: ord3.partyName,
                   cones: 40,
                 },
@@ -323,9 +307,6 @@ export function seedSampleFlow({ flow, orders }: DevInstance) {
       });
     }
   }
-
-  void jw1;
-  // Note counters have bumped past 105 / 7 automatically!
 }
 
 /** Sets up a challan type the way its form does. Returns its id. */

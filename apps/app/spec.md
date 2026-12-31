@@ -190,18 +190,34 @@ flowchart TB
   FirmB -->|"Delete"| FirmBinB["Firm B Recycle bin: deleted orders and operations"]
 ```
 
+## Recycle bin
+
+- A deleted record can be restored for 30 days. After that it is deleted from the database for good, with everything that belongs to it, such as a challan's lots and returns.
+- The cleanup runs by itself once a day, at 2 in the morning India time.
+- A deleted party, color, denier, firm or order that a saved record still uses stays hidden until that record is gone too. An old challan never loses its party or color.
+
+```mermaid
+flowchart LR
+  Delete["Delete a record"] --> Bin["Recycle bin, 30 days"]
+  Bin -->|"Restore"| Back["Back in its list"]
+  Bin -->|"After 30 days"| Used{"Does a saved record still use it?"}
+  Used -->|"No"| Gone["Deleted for good"]
+  Used -->|"Yes"| Hidden["Hidden until that record is gone"]
+  Hidden --> Used
+```
+
 ## Logs
 
 - **Logs** sits beside the Recycle bin. It shows what changed. The Recycle bin holds deleted records and can restore them.
 - Only the main admin and admins can see Logs.
 - Logs show who changed what and when: records added, edited, deleted and restored, including changes to users and access.
 - An edit shows only the fields that changed. Logs keep no full copies or versions of a record, and nothing is restored from it.
-- Entries are kept for 90 days.
+- Entries are kept for 30 days, then deleted from the database for good.
 
 ```mermaid
 flowchart LR
   Save["Add, edit or delete"] --> Logs["Logs: who, when and only what changed"]
-  Logs -->|"After 90 days"| Gone["Entry removed"]
+  Logs -->|"After 30 days"| Gone["Deleted for good"]
 ```
 
 ## Hosting cost
@@ -233,7 +249,7 @@ flowchart LR
 - **Companies** keep one `phones` list only; there is no separate `mobile` field or column.
 - **Parties** form one list where any party can act as a customer, a job worker, or both.
 - Every master list (Companies, Parties, Deniers / qualities, Colors and Tare items) rejects an active duplicate name after trimming, ignoring case and collapsing repeated spaces (`409 master_name_taken`).
-- Soft delete moves records from any of the six master lists (Companies, Parties, Deniers / qualities, Colors, Tare items and Color recipes) to the shared **Recycle bin**, where they are listed for 30 days and can be restored during that time. Older records stay stored until deleted.
+- Soft delete moves records from any of the six master lists (Companies, Parties, Deniers / qualities, Colors, Tare items and Color recipes) to the shared **Recycle bin**, where they can be restored for 30 days. Rules: [Recycle bin](#recycle-bin).
 - Single **Tare items** master: `Name`, optional `Weight (kg)` (up to 3 decimals; blank reads `0 kg`) and `Applies to` (`Per cone` or `Per row`, default `Per cone`), with no tube or box category. A blank weight reads as `0 kg` everywhere, and list details read for example `0.025 kg · Per cone`.
 - **Color recipes** link a required Denier (`quality_id` -> `qualities.id`), a required Color and an optional Note of up to 1000 characters. Renaming a Denier updates its recipes live. The register sorts by Denier, then Color.
 - A Color recipe keeps an optional saved `swatchHex` (`#rrggbb`, lowercase). When set, the recipe shows a one-strip woven yarn preview on both phone and PC in the Color recipes list and the Add/Edit dialog. Clearing the swatch saves null.
@@ -249,7 +265,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  Masters["Masters: Companies, Parties, Deniers / qualities, Colors, Tare items"] -->|"Delete"| Bin["Shared Recycle bin: listed 30 days, stored until deleted"]
+  Masters["Masters: Companies, Parties, Deniers / qualities, Colors, Tare items"] -->|"Delete"| Bin["Shared Recycle bin: kept 30 days"]
   Recipes["Color recipes"] -->|"Delete"| Bin
   Bin -->|"Restore"| Masters
   Bin -->|"Restore"| Recipes
@@ -259,11 +275,53 @@ flowchart LR
 
 - Linking Orders to Job work or Challans stays optional.
 - Every form with a Party or Job worker field pairs it with a Delivery address field beside it: Order, Challan, Job Work Challan and Job Work Receive. The address list comes from the selected party's saved delivery addresses; Challan and Job Work forms also offer `Use party address`. A Job Work Challan prints its chosen delivery address as `Delivery At`.
-- Every Order row has an optional job worker chosen from Parties; a new row starts with the previous row's job worker and can change or clear it. Order details show the job worker for each row. The choice is recorded only: it creates no Job Work Challan, has no stock effect.
+- An order has an optional job worker chosen from Parties. The choice is recorded only: it creates no Job Work Challan and has no stock effect.
 - Order progress tracks Ordered, Sent to job worker, Received and Dispatched. There is no Packed stage or Packed stock total.
 - Reject rows on a Job Work Receive are in-app information only: never printed on challans. Receive totals count good rows separately from rejects. The reject count is shown in-app even at zero, and reject net weight is shown alongside it when rejects are above zero.
 - Receiving more yarn than sent from a job worker is allowed. The app shows a clear warning banner, and the order's figures show `Received more than sent`.
 - Manual actions stay allowed even with pending weight remaining. On Orders, completing or cancelling an order with pending weight asks for confirmation showing that pending weight, while reopening moves the order back to Open directly without a pending-weight warning. On Job Work Challans, closing or reopening with pending weight asks for confirmation showing that pending weight. Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` warns inline when weight remains pending after that receive and asks for confirmation before closing them; saving without closing is unaffected.
+
+### Orders
+
+- **One order is one yarn for one party:** a party, a denier, a color and how much. It works like a task: it has its own number, its own progress and its own finish. Orders are never grouped, and an order has no items inside it.
+- **New order** is a fast list. Each line is one order and shows the number it will get. Saving makes every line an order of its own, all together or not at all.
+- A new line starts as a copy of the party, address, denier, job worker and delivery date above it. Only the color and the quantity are left to type.
+- The order date is chosen once for the whole list.
+- Choosing a party fills in its first saved address, like in every other form. It can be changed.
+- Quantity is cones, a rough weight, or both.
+- An empty line, or a copied line nobody has touched, is not an order and is ignored when saving.
+- Editing opens that one order. An optional note can be written there.
+- An order is completed, reopened or cancelled as a whole.
+
+### Order numbers
+
+- **Order settings**, the gear on the Orders page, holds a prefix, a suffix, the next number and an optional restart every 1 April. Until the firm changes it, orders count from `ORD-1`.
+- They follow the same rules as challan numbers in [Numbering](#numbering). A change affects new orders only.
+- Orders are never printed, so there is no name and no terms.
+
+### Opening a record
+
+- Tapping a record opens its view. Editing is a separate step from there, or from the three-dot menu.
+- Anyone who may view an area can open the views in it.
+
+### Page settings
+
+- A gear at the top of a page opens the settings of that page only, as a popup on a PC.
+- A page with nothing to set has no gear.
+
+| Page         | What its gear holds                                    |
+| ------------ | ------------------------------------------------------ |
+| **Orders**   | How orders are numbered                                |
+| **Challans** | The challan types, with their names, terms and numbers |
+
+```mermaid
+flowchart LR
+  List["New order: one line for each yarn"] -->|"Save"| O1["ORD-1: party, denier, color, cones"]
+  List --> O2["ORD-2"]
+  List --> O3["ORD-3"]
+  Gear["Gear on Orders: prefix, next number, suffix"] -->|"numbers the next orders"| List
+  O1 --> Own["Each has its own progress and finish"]
+```
 
 ### One job for each page
 
@@ -276,11 +334,11 @@ Each page answers one question, and no page repeats another page's list.
 | **Job work** | Which job worker has what? | Job workers with their lots, then Returned and Rejected |
 | **Challans** | Which papers did we make?  | Drafts and every challan name                           |
 
-- **The board is the only place for progress.** Every order row that needs work stands on it as a card with the one button for its next step: **Send**, **Mark returned** or **Deliver**. Finished and cancelled rows leave the board.
-- **Part-sent rows stand in more than one column,** each card with its own quantity. With 60 of 100 cones sent, 40 stand under **Not sent** and 60 under **With job worker**.
+- **The board is the only place for progress.** Every order that needs work stands on it as a card with the one button for its next step: **Send**, **Mark returned** or **Deliver**. Finished and cancelled orders leave the board.
+- **Part-sent orders stand in more than one column,** each card with its own quantity. With 60 of 100 cones sent, 40 stand under **Not sent** and 60 under **With job worker**.
 - **Cards are never dragged.** A card moves when its challan or return is saved, so the counts stay true.
 - Several cards can be ticked to make one challan or one return.
-- **Orders** shows no progress in its list. Opening an order shows the figures of each row: ordered, sent, good, rejected, lost, delivered, left and the weight difference, with the history of that row.
+- **Orders** shows no progress in its list. Opening one shows its figures: ordered, sent, good, rejected, lost, delivered, left and the weight difference, with its history.
 - **Job work** opens on the job workers. Opening one shows the lots they have now. A lot can also be found by searching for it there.
 - Yarn sent without an order is found in Job work under the **No order** filter, where it can be assigned to an order.
 - There is no Tracker or Match & Analysis page.

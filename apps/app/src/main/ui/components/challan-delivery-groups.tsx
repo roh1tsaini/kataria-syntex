@@ -75,7 +75,6 @@ export type DeliveryBoxErrors = {
 export type DeliveryGroup = {
   key: string;
   orderId: string | null;
-  orderLineId: string | null;
   orderNo: string;
   partyName: string;
   denier: string;
@@ -85,13 +84,13 @@ export type DeliveryGroup = {
   lotId: string | null;
   /** Typed lot number (blank uses the linked lot's number or auto LOT). */
   lotNo: string;
-  /** Returned lots loaded for this order row (only populated when linked). */
+  /** Returned lots loaded for this order (only populated when linked). */
   returnedLots: JobWorkLotStateRecord[];
-  /** Order row progress snapshot before this challan's current edits. */
+  /** Order progress snapshot before this challan's current edits. */
   progress: OrderRowProgress | null;
   /** Cones and net kg previously saved on this challan (edit mode only). */
   priorThisChallan: { cones: number; netKg: number };
-  /** Current "Row finished" switch state. */
+  /** Current "Order completed" switch state. */
   finishRow: boolean;
   /** True once the user toggled the switch by hand (or loaded on edit). */
   finishManual: boolean;
@@ -111,7 +110,6 @@ type GroupProgressSummary = {
 type SavedChallanGroup = {
   key: string;
   orderId: string | null;
-  orderLineId: string | null;
   lotId: string | null;
   lotNo: string;
   denier: string;
@@ -131,7 +129,6 @@ type SavedChallanGroup = {
     skipTareIds: string[];
     packType: PackType;
     orderId: string | null;
-    orderLineId: string | null;
     lotId: string | null;
   }[];
 };
@@ -186,7 +183,7 @@ export function pickDefaultReturnedLot(
   return sorted[0] ?? null;
 }
 
-/** Smart starting cones count for the first box of an order row card. */
+/** Smart starting cones count for the first box of an order card. */
 export function defaultConesForOrderRow(
   row: Pick<OrderRowItem, "progress">,
 ): string {
@@ -216,7 +213,7 @@ export function isOrderRowReady(
 export function groupProgressSummary(
   group: Pick<
     DeliveryGroup,
-    "orderLineId" | "progress" | "priorThisChallan" | "boxes"
+    "orderId" | "progress" | "priorThisChallan" | "boxes"
   >,
   tareItems: readonly TareItemSnapshot[],
 ): GroupProgressSummary {
@@ -242,7 +239,7 @@ export function groupProgressSummary(
   }
   fallbackParts.push(`${fmtKg(thisKg)} kg`);
 
-  if (!group.orderLineId || !group.progress) {
+  if (!group.orderId || !group.progress) {
     return {
       primaryText: fallbackParts.join(" · "),
       secondaryText: null,
@@ -349,9 +346,9 @@ export function groupProgressSummary(
 
   if (suggest === "ask") {
     if (base.sentCones > 0) {
-      askText = `Sent ${fmtInt(base.sentCones)}, delivering ${fmtInt(deliveredConesAfter)}. Finish this row?`;
+      askText = `Sent ${fmtInt(base.sentCones)}, delivering ${fmtInt(deliveredConesAfter)}. Complete this order?`;
     } else if (base.sentKg > 0) {
-      askText = `Sent ${fmtKg(base.sentKg)} kg, delivering ${fmtKg(deliveredKgAfter)} kg. Finish this row?`;
+      askText = `Sent ${fmtKg(base.sentKg)} kg, delivering ${fmtKg(deliveredKgAfter)} kg. Complete this order?`;
     }
   }
 
@@ -366,14 +363,14 @@ export function groupProgressSummary(
   };
 }
 
-/** Groups saved challan rows that share the same order row, lot and yarn. */
+/** Groups saved challan rows that share the same order, lot and yarn. */
 export function groupChallanRows(
   rows: SavedChallanGroup["rows"],
 ): SavedChallanGroup[] {
   const groups = new Map<string, SavedChallanGroup>();
   for (const row of rows) {
     const key = [
-      row.orderLineId ?? "",
+      row.orderId ?? "",
       row.lotId ?? "",
       row.lotNo.trim().toLowerCase(),
       row.denier.trim().toLowerCase(),
@@ -384,7 +381,6 @@ export function groupChallanRows(
       group = {
         key,
         orderId: row.orderId,
-        orderLineId: row.orderLineId,
         lotId: row.lotId,
         lotNo: row.lotNo,
         denier: row.denier,
@@ -399,33 +395,33 @@ export function groupChallanRows(
   return [...groups.values()];
 }
 
-/** How many order rows finished by the saved challan will reopen on save. */
+/** How many orders finished by the saved challan will reopen on save. */
 export function reopenCountForEdit(
-  originalFinishLineIds: readonly string[],
-  groups: readonly Pick<DeliveryGroup, "orderLineId" | "finishRow">[],
+  originalFinishOrderIds: readonly string[],
+  groups: readonly Pick<DeliveryGroup, "orderId" | "finishRow">[],
 ): number {
-  if (!originalFinishLineIds.length) return 0;
+  if (!originalFinishOrderIds.length) return 0;
   const kept = new Set(
     groups.flatMap((group) =>
-      group.orderLineId && group.finishRow ? [group.orderLineId] : [],
+      group.orderId && group.finishRow ? [group.orderId] : [],
     ),
   );
-  return originalFinishLineIds.filter((id) => !kept.has(id)).length;
+  return originalFinishOrderIds.filter((id) => !kept.has(id)).length;
 }
 
 export function reopenWarningText(
   count: number,
   mode: "edit" | "delete",
 ): string {
-  const rowWord = count === 1 ? "order row" : "order rows";
+  const rowWord = count === 1 ? "order" : "orders";
   if (mode === "delete") {
     return count === 1
-      ? "The entry moves to the Recycle bin. 1 order row finished by this challan will be reopened."
-      : `The entry moves to the Recycle bin. ${fmtInt(count)} order rows finished by this challan will be reopened.`;
+      ? "The entry moves to the Recycle bin. 1 order completed by this challan will be reopened."
+      : `The entry moves to the Recycle bin. ${fmtInt(count)} orders completed by this challan will be reopened.`;
   }
   return count === 1
-    ? "Saving will reopen 1 order row that this challan finished."
-    : `Saving will reopen ${fmtInt(count)} ${rowWord} that this challan finished.`;
+    ? "Saving will reopen 1 order that this challan completed."
+    : `Saving will reopen ${fmtInt(count)} ${rowWord} that this challan completed.`;
 }
 
 function lotOptionLabel(lot: JobWorkLotStateRecord): string {
@@ -440,7 +436,7 @@ function lotOptionLabel(lot: JobWorkLotStateRecord): string {
   return base;
 }
 
-/** Accessible "Row finished" switch; plain inline unless in the ask state. */
+/** Accessible "Order completed" switch; plain inline unless in the ask state. */
 function FinishRowSwitch({
   checked,
   askText,
@@ -460,7 +456,7 @@ function FinishRowSwitch({
       <div className="dc-finish-ask">
         <div className="dc-finish-text">
           <span id={labelId} className="dc-finish-label">
-            Row finished
+            Order completed
           </span>
           <p id={questionId} className="dc-finish-question">
             {askText}
@@ -479,7 +475,7 @@ function FinishRowSwitch({
   return (
     <div className="dc-finish-inline">
       <span id={labelId} className="dc-finish-label">
-        Row finished
+        Order completed
       </span>
       <Switch
         aria-labelledby={labelId}
@@ -491,7 +487,7 @@ function FinishRowSwitch({
   );
 }
 
-/** Picker of ready order rows; folds to one line once rows are already picked. */
+/** Picker of ready orders; folds to one line once rows are already picked. */
 export function ReadyOrderRowsPicker({
   partyName,
   readyRows,
@@ -510,7 +506,7 @@ export function ReadyOrderRowsPicker({
   otherOpenRows: readonly OrderRowItem[];
   selectedLineIds: ReadonlySet<string>;
   loading: boolean;
-  /** True when at least one order row is already in the challan. */
+  /** True when at least one order is already in the challan. */
   collapsed: boolean;
   expanded: boolean;
   showOtherOpen: boolean;
@@ -552,15 +548,12 @@ export function ReadyOrderRowsPicker({
     : readyRows;
 
   return (
-    <section
-      className="dc-ready-panel"
-      aria-label={`Order rows for ${partyName}`}
-    >
+    <section className="dc-ready-panel" aria-label={`Orders for ${partyName}`}>
       <div className="dc-ready-head">
         <h3 className="sub-title">
           {loading || readyRows.length > 0
-            ? `Ready order rows for ${partyName}`
-            : `Open order rows for ${partyName}`}
+            ? `Ready orders for ${partyName}`
+            : `Open orders for ${partyName}`}
         </h3>
         <div className="flex flex-wrap items-center gap-(--space-1)">
           {(otherOpenRows.length > 0 || showOtherOpen) && (
@@ -591,7 +584,7 @@ export function ReadyOrderRowsPicker({
         <ul
           className="dc-ready-list"
           role="status"
-          aria-label="Loading order rows…"
+          aria-label="Loading orders…"
         >
           {[0, 1].map((index) => (
             <li key={index} aria-hidden>
@@ -717,7 +710,7 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
   onRemoveBox,
   onToggleFinish,
 }: DeliveryGroupCardProps) {
-  const isOrderGroup = Boolean(group.orderLineId);
+  const isOrderGroup = Boolean(group.orderId);
   const summary = groupProgressSummary(group, tareItems);
   const lotFieldId = useId();
   const yarnName = [group.denier.trim(), group.colorLabel.trim()]
@@ -1040,7 +1033,7 @@ export function registerLotSummary(rows: readonly { lotNo: string }[]): string {
 export function badgeForFinishedByChallan() {
   return (
     <Badge variant="success" className="shrink-0">
-      Row finished
+      Order completed
     </Badge>
   );
 }

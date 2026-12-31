@@ -26,6 +26,8 @@ function splitAddressLines(address: string): {
  */
 export function DeliveryAddressField({
   label = "Address",
+  accessibleLabel,
+  hideLabel = false,
   partyId,
   locations,
   value,
@@ -35,6 +37,8 @@ export function DeliveryAddressField({
   placeholder = "Choose party first",
 }: {
   label?: string;
+  accessibleLabel?: string;
+  hideLabel?: boolean;
   partyId: string | null;
   locations: readonly AddressOption[];
   value: string | null;
@@ -65,6 +69,8 @@ export function DeliveryAddressField({
   return (
     <PickerField
       label={label}
+      accessibleLabel={accessibleLabel}
+      hideLabel={hideLabel}
       value={partyId ? value : null}
       options={options}
       placeholder={resolvedPlaceholder}

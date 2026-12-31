@@ -229,7 +229,6 @@
   /* Labelled buttons, chips, search fields and switches: a control corner on
      wide, a full capsule on a phone. */
   --radius-capsule: var(--radius-control);
-  --radius-navigation: 40px;
   --surface-padding: var(--space-3);
   --skeleton-surface: color-mix(in srgb, var(--foreground) 9%, var(--card));
   /* The sheen band that sweeps a skeleton: card light in light modes, a
@@ -1116,14 +1115,7 @@
     user-select: none;
   }
   [data-work-page*="detail"]
-    :is(
-      dd,
-      td,
-      .job-remarks p,
-      .job-summary-figure,
-      .page-title,
-      [data-slot="dialog-title"]
-    ),
+    :is(dd, td, .page-title, [data-slot="dialog-title"]),
   #setting-account .settings-row-value {
     -webkit-user-select: text;
     user-select: text;

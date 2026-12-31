@@ -1,6 +1,6 @@
 /**
  * TanStack Query keys, options and invalidation helpers for the new Job Work
- * flow and Order rows register.
+ * flow and Orders register.
  */
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import {
@@ -207,7 +207,7 @@ export async function invalidateFlowQueries(company?: string) {
   ]);
 }
 
-/** The named order rows in the order asked for, finished and cancelled ones
+/** The named orders in the order asked for, finished and cancelled ones
  *  included. */
 export async function loadOrderRowsByIds(
   companyId: string,

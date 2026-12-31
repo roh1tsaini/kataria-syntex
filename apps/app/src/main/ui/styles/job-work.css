@@ -97,150 +97,8 @@
   gap: var(--space-inline);
 }
 
-/* Send details rework (Decision 10) and shared detail surfaces */
-.job-summary {
-  display: grid;
-  gap: var(--space-grid);
-}
-.job-summary-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-inline) var(--space-grid);
-}
-/* The lead's trailing auto margin is what puts the actions at the row's end;
- * the status badge stays on the lead's side of the head. */
-.job-summary-lead {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-0-5);
-  margin-inline-end: auto;
-}
-.job-summary-label {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: 1.4;
-}
-.job-summary-value {
-  font-family: var(--font-heading);
-  font-size: var(--text-page);
-  font-weight: 600;
-  letter-spacing: var(--tracking-heading);
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-/* The loud figure, its quiet unit and the status badge share one lead line. */
-.job-summary-figure {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-unit) var(--space-inline);
-}
-/* The markup writes the space before the unit, so in the detail surfaces the
- * quiet unit adds none. */
-.job-summary-lead .receipt-weight-unit,
-.job-facts .receipt-weight-unit,
-.job-fact-note .receipt-weight-unit {
-  margin-inline-start: 0;
-}
-/* A count beside the lead figure reads one step back from it. */
-.job-summary-tail {
-  color: var(--muted-foreground);
-  font-size: var(--text-body);
-  font-variant-numeric: tabular-nums;
-}
-.job-fact-note {
-  margin-top: var(--space-0-5);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
-}
-.job-fact-label {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  line-height: 1.4;
-}
-/* A section with nothing to list yet keeps one quiet muted note. */
-.job-detail-empty {
-  padding-inline: var(--space-unit);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-}
-.job-remarks {
-  display: grid;
-  gap: var(--space-unit);
-  padding-top: var(--surface-padding);
-  border-top: var(--border-w) solid var(--border);
-  font-size: var(--text-body);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.job-remarks:has(> div + div) {
-  gap: var(--surface-padding);
-}
-.job-remarks > div {
-  display: grid;
-  gap: var(--space-unit);
-}
-.job-detail-section {
-  display: grid;
-  gap: var(--surface-padding);
-}
-.job-list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.job-list > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-unit) var(--space-grid);
-  padding-block: var(--space-inline);
-  border-top: var(--border-w) solid var(--border);
-  font-size: var(--text-body);
-}
-.job-list > li:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-.job-list > li:last-child {
-  padding-bottom: 0;
-}
-.job-list-value {
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .job-detail-footer {
   justify-content: space-between;
-}
-.job-detail-danger {
-  display: flex;
-  justify-content: flex-start;
-  padding-top: var(--space-grid);
-  border-top: var(--border-w) solid var(--border);
-}
-/* The page-end action sits on the page background, so its card fill would
- * read as a dark block in dark mode; the destructive edge and ink carry it. */
-.job-detail-danger [data-variant="destructive-outline"] {
-  background-color: transparent;
-}
-@media (hover: hover) {
-  .job-detail-danger [data-variant="destructive-outline"]:hover {
-    background-color: var(--destructive-soft);
-  }
-}
-.job-detail-danger [data-variant="destructive-outline"]:active {
-  background-color: var(--destructive-hover);
 }
 
 /* App-drawn disclosure row (replaces native <details>) */
@@ -381,10 +239,6 @@
   .job-detail-footer
     > :last-child:not([data-shape="circle"], [data-size^="icon"]) {
     flex: 1 1 auto;
-  }
-  /* Keep the page-end destructive action clear of the pinned footer. */
-  .job-detail-danger {
-    padding-block-end: var(--space-grid);
   }
 }
 
@@ -827,19 +681,18 @@
   }
 }
 
-/* Order rows carry eight columns including the job worker. A fixed layout
-   with balanced tracks keeps every column header over its control with clean
-   gutters, while the wrap keeps its horizontal scroll on smaller PC windows.
-   The minimum keeps names, units and numbers readable instead of crushing
-   eight columns into the narrowest wide width. */
+/* New order table: each line is one order (No., Party, Address, Denier,
+   Color, Cones, Rough weight, Job worker, Delivery date, and remove).
+   Tracks fit a 1440px window with the sidebar open (about 1132px available)
+   and scroll sideways inside .entry-table-wrap on narrower PC windows. */
 @media (width >= 768px) {
   .order-entry-table {
     table-layout: fixed;
-    min-inline-size: 760px;
+    min-inline-size: 1080px;
   }
   .entry-table.order-entry-table thead th,
   .entry-table.order-entry-table tbody tr > td {
-    padding-inline: var(--space-2);
+    padding-inline: var(--space-1-5);
   }
   .entry-table.order-entry-table thead th {
     padding-block: var(--space-2);
@@ -860,35 +713,53 @@
   .order-entry-table td .ui-select-trigger,
   .order-entry-table td [data-slot="combobox-trigger"] {
     padding-inline: var(--space-2);
-    font-size: var(--text-body);
+    font-size: var(--text-dense);
   }
   .order-entry-table td [data-slot="input-group-control"] {
-    padding-inline: var(--space-2);
+    padding-inline: var(--space-1-5);
+  }
+  .order-entry-table td .date-field-trigger {
+    padding-inline: var(--space-1-5);
+    gap: var(--space-1);
+    font-size: var(--text-dense);
+  }
+  .order-entry-table td .date-field-clear {
+    margin-inline-end: var(--space-0-5);
   }
   .order-entry-table .entry-row-index {
-    justify-content: center;
+    justify-content: flex-start;
+    font-size: var(--text-dense);
   }
   .order-entry-table thead th.entry-th-actions,
   .order-entry-table tbody tr > td.entry-cell-actions {
-    width: calc(var(--control-h-sm) + 2 * var(--space-2));
-    padding-inline: var(--space-2);
+    width: calc(var(--control-h-sm) + 2 * var(--space-1-5));
+    padding-inline: var(--space-1-5);
   }
   .order-entry-table th:nth-child(1) {
-    width: 5%;
+    width: 6%;
   }
   .order-entry-table th:nth-child(2) {
-    width: 22%;
-  }
-  .order-entry-table th:nth-child(3) {
-    width: 20%;
-  }
-  .order-entry-table th:nth-child(4) {
-    width: 12%;
-  }
-  .order-entry-table th:nth-child(5) {
     width: 15%;
   }
+  .order-entry-table th:nth-child(3) {
+    width: 12.5%;
+  }
+  .order-entry-table th:nth-child(4) {
+    width: 11.5%;
+  }
+  .order-entry-table th:nth-child(5) {
+    width: 11.5%;
+  }
   .order-entry-table th:nth-child(6) {
-    width: auto;
+    width: 6.5%;
+  }
+  .order-entry-table th:nth-child(7) {
+    width: 8%;
+  }
+  .order-entry-table th:nth-child(8) {
+    width: 12.5%;
+  }
+  .order-entry-table th:nth-child(9) {
+    width: 12.5%;
   }
 }

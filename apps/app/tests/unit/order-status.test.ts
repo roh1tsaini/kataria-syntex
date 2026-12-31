@@ -8,6 +8,7 @@ import {
 const order: OrderRecord = {
   id: "ord-1",
   companyId: "comp-1",
+  orderNo: "ORD-1",
   number: 1,
   date: "2026-11-24",
   dueDate: null,
@@ -15,37 +16,41 @@ const order: OrderRecord = {
   partyName: "Shah Textiles",
   deliveryLocationId: null,
   deliveryLocationAddress: null,
+  denier: "150/48",
+  colorId: null,
+  colorName: null,
+  jobWorkerId: null,
+  jobWorkerName: null,
+  targetKg: 125,
+  targetCones: 60,
   notes: null,
   status: "open",
   statusReason: null,
   statusChangedAt: null,
+  finishedBy: null,
   revision: 1,
-  lines: [
-    {
-      id: "line-1",
-      position: 0,
-      denier: "150/48",
-      colorId: null,
-      colorName: null,
-      jobWorkerId: null,
-      jobWorkerName: null,
-      targetKg: 125,
-      targetCones: 60,
-      status: "open",
-      statusReason: null,
-      statusChangedAt: null,
-      finishedBy: null,
-    },
-  ],
   progress: {
-    orderedKg: 125,
     orderedCones: 60,
-    sentKg: 0,
+    orderedKg: 125,
     sentCones: 0,
-    receivedKg: 0,
-    receivedCones: 0,
-    dispatchedKg: 80,
-    dispatchedCones: 40,
+    sentKg: 0,
+    toSendCones: 60,
+    toSendKg: 125,
+    pendingCones: 0,
+    pendingKg: 0,
+    goodCones: 0,
+    goodKg: 0,
+    readyCones: 0,
+    readyKg: 0,
+    rejectedCones: 0,
+    rejectedOpenCones: 0,
+    lostCones: 0,
+    lostKg: 0,
+    deliveredCones: 40,
+    deliveredKg: 80,
+    counted: true,
+    hasReturn: false,
+    hasOpenLot: false,
   },
   createdAt: "2026-11-24T00:00:00.000Z",
   updatedAt: "2026-11-24T00:00:00.000Z",
@@ -62,13 +67,13 @@ describe("order pending warning", () => {
     );
   });
 
-  test("never goes below zero and falls back to line targets without progress", () => {
+  test("never goes below zero and falls back to target weight without progress", () => {
     const progress = order.progress;
     if (!progress) throw new Error("Expected order progress");
     expect(
       orderPendingKg({
         ...order,
-        progress: { ...progress, dispatchedKg: 200 },
+        progress: { ...progress, deliveredKg: 200 },
       }),
     ).toBe(0);
     const withoutProgress: OrderRecord = { ...order };

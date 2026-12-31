@@ -9,8 +9,6 @@ import {
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash } from "lucide-react";
-import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
-import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { randomId } from "@kataria-syntex/app-core/id";
@@ -19,95 +17,147 @@ import {
   type OrderCreateSaveState,
 } from "@kataria-syntex/app-core/order-create-save";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { formatOperationNumber } from "@kataria-syntex/shared/challan-core";
+import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import {
   findDuplicateOrderMatches,
-  formatOrderNumber,
-  MAX_ORDER_LINES,
-  type OrderStatus,
+  MAX_ORDERS_PER_SAVE,
 } from "@kataria-syntex/shared/orders-core";
 import {
-  orderInputSchema,
-  orderLineInputSchema,
+  orderCreateInputSchema,
+  orderUpdateInputSchema,
   type OrderDuplicateMatch,
+  type OrderNumbering,
   type OrderRecord,
 } from "@kataria-syntex/shared/orders";
-import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import {
   checkDuplicateOrders,
   fetchOrder,
   updateOrder,
 } from "@/lib/business-api";
+import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { masterListQuery } from "@/lib/masters-api";
+import { useOrderNumbering } from "@/lib/order-numbering";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
-import { Field, FieldLabel } from "@/ui/components/ui/field";
-import { Input } from "@/ui/components/ui/input";
-import { Textarea } from "@/ui/components/ui/textarea";
-import { slashTitle } from "@/ui/components/heading-text";
-import { LoadingButton } from "@/ui/components/loading-button";
-import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
   DeliveryAddressField,
   type AddressOption,
 } from "@/ui/components/delivery-address-field";
+import { slashTitle } from "@/ui/components/heading-text";
+import { LoadingButton } from "@/ui/components/loading-button";
+import { TextBar } from "@/ui/components/motion";
+import { ScreenNotice } from "@/ui/components/screen-notice";
+import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
-import { Badge } from "@/ui/components/ui/badge";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
+import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import { useTooltip } from "@/ui/components/ui/tooltip";
-import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
-import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import {
   focusFirstInvalid,
   RowSheetDialog,
   RowSummaryCard,
 } from "@/ui/components/ui/row-sheet";
+import { Textarea } from "@/ui/components/ui/textarea";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { WorkPage } from "@/ui/components/work-page";
-import { UnitSuffixInput } from "@/ui/components/suffix-input";
+import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
-import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
-import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 
 type OrderFormProps = {
   companyId: string;
   order: OrderRecord | null;
   onBack: () => void;
-  onSaved: (order: OrderRecord) => void;
+  onSaved: (orders: readonly OrderRecord[]) => void;
   onReloaded?: (order: OrderRecord) => void;
 };
-type Line = {
+
+type OrderEntry = {
   key: string;
-  id?: string;
+  /** Still exactly what was copied from the line above, so not an order yet. */
+  untouched: boolean;
+  partyId: string | null;
+  deliveryLocationId: string | null;
   denier: string;
   colorId: string | null;
   colorName: string | null;
+  cones: string;
+  kg: string;
   jobWorkerId: string | null;
   jobWorkerName: string | null;
-  kg: string;
-  cones: string;
-  status: OrderStatus;
+  dueDate: string;
 };
+
+type EntryErrors = {
+  partyId?: string;
+  denier?: string;
+  cones?: string;
+  kg?: string;
+  dueDate?: string;
+};
+
 const EMPTY_MASTER_RECORDS: MasterRecord[] = [];
-const newLine = (
-  worker?: Pick<Line, "jobWorkerId" | "jobWorkerName">,
-): Line => ({
-  key: randomId(),
-  denier: "",
-  colorId: null,
-  colorName: null,
-  jobWorkerId: worker?.jobWorkerId ?? null,
-  jobWorkerName: worker?.jobWorkerName ?? null,
-  kg: "",
-  cones: "",
-  status: "open",
-});
-const number = (value: string) => (value.trim() ? Number(value) : null);
-const sentenceCase = (tag: string) =>
-  tag ? tag.charAt(0).toUpperCase() + tag.slice(1) : tag;
+const EMPTY_ERRORS: EntryErrors = {};
+
+/** Starts blank, or copies party, address, denier, job worker and delivery date from the order above. */
+function newOrderEntry(previous?: OrderEntry): OrderEntry {
+  return {
+    key: randomId(),
+    untouched: true,
+    partyId: previous?.partyId ?? null,
+    deliveryLocationId: previous?.deliveryLocationId ?? null,
+    denier: previous?.denier ?? "",
+    colorId: null,
+    colorName: null,
+    cones: "",
+    kg: "",
+    jobWorkerId: previous?.jobWorkerId ?? null,
+    jobWorkerName: previous?.jobWorkerName ?? null,
+    dueDate: previous?.dueDate ?? "",
+  };
+}
+
+function entryFromRecord(order: OrderRecord): OrderEntry {
+  return {
+    key: order.id,
+    untouched: false,
+    partyId: order.partyId,
+    deliveryLocationId: order.deliveryLocationId,
+    denier: order.denier,
+    colorId: order.colorId,
+    colorName: order.colorName,
+    cones: order.targetCones?.toString() ?? "",
+    kg: order.targetKg?.toString() ?? "",
+    jobWorkerId: order.jobWorkerId,
+    jobWorkerName: order.jobWorkerName,
+    dueDate: order.dueDate ?? "",
+  };
+}
+
+function isEntryEmpty(entry: OrderEntry): boolean {
+  if (entry.untouched) return true;
+  return (
+    !entry.partyId &&
+    !entry.deliveryLocationId &&
+    !entry.denier.trim() &&
+    !entry.colorId &&
+    !entry.cones.trim() &&
+    !entry.kg.trim() &&
+    !entry.jobWorkerId &&
+    !entry.dueDate.trim()
+  );
+}
+
+const parseOptionalNumber = (value: string) =>
+  value.trim() ? Number(value) : null;
 
 function mapOrderIssue(issue: {
   code: string;
@@ -115,22 +165,103 @@ function mapOrderIssue(issue: {
   message: string;
 }): string {
   const leaf = issue.path.at(-1);
-  if (leaf === "partyId") return "Choose a party";
-  if (leaf === "jobWorkerId") return "Choose a job worker";
-  if (leaf === "denier") return "Choose a denier or quality";
+  if (leaf === "partyId") return "Choose a party.";
+  if (leaf === "jobWorkerId") return "Choose a job worker.";
+  if (leaf === "denier") return "Choose a denier or quality.";
   if (leaf === "date") return "Choose a valid order date.";
-  if (leaf === "dueDate")
+  if (leaf === "dueDate") {
     return issue.code === "custom"
       ? issue.message
       : "Choose a valid delivery date.";
+  }
   if (leaf === "targetKg") return "Enter a valid rough weight above zero.";
   if (leaf === "targetCones") return "Enter a whole number of cones.";
   if (leaf === "notes") return "Note is too long.";
-  if (leaf === "lines")
+  if (leaf === "orders") {
     return issue.code === "too_small"
-      ? "Add at least one item."
+      ? "Add at least one order."
       : issue.message;
+  }
   return issue.message;
+}
+
+function errorFieldKey(
+  leaf: PropertyKey | undefined,
+): keyof EntryErrors | null {
+  if (leaf === "partyId") return "partyId";
+  if (leaf === "denier") return "denier";
+  if (leaf === "targetCones") return "cones";
+  if (leaf === "targetKg") return "kg";
+  if (leaf === "dueDate") return "dueDate";
+  return null;
+}
+
+/** The address a party starts with, the same in every form. */
+function firstAddressId(
+  records: readonly MasterRecord[],
+  partyId: string | null,
+): string | null {
+  if (!partyId) return null;
+  const party = records.find(
+    (item) => item.kind === "party" && item.id === partyId,
+  );
+  if (party?.kind !== "party") return null;
+  return party.locations[0]?.id ?? null;
+}
+
+function partyLocations(
+  records: readonly MasterRecord[],
+  partyId: string | null,
+  savedOrder?: OrderRecord | null,
+): AddressOption[] {
+  const selected = partyId
+    ? records.find((item) => item.kind === "party" && item.id === partyId)
+    : undefined;
+  const options: AddressOption[] =
+    selected?.kind === "party" ? [...selected.locations] : [];
+  if (
+    savedOrder &&
+    savedOrder.partyId === partyId &&
+    savedOrder.deliveryLocationId &&
+    !options.some((item) => item.id === savedOrder.deliveryLocationId) &&
+    savedOrder.deliveryLocationAddress
+  ) {
+    options.unshift({
+      id: savedOrder.deliveryLocationId,
+      address: savedOrder.deliveryLocationAddress,
+    });
+  }
+  return options;
+}
+
+function formatPreviewNumber(
+  numbering: OrderNumbering | undefined,
+  sequenceIndex: number,
+): string | null {
+  if (!numbering) return null;
+  return formatOperationNumber(
+    numbering.prefix,
+    numbering.nextNumber + sequenceIndex,
+    numbering.suffix,
+  );
+}
+
+const ENTRY_CONTROL_SELECTOR = [
+  'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"])',
+  "textarea",
+  "select",
+  '[data-slot="select-trigger"]',
+  '[role="combobox"]',
+].join(", ");
+
+function isFocusableControl(el: HTMLElement): boolean {
+  if (el.closest("[hidden], [inert], [aria-hidden='true']")) return false;
+  if (el.matches(':disabled, [aria-disabled="true"]')) return false;
+  if (el.closest("fieldset:disabled")) return false;
+  if (el.tabIndex < 0) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === "none" || style.visibility === "hidden") return false;
+  return el.getClientRects().length > 0;
 }
 
 function OrderSuffixField({
@@ -164,215 +295,168 @@ function OrderSuffixField({
   );
 }
 
-type LineErrors = {
-  denier?: string;
-  kg?: string;
-  cones?: string;
-};
-type LineOptions = {
+type SharedOptions = {
+  records: readonly MasterRecord[];
+  partyOptions: PickerOption[];
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   jobWorkerOptions: PickerOption[];
-  jobWorkerNameFor?: (id: string) => string | null;
+  partiesPending: boolean;
+  jobWorkerNameFor: (id: string) => string | null;
+  colorNameFor: (id: string) => string | null;
 };
-const lineErrors = (
-  errors: Record<string, string>,
-  prefix: string,
-): LineErrors => ({
-  denier: errors[`${prefix}denier`] || undefined,
-  kg: errors[`${prefix}targetKg`] || undefined,
-  cones: errors[`${prefix}targetCones`] || undefined,
-});
-const lineTitle = (line: Line, index: number) =>
-  `Item ${index + 1}${line.status !== "open" ? ` · ${line.status.replace("_", " ")}` : ""}`;
 
-/** One item's fields inside the phone row sheet. */
-function OrderLineInputs({
-  line,
-  onChange,
-  errors,
-  qualityOptions,
-  colorOptions,
-  jobWorkerOptions,
-  jobWorkerNameFor,
-}: LineOptions & {
-  line: Line;
-  onChange: (change: Partial<Line>) => void;
-  errors: LineErrors;
-}) {
-  return (
-    <div className="job-field-grid">
-      <PickerField
-        label="Denier / quality"
-        value={line.denier || null}
-        options={qualityOptions}
-        placeholder="Choose denier"
-        error={errors.denier}
-        required
-        onChange={(denier) => onChange({ denier: denier ?? "" })}
-      />
-      <PickerField
-        label="Color"
-        value={line.colorId}
-        options={colorOptions}
-        placeholder="Choose color"
-        optional
-        clearLabel="None"
-        onChange={(colorId) =>
-          onChange({
-            colorId,
-            colorName: colorId
-              ? (colorOptions.find((option) => option.id === colorId)?.name ??
-                null)
-              : null,
-          })
-        }
-      />
-      <OrderSuffixField
-        label="Cones"
-        suffix="cones"
-        inputMode="numeric"
-        value={line.cones}
-        onChange={(cones) => onChange({ cones })}
-        error={errors.cones}
-      />
-      <OrderSuffixField
-        label="Rough weight"
-        suffix="kg"
-        inputMode="decimal"
-        value={line.kg}
-        onChange={(kg) => onChange({ kg })}
-        error={errors.kg}
-      />
-      <PickerField
-        label="Job worker"
-        value={line.jobWorkerId}
-        options={jobWorkerOptions}
-        placeholder="None"
-        optional
-        clearLabel="None"
-        onChange={(jobWorkerId) =>
-          onChange({
-            jobWorkerId,
-            jobWorkerName: jobWorkerId
-              ? (jobWorkerNameFor?.(jobWorkerId) ?? line.jobWorkerName)
-              : null,
-          })
-        }
-      />
-    </div>
-  );
-}
-
-/** One item as a row of the wide entry table; the phone keeps RowSummaryCard. */
-const OrderLineRow = memo(function OrderLineRow({
-  line,
+/** One order as a row in the wide New order entry table. */
+const OrderEntryRow = memo(function OrderEntryRow({
+  entry,
   index,
+  previewNo,
+  numberingPending,
   canRemove,
-  patch,
-  remove,
-  denierError,
-  kgError,
-  conesError,
-  qualityOptions,
-  colorOptions,
-  jobWorkerOptions,
-  jobWorkerNameFor,
-}: LineOptions & {
-  line: Line;
+  errors,
+  invalidDue,
+  options,
+  onChange,
+  onPartyChange,
+  onRemove,
+  onInvalidDueChange,
+}: {
+  entry: OrderEntry;
   index: number;
+  previewNo: string | null;
+  numberingPending: boolean;
   canRemove: boolean;
-  patch: (key: string, change: Partial<Line>) => void;
-  remove: (key: string) => void;
-  denierError?: string;
-  kgError?: string;
-  conesError?: string;
+  errors: EntryErrors;
+  invalidDue: boolean;
+  options: SharedOptions;
+  onChange: (key: string, patch: Partial<OrderEntry>) => void;
+  onPartyChange: (key: string, nextPartyId: string | null) => void;
+  onRemove: (key: string) => void;
+  onInvalidDueChange: (key: string, invalid: boolean) => void;
 }) {
   const removeTooltip = useTooltip("Remove");
+  const labelNo = previewNo ?? `Order ${index + 1}`;
+  const locations = useMemo(
+    () => partyLocations(options.records, entry.partyId),
+    [options.records, entry.partyId],
+  );
   return (
-    <tr className="entry-row" aria-label={lineTitle(line, index)}>
+    <tr className="entry-row" data-order-row={entry.key} aria-label={labelNo}>
       <td>
         <div className="entry-row-index">
-          {index + 1}
-          {line.status !== "open" && (
-            <Badge
-              variant={orderStatusBadgeVariant(line.status)}
-              className="status-badge"
-            >
-              {sentenceCase(line.status.replace(/[_-]+/g, " "))}
-            </Badge>
-          )}
+          {numberingPending ? <TextBar className="w-12" /> : (previewNo ?? "-")}
         </div>
       </td>
-      <td className="entry-col-picker">
+      <td className="entry-col-picker" data-order-field="party">
         <PickerField
-          label="Denier / quality"
+          label="Party"
+          accessibleLabel={`Party, ${labelNo}`}
           hideLabel
-          value={line.denier || null}
-          options={qualityOptions}
-          placeholder="Choose denier"
-          error={denierError}
+          value={entry.partyId}
+          options={options.partyOptions}
+          placeholder="Choose party"
+          error={errors.partyId}
           required
-          onChange={(denier) => patch(line.key, { denier: denier ?? "" })}
+          onChange={(nextId) => onPartyChange(entry.key, nextId)}
         />
       </td>
-      <td className="entry-col-picker">
+      <td className="entry-col-picker" data-order-field="address">
+        <DeliveryAddressField
+          label="Address"
+          accessibleLabel={`Address, ${labelNo}`}
+          hideLabel
+          partyId={entry.partyId}
+          locations={locations}
+          value={entry.deliveryLocationId}
+          loading={options.partiesPending}
+          onChange={(deliveryLocationId) =>
+            onChange(entry.key, { deliveryLocationId })
+          }
+        />
+      </td>
+      <td className="entry-col-picker" data-order-field="denier">
+        <PickerField
+          label="Denier / quality"
+          accessibleLabel={`Denier / quality, ${labelNo}`}
+          hideLabel
+          value={entry.denier || null}
+          options={options.qualityOptions}
+          placeholder="Choose"
+          error={errors.denier}
+          required
+          onChange={(denier) => onChange(entry.key, { denier: denier ?? "" })}
+        />
+      </td>
+      <td className="entry-col-picker" data-order-field="color">
         <PickerField
           label="Color"
+          accessibleLabel={`Color, ${labelNo}`}
           hideLabel
-          value={line.colorId}
-          options={colorOptions}
-          placeholder="Choose color"
+          value={entry.colorId}
+          options={options.colorOptions}
+          placeholder="Choose"
           optional
           clearLabel="None"
           onChange={(colorId) =>
-            patch(line.key, {
+            onChange(entry.key, {
               colorId,
-              colorName: colorId
-                ? (colorOptions.find((option) => option.id === colorId)?.name ??
-                  null)
-                : null,
+              colorName: colorId ? options.colorNameFor(colorId) : null,
             })
           }
         />
       </td>
-      <td>
+      <td data-order-field="cones">
         <Input
           inputMode="numeric"
-          value={line.cones}
-          onChange={(event) => patch(line.key, { cones: event.target.value })}
-          aria-label="Cones"
-          aria-invalid={conesError ? true : undefined}
+          value={entry.cones}
+          onChange={(event) =>
+            onChange(entry.key, { cones: event.target.value })
+          }
+          aria-label={`Cones, ${labelNo}`}
+          aria-invalid={errors.cones ? true : undefined}
           className="entry-cell-num"
         />
       </td>
-      <td>
+      <td data-order-field="kg">
         <Input
           inputMode="decimal"
-          value={line.kg}
-          onChange={(event) => patch(line.key, { kg: event.target.value })}
-          aria-label="Rough weight"
-          aria-invalid={kgError ? true : undefined}
+          value={entry.kg}
+          onChange={(event) => onChange(entry.key, { kg: event.target.value })}
+          aria-label={`Rough weight, ${labelNo}`}
+          aria-invalid={errors.kg ? true : undefined}
           className="entry-cell-num"
         />
       </td>
-      <td className="entry-col-picker">
+      <td className="entry-col-picker" data-order-field="jobWorker">
         <PickerField
           label="Job worker"
+          accessibleLabel={`Job worker, ${labelNo}`}
           hideLabel
-          value={line.jobWorkerId}
-          options={jobWorkerOptions}
+          value={entry.jobWorkerId}
+          options={options.jobWorkerOptions}
           placeholder="None"
           optional
           clearLabel="None"
           onChange={(jobWorkerId) =>
-            patch(line.key, {
+            onChange(entry.key, {
               jobWorkerId,
               jobWorkerName: jobWorkerId
-                ? (jobWorkerNameFor?.(jobWorkerId) ?? line.jobWorkerName)
+                ? (options.jobWorkerNameFor(jobWorkerId) ?? entry.jobWorkerName)
                 : null,
             })
           }
+        />
+      </td>
+      <td data-order-field="dueDate">
+        <DateField
+          label="Delivery date"
+          accessibleLabel={`Delivery date, ${labelNo}`}
+          hideLabel
+          value={entry.dueDate}
+          onChange={(dueDate) => onChange(entry.key, { dueDate })}
+          optional
+          error={errors.dueDate ?? (invalidDue ? "Invalid date" : undefined)}
+          onInvalidChange={(invalid) => onInvalidDueChange(entry.key, invalid)}
         />
       </td>
       <td className="entry-cell-actions">
@@ -380,15 +464,14 @@ const OrderLineRow = memo(function OrderLineRow({
           <button
             type="button"
             className="entry-row-remove"
-            aria-label={`Remove item ${index + 1}`}
+            aria-label={`Remove ${labelNo}`}
             {...removeTooltip}
             onClick={async (event) => {
               const row =
                 event.currentTarget.closest<HTMLElement>(".entry-row");
-              // The shared table CSS keeps a leaving row inert mid-fade.
               if (row) row.dataset.removing = "true";
               await animateRowRemoval(row);
-              remove(line.key);
+              onRemove(entry.key);
             }}
           >
             <Trash aria-hidden />
@@ -399,8 +482,119 @@ const OrderLineRow = memo(function OrderLineRow({
   );
 });
 
-/** Draft for the phone item island; `key` is null while adding. */
-type LineSheet = { key: string | null; draft: Line; errors: LineErrors };
+/** Shared fields for the phone sheet (New order) and Edit order form. */
+function SingleOrderFields({
+  entry,
+  errors,
+  options,
+  savedOrder,
+  onChange,
+  onPartyChange,
+  onInvalidDueChange,
+}: {
+  entry: OrderEntry;
+  errors: EntryErrors;
+  options: SharedOptions;
+  savedOrder?: OrderRecord | null;
+  onChange: (patch: Partial<OrderEntry>) => void;
+  onPartyChange: (nextPartyId: string | null) => void;
+  onInvalidDueChange?: (invalid: boolean) => void;
+}) {
+  const locations = useMemo(
+    () => partyLocations(options.records, entry.partyId, savedOrder),
+    [options.records, entry.partyId, savedOrder],
+  );
+  return (
+    <div className="job-field-grid">
+      <PickerField
+        label="Party"
+        value={entry.partyId}
+        options={options.partyOptions}
+        placeholder="Choose party"
+        error={errors.partyId}
+        required
+        onChange={onPartyChange}
+      />
+      <DeliveryAddressField
+        label="Address"
+        partyId={entry.partyId}
+        locations={locations}
+        value={entry.deliveryLocationId}
+        loading={options.partiesPending}
+        onChange={(deliveryLocationId) => onChange({ deliveryLocationId })}
+      />
+      <PickerField
+        label="Denier / quality"
+        value={entry.denier || null}
+        options={options.qualityOptions}
+        placeholder="Choose denier"
+        error={errors.denier}
+        required
+        onChange={(denier) => onChange({ denier: denier ?? "" })}
+      />
+      <PickerField
+        label="Color"
+        value={entry.colorId}
+        options={options.colorOptions}
+        placeholder="Choose color"
+        optional
+        clearLabel="None"
+        onChange={(colorId) =>
+          onChange({
+            colorId,
+            colorName: colorId ? options.colorNameFor(colorId) : null,
+          })
+        }
+      />
+      <OrderSuffixField
+        label="Cones"
+        suffix="cones"
+        inputMode="numeric"
+        value={entry.cones}
+        onChange={(cones) => onChange({ cones })}
+        error={errors.cones}
+      />
+      <OrderSuffixField
+        label="Rough weight"
+        suffix="kg"
+        inputMode="decimal"
+        value={entry.kg}
+        onChange={(kg) => onChange({ kg })}
+        error={errors.kg}
+      />
+      <PickerField
+        label="Job worker"
+        value={entry.jobWorkerId}
+        options={options.jobWorkerOptions}
+        placeholder="None"
+        optional
+        clearLabel="None"
+        onChange={(jobWorkerId) =>
+          onChange({
+            jobWorkerId,
+            jobWorkerName: jobWorkerId
+              ? (options.jobWorkerNameFor(jobWorkerId) ?? entry.jobWorkerName)
+              : null,
+          })
+        }
+      />
+      <DateField
+        label="Delivery date"
+        value={entry.dueDate}
+        onChange={(dueDate) => onChange({ dueDate })}
+        optional
+        error={errors.dueDate}
+        onInvalidChange={onInvalidDueChange}
+      />
+    </div>
+  );
+}
+
+type EntrySheet = {
+  key: string | null;
+  draft: OrderEntry;
+  errors: EntryErrors;
+};
 
 export function OrderForm({
   companyId,
@@ -409,74 +603,32 @@ export function OrderForm({
   onSaved,
   onReloaded,
 }: OrderFormProps) {
+  if (order) {
+    return (
+      <EditOrderForm
+        companyId={companyId}
+        order={order}
+        onBack={onBack}
+        onSaved={onSaved}
+        onReloaded={onReloaded}
+      />
+    );
+  }
+  return (
+    <NewOrdersForm companyId={companyId} onBack={onBack} onSaved={onSaved} />
+  );
+}
+
+function useOrderFormMasters(
+  companyId: string,
+  entries: readonly OrderEntry[],
+  savedOrder?: OrderRecord | null,
+) {
   const user = useAuth((state) => state.user);
   const parties = useMasters((state) => state.parties);
   const qualities = useMasters((state) => state.qualities);
-  const notesId = useId();
-  const [party, setParty] = useState<string | null>(order?.partyId ?? null);
-  const [date, setDate] = useState(order?.date ?? todayIso());
-  const [due, setDue] = useState(order?.dueDate ?? "");
-  const [invalidDate, setInvalidDate] = useState(false);
-  const [invalidDue, setInvalidDue] = useState(false);
-  const [location, setLocation] = useState<string | null>(
-    order?.deliveryLocationId ?? null,
-  );
-  const [notes, setNotes] = useState(order?.notes ?? "");
-  const [lines, setLines] = useState<Line[]>(() => {
-    if (order) {
-      return order.lines.map((line) => ({
-        key: line.id,
-        id: line.id,
-        denier: line.denier,
-        colorId: line.colorId,
-        colorName: line.colorName ?? null,
-        jobWorkerId: line.jobWorkerId,
-        jobWorkerName: line.jobWorkerName,
-        kg: line.targetKg?.toString() ?? "",
-        cones: line.targetCones?.toString() ?? "",
-        status: line.status,
-      }));
-    }
-    // A new order starts with no item on a phone, where every item is added
-    // through the row sheet, and with one ready line on wide. Read the
-    // breakpoint directly so the first paint already matches the layout.
-    const narrow =
-      typeof window !== "undefined" &&
-      window.matchMedia("(width < 768px)").matches;
-    return narrow ? [] : [newLine()];
-  });
-  const phone = useFormFactor();
-  const [lineSheet, setLineSheet] = useState<LineSheet | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [matches, setMatches] = useState<OrderDuplicateMatch[]>([]);
-  const [save, setSave] = useState<OrderCreateSaveState>({ status: "idle" });
-  const [currentOrder, setCurrentOrder] = useState(order);
-  const [revisionConflict, setRevisionConflict] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
-  const [busy, setBusy] = useState(false);
-  const controller = useRef<OrderCreateSaveController | null>(null);
-  const blocked =
-    save.status === "uncertain" ||
-    save.status === "saving" ||
-    save.status === "checking" ||
-    save.status === "committed" ||
-    (save.status === "rejected" &&
-      (save.reason === "conflict" || save.reason === "expired"));
-  const locked = busy || blocked;
-  usePendingSaveGuard(locked);
-  const snapshot = useMemo(
-    () => [party, date, due, location, notes, lines],
-    [party, date, due, location, notes, lines],
-  );
-  const [baseline, setBaseline] = useState(snapshot);
-  const { requestBack, dialog } = useDiscardGuard(
-    isSnapshotDirty(baseline, snapshot),
-    onBack,
-  );
-  // Party and colour picks come from the shared cached master queries:
-  // parties stay full (the form reads their delivery locations).
   const account = registerAccountKey(user);
+
   const partyQuery = useQuery({
     ...masterListQuery(account, "party"),
     enabled: Boolean(account),
@@ -485,218 +637,526 @@ export function OrderForm({
     ...masterListQuery(account, "color"),
     enabled: Boolean(account),
   });
-  // Records derive straight from the cached queries, so no local mirror is
-  // needed.
   const records = partyQuery.data?.records ?? EMPTY_MASTER_RECORDS;
   const colors = colorQuery.data?.records ?? EMPTY_MASTER_RECORDS;
   const mastersError = partyQuery.error ?? colorQuery.error;
   useEffect(() => {
     if (mastersError) notifyFormErrors(friendlyError(mastersError));
   }, [mastersError]);
+
+  const partyOptions = useMemo<PickerOption[]>(() => {
+    const list = [...parties]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((item) => ({ id: item.id, name: item.name }));
+    if (
+      savedOrder &&
+      !list.some((option) => option.id === savedOrder.partyId)
+    ) {
+      list.unshift({
+        id: savedOrder.partyId,
+        name: savedOrder.partyName || "Unknown party",
+      });
+    }
+    return list;
+  }, [parties, savedOrder]);
+
+  const qualityOptions = useMemo(
+    () => qualityPickerOptions(qualities),
+    [qualities],
+  );
+
+  const colorOptions = useMemo(() => {
+    const list = colorPickerOptions(colors);
+    for (const entry of entries) {
+      if (
+        entry.colorId &&
+        entry.colorName &&
+        !list.some((option) => option.id === entry.colorId)
+      ) {
+        list.unshift({ id: entry.colorId, name: entry.colorName });
+      }
+    }
+    return list;
+  }, [colors, entries]);
+
+  const jobWorkerOptions = useMemo<PickerOption[]>(() => {
+    const list = [...parties]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((item) => ({ id: item.id, name: item.name }));
+    for (const entry of entries) {
+      if (
+        entry.jobWorkerId &&
+        entry.jobWorkerName &&
+        !list.some((option) => option.id === entry.jobWorkerId)
+      ) {
+        list.unshift({ id: entry.jobWorkerId, name: entry.jobWorkerName });
+      }
+    }
+    return list;
+  }, [parties, entries]);
+
+  const partyNames = useMemo(
+    () => new Map(partyOptions.map(({ id, name }) => [id, name])),
+    [partyOptions],
+  );
+  const colorNames = useMemo(
+    () => new Map(colorOptions.map(({ id, name }) => [id, name])),
+    [colorOptions],
+  );
+  const jobWorkerNames = useMemo(
+    () => new Map(jobWorkerOptions.map(({ id, name }) => [id, name])),
+    [jobWorkerOptions],
+  );
+
+  const colorNameFor = useCallback(
+    (id: string) => colorNames.get(id) ?? null,
+    [colorNames],
+  );
+  const jobWorkerNameFor = useCallback(
+    (id: string) => jobWorkerNames.get(id) ?? null,
+    [jobWorkerNames],
+  );
+
+  const options = useMemo<SharedOptions>(
+    () => ({
+      records,
+      partyOptions,
+      qualityOptions,
+      colorOptions,
+      jobWorkerOptions,
+      partiesPending: partyQuery.isPending,
+      jobWorkerNameFor,
+      colorNameFor,
+    }),
+    [
+      records,
+      partyOptions,
+      qualityOptions,
+      colorOptions,
+      jobWorkerOptions,
+      partyQuery.isPending,
+      jobWorkerNameFor,
+      colorNameFor,
+    ],
+  );
+
+  return {
+    records,
+    partyQueryPending: partyQuery.isPending,
+    partyNames,
+    colorNames,
+    options,
+    companyId,
+  };
+}
+
+function useDuplicateMatchesByParty(
+  companyId: string,
+  date: string,
+  invalidDate: boolean,
+  partyIds: readonly string[],
+  excludeOrderId?: string,
+) {
+  const [matchesByParty, setMatchesByParty] = useState<
+    ReadonlyMap<string, readonly OrderDuplicateMatch[]>
+  >(() => new Map());
+  const partyKey = useMemo(
+    () => [...new Set(partyIds.filter(Boolean))].sort().join(","),
+    [partyIds],
+  );
+
+  useEffect(() => {
+    setMatchesByParty(new Map());
+    if (!partyKey || !/^\d{4}-\d{2}-\d{2}$/.test(date) || invalidDate) return;
+    const ids = partyKey.split(",");
+    const controller = new AbortController();
+    void Promise.all(
+      ids.map(async (partyId) => {
+        try {
+          const matches = await checkDuplicateOrders(
+            {
+              companyId,
+              partyId,
+              date,
+              exclude: excludeOrderId,
+            },
+            controller.signal,
+          );
+          return [partyId, matches] as const;
+        } catch {
+          return [partyId, [] as OrderDuplicateMatch[]] as const;
+        }
+      }),
+    ).then((results) => {
+      if (controller.signal.aborted) return;
+      setMatchesByParty(new Map(results));
+    });
+    return () => controller.abort();
+  }, [companyId, date, invalidDate, partyKey, excludeOrderId]);
+
+  return matchesByParty;
+}
+
+function NewOrdersForm({
+  companyId,
+  onBack,
+  onSaved,
+}: {
+  companyId: string;
+  onBack: () => void;
+  onSaved: (orders: readonly OrderRecord[]) => void;
+}) {
+  const phone = useFormFactor();
+  const [date, setDate] = useState(todayIso());
+  const [invalidDate, setInvalidDate] = useState(false);
+  const [entries, setEntries] = useState<OrderEntry[]>(() => {
+    const narrow =
+      typeof window !== "undefined" &&
+      window.matchMedia("(width < 768px)").matches;
+    return narrow ? [] : [newOrderEntry()];
+  });
+  const [sheet, setSheet] = useState<EntrySheet | null>(null);
+  const [dateError, setDateError] = useState<string | undefined>(undefined);
+  const [rowErrors, setRowErrors] = useState<Record<string, EntryErrors>>({});
+  const [invalidDueByKey, setInvalidDueByKey] = useState<
+    Record<string, boolean>
+  >({});
+  const [save, setSave] = useState<OrderCreateSaveState>({ status: "idle" });
+  const formRef = useRef<HTMLFormElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const controller = useRef<OrderCreateSaveController | null>(null);
+  const focusColorKeyRef = useRef<string | null>(null);
+  const pendingPartyByRowRef = useRef<Map<string, string>>(new Map());
+  const pendingSheetPartyRef = useRef<string | null>(null);
+
+  const numberingQuery = useOrderNumbering(companyId, date);
+  const { records, partyQueryPending, partyNames, colorNames, options } =
+    useOrderFormMasters(companyId, entries);
+
+  // Fill address automatically once the party list finishes loading, if a
+  // line picked a party while it was still pending.
+  useEffect(() => {
+    if (partyQueryPending) return;
+    if (pendingPartyByRowRef.current.size > 0) {
+      const pending = [...pendingPartyByRowRef.current.entries()];
+      pendingPartyByRowRef.current.clear();
+      setEntries((current) =>
+        current.map((entry) => {
+          const waited = pending.find(([key]) => key === entry.key)?.[1];
+          if (!waited || waited !== entry.partyId) return entry;
+          return {
+            ...entry,
+            deliveryLocationId: firstAddressId(records, entry.partyId),
+          };
+        }),
+      );
+    }
+    if (pendingSheetPartyRef.current) {
+      const waited = pendingSheetPartyRef.current;
+      pendingSheetPartyRef.current = null;
+      setSheet((current) => {
+        if (!current || current.draft.partyId !== waited) return current;
+        return {
+          ...current,
+          draft: {
+            ...current.draft,
+            deliveryLocationId: firstAddressId(records, waited),
+          },
+        };
+      });
+    }
+  }, [partyQueryPending, records]);
+
   useEffect(
     () => () => {
       controller.current?.dispose();
     },
     [],
   );
+
+  // Focus Color after adding a new row on wide screens.
   useEffect(() => {
-    setMatches([]);
-    if (!party || !/^\d{4}-\d{2}-\d{2}$/.test(date) || invalidDate) return;
-    const check = new AbortController();
-    void checkDuplicateOrders(
-      {
-        companyId,
-        partyId: party,
-        date,
-        exclude: order?.id,
-      },
-      check.signal,
-    )
-      .then((result) => {
-        if (!check.signal.aborted) setMatches(result);
-      })
-      .catch(() => {
-        if (!check.signal.aborted) setMatches([]);
-      });
-    return () => check.abort();
-  }, [companyId, party, date, invalidDate, order?.id]);
-  const pendingDefaultPartyRef = useRef<string | null>(null);
-  const selectedParty = records.find(
-    (item) => item.kind === "party" && item.id === party,
-  );
-  useEffect(() => {
-    const waitingPartyId = pendingDefaultPartyRef.current;
-    if (!waitingPartyId || waitingPartyId !== party) return;
-    if (selectedParty?.kind !== "party") return;
-    pendingDefaultPartyRef.current = null;
-    setLocation(selectedParty.locations[0]?.id ?? null);
-  }, [party, selectedParty]);
-  const savedOrder =
-    currentOrder?.partyId === party
-      ? currentOrder
-      : order?.partyId === party
-        ? order
-        : null;
-  const locationOptions = useMemo<AddressOption[]>(() => {
-    const options: AddressOption[] =
-      selectedParty?.kind === "party" ? [...selectedParty.locations] : [];
-    if (
-      savedOrder?.deliveryLocationId &&
-      !options.some((item) => item.id === savedOrder.deliveryLocationId) &&
-      savedOrder.deliveryLocationAddress
-    ) {
-      options.unshift({
-        id: savedOrder.deliveryLocationId,
-        address: savedOrder.deliveryLocationAddress,
-      });
-    }
-    return options;
-  }, [selectedParty, savedOrder]);
-  const partyOptions = useMemo<PickerOption[]>(() => {
-    const options = [...parties]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((item) => ({ id: item.id, name: item.name }));
-    if (
-      savedOrder &&
-      !options.some((option) => option.id === savedOrder.partyId)
-    ) {
-      options.unshift({
-        id: savedOrder.partyId,
-        name: savedOrder.partyName || "Unknown party",
-      });
-    }
-    return options;
-  }, [parties, savedOrder]);
-  const qualityOptions = useMemo(
-    () => qualityPickerOptions(qualities),
-    [qualities],
-  );
-  const colorOptions = useMemo(() => {
-    const options = colorPickerOptions(colors);
-    for (const line of lines) {
-      if (
-        line.colorId &&
-        line.colorName &&
-        !options.some((option) => option.id === line.colorId)
-      ) {
-        options.unshift({ id: line.colorId, name: line.colorName });
-      }
-    }
-    return options;
-  }, [colors, lines]);
-  const jobWorkerOptions = useMemo<PickerOption[]>(() => {
-    const options = [...parties]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((party) => ({ id: party.id, name: party.name }));
-    for (const line of lines) {
-      if (
-        line.jobWorkerId &&
-        line.jobWorkerName &&
-        !options.some((option) => option.id === line.jobWorkerId)
-      ) {
-        options.unshift({ id: line.jobWorkerId, name: line.jobWorkerName });
-      }
-    }
-    return options;
-  }, [parties, lines]);
-  const duplicates = useMemo(
-    () => findDuplicateOrderMatches(lines, matches),
-    [lines, matches],
-  );
-  const patch = useCallback(
-    (key: string, change: Partial<Line>) =>
-      setLines((current) =>
-        current.map((line) =>
-          line.key === key ? { ...line, ...change } : line,
-        ),
-      ),
-    [],
-  );
-  const linesRef = useRef(lines);
-  linesRef.current = lines;
-  const removeLine = useCallback((key: string) => {
-    const index = linesRef.current.findIndex((line) => line.key === key);
-    if (index < 0) return;
-    setLines((current) => current.filter((line) => line.key !== key));
-    // Errors are keyed by row position; keep each one with its row.
-    setErrors((current) => removeIndexedErrors(current, "lines", index));
-  }, []);
-  const colorNames = useMemo(
-    () => new Map(colorOptions.map(({ id, name }) => [id, name])),
-    [colorOptions],
-  );
-  const patchDraft = useCallback(
-    (change: Partial<Line>) =>
-      setLineSheet((current) => {
-        if (!current) return current;
-        const cleared = { ...current.errors };
-        if ("denier" in change) cleared.denier = undefined;
-        if ("kg" in change) cleared.kg = undefined;
-        if ("cones" in change) cleared.cones = undefined;
-        return {
-          ...current,
-          draft: { ...current.draft, ...change },
-          errors: cleared,
-        };
-      }),
-    [],
-  );
-  const commitLineSheet = () => {
-    if (!lineSheet) return false;
-    const { key, draft } = lineSheet;
-    const parsed = orderLineInputSchema.safeParse({
-      ...(draft.id ? { id: draft.id } : {}),
-      denier: draft.denier,
-      colorId: draft.colorId,
-      jobWorkerId: draft.jobWorkerId,
-      targetKg: number(draft.kg),
-      targetCones: number(draft.cones),
+    const key = focusColorKeyRef.current;
+    if (!key) return;
+    focusColorKeyRef.current = null;
+    requestAnimationFrame(() => {
+      const input = formRef.current?.querySelector<HTMLInputElement>(
+        `[data-order-row="${CSS.escape(key)}"][data-order-field="color"] input, [data-order-row="${CSS.escape(key)}"] [data-order-field="color"] input`,
+      );
+      input?.focus();
     });
-    if (!parsed.success) {
-      const next: Record<string, string> = {};
-      for (const issue of parsed.error.issues)
-        next[issue.path.join(".")] = mapOrderIssue(issue);
-      notifyFormErrors(next);
-      setLineSheet({ ...lineSheet, errors: lineErrors(next, "") });
-      return false;
-    }
-    const index =
-      key === null ? lines.length : lines.findIndex((line) => line.key === key);
-    setLines((current) =>
-      key === null
-        ? [...current, draft]
-        : current.map((line) => (line.key === key ? draft : line)),
-    );
-    // The row is valid now; drop the page errors it carried. Adding a line
-    // also clears the group error for an empty item list.
-    setErrors((current) =>
-      Object.fromEntries(
-        Object.entries(current).filter(
-          ([field]) =>
-            !field.startsWith(`lines.${index}.`) &&
-            !(key === null && field === "lines"),
-        ),
-      ),
-    );
-    return true;
-  };
-  /**
-   * Add & next commits the draft and leaves the island open on a fresh one,
-   * so several items are added without closing and reopening the sheet.
-   */
-  const commitLineAndNext = () => {
-    if (!lineSheet) return;
-    // A rejected draft keeps the island and its errors.
-    if (!commitLineSheet()) return;
-    setLineSheet({ key: null, draft: newLine(lineSheet.draft), errors: {} });
-  };
-  const jobWorkerNameFor = useCallback(
-    (id: string) =>
-      jobWorkerOptions.find((option) => option.id === id)?.name ?? null,
-    [jobWorkerOptions],
+  }, [entries]);
+
+  const blocked =
+    save.status === "uncertain" ||
+    save.status === "saving" ||
+    save.status === "checking" ||
+    save.status === "committed" ||
+    (save.status === "rejected" &&
+      (save.reason === "conflict" || save.reason === "expired"));
+  usePendingSaveGuard(blocked);
+
+  const snapshot = useMemo(() => [date, entries], [date, entries]);
+  const [baseline] = useState(snapshot);
+  const { requestBack, dialog } = useDiscardGuard(
+    isSnapshotDirty(baseline, snapshot),
+    onBack,
   );
+
+  const activeEntries = useMemo(
+    () => entries.filter((entry) => !isEntryEmpty(entry)),
+    [entries],
+  );
+
+  // Preview numbers follow the order entries will be saved in. The line being
+  // started at the end shows the number it would get; other empty lines "-".
+  const previewByKey = useMemo(() => {
+    const map = new Map<string, string | null>();
+    let seq = 0;
+    for (const entry of entries) {
+      if (isEntryEmpty(entry) && entry !== entries.at(-1)) {
+        map.set(entry.key, null);
+      } else {
+        map.set(entry.key, formatPreviewNumber(numberingQuery.data, seq));
+        seq += 1;
+      }
+    }
+    return map;
+  }, [entries, numberingQuery.data]);
+
+  const partyIds = useMemo(
+    () =>
+      activeEntries.flatMap((entry) => (entry.partyId ? [entry.partyId] : [])),
+    [activeEntries],
+  );
+  const matchesByParty = useDuplicateMatchesByParty(
+    companyId,
+    date,
+    invalidDate,
+    partyIds,
+  );
+
+  const duplicateWarnings = useMemo(() => {
+    const warnings: { key: string; label: string; text: string }[] = [];
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i];
+      if (
+        !entry ||
+        isEntryEmpty(entry) ||
+        !entry.partyId ||
+        !entry.denier.trim()
+      )
+        continue;
+      const partyMatches = matchesByParty.get(entry.partyId) ?? [];
+      if (!partyMatches.length) continue;
+      const hits = findDuplicateOrderMatches(
+        { denier: entry.denier, colorId: entry.colorId },
+        partyMatches,
+      );
+      if (!hits.length) continue;
+      const label = previewByKey.get(entry.key) ?? `Order ${i + 1}`;
+      const matchText = hits
+        .map(
+          (match) =>
+            `${match.orderNo} · ${match.denier}${match.colorName ? ` · ${match.colorName}` : ""}`,
+        )
+        .join(", ");
+      warnings.push({ key: entry.key, label, text: matchText });
+    }
+    return warnings;
+  }, [entries, matchesByParty, previewByKey]);
+
+  const clearRowFieldErrors = useCallback(
+    (key: string, fields: (keyof EntryErrors)[]) => {
+      setRowErrors((current) => {
+        const existing = current[key];
+        if (!existing || !fields.some((field) => field in existing))
+          return current;
+        const next = { ...existing };
+        for (const field of fields) delete next[field];
+        const copy = { ...current };
+        if (Object.keys(next).length === 0) delete copy[key];
+        else copy[key] = next;
+        return copy;
+      });
+    },
+    [],
+  );
+
+  const patchEntry = useCallback(
+    (key: string, patch: Partial<OrderEntry>) => {
+      setEntries((current) =>
+        current.map((entry) => {
+          if (entry.key !== key) return entry;
+          // Closing a picker without a choice reports the same value again.
+          const same = (Object.keys(patch) as (keyof OrderEntry)[]).every(
+            (field) => entry[field] === patch[field],
+          );
+          return same ? entry : { ...entry, ...patch, untouched: false };
+        }),
+      );
+      const cleared: (keyof EntryErrors)[] = [];
+      if ("denier" in patch) cleared.push("denier");
+      if ("cones" in patch) cleared.push("cones");
+      if ("kg" in patch) cleared.push("kg");
+      if ("dueDate" in patch) cleared.push("dueDate");
+      if (cleared.length) clearRowFieldErrors(key, cleared);
+    },
+    [clearRowFieldErrors],
+  );
+
+  const recordsRef = useRef(records);
+  recordsRef.current = records;
+  const partyPendingRef = useRef(partyQueryPending);
+  partyPendingRef.current = partyQueryPending;
+
+  const handleRowPartyChange = useCallback(
+    (key: string, nextPartyId: string | null) => {
+      setEntries((current) =>
+        current.map((entry) => {
+          if (entry.key !== key) return entry;
+          if (entry.partyId === nextPartyId) return entry;
+          if (!nextPartyId) {
+            pendingPartyByRowRef.current.delete(key);
+            return {
+              ...entry,
+              untouched: false,
+              partyId: null,
+              deliveryLocationId: null,
+            };
+          }
+          const found = recordsRef.current.find(
+            (item) => item.kind === "party" && item.id === nextPartyId,
+          );
+          if (found?.kind === "party") {
+            pendingPartyByRowRef.current.delete(key);
+            return {
+              ...entry,
+              untouched: false,
+              partyId: nextPartyId,
+              deliveryLocationId: found.locations[0]?.id ?? null,
+            };
+          }
+          if (partyPendingRef.current) {
+            pendingPartyByRowRef.current.set(key, nextPartyId);
+          } else {
+            pendingPartyByRowRef.current.delete(key);
+          }
+          return {
+            ...entry,
+            untouched: false,
+            partyId: nextPartyId,
+            deliveryLocationId: null,
+          };
+        }),
+      );
+      clearRowFieldErrors(key, ["partyId"]);
+    },
+    [clearRowFieldErrors],
+  );
+
+  const removeEntry = useCallback((key: string) => {
+    pendingPartyByRowRef.current.delete(key);
+    setEntries((current) => current.filter((entry) => entry.key !== key));
+    setRowErrors((current) => {
+      if (!(key in current)) return current;
+      const copy = { ...current };
+      delete copy[key];
+      return copy;
+    });
+    setInvalidDueByKey((current) => {
+      if (!(key in current)) return current;
+      const copy = { ...current };
+      delete copy[key];
+      return copy;
+    });
+  }, []);
+
+  const handleInvalidDueChange = useCallback(
+    (key: string, invalid: boolean) => {
+      setInvalidDueByKey((current) => {
+        if (Boolean(current[key]) === invalid) return current;
+        const copy = { ...current };
+        if (invalid) copy[key] = true;
+        else delete copy[key];
+        return copy;
+      });
+    },
+    [],
+  );
+
+  const addOrderLine = useCallback(() => {
+    setEntries((current) => {
+      if (current.length >= MAX_ORDERS_PER_SAVE) return current;
+      const next = newOrderEntry(current.at(-1));
+      focusColorKeyRef.current = next.key;
+      return [...current, next];
+    });
+  }, []);
+
+  const handleTableKeyDown = (event: KeyboardEvent) => {
+    if (event.isComposing || event.key !== "Enter") return;
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      formRef.current?.requestSubmit();
+      return;
+    }
+    if (event.altKey || event.shiftKey) return;
+    const target = event.target;
+    const table = tableRef.current;
+    if (!(target instanceof HTMLElement) || !table) return;
+    if (
+      target.getAttribute("aria-expanded") === "true" ||
+      target.closest('[role="listbox"], [role="menu"]')
+    ) {
+      return;
+    }
+    if (!(target instanceof HTMLInputElement)) return;
+    const controls = Array.from(
+      table.querySelectorAll<HTMLElement>(ENTRY_CONTROL_SELECTOR),
+    ).filter(isFocusableControl);
+    const at = controls.indexOf(target);
+    if (at === -1) return;
+
+    event.preventDefault();
+    const last = entries.at(-1);
+    const canAdd =
+      last !== undefined &&
+      !isEntryEmpty(last) &&
+      entries.length < MAX_ORDERS_PER_SAVE;
+    // The job worker and date are already copied, so the weight is where a
+    // line is finished: Enter there goes straight on to the next order.
+    const endsLastLine =
+      target.closest('[data-order-field="kg"]') !== null &&
+      target.closest<HTMLElement>("[data-order-row]")?.dataset.orderRow ===
+        last?.key;
+    if (endsLastLine && canAdd) {
+      addOrderLine();
+      return;
+    }
+    const next = controls[at + 1];
+    if (next) {
+      next.focus();
+      return;
+    }
+    // Last editable control in the last line: add another order line copied from it.
+    if (canAdd) addOrderLine();
+  };
+  const tableKeyDownRef = useRef(handleTableKeyDown);
+  tableKeyDownRef.current = handleTableKeyDown;
+
+  // Bind directly on the table so Enter advances fields and never triggers a
+  // jsx-a11y warning on a non-interactive element.
+  useEffect(() => {
+    const table = tableRef.current;
+    if (!table) return;
+    const listener = (event: KeyboardEvent) => tableKeyDownRef.current(event);
+    table.addEventListener("keydown", listener);
+    return () => table.removeEventListener("keydown", listener);
+  }, [phone]);
+
   function getController() {
-    if (!controller.current)
+    if (!controller.current) {
       controller.current = new OrderCreateSaveController({
         readCurrentContext: () => {
           const auth = useAuth.getState();
@@ -710,8 +1170,10 @@ export function OrderForm({
           };
         },
       });
+    }
     return controller.current;
   }
+
   async function run(
     action: (value: OrderCreateSaveController) => Promise<OrderCreateSaveState>,
   ) {
@@ -721,102 +1183,272 @@ export function OrderForm({
     const result = await promise;
     if (controller.current !== instance) return;
     setSave(result);
-    if (result.status === "committed") onSaved(result.order);
+    if (result.status === "committed") onSaved(result.orders);
   }
-  const clearError = (...keys: string[]) => {
-    setErrors((current) => {
-      if (!keys.some((key) => key in current)) return current;
-      const next = { ...current };
-      for (const key of keys) delete next[key];
-      return next;
+
+  const patchSheetDraft = useCallback((patch: Partial<OrderEntry>) => {
+    setSheet((current) => {
+      if (!current) return current;
+      const cleared = { ...current.errors };
+      if ("denier" in patch) delete cleared.denier;
+      if ("cones" in patch) delete cleared.cones;
+      if ("kg" in patch) delete cleared.kg;
+      if ("dueDate" in patch) delete cleared.dueDate;
+      return {
+        ...current,
+        draft: { ...current.draft, ...patch },
+        errors: cleared,
+      };
     });
-  };
-  function submit() {
-    if (locked || revisionConflict) return;
-    const parsed = orderInputSchema.safeParse({
+  }, []);
+
+  const handleSheetPartyChange = useCallback((nextPartyId: string | null) => {
+    setSheet((current) => {
+      if (!current) return current;
+      if (current.draft.partyId === nextPartyId) return current;
+      const cleared = { ...current.errors };
+      delete cleared.partyId;
+      if (!nextPartyId) {
+        pendingSheetPartyRef.current = null;
+        return {
+          ...current,
+          draft: {
+            ...current.draft,
+            partyId: null,
+            deliveryLocationId: null,
+          },
+          errors: cleared,
+        };
+      }
+      const found = recordsRef.current.find(
+        (item) => item.kind === "party" && item.id === nextPartyId,
+      );
+      if (found?.kind === "party") {
+        pendingSheetPartyRef.current = null;
+        return {
+          ...current,
+          draft: {
+            ...current.draft,
+            partyId: nextPartyId,
+            deliveryLocationId: found.locations[0]?.id ?? null,
+          },
+          errors: cleared,
+        };
+      }
+      pendingSheetPartyRef.current = partyPendingRef.current
+        ? nextPartyId
+        : null;
+      return {
+        ...current,
+        draft: {
+          ...current.draft,
+          partyId: nextPartyId,
+          deliveryLocationId: null,
+        },
+        errors: cleared,
+      };
+    });
+  }, []);
+
+  const commitSheet = () => {
+    if (!sheet) return false;
+    const { key } = sheet;
+    const draft = { ...sheet.draft, untouched: false };
+    const parsed = orderCreateInputSchema.safeParse({
+      companyId,
       date,
-      dueDate: due || null,
-      partyId: party ?? "",
-      deliveryLocationId: location,
-      notes,
-      lines: lines.map((line) => ({
-        ...(line.id ? { id: line.id } : {}),
-        denier: line.denier,
-        colorId: line.colorId,
-        jobWorkerId: line.jobWorkerId,
-        targetKg: number(line.kg),
-        targetCones: number(line.cones),
+      orders: [
+        {
+          partyId: draft.partyId ?? "",
+          deliveryLocationId: draft.deliveryLocationId,
+          denier: draft.denier,
+          colorId: draft.colorId,
+          jobWorkerId: draft.jobWorkerId,
+          targetCones: parseOptionalNumber(draft.cones),
+          targetKg: parseOptionalNumber(draft.kg),
+          dueDate: draft.dueDate || null,
+          notes: null,
+        },
+      ],
+    });
+    if (!parsed.success) {
+      const next: EntryErrors = {};
+      const messages: string[] = [];
+      for (const issue of parsed.error.issues) {
+        if (issue.path[0] === "date") continue;
+        const field = errorFieldKey(issue.path.at(-1));
+        const message = mapOrderIssue(issue);
+        if (field && !next[field]) next[field] = message;
+        if (!messages.includes(message)) messages.push(message);
+      }
+      if (messages.length > 0) {
+        notifyFormErrors(messages);
+        setSheet({ ...sheet, errors: next });
+        return false;
+      }
+    }
+    setEntries((current) =>
+      key === null
+        ? [...current, draft]
+        : current.map((entry) => (entry.key === key ? draft : entry)),
+    );
+    if (key !== null) {
+      setRowErrors((current) => {
+        if (!(key in current)) return current;
+        const copy = { ...current };
+        delete copy[key];
+        return copy;
+      });
+    }
+    return true;
+  };
+
+  const commitSheetAndNext = () => {
+    if (!sheet || !commitSheet()) return;
+    setSheet({ key: null, draft: newOrderEntry(sheet.draft), errors: {} });
+  };
+
+  function submit() {
+    if (blocked) return;
+    const nextDateError = invalidDate
+      ? "Choose a valid order date."
+      : undefined;
+    const nextRowErrors: Record<string, EntryErrors> = {};
+    const messages: string[] = [];
+
+    if (nextDateError) messages.push(nextDateError);
+
+    if (activeEntries.length === 0) {
+      messages.push("Add at least one order.");
+      setDateError(nextDateError);
+      setRowErrors({});
+      notifyFormErrors(messages);
+      return;
+    }
+
+    const parsed = orderCreateInputSchema.safeParse({
+      companyId,
+      date,
+      orders: activeEntries.map((entry) => ({
+        partyId: entry.partyId ?? "",
+        deliveryLocationId: entry.deliveryLocationId,
+        denier: entry.denier,
+        colorId: entry.colorId,
+        jobWorkerId: entry.jobWorkerId,
+        targetCones: parseOptionalNumber(entry.cones),
+        targetKg: parseOptionalNumber(entry.kg),
+        dueDate: entry.dueDate || null,
+        notes: null,
       })),
     });
-    const next: Record<string, string> = {};
-    if (!parsed.success)
-      for (const issue of parsed.error.issues)
-        next[issue.path.join(".")] = mapOrderIssue(issue);
-    if (invalidDate) next.date = "Choose a valid order date.";
-    if (invalidDue) next.dueDate = "Choose a valid delivery date.";
-    setErrors(next);
-    if (!parsed.success || Object.keys(next).length) {
-      notifyFormErrors(next);
+
+    const addRowError = (
+      entryKey: string,
+      label: string,
+      field: keyof EntryErrors | null,
+      message: string,
+    ) => {
+      if (field) {
+        nextRowErrors[entryKey] = {
+          ...nextRowErrors[entryKey],
+          [field]: message,
+        };
+      }
+      messages.push(`${label}: ${message}`);
+    };
+
+    let resolvedDateError = nextDateError;
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        if (issue.path[0] === "date") {
+          const msg = mapOrderIssue(issue);
+          if (!resolvedDateError) {
+            resolvedDateError = msg;
+            messages.push(msg);
+          }
+          continue;
+        }
+        if (issue.path[0] === "orders" && typeof issue.path[1] === "number") {
+          const entry = activeEntries[issue.path[1]];
+          if (!entry) continue;
+          const label =
+            previewByKey.get(entry.key) ?? `Order ${issue.path[1] + 1}`;
+          addRowError(
+            entry.key,
+            label,
+            errorFieldKey(issue.path.at(-1)),
+            mapOrderIssue(issue),
+          );
+          continue;
+        }
+        messages.push(mapOrderIssue(issue));
+      }
+    }
+
+    activeEntries.forEach((entry, idx) => {
+      if (invalidDueByKey[entry.key] && !nextRowErrors[entry.key]?.dueDate) {
+        const label = previewByKey.get(entry.key) ?? `Order ${idx + 1}`;
+        addRowError(
+          entry.key,
+          label,
+          "dueDate",
+          "Choose a valid delivery date.",
+        );
+      }
+    });
+
+    setDateError(resolvedDateError);
+    setRowErrors(nextRowErrors);
+    if (!parsed.success || messages.length > 0) {
+      notifyFormErrors(messages);
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
-    if (order) {
-      setBusy(true);
-      void updateOrder(companyId, order.id, {
-        ...parsed.data,
-        revision: currentOrder?.revision ?? order.revision,
-      })
-        .then(onSaved)
-        .catch((cause: unknown) => {
-          if (
-            cause instanceof ApiError &&
-            cause.code === "order_revision_conflict"
-          )
-            setRevisionConflict(true);
-          else notifyFormErrors(friendlyError(cause));
-        })
-        .finally(() => setBusy(false));
-    } else void run((instance) => instance.submit(parsed.data));
+
+    const { date: validDate, orders: validOrders } = parsed.data;
+    void run((instance) =>
+      instance.submit({ date: validDate, orders: validOrders }),
+    );
   }
-  useEnterToNext(formRef);
-  const addItemButton = (
+
+  const saveLabel =
+    activeEntries.length > 1
+      ? `Save ${fmtInt(activeEntries.length)} orders`
+      : "Save order";
+
+  const addOrderButton = (
     <Button
       type="button"
       variant="outline"
       size="sm"
       className="self-start"
-      disabled={lines.length >= MAX_ORDER_LINES}
-      aria-invalid={errors["lines"] ? true : undefined}
+      disabled={entries.length >= MAX_ORDERS_PER_SAVE}
       onClick={() => {
         if (phone) {
-          setLineSheet({
+          setSheet({
             key: null,
-            draft: newLine(lines.at(-1)),
+            draft: newOrderEntry(entries.at(-1)),
             errors: {},
           });
         } else {
-          setLines((current) => [...current, newLine(current.at(-1))]);
-          clearError("lines");
+          addOrderLine();
         }
       }}
     >
       <Plus aria-hidden />
-      Add item
+      Add order
     </Button>
   );
+
   return (
     <WorkPage
       id="order-form"
-      width="standard"
-      title={
-        order
-          ? slashTitle("Edit order", formatOrderNumber(order.number))
-          : "New order"
-      }
+      width="wide"
+      title="New order"
       onBack={() => {
-        if (!locked) requestBack();
+        if (!blocked) requestBack();
       }}
-      backDisabled={locked}
+      backDisabled={blocked}
       actions={
         blocked &&
         save.status !== "saving" &&
@@ -842,13 +1474,8 @@ export function OrderForm({
           </>
         ) : (
           !blocked && (
-            <LoadingButton
-              type="submit"
-              form="order-form-fields"
-              loading={busy}
-              disabled={revisionConflict}
-            >
-              {order ? "Save changes" : "Save order"}
+            <LoadingButton type="submit" form="order-form-fields">
+              {saveLabel}
             </LoadingButton>
           )
         )
@@ -865,209 +1492,105 @@ export function OrderForm({
           submit();
         }}
       >
-        <fieldset disabled={locked} className="min-w-0">
+        <fieldset disabled={blocked} className="min-w-0">
           <div className="work-page-form">
-            {revisionConflict && (
-              <ScreenNotice
-                tone="error"
-                action={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => {
-                      if (!order) return;
-                      setBusy(true);
-                      void fetchOrder(companyId, order.id)
-                        .then((latest) => {
-                          setCurrentOrder(latest);
-                          onReloaded?.(latest);
-                          setParty(latest.partyId);
-                          setDate(latest.date);
-                          setDue(latest.dueDate ?? "");
-                          setLocation(latest.deliveryLocationId);
-                          setNotes(latest.notes ?? "");
-                          const reloadedLines = latest.lines.map((line) => ({
-                            key: line.id,
-                            id: line.id,
-                            denier: line.denier,
-                            colorId: line.colorId,
-                            colorName: line.colorName ?? null,
-                            jobWorkerId: line.jobWorkerId,
-                            jobWorkerName: line.jobWorkerName,
-                            kg: line.targetKg?.toString() ?? "",
-                            cones: line.targetCones?.toString() ?? "",
-                            status: line.status,
-                          }));
-                          setLines(reloadedLines);
-                          setBaseline([
-                            latest.partyId,
-                            latest.date,
-                            latest.dueDate ?? "",
-                            latest.deliveryLocationId,
-                            latest.notes ?? "",
-                            reloadedLines,
-                          ]);
-                          setErrors({});
-                          setError(null);
-                          setInvalidDate(false);
-                          setInvalidDue(false);
-                          setRevisionConflict(false);
-                        })
-                        .catch((cause: unknown) =>
-                          setError(friendlyError(cause)),
-                        )
-                        .finally(() => setBusy(false));
-                    }}
-                  >
-                    Reload order
-                  </Button>
-                }
-              >
-                This order changed elsewhere. Reload it before saving again.
-                Your unsaved changes will be replaced.
-              </ScreenNotice>
-            )}
-            {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
             {(save.status === "uncertain" || save.status === "rejected") && (
               <ScreenNotice tone="error">{save.error.message}</ScreenNotice>
             )}
-            <div className="receipt-details-grid order-header-grid">
-              <div className="party-address-pair">
-                <PickerField
-                  label="Party"
-                  value={party}
-                  options={partyOptions}
-                  placeholder="Choose party"
-                  error={errors.partyId}
-                  required
-                  onChange={(id) => {
-                    setParty(id);
-                    clearError("partyId");
-                    if (id !== party) {
-                      const picked = id
-                        ? records.find(
-                            (item) => item.kind === "party" && item.id === id,
-                          )
-                        : undefined;
-                      if (picked?.kind === "party") {
-                        pendingDefaultPartyRef.current = null;
-                        setLocation(picked.locations[0]?.id ?? null);
-                      } else if (id && partyQuery.isPending) {
-                        pendingDefaultPartyRef.current = id;
-                        setLocation(null);
-                      } else {
-                        pendingDefaultPartyRef.current = null;
-                        setLocation(null);
-                      }
-                    }
-                  }}
-                />
-                <DeliveryAddressField
-                  label="Address"
-                  partyId={party}
-                  locations={locationOptions}
-                  value={location}
-                  loading={partyQuery.isPending}
-                  onChange={(next) => {
-                    pendingDefaultPartyRef.current = null;
-                    setLocation(next);
-                  }}
-                />
-              </div>
+            <div className="max-w-xs">
               <DateField
-                key={`date:${currentOrder?.revision ?? "new"}`}
                 label="Order date"
                 value={date}
                 onChange={(value) => {
                   setDate(value);
-                  clearError("date", "dueDate");
+                  setDateError(undefined);
                 }}
-                error={errors.date}
+                error={dateError}
                 onInvalidChange={setInvalidDate}
                 required
               />
-              <DateField
-                key={`due:${currentOrder?.revision ?? "new"}`}
-                label="Delivery date"
-                value={due}
-                onChange={(value) => {
-                  setDue(value);
-                  clearError("dueDate");
-                }}
-                optional
-                error={errors.dueDate}
-                onInvalidChange={setInvalidDue}
-              />
             </div>
-            <div className="job-section">
-              <h2 className="section-title">Items</h2>
-              {phone ? (
-                lines.map((line, index) => {
-                  const lineError = Object.values(
-                    lineErrors(errors, `lines.${index}.`),
-                  ).find(Boolean);
-                  const blank =
-                    !line.denier &&
-                    !line.colorId &&
-                    !line.jobWorkerId &&
-                    !line.kg.trim() &&
-                    !line.cones.trim();
+
+            {phone ? (
+              <div className="job-section">
+                {entries.map((entry, index) => {
+                  const previewNo = previewByKey.get(entry.key) ?? null;
+                  const title = previewNo ?? `Order ${index + 1}`;
+                  const err = rowErrors[entry.key];
+                  const firstErr = err
+                    ? Object.values(err).find(Boolean)
+                    : undefined;
+                  const partyLabel = entry.partyId
+                    ? (partyNames.get(entry.partyId) ?? "Party")
+                    : "";
+                  const colorLabel = entry.colorId
+                    ? (colorNames.get(entry.colorId) ??
+                      entry.colorName ??
+                      "Color")
+                    : "";
                   return (
                     <RowSummaryCard
-                      key={line.key}
-                      title={lineTitle(line, index)}
-                      label={`Item ${index + 1}`}
+                      key={entry.key}
+                      title={title}
+                      label={title}
                       quantity={
-                        line.kg.trim()
-                          ? { value: line.kg.trim(), unit: "kg" }
+                        entry.kg.trim()
+                          ? { value: entry.kg.trim(), unit: "kg" }
                           : null
                       }
                       facts={
-                        blank
+                        isEntryEmpty(entry)
                           ? []
                           : [
-                              line.denier || "No denier",
-                              line.colorId
-                                ? (colorNames.get(line.colorId) ??
-                                  line.colorName ??
-                                  "Color")
-                                : "-",
-                              line.cones.trim() && `${line.cones.trim()} cones`,
-                              line.jobWorkerName
-                                ? `Job worker: ${line.jobWorkerName}`
+                              partyLabel,
+                              entry.denier,
+                              colorLabel,
+                              entry.cones.trim() &&
+                                `${entry.cones.trim()} cones`,
+                              entry.jobWorkerName
+                                ? `Job worker: ${entry.jobWorkerName}`
+                                : "",
+                              entry.dueDate
+                                ? `Due ${fmtDay(entry.dueDate)}`
                                 : "",
                             ]
                       }
                       emptyText="Not filled in yet"
-                      error={lineError}
-                      editLabel={`Edit item ${index + 1}`}
+                      error={firstErr}
+                      editLabel={`Edit ${title}`}
                       onEdit={() =>
-                        setLineSheet({
-                          key: line.key,
-                          draft: line,
-                          errors: lineErrors(errors, `lines.${index}.`),
+                        setSheet({
+                          key: entry.key,
+                          draft: entry,
+                          errors: rowErrors[entry.key] ?? {},
                         })
                       }
-                      removeLabel={`Remove item ${index + 1}`}
-                      // On a phone even the last item can be removed, back
-                      // to the empty Add item state.
-                      onRemove={() => removeLine(line.key)}
+                      removeLabel={`Remove ${title}`}
+                      onRemove={() => removeEntry(entry.key)}
                     />
                   );
-                })
-              ) : (
+                })}
+                {addOrderButton}
+              </div>
+            ) : (
+              <div className="grid gap-(--space-3)">
                 <div className="entry-table-frame">
                   <div className="entry-table-wrap">
                     <table
+                      ref={tableRef}
                       className="entry-table order-entry-table"
-                      aria-label="Items"
-                      data-actions={lines.length > 1 ? undefined : "none"}
+                      aria-label="Orders"
+                      data-actions={entries.length > 1 ? undefined : "none"}
                     >
                       <thead>
                         <tr>
-                          <th scope="col">#</th>
+                          <th scope="col">No.</th>
+                          <th scope="col" className="entry-col-picker">
+                            Party
+                          </th>
+                          <th scope="col" className="entry-col-picker">
+                            Address
+                          </th>
                           <th scope="col" className="entry-col-picker">
                             Denier / quality
                           </th>
@@ -1089,73 +1612,67 @@ export function OrderForm({
                           <th scope="col" className="entry-col-picker">
                             Job worker
                           </th>
+                          <th scope="col">Delivery date</th>
                           <th scope="col" className="entry-th-actions">
                             <span className="sr-only">Actions</span>
                           </th>
                         </tr>
                       </thead>
                       <tbody>
-                        {lines.map((line, index) => (
-                          <OrderLineRow
-                            key={line.key}
-                            line={line}
+                        {entries.map((entry, index) => (
+                          <OrderEntryRow
+                            key={entry.key}
+                            entry={entry}
                             index={index}
-                            canRemove={lines.length > 1}
-                            qualityOptions={qualityOptions}
-                            colorOptions={colorOptions}
-                            jobWorkerOptions={jobWorkerOptions}
-                            jobWorkerNameFor={jobWorkerNameFor}
-                            patch={patch}
-                            remove={removeLine}
-                            denierError={errors[`lines.${index}.denier`]}
-                            kgError={errors[`lines.${index}.targetKg`]}
-                            conesError={errors[`lines.${index}.targetCones`]}
+                            previewNo={previewByKey.get(entry.key) ?? null}
+                            numberingPending={numberingQuery.isPending}
+                            canRemove={entries.length > 1}
+                            errors={rowErrors[entry.key] ?? EMPTY_ERRORS}
+                            invalidDue={Boolean(invalidDueByKey[entry.key])}
+                            options={options}
+                            onChange={patchEntry}
+                            onPartyChange={handleRowPartyChange}
+                            onRemove={removeEntry}
+                            onInvalidDueChange={handleInvalidDueChange}
                           />
                         ))}
                       </tbody>
                     </table>
                   </div>
                 </div>
-              )}
-              {phone ? (
-                addItemButton
-              ) : (
-                <div className="entry-table-toolbar">{addItemButton}</div>
-              )}
-            </div>
+                <div className="entry-table-toolbar">{addOrderButton}</div>
+              </div>
+            )}
+
             {phone && (
               <RowSheetDialog
-                open={lineSheet !== null}
+                open={sheet !== null}
                 onOpenChange={(open) => {
-                  if (!open) setLineSheet(null);
+                  if (!open) setSheet(null);
                 }}
                 title={
-                  lineSheet?.key == null
-                    ? "Add item"
-                    : `Edit item ${lines.findIndex((line) => line.key === lineSheet.key) + 1}`
+                  sheet?.key == null
+                    ? "Add order"
+                    : `Edit ${previewByKey.get(sheet.key) ?? `order ${entries.findIndex((entry) => entry.key === sheet.key) + 1}`}`
                 }
-                submitLabel={
-                  lineSheet?.key == null ? "Add item" : "Save changes"
-                }
-                onSubmit={commitLineSheet}
+                submitLabel={sheet?.key == null ? "Add order" : "Save changes"}
+                onSubmit={commitSheet}
               >
-                {lineSheet && (
-                  <OrderLineInputs
-                    line={lineSheet.draft}
-                    onChange={patchDraft}
-                    errors={lineSheet.errors}
-                    qualityOptions={qualityOptions}
-                    colorOptions={colorOptions}
-                    jobWorkerOptions={jobWorkerOptions}
-                    jobWorkerNameFor={jobWorkerNameFor}
+                {sheet && (
+                  <SingleOrderFields
+                    entry={sheet.draft}
+                    errors={sheet.errors}
+                    options={options}
+                    onChange={patchSheetDraft}
+                    onPartyChange={handleSheetPartyChange}
                   />
                 )}
-                {lineSheet?.key === null && (
+                {sheet?.key === null && (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={commitLineAndNext}
+                    onClick={commitSheetAndNext}
                   >
                     <Plus aria-hidden />
                     Add &amp; next
@@ -1163,28 +1680,13 @@ export function OrderForm({
                 )}
               </RowSheetDialog>
             )}
-            <Field data-invalid={errors.notes ? true : undefined}>
-              <FieldLabel htmlFor={notesId}>Notes</FieldLabel>
-              <Textarea
-                id={notesId}
-                value={notes}
-                maxLength={1000}
-                aria-invalid={errors.notes ? true : undefined}
-                onChange={(event) => setNotes(event.target.value)}
-              />
-            </Field>
-            {duplicates.length > 0 && (
-              <ScreenNotice tone="warning">
-                Possible duplicate:{" "}
-                {duplicates
-                  .map(
-                    (match) =>
-                      `${formatOrderNumber(match.orderNumber)} · ${match.denier}${match.colorName ? ` · ${match.colorName}` : ""}`,
-                  )
-                  .join(", ")}
-                . You can still save.
+
+            {duplicateWarnings.map((warning) => (
+              <ScreenNotice key={warning.key} tone="warning">
+                Possible duplicate for {warning.label}: {warning.text}. You can
+                still save.
               </ScreenNotice>
-            )}
+            ))}
           </div>
         </fieldset>
       </form>
@@ -1195,6 +1697,333 @@ export function OrderForm({
           see whether it was saved.
         </p>
       )}
+    </WorkPage>
+  );
+}
+
+function EditOrderForm({
+  companyId,
+  order,
+  onBack,
+  onSaved,
+  onReloaded,
+}: {
+  companyId: string;
+  order: OrderRecord;
+  onBack: () => void;
+  onSaved: (orders: readonly OrderRecord[]) => void;
+  onReloaded?: (order: OrderRecord) => void;
+}) {
+  const notesId = useId();
+  const [currentOrder, setCurrentOrder] = useState(order);
+  const [date, setDate] = useState(order.date);
+  const [invalidDate, setInvalidDate] = useState(false);
+  const [invalidDue, setInvalidDue] = useState(false);
+  const [entry, setEntry] = useState<OrderEntry>(() => entryFromRecord(order));
+  const [notes, setNotes] = useState(order.notes ?? "");
+  const [dateError, setDateError] = useState<string | undefined>(undefined);
+  const [notesError, setNotesError] = useState<string | undefined>(undefined);
+  const [errors, setErrors] = useState<EntryErrors>({});
+  const [error, setError] = useState<string | null>(null);
+  const [revisionConflict, setRevisionConflict] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const pendingPartyRef = useRef<string | null>(null);
+
+  const entryList = useMemo(() => [entry], [entry]);
+  const { records, partyQueryPending, options } = useOrderFormMasters(
+    companyId,
+    entryList,
+    currentOrder,
+  );
+
+  useEffect(() => {
+    const waited = pendingPartyRef.current;
+    if (!waited || waited !== entry.partyId || partyQueryPending) return;
+    pendingPartyRef.current = null;
+    setEntry((current) => ({
+      ...current,
+      deliveryLocationId: firstAddressId(records, current.partyId),
+    }));
+  }, [partyQueryPending, entry.partyId, records]);
+
+  usePendingSaveGuard(busy);
+  const snapshot = useMemo(() => [date, entry, notes], [date, entry, notes]);
+  const [baseline, setBaseline] = useState(snapshot);
+  const { requestBack, dialog } = useDiscardGuard(
+    isSnapshotDirty(baseline, snapshot),
+    onBack,
+  );
+
+  const partyIds = useMemo(
+    () => (entry.partyId ? [entry.partyId] : []),
+    [entry.partyId],
+  );
+  const matchesByParty = useDuplicateMatchesByParty(
+    companyId,
+    date,
+    invalidDate,
+    partyIds,
+    order.id,
+  );
+  const duplicates = useMemo(() => {
+    if (!entry.partyId || !entry.denier.trim()) return [];
+    return findDuplicateOrderMatches(
+      { denier: entry.denier, colorId: entry.colorId },
+      matchesByParty.get(entry.partyId) ?? [],
+    );
+  }, [entry.partyId, entry.denier, entry.colorId, matchesByParty]);
+
+  useEnterToNext(formRef);
+
+  const patchEntry = (patch: Partial<OrderEntry>) => {
+    setEntry((current) => ({ ...current, ...patch }));
+    setErrors((current) => {
+      const copy = { ...current };
+      if ("denier" in patch) delete copy.denier;
+      if ("cones" in patch) delete copy.cones;
+      if ("kg" in patch) delete copy.kg;
+      if ("dueDate" in patch) delete copy.dueDate;
+      return copy;
+    });
+  };
+
+  const handlePartyChange = (nextPartyId: string | null) => {
+    setErrors((current) => {
+      const copy = { ...current };
+      delete copy.partyId;
+      return copy;
+    });
+    if (nextPartyId === entry.partyId) return;
+    if (!nextPartyId) {
+      pendingPartyRef.current = null;
+      setEntry((current) => ({
+        ...current,
+        partyId: null,
+        deliveryLocationId: null,
+      }));
+      return;
+    }
+    const found = records.find(
+      (item) => item.kind === "party" && item.id === nextPartyId,
+    );
+    if (found?.kind === "party") {
+      pendingPartyRef.current = null;
+      setEntry((current) => ({
+        ...current,
+        partyId: nextPartyId,
+        deliveryLocationId: found.locations[0]?.id ?? null,
+      }));
+      return;
+    }
+    pendingPartyRef.current = partyQueryPending ? nextPartyId : null;
+    setEntry((current) => ({
+      ...current,
+      partyId: nextPartyId,
+      deliveryLocationId: null,
+    }));
+  };
+
+  function submit() {
+    if (busy || revisionConflict) return;
+    const parsed = orderUpdateInputSchema.safeParse({
+      date,
+      revision: currentOrder.revision,
+      partyId: entry.partyId ?? "",
+      deliveryLocationId: entry.deliveryLocationId,
+      denier: entry.denier,
+      colorId: entry.colorId,
+      jobWorkerId: entry.jobWorkerId,
+      targetCones: parseOptionalNumber(entry.cones),
+      targetKg: parseOptionalNumber(entry.kg),
+      dueDate: entry.dueDate || null,
+      notes,
+    });
+    const nextErrors: EntryErrors = {};
+    let nextDateError = invalidDate ? "Choose a valid order date." : undefined;
+    let nextNotesError: string | undefined;
+    const messages: string[] = [];
+    if (nextDateError) messages.push(nextDateError);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const leaf = issue.path.at(-1);
+        const msg = mapOrderIssue(issue);
+        if (leaf === "date") {
+          nextDateError = msg;
+          messages.push(msg);
+        } else if (leaf === "notes") {
+          nextNotesError = msg;
+          messages.push(msg);
+        } else {
+          const field = errorFieldKey(leaf);
+          if (field && !nextErrors[field]) nextErrors[field] = msg;
+          messages.push(msg);
+        }
+      }
+    }
+    if (invalidDue && !nextErrors.dueDate) {
+      nextErrors.dueDate = "Choose a valid delivery date.";
+      messages.push(nextErrors.dueDate);
+    }
+    setDateError(nextDateError);
+    setNotesError(nextNotesError);
+    setErrors(nextErrors);
+    if (!parsed.success || messages.length > 0) {
+      notifyFormErrors(messages);
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
+    setBusy(true);
+    void updateOrder(companyId, order.id, parsed.data)
+      .then((saved) => onSaved([saved]))
+      .catch((cause: unknown) => {
+        if (
+          cause instanceof ApiError &&
+          cause.code === "order_revision_conflict"
+        ) {
+          setRevisionConflict(true);
+        } else {
+          notifyFormErrors(friendlyError(cause));
+        }
+      })
+      .finally(() => setBusy(false));
+  }
+
+  return (
+    <WorkPage
+      id="order-form"
+      width="form"
+      title={slashTitle(currentOrder.orderNo, "Edit")}
+      onBack={() => {
+        if (!busy) requestBack();
+      }}
+      backDisabled={busy}
+      actions={
+        <LoadingButton
+          type="submit"
+          form="order-edit-fields"
+          loading={busy}
+          disabled={revisionConflict}
+        >
+          Save changes
+        </LoadingButton>
+      }
+    >
+      {dialog}
+      <form
+        ref={formRef}
+        id="order-edit-fields"
+        className="work-page-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <fieldset disabled={busy} className="min-w-0">
+          <div className="work-page-form">
+            {revisionConflict && (
+              <ScreenNotice
+                tone="error"
+                action={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      void fetchOrder(companyId, order.id)
+                        .then((latest) => {
+                          setCurrentOrder(latest);
+                          onReloaded?.(latest);
+                          const reloadedEntry = entryFromRecord(latest);
+                          setDate(latest.date);
+                          setEntry(reloadedEntry);
+                          setNotes(latest.notes ?? "");
+                          setBaseline([
+                            latest.date,
+                            reloadedEntry,
+                            latest.notes ?? "",
+                          ]);
+                          setErrors({});
+                          setDateError(undefined);
+                          setNotesError(undefined);
+                          setError(null);
+                          setInvalidDate(false);
+                          setInvalidDue(false);
+                          setRevisionConflict(false);
+                        })
+                        .catch((cause: unknown) =>
+                          setError(friendlyError(cause)),
+                        )
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    Reload order
+                  </Button>
+                }
+              >
+                This order changed elsewhere. Reload it before saving again.
+                Your unsaved changes will be replaced.
+              </ScreenNotice>
+            )}
+            {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+            <DateField
+              key={`date:${currentOrder.revision}`}
+              label="Order date"
+              value={date}
+              onChange={(value) => {
+                setDate(value);
+                setDateError(undefined);
+                setErrors((current) => {
+                  const copy = { ...current };
+                  delete copy.dueDate;
+                  return copy;
+                });
+              }}
+              error={dateError}
+              onInvalidChange={setInvalidDate}
+              required
+            />
+            <SingleOrderFields
+              key={`fields:${currentOrder.revision}`}
+              entry={entry}
+              errors={errors}
+              options={options}
+              savedOrder={currentOrder}
+              onChange={patchEntry}
+              onPartyChange={handlePartyChange}
+              onInvalidDueChange={setInvalidDue}
+            />
+            <Field data-invalid={notesError ? true : undefined}>
+              <FieldLabel htmlFor={notesId}>Note</FieldLabel>
+              <Textarea
+                id={notesId}
+                value={notes}
+                maxLength={1000}
+                aria-invalid={notesError ? true : undefined}
+                onChange={(event) => {
+                  setNotes(event.target.value);
+                  setNotesError(undefined);
+                }}
+              />
+            </Field>
+            {duplicates.length > 0 && (
+              <ScreenNotice tone="warning">
+                Possible duplicate:{" "}
+                {duplicates
+                  .map(
+                    (match) =>
+                      `${match.orderNo} · ${match.denier}${match.colorName ? ` · ${match.colorName}` : ""}`,
+                  )
+                  .join(", ")}
+                . You can still save.
+              </ScreenNotice>
+            )}
+          </div>
+        </fieldset>
+      </form>
     </WorkPage>
   );
 }

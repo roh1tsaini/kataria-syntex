@@ -50,10 +50,11 @@ test.describe("forced colors", () => {
     test.skip(isMobile, "The wide menu and select rows.");
     const system = await systemPair(page);
 
-    // A real dropdown menu: the register toolbar's more menu.
-    await page.goto("/challans");
+    // A real dropdown menu: an order's three-dot menu.
+    await page.goto("/orders");
     await page
-      .getByRole("button", { name: "More challan actions", exact: true })
+      .getByRole("button", { name: /^More actions for / })
+      .first()
       .click();
     const menu = page.locator('[data-slot="menu-content"]');
     await expect(menu).toBeVisible();

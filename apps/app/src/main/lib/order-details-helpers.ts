@@ -6,7 +6,6 @@ import { changeOrderStatus, fetchOrder } from "@/lib/business-api";
 
 export type OrderCompletionReasonDraft = {
   orderId: string;
-  previousOrder: OrderRecord;
 };
 
 /**
@@ -23,42 +22,20 @@ export class OrderReopenedError extends Error {
 }
 
 /**
- * Reopens an order completed in one step back to its pre-completion line
- * statuses while keeping existing revision checks intact.
+ * Reopens an order completed in one step using the newest revision.
  */
 export async function undoOrderCompletion(
-  previousOrder: OrderRecord,
   savedOrder: OrderRecord,
 ): Promise<OrderRecord> {
   // Undo from the newest copy: another edit or device may have moved the
   // order on since the notice appeared, and an old revision would conflict.
   const completedOrder = await fetchOrder(savedOrder.companyId, savedOrder.id);
   if (completedOrder.status !== "completed") return completedOrder;
-  const changedLines = previousOrder.lines.filter(
-    (line) => line.status === "open",
-  );
-  if (
-    changedLines.length === previousOrder.lines.length ||
-    previousOrder.status === "open"
-  ) {
-    return changeOrderStatus(completedOrder.companyId, completedOrder.id, {
-      target: "order",
-      status: "open",
-      revision: completedOrder.revision,
-      reason: null,
-    });
-  }
-  let current = completedOrder;
-  for (const line of changedLines) {
-    current = await changeOrderStatus(current.companyId, current.id, {
-      target: "line",
-      lineId: line.id,
-      status: "open",
-      revision: current.revision,
-      reason: null,
-    });
-  }
-  return current;
+  return changeOrderStatus(completedOrder.companyId, completedOrder.id, {
+    status: "open",
+    revision: completedOrder.revision,
+    reason: null,
+  });
 }
 
 /**
@@ -66,39 +43,27 @@ export async function undoOrderCompletion(
  * existing revision-checked status endpoint.
  */
 export async function saveOrderCompletionReason(
-  previousOrder: OrderRecord,
   completedOrder: OrderRecord,
   reasonText: string | null,
 ): Promise<OrderRecord> {
-  const changedLines = previousOrder.lines.filter(
-    (line) => line.status === "open",
-  );
-  if (changedLines.length === 0) return completedOrder;
-  let current = completedOrder;
-  if (changedLines.length === previousOrder.lines.length) {
-    current = await changeOrderStatus(current.companyId, current.id, {
-      target: "order",
+  const reopened = await changeOrderStatus(
+    completedOrder.companyId,
+    completedOrder.id,
+    {
       status: "open",
-      revision: current.revision,
+      revision: completedOrder.revision,
       reason: null,
+    },
+  );
+  try {
+    return await changeOrderStatus(reopened.companyId, reopened.id, {
+      status: "completed",
+      revision: reopened.revision,
+      reason: reasonText,
     });
-  } else {
-    for (const line of changedLines) {
-      current = await changeOrderStatus(current.companyId, current.id, {
-        target: "line",
-        lineId: line.id,
-        status: "open",
-        revision: current.revision,
-        reason: null,
-      });
-    }
+  } catch {
+    throw new OrderReopenedError(reopened.id);
   }
-  return changeOrderStatus(current.companyId, current.id, {
-    target: "order",
-    status: "completed",
-    revision: current.revision,
-    reason: reasonText,
-  });
 }
 
 export function orderStatusLabel(status: OrderStatus): string {

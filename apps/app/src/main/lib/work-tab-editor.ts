@@ -39,7 +39,7 @@ export function workTabEditorKeys(href: string): string[] {
   const keys: string[] = [];
   for (const layer of layers) {
     if (path === "/challans" || path === "/job-work") {
-      const match = /^(edit|draft|job-edit|type):(.+)$/.exec(layer);
+      const match = /^(edit|draft|job-edit|type-edit):(.+)$/.exec(layer);
       // Job work and Challans edit the same job work record.
       const key = !match
         ? null
@@ -47,13 +47,14 @@ export function workTabEditorKeys(href: string): string[] {
           ? recordKey("/job-work", "edit", match[2]!)
           : recordKey(path, match[1]!, match[2]!);
       if (key) keys.push(key);
-    } else if (path === "/orders" || path === "/users") {
+    } else if (
+      path === "/orders" ||
+      path === "/users" ||
+      path === "/masters" ||
+      path === "/color-recipes"
+    ) {
       const match = /^edit:(.+)$/.exec(layer);
       const key = match ? recordKey(path, "edit", match[1]!) : null;
-      if (key) keys.push(key);
-    } else if (path === "/masters") {
-      const match = /^form:(.+)$/.exec(layer);
-      const key = match ? recordKey(path, "form", match[1]!) : null;
       if (key) keys.push(key);
     }
   }

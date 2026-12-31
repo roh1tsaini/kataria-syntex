@@ -127,7 +127,7 @@ describe("groupProgressSummary", () => {
   test("shows cones ready for counted returns and suggests finish when met", () => {
     const summary = groupProgressSummary(
       {
-        orderLineId: "line-1",
+        orderId: "line-1",
         progress: makeProgress({ goodCones: 95, deliveredCones: 0 }),
         priorThisChallan: { cones: 0, netKg: 0 },
         boxes: [
@@ -153,7 +153,7 @@ describe("groupProgressSummary", () => {
 
     const complete = groupProgressSummary(
       {
-        orderLineId: "line-1",
+        orderId: "line-1",
         progress: makeProgress({ goodCones: 95, deliveredCones: 0 }),
         priorThisChallan: { cones: 0, netKg: 0 },
         boxes: [
@@ -179,7 +179,7 @@ describe("groupProgressSummary", () => {
   test("shows sent count and asks to finish when return was not counted", () => {
     const summary = groupProgressSummary(
       {
-        orderLineId: "line-1",
+        orderId: "line-1",
         progress: makeProgress({
           counted: false,
           goodCones: 0,
@@ -204,13 +204,15 @@ describe("groupProgressSummary", () => {
     );
     expect(summary.primaryText).toBe("95 of 100 sent");
     expect(summary.suggest).toBe("ask");
-    expect(summary.askText).toBe("Sent 100, delivering 95. Finish this row?");
+    expect(summary.askText).toBe(
+      "Sent 100, delivering 95. Complete this order?",
+    );
   });
 
   test("allows over-delivery with a calm note", () => {
     const summary = groupProgressSummary(
       {
-        orderLineId: "line-1",
+        orderId: "line-1",
         progress: makeProgress({ goodCones: 95, deliveredCones: 0 }),
         priorThisChallan: { cones: 0, netKg: 0 },
         boxes: [
@@ -235,7 +237,7 @@ describe("groupProgressSummary", () => {
   test("keeps open when a lot is still at a job worker", () => {
     const summary = groupProgressSummary(
       {
-        orderLineId: "line-1",
+        orderId: "line-1",
         progress: makeProgress({
           hasOpenLot: true,
           pendingCones: 20,
@@ -263,7 +265,7 @@ describe("groupProgressSummary", () => {
   test("subtracts priorThisChallan while editing", () => {
     const summary = groupProgressSummary(
       {
-        orderLineId: "line-1",
+        orderId: "line-1",
         progress: makeProgress({ goodCones: 95, deliveredCones: 95 }),
         priorThisChallan: { cones: 95, netKg: 90 },
         boxes: [
@@ -287,7 +289,7 @@ describe("groupProgressSummary", () => {
 });
 
 describe("groupChallanRows & helpers", () => {
-  test("groups rows sharing order line, lot and yarn", () => {
+  test("groups rows sharing order, lot and yarn", () => {
     const groups = groupChallanRows([
       {
         key: "r1",
@@ -303,7 +305,6 @@ describe("groupChallanRows & helpers", () => {
         skipTareIds: [],
         packType: "box",
         orderId: "o1",
-        orderLineId: "l1",
         lotId: "lot1",
       },
       {
@@ -320,7 +321,6 @@ describe("groupChallanRows & helpers", () => {
         skipTareIds: [],
         packType: "box",
         orderId: "o1",
-        orderLineId: "l1",
         lotId: "lot1",
       },
       {
@@ -337,7 +337,6 @@ describe("groupChallanRows & helpers", () => {
         skipTareIds: [],
         packType: "box",
         orderId: null,
-        orderLineId: null,
         lotId: null,
       },
     ]);
@@ -350,16 +349,16 @@ describe("groupChallanRows & helpers", () => {
     const count = reopenCountForEdit(
       ["line-1", "line-2"],
       [
-        { orderLineId: "line-1", finishRow: true },
-        { orderLineId: "line-2", finishRow: false },
+        { orderId: "line-1", finishRow: true },
+        { orderId: "line-2", finishRow: false },
       ],
     );
     expect(count).toBe(1);
     expect(reopenWarningText(1, "edit")).toBe(
-      "Saving will reopen 1 order row that this challan finished.",
+      "Saving will reopen 1 order that this challan completed.",
     );
     expect(reopenWarningText(2, "delete")).toBe(
-      "The entry moves to the Recycle bin. 2 order rows finished by this challan will be reopened.",
+      "The entry moves to the Recycle bin. 2 orders completed by this challan will be reopened.",
     );
   });
 

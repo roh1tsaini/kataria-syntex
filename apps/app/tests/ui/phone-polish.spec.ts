@@ -8,7 +8,8 @@ test("phone date picker sheet shows its full title on two lines", async ({
   await page.goto("/orders?task=new");
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
-  await form.getByRole("button", { name: /^Choose delivery date,/ }).click();
+  await form.getByRole("button", { name: "Add order", exact: true }).click();
+  await page.getByRole("button", { name: /^Choose delivery date,/ }).click();
   const dialog = page.getByRole("dialog", {
     name: "Choose delivery date",
     exact: true,
@@ -51,7 +52,7 @@ test("phone Edit party sheet keeps the first address and its Remove reachable", 
   await sheet
     .getByRole("button", { name: "Edit Shah Textiles", exact: true })
     .click();
-  const dialog = page.locator(".master-dialog");
+  const dialog = page.locator('[data-work-page="master-form"]');
   await expect(dialog).toBeVisible();
   const address = dialog.getByRole("textbox", {
     name: "Address 1",
@@ -77,17 +78,17 @@ test("phone validation toast lets a tap reach the field beneath it", async ({
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone toast placement");
-  await page.goto("/orders?task=new");
-  const form = page.locator('[data-work-page="order-form"]');
+  await page.goto("/challans?task=new");
+  const form = page.locator('[data-work-page="challan-form"]');
   await expect(form).toBeVisible();
-  await form.getByRole("button", { name: "Save order", exact: true }).click();
+  await form.getByRole("button", { name: "Save challan", exact: true }).click();
   const toast = page.locator(".toast-card");
   await expect(toast).toBeVisible();
   await page.waitForTimeout(300);
   const hit = await page.evaluate(() => {
     const notice = document.querySelector(".toast-card");
     const field = document.querySelector(
-      '[data-work-page="order-form"] [role="combobox"][aria-label="Party"]',
+      '[data-work-page="challan-form"] [role="combobox"]',
     );
     if (!notice || !field) throw new Error("Missing notice or field");
     const noticeBox = notice.getBoundingClientRect();

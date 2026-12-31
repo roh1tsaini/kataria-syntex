@@ -11,7 +11,7 @@ import {
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import type { RegisterAction } from "@/ui/components/register-card";
 
-/** What this person may do to order rows: sending and returns belong to Job
+/** What this person may do to orders: sending and returns belong to Job
  *  work, delivery to Challans, and everything else to Orders. */
 export type OrderRowAllowed = {
   send: boolean;
@@ -93,26 +93,26 @@ export function buildOrderRowActions(
     label: "Open order",
     name: `Open ${row.orderNo} for ${row.partyName}`,
     icon: ExternalLink,
-    onSelect: () => handlers.onOpenOrder(row.orderId),
+    onSelect: () => handlers.onOpenOrder(row.id),
   });
   if (!allowed.edit) return actions;
   actions.push({
     label: "Edit order",
     name: `Edit ${row.orderNo} for ${row.partyName}`,
     icon: PencilLine,
-    onSelect: () => handlers.onEditOrder(row.orderId),
+    onSelect: () => handlers.onEditOrder(row.id),
   });
 
   if (row.stage === "finished" || row.stage === "cancelled") {
     actions.push({
-      label: "Reopen row",
+      label: "Reopen order",
       name: `Reopen ${rowName}`,
       icon: RotateCcw,
       onSelect: () => handlers.onReopenRow(row),
     });
   } else {
     actions.push({
-      label: "Finish row",
+      label: "Complete order",
       name: `Finish ${rowName}`,
       icon: Check,
       onSelect: () => handlers.onFinishRow(row),
@@ -121,7 +121,7 @@ export function buildOrderRowActions(
 
   if (row.stage !== "cancelled") {
     actions.push({
-      label: "Cancel row",
+      label: "Cancel order",
       name: `Cancel ${rowName}`,
       icon: Ban,
       destructive: true,

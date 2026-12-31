@@ -94,7 +94,6 @@ const devLotSchema = z.object({
   allocations: z.array(
     z.object({
       orderId: z.string().min(1).max(36),
-      orderLineId: z.string().min(1).max(36),
       cones: z.number().int().nonnegative().nullable(),
     }),
   ),
@@ -125,7 +124,6 @@ const devDeliveryLineSchema = z.object({
   recordId: z.string().min(1).max(36),
   companyId: z.string().min(1).max(36),
   orderId: z.string().min(1).max(36).nullable(),
-  orderLineId: z.string().min(1).max(36).nullable(),
   lotId: z.string().min(1).max(36).nullable(),
   cones: z.number().int().nonnegative().nullable(),
   netKg: z.number().finite().nonnegative(),
@@ -169,10 +167,19 @@ const challanTypeSchema = z.object({
   resetOnFinancialYear: z.boolean(),
 });
 
+const orderNumberingEntrySchema = z.object({
+  prefix: z.string().max(24),
+  suffix: z.string().max(24),
+  resetOnFinancialYear: z.boolean(),
+});
+
+export type DevOrderNumbering = z.infer<typeof orderNumberingEntrySchema>;
+
 export type DevStateSnapshot = {
   masters: { record: MasterRecord; deletedAt: string | null }[];
   colorRecipes: (ColorRecipeRecord & { deletedAt: string | null })[];
   orders: { order: OrderRecord; deletedAt: string | null }[];
+  orderNumbering: Record<string, DevOrderNumbering>;
   orderCounters: Record<string, number>;
   operationRecords: {
     id: string;
@@ -318,8 +325,19 @@ export function validateStateSnapshot(
     }
   }
 
-  // 3. Orders (depend on company).
+  // 3. Orders (depend on company) and order numbering.
   const orders: DevStateSnapshot["orders"] = [];
+  const orderNumbering: Record<string, DevOrderNumbering> = {};
+  if (isObjectRecord(raw.orderNumbering)) {
+    for (const [key, val] of Object.entries(raw.orderNumbering)) {
+      const parsed = orderNumberingEntrySchema.safeParse(val);
+      if (parsed.success && companyIds.has(key)) {
+        orderNumbering[key] = parsed.data;
+      } else {
+        bumpSkip("orderNumbering");
+      }
+    }
+  }
   const orderCounters: Record<string, number> = {};
   if (isObjectRecord(raw.orderCounters)) {
     for (const [key, val] of Object.entries(raw.orderCounters)) {
@@ -346,7 +364,6 @@ export function validateStateSnapshot(
         continue;
       }
       orders.push({ order: parsed.data, deletedAt });
-      bumpCounter(orderCounters, parsed.data.companyId, parsed.data.number + 1);
     }
   }
 
@@ -543,6 +560,7 @@ export function validateStateSnapshot(
       masters,
       colorRecipes,
       orders,
+      orderNumbering,
       orderCounters,
       operationRecords,
       drafts,

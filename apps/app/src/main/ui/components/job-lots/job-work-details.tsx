@@ -1,11 +1,9 @@
 /**
- * Record detail view for a saved `job_work` record: summary, lots with sent
- * vs returned comparison, boxes, returns history (edit & undo), re-dye chain
- * in both directions, print, reopen, assign color/order, and delete with clear
- * refusal message when in use.
+ * Read-first detail view for a saved `job_work` record: same family as the
+ * order and challan views, with per-lot return figures, boxes and returns table.
  */
-import { slashTitle } from "@/ui/components/heading-text";
-import { useMemo, useState } from "react";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
@@ -30,11 +28,16 @@ import {
   NO_CHALLAN_LABEL,
   UNCOUNTED_RETURN_LABEL,
 } from "@kataria-syntex/shared/flow-core";
+import {
+  financialYearDisplay,
+  financialYearLabel,
+} from "@kataria-syntex/shared/print-format";
 import type {
   JobWorkLotStateRecord,
   JobWorkRecord,
   JobWorkReturnRecord,
 } from "@kataria-syntex/shared/job-work-flow";
+import { useChallanTypes } from "@/lib/challan-types";
 import {
   invalidateFlowQueries,
   jobWorkRecordDetailQuery,
@@ -42,8 +45,24 @@ import {
 import { printJobWorkRecord } from "@/lib/operation-print";
 import { registerAccountKey } from "@/lib/query";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import { slashTitle } from "@/ui/components/heading-text";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
+import {
+  RecordFacts,
+  RecordFigures,
+  RecordSection,
+  RecordTable,
+  type RecordColumn,
+  type RecordFact,
+  type RecordFigure,
+} from "@/ui/components/record-view";
+import {
+  SavedBoxTable,
+  savedBoxColumnFlags,
+  type SavedBoxGroup,
+} from "@/ui/components/saved-box-table";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { TareWorking, tareItemText } from "@/ui/components/tare-controls";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
@@ -51,29 +70,13 @@ import { JobWorkDetailsSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { useAccess } from "@/ui/hooks/use-access";
 import {
-  TareWorking,
-  tareItemText,
-  totalTareText,
-} from "@/ui/components/tare-controls";
-import {
   computeBoxMetrics,
   sumBoxMetrics,
   type BoxMetrics,
 } from "@/ui/lib/weight-field";
 import { AssignLotDialog } from "./assign-lot-dialog";
-import {
-  formatQtyPair,
-  formatReturnedQty,
-  formatSentQty,
-  lotLabel,
-  lotStateBadge,
-  lotTitleText,
-} from "./job-work-format";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { lotLabel, lotStateBadge, lotTitleText } from "./job-work-format";
 import { ReturnSheet, useMarkReturned } from "./return-sheet";
-import { SavedBoxTable } from "@/ui/components/saved-box-table";
-import "@/ui/styles/job-work.css";
-import "@/ui/styles/draft-forms.css";
 import "./job-lots.css";
 
 /** A box with nothing weighed and nothing to deduct has no tare to show. */
@@ -109,11 +112,72 @@ function buildChainMaps(lots: readonly JobWorkLotStateRecord[]) {
   return { recordByLotId, forwardBySourceLotId };
 }
 
-function formatChainList(lots: readonly { lotNo: string }[]): string {
-  const names = lots.map((item) => lotLabel(item.lotNo));
-  if (names.length <= 1) return names[0] ?? "";
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+function qtyFigure(
+  label: string,
+  cones: number | null | undefined,
+  kg: number | null | undefined,
+  options?: { danger?: boolean; forceZero?: boolean },
+): RecordFigure {
+  if (cones !== null && cones !== undefined && cones > 0) {
+    return {
+      label,
+      value: fmtInt(cones),
+      sub:
+        kg !== null && kg !== undefined && kg > 0
+          ? `${fmtKg(kg)} kg`
+          : undefined,
+      tone: options?.danger ? "danger" : undefined,
+    };
+  }
+  if (kg !== null && kg !== undefined && kg > 0) {
+    return {
+      label,
+      value: fmtKg(kg),
+      unit: "kg",
+      tone: options?.danger ? "danger" : undefined,
+    };
+  }
+  if (options?.forceZero || cones === 0 || kg === 0) {
+    return { label, value: "0", tone: "muted" };
+  }
+  return { label, value: "-", tone: "muted" };
+}
+
+function goodLotFigure(state: JobWorkLotStateRecord): RecordFigure {
+  if (!state.hasReturn) {
+    return { label: "Good", value: "0", tone: "muted" };
+  }
+  if (
+    !state.counted &&
+    state.returnedCones === null &&
+    state.returnedKg === null
+  ) {
+    return { label: "Good", value: "Not counted", tone: "muted" };
+  }
+  const cones = state.goodCones ?? state.returnedCones;
+  const kg = state.goodKg ?? state.returnedKg;
+  if (!state.counted) {
+    if (cones !== null && cones > 0) {
+      return {
+        label: "Good",
+        value: fmtInt(cones),
+        sub:
+          kg !== null && kg > 0
+            ? `${fmtKg(kg)} kg · Not counted`
+            : "Not counted",
+      };
+    }
+    if (kg !== null && kg > 0) {
+      return {
+        label: "Good",
+        value: fmtKg(kg),
+        unit: "kg",
+        sub: "Not counted",
+      };
+    }
+    return { label: "Good", value: UNCOUNTED_RETURN_LABEL, tone: "muted" };
+  }
+  return qtyFigure("Good", cones, kg, { forceZero: true });
 }
 
 export function JobWorkDetails({
@@ -134,6 +198,7 @@ export function JobWorkDetails({
   onOpenRecord?: (targetRecordId: string) => void;
   onDeleted: () => void;
 }) {
+  const phone = useFormFactor();
   const account = useAuth((state) => registerAccountKey(state.user));
   const access = useAccess("job_work");
   const canViewOrders = useAccess("orders").view;
@@ -142,8 +207,12 @@ export function JobWorkDetails({
     enabled: Boolean(account && companyId && recordId),
   });
 
-  // Resolve backward re-dye sources ("Re-dyed from lot 98 and 101") by exact
-  // `ids` and forward targets ("Sent again as lot 120") by `redyeOf`.
+  const recordForTypes = detailQuery.data?.record ?? known;
+  const typesQuery = useChallanTypes(
+    companyId,
+    recordForTypes?.date ?? "2026-01-01",
+  );
+
   const sourceIds = useMemo(() => {
     const ids = new Set<string>();
     for (const lot of detailQuery.data?.record.lots ?? []) {
@@ -219,7 +288,6 @@ export function JobWorkDetails({
   });
 
   const { confirm, dialog: confirmDialog } = useConfirm();
-  const phone = useFormFactor();
   const oneTapReturn = useMarkReturned(companyId);
   const [returnLotIds, setReturnLotIds] = useState<string[] | null>(null);
   const [assignLot, setAssignLot] = useState<JobWorkLotStateRecord | null>(
@@ -249,13 +317,9 @@ export function JobWorkDetails({
       knownRecord && knownRef
         ? slashTitle(knownRef, knownRecord.jobWorkerName)
         : "Job work";
-    const knownDescription = knownRecord
-      ? `Sent ${fmtDay(knownRecord.date)} · ${fmtInt(knownRecord.totalLots)} ${knownRecord.totalLots === 1 ? "lot" : "lots"} · ${fmtInt(knownRecord.totalBoxes)} ${knownRecord.totalBoxes === 1 ? "box" : "boxes"}`
-      : undefined;
     return (
       <JobWorkDetailsSkeleton
         title={knownTitle}
-        description={knownDescription}
         makeChallan={knownRecord?.makeChallan}
         record={knownRecord}
         onBack={onBack}
@@ -296,6 +360,19 @@ export function JobWorkDetails({
     headingRef ?? NO_CHALLAN_LABEL,
     record.jobWorkerName,
   );
+  const matchingType = record.typeId
+    ? typesQuery.data?.types.find((item) => item.id === record.typeId)
+    : undefined;
+  const financialYear = record.financialYear || financialYearLabel(record.date);
+  const showFinancialYear = Boolean(
+    record.makeChallan && matchingType?.resetOnFinancialYear && financialYear,
+  );
+
+  const singleLot = record.lots.length === 1 ? record.lots[0] : null;
+  const singleOrder =
+    singleLot && singleLot.allocations.length === 1
+      ? singleLot.allocations[0]
+      : null;
 
   const handlePrint = (triplicate = false) => {
     void printJobWorkRecord(record, { triplicate }).catch((error: unknown) => {
@@ -382,131 +459,422 @@ export function JobWorkDetails({
       ]
     : [];
 
-  const actions = (
-    <>
-      {moreItems.length > 0 && (
-        <MoreMenu items={moreItems} label="More job work actions" />
-      )}
-      {access.edit && (
-        <Button onClick={() => onEdit(record, lotStates)}>
-          <PencilLine aria-hidden />
-          Edit
-        </Button>
-      )}
-    </>
-  );
+  const actions =
+    access.edit || moreItems.length > 0 ? (
+      <>
+        {moreItems.length > 0 && (
+          <MoreMenu items={moreItems} label="More job work actions" />
+        )}
+        {access.edit && (
+          <Button onClick={() => onEdit(record, lotStates)}>
+            <PencilLine aria-hidden />
+            Edit
+          </Button>
+        )}
+      </>
+    ) : undefined;
 
   const weights = sumBoxMetrics(
     record.lots.flatMap((lot) =>
       lot.boxes.map((box) => computeBoxMetrics(box, record.tareItems)),
     ),
   );
+  const weighed = weights.grossKg > 0 || record.totalGrossKg !== null;
+  const tareTotalKg = weights.packingTareKg + weights.itemsKg;
+  const tareSub =
+    weights.packingTareKg > 0 && weights.itemsKg > 0
+      ? `Packing ${fmtKg(weights.packingTareKg)} + items ${fmtKg(weights.itemsKg)}`
+      : undefined;
+
+  const figures: RecordFigure[] = weighed
+    ? [
+        {
+          label: "Net weight",
+          value: fmtKg(record.totalNetKg ?? 0),
+          unit: "kg",
+          tone: (record.totalNetKg ?? 0) === 0 ? "muted" : undefined,
+        },
+        {
+          label: "Gross",
+          value: fmtKg(weights.grossKg),
+          unit: "kg",
+          tone: weights.grossKg === 0 ? "muted" : undefined,
+        },
+        {
+          label: "Tare",
+          value: fmtKg(tareTotalKg),
+          unit: "kg",
+          sub: tareSub,
+          tone: tareTotalKg === 0 ? "muted" : undefined,
+        },
+        {
+          label: "Boxes",
+          value: fmtInt(record.totalBoxes),
+          tone: record.totalBoxes === 0 ? "muted" : undefined,
+        },
+        {
+          label: "Cones",
+          value: record.totalCones !== null ? fmtInt(record.totalCones) : "-",
+          tone:
+            record.totalCones === null || record.totalCones === 0
+              ? "muted"
+              : undefined,
+        },
+      ]
+    : [
+        ...(record.totalLots > 1
+          ? [{ label: "Lots", value: fmtInt(record.totalLots) }]
+          : []),
+        {
+          label: "Boxes",
+          value: fmtInt(record.totalBoxes),
+          tone: record.totalBoxes === 0 ? "muted" : undefined,
+        },
+        {
+          label: "Cones",
+          value: record.totalCones !== null ? fmtInt(record.totalCones) : "-",
+          tone:
+            record.totalCones === null || record.totalCones === 0
+              ? "muted"
+              : undefined,
+        },
+      ];
+
+  const singleOrderText = singleOrder
+    ? `${singleOrder.orderNo}${singleOrder.partyName ? ` · ${singleOrder.partyName}` : ""}`
+    : "";
+
+  const facts: RecordFact[] = [
+    ...(record.makeChallan && record.typeName
+      ? [{ label: "Challan type", value: record.typeName }]
+      : []),
+    { label: "Date", value: fmtDay(record.date) },
+    ...(showFinancialYear
+      ? [
+          {
+            label: "Financial year",
+            value: financialYearDisplay(financialYear),
+          },
+        ]
+      : []),
+    ...(singleOrder
+      ? [
+          {
+            label: "Order",
+            value: canViewOrders ? (
+              <Link
+                to={`/orders?task=detail:${encodeURIComponent(singleOrder.orderId)}`}
+                className="record-link"
+              >
+                {singleOrderText}
+              </Link>
+            ) : (
+              singleOrderText
+            ),
+          },
+        ]
+      : []),
+    ...(record.tareItems.length > 0
+      ? [
+          {
+            label: "Tare items",
+            value: record.tareItems.map(tareItemText).join(", "),
+            wide: true,
+          },
+        ]
+      : []),
+    ...(record.deliveryLocationLabel
+      ? [{ label: "Address", value: record.deliveryLocationLabel, wide: true }]
+      : []),
+    ...(record.remarks
+      ? [{ label: "Remarks", value: record.remarks, wide: true }]
+      : []),
+  ];
+
+  const boxGroups: SavedBoxGroup[] = record.lots.map((lot) => ({
+    key: lot.key,
+    lotNo: lot.lotNo,
+    denier: lot.denier,
+    color: lot.colorLabel,
+    boxes: lot.boxes.map((box) => {
+      const metrics = computeBoxMetrics(box, record.tareItems);
+      const net = metrics.netKg;
+      return {
+        key: box.key,
+        boxNo: box.boxNo,
+        packType: box.packType,
+        cones: box.cones,
+        gross: box.grossKg ? fmtKg(Number(box.grossKg)) : "",
+        tare: boxTare(metrics, box.boxNo),
+        net: net === null ? "" : fmtKg(net),
+      };
+    }),
+  }));
+  const sharedBoxFlags = savedBoxColumnFlags(boxGroups);
+
+  const returnColumnsFor = (
+    lot: JobWorkLotStateRecord,
+  ): readonly RecordColumn<JobWorkReturnRecord>[] => [
+    {
+      key: "date",
+      label: "Date",
+      phone: "lead",
+      className: "whitespace-nowrap tabular-nums",
+      cell: (ret) => fmtDay(ret.date),
+    },
+    {
+      key: "good",
+      label: "Good",
+      numeric: true,
+      phone: "tail",
+      cell: (ret) => {
+        if (ret.cones === null && ret.kg === null) {
+          return <span className="record-cell-muted">Not counted</span>;
+        }
+        if (ret.cones === null) return "";
+        const good = fmtInt(Math.max(0, ret.cones - ret.rejectedCones));
+        return phone ? `${good} good` : good;
+      },
+    },
+    {
+      key: "rejected",
+      label: "Rejected",
+      numeric: true,
+      phone: "meta",
+      phoneUnit: "rejected",
+      cell: (ret) =>
+        ret.rejectedCones > 0 ? (
+          <span className="record-cell-danger">
+            {fmtInt(ret.rejectedCones)}
+          </span>
+        ) : (
+          ""
+        ),
+    },
+    {
+      key: "weight",
+      label: "Weight (kg)",
+      numeric: true,
+      phone: "meta",
+      phoneUnit: "kg",
+      cell: (ret) => (ret.kg !== null ? fmtKg(ret.kg) : ""),
+    },
+    {
+      key: "note",
+      label: "Note",
+      phone: "meta",
+      cell: (ret) => ret.note.trim(),
+    },
+    ...(access.edit
+      ? [
+          {
+            key: "actions",
+            label: "Actions",
+            srOnlyLabel: true,
+            numeric: true,
+            className: "record-col-actions",
+            phone: "actions" as const,
+            cell: (ret: JobWorkReturnRecord) => (
+              <div className="record-table-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setEditingReturn({ lotId: lot.id, returnId: ret.id })
+                  }
+                >
+                  <PencilLine aria-hidden />
+                  Edit
+                </Button>
+                {access.remove && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleUndoReturn(lot.lotNo, ret)}
+                  >
+                    <Undo2 aria-hidden />
+                    Undo
+                  </Button>
+                )}
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <WorkPage
       id="job-work-detail"
       width="compact"
       title={heading}
-      description={`Sent ${fmtDay(record.date)} · ${fmtInt(record.totalLots)} ${record.totalLots === 1 ? "lot" : "lots"} · ${fmtInt(record.totalBoxes)} ${record.totalBoxes === 1 ? "box" : "boxes"}`}
       onBack={onBack}
-      actions={access.edit || moreItems.length > 0 ? actions : undefined}
+      actions={actions}
       actionsClassName="job-detail-footer"
+      danger={
+        access.remove ? (
+          <Button variant="destructive-outline" onClick={handleDelete}>
+            <Trash aria-hidden />
+            Delete job work
+          </Button>
+        ) : undefined
+      }
     >
-      <section className="jw-panel job-summary" aria-label="Record summary">
-        <div className="job-summary-head">
-          <div className="job-summary-lead">
-            <span className="job-summary-label">Total sent</span>
-            <div className="job-summary-figure">
-              <span className="job-summary-value">
-                {formatQtyPair(record.totalCones, record.totalNetKg) ?? "-"}
-              </span>
-            </div>
-            {weights.grossKg > 0 && (
-              <p className="text-(length:--text-meta) text-muted-foreground">
-                Gross {fmtKg(weights.grossKg)} · Tare {totalTareText(weights)}{" "}
-                kg
-              </p>
-            )}
-          </div>
-        </div>
-        {(record.tareItems.length > 0 ||
-          record.deliveryLocationLabel ||
-          record.remarks) && (
-          <dl className="job-facts">
-            {record.tareItems.length > 0 && (
-              <div>
-                <dt>Tare items</dt>
-                <dd>{record.tareItems.map(tareItemText).join(", ")}</dd>
-              </div>
-            )}
-            {record.deliveryLocationLabel && (
-              <div>
-                <dt>Address</dt>
-                <dd className="whitespace-pre-wrap wrap-anywhere">
-                  {record.deliveryLocationLabel}
-                </dd>
-              </div>
-            )}
-            {record.remarks && (
-              <div>
-                <dt>Remarks</dt>
-                <dd className="whitespace-pre-wrap wrap-anywhere">
-                  {record.remarks}
-                </dd>
-              </div>
-            )}
-          </dl>
-        )}
-      </section>
+      <RecordFigures label="Job work figures" figures={figures} />
+      <RecordFacts facts={facts} />
 
-      <section className="job-section" aria-label="Lots">
-        <h2 className="section-title">Lots</h2>
-        {record.lots.map((lot) => {
-          const state = stateById.get(lot.id);
-          const badge = state ? lotStateBadge(state) : null;
-          const forwardTargets =
-            chainMaps.forwardBySourceLotId.get(lot.id) ?? [];
+      {record.lots.map((lot, index) => {
+        const state = stateById.get(lot.id);
+        const badge = state ? lotStateBadge(state) : null;
+        const forwardTargets = chainMaps.forwardBySourceLotId.get(lot.id) ?? [];
+        const group = boxGroups[index];
+        const showOrderLinks = !singleOrder;
+        const hasDiff =
+          state?.weightDiffKg !== null &&
+          state?.weightDiffKg !== undefined &&
+          Math.abs(state.weightDiffKg) > 0.0005;
+        const hasMeta =
+          lot.isRedye ||
+          showOrderLinks ||
+          lot.redyeOf.length > 0 ||
+          forwardTargets.length > 0 ||
+          hasDiff;
 
-          return (
-            <article key={lot.key} className="job-batch">
-              <div className="flex flex-wrap items-start justify-between gap-(--space-2)">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-(--space-2)">
-                    <h3 className="sub-title tabular-nums">
-                      {lotTitleText(lot.lotNo, lot.colorLabel, lot.denier)}
-                    </h3>
-                    {badge && (
-                      <Badge variant={badge.variant}>{badge.label}</Badge>
+        const lotFigures: RecordFigure[] = state
+          ? [
+              qtyFigure("Sent", state.sentCones, state.sentKg, {
+                forceZero: true,
+              }),
+              goodLotFigure(state),
+              qtyFigure(
+                "Rejected",
+                state.rejectedCones,
+                state.rejectedKg > 0 ? state.rejectedKg : null,
+                { danger: state.rejectedCones > 0, forceZero: true },
+              ),
+              qtyFigure(
+                "Lost",
+                state.lostCones > 0 ? state.lostCones : null,
+                state.lostKg > 0 ? state.lostKg : null,
+                {
+                  danger: state.lostCones > 0 || state.lostKg > 0,
+                  forceZero: true,
+                },
+              ),
+              state.state === "returned"
+                ? { label: "Still there", value: "0", tone: "muted" }
+                : qtyFigure("Still there", state.pendingCones, state.pendingKg),
+            ]
+          : [];
+
+        return (
+          <RecordSection
+            key={lot.key}
+            title={lotTitleText(lot.lotNo, lot.colorLabel, lot.denier)}
+            aside={
+              badge ? (
+                <Badge variant={badge.variant}>{badge.label}</Badge>
+              ) : null
+            }
+          >
+            {(hasMeta || (state && access.edit)) && (
+              <div className="jw-lot-bar">
+                {hasMeta && (
+                  <div className="jw-lot-links">
+                    {lot.isRedye && lot.redyeOf.length === 0 && (
+                      <span>Re-dye</span>
                     )}
-                    {lot.isRedye && <Badge variant="warning">Re-dye</Badge>}
-                  </div>
-                  <div className="jw-lot-meta-list mt-(--space-1)">
-                    {lot.allocations.length > 0 ? (
-                      lot.allocations.map((alloc) => {
-                        const label = `${alloc.partyName || "Order"} ${alloc.orderNo}${
-                          alloc.cones !== null
-                            ? ` (${fmtInt(alloc.cones)})`
-                            : ""
-                        }`;
-                        return canViewOrders ? (
-                          <Link
-                            key={alloc.orderLineId}
-                            to={`/orders?task=detail:${encodeURIComponent(alloc.orderId)}`}
-                            className="jw-chain-link"
-                          >
-                            {label}
-                          </Link>
-                        ) : (
-                          <span key={alloc.orderLineId}>{label}</span>
-                        );
-                      })
-                    ) : (
-                      <span>No order</span>
+                    {showOrderLinks && (
+                      <span>
+                        {lot.allocations.length > 0
+                          ? lot.allocations.map((alloc, allocIdx) => {
+                              const text = `${alloc.orderNo}${
+                                alloc.partyName ? ` · ${alloc.partyName}` : ""
+                              }${
+                                alloc.cones !== null
+                                  ? ` (${fmtInt(alloc.cones)})`
+                                  : ""
+                              }`;
+                              return (
+                                <Fragment key={alloc.orderId}>
+                                  {allocIdx > 0 && ", "}
+                                  {canViewOrders ? (
+                                    <Link
+                                      to={`/orders?task=detail:${encodeURIComponent(alloc.orderId)}`}
+                                      className="record-link"
+                                    >
+                                      {text}
+                                    </Link>
+                                  ) : (
+                                    text
+                                  )}
+                                </Fragment>
+                              );
+                            })
+                          : "No order"}
+                      </span>
                     )}
+                    {lot.redyeOf.length > 0 && (
+                      <span>
+                        Re-dyed from{" "}
+                        {lot.redyeOf.map((ref, refIdx) => {
+                          const sourceRecId = chainMaps.recordByLotId.get(
+                            ref.lotId,
+                          );
+                          const text = `${lotLabel(ref.lotNo)} (${fmtInt(ref.cones)})`;
+                          return (
+                            <Fragment key={ref.lotId}>
+                              {refIdx > 0 && ", "}
+                              {sourceRecId && onOpenRecord ? (
+                                <button
+                                  type="button"
+                                  className="record-link"
+                                  onClick={() => onOpenRecord(sourceRecId)}
+                                >
+                                  {text}
+                                </button>
+                              ) : (
+                                text
+                              )}
+                            </Fragment>
+                          );
+                        })}
+                      </span>
+                    )}
+                    {forwardTargets.length > 0 && (
+                      <span>
+                        Sent again as{" "}
+                        {forwardTargets.map((target, targetIdx) => (
+                          <Fragment key={target.lotId}>
+                            {targetIdx > 0 && ", "}
+                            {onOpenRecord ? (
+                              <button
+                                type="button"
+                                className="record-link"
+                                onClick={() => onOpenRecord(target.recordId)}
+                              >
+                                {lotLabel(target.lotNo)}
+                              </button>
+                            ) : (
+                              lotLabel(target.lotNo)
+                            )}
+                          </Fragment>
+                        ))}
+                      </span>
+                    )}
+                    {hasDiff &&
+                      state?.weightDiffKg !== null &&
+                      state?.weightDiffKg !== undefined && (
+                        <span className="tabular-nums">
+                          Weight difference {fmtKg(state.weightDiffKg)} kg
+                        </span>
+                      )}
                   </div>
-                </div>
+                )}
                 {state && access.edit && (
-                  <div className="flex flex-wrap gap-(--space-1-5)">
+                  <div className="jw-lot-actions">
                     <Button
                       type="button"
                       variant="outline"
@@ -559,261 +927,35 @@ export function JobWorkDetails({
                   </div>
                 )}
               </div>
+            )}
 
-              {(lot.redyeOf.length > 0 || forwardTargets.length > 0) && (
-                <div className="grid gap-(--space-1)">
-                  {lot.redyeOf.length > 0 && (
-                    <div className="jw-chain-links">
-                      <span>Re-dyed from {formatChainList(lot.redyeOf)}:</span>
-                      {lot.redyeOf.map((ref) => {
-                        const sourceRecId = chainMaps.recordByLotId.get(
-                          ref.lotId,
-                        );
-                        return sourceRecId && onOpenRecord ? (
-                          <button
-                            key={ref.lotId}
-                            type="button"
-                            className="jw-chain-link"
-                            onClick={() => onOpenRecord(sourceRecId)}
-                          >
-                            {lotLabel(ref.lotNo)} ({fmtInt(ref.cones)})
-                          </button>
-                        ) : (
-                          <span key={ref.lotId} className="jw-chain-link">
-                            {lotLabel(ref.lotNo)} ({fmtInt(ref.cones)})
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {forwardTargets.length > 0 && (
-                    <div className="jw-chain-links">
-                      <span>
-                        Sent again as {formatChainList(forwardTargets)}:
-                      </span>
-                      {forwardTargets.map((target) =>
-                        onOpenRecord ? (
-                          <button
-                            key={target.lotId}
-                            type="button"
-                            className="jw-chain-link"
-                            onClick={() => onOpenRecord(target.recordId)}
-                          >
-                            {lotLabel(target.lotNo)}
-                          </button>
-                        ) : (
-                          <span key={target.lotId} className="jw-chain-link">
-                            {lotLabel(target.lotNo)}
-                          </span>
-                        ),
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
+            {state && (
+              <RecordFigures label="Lot summary" figures={lotFigures} />
+            )}
 
-              {state && (
-                <dl className="job-facts jw-lot-facts">
-                  <div>
-                    <dt>Sent</dt>
-                    <dd>{formatSentQty(state)}</dd>
-                  </div>
-                  <div>
-                    <dt>Returned good</dt>
-                    <dd>{formatReturnedQty(state)}</dd>
-                  </div>
-                  <div>
-                    <dt>Rejected</dt>
-                    <dd
-                      className={
-                        state.rejectedCones > 0 ? "jw-bad-ink" : undefined
-                      }
-                    >
-                      {state.rejectedCones > 0
-                        ? formatQtyPair(
-                            state.rejectedCones,
-                            state.rejectedKg > 0 ? state.rejectedKg : null,
-                          )
-                        : "-"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Lost</dt>
-                    <dd>
-                      {state.lostCones > 0 || state.lostKg > 0
-                        ? formatQtyPair(
-                            state.lostCones > 0 ? state.lostCones : null,
-                            state.lostKg > 0 ? state.lostKg : null,
-                          )
-                        : "-"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Still with job worker</dt>
-                    <dd>
-                      {state.state === "returned"
-                        ? "0"
-                        : (formatQtyPair(state.pendingCones, state.pendingKg) ??
-                          "-")}
-                    </dd>
-                  </div>
-                  {state.weightDiffKg !== null && (
-                    <div>
-                      <dt>Weight difference</dt>
-                      <dd>{fmtKg(state.weightDiffKg)} kg</dd>
-                    </div>
-                  )}
-                </dl>
-              )}
+            {group && (
+              <SavedBoxTable
+                label="Boxes"
+                hideLotHead
+                columnFlags={sharedBoxFlags}
+                groups={[group]}
+              />
+            )}
 
-              {phone && (
-                <div className="jw-lot-table-wrap">
-                  <table className="jw-lot-table">
-                    <thead>
-                      <tr>
-                        <th>Box</th>
-                        <th>Cones</th>
-                        <th>Gross kg</th>
-                        <th>Tare kg</th>
-                        <th>Net kg</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lot.boxes.map((box) => {
-                        const metrics = computeBoxMetrics(
-                          box,
-                          record.tareItems,
-                        );
-                        const net = metrics.netKg;
-                        return (
-                          <tr key={box.key}>
-                            <td>
-                              {box.boxNo
-                                ? `${box.packType === "bag" ? "Bag " : ""}${box.boxNo}`
-                                : "-"}
-                            </td>
-                            <td>{box.cones || "-"}</td>
-                            <td>
-                              {box.grossKg ? fmtKg(Number(box.grossKg)) : "-"}
-                            </td>
-                            <td>{boxTare(metrics, box.boxNo) || "-"}</td>
-                            <td className="font-medium">
-                              {net === null ? "-" : fmtKg(net)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {state?.returns && state.returns.length > 0 && (
-                <div className="grid gap-(--space-2)">
-                  <h4 className="job-fact-label">Returns history</h4>
-                  <ul className="jw-return-history">
-                    {state.returns.map((ret) => {
-                      const summary =
-                        ret.cones === null && ret.kg === null
-                          ? UNCOUNTED_RETURN_LABEL
-                          : (formatQtyPair(ret.cones, ret.kg) ??
-                            UNCOUNTED_RETURN_LABEL);
-                      return (
-                        <li key={ret.id} className="jw-return-history-item">
-                          <div className="min-w-0">
-                            <div className="font-medium tabular-nums">
-                              {fmtDay(ret.date)} · {summary}
-                              {ret.rejectedCones > 0 && (
-                                <span className="jw-bad-ink">
-                                  {" "}
-                                  · {fmtInt(ret.rejectedCones)} rejected
-                                </span>
-                              )}
-                            </div>
-                            {ret.note && (
-                              <div className="text-(length:--text-meta) text-muted-foreground">
-                                {ret.note}
-                              </div>
-                            )}
-                          </div>
-                          {access.edit && (
-                            <div className="flex items-center gap-(--space-1-5)">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() =>
-                                  setEditingReturn({
-                                    lotId: lot.id,
-                                    returnId: ret.id,
-                                  })
-                                }
-                              >
-                                <PencilLine aria-hidden />
-                                Edit
-                              </Button>
-                              {access.remove && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() =>
-                                    handleUndoReturn(lot.lotNo, ret)
-                                  }
-                                >
-                                  <Undo2 aria-hidden />
-                                  Undo
-                                </Button>
-                              )}
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </section>
-
-      {!phone && (
-        <section className="job-section" aria-label="Boxes">
-          <h2 className="section-title">Boxes</h2>
-          <SavedBoxTable
-            label="Boxes"
-            groups={record.lots.map((lot) => ({
-              key: lot.key,
-              lotNo: lot.lotNo,
-              denier: lot.denier,
-              color: lot.colorLabel,
-              boxes: lot.boxes.map((box) => {
-                const metrics = computeBoxMetrics(box, record.tareItems);
-                const net = metrics.netKg;
-                return {
-                  key: box.key,
-                  boxNo: box.boxNo,
-                  packType: box.packType,
-                  cones: box.cones,
-                  gross: box.grossKg ? fmtKg(Number(box.grossKg)) : "",
-                  tare: boxTare(metrics, box.boxNo),
-                  net: net === null ? "" : fmtKg(net),
-                };
-              }),
-            }))}
-          />
-        </section>
-      )}
-
-      {access.remove && (
-        <div className="job-detail-danger">
-          <Button variant="destructive-outline" onClick={handleDelete}>
-            <Trash aria-hidden />
-            Delete job work
-          </Button>
-        </div>
-      )}
+            {state && state.returns && state.returns.length > 0 && (
+              <div className="grid gap-(--space-2)">
+                <h3 className="sub-title">Returns</h3>
+                <RecordTable
+                  label="Returns"
+                  columns={returnColumnsFor(state)}
+                  rows={state.returns}
+                  rowKey={(ret) => ret.id}
+                />
+              </div>
+            )}
+          </RecordSection>
+        );
+      })}
 
       {oneTapReturn.sheet}
       {returnLotIds && (

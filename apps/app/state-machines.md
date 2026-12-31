@@ -42,12 +42,12 @@ The order is written as a comment on the function and is load-bearing: user chan
 
 Two writes that touch the same firm's operations must not interleave, so firm-scoped writes take a `companies` row lock first. The lock is not universal; the table below records what each path actually locks, verified against the code.
 
-| Write path               | First lock                                                                                                    | Then                    |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Operation register write | `companies` row via `lockOperationCompany` in [operation-records.ts](src/server/modules/operation-records.ts) | `operation_records`     |
-| Order create             | `companies` row, then `order_sequences` in [orders-actions.ts](src/server/modules/orders-actions.ts)          | `orders`, `order_lines` |
-| Order update and status  | `orders` row via `lockedOrder`                                                                                | `order_lines`           |
-| Master save              | the master row, when editing an existing record                                                               | children                |
+| Write path               | First lock                                                                                                    | Then                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Operation register write | `companies` row via `lockOperationCompany` in [operation-records.ts](src/server/modules/operation-records.ts) | `operation_records`   |
+| Order create             | `companies` row, then the order counter in [orders-actions.ts](src/server/modules/orders-actions.ts)          | `orders`              |
+| Order update and status  | `orders` row via `lockedOrder`                                                                                | linked lots and lines |
+| Master save              | the master row, when editing an existing record                                                               | children              |
 
 Order edits therefore serialize on the order row rather than the firm row. That is correct for its own invariant, and no path may assume a firm lock it did not take.
 
@@ -73,9 +73,8 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 2      | Operation reference           | explicit | `stock_operations.state`                                                                                            | absent, pending, committed                                                        |
 | 2      | Caller-visible save outcome   | derived  | [stock-operation.ts](src/server/lib/stock-operation.ts)                                                             | `unknown`, `not_saved`, `committed`, `conflict`, `expired`                        |
 | 2      | Recycle bin item              | implicit | `deleted_at` (per firm for orders and operations; shared for masters and Color recipes)                             | live, binned                                                                      |
-| 3      | Order                         | explicit | `orders.status`                                                                                                     | `open`, `in_progress`, `completed`, `cancelled`                                   |
-| 3      | Order line                    | explicit | `order_lines.status`                                                                                                | `open`, `in_progress`, `completed`, `cancelled`                                   |
-| 3      | Order number                  | implicit | `order_sequences.next_number`                                                                                       | next, consumed                                                                    |
+| 3      | Order                         | explicit | `orders.status`                                                                                                     | `open`, `completed`, `cancelled`                                                  |
+| 3      | Order number                  | implicit | `operation_sequences` series `ORDER`                                                                                | next, consumed                                                                    |
 | 3      | Operation record              | implicit | `operation_records.deleted_at`                                                                                      | live, binned, restored                                                            |
 | 3      | Job Work Challan close        | implicit | `job_work_send` record `closedManually`                                                                             | open, closed                                                                      |
 | 3      | Challan type number           | implicit | `operation_sequences`                                                                                               | next, consumed, reset at financial year                                           |
@@ -329,72 +328,67 @@ stateDiagram-v2
 
 ### Recycle bin per-entity lifecycle
 
-Orders and operation records use the active firm's Recycle bin over `deleted_at`; `recycleBinCriteriaSchema` requires the active firm `company` id in [recycle-bin.ts](../../packages/shared/src/recycle-bin.ts). Deleted masters (`company`, `party`, `quality`, `color`, `tare_item`) and Color recipes stay shared across firms and list with `companyName: null`. `RECYCLE_RETENTION_MS` is 30 days and lives in [recycle-bin.ts](src/server/modules/recycle-bin.ts).
+Orders and operation records use the active firm's Recycle bin over `deleted_at`; `recycleBinCriteriaSchema` requires the active firm `company` id in [recycle-bin.ts](../../packages/shared/src/recycle-bin.ts). Deleted masters (`company`, `party`, `quality`, `color`, `tare_item`) and Color recipes stay shared across firms and list with `companyName: null`. `RECYCLE_RETENTION_MS` is 30 days and lives in the same file. `purgeRecycleBin` in [recycle-maintenance.ts](src/server/lib/recycle-maintenance.ts) deletes older rows in the daily maintenance run.
 
-| Entity             | Table                      | Scope               | Protected when |
-| ------------------ | -------------------------- | ------------------- | -------------- |
-| `order`            | `orders` and `order_lines` | active firm         | never          |
-| `challan`          | `operation_records`        | active firm         | never          |
-| `job_work_send`    | `operation_records`        | active firm         | never          |
-| `job_work_receive` | `operation_records`        | active firm         | never          |
-| `company`          | `companies`                | shared across firms | never          |
-| `party`            | `parties`                  | shared across firms | never          |
-| `quality`          | `qualities`                | shared across firms | never          |
-| `color`            | `colors`                   | shared across firms | never          |
-| `tare_item`        | `tare_items`               | shared across firms | never          |
-| `color_recipe`     | `color_recipes`            | shared across firms | never          |
+| Entity             | Table               | Scope               | Protected when |
+| ------------------ | ------------------- | ------------------- | -------------- |
+| `order`            | `orders`            | active firm         | never          |
+| `challan`          | `operation_records` | active firm         | never          |
+| `job_work_send`    | `operation_records` | active firm         | never          |
+| `job_work_receive` | `operation_records` | active firm         | never          |
+| `company`          | `companies`         | shared across firms | never          |
+| `party`            | `parties`           | shared across firms | never          |
+| `quality`          | `qualities`         | shared across firms | never          |
+| `color`            | `colors`            | shared across firms | never          |
+| `tare_item`        | `tare_items`        | shared across firms | never          |
+| `color_recipe`     | `color_recipes`     | shared across firms | never          |
 
-| From   | To     | Trigger | Guard                                                                                        |
-| ------ | ------ | ------- | -------------------------------------------------------------------------------------------- |
-| live   | binned | delete  | row update in one transaction; master delete sets `deleted_at`                               |
-| binned | live   | restore | signed-in account, row locked and 30-day cutoff checked; active firm for firm-scoped entries |
+| From   | To     | Trigger           | Guard                                                                                                    |
+| ------ | ------ | ----------------- | -------------------------------------------------------------------------------------------------------- |
+| live   | binned | delete            | row update in one transaction; master delete sets `deleted_at`                                           |
+| binned | live   | restore           | signed-in account, row locked and 30-day cutoff checked; active firm for firm-scoped entries             |
+| binned | gone   | daily maintenance | past the 30-day cutoff and named by no other record; a challan takes its lots, returns and lines with it |
 
 - Deleting the last active company returns `409 last_company_delete`; restoring a company brings back its linked operational records.
 - Restoring a master rechecks active duplicate names (`409 master_name_taken`); restoring a color recipe rechecks an active Denier and Color and the duplicate pair (`409 color_recipe_taken`).
 
 ## Domain 3 - Orders, operation registers, masters and diagnostics
 
-### Order and line status
+### Order status
 
-`orders.status` and `order_lines.status` share one vocabulary: `open`, `in_progress`, `completed`, `cancelled`.
+An order is one yarn for one party. `orders.status` is `open`, `completed` or `cancelled`.
 
-- `deriveOrderStatus` in [orders-core.ts](../../packages/shared/src/orders-core.ts) computes the order status from its lines. The server never invents one.
-- A line may only leave `completed` or `cancelled` through a status action, which is why an update that drops such a line is a transition rather than an edit.
+| From                     | To          | Trigger                                                 | Guard                                                 |
+| ------------------------ | ----------- | ------------------------------------------------------- | ----------------------------------------------------- |
+| none                     | `open`      | create, up to 50 orders in one transaction              | firm lock, numbers taken before the rows are inserted |
+| `open`, `cancelled`      | `completed` | status action, or a delivery challan that completes it  | matching firm and revision for the action             |
+| `open`, `completed`      | `cancelled` | status action, optional reason                          | matching firm and revision                            |
+| `completed`, `cancelled` | `open`      | reopen, or the challan that completed it no longer does | matching firm and revision for the action             |
+
+- Asking for the status it already has rejects with `invalid_order_transition`.
+- `finished_by` names the delivery challan that completed the order. A manual status change clears it.
 - `status_changed_at` records the last real status change, not the last save.
-
-| Situation                                                   | Action in `changeOrderStatus`    | Line changes                                                                                                                              | Guard and resulting order status                                                                                                        |
-| ----------------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| none                                                        | create                           | lines start `open`                                                                                                                        | number allocated before lines are inserted                                                                                              |
-| any order with at least one `open` line                     | target `in_progress`             | each `open` line starts; closed lines stay unchanged                                                                                      | matching firm and revision; status derives from mixed lines                                                                             |
-| any order with at least one `open` or `in_progress` line    | target `completed`               | each `open` and `in_progress` line completes; existing closed lines stay unchanged                                                        | optional reason; status derives from all lines, including mixed completed and cancelled lines                                           |
-| any order with at least one non-cancelled line              | target `cancelled`               | cancel selected lines                                                                                                                     | optional reason; `cancelScope: "all"` cancels every non-cancelled line, while `"remaining"` cancels only `open` and `in_progress` lines |
-| order with any `completed` line                             | target `cancelled`               | requires explicit `cancelScope`; leaving completed lines under `"remaining"` can derive `completed`, while `"all"` can derive `cancelled` | lack of scope rejects with `invalid_order_transition`                                                                                   |
-| any order with at least one `completed` or `cancelled` line | target `open`, the reopen action | every `completed` and `cancelled` line reopens; `in_progress` lines stay unchanged                                                        | status becomes `open` when no `in_progress` line remains, otherwise it stays `in_progress`                                              |
-| one identified line                                         | line-level status action         | that line alone changes; it may not already have the target status                                                                        | a completed line cannot be cancelled by a line-level action; use order-level cancellation with a scope                                  |
-
-An order-level action with no eligible line rejects with `invalid_order_transition`. Every status action locks the order, checks its revision and derives `orders.status` through `deriveOrderStatus`; none trusts a client-supplied overall status. Completion and cancellation reasons are optional. Manual actions on Orders stay allowed with pending weight remaining; completing or cancelling with pending weight asks for UI confirmation showing the pending weight, while reopening moves the order back to Open directly without a pending-weight confirmation. Closing or reopening a Job Work Challan with pending weight asks for UI confirmation showing the pending weight. No pending-weight guard blocks an order status transition ([spec.md](spec.md#orders-job-work-and-challans)).
+- Pending weight never blocks a status change on the server. The screen asks first ([spec.md](spec.md#orders-job-work-and-challans)).
+- `stage` and the progress columns on the row are stored results of its lots and deliveries, rewritten by `recalculateOrderProgress` in the same transaction.
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> Open : create with open lines
-  Open --> InProgress : start an open line
-  Open --> Completed : complete all open lines
-  InProgress --> Completed : complete remaining lines or cancel remaining beside a completed line
-  Open --> Cancelled : cancel all non-cancelled lines, optional reason
-  InProgress --> Cancelled : cancel all non-cancelled lines, optional reason
-  Completed --> Cancelled : cancel all with completed-line scope
-  Completed --> Open : reopen closed lines
-  Cancelled --> Open : reopen closed lines
-  InProgress --> InProgress : reopen closed lines while another line stays in progress
-  Open --> Open : line edit keeps derived status
-  Completed --> Completed : line edit keeps derived status
-  Cancelled --> Cancelled : line edit keeps derived status
+  [*] --> Open : create
+  Open --> Completed : complete
+  Open --> Cancelled : cancel
+  Completed --> Cancelled : cancel
+  Cancelled --> Completed : complete
+  Completed --> Open : reopen
+  Cancelled --> Open : reopen
 ```
 
 ### Order numbering
 
-`order_sequences.next_number` is a per-firm counter, locked before it is read inside the create transaction. Numbers are never reused on cancel or delete, and binned orders are ignored by the duplicate warning. Order update, status and delete mutations check the active firm id against `orders.company_id`.
+- `order_numbering` holds a firm's prefix, suffix and yearly restart. A firm without a row uses `ORD` with no suffix and no restart.
+- The counter is the `ORDER` series in `operation_sequences`, with the same two buckets as [Challan type numbering](#challan-type-numbering). `takeOrderNumbers` takes a run of numbers under the firm lock, so two saves never share one.
+- `orders.order_no` keeps the number as it was made. Changing the settings compares the new format with every order, Recycle bin included, and rejects with `order_number_used` when it would repeat one.
+- Order update, status and delete check the active firm id against `orders.company_id`.
 
 ### Operation records
 

@@ -1,19 +1,26 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
-test("wide Order items table shows units in headings and aligns every control", async ({
+test("wide New order table shows units in headings, fits 1440px and aligns every control", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "Wide entry tables only");
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/orders");
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const table = page.locator(".order-entry-table");
   await expect(table).toBeVisible();
   const headers = table.locator("thead th:visible");
-  await expect(headers.nth(3)).toHaveText("Cones");
-  await expect(headers.nth(4)).toHaveText("Rough weight (kg)");
-  await expect(headers.nth(5)).toHaveText("Job worker");
+  await expect(headers.nth(0)).toHaveText("No.");
+  await expect(headers.nth(1)).toHaveText("Party");
+  await expect(headers.nth(2)).toHaveText("Address");
+  await expect(headers.nth(3)).toHaveText("Denier / quality");
+  await expect(headers.nth(4)).toHaveText("Color");
+  await expect(headers.nth(5)).toHaveText("Cones");
+  await expect(headers.nth(6)).toHaveText("Rough weight (kg)");
+  await expect(headers.nth(7)).toHaveText("Job worker");
+  await expect(headers.nth(8)).toHaveText("Delivery date");
   await expect(
     table.getByRole("columnheader", { name: "Item note" }),
   ).toHaveCount(0);
@@ -43,8 +50,8 @@ test("wide Order items table shows units in headings and aligns every control", 
   });
   expect(geometry.cellLefts).toEqual(geometry.headerLefts);
   expect(geometry.scroll).toBeLessThanOrEqual(geometry.wrap + 1);
-  await expect(page.getByLabel("Cones")).toHaveValue("");
-  await expect(page.getByLabel("Rough weight")).toHaveValue("");
+  await expect(page.getByLabel(/^Cones,/)).toHaveValue("");
+  await expect(page.getByLabel(/^Rough weight,/)).toHaveValue("");
 });
 
 /** What a person would notice on a wide entry table: width, headings, hints. */

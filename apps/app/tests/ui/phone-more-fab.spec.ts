@@ -177,7 +177,7 @@ test("phone: the More circle never overlaps its neighbours on Challans", async (
       `${where}: More sits left of the capsule`,
     ).toBeGreaterThanOrEqual(more.right);
     expect(geometry.moreHit, `${where}: the More center tap hits More`).toMatch(
-      /^More challan actions$/,
+      /^Challan settings$/,
     );
     expect(geometry.capsuleLabel, `${where}: phone action label`).toBe(label);
     if (filter) {
@@ -248,7 +248,7 @@ test("phone: the More circle stays put behind the scrim when the drawer opens an
   expect(
     (await moreVisibility(page))?.hit,
     "More is covered by the open menu or scrim",
-  ).not.toBe("More challan actions");
+  ).not.toBe("Challan settings");
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect
@@ -346,7 +346,7 @@ test("phone: the More circle stays clear of the Filter circle in the boot frame 
   expect(
     geometry.filterHit,
     "boot frame: More never covers the Filter center",
-  ).not.toBe("More challan actions");
+  ).not.toBe("Challan settings");
   chunk.release();
   await page.unroute("**/assets/challans-*.js");
 
@@ -371,7 +371,7 @@ test("phone: the More circle stays clear of the Filter circle in the boot frame 
     "error: More sits clear of the Filter circle",
   ).toBeGreaterThanOrEqual(geometry.filter!.right);
   expect(geometry.moreHit, "error: the More center tap hits More").toBe(
-    "More challan actions",
+    "Challan settings",
   );
   expect(geometry.capsuleLabel, "error: phone action label").toBe(
     "New challan",

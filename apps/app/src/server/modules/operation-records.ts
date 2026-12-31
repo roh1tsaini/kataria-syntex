@@ -12,6 +12,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
+import { RECYCLE_RETENTION_MS } from "@kataria-syntex/shared/recycle-bin";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
@@ -22,7 +23,6 @@ import {
 } from "@kataria-syntex/shared/challan";
 import { DC_BOX_COUNTER, LOT_COUNTER } from "@kataria-syntex/shared/flow-core";
 import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
-import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type {
   ChallanRegisterRecord,
   ChallanSave,
@@ -43,7 +43,6 @@ import {
   deliveryLines,
   jobWorkLots,
   operationRecords,
-  orderLines,
   orders,
   parties,
 } from "../db/schema";
@@ -71,16 +70,14 @@ import { historyActor, recordHistory, type HistoryRecord } from "./history";
 import { jobWorkHistory, jobWorkTitle } from "./job-work-history";
 import {
   assertJobWorkRecordDeletable,
-  recalculateOrderLineProgress,
-  reopenLinesFinishedBy,
-  syncChallanFinishedLines,
+  recalculateOrderProgress,
+  reopenOrdersFinishedBy,
+  syncChallanFinishedOrders,
   syncDeliveryLinesDeletion,
   syncJobWorkLotsDeletion,
 } from "./job-work-flow";
 
 type Row = typeof operationRecords.$inferSelect;
-
-const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const recordSchemas = {
   challan: challanRecordSchema,
@@ -439,46 +436,21 @@ async function addMissingOrderNames(
   rows: ChallanRecord["rows"],
   names: Map<string, string>,
 ): Promise<void> {
-  const lineIds = [
-    ...new Set(
-      rows.flatMap((row) =>
-        row.orderLineId && !names.has(row.orderLineId) ? [row.orderLineId] : [],
-      ),
-    ),
-  ];
-  if (lineIds.length) {
-    const found = await tx
-      .select({
-        id: orderLines.id,
-        position: orderLines.position,
-        number: orders.number,
-      })
-      .from(orderLines)
-      .innerJoin(orders, eq(orders.id, orderLines.orderId))
-      .where(inArray(orderLines.id, lineIds));
-    for (const line of found) names.set(line.id, orderRowName(line));
-  }
   const orderIds = [
     ...new Set(
       rows.flatMap((row) =>
-        !row.orderLineId && row.orderId && !names.has(row.orderId)
-          ? [row.orderId]
-          : [],
+        row.orderId && !names.has(row.orderId) ? [row.orderId] : [],
       ),
     ),
   ];
   if (orderIds.length) {
     const found = await tx
-      .select({ id: orders.id, number: orders.number })
+      .select({ id: orders.id, orderNo: orders.orderNo })
       .from(orders)
       .where(inArray(orders.id, orderIds));
-    for (const order of found)
-      names.set(order.id, formatOrderNumber(order.number));
+    for (const order of found) names.set(order.id, order.orderNo);
   }
 }
-
-const orderRowName = (line: { number: number; position: number }) =>
-  `${formatOrderNumber(line.number)} row ${line.position + 1}`;
 
 async function lockOperationCompany(tx: Transaction, company: string) {
   const [knownCompany] = await tx
@@ -532,7 +504,7 @@ export function saveOperationRecord(
         let record: OperationRecord;
         let pendingDeliveryRows: (typeof deliveryLines.$inferInsert)[] | null =
           null;
-        let pendingFinishLineIds: string[] | null = null;
+        let pendingFinishOrderIds: string[] | null = null;
         const history: HistoryRecord[] = [];
         const old = previous;
         const fields = save.input.fields;
@@ -557,13 +529,6 @@ export function saveOperationRecord(
             fields.rows.flatMap((row) => (row.orderId ? [row.orderId] : [])),
           ),
         ];
-        const rowLineIds = [
-          ...new Set(
-            fields.rows.flatMap((row) =>
-              row.orderLineId ? [row.orderLineId] : [],
-            ),
-          ),
-        ];
         const rowLotIds = [
           ...new Set(
             fields.rows.flatMap((row) => (row.lotId ? [row.lotId] : [])),
@@ -576,7 +541,7 @@ export function saveOperationRecord(
             .select({
               id: orders.id,
               partyId: orders.partyId,
-              number: orders.number,
+              orderNo: orders.orderNo,
             })
             .from(orders)
             .where(
@@ -594,37 +559,7 @@ export function saveOperationRecord(
               throw new RegisterError("invalid_request", 400);
             }
             orderPartyMap.set(o.id, o.partyId);
-            orderNames.set(o.id, formatOrderNumber(o.number));
-          }
-        }
-        const lineToOrderMap = new Map<string, string>();
-        if (rowLineIds.length) {
-          const lineRows = await tx
-            .select({
-              id: orderLines.id,
-              orderId: orderLines.orderId,
-              partyId: orders.partyId,
-              position: orderLines.position,
-              number: orders.number,
-            })
-            .from(orderLines)
-            .innerJoin(orders, eq(orders.id, orderLines.orderId))
-            .where(
-              and(
-                inArray(orderLines.id, rowLineIds),
-                eq(orders.companyId, company),
-                isNull(orders.deletedAt),
-              ),
-            );
-          if (lineRows.length !== rowLineIds.length) {
-            throw new RegisterError("invalid_request", 400);
-          }
-          for (const l of lineRows) {
-            if (l.partyId !== fields.partyId) {
-              throw new RegisterError("invalid_request", 400);
-            }
-            lineToOrderMap.set(l.id, l.orderId);
-            orderNames.set(l.id, orderRowName(l));
+            orderNames.set(o.id, o.orderNo);
           }
         }
         const lotNoMap = new Map<string, string>();
@@ -648,18 +583,9 @@ export function saveOperationRecord(
         const numberedRows = [];
         const autoLotByKey = new Map<string, string>();
         for (const row of fields.rows) {
-          let orderId = row.orderId ?? null;
-          const orderLineId = row.orderLineId ?? null;
+          const orderId = row.orderId ?? null;
           const lotId = row.lotId ?? null;
-          if (orderLineId) {
-            const ownerOrderId = lineToOrderMap.get(orderLineId);
-            if (!ownerOrderId) throw new RegisterError("invalid_request", 400);
-            if (orderId && orderId !== ownerOrderId) {
-              throw new RegisterError("invalid_request", 400);
-            }
-            orderId = ownerOrderId;
-          }
-          if (orderId && !orderPartyMap.has(orderId) && !orderLineId) {
+          if (orderId && !orderPartyMap.has(orderId)) {
             throw new RegisterError("invalid_request", 400);
           }
           let lotNo = row.lotNo.trim();
@@ -694,7 +620,6 @@ export function saveOperationRecord(
             boxNo,
             lotNo,
             orderId,
-            orderLineId,
             lotId,
             lotKey: null,
           });
@@ -740,13 +665,12 @@ export function saveOperationRecord(
             recordId,
             companyId: company,
             orderId: row.orderId,
-            orderLineId: row.orderLineId,
             lotId: row.lotId,
             cones: row.cones ? Number(row.cones) : null,
             netKg: computedWeights[idx]?.netKg ?? 0,
             deletedAt: null,
           }));
-          pendingFinishLineIds = save.input.finishLineIds ?? [];
+          pendingFinishOrderIds = save.input.finishOrderIds ?? [];
         }
         const values = {
           date: record.date,
@@ -766,7 +690,7 @@ export function saveOperationRecord(
         if (pendingDeliveryRows !== null) {
           const prevDeliveryRows = id
             ? await tx
-                .select({ orderLineId: deliveryLines.orderLineId })
+                .select({ orderId: deliveryLines.orderId })
                 .from(deliveryLines)
                 .where(eq(deliveryLines.recordId, recordId))
             : [];
@@ -776,32 +700,27 @@ export function saveOperationRecord(
           if (pendingDeliveryRows.length) {
             await tx.insert(deliveryLines).values(pendingDeliveryRows);
           }
-          const deliveryLineIds = [
+          const deliveryOrderIds = [
             ...new Set([
               ...prevDeliveryRows.flatMap((row) =>
-                row.orderLineId ? [row.orderLineId] : [],
+                row.orderId ? [row.orderId] : [],
               ),
               ...pendingDeliveryRows.flatMap((row) =>
-                row.orderLineId ? [row.orderLineId] : [],
+                row.orderId ? [row.orderId] : [],
               ),
             ]),
           ];
-          if (deliveryLineIds.length) {
-            await recalculateOrderLineProgress(
-              tx,
-              company,
-              deliveryLineIds,
-              now,
-            );
+          if (deliveryOrderIds.length) {
+            await recalculateOrderProgress(tx, company, deliveryOrderIds, now);
           }
         }
-        if (pendingFinishLineIds !== null) {
+        if (pendingFinishOrderIds !== null) {
           history.push(
-            ...(await syncChallanFinishedLines(
+            ...(await syncChallanFinishedOrders(
               tx,
               company,
               recordId,
-              pendingFinishLineIds,
+              pendingFinishOrderIds,
               now,
             )),
           );
@@ -940,7 +859,7 @@ export function changeOperationDeletion(
     } else if (kind === "challan") {
       await syncDeliveryLinesDeletion(tx, id, company, edit ? now : null, now);
       if (edit) {
-        history.push(...(await reopenLinesFinishedBy(tx, company, id, now)));
+        history.push(...(await reopenOrdersFinishedBy(tx, company, id, now)));
       }
     }
     await recordHistory(tx, historyActor(auth), history);

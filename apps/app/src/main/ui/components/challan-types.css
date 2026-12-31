@@ -1,26 +1,4 @@
-/* Challan types: the firm's own list, and the form that sets one up. */
-.challan-type-next {
-  display: grid;
-  flex: none;
-  justify-items: end;
-  text-align: end;
-}
-
-.challan-type-next-label {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-}
-
-.challan-type-next-value {
-  color: var(--foreground);
-  font-size: var(--text-body);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  line-height: var(--leading-body);
-  overflow-wrap: anywhere;
-}
-
+/* Challan types: the form that sets one up. */
 .challan-type-text {
   display: grid;
   min-width: 0;
@@ -66,4 +44,22 @@
   font-weight: 600;
   line-height: var(--leading-heading);
   overflow-wrap: anywhere;
+}
+
+/* Fixed column widths keep the skeleton and loaded rows aligned. */
+.record-table:has(.challan-type-col-name) {
+  table-layout: fixed;
+}
+
+.challan-type-col-name {
+  width: 46%;
+}
+
+.challan-type-col-type {
+  width: 26%;
+}
+
+.challan-type-col-actions {
+  width: 5.5rem;
+  white-space: nowrap;
 }

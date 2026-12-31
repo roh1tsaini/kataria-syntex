@@ -10,29 +10,28 @@ const operationHeaders = {
   "X-Operation-Created-At": new Date().toISOString(),
 };
 
-const line = {
+const entry = {
+  partyId: "party",
+  deliveryLocationId: null,
   denier: "120D",
   colorId: null,
+  jobWorkerId: null,
   targetKg: null,
   targetCones: null,
+  dueDate: null,
+  notes: null,
 };
 const order = {
   companyId: "company",
-  partyId: "party",
   date: "2026-11-22",
-  lines: [line],
+  orders: [entry],
 };
 const updateBody = {
+  ...entry,
   date: "2026-11-22",
-  dueDate: null,
-  partyId: "party",
-  deliveryLocationId: null,
-  notes: null,
-  lines: [line],
   revision: 1,
 };
 const statusBody = {
-  target: "order",
   status: "completed",
   reason: null,
   revision: 1,
@@ -93,17 +92,23 @@ function authorityReply(query: string, userId: string): Response | null {
 
 describe("orders route validation", () => {
   test.each([
-    ["due date before order", { ...order, dueDate: "2026-11-21" }],
-    ["client line id", { ...order, lines: [{ ...line, id: "client" }] }],
-    ["empty lines", { ...order, lines: [] }],
+    [
+      "due date before order",
+      { ...order, orders: [{ ...entry, dueDate: "2026-11-21" }] },
+    ],
+    ["client order id", { ...order, orders: [{ ...entry, id: "client" }] }],
+    ["empty orders", { ...order, orders: [] }],
     [
       "excess kg precision",
-      { ...order, lines: [{ ...line, targetKg: 1.0001 }] },
+      { ...order, orders: [{ ...entry, targetKg: 1.0001 }] },
     ],
-    ["zero kg", { ...order, lines: [{ ...line, targetKg: 0 }] }],
-    ["negative kg", { ...order, lines: [{ ...line, targetKg: -1 }] }],
-    ["zero cones", { ...order, lines: [{ ...line, targetCones: 0 }] }],
-    ["fractional cones", { ...order, lines: [{ ...line, targetCones: 1.5 }] }],
+    ["zero kg", { ...order, orders: [{ ...entry, targetKg: 0 }] }],
+    ["negative kg", { ...order, orders: [{ ...entry, targetKg: -1 }] }],
+    ["zero cones", { ...order, orders: [{ ...entry, targetCones: 0 }] }],
+    [
+      "fractional cones",
+      { ...order, orders: [{ ...entry, targetCones: 1.5 }] },
+    ],
   ])("rejects %s before business SQL", async (_name, body) => {
     const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
       sessionReply(),
@@ -143,7 +148,7 @@ describe("orders route validation", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  test("reads operation receipts for any signed-in user", async () => {
+  test("reads operation receipts and rejects corrupt receipts with 500", async () => {
     const transport = spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(sessionReply())
       .mockResolvedValueOnce(emptyReply());
@@ -155,6 +160,31 @@ describe("orders route validation", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "unknown" });
     expect(transport).toHaveBeenCalledTimes(2);
+
+    spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(sessionReply())
+      .mockResolvedValueOnce(
+        rowReply({
+          user_id: "user",
+          id: "b2877f59-9bea-4606-9444-6c830c821817",
+          created_at: operationHeaders["X-Operation-Created-At"],
+          expires_at: operationHeaders["X-Operation-Created-At"],
+          scope: "order_create",
+          request_hash: "hash",
+          state: "committed",
+          result_version: 1,
+          result: JSON.stringify({ order: { id: "old", lines: [] } }),
+        }),
+      );
+    const corruptReceipt = await app.request(
+      "/api/orders/operations/b2877f59-9bea-4606-9444-6c830c821817",
+      { headers },
+      databaseEnv,
+    );
+    expect(corruptReceipt.status).toBe(500);
+    expect(await corruptReceipt.json()).toEqual({
+      error: "internal_server_error",
+    });
   });
 
   test("reads slim picker options", async () => {
@@ -166,6 +196,7 @@ describe("orders route validation", () => {
             rows: [
               [
                 "order-1",
+                "ORD-7",
                 "7",
                 "2026-11-22",
                 null,
@@ -173,10 +204,12 @@ describe("orders route validation", () => {
                 "Customer",
                 "75D",
                 "color-1",
+                "Red",
               ],
             ],
             types: [
               { name: "id", type: "VARCHAR" },
+              { name: "order_no", type: "VARCHAR" },
               { name: "number", type: "INT" },
               { name: "date", type: "VARCHAR" },
               { name: "due_date", type: "VARCHAR" },
@@ -184,6 +217,7 @@ describe("orders route validation", () => {
               { name: "name", type: "VARCHAR" },
               { name: "denier", type: "VARCHAR" },
               { name: "color_id", type: "VARCHAR" },
+              { name: "color_name", type: "VARCHAR" },
             ],
             rowsAffected: 0,
           },
@@ -200,16 +234,112 @@ describe("orders route validation", () => {
       orders: [
         {
           id: "order-1",
-          number: 7,
+          orderNo: "ORD-7",
           partyId: "party",
           partyName: "Customer",
-          firstLine: { denier: "75D", colorId: "color-1" },
+          denier: "75D",
+          colorId: "color-1",
+          colorName: "Red",
         },
       ],
       nextCursor: null,
       prevCursor: null,
     });
     expect(transport).toHaveBeenCalledTimes(2);
+  });
+
+  test("reads order numbering with default prefix when unconfigured", async () => {
+    const transport = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(sessionReply())
+      .mockResolvedValueOnce(emptyReply())
+      .mockResolvedValueOnce(emptyReply())
+      .mockResolvedValueOnce(emptyReply());
+    const response = await app.request(
+      "/api/orders/numbering?company=company",
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      prefix: "ORD",
+      suffix: "",
+      resetOnFinancialYear: false,
+      nextNumber: 1,
+      nextOrderNo: "ORD-1",
+    });
+    expect(transport).toHaveBeenCalledTimes(4);
+  });
+
+  test("uses date query on GET /api/orders/numbering for financial year lookup and rejects invalid dates", async () => {
+    const transport = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(sessionReply())
+      .mockResolvedValueOnce(emptyReply())
+      .mockResolvedValueOnce(rowReply({ next_number: 3 }))
+      .mockResolvedValueOnce(
+        rowReply({
+          company_id: "company",
+          prefix: "PO-",
+          suffix: "",
+          reset_on_financial_year: 1,
+          updated_at: "2026-11-01T00:00:00.000Z",
+        }),
+      );
+    const response = await app.request(
+      "/api/orders/numbering?company=company&date=2027-04-01",
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      prefix: "PO-",
+      suffix: "",
+      resetOnFinancialYear: true,
+      nextNumber: 3,
+      nextOrderNo: "PO-3",
+    });
+    const yearQuery = String(transport.mock.calls[2]?.[1]?.body ?? "");
+    expect(yearQuery).toContain("2027-28");
+
+    transport.mockResolvedValueOnce(sessionReply());
+    const bad = await app.request(
+      "/api/orders/numbering?company=company&date=2027-13-40",
+      { headers },
+      databaseEnv,
+    );
+    expect(bad.status).toBe(400);
+    expect(transport).toHaveBeenCalledTimes(5);
+  });
+
+  test("requires edit access for PUT /api/orders/numbering", async () => {
+    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      sessionReply({
+        role: "staff",
+        access: {
+          orders: "view",
+          job_work: "hidden",
+          challans: "hidden",
+          color_recipes: "hidden",
+          masters: "hidden",
+          delete: false,
+        },
+      }),
+    );
+    const response = await app.request(
+      "/api/orders/numbering",
+      {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId: "company",
+          prefix: "PO",
+          suffix: "",
+          resetOnFinancialYear: false,
+        }),
+      },
+      databaseEnv,
+    );
+    expect(response.status).toBe(403);
+    expect(transport).toHaveBeenCalledTimes(1);
   });
 
   test.each([

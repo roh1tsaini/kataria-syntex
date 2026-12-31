@@ -4,6 +4,7 @@ import { cleanupAuthState } from "./auth-maintenance";
 import { cleanupStockOperations } from "./stock-operation";
 import { purgeExpiredHistory } from "../modules/history";
 import { maintainDiagnostics } from "./diagnostics";
+import { purgeRecycleBin } from "./recycle-maintenance";
 import { reportFailure } from "./diagnostic-alert";
 
 /** Each run has a finite SQL budget. */
@@ -17,6 +18,7 @@ export async function runScheduledMaintenance(env: Env): Promise<void> {
       cleanupAuthState(db),
       cleanupStockOperations(db),
       purgeExpiredHistory(db),
+      purgeRecycleBin(db),
     ]);
   } catch (error) {
     // The scheduler cannot expose database values or affect a business request.

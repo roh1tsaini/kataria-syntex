@@ -1,9 +1,7 @@
 import {
   Suspense,
-  useContext,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -13,15 +11,13 @@ import { Ellipsis, type LucideIcon } from "lucide-react";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
 import { warmLater } from "@/lib/warm-code";
-import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { usePhoneFab } from "@/ui/hooks/use-phone-fab";
 import { Button } from "./ui/button";
 import { DotsButton } from "@/ui/components/dots-button";
 import { LazyLoadBoundary } from "./ui/lazy-boundary";
 import { Spinner } from "./ui/spinner";
 import { useTooltip } from "./ui/tooltip";
-import { PhonePrimaryActionHostContext } from "./page-primary-action";
-import { useAnchorVisible } from "./phone-bottom-search";
 
 let moreMenuOverlayLoaded = false;
 const MoreMenuOverlay = lazyRoute(() =>
@@ -71,11 +67,10 @@ export function MoreMenu({
   loading?: boolean;
   /** No resting edge, for a menu inside a Settings row. */
   quiet?: boolean;
-  /** Warms a sibling chunk the menu can open, such as Challan types. */
+  /** Warms a sibling chunk the menu can open. */
   onPreload?: () => void;
 }) {
   const phone = useFormFactor();
-  const host = useContext(PhonePrimaryActionHostContext);
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [loadingOverlay, setLoadingOverlay] = useState(false);
@@ -88,49 +83,10 @@ export function MoreMenu({
   }, []);
   const busy = loading || loadingOverlay;
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const anchorRef = useRef<HTMLSpanElement>(null);
   const triggerId = useId();
   const tooltip = useTooltip(label);
-  const portaled = phone && host !== null;
-  const visible = useAnchorVisible(anchorRef, portaled);
-  const [hasCapsule, setHasCapsule] = useState(false);
-  const [inHeader, setInHeader] = useState(false);
-  const floating = portaled && visible && hasCapsule && inHeader;
-  // On phone the trigger must not paint in the page header while the capsule
-  // it floats beside is still arriving from its own layout effect; otherwise
-  // the header grows for a frame and collapses when the trigger portals out.
-  const pending = portaled && !floating && !(inHeader && visible);
-
-  useLayoutEffect(() => {
-    if (!portaled) {
-      setInHeader(false);
-      setHasCapsule(false);
-      return;
-    }
-    const anchor = anchorRef.current;
-    const action = anchor?.closest<HTMLElement>(".page-header-action") ?? null;
-    setInHeader(action !== null);
-    if (!action) {
-      setHasCapsule(false);
-      return;
-    }
-    // The page's own primary action renders its hidden anchor in the same
-    // header cell before its capsule portals into the shell host, so the
-    // floating decision is known in this layout pass instead of waiting for
-    // the capsule to arrive in the host a frame later.
-    const update = () =>
-      setHasCapsule(
-        action.querySelector(
-          ".page-primary-action-anchor, .page-primary-action",
-        ) !== null,
-      );
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(action, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, [portaled]);
-
-  useMoreFabOffset(floating, host, triggerRef);
+  const { anchorRef, host, portaled, floating, waiting } =
+    usePhoneFab(triggerRef);
 
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -181,11 +137,11 @@ export function MoreMenu({
       className={
         floating
           ? "more-menu-fab"
-          : pending && inHeader
+          : waiting
             ? "more-menu-trigger-pending"
             : undefined
       }
-      hidden={pending && inHeader ? true : undefined}
+      hidden={waiting || undefined}
       aria-label={label}
       aria-haspopup="menu"
       aria-expanded={open}

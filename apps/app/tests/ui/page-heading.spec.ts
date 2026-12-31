@@ -155,7 +155,7 @@ test("phone header keeps its centred title and controls on scroll", async ({
   await expect(
     page.getByRole("heading", { name: "Signed-in devices", exact: true }),
   ).toBeVisible();
-  await expect(topic).toHaveText("Connected devices");
+  await expect(topic).toHaveText("SettingsConnected devices");
   await expect(topic).toBeVisible();
   await expect(bar).toHaveAttribute("data-scrolled", "false");
   expect(await scroll.evaluate((element) => element.scrollTop)).toBe(0);
@@ -299,7 +299,7 @@ test("phone settings use the open section title and clear it on Back", async ({
   await expect(
     page.getByRole("heading", { name: "Appearance", exact: true }),
   ).toHaveCount(1);
-  await expect(topic).toHaveText("Appearance");
+  await expect(topic).toHaveText("SettingsAppearance");
   await expect(topic).toBeVisible();
   await page.locator(".shell-scroll").evaluate((element) => {
     element.scrollTop = 400;
@@ -372,11 +372,11 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
 }) => {
   test.skip(!isMobile, "Phone header title");
   await page.setViewportSize({ width: 320, height: 600 });
-  await page.goto("/challans?task=type:jw1");
+  await page.goto("/challans?task=type-edit:jw1");
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "Edit challan type / Job Work Challan",
+      name: "Job Work Challan / Edit",
     }),
   ).toHaveCount(1);
   await page.evaluate(() => {
@@ -385,7 +385,9 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   const bar = page.locator(".mobile-shell-header");
   const topic = bar.locator(".shell-page-topic");
   const label = topic.locator(".shell-page-topic-label");
-  await expect(topic).toHaveText(/^Edit challan type\s\/\sJob Work Challan$/);
+  await expect(topic).toHaveText(
+    /^Challans\s\/\sChallan settings\s*Job Work Challan\s\/\sEdit$/,
+  );
   expect(
     await label.evaluate(
       (element) => element.scrollWidth > element.clientWidth,
@@ -484,12 +486,12 @@ test("phone: the 404 title appears centered in the phone header", async ({
  * the header starts at or below it. The title may push the action onto a row
  * of its own at large text; the header keeps the action on the right edge.
  */
-test("a phone page action floats beside the More circle on the content's right edge", async ({
+test("a phone page action floats beside the settings circle on the content's right edge", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone page header");
-  for (const route of [{ path: "/challans", action: "More challan actions" }]) {
+  for (const route of [{ path: "/challans", action: "Challan settings" }]) {
     for (const { width, height, scale } of [
       { width: 390, height: 844, scale: 1 },
       { width: 320, height: 568, scale: 1 },

@@ -235,7 +235,7 @@ function readCursor(cursor: string): { at: string; id: string } {
   return { at: time.toISOString(), id };
 }
 
-const PHONE_HISTORY_FIELDS = new Set(["Phone", "Mobile", "Phones"]);
+const PHONE_HISTORY_FIELDS = new Set(["Phone", "Phones"]);
 
 function formatHistoryValue(
   field: string,

@@ -48,7 +48,7 @@ export function BoardSelectionBar({
     <div
       className="board-selection-bar"
       role="region"
-      aria-label="Selected order rows actions"
+      aria-label="Selected orders actions"
     >
       <div className="board-selection-summary">
         <span className="board-selection-count">{label} selected</span>

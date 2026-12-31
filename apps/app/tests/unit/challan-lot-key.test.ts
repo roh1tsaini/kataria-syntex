@@ -25,7 +25,7 @@ async function saveDelivery(
     body: JSON.stringify({
       revision: null,
       reason: "",
-      finishLineIds: [],
+      finishOrderIds: [],
       fields: {
         companyId: COMPANY,
         challanType: "delivery",
@@ -47,7 +47,6 @@ async function saveDelivery(
           skipTareIds: [],
           packType: "box",
           orderId: null,
-          orderLineId: null,
           lotId: null,
         })),
       },
