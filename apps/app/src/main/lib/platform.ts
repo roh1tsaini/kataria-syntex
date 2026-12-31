@@ -1175,7 +1175,7 @@ function previewDevicePermissions(): DevicePermissionsBridge | null {
     },
     check: (permission) => Promise.resolve(statuses[permission]),
     request: (permission) => {
-      if (statuses[permission] === "prompt") {
+      if (statuses[permission] !== "unavailable") {
         statuses[permission] = "granted";
         persist();
       }

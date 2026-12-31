@@ -44,6 +44,9 @@ class PermissionsPlugin : Plugin() {
     // arrive on the UI thread. The slot is owned by the UI thread.
     private var activeCall: PluginCall? = null
 
+    /** The camera already read as denied when this request started. */
+    private var cameraWasDenied = false
+
     private val preferences
         get() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -66,8 +69,14 @@ class PermissionsPlugin : Plugin() {
             when (permission) {
                 CAMERA -> when (status) {
                     GRANTED, UNAVAILABLE -> finish(call) { permissionResult(CAMERA) }
-                    DENIED -> launchSettings(call, CAMERA)
-                    else -> requestPermissionForAlias(CAMERA, call, "onCameraPermissionResult")
+                    else -> {
+                        // Closing Android's question without an answer reads
+                        // as a denial too, so ask again every time. Android
+                        // stays silent only when it is really blocked, and
+                        // the callback then opens its settings.
+                        cameraWasDenied = status == DENIED
+                        requestPermissionForAlias(CAMERA, call, "onCameraPermissionResult")
+                    }
                 }
                 INSTALL_PACKAGES -> if (status == GRANTED) {
                     finish(call) { permissionResult(INSTALL_PACKAGES) }
@@ -183,7 +192,21 @@ class PermissionsPlugin : Plugin() {
     }
 
     @PermissionCallback
-    private fun onCameraPermissionResult(call: PluginCall) {
+    private fun onCameraPermissionResult(call: PluginCall?) {
+        // After process recreation the answer arrives with no call to settle.
+        if (call == null) {
+            activeCall = null
+            return
+        }
+        if (activeCall === call && cameraWasDenied && cameraStatus() == DENIED) {
+            try {
+                launchSettings(call, CAMERA)
+            } catch (e: Exception) {
+                activeCall = null
+                call.reject("permission_action_failed", e)
+            }
+            return
+        }
         finish(call) { permissionResult(CAMERA) }
     }
 

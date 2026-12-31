@@ -3,8 +3,6 @@ import {
   Camera,
   ChevronRight,
   Ellipsis,
-  Info,
-  ListChecks,
   LogOut,
   PencilLine,
   PackageCheck,
@@ -132,25 +130,15 @@ export function PermissionRowSkeleton({
 }) {
   const Icon = PERMISSION_ICON[entry.key];
   return (
-    <div className="settings-list-row perm-row" data-permission={entry.key}>
+    <div className="settings-row perm-row" data-permission={entry.key}>
       <SettingsTile>
         <Icon />
       </SettingsTile>
-      <div className="settings-list-main">
-        <p className="perm-row-title">
-          <span className="settings-list-title">{entry.title}</span>
-          <Skeleton className="status-badge h-5 w-20" />
-        </p>
-        <p className="settings-list-meta">{entry.summary}</p>
+      <div className="settings-row-main">
+        <p className="settings-row-title">{entry.title}</p>
+        <p className="settings-row-hint">{entry.summary}</p>
       </div>
-      <div className="settings-list-actions" aria-hidden>
-        <DotsButton
-          place="row"
-
-          variant="ghost"
-          disabled
-        />
-      </div>
+      <Skeleton shape="control" className="h-(--control-h-sm) w-16" />
     </div>
   );
 }
@@ -344,33 +332,11 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
       );
     case "permissions":
       return (
-        <div className="settings-stack">
-          <SettingsGroup>
-            <ActionRowSkeleton
-              icon={<ListChecks />}
-              label="Guided setup"
-              hint="Go through each permission step by step."
-            />
-          </SettingsGroup>
-          <section className="settings-group">
-            <div className="settings-group-head">
-              <h2 className="settings-group-title">Access on this device</h2>
-            </div>
-            <div className="settings-list" aria-hidden>
-              {DEVICE_PERMISSIONS.map((entry) => (
-                <PermissionRowSkeleton key={entry.key} entry={entry} />
-              ))}
-            </div>
-            <p className="perm-later-note">
-              <Info aria-hidden />
-              <span>
-                <strong>Later when needed.</strong> threads. asks right when you
-                use a feature that needs it, such as scanning a scale or
-                installing an update.
-              </span>
-            </p>
-          </section>
-        </div>
+        <SettingsGroup>
+          {DEVICE_PERMISSIONS.map((entry) => (
+            <PermissionRowSkeleton key={entry.key} entry={entry} />
+          ))}
+        </SettingsGroup>
       );
     case "devices":
       return (

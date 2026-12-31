@@ -19,8 +19,8 @@ async function openScanner(page: Page) {
 
 /**
  * Android permissions through the test preview bridge
- * (`?androidPermissions=1`): the guided one-by-one setup, Settings >
- * Permissions and the in-app prompt. Web and desktop never show any of it.
+ * (`?androidPermissions=1`): the one-screen setup, Settings > Permissions and
+ * the camera panel. Web and desktop never show any of it.
  */
 
 async function skipGuidedSetup(page: Page) {
@@ -29,75 +29,76 @@ async function skipGuidedSetup(page: Page) {
   );
 }
 
-/** Permission actions live in a wide menu or a phone action sheet. */
-async function choosePermissionAction(
-  page: Page,
-  trigger: string,
-  action: string,
-) {
-  await page.getByRole("button", { name: trigger, exact: true }).click();
-  const item = page
-    .getByRole("menuitem", { name: action, exact: true })
-    .or(page.getByRole("button", { name: action, exact: true }));
-  await item.first().click();
-}
-
-test("guided setup walks one permission at a time, then enters the app", async ({
+test("setup shows every permission on one screen and Continue enters the app", async ({
   page,
 }) => {
   await page.goto("/?androidPermissions=1");
+  const setup = page.locator(".perm-setup");
   await expect(
-    page.getByRole("heading", { name: "Allow camera access" }),
+    setup.getByRole("heading", { name: "Set up this phone" }),
   ).toBeVisible();
-  await expect(page.getByText("Step 1 of 2")).toBeVisible();
-  await expect(page.getByText("Not allowed yet")).toBeVisible();
+  const camera = setup.locator('[data-permission="camera"]');
+  const updates = setup.locator('[data-permission="install_packages"]');
+  const before = await camera.boundingBox();
+  // The wordmark, the heading and the card share one left edge.
+  const [mark, title, card] = await Promise.all([
+    page.locator(".brand-lockup").boundingBox(),
+    setup.getByRole("heading").boundingBox(),
+    setup.locator(".settings-list").boundingBox(),
+  ]);
+  expect(Math.abs((mark?.x ?? 0) - (card?.x ?? 0))).toBeLessThanOrEqual(1);
+  expect(title?.x).toBe(card?.x);
 
-  await page.getByRole("button", { name: "Allow camera" }).click();
-  await expect(page.getByText("Allowed", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Not now" })).toHaveCount(0);
+  await camera.getByRole("button", { name: "Allow camera" }).click();
+  await expect(camera.getByText("Allowed", { exact: true })).toBeVisible();
+  await expect(camera.getByRole("button")).toHaveCount(0);
+  // The answer takes the button's own room, so nothing moves.
+  expect(await camera.boundingBox()).toEqual(before);
+
+  await updates.getByRole("button", { name: "Allow app updates" }).click();
+  await expect(updates.getByText("Allowed", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await expect(
-    page.getByRole("heading", { name: "Allow app updates" }),
-  ).toBeVisible();
-  await expect(page.getByText("Step 2 of 2")).toBeVisible();
-  await page.getByRole("button", { name: "Previous step" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Allow camera access" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Not now" }).click();
-
-  await expect(
-    page.getByRole("heading", { name: "Setup complete" }),
-  ).toBeVisible();
-  const summary = page.getByRole("list", { name: "Permissions" });
-  await expect(summary.getByRole("listitem")).toHaveCount(2);
-  await expect(
-    summary.getByText("Skipped. You can allow it later in Settings."),
-  ).toHaveCount(1);
-  await page.getByRole("button", { name: "Continue to app" }).click();
-
-  await expect(page.locator(".perm-setup")).toHaveCount(0);
+  await expect(setup).toHaveCount(0);
   await page.reload();
-  await expect(page.locator(".perm-setup")).toHaveCount(0);
+  await expect(page.locator("#main-content")).toBeVisible();
+  await expect(setup).toHaveCount(0);
 });
 
-test("a blocked camera offers Android settings and Skip setup never nags again", async ({
+test("setup picks up where it was when Android restarts the app", async ({
+  page,
+}) => {
+  await page.goto("/?androidPermissions=1");
+  const setup = page.locator(".perm-setup");
+  await setup.getByRole("button", { name: "Allow app updates" }).click();
+  await expect(setup.getByText("Allowed", { exact: true })).toBeVisible();
+  await page.goto("/");
+  await expect(
+    setup
+      .locator('[data-permission="install_packages"]')
+      .getByText("Allowed", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    setup.getByRole("button", { name: "Allow camera" }),
+  ).toBeVisible();
+});
+
+test("a blocked camera says so, can still be allowed, and Continue never nags again", async ({
   page,
 }) => {
   await page.goto("/?androidPermissions=1&permCamera=denied");
-  await expect(page.getByText("Blocked in Android settings")).toBeVisible();
-  await expect(
-    page.getByText("Turn camera access back on in Android settings."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Open Android settings" }).click();
-  await expect(page.getByText("Allowed", { exact: true })).toBeVisible();
+  const setup = page.locator(".perm-setup");
+  const blocked = setup.getByText("Blocked in Android settings.");
+  await expect(blocked).toBeVisible();
+  await setup.getByRole("button", { name: "Allow camera" }).click();
+  await expect(setup.getByText("Allowed", { exact: true })).toBeVisible();
+  await expect(blocked).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Skip setup" }).click();
-  await expect(page.locator(".perm-setup")).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(setup).toHaveCount(0);
   await page.reload();
-  await expect(page.locator(".perm-setup")).toHaveCount(0);
+  await expect(page.locator("#main-content")).toBeVisible();
+  await expect(setup).toHaveCount(0);
 });
 
 test("setup never opens when every permission is already allowed", async ({
@@ -112,50 +113,29 @@ test("setup never opens when every permission is already allowed", async ({
   await expect(page.locator(".perm-setup")).toHaveCount(0);
 });
 
-test("Settings lists permissions with live actions and reopens guided setup", async ({
+test("Settings lists each permission once with its own Allow button", async ({
   page,
 }) => {
   await skipGuidedSetup(page);
   await page.goto(
     "/settings?section=permissions&androidPermissions=1&permCamera=denied",
   );
-  const list = page.locator("[data-permissions-list]");
+  const list = page.locator("#setting-permissions");
   const camera = list.locator('[data-permission="camera"]');
   const updates = list.locator('[data-permission="install_packages"]');
-  await expect(camera.getByText("Blocked", { exact: true })).toBeVisible();
-  await expect(updates.getByText("Not set", { exact: true })).toBeVisible();
-  await expect(page.getByText("Later when needed.")).toBeVisible();
-
-  // Update installs are settings-only, so their steps show before the tap.
-  await expect(
-    updates.getByText(/Turn on “Allow from this source”/),
-  ).toBeVisible();
-  await expect(
-    updates.getByRole("button", {
-      name: "Actions for Install app updates",
-    }),
-  ).toHaveAttribute("data-variant", "ghost");
-  await choosePermissionAction(
-    page,
-    "Actions for Camera",
-    "Open Android settings",
-  );
+  await expect(camera.getByText("Blocked in Android settings.")).toBeVisible();
+  await expect(updates.getByText("Install new versions.")).toBeVisible();
+  await camera.getByRole("button", { name: "Allow camera" }).click();
   await expect(camera.getByText("Allowed", { exact: true })).toBeVisible();
-  await choosePermissionAction(page, "Actions for Camera", "Manage");
-
-  await page.getByRole("button", { name: "Guided setup" }).click();
-  await expect(page).toHaveURL(/\/permissions\/setup$/);
-  await expect(page.getByRole("button", { name: "Skip setup" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Back to Settings" }).click();
-  await expect(page).toHaveURL(/section=permissions/);
-  await expect(page.locator("[data-permissions-list]")).toBeVisible();
+  await updates.getByRole("button", { name: "Allow app updates" }).click();
+  await expect(updates.getByText("Allowed", { exact: true })).toBeVisible();
 });
 
 test("web and desktop keep three Settings sections and no Permissions", async ({
   page,
 }) => {
   await page.goto("/settings?section=permissions");
-  await expect(page.locator("[data-permissions-list]")).toHaveCount(0);
+  await expect(page.locator("#setting-permissions")).toHaveCount(0);
   await expect(page.locator(".perm-setup")).toHaveCount(0);
 });
 
@@ -167,14 +147,14 @@ test("the QR scanner explains the camera before starting it", async ({
   const scanner = await openScanner(page);
   const panel = scanner.locator("[data-camera-access]");
   await expect(
-    panel.getByRole("heading", { name: "Allow camera access" }),
+    panel.getByRole("heading", { name: "Allow camera" }),
   ).toBeVisible();
   await expect(
     panel.getByText(
       "The camera is used to scan the sign-in QR code on the other device. Nothing is recorded or saved.",
     ),
   ).toBeVisible();
-  await panel.getByRole("button", { name: "Allow camera" }).click();
+  await panel.getByRole("button", { name: "Allow" }).click();
   await expect(scanner.locator("[data-camera-access]")).toHaveCount(0);
 });
 
@@ -211,28 +191,7 @@ test("a failed permission check offers Try again instead of loading forever", as
   await expect(
     page
       .locator('[data-permission="camera"]')
-      .getByText("Not set", { exact: true }),
-  ).toBeVisible();
-});
-
-test("guided setup recovers from a failed check with Try again or Continue", async ({
-  page,
-}) => {
-  await skipGuidedSetup(page);
-  await failPermissionChecks(page);
-  await page.goto("/permissions/setup?androidPermissions=1");
-  await expect(
-    page.getByRole("heading", { name: "Allow camera access" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Could not check device permissions. Try again."),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
-  await letPermissionChecksSucceed(page);
-  await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByText("Not allowed yet")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Allow camera" }),
+      .getByRole("button", { name: "Allow camera" }),
   ).toBeVisible();
 });
 
@@ -249,77 +208,28 @@ test("the QR scanner offers Try again when the camera check fails", async ({
   await letPermissionChecksSucceed(page);
   await scanner.getByRole("button", { name: "Try again" }).click();
   await expect(
-    scanner.getByRole("heading", { name: "Allow camera access" }),
+    scanner.getByRole("heading", { name: "Allow camera" }),
   ).toBeVisible();
 });
 
-test("guided setup stays centred and inside the screen at large text", async ({
+test("setup stays inside the screen at large text, with Continue in reach", async ({
   page,
 }) => {
   await page.addInitScript(() =>
     localStorage.setItem("threads-text-size.v1", "20"),
   );
-  await page.goto("/?androidPermissions=1");
-  await expect(page.getByRole("button", { name: "Skip setup" })).toBeVisible();
-  for (const step of ["camera", "updates"]) {
-    const layout = await page.evaluate(() => {
-      const progress = document.querySelector(".perm-progress");
-      const rect = progress?.getBoundingClientRect();
-      return {
-        overflow:
-          document.documentElement.scrollWidth -
-          document.documentElement.clientWidth,
-        offCentre: rect
-          ? Math.abs(
-              rect.left +
-                rect.width / 2 -
-                document.documentElement.clientWidth / 2,
-            )
-          : Infinity,
-      };
-    });
-    expect(layout.overflow, `${step}: no sideways scroll`).toBeLessThanOrEqual(
-      0,
-    );
-    expect(layout.offCentre, `${step}: progress centred`).toBeLessThanOrEqual(
-      1,
-    );
-    if (step === "camera")
-      await page.getByRole("button", { name: "Not now" }).click();
-  }
-  // Step 2's Android steps stay readable above the pinned actions.
-  const hint = page.getByText(/Turn on “Allow from this source”/);
-  await hint.scrollIntoViewIfNeeded();
-  const [hintBox, barBox] = await Promise.all([
-    hint.boundingBox(),
-    page.locator(".perm-setup-actions").boundingBox(),
-  ]);
-  expect(hintBox && barBox).toBeTruthy();
-  if (hintBox && barBox)
-    expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(barBox.y);
-});
-
-test("the permission setup keeps its primary action on top when stacked", async ({
-  page,
-}) => {
-  await skipGuidedSetup(page);
-  await page.goto("/permissions/setup?androidPermissions=1");
-  // Step 1 is the camera; step 2 is the install setting, whose actions stack.
-  await page.getByRole("button", { name: "Not now" }).click();
-  const setup = page.locator(".perm-setup");
-  await expect(
-    setup.getByRole("heading", { name: "Allow app updates" }),
-  ).toBeVisible();
-  const primary = await setup
-    .getByRole("button", { name: "Open update settings" })
-    .boundingBox();
-  const fallback = await setup
-    .getByRole("button", { name: "Not now" })
-    .boundingBox();
-  expect(primary && fallback).toBeTruthy();
-  // The primary action sits above the quieter way out, never beneath it.
-  if (primary && fallback && primary.y !== fallback.y)
-    expect(primary.y).toBeLessThan(fallback.y);
+  await page.goto("/?androidPermissions=1&permCamera=denied");
+  const next = page.getByRole("button", { name: "Continue" });
+  await expect(next).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await next.scrollIntoViewIfNeeded();
+  await expect(next).toBeInViewport({ ratio: 1 });
 });
 
 test("wide PC web never offers camera scanning, even with a webcam and the permissions preview", async ({

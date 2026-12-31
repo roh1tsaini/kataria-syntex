@@ -1,25 +1,14 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Camera,
   CameraOff,
-  CircleCheck,
-  Info,
-  ListChecks,
+  Check,
   RotateCw,
   TriangleAlert,
 } from "lucide-react";
 import {
   DEVICE_PERMISSIONS,
   markPermissionsSetupCompleted,
-  PERMISSIONS_SETUP_PATH,
   useDevicePermissions,
   type DevicePermissionsState,
 } from "@/lib/device-permissions";
@@ -27,91 +16,22 @@ import type {
   DevicePermissionKey,
   DevicePermissionStatus,
 } from "@/lib/platform";
-import { Badge } from "@/ui/components/ui/badge";
+import { BrandLockup } from "@/ui/components/brand";
 import { Button } from "@/ui/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/ui/components/ui/dialog";
-import { DialogIconButton } from "@/ui/components/dialog-icon-button";
-import { BackButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { SystemNoticeHeader } from "@/ui/components/system-notice-header";
-import {
-  SettingsActionRow,
-  SettingsGroup,
-  SettingsTile,
-} from "@/ui/components/settings-group";
+import { SettingsGroup, SettingsTile } from "@/ui/components/settings-group";
 import { Skeleton } from "@/ui/components/motion";
 import {
   PERMISSION_ICON,
   PermissionRowSkeleton,
 } from "@/ui/components/settings-rows-skeleton";
+import "@/ui/styles/auth.css";
 import "./android-permissions.css";
 
-const SETTINGS_PERMISSIONS_PATH = "/settings?section=permissions";
-
 type PermissionEntry = (typeof DEVICE_PERMISSIONS)[number];
-
-const STATUS_BADGE: Record<
-  DevicePermissionStatus,
-  {
-    label: string;
-    setupLabel: string;
-    variant: "success" | "secondary" | "destructive" | "outline";
-  }
-> = {
-  granted: { label: "Allowed", setupLabel: "Allowed", variant: "success" },
-  prompt: {
-    label: "Not set",
-    setupLabel: "Not allowed yet",
-    variant: "outline",
-  },
-  denied: {
-    label: "Blocked",
-    setupLabel: "Blocked in Android settings",
-    variant: "destructive",
-  },
-  unavailable: {
-    label: "Unavailable",
-    setupLabel: "Not available on this device",
-    variant: "secondary",
-  },
-};
-
-function permissionEntry(key: DevicePermissionKey): PermissionEntry {
-  const entry = DEVICE_PERMISSIONS.find((item) => item.key === key);
-  if (!entry) throw new Error(`Unknown device permission: ${key}`);
-  return entry;
-}
-
-/** Every required permission is granted or does not exist on this device. */
-function allRequiredAllowed(
-  statuses: DevicePermissionsState["statuses"],
-): boolean {
-  return (
-    statuses !== null &&
-    DEVICE_PERMISSIONS.every(
-      ({ key, requiredForSetup }) =>
-        !requiredForSetup ||
-        statuses[key] === "granted" ||
-        statuses[key] === "unavailable",
-    )
-  );
-}
-
-/** Retry for a failed first status check, with its own spinner. */
-function useRetryCheck(permissions: DevicePermissionsState) {
-  const [retrying, setRetrying] = useState(false);
-  const retry = async () => {
-    setRetrying(true);
-    try {
-      await permissions.refresh();
-    } finally {
-      setRetrying(false);
-    }
-  };
-  return { retrying, retry };
-}
 
 /** After setup, focus lands on the page staff arrive at, once it mounts. */
 function focusMainContentWhenReady(framesLeft = 30) {
@@ -122,394 +42,130 @@ function focusMainContentWhenReady(framesLeft = 30) {
   });
 }
 
-type PermissionAction = {
-  label: string;
-  run: () => Promise<DevicePermissionStatus | null>;
-};
-
-/**
- * The one action that moves a permission forward. Runtime permissions ask
- * Android directly; system-settings permissions and blocked ones can only be
- * changed in Android settings.
- */
-function permissionAction(
-  entry: PermissionEntry,
-  status: DevicePermissionStatus | null,
-  permissions: DevicePermissionsState,
-): PermissionAction | null {
-  if (status === "denied") {
-    return {
-      label: "Open Android settings",
-      run: () => permissions.openPermissionSettings(entry.key),
-    };
-  }
-  if (status === "prompt") {
-    return {
-      label: entry.allowLabel,
-      run: () =>
-        entry.kind === "system-settings"
-          ? permissions.openPermissionSettings(entry.key)
-          : permissions.requestPermission(entry.key),
-    };
-  }
-  return null;
-}
-
-/** The setup page's lead mark: 64px tile, granted state included. */
-function PermissionMedallion({
-  permission,
-  granted,
-}: {
-  permission: DevicePermissionKey;
-  granted: boolean;
-}) {
-  const Icon = granted ? CircleCheck : PERMISSION_ICON[permission];
-  return (
-    <span
-      className="perm-medallion"
-      data-granted={granted || undefined}
-      aria-hidden
-    >
-      <Icon
-        key={granted ? "granted" : "waiting"}
-        className="perm-medallion-icon"
-      />
-    </span>
-  );
-}
-
-function PermissionBadge({
-  status,
-  wording = "short",
-}: {
-  status: DevicePermissionStatus;
-  wording?: "short" | "setup";
-}) {
-  const badge = STATUS_BADGE[status];
-  return (
-    <Badge
-      variant={badge.variant}
-      className="status-badge"
-      data-permission-status={status}
-    >
-      {status === "granted" && <CircleCheck aria-hidden />}
-      {wording === "setup" ? badge.setupLabel : badge.label}
-    </Badge>
-  );
-}
-
-function PermissionReasons({ entry }: { entry: PermissionEntry }) {
-  return (
-    <ul className="perm-reasons" aria-label="Why threads. asks">
-      {entry.reasons.map((reason) => (
-        <li key={reason}>
-          <span className="perm-reasons-dot" aria-hidden />
-          <span>{reason}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** What the setup summary says under a permission that is not allowed. */
-const SUMMARY_NOTE: Record<DevicePermissionStatus, string | null> = {
-  granted: null,
-  prompt: "Skipped. You can allow it later in Settings.",
-  denied: "Blocked in Android settings. Turn it on there when you need it.",
-  unavailable: "Not available on this device.",
-};
-
-/** Blocked permissions and settings-only ones need the Android steps. */
-function needsSettingsHint(
-  entry: PermissionEntry,
-  status: DevicePermissionStatus | null,
-): boolean {
-  return (
-    status === "denied" ||
-    (status === "prompt" && entry.kind === "system-settings")
-  );
-}
-
-/** Blocked or settings-only guidance, then any failed native call. */
-function PermissionGuidance({
+/** One permission: what it is for, and Allow until Android has allowed it. */
+function PermissionRow({
   entry,
   status,
-  error,
+  permissions,
 }: {
   entry: PermissionEntry;
-  status: DevicePermissionStatus | null;
-  error: string | undefined;
+  status: DevicePermissionStatus;
+  permissions: DevicePermissionsState;
 }) {
+  const Icon = PERMISSION_ICON[entry.key];
+  const error = permissions.errors[entry.key];
   return (
-    <>
-      {needsSettingsHint(entry, status) && (
-        <ScreenNotice tone={status === "denied" ? "warning" : "info"}>
-          {entry.settingsHint}
-        </ScreenNotice>
+    <div
+      className="settings-row perm-row"
+      data-permission={entry.key}
+      data-status={status}
+    >
+      <SettingsTile>
+        <Icon />
+      </SettingsTile>
+      <div className="settings-row-main">
+        <p className="settings-row-title">{entry.title}</p>
+        <p className="settings-row-hint" role={error ? "alert" : undefined}>
+          {error ?? (status === "denied" ? entry.settingsHint : entry.summary)}
+        </p>
+      </div>
+      {status === "granted" ? (
+        <span className="perm-state">
+          <Check aria-hidden />
+          Allowed
+        </span>
+      ) : status === "unavailable" ? (
+        <span className="perm-state">Not on this phone</span>
+      ) : (
+        <LoadingButton
+          size="sm"
+          aria-label={entry.askLabel}
+          loading={permissions.busy[entry.key] === true}
+          onClick={() => void permissions.requestPermission(entry.key)}
+        >
+          Allow
+        </LoadingButton>
       )}
-      {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
-    </>
+    </div>
   );
 }
 
-// ── Guided setup ────────────────────────────────────────────────────────────
+// ── First-run setup ─────────────────────────────────────────────────────────
 
 /**
- * One permission per step, then a summary. First run shows only what is still
- * missing; opening it from Settings walks through every permission. Nothing
- * here blocks work: Not now and Skip setup both save completion on first run.
+ * Every permission on one screen, shown once after the first sign-in. Android
+ * closes the app when "Allow from this source" is switched on, so the screen
+ * keeps no step of its own: whatever is still missing is simply still there
+ * when the app comes back. Continue always works, so nothing here blocks work.
  */
-export function PermissionsSetupPage({ manual }: { manual: boolean }) {
+export function PermissionsSetupPage() {
   const permissions = useDevicePermissions();
-  const { statuses, busy, errors, refreshError } = permissions;
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { retrying, retry } = useRetryCheck(permissions);
-  const [steps] = useState<readonly PermissionEntry[]>(() => {
-    if (manual || !statuses) return DEVICE_PERMISSIONS;
-    const missing = DEVICE_PERMISSIONS.filter(
-      ({ key, requiredForSetup }) =>
-        requiredForSetup &&
-        statuses[key] !== "granted" &&
-        statuses[key] !== "unavailable",
-    );
-    return missing.length > 0 ? missing : DEVICE_PERMISSIONS;
-  });
-  const [index, setIndex] = useState(0);
-  const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const { statuses } = permissions;
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const done = index >= steps.length;
-  const entry = done ? null : steps[index];
-  const status = entry && statuses ? statuses[entry.key] : null;
-  const checkFailed = refreshError !== null && statuses === null;
-
-  const state: unknown = location.state;
-  const fromSettings =
-    state !== null &&
-    typeof state === "object" &&
-    "fromSettings" in state &&
-    state.fromSettings === true;
+  const allowed =
+    statuses !== null &&
+    DEVICE_PERMISSIONS.every(
+      ({ key }) =>
+        statuses[key] === "granted" || statuses[key] === "unavailable",
+    );
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [index]);
-
-  // The phone bar's scroll padding follows this page being on screen, written
-  // as a document attribute instead of a `:root:has(...)` selector.
-  useLayoutEffect(() => {
-    document.documentElement.setAttribute("data-perm-setup", "");
-    return () => {
-      document.documentElement.removeAttribute("data-perm-setup");
-    };
   }, []);
 
-  const returnToSettings = () => {
-    if (fromSettings) navigate(-1);
-    else navigate(SETTINGS_PERMISSIONS_PATH, { replace: true });
-  };
-
-  const go = (next: number) => {
-    setDirection(next > index ? "forward" : "back");
-    setIndex(next);
-  };
-
-  const allowed = allRequiredAllowed(statuses);
-
-  // First run always records completion so it never nags again; reopening
-  // from Settings records it only once everything required is allowed.
   const finish = () => {
-    if (!manual || allowed) markPermissionsSetupCompleted();
-    if (manual) returnToSettings();
-    else focusMainContentWhenReady();
+    markPermissionsSetupCompleted();
+    focusMainContentWhenReady();
   };
-
-  const back =
-    index > 0 ? () => go(index - 1) : manual ? returnToSettings : null;
-  const backLabel = index > 0 ? "Previous step" : "Back to Settings";
-  const action =
-    entry && !checkFailed ? permissionAction(entry, status, permissions) : null;
-  const last = index === steps.length - 1;
 
   return (
-    <main className="perm-setup" aria-labelledby="perm-setup-heading">
-      <div className="perm-setup-column">
-        <header className="perm-setup-top">
-          <div className="perm-setup-top-start">
-            {back && <BackButton label={backLabel} onClick={back} />}
-          </div>
-          <div
-            className="perm-progress"
-            data-complete={(done && allowed) || undefined}
-            aria-hidden
-          >
-            {steps.map(({ key }, position) => (
-              <span
-                key={key}
-                className="perm-progress-segment"
-                data-filled={position <= index || undefined}
-              />
-            ))}
-          </div>
-          <div className="perm-setup-top-end">
-            {!manual && !done && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="perm-setup-skip"
-                onClick={finish}
-              >
-                Skip setup
-              </Button>
-            )}
-          </div>
-        </header>
-
-        <section
-          key={index}
-          className="perm-setup-step"
-          data-direction={direction}
-        >
-          {entry ? (
-            <>
-              <PermissionMedallion
-                permission={entry.key}
-                granted={status === "granted"}
-              />
-              <p className="perm-setup-eyebrow">
-                Step {index + 1} of {steps.length}
-              </p>
-              <h1
-                id="perm-setup-heading"
-                ref={headingRef}
-                tabIndex={-1}
-                className="perm-setup-title"
-              >
-                {entry.stepHeading}
-              </h1>
-              <p className="perm-setup-summary">{entry.summary}</p>
-              {!checkFailed && (
-                <div className="perm-setup-status">
-                  {status ? (
-                    <PermissionBadge status={status} wording="setup" />
-                  ) : (
-                    <Skeleton shape="pill" className="status-badge h-5 w-32" />
-                  )}
-                </div>
-              )}
-              <PermissionReasons entry={entry} />
-              {checkFailed ? (
-                <ScreenNotice tone="error">{refreshError}</ScreenNotice>
-              ) : (
-                <PermissionGuidance
+    <main className="auth-page" aria-labelledby="perm-setup-heading">
+      <header className="public-page-header">
+        <BrandLockup />
+      </header>
+      <div className="auth-body">
+        <section className="auth-single perm-setup">
+          <header className="auth-pane-head">
+            <h1
+              id="perm-setup-heading"
+              ref={headingRef}
+              tabIndex={-1}
+              className="auth-title"
+            >
+              Set up this phone
+            </h1>
+            <p className="auth-subtitle">
+              You can change this later in Settings.
+            </p>
+          </header>
+          <SettingsGroup>
+            {DEVICE_PERMISSIONS.map((entry) => {
+              const status = statuses?.[entry.key];
+              if (!status)
+                return <PermissionRowSkeleton key={entry.key} entry={entry} />;
+              if (status === "unavailable") return null;
+              return (
+                <PermissionRow
+                  key={entry.key}
                   entry={entry}
                   status={status}
-                  error={errors[entry.key]}
+                  permissions={permissions}
                 />
-              )}
-            </>
-          ) : (
-            <>
-              <span className="perm-medallion" data-granted aria-hidden>
-                <CircleCheck className="perm-medallion-icon" />
-              </span>
-              <p className="perm-setup-eyebrow">All steps done</p>
-              <h1
-                id="perm-setup-heading"
-                ref={headingRef}
-                tabIndex={-1}
-                className="perm-setup-title"
-              >
-                {allowed ? "You’re all set" : "Setup complete"}
-              </h1>
-              {!allowed && (
-                <p className="perm-setup-summary">
-                  Allow anything you skipped later in Settings, or when a
-                  feature needs it.
-                </p>
-              )}
-              <ul className="perm-summary" aria-label="Permissions">
-                {DEVICE_PERMISSIONS.map((item) => {
-                  const itemStatus = statuses?.[item.key] ?? null;
-                  const Icon = PERMISSION_ICON[item.key];
-                  return (
-                    <li key={item.key} className="perm-summary-row">
-                      <SettingsTile>
-                        <Icon />
-                      </SettingsTile>
-                      <span className="perm-summary-main">
-                        <span className="perm-summary-title">{item.title}</span>
-                        {itemStatus && SUMMARY_NOTE[itemStatus] && (
-                          <span className="perm-summary-meta">
-                            {SUMMARY_NOTE[itemStatus]}
-                          </span>
-                        )}
-                      </span>
-                      {itemStatus && <PermissionBadge status={itemStatus} />}
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          )}
-        </section>
-
-        <footer className="perm-setup-actions">
-          {entry && checkFailed ? (
-            <>
-              <LoadingButton
-                size="lg"
-                loading={retrying}
-                onClick={() => void retry()}
-              >
-                <RotateCw aria-hidden />
-                Try again
-              </LoadingButton>
-              <Button
-                variant="ghost"
-                size="lg"
-                disabled={retrying}
-                onClick={() => go(index + 1)}
-              >
-                Continue
-              </Button>
-            </>
-          ) : entry ? (
-            <>
-              {action ? (
-                <LoadingButton
-                  size="lg"
-                  loading={busy[entry.key] === true}
-                  onClick={() => void action.run()}
-                >
-                  {action.label}
-                </LoadingButton>
-              ) : (
-                <Button
-                  size="lg"
-                  disabled={status === null}
-                  onClick={() => go(index + 1)}
-                >
-                  {last ? "Finish" : "Continue"}
-                </Button>
-              )}
-              {action && (
-                <Button
-                  variant="ghost"
-                  size="lg"
-                  disabled={busy[entry.key] === true}
-                  onClick={() => go(index + 1)}
-                >
-                  Not now
-                </Button>
-              )}
-            </>
-          ) : (
-            <Button size="lg" onClick={finish}>
-              {manual ? "Done" : "Continue to app"}
+              );
+            })}
+          </SettingsGroup>
+          {/* Quiet while an Allow is left, so only one kind of button leads. */}
+          <div className="auth-actions">
+            <Button
+              size="lg"
+              variant={allowed ? "default" : "outline"}
+              onClick={finish}
+            >
+              Continue
             </Button>
-          )}
-        </footer>
+          </div>
+        </section>
       </div>
     </main>
   );
@@ -519,162 +175,52 @@ export function PermissionsSetupPage({ manual }: { manual: boolean }) {
 
 export function PermissionsPane() {
   const permissions = useDevicePermissions();
-  const { statuses, isLoading, busy, errors, refreshError } = permissions;
-  const navigate = useNavigate();
-  const { retrying, retry } = useRetryCheck(permissions);
+  const { statuses, refreshError } = permissions;
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await permissions.refresh();
+    } finally {
+      setRetrying(false);
+    }
+  };
 
-  return (
-    <div className="settings-stack">
-      <SettingsGroup>
-        <SettingsActionRow
-          icon={<ListChecks />}
-          label="Guided setup"
-          hint="Go through each permission step by step."
-          onClick={() =>
-            navigate(PERMISSIONS_SETUP_PATH, { state: { fromSettings: true } })
-          }
-        />
-      </SettingsGroup>
-      <section
-        id="setting-permissions"
-        className="settings-group"
-        aria-labelledby="permissions-access-heading"
-      >
-        <div className="settings-group-head">
-          <h2 id="permissions-access-heading" className="settings-group-title">
-            Access on this device
-          </h2>
-        </div>
-        {refreshError && !statuses ? (
-          <ScreenNotice
-            tone="error"
-            action={
-              <LoadingButton
-                size="sm"
-                variant="outline"
-                loading={retrying}
-                onClick={() => void retry()}
-              >
-                Try again
-              </LoadingButton>
-            }
+  if (refreshError && !statuses) {
+    return (
+      <ScreenNotice
+        tone="error"
+        action={
+          <LoadingButton
+            size="sm"
+            variant="outline"
+            loading={retrying}
+            onClick={() => void retry()}
           >
-            {refreshError}
-          </ScreenNotice>
-        ) : (
-          <div className="settings-list" data-permissions-list>
-            {DEVICE_PERMISSIONS.map((entry) => {
-              const status = statuses?.[entry.key] ?? null;
-              if (isLoading || !status)
-                return <PermissionRowSkeleton key={entry.key} entry={entry} />;
-              return (
-                <PermissionRow
-                  key={entry.key}
-                  entry={entry}
-                  status={status}
-                  busy={busy[entry.key] === true}
-                  error={errors[entry.key]}
-                  permissions={permissions}
-                />
-              );
-            })}
-          </div>
-        )}
-        <p className="perm-later-note">
-          <Info aria-hidden />
-          <span>
-            <strong>Later when needed.</strong> threads. asks right when you use
-            a feature that needs it, such as scanning a scale or installing an
-            update.
-          </span>
-        </p>
-      </section>
-    </div>
-  );
-}
-
-function PermissionRow({
-  entry,
-  status,
-  busy,
-  error,
-  permissions,
-}: {
-  entry: PermissionEntry;
-  status: DevicePermissionStatus;
-  busy: boolean;
-  error: string | undefined;
-  permissions: DevicePermissionsState;
-}) {
-  const Icon = PERMISSION_ICON[entry.key];
-  const action = permissionAction(entry, status, permissions);
-  // The row already names the permission, so a runtime ask needs one word.
-  const actionLabel =
-    status === "prompt" && entry.kind === "runtime" ? "Allow" : action?.label;
-  const menuItems: MoreMenuItem[] = [];
-  if (action && actionLabel) {
-    menuItems.push({
-      id: "action",
-      label: actionLabel,
-      disabled: busy,
-      onSelect: () => {
-        void action.run();
-      },
-    });
-  } else if (status === "granted") {
-    menuItems.push({
-      id: "manage",
-      label: "Manage",
-      disabled: busy,
-      onSelect: () => {
-        void permissions.openPermissionSettings(entry.key);
-      },
-    });
+            Try again
+          </LoadingButton>
+        }
+      >
+        {refreshError}
+      </ScreenNotice>
+    );
   }
   return (
-    <div
-      className="settings-list-row perm-row"
-      data-permission={entry.key}
-      data-status={status}
-    >
-      <SettingsTile>
-        <Icon />
-      </SettingsTile>
-      <div className="settings-list-main">
-        <p className="perm-row-title">
-          <span className="settings-list-title">{entry.title}</span>
-          <PermissionBadge status={status} />
-        </p>
-        <p className="settings-list-meta">
-          {status === "unavailable"
-            ? "Not available on this device."
-            : entry.summary}
-        </p>
-        {needsSettingsHint(entry, status) && (
-          <p
-            className="perm-row-hint"
-            data-tone={status === "denied" ? "warning" : "info"}
-          >
-            {entry.settingsHint}
-          </p>
-        )}
-        {error && (
-          <p className="perm-row-hint" role="alert" data-tone="error">
-            {error}
-          </p>
-        )}
-      </div>
-      {menuItems.length > 0 && (
-        <div className="settings-list-actions">
-          <MoreMenu
-            items={menuItems}
-            label={`Actions for ${entry.title}`}
-            disabled={busy}
-            quiet
+    <SettingsGroup id="setting-permissions">
+      {DEVICE_PERMISSIONS.map((entry) => {
+        const status = statuses?.[entry.key];
+        return status ? (
+          <PermissionRow
+            key={entry.key}
+            entry={entry}
+            status={status}
+            permissions={permissions}
           />
-        </div>
-      )}
-    </div>
+        ) : (
+          <PermissionRowSkeleton key={entry.key} entry={entry} />
+        );
+      })}
+    </SettingsGroup>
   );
 }
 
@@ -688,33 +234,19 @@ export function PermissionPromptSheet({
   open,
   onOpenChange,
   onGranted,
-  fallbackLabel,
-  onFallback,
-  fallbackFocus,
 }: {
-  permission: DevicePermissionKey | null;
+  permission: DevicePermissionKey;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onGranted?: () => void;
-  /** Another way to finish the task, such as "Type instead". */
-  fallbackLabel?: string;
-  onFallback?: () => void;
-  /** Where focus lands once the sheet has closed through the fallback. */
-  fallbackFocus?: RefObject<HTMLElement | null>;
 }) {
   const permissions = useDevicePermissions();
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const choseFallback = useRef(false);
-  const hasFallback =
-    fallbackLabel !== undefined &&
-    (onFallback !== undefined || fallbackFocus !== undefined);
-  const [shown, setShown] = useState(permission);
-  if (permission !== null && permission !== shown) setShown(permission);
-  const entry = shown ? permissionEntry(shown) : null;
-  const status = shown ? (permissions.statuses?.[shown] ?? null) : null;
-  const action = entry ? permissionAction(entry, status, permissions) : null;
-  const HeaderIcon = entry ? PERMISSION_ICON[entry.key] : null;
-  const busy = shown ? permissions.busy[shown] === true : false;
+  const entry = DEVICE_PERMISSIONS.find(({ key }) => key === permission);
+  const status = permissions.statuses?.[permission] ?? null;
+  const busy = permissions.busy[permission] === true;
+  const error = permissions.errors[permission];
+  const HeaderIcon = PERMISSION_ICON[permission];
 
   const latest = useRef({ onGranted, onOpenChange });
   latest.current = { onGranted, onOpenChange };
@@ -724,16 +256,16 @@ export function PermissionPromptSheet({
       handled.current = false;
       return;
     }
-    choseFallback.current = false;
     if (status !== "granted" || handled.current) return;
     handled.current = true;
     latest.current.onOpenChange(false);
     latest.current.onGranted?.();
   }, [open, status]);
 
+  if (!entry) return null;
   return (
     <Dialog
-      open={open && permission !== null}
+      open={open}
       onOpenChange={(next) => {
         if (!next && busy) return;
         onOpenChange(next);
@@ -744,59 +276,30 @@ export function PermissionPromptSheet({
         showCloseButton={false}
         className="perm-sheet"
         initialFocus={titleRef}
-        finalFocus={() =>
-          (choseFallback.current ? fallbackFocus?.current : null) ?? true
-        }
-        data-permission-sheet={shown ?? undefined}
+        data-permission-sheet={permission}
       >
-        {entry && (
-          <>
-            <SystemNoticeHeader
-              className="perm-sheet-header"
-              icon={HeaderIcon ? <HeaderIcon aria-hidden /> : null}
-              title={entry.stepHeading}
-              description={entry.summary}
-              titleRef={titleRef}
-              action={
-                <DialogIconButton
-                  className="perm-sheet-close"
-                  disabled={busy}
-                />
-              }
-            />
-            <div className="perm-sheet-body" aria-live="polite">
-              {status && status !== "prompt" && (
-                <div className="perm-setup-status">
-                  <PermissionBadge status={status} wording="setup" />
-                </div>
-              )}
-              <PermissionReasons entry={entry} />
-              <PermissionGuidance
-                entry={entry}
-                status={status}
-                error={permissions.errors[entry.key]}
-              />
-            </div>
-            <DialogFooter className="ui-responsive-footer perm-sheet-footer">
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  choseFallback.current = hasFallback;
-                  onOpenChange(false);
-                  if (hasFallback) onFallback?.();
-                }}
-              >
-                {hasFallback ? fallbackLabel : "Not now"}
-              </Button>
-              {action && (
-                <LoadingButton loading={busy} onClick={() => void action.run()}>
-                  {action.label}
-                </LoadingButton>
-              )}
-            </DialogFooter>
-          </>
-        )}
+        <SystemNoticeHeader
+          icon={<HeaderIcon aria-hidden />}
+          title={entry.askLabel}
+          description={entry.settingsHint}
+          titleRef={titleRef}
+        />
+        {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+        <DialogFooter className="ui-responsive-footer">
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => onOpenChange(false)}
+          >
+            Not now
+          </Button>
+          <LoadingButton
+            loading={busy}
+            onClick={() => void permissions.requestPermission(permission)}
+          >
+            Allow
+          </LoadingButton>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -941,21 +444,19 @@ export function CameraAccessPanel({
       ) : (
         <Camera className="size-7" aria-hidden />
       )}
-      <h2>{blocked ? "Camera access blocked" : "Allow camera access"}</h2>
+      <h2>{blocked ? "Camera blocked" : "Allow camera"}</h2>
       <p>
         {blocked
-          ? permissionEntry("camera").settingsHint
+          ? "Turn it on in Android settings."
           : `The camera is used to ${purpose}. Nothing is recorded or saved.`}
       </p>
       {access.error && <p role="alert">{access.error}</p>}
       <LoadingButton
         size="lg"
         loading={access.busy}
-        onClick={() =>
-          void (blocked ? access.openSettings() : access.request())
-        }
+        onClick={() => void access.request()}
       >
-        {blocked ? "Open Android settings" : "Allow camera"}
+        {blocked ? "Open Android settings" : "Allow"}
       </LoadingButton>
     </div>
   );

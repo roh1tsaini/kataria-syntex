@@ -113,26 +113,21 @@ function fakeBridge() {
 describe("device permission registry and setup", () => {
   test("covers each permission once and orders the required setup steps", () => {
     expect(
-      DEVICE_PERMISSIONS.map(({ key, kind, requiredForSetup }) => ({
+      DEVICE_PERMISSIONS.map(({ key, requiredForSetup }) => ({
         key,
-        kind,
         requiredForSetup,
       })),
     ).toEqual([
-      { key: "camera", kind: "runtime", requiredForSetup: true },
+      { key: "camera", requiredForSetup: true },
       {
         key: "install_packages",
-        kind: "system-settings",
         requiredForSetup: true,
       },
     ]);
     for (const entry of DEVICE_PERMISSIONS) {
       expect(entry.title).toBeTruthy();
-      expect(entry.stepHeading).toBeTruthy();
       expect(entry.summary).toBeTruthy();
-      expect(entry.reasons.every(Boolean)).toBe(true);
-      expect(entry.reasons.length).toBeGreaterThan(0);
-      expect(entry.allowLabel).toBeTruthy();
+      expect(entry.askLabel).toBeTruthy();
       expect(entry.settingsHint).toBeTruthy();
     }
   });
@@ -446,8 +441,10 @@ describe("device permissions adapter preview", () => {
       camera: "denied",
       install_packages: "prompt",
     });
-    expect(await bridge.request("camera")).toBe("denied");
     expect(await bridge.request("install_packages")).toBe("granted");
+    expect(await bridge.check("camera")).toBe("denied");
+    // A refused camera is asked for again instead of staying stuck.
+    expect(await bridge.request("camera")).toBe("granted");
     expect(await bridge.openSettings("camera")).toEqual(granted);
     expect(await devicePermissions()?.check("camera")).toBe("granted");
 

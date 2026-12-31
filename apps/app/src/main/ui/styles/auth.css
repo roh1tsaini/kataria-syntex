@@ -37,7 +37,7 @@
   flex-shrink: 0;
 }
 
-.public-page-header > :last-child {
+.public-page-header > :last-child:not(:first-child) {
   margin-inline-start: auto;
 }
 

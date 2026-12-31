@@ -11,41 +11,29 @@ import {
 
 type DevicePermission = {
   title: string;
-  stepHeading: string;
+  /** What the permission is for, in one short line. */
   summary: string;
-  reasons: readonly string[];
-  allowLabel: string;
+  /** What the prompt asks for, used where the title alone is not a request. */
+  askLabel: string;
+  /** What to do in Android settings once Android has refused. */
   settingsHint: string;
   requiredForSetup: boolean;
-  kind: "runtime" | "system-settings";
 };
 
 const permissionDetails = {
   camera: {
     title: "Camera",
-    stepHeading: "Allow camera access",
-    summary: "Scan device sign-in QR codes.",
-    reasons: [
-      "Scan QR codes when signing in or approving a sign-in on another device.",
-    ],
-    allowLabel: "Allow camera",
-    settingsHint: "Turn camera access back on in Android settings.",
+    summary: "Scan codes and yarn colors.",
+    askLabel: "Allow camera",
+    settingsHint: "Blocked in Android settings.",
     requiredForSetup: true,
-    kind: "runtime",
   },
   install_packages: {
-    title: "Install app updates",
-    stepHeading: "Allow app updates",
-    summary: "Install threads. updates directly on this device.",
-    reasons: [
-      "Download and install new threads. releases without leaving the app.",
-      "Prevent delays when a required app update arrives.",
-    ],
-    allowLabel: "Open update settings",
-    settingsHint:
-      "Turn on “Allow from this source” for threads. Then come back to continue.",
+    title: "App updates",
+    summary: "Install new versions.",
+    askLabel: "Allow app updates",
+    settingsHint: "Turn on “Allow from this source”.",
     requiredForSetup: true,
-    kind: "system-settings",
   },
 } as const satisfies Record<DevicePermissionKey, DevicePermission>;
 
@@ -55,9 +43,6 @@ export const DEVICE_PERMISSIONS: readonly (DevicePermission & {
   key,
   ...permissionDetails[key],
 }));
-
-/** Where Settings opens the guided setup on demand. */
-export const PERMISSIONS_SETUP_PATH = "/permissions/setup";
 
 const SETUP_KEY = "threads-permissions-setup.v1";
 let inMemoryCompletion: boolean | undefined;

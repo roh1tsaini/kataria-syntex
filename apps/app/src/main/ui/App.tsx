@@ -26,10 +26,7 @@ import { hasCachedSession } from "@/ui/lib/session-hint";
 import { isPlainBrowser } from "@/lib/platform";
 import { supportsWhatsAppTab } from "@/lib/platform-whatsapp";
 import { canOpenHref, canOpenPath } from "@/ui/lib/route-access";
-import {
-  PERMISSIONS_SETUP_PATH,
-  useDevicePermissionsSetupState,
-} from "@/lib/device-permissions";
+import { useDevicePermissionsSetupState } from "@/lib/device-permissions";
 import {
   WHATSAPP_TAB_PATH,
   isWhatsAppTab,
@@ -534,14 +531,14 @@ const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
 
 /**
  * Android: the guided permission setup runs once after sign-in while required
- * access is missing, and again whenever Settings opens it. It stays open
- * until staff finish or skip, even after every permission is granted, so the
- * summary step is not cut short. Statuses that fail to load never block work.
+ * access is missing. It stays open until staff press Continue, even after every
+ * permission is granted, so the page never closes under a finger. Statuses
+ * that fail to load never block work.
  */
-function usePermissionsSetup(authed: boolean, pathname: string) {
+function usePermissionsSetup(authed: boolean) {
   const { supported, isLoading, needsGuidedSetup, setupCompleted } =
     useDevicePermissionsSetupState();
-  // Latched once guided setup is needed: staff finish or skip it on its own
+  // Latched once guided setup is needed: staff leave it on its own
   // page, and a permission granted mid-flow must not close that page under
   // them. The latch is monotone and written during render on purpose: a
   // state write here re-rendered the whole shell access branch to reach the
@@ -549,9 +546,8 @@ function usePermissionsSetup(authed: boolean, pathname: string) {
   const guided = useRef(false);
   if (authed && needsGuidedSetup) guided.current = true;
   if (!supported || !authed) return null;
-  if (pathname === PERMISSIONS_SETUP_PATH) return "manual";
   if (setupCompleted) return null;
-  if (guided.current) return "first-run";
+  if (guided.current) return "needed";
   return isLoading ? "checking" : null;
 }
 
@@ -562,10 +558,7 @@ function ShellAccess() {
   );
   const status = useAuth((s) => s.status);
   const location = useLocation();
-  const permissionsSetup = usePermissionsSetup(
-    status === "authed",
-    location.pathname,
-  );
+  const permissionsSetup = usePermissionsSetup(status === "authed");
   if (status === "guest" && location.pathname === "/") {
     return <Navigate to="/auth" replace />;
   }
@@ -578,7 +571,7 @@ function ShellAccess() {
   if (permissionsSetup) {
     return (
       <Suspense fallback={<ShellBootSkeleton />}>
-        <PermissionsSetupPage manual={permissionsSetup === "manual"} />
+        <PermissionsSetupPage />
       </Suspense>
     );
   }

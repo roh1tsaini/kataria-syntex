@@ -478,7 +478,6 @@
       .command-palette-close-btn,
       .command-palette-clear,
       .whatsapp-waiting-switch,
-      .perm-medallion,
       .ui-check-box,
       .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
       .page-primary-action,
@@ -491,7 +490,6 @@
   /* Pseudo-elements cannot be matched inside `:is()`, so each of these keeps
      its own rule. */
   :root[data-mode-transition] .ui-switch::before,
-  :root[data-mode-transition] .perm-progress-segment::after,
   :root[data-mode-transition] .wc::before {
     transition-property: none !important;
   }

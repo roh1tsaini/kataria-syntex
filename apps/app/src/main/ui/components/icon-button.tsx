@@ -8,7 +8,7 @@ import { cn } from "@/ui/lib/cn";
 /**
  * Circular button families (design.md "Circular buttons"):
  * - `page`: flat outline circle on the page background (work pages, Settings,
- *   guided setup, scanners). 24px chevron.
+ *   scanners). 24px chevron.
  * - `overlay`: soft muted circle on sheets, dialogs and windows. 22px chevron.
  * Phone header circles reuse `page` with the solid `.mobile-shell-circle`.
  */

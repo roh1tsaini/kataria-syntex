@@ -149,9 +149,7 @@ export function UpdateDialog() {
                 void permissions.openPermissionSettings("install_packages")
               }
             >
-              {installAccess === "denied"
-                ? "Open Android settings"
-                : installEntry.allowLabel}
+              {installEntry.askLabel}
             </LoadingButton>
           ) : (
             <LoadingButton onClick={() => void installUpdate()} loading={busy}>

@@ -442,7 +442,7 @@ function UpdateRow() {
         </div>
       </SettingsRow>
       {needsInstallAccess && (installable || failure === "install_blocked") && (
-        <InstallAccessRow status={installAccess} />
+        <InstallAccessRow />
       )}
       {unsavedDialog}
       {askInstall && (
@@ -460,7 +460,7 @@ function UpdateRow() {
 }
 
 /** Android: one tap to the screen that lets this app install its updates. */
-function InstallAccessRow({ status }: { status: "prompt" | "denied" }) {
+function InstallAccessRow() {
   const permissions = useDevicePermissions();
   const entry = DEVICE_PERMISSIONS.find(
     ({ key }) => key === "install_packages",
@@ -469,9 +469,9 @@ function InstallAccessRow({ status }: { status: "prompt" | "denied" }) {
   const error = permissions.errors.install_packages;
   return (
     <SettingsRow
-      label="Allow app updates"
+      label={entry.askLabel}
       tone={error ? "error" : undefined}
-      hint={error ? `${error} ${entry.settingsHint}` : entry.settingsHint}
+      hint={error ?? entry.settingsHint}
     >
       <LoadingButton
         size="sm"
@@ -481,7 +481,7 @@ function InstallAccessRow({ status }: { status: "prompt" | "denied" }) {
           void permissions.openPermissionSettings("install_packages")
         }
       >
-        {status === "denied" ? "Open Android settings" : entry.allowLabel}
+        Allow
       </LoadingButton>
     </SettingsRow>
   );
