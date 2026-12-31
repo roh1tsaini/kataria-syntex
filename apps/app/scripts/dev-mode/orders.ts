@@ -5,6 +5,7 @@ import {
   ORDER_CREATE_OPERATION_SCOPE,
   challanRowWeights,
   fmtDay,
+  typedDay,
   formatOperationNumber,
   orderCreateInputSchema,
   orderNumberingSaveSchema,
@@ -448,7 +449,7 @@ export function devOrdersApi(
       o.colorName ?? "",
       o.notes ?? "",
       statusWords[o.status] ?? "",
-      `${o.date} ${fmtDay(o.date)}`,
+      `${o.date} ${typedDay(o.date)} ${fmtDay(o.date)}`,
     ];
     let matching = orders
       .filter((r) => !r.deletedAt && r.order.companyId === company)

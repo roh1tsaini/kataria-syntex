@@ -148,7 +148,7 @@ test("nothing on a page plays an entrance when it mounts", () => {
   // A mount animation plays again on every tab return and every reload. Popups,
   // notices of the toast stack and a freshly opened tab are the only arrivals.
   const allowed =
-    /toast|code-caret|work-tab|whatsapp|wa-|perm-|approval|auth-|spinner|progress|skeleton|pulse|scroll-fade|register-head|entry-actions|calculator|settings-anchor|mobile-glyph|ui-enter-scale|ui-error/;
+    /toast|code-caret|view-size|work-tab|whatsapp|wa-|perm-|approval|auth-|spinner|progress|skeleton|pulse|scroll-fade|register-head|entry-actions|calculator|settings-anchor|mobile-glyph|ui-enter-scale|ui-error/;
   const found = stylesheets(here).flatMap((path) =>
     [...readFileSync(path, "utf8").matchAll(/@keyframes\s+([\w-]+)/g)]
       .map(([, name = ""]) => name)

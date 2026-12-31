@@ -36,7 +36,11 @@ import {
   TARE_APPLIES_TO,
   TARE_APPLIES_TO_LABELS,
 } from "@kataria-syntex/shared/masters";
-import { BackButton, CloseButton } from "@/ui/components/icon-button";
+import {
+  BackButton,
+  CloseButton,
+  ViewSizeButton,
+} from "@/ui/components/icon-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton, TextBar } from "@/ui/components/motion";
 import {
@@ -238,6 +242,7 @@ export function ChallanTypeDetailsSkeleton({
   const access = useAccess("challans");
   return (
     <WorkLayerFrame
+      view
       width="compact"
       title={title}
       within="Challan settings"
@@ -524,6 +529,7 @@ export function OrderDetailsWindowSkeleton({
   const hasActions = orders.edit || jobWork.edit || challans.edit;
   return (
     <WorkLayerFrame
+      view
       width="compact"
       title={title}
       onBack={onBack}
@@ -732,6 +738,7 @@ export function ChallanDetailsSkeleton({
   const boxTable = <SavedBoxTableSkeleton label={tableLabel} />;
   return (
     <WorkLayerFrame
+      view
       width="compact"
       title={title}
       onBack={onBack}
@@ -830,6 +837,7 @@ export function JobWorkDetailsSkeleton({
       ];
   return (
     <WorkLayerFrame
+      view
       width="compact"
       title={title}
       onBack={onBack}
@@ -1103,6 +1111,7 @@ export function MasterDetailsSkeleton({
   ];
   return (
     <WorkLayerFrame
+      view
       width="compact"
       title={title}
       onBack={onBack}
@@ -1174,6 +1183,7 @@ export function ColorRecipeDetailsSkeleton({ onBack }: { onBack: () => void }) {
   const access = useAccess("color_recipes");
   return (
     <WorkLayerFrame
+      view
       width="compact"
       onBack={onBack}
       actions={
@@ -1304,6 +1314,7 @@ export function UserFormSkeleton({
 export function UserDetailsSkeleton({ onBack }: { onBack: () => void }) {
   return (
     <WorkLayerFrame
+      view
       width="compact"
       onBack={onBack}
       actionsClassName="job-detail-footer"
@@ -1439,6 +1450,8 @@ type FrameProps = {
   actions?: ReactNode;
   actionsClassName?: string;
   danger?: ReactNode;
+  /** The loaded layer is a record view, which can be expanded. */
+  view?: boolean;
   children: ReactNode;
 };
 
@@ -1460,6 +1473,7 @@ function WindowFrame({
   onBack,
   actions,
   danger,
+  view,
   children,
 }: FrameProps) {
   const { top, overWindow } = useContext(WorkLayerContext);
@@ -1502,9 +1516,10 @@ function WindowFrame({
               <p className="work-window-description">{description}</p>
             )}
           </div>
-          {!overWindow && (
-            <CloseButton className="master-dialog-close" onClick={onBack} />
-          )}
+          <div className="work-window-controls">
+            {view && <ViewSizeButton expanded={false} disabled />}
+            {!overWindow && <CloseButton onClick={onBack} />}
+          </div>
         </div>
         <div className="master-dialog-body work-window-body" aria-hidden>
           {children}

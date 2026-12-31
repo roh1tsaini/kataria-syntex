@@ -13,7 +13,7 @@ import {
 } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronRight } from "lucide-react";
-import { fmtDay, foldSearch } from "@kataria-syntex/shared/format";
+import { fmtDay, typedDay, foldSearch } from "@kataria-syntex/shared/format";
 import {
   makeCustomRegisterPeriod,
   registerPeriodParts,
@@ -49,8 +49,8 @@ function parseIndianDate(text: string): string | null {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-/** A compact custom-range field that always shows DD/MM/YYYY, independent of
- *  the browser's native date-input locale. */
+/** A compact custom-range field: typed in numbers as DD/MM/YYYY, and shown like
+ *  every other date once the person moves on. */
 function IndianDateInput({
   label,
   value,
@@ -64,10 +64,8 @@ function IndianDateInput({
   max?: string;
   onChange: (iso: string) => void;
 }) {
-  const [draft, setDraft] = useState(() => (value ? fmtDay(value) : ""));
-  useEffect(() => {
-    setDraft(value ? fmtDay(value) : "");
-  }, [value]);
+  /** What is being typed; null while the field is only showing its date. */
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <label>
       <span>{label}</span>
@@ -76,7 +74,8 @@ function IndianDateInput({
         inputMode="numeric"
         placeholder="DD/MM/YYYY"
         aria-label={label}
-        value={draft}
+        value={draft ?? (value ? fmtDay(value) : "")}
+        onFocus={() => setDraft(value ? typedDay(value) : "")}
         onChange={(event) => {
           const next = event.currentTarget.value;
           setDraft(next);
@@ -86,9 +85,7 @@ function IndianDateInput({
           if (max && iso > max) return;
           onChange(iso);
         }}
-        onBlur={() => {
-          if (!parseIndianDate(draft)) setDraft(value ? fmtDay(value) : "");
-        }}
+        onBlur={() => setDraft(null)}
         onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
           if (event.key !== "Escape") event.stopPropagation();
         }}

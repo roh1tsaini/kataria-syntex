@@ -1384,7 +1384,7 @@
 .register-col-date {
   width: 9rem;
   /* A day and its month never split: the column keeps room for
-     `04/12/2026`, and the table scrolls sideways rather than squeezing it. */
+     `04 Dec 2026`, and the table scrolls sideways rather than squeezing it. */
   min-width: 9rem;
 }
 

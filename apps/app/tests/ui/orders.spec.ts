@@ -425,8 +425,8 @@ async function pickDate(page: Page, form: Locator, label: string, iso: string) {
   );
   const dayLabel = new Intl.DateTimeFormat("en-IN", {
     weekday: "long",
-    day: "2-digit",
-    month: "2-digit",
+    day: "numeric",
+    month: "long",
     year: "numeric",
   }).format(target);
   await picker.getByRole("button", { name: dayLabel, exact: true }).click();

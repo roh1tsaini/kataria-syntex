@@ -17,8 +17,8 @@ describe("India time", () => {
   });
 
   test("a day reads day, month, year", () => {
-    expect(fmtDay("2026-12-05")).toBe("05/12/2026");
-    expect(fmtDay("2026-12-30T18:30:00.000Z")).toBe("31/12/2026");
+    expect(fmtDay("2026-12-05")).toBe("05 Dec 2026");
+    expect(fmtDay("2026-12-30T18:30:00.000Z")).toBe("31 Dec 2026");
     expect(fmtDay("nonsense")).toBe("Invalid Date");
   });
 });

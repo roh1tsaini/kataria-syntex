@@ -814,6 +814,7 @@ export function OrderDetailsPage({
     <WorkPage
       id="order-details"
       width="compact"
+      view
       title={slashTitle(freshOrder.orderNo, freshOrder.partyName)}
       onBack={onBack}
       backDisabled={busy}

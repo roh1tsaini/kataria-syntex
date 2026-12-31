@@ -1,4 +1,4 @@
-import { BackButton } from "@/ui/components/icon-button";
+import { BackButton, ViewSizeButton } from "@/ui/components/icon-button";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { useAddedRowMotion } from "@/ui/hooks/use-added-row-motion";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
   type ReactNode,
   type Ref,
 } from "react";
@@ -16,6 +17,7 @@ import {
   useWorkPresentation,
   type WorkPageWidth,
 } from "@/ui/lib/work-layer-context";
+import { morphViewSize } from "@/ui/lib/view-size-morph";
 import { useLayerHeading } from "@/ui/lib/heading-path";
 import { WorkWindow } from "@/ui/components/work-window";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
@@ -53,6 +55,16 @@ type WorkPageProps = {
   children: ReactNode;
   /** Forwarded to the heading element; used by parents to restore focus. */
   headingRef?: Ref<HTMLHeadingElement>;
+  /** A saved record to read. On a PC its window can be expanded to a full page
+   *  and collapsed again; forms, settings and errors leave this out. */
+  view?: boolean;
+};
+
+/** The size a record view has now, and how to change it. */
+export type ViewSize = {
+  toggle: () => void;
+  /** It has just changed size, so it is already on screen. */
+  changed: boolean;
 };
 
 /**
@@ -71,12 +83,30 @@ type WorkPageProps = {
  *   `usePendingSaveGuard` so browser/Android Back, sidebar, tabs and the
  *   company switcher cannot discard the save.
  */
-export function WorkPage(props: WorkPageProps) {
-  const presentation = useWorkPresentation(props.width ?? "compact");
+export function WorkPage({ view = false, ...props }: WorkPageProps) {
+  const wide = useWideLayout();
+  const [expanded, setExpanded] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const presentation = useWorkPresentation(props.width ?? "compact", expanded);
+  const size: ViewSize | undefined =
+    view && wide
+      ? {
+          changed,
+          toggle: () =>
+            morphViewSize(() => {
+              setChanged(true);
+              setExpanded((current) => !current);
+            }),
+        }
+      : undefined;
   return presentation === "window" ? (
-    <WorkWindow {...props} />
+    <WorkWindow {...props} size={size} />
   ) : (
-    <FullWorkPage {...props} />
+    <FullWorkPage
+      {...props}
+      width={size ? "standard" : props.width}
+      size={size}
+    />
   );
 }
 
@@ -93,7 +123,8 @@ function FullWorkPage({
   danger,
   children,
   headingRef,
-}: WorkPageProps) {
+  size,
+}: Omit<WorkPageProps, "view"> & { size?: ViewSize }) {
   const phone = useFormFactor();
   const path = useLayerHeading(title, within);
   const wide = useWideLayout();
@@ -123,6 +154,7 @@ function FullWorkPage({
     [registerPage, rowMotionRef],
   );
 
+  const sizeRef = useRef<HTMLButtonElement>(null);
   // A fresh page starts at its heading, like every route in the shell, unless
   // the form already put the caret in the field the work starts at.
   useEffect(() => {
@@ -132,7 +164,8 @@ function FullWorkPage({
       top: 0,
       behavior: "instant",
     });
-    localRef.current?.focus({ preventScroll: true });
+    // One that was a window a moment ago keeps the focus on the same button.
+    (sizeRef.current ?? localRef.current)?.focus({ preventScroll: true });
   }, []);
 
   const renderedActions = actions ? (
@@ -151,11 +184,14 @@ function FullWorkPage({
         width={width}
         className="work-page"
         data-work-page={id}
+        data-view-size={size ? "page" : undefined}
         onSubmitCapture={focusInvalid}
       >
         <div
           className="work-page-heading"
-          data-work-page-actions={wide && renderedActions ? "true" : undefined}
+          data-work-page-actions={
+            wide && (renderedActions || size) ? "true" : undefined
+          }
         >
           {!phone && (
             // `settings-back-wide` also hides this row by CSS below 768px: while
@@ -175,7 +211,20 @@ function FullWorkPage({
             path={path}
             description={description}
             titleRef={mergedRef}
-            action={wide ? renderedActions : undefined}
+            action={
+              wide && (renderedActions || size) ? (
+                <>
+                  {renderedActions}
+                  {size && (
+                    <ViewSizeButton
+                      ref={sizeRef}
+                      expanded
+                      onClick={size.toggle}
+                    />
+                  )}
+                </>
+              ) : undefined
+            }
           />
         </div>
         <div className="work-page-body">

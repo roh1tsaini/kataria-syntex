@@ -12,8 +12,9 @@ import { WorkPageElementRefContext } from "@/ui/lib/overlay-registry";
 import { WorkLayerContext } from "@/ui/lib/work-layer-context";
 import { useLayerHeading } from "@/ui/lib/heading-path";
 import { cn } from "@/ui/lib/cn";
+import type { ViewSize } from "./work-page";
 import { HeadingPath, HeadingText } from "./heading-text";
-import { BackButton, CloseButton } from "./icon-button";
+import { BackButton, CloseButton, ViewSizeButton } from "./icon-button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import "@/ui/styles/masters.css";
 import "./record-view.css";
@@ -31,6 +32,7 @@ export function WorkWindow({
   actionsClassName,
   danger,
   headingRef,
+  size,
   children,
 }: {
   id: string;
@@ -43,6 +45,7 @@ export function WorkWindow({
   actionsClassName?: string;
   danger?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
+  size?: ViewSize;
   children: ReactNode;
 }) {
   const { top, overWindow } = useContext(WorkLayerContext);
@@ -59,6 +62,7 @@ export function WorkWindow({
     [rowMotionRef],
   );
   const focusInvalid = useFocusInvalid();
+  const sizeRef = useRef<HTMLButtonElement>(null);
   // One window at a time: the one underneath steps aside and comes back where it
   // was scrolled to.
   const scrolled = useRef(0);
@@ -71,7 +75,7 @@ export function WorkWindow({
   return (
     <WorkPageElementRefContext value={elementRef}>
       <Dialog
-        handoff={covered ? "return" : "window"}
+        handoff={covered || size?.changed ? "return" : "window"}
         open
         onOpenChange={(open) => {
           if (!open && !backDisabled) onBack();
@@ -84,7 +88,9 @@ export function WorkWindow({
           // `WorkLayerStack` returns focus: a window can give way to another
           // window or to a page, and only the stack knows when work is over.
           finalFocus={false}
+          initialFocus={size?.changed && !covered ? sizeRef : undefined}
           data-work-page={id}
+          data-view-size={size ? "window" : undefined}
           aria-describedby={undefined}
         >
           <div ref={popupRef} className="contents">
@@ -107,13 +113,18 @@ export function WorkWindow({
                   <p className="work-window-description">{description}</p>
                 )}
               </div>
-              {!overWindow && (
-                <CloseButton
-                  className="master-dialog-close"
-                  onClick={onBack}
-                  disabled={backDisabled}
-                />
-              )}
+              <div className="work-window-controls">
+                {size && (
+                  <ViewSizeButton
+                    ref={sizeRef}
+                    expanded={false}
+                    onClick={size.toggle}
+                  />
+                )}
+                {!overWindow && (
+                  <CloseButton onClick={onBack} disabled={backDisabled} />
+                )}
+              </div>
             </div>
             <div
               ref={bodyRef}

@@ -24,6 +24,7 @@ export function ColorRecipeDetailsPage({
     <WorkPage
       id="color-recipe-details"
       width="compact"
+      view
       title={record.colorName}
       onBack={onBack}
       actions={

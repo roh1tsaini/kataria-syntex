@@ -709,6 +709,7 @@ export function JobWorkDetails({
     <WorkPage
       id="job-work-detail"
       width="compact"
+      view
       title={heading}
       onBack={onBack}
       actions={actions}

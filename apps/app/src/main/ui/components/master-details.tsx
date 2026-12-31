@@ -298,6 +298,7 @@ export function MasterDetailsPage({
     <WorkPage
       id="master-details"
       width="compact"
+      view
       title={record.name}
       onBack={onBack}
       actions={

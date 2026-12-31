@@ -27,3 +27,59 @@
 .work-window-body {
   gap: var(--space-section);
 }
+
+/* Expand, then Close, at the end of the header. */
+.work-window-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* A record view changes size as one surface: the window grows into the page and
+   shrinks back into its place, on the page-change step. The browser moves two
+   pictures of it. They keep their own size and are uncovered or cut at the
+   edge, so no text is ever stretched. The new one is solid from the first frame
+   and the old one clears off it at once, so two sets of words never mix. */
+:root[data-view-morph] [data-view-size] {
+  view-transition-name: work-view;
+}
+/* The page surface fills the work area while it moves, even for a short record. */
+:root[data-view-morph] [data-view-size="page"] {
+  min-height: 75dvh;
+  background: var(--background);
+}
+:root[data-view-morph]::view-transition-group(*),
+:root[data-view-morph]::view-transition-old(*),
+:root[data-view-morph]::view-transition-new(*) {
+  animation-duration: var(--duration-navigation);
+  animation-timing-function: var(--ease-surface);
+}
+::view-transition-group(work-view) {
+  overflow: clip;
+  border-radius: var(--radius-overlay);
+}
+::view-transition-old(work-view),
+::view-transition-new(work-view) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+}
+:root[data-view-morph]::view-transition-new(work-view) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* The browser's own fade also blends the two pictures, which washes the words
+   out for a few frames, so the old one leaves on a plain fade. */
+:root[data-view-morph]::view-transition-old(work-view) {
+  z-index: 1;
+  animation: view-size-clear var(--duration-morph-exit) var(--ease-surface) both;
+  mix-blend-mode: normal;
+}
+@keyframes view-size-clear {
+  to {
+    opacity: 0;
+  }
+}

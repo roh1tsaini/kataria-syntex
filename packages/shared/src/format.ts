@@ -44,13 +44,34 @@ export function formatUpdateProgress(p: UpdateProgress): string {
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Day, month, year. A timestamp counts as the day it was in India. */
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** Day, month in letters, year. A timestamp counts as the day it was in India.
+ *  The day keeps two digits, so dates in a column line up. */
 const fmtDate = (iso: string): string => {
   const day = DATE_ONLY.test(iso) ? iso : indiaDay(iso);
   return day
-    ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`
+    ? `${day.slice(8, 10)} ${MONTHS[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`
     : "Invalid Date";
 };
+
+/** The same day in numbers, "31/12/2026": what a person types into a date
+ *  filter and may type into Search. Never shown as a date on its own. */
+export const typedDay = (iso: string): string =>
+  `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 /** Fresh end of a timestamp: "Active now" (or the caller's `freshLabel`),
  * "12 min ago", "3 hr ago", "Yesterday". Anything older falls back to
@@ -71,7 +92,7 @@ export const fmtRelative = (
   return fmtDate(iso);
 };
 
-/** The one calendar-day formatter for stored `YYYY-MM-DD` values: "19/10/2026"
+/** The one calendar-day formatter for stored `YYYY-MM-DD` values: "19 Oct 2026".
  * A timestamp reads as its day in India. */
 export const fmtDay = (iso: string): string => fmtDate(iso);
 

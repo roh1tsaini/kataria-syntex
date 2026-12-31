@@ -113,6 +113,7 @@ export function UserDetailsPage({
     <WorkPage
       id="user-details"
       width="compact"
+      view
       title={user.name}
       onBack={onBack}
       actions={

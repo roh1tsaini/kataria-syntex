@@ -132,7 +132,7 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 
 **Layout and controls** ([Settings](#settings), [Sign-in](#sign-in))
 
-- A notification never covers a tab, Save or a page's main button on a PC. Only the newest shows; the rest tuck behind it and open on hover. Its close is a small circle on the card's top right corner.
+- A notification never covers a tab on a PC, and a click always reaches a button beneath it. It is full size, never slimmed to fit a gap. Only the newest shows; the rest tuck behind it and open on hover. Its close is a small circle on the card's top right corner.
 - The phone menu has gentle corners, the same as fields and cards. Its rows are never full pills. Only Settings and Search at the bottom are fully round, like the other floating buttons.
 - The phone menu slides over the page and takes about 85 percent of the width. The page behind it never moves, shrinks or becomes a card.
 - In the phone menu the name and company stay at the top, Settings and Search stay at the bottom, and only the pages between them scroll.
@@ -226,18 +226,20 @@ One bundle, one route tree and one component set serve both form factors. Only C
 
 ### Windows and pages
 
-| Work                                                                 | PC          | Phone         |
-| -------------------------------------------------------------------- | ----------- | ------------- |
-| Settings and setup: Settings, Order settings, Challan settings       | Window      | Whole screen  |
-| A record to read: order, challan, job work, user                     | Window      | Whole screen  |
-| A small form: edit order, user, master, color recipe                 | Window      | Whole screen  |
-| Entry work with a table of rows: new order, challan and job work     | Whole page  | Whole screen  |
-| A quick question or one or two fields: return, assign a lot, confirm | Small popup | Bottom island |
+| Work                                                                 | PC                                   | Phone         |
+| -------------------------------------------------------------------- | ------------------------------------ | ------------- |
+| Settings and setup: Settings, Order settings, Challan settings       | Window                               | Whole screen  |
+| A record to read: order, challan, job work, master, recipe, user     | Window, or a full page when expanded | Whole screen  |
+| A small form: new or edit order, user, master, color recipe          | Window                               | Whole screen  |
+| Entry work with a table of rows: challan and job work                | Whole page                           | Whole screen  |
+| A quick question or one or two fields: return, assign a lot, confirm | Small popup                          | Bottom island |
 
 - **The rule is built in.** `WorkPage` with `form` or `compact` width is a window on a PC, and `standard` or `wide` is a page. `useWorkPresentation` in [work-layer-context.ts](src/main/ui/lib/work-layer-context.ts) decides it once for the task and its loading frame, so a new screen only picks its width.
 - **The page stays in view.** `WorkLayerStack` ([work-layer-stack.tsx](src/main/ui/components/work-layer-stack.tsx)) keeps what a window opened over painted, dimmed and still at its own scroll place. Only a whole-page task hides it.
 - **One frame.** `WorkWindow` ([work-window.tsx](src/main/ui/components/work-window.tsx)) uses the master form window: `--form-dialog-w` wide, only as tall as its content up to 48rem, a header with the title and one line under it, a scrolling body and a footer with the actions at the right. Settings and an order keep their larger Settings-style window.
 - **One window at a time.** A task opened from a window takes its place, and its header then shows Back at the left in place of the Close circle. Escape and a click outside do the same as that one control. Unsaved changes ask first, and a running save holds the window open.
+- **Expand and collapse.** A record to read has **Expand to full page** (`Maximize2`) beside Close. The page keeps the tabs and the sidebar in reach, takes the `standard` width with its actions on the top row, and ends that row with **Collapse to window** (`Minimize2`). Back still returns to the list. A record always opens as a window. Only a view has this (`view` on `WorkPage`): forms, settings, errors and phones do not.
+- **It changes size as one surface.** `morphViewSize` ([view-size-morph.ts](src/main/ui/lib/view-size-morph.ts)) hands the window and the page to the browser's view transition: the surface grows or shrinks over `--duration-navigation` on `--ease-surface` while the scrim fades with it. The new content is solid from the first frame and the old one clears off it in `--duration-morph-exit`. Both keep their own size, so text is never stretched or mixed, and focus stays on the same button. Reduced motion switches at once.
 - **Focus returns** to the button or row that opened the window.
 
 ### Responsive breakpoints and containers
@@ -333,7 +335,7 @@ Type is one ladder, and the text-size setting scales every step, so the layout r
 - **Figures**: numeric metrics, weights, quantities, counts, dates and table columns use tabular numerals, so digits keep one column and a right-aligned total stays aligned.
 - **A press never hides what it is on.** Hover, press and selected fills lie behind the words, icons and buttons, on the element itself or on a `::before` under its content, never on an `::after` over it.
 - **Headings are a path with slashes.** Anything opened from a page shows where it sits and its real name: `Masters / Companies / Kataria Syntex`, `Orders / ORD-2 / Shah Textiles`, `Challans / Challan settings / Job Work Challan / Edit`, `Orders / New order`, `Settings / Appearance`. A form over a saved record keeps the record's name and adds `/ Edit`. The name is weight 600 in `--foreground`; the levels before it and the words after it are weight 400 in `--muted-foreground` at the same size. A PC keeps the path on one line in windows, pages and loading frames, and the levels before the name shorten first. The phone header puts those levels on a small `--text-xs` line over the name. The work tab shows the name alone, such as `Kataria Syntex` or `ORD-2`. A name still on its way reads `…` or a loading bar. A main page keeps its own name only. The levels come from `headingPath` ([heading-path.ts](src/main/ui/lib/heading-path.ts)) and the title from `slashTitle` ([heading-text.tsx](src/main/ui/components/heading-text.tsx)).
-- **Dates**: every user-visible date uses Indian day-month-year order with two-digit day and month, `24/11/2026`; a timestamp adds the lowercase 12-hour time after a comma, `24/11/2026, 6:58 pm`. Stored values and API payloads stay ISO `YYYY-MM-DD`; month and year labels such as a calendar heading keep their month name.
+- **Dates**: every date on screen shows the day in numbers, the month in letters and the year in numbers, `24 Nov 2026`, through `fmtDay`; a timestamp adds the lowercase 12-hour time after a comma, `24 Nov 2026, 6:58 pm`. The day keeps two digits (`05 Dec 2026`), so dates in a column line up. Only a date being typed into a filter is in numbers (`24/11/2026`), and Search finds a day written either way. Stored values and API payloads stay ISO `YYYY-MM-DD`, which sorts and compares correctly. A printed challan keeps the pad's `24-11-2026`.
 - **The proportional exception**: a line that mixes a reference code with a date, such as `ORD-2` or `SY-267` inside `06-26`, keeps proportional figures, because tabular figures spread the hyphen in those codes apart. Three rules state the exception: `.register-record-secondary`, `.data-table .table-secondary` and `.receipt-details`.
 - **Tracking**: -0.025em on a page title, -0.015em on a section heading, -0.02em everywhere else, with 1.2 leading on headings against 1.5 on body.
 - **Density**: control heights of 36 and 44px, small control 32 and 44px, large control 44 and 48px, data row 48 and 52px, menu row 36 and 48px, table head 40px, table cell padding 16px, table row padding 8px and surface padding 12px.

@@ -500,7 +500,7 @@ function orderFilterParts(query: ListQuery) {
     number: orders.number,
   }[sort];
   const statusLabel = sql<string>`case ${orders.status} when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
-  const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y'), ''))`;
+  const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y %d %b %Y'), ''))`;
   const words = registerWords(query.q);
   const base = and(
     eq(orders.companyId, query.companyId),

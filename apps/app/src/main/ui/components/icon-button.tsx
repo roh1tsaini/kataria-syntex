@@ -2,7 +2,7 @@ import type { Button as ButtonPrimitive } from "@base-ui/react/button";
 
 import { Button } from "@/ui/components/ui/button";
 import { useTooltip } from "@/ui/components/ui/tooltip";
-import { ChevronLeft, PanelLeft, X } from "lucide-react";
+import { ChevronLeft, Maximize2, Minimize2, PanelLeft, X } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
 
 /**
@@ -86,6 +86,34 @@ export function CloseButton({
           primitives.css), not the chevron's larger glyph: its strokes reach
           the corners of the box, so a matching size would look heavier. */}
       <X aria-hidden />
+    </Button>
+  );
+}
+
+/** Turns a record's window into a full page and back. It stands beside Close in
+ *  the window and at the end of the page's heading. */
+export function ViewSizeButton({
+  expanded,
+  ...props
+}: Omit<CircleButtonProps, "label" | "surface" | "title"> & {
+  expanded: boolean;
+}) {
+  const label = expanded ? "Collapse to window" : "Expand to full page";
+  const surface = expanded ? "page" : "overlay";
+  const family = CIRCLE_SURFACE[surface];
+  const tooltip = useTooltip(label);
+  const Icon = expanded ? Minimize2 : Maximize2;
+  return (
+    <Button
+      variant={family.variant}
+      size={family.size}
+      shape="circle"
+      aria-label={label}
+      data-circle-surface={surface}
+      {...tooltip}
+      {...props}
+    >
+      <Icon aria-hidden />
     </Button>
   );
 }

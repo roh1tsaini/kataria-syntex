@@ -291,6 +291,7 @@ export function ChallanTypeDetailsPage({
       <WorkPage
         id="challan-type-details"
         width="compact"
+        view
         title={type.name}
         within="Challan settings"
         onBack={onBack}

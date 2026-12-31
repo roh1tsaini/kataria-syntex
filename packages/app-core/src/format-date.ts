@@ -43,7 +43,7 @@ function formatTimeDate(date: Date): string {
 }
 
 /**
- * Formats a stored `YYYY-MM-DD` day or ISO timestamp as `"24/11/2026"`, the
+ * Formats a stored `YYYY-MM-DD` day or ISO timestamp as `"24 Nov 2026"`, the
  * day it is or was in India.
  */
 export function fmtDay(value: string | Date): string {
@@ -52,7 +52,7 @@ export function fmtDay(value: string | Date): string {
   return typeof value === "string" ? value : "Unknown";
 }
 
-/** Formats a timestamp as `"24/11/2026, 6:58 pm"`, India time. */
+/** Formats a timestamp as `"24 Nov 2026, 6:58 pm"`, India time. */
 export function fmtDateTime(value: string | Date): string {
   const cached =
     typeof value === "string" ? dateTimeCache.get(value) : undefined;
@@ -71,9 +71,9 @@ export function fmtTime(value: string): string {
 }
 
 export type RelativeTime = {
-  /** Short relative label such as `"6 min ago"`, `"Yesterday"`, or `"24/11/2026"`. */
+  /** Short relative label such as `"6 min ago"`, `"Yesterday"`, or `"24 Nov 2026"`. */
   text: string;
-  /** Exact timestamp such as `"24/11/2026, 6:58 pm"`, suitable for a `title` attribute. */
+  /** Exact timestamp such as `"24 Nov 2026, 6:58 pm"`, suitable for a `title` attribute. */
   exact: string;
 };
 

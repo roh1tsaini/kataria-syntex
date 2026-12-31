@@ -11,6 +11,6 @@ test("a new challan and the calendar follow India's day on a foreign clock", asy
   const form = page.locator('[data-work-page="challan-form"]');
   await expect(form).toBeVisible();
   await expect(form.getByLabel("Challan date").first()).toContainText(
-    "31/12/2026",
+    "31 Dec 2026",
   );
 });

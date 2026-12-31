@@ -309,6 +309,7 @@ export function ChallanDetailsPage({
     <WorkPage
       id="challan-detail"
       width="compact"
+      view
       title={slashTitle(record.challanNo, record.partyName)}
       onBack={onBack}
       actions={actions}

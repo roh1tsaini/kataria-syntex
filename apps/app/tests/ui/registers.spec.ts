@@ -350,7 +350,7 @@ test("wide date submenus apply and clear inclusive custom ranges", async ({
   await closeFilters(page);
   await expect(
     page.getByRole("button", {
-      name: "Remove Date: 01/01/2026 to 31/12/2026 filter",
+      name: "Remove Date: 01 Jan 2026 to 31 Dec 2026 filter",
       exact: true,
     }),
   ).toBeVisible();
@@ -638,7 +638,7 @@ test("recycle bin combines date filters and retains a working restore action", a
   );
   if (isPhoneViewport(page)) {
     await expect(
-      page.getByText(/^Listed until \d{2}\/\d{2}\/\d{4}$/).first(),
+      page.getByText(/^Listed until \d{2} [A-Z][a-z]{2} \d{4}$/).first(),
     ).toBeVisible();
   } else {
     await expect(
@@ -807,7 +807,7 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
       entity: "order" as const,
       id: `bin-${String(index + 1).padStart(3, "0")}`,
       title: `Order ORD-${1000 + index} · Shah Textiles`,
-      description: `100 kg · deleted 26/11/2026`,
+      description: `100 kg · deleted 26 Nov 2026`,
       companyName: index % 2 === 0 ? "Kataria Syntex" : "Second test company",
       deletedAt,
       purgeAt: new Date(Date.parse(deletedAt) + 30 * 86_400_000).toISOString(),
