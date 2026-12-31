@@ -5,6 +5,7 @@ DROP TABLE IF EXISTS `job_work_lot_orders`;--> statement-breakpoint
 DELETE FROM `job_work_lots`;--> statement-breakpoint
 DELETE FROM `operation_records`;--> statement-breakpoint
 DELETE FROM `challan_drafts`;--> statement-breakpoint
+DELETE FROM `operation_sequences`;--> statement-breakpoint
 DELETE FROM `stock_operations` WHERE `scope` IN ('order_create', 'job_work.save', 'challan.save');--> statement-breakpoint
 DROP TABLE IF EXISTS `order_line_progress`;--> statement-breakpoint
 DROP TABLE IF EXISTS `order_lines`;--> statement-breakpoint
