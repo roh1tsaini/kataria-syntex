@@ -38,7 +38,7 @@ describe("recycle bin entities", () => {
       entity: "quality",
       id: "quality-1",
       title: "30D",
-      description: "Denier / quality",
+      description: "Denier",
       companyName: null,
       deletedAt: "2026-01-01T00:00:00.000Z",
       purgeAt: "2026-01-31T00:00:00.000Z",

@@ -247,11 +247,10 @@ function RegisterStatusLine({
   error = false,
   hideCount = false,
   countEnd,
-  search = "",
-  onSearchChange,
+  searched = false,
   filters,
   onClearAll,
-  narrowed = false,
+  clearable = false,
   pinned,
 }: {
   count?: number;
@@ -269,19 +268,19 @@ function RegisterStatusLine({
   hideCount?: boolean;
   /** A control at the far end of the count line, such as Select. */
   countEnd?: ReactNode;
-  search?: string;
-  onSearchChange?: (value: string) => void;
+  /** The list is narrowed by a search, which its own field already shows. */
+  searched?: boolean;
   filters: readonly RegisterActiveFilter[];
   onClearAll: () => void;
-  /** The list is narrowed by a control that draws no chip, such as the date
-   *  range: the line still reads X of Y and offers Clear all. */
-  narrowed?: boolean;
+  /** Narrowed by something that draws no chip here and that Clear all ends,
+   *  such as the date range. */
+  clearable?: boolean;
   /** A control that holds the line's far end and never scrolls away. */
   pinned?: ReactNode;
 }) {
-  const words = search.trim();
-  const chipped = filters.length > 0 || words.length > 0;
-  const active = narrowed || chipped;
+  const chipped = filters.length > 0;
+  const active = chipped || clearable;
+  const narrowed = active || searched;
   const shown = loading ? knownCount : count;
   const line =
     hideCount && !active ? null : (
@@ -305,7 +304,7 @@ function RegisterStatusLine({
             {/* A line that wraps keeps each fact and its dot whole, except the
               count, which may break between its words. */}
             {[
-              registerCountLabel(noun, shown, active ? total : undefined),
+              registerCountLabel(noun, shown, narrowed ? total : undefined),
               ...(detail ? detail.split(" · ") : []),
             ].map((fact, index, facts) => {
               const whole = index > 0 ? 0 : fact.lastIndexOf(" ") + 1;
@@ -328,12 +327,6 @@ function RegisterStatusLine({
             role="group"
             aria-label="Active filters"
           >
-            {words.length > 0 && onSearchChange && (
-              <RegisterFilterChip
-                label={`Search: ${words}`}
-                onRemove={() => onSearchChange("")}
-              />
-            )}
             {filters.map((filter) => (
               <RegisterFilterChip
                 key={filter.key}
@@ -523,6 +516,7 @@ export function RegisterToolbar<Key extends string>({
     }
   };
   const rangeActive = range !== undefined && rangeDays(range.value) !== null;
+  const searched = search.trim().length > 0;
   // A register whose counts have not arrived is still loading, so the toolbar
   // never unmounts for the wait and pops back in when the data lands.
   const pending =
@@ -824,11 +818,12 @@ export function RegisterToolbar<Key extends string>({
           error={error}
           hideCount={hideCount}
           countEnd={countEnd}
-          search={search}
-          onSearchChange={onSearchChange}
+          searched={searched}
           filters={filters}
           onClearAll={onClearAll}
-          narrowed={rangeActive}
+          // A phone list has no search field, so a search it still holds from a
+          // wider window ends here.
+          clearable={rangeActive || (phone && searched)}
           pinned={phone ? rangeControl : undefined}
         />
       </>

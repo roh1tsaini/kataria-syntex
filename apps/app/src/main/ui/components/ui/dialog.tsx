@@ -1,6 +1,5 @@
 "use client";
 
-import { HeadingText } from "@/ui/components/heading-text";
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/ui/lib/cn";
@@ -284,11 +283,7 @@ function DialogFooter({
   );
 }
 
-function DialogTitle({
-  className,
-  children,
-  ...props
-}: DialogPrimitive.Title.Props) {
+function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
@@ -300,13 +295,7 @@ function DialogTitle({
         className,
       )}
       {...props}
-    >
-      {typeof children === "string" ? (
-        <HeadingText text={children} />
-      ) : (
-        children
-      )}
-    </DialogPrimitive.Title>
+    />
   );
 }
 

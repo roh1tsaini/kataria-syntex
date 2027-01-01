@@ -346,6 +346,7 @@
   --text-3-mix: calc(66% + 22% * var(--raise));
   /* How much accent a tinted fill carries, and how much ink one state adds. */
   --tint: 10%;
+  --table-head-tint: 9%;
   --hover-step: 6%;
   --press-step: 11%;
 
@@ -429,12 +430,19 @@
      only has to hold the shape. */
   --button-border: color-mix(in srgb, var(--input) 30%, var(--border));
   --button-border-hover: color-mix(in srgb, var(--input) 60%, var(--border));
-  /* Table heads and column bands: half a fill step over the card. */
-  --table-head-surface: color-mix(
+  /* A quiet tray behind cards: half a fill step over the card. */
+  --tray-surface: color-mix(
     in srgb,
     var(--foreground) calc(var(--fill-mix) / 2),
     var(--card)
   );
+  /* Table heads wear a soft shade of the theme, with its ink in the words. */
+  --table-head-surface: color-mix(
+    in srgb,
+    var(--primary) var(--table-head-tint),
+    var(--card)
+  );
+  --table-head-ink: color-mix(in srgb, var(--primary) 50%, var(--foreground));
   --table-head-hover: color-mix(
     in srgb,
     var(--table-head-surface),
@@ -580,6 +588,7 @@
   --text-2-mix: calc(86% + 10% * var(--raise));
   --text-3-mix: calc(72% + 17% * var(--raise));
   --tint: 18%;
+  --table-head-tint: 15%;
   --hover-step: 8%;
   --press-step: 14%;
   --sidebar-border: var(--border);

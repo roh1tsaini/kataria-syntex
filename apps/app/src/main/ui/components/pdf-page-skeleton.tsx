@@ -19,7 +19,6 @@ const nothing = () => undefined;
  */
 export function PdfPageSkeleton({
   title,
-  within,
   onBack,
   paper,
   phoneFocus,
@@ -29,7 +28,6 @@ export function PdfPageSkeleton({
   switcher,
 }: Pick<ComponentProps<typeof PdfViewer>, "paper" | "phoneFocus"> & {
   title?: string;
-  within?: string;
   onBack: () => void;
   shareTargets: readonly PdfShareTarget[];
   more?: ReactNode;
@@ -45,7 +43,7 @@ export function PdfPageSkeleton({
       frame="paper"
       width="wide"
       title={title}
-      within={within}
+      name={title}
       onBack={onBack}
       actions={
         <>

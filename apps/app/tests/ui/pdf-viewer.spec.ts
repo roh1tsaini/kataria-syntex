@@ -206,7 +206,7 @@ test("the paper fills the work area, and the heading keeps one line", async ({
           .filter((item) => !item.hasAttribute("hidden"))
           .map((item) => item.getBoundingClientRect());
         const name = document.querySelector(
-          "[data-work-page] .page-title .heading-name",
+          "[data-work-page] .page-title .heading-title",
         );
         return {
           lines: new Set(

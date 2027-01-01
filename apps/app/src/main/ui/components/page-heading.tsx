@@ -1,8 +1,6 @@
 import {
-  BoxedNumber,
   HeadingText,
-  SLASH,
-  type NumberParts,
+  headingWords,
   type TitleNumber,
 } from "@/ui/components/heading-text";
 import {
@@ -21,23 +19,16 @@ import { useTooltip } from "@/ui/components/ui/tooltip";
 import { useLiveReducedMotion } from "@/ui/lib/motion";
 import { setBoolAttr } from "@/ui/lib/document-tabbed";
 
-/** The number the phone header boxes, and the change it offers. */
-type HeadingNumber = {
-  part: TitleNumber["part"];
-  parts: NumberParts;
+/** The number in the phone header, and the change it offers. */
+type HeadingNumber = Omit<TitleNumber, "edit"> & {
   label?: string;
   disabled: boolean;
   open?: () => void;
 };
-type PageHeading = {
-  element: HTMLHeadingElement;
-  title: string;
-  path: string;
-  number?: HeadingNumber;
-};
-/** The context value carries only the title and the levels above it; the element stays internal to
- *  the provider's stack tracking. */
-type HeadingTitle = { title: string; path: string; number?: HeadingNumber };
+/** The context value carries only the title and its place; the element stays
+ *  internal to the provider's stack tracking. */
+type HeadingTitle = { title: string; place: string; number?: HeadingNumber };
+type PageHeading = HeadingTitle & { element: HTMLHeadingElement };
 /** Element registration and title updates stay separate: a title change must
  *  never unregister and re-push an already-mounted heading to the top. */
 type HeadingRegistry = {
@@ -45,7 +36,7 @@ type HeadingRegistry = {
   update: (
     element: HTMLHeadingElement,
     title: string,
-    path: string,
+    place: string,
     number?: HeadingNumber,
   ) => void;
 };
@@ -59,7 +50,7 @@ export function PageHeadingProvider({ children }: { children: ReactNode }) {
   const register = useCallback((element: HTMLHeadingElement) => {
     setStack((current) => [
       ...current.filter((heading) => heading.element !== element),
-      { element, title: "", path: "" },
+      { element, title: "", place: "" },
     ]);
     return () =>
       setStack((current) =>
@@ -70,7 +61,7 @@ export function PageHeadingProvider({ children }: { children: ReactNode }) {
     (
       element: HTMLHeadingElement,
       title: string,
-      path: string,
+      place: string,
       number?: HeadingNumber,
     ) => {
       setStack((current) => {
@@ -80,12 +71,12 @@ export function PageHeadingProvider({ children }: { children: ReactNode }) {
         if (
           index < 0 ||
           (current[index].title === title &&
-            current[index].path === path &&
+            current[index].place === place &&
             current[index].number === number)
         )
           return current;
         const next = current.slice();
-        next[index] = { element, title, path, number };
+        next[index] = { element, title, place, number };
         return next;
       });
     },
@@ -95,7 +86,7 @@ export function PageHeadingProvider({ children }: { children: ReactNode }) {
   const top = stack.at(-1);
   const heading = useMemo<HeadingTitle | null>(
     () =>
-      top ? { title: top.title, path: top.path, number: top.number } : null,
+      top ? { title: top.title, place: top.place, number: top.number } : null,
     [top],
   );
 
@@ -140,29 +131,33 @@ function hasVisibleHeaderAction(
 export function usePageHeading(
   title: string,
   forwardedRef?: Ref<HTMLHeadingElement>,
-  path = "",
+  place = "",
   titleNumber?: TitleNumber,
 ) {
   const registry = useContext(RegisterHeadingContext);
   const phone = !useWideLayout();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const part = titleNumber?.part;
+  const { text, saved } = titleNumber ?? {};
   const { head, digits, tail } = titleNumber?.parts ?? {};
   const { label, disabled = false, open } = titleNumber?.edit ?? {};
   const number = useMemo<HeadingNumber | undefined>(
     () =>
-      part && digits !== undefined
+      text !== undefined
         ? {
-            part,
-            parts: { head: head ?? "", digits, tail: tail ?? "" },
+            text,
+            saved,
+            parts:
+              digits !== undefined
+                ? { head: head ?? "", digits, tail: tail ?? "" }
+                : undefined,
             label,
             disabled,
             open,
           }
         : undefined,
-    [part, head, digits, tail, label, disabled, open],
+    [text, saved, head, digits, tail, label, disabled, open],
   );
-  const headingText = useRef({ title, path, number });
+  const headingText = useRef({ title, place, number });
   // The header answers its own layout from attributes, never from a `:has()`
   // on the frame, which would re-check the header on every DOM change.
   // `PageHeader` renders the action cell and the description beside this
@@ -198,10 +193,10 @@ export function usePageHeading(
   // pushed into the existing stack entry by the layout effect below, so a
   // background header renaming itself never steals the header from an open child.
   useLayoutEffect(() => {
-    headingText.current = { title, path, number };
+    headingText.current = { title, place, number };
     const element = headingRef.current;
-    if (element) registry?.update(element, title, path, number);
-  }, [title, path, number, registry]);
+    if (element) registry?.update(element, title, place, number);
+  }, [title, place, number, registry]);
   return useCallback(
     (element: HTMLHeadingElement | null) => {
       if (!element) return;
@@ -215,7 +210,7 @@ export function usePageHeading(
       registry?.update(
         element,
         headingText.current.title,
-        headingText.current.path,
+        headingText.current.place,
         headingText.current.number,
       );
       return () => {
@@ -231,8 +226,8 @@ export function usePageHeading(
 }
 
 /**
- * The phone header's centered title, under a small line with the levels above
- * it when the page was opened from another. It stays visible whenever the active page
+ * The phone header's centered title, under a small line with the page it was
+ * opened from. It stays visible whenever the active page
  * registers a title, or when `pinnedTitle` (such as Calculator) takes over. On a
  * title change both labels share one short crossfade, with complementary opacity
  * so the words blend instead of flashing or leaving a blank gap.
@@ -250,7 +245,7 @@ export function ScrolledPageTitle({
 
   const pinned = pinnedTitle !== null;
   const title = pinned ? (pinnedTitle ?? "") : (heading?.title ?? "");
-  const path = pinned ? "" : (heading?.path ?? "");
+  const place = pinned ? "" : (heading?.place ?? "");
   const visible = active && title.length > 0;
   const number = pinned || !visible ? undefined : heading?.number;
   const open = number?.open;
@@ -258,26 +253,31 @@ export function ScrolledPageTitle({
   // A change keeps the old words for one crossfade, so the two never blink.
   const [shown, setShown] = useState<{
     title: string;
-    path: string;
+    place: string;
+    number?: HeadingNumber;
     leaving: HeadingTitle | null;
     gen: number;
-  }>({ title, path, leaving: null, gen: 0 });
-  if (shown.title !== title || shown.path !== path)
+  }>({ title, place, number, leaving: null, gen: 0 });
+  if (shown.title !== title || shown.place !== place)
     setShown({
       title,
-      path,
+      place,
+      number,
       leaving:
         active && !reduced && shown.title && title
-          ? { title: shown.title, path: shown.path }
+          ? {
+              title: shown.title,
+              place: shown.place,
+              number: shown.number,
+            }
           : null,
       gen: shown.gen + 1,
     });
+  else if (shown.number !== number) setShown({ ...shown, number });
   // A long title truncates on one line in the header; the full words ride
   // the app's own tooltip on hover instead of the browser's native bubble.
   // The label is decorative here: the heading itself names the page.
-  const topicTooltip = useTooltip(
-    [path, title].filter(Boolean).join(SLASH) || null,
-  );
+  const topicTooltip = useTooltip(title ? headingWords(title, number) : null);
 
   return (
     <p
@@ -297,7 +297,7 @@ export function ScrolledPageTitle({
             setShown((current) => ({ ...current, leaving: null }))
           }
         >
-          <TopicWords {...shown.leaving} number={number} />
+          <TopicWords {...shown.leaving} />
         </span>
       )}
       <span
@@ -306,7 +306,7 @@ export function ScrolledPageTitle({
         data-arriving={shown.leaving ? "true" : undefined}
         aria-hidden="true"
       >
-        <TopicWords title={title} path={path} number={number} />
+        <TopicWords title={title} place={place} number={number} />
       </span>
       {/* The whole title is the target, so the number is easy to hit. */}
       {open && (
@@ -326,26 +326,17 @@ export function ScrolledPageTitle({
   );
 }
 
-function TopicWords({ title, path, number }: HeadingTitle) {
-  const [head = "", which = ""] = title.split(SLASH);
-  const boxed = number && <BoxedNumber parts={number.parts} />;
+function TopicWords({ title, place, number }: HeadingTitle) {
   return (
     <>
-      {path && <span className="shell-page-topic-path">{path}</span>}
+      {place && <span className="shell-page-topic-place">{place}</span>}
       {/* A new name is a new line of text, not the old one sliding over. */}
-      <span key={title} className="shell-page-topic-title">
-        {number ? (
-          // The other words give way first, so the number is never cut.
-          <span className="shell-page-topic-number" data-part={number.part}>
-            <span>{number.part === "head" ? boxed : head}</span>
-            <span className="heading-which">
-              {SLASH}
-              {number.part === "head" ? which : boxed}
-            </span>
-          </span>
-        ) : (
-          <HeadingText text={title} />
-        )}
+      <span
+        key={title}
+        className="shell-page-topic-title"
+        data-numbered={number ? "true" : undefined}
+      >
+        <HeadingText title={title} number={number} />
       </span>
     </>
   );

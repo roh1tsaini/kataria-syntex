@@ -947,7 +947,7 @@ function SettingsPage() {
         <PageHeader
           titleRef={titleRef}
           title={active ? settingsSectionLabel(active) : "Settings"}
-          path={active ? "Settings" : undefined}
+          place={active ? "Settings" : undefined}
         />
       </div>
       {active ? (

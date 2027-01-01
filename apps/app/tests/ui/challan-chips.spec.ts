@@ -154,8 +154,8 @@ test("selecting a chip narrows the list and count line without changing chip cou
       /^Showing 1 of 2 challans · 9\.25 kg · 1 box$/,
     );
     await expect(
-      page.getByRole("group", { name: "Active filters" }).locator("button"),
-    ).toHaveCount(2); // Search chip + Clear all, no Type chip.
+      page.getByRole("group", { name: "Active filters" }),
+    ).toHaveCount(0); // The search field and the chip already say it.
   }
 
   const countsAfter = await group

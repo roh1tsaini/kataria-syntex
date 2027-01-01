@@ -111,10 +111,11 @@ test("order detail loading fallback matches the destination frame", async ({
   await expect(row).toBeVisible();
   const label = (await row.getAttribute("aria-label")) ?? "";
   // The row already knows the order's name, so the frame carries it at once.
-  const title = label
+  const [title = "", party = ""] = label
     .replace("Details for ", "")
-    .replace(" · ", "\u2002/\u2002");
+    .split(" · ");
   await row.click();
+  await expect(page.locator(".record-name")).toHaveText(party);
 
   if (isMobile) {
     const skeleton = page.locator(".work-page");

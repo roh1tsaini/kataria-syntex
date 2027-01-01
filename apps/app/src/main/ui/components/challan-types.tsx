@@ -20,9 +20,8 @@ import {
   type ChallanTypeRow,
 } from "./challan-type-lists";
 import { useConfirm } from "./confirm-dialog";
-import { slashTitle } from "./heading-text";
 import { LoadingButton } from "./loading-button";
-import { RecordFacts } from "./record-view";
+import { RecordFacts, RecordName } from "./record-view";
 import { RegisterActions } from "./register-card";
 import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
@@ -127,7 +126,8 @@ export function ChallanTypesPage({
     <WorkPage
       id="challan-types"
       width="compact"
-      title="Challan settings"
+      title="Settings"
+      name="Challan settings"
       onBack={onBack}
       actions={
         access.edit ? (
@@ -194,8 +194,8 @@ function LoadedChallanType({
     <WorkPage
       id="challan-type"
       width="form"
-      title="Custom challan"
-      within="Challan settings"
+      title="Settings"
+      name="Custom challan"
       onBack={onBack}
     >
       <ScreenNotice
@@ -242,8 +242,8 @@ export function ChallanTypeDetailsPage({
           id="challan-type-details"
           width="compact"
           view
-          title={type.name}
-          within="Challan settings"
+          title="Settings"
+          name={type.name}
           onBack={onBack}
           actions={
             access.edit ? (
@@ -266,6 +266,7 @@ export function ChallanTypeDetailsPage({
           }
         >
           {dialog}
+          <RecordName>{type.name}</RecordName>
           <RecordFacts
             facts={[
               {
@@ -339,11 +340,13 @@ export function ChallanTypeForm({
       id="challan-type"
       width="form"
       title={
-        type
-          ? slashTitle(type.name, first ? "Set up" : "Edit")
-          : "Add custom challan"
+        !type
+          ? "Add custom challan"
+          : isFixedChallan(type.id)
+            ? `${first ? "Set up" : "Edit"} ${type.name}`
+            : "Edit custom challan"
       }
-      within="Challan settings"
+      name={type?.name}
       onBack={requestBack}
       backDisabled={saving}
       actions={

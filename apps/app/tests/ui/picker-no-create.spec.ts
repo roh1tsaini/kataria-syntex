@@ -99,7 +99,7 @@ test("typing a name nobody carries offers no create row in the denier and color 
   await expect(party).toHaveValue("Shah Textiles");
 
   const denier = firstRow.getByRole("combobox", {
-    name: "Denier / quality",
+    name: "Denier",
     exact: true,
   });
   await denier.fill("A denier nobody carries");

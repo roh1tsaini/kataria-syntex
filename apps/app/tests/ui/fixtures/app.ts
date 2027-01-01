@@ -220,7 +220,7 @@ export async function newOrder(page: Page, cones?: string) {
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = orderFormPage(page);
   await pickOrderField(page, form, "Party", /Shah Textiles/);
-  await pickOrderField(page, form, "Denier / quality", "150/48");
+  await pickOrderField(page, form, "Denier", "150/48");
   if (cones) await form.getByLabel("Cones", { exact: true }).fill(cones);
   return form;
 }

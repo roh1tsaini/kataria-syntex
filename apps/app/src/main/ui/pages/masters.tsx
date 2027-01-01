@@ -1,4 +1,3 @@
-import { slashTitle } from "@/ui/components/heading-text";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import { MASTER_NOUNS } from "@/ui/lib/register-nouns";
@@ -109,13 +108,9 @@ const SEARCH_PLACEHOLDERS: Record<MasterKind, string> = {
   company: "Search companies",
   party: "Search parties",
   color: "Search colors",
-  quality: "Search denier or quality",
+  quality: "Search deniers",
   tare_item: "Search tare items",
 };
-
-function masterTitle(singular: string): string {
-  return singular.slice(0, 1).toUpperCase() + singular.slice(1);
-}
 
 type MasterLayer = { kind: "new" } | { kind: "view" | "edit"; id: string };
 
@@ -601,7 +596,7 @@ export function MastersPage() {
       </div>
     </nav>
   );
-  const viewTitle = masterTitle(list.singular);
+  const editLabel = `Edit ${list.singular}`;
 
   return (
     <>
@@ -625,13 +620,7 @@ export function MastersPage() {
               <LazyWorkLayer
                 title={addLabel}
                 width="form"
-                skeleton={
-                  <MasterFormSkeleton
-                    kind={kind}
-                    title={addLabel}
-                    onBack={back}
-                  />
-                }
+                skeleton={<MasterFormSkeleton kind={kind} onBack={back} />}
                 onBack={back}
               >
                 <MasterFormPage
@@ -648,7 +637,8 @@ export function MastersPage() {
           ) {
             content = (
               <WorkLayerError
-                title={listedName ?? viewTitle}
+                title={layer.kind === "edit" ? editLabel : list.label}
+                name={listedName}
                 message={friendlyError(detail.error)}
                 onBack={back}
                 onRetry={() => void detail.refetch()}
@@ -660,13 +650,13 @@ export function MastersPage() {
                 <MasterFormSkeleton
                   kind={kind}
                   editing
-                  title={listedName && slashTitle(listedName, "Edit")}
+                  name={listedName}
                   onBack={back}
                 />
               ) : (
                 <MasterDetailsSkeleton
                   kind={kind}
-                  title={listedName}
+                  name={listedName}
                   onBack={back}
                 />
               );
@@ -684,13 +674,14 @@ export function MastersPage() {
           } else {
             content = (
               <LazyWorkLayer
-                title={slashTitle(record.name, "Edit")}
+                title={editLabel}
+                name={record.name}
                 width="form"
                 skeleton={
                   <MasterFormSkeleton
                     kind={kind}
                     editing
-                    title={slashTitle(record.name, "Edit")}
+                    name={record.name}
                     onBack={back}
                   />
                 }

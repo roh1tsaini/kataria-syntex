@@ -84,7 +84,7 @@ export function NewChallan({
         type?.challanType ?? use ?? lastChallanKind(companyId),
       )}
       title="New challan"
-      nextNumber={type?.nextChallanNo || undefined}
+      number={type?.nextChallanNo || "…"}
       filled={linked}
       onBack={onBack}
     />

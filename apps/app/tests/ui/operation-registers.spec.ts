@@ -328,7 +328,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await expect(view).toContainText("Peacock blue dye cycle");
   await view.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(
-    form.getByRole("heading", { name: /^150\/48 · RED\s+\/\s+Edit$/ }),
+    form.getByRole("heading", { name: "150/48 · RED, Edit recipe" }),
   ).toBeVisible();
   await expect(denier).toHaveValue("150/48");
   await expect(color).toHaveValue("RED");

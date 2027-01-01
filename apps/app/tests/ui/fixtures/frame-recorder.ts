@@ -37,7 +37,7 @@ type Recorder = { start: () => void; stop: () => Frame[] };
 export async function installFrameRecorder(page: Page) {
   await page.addInitScript(() => {
     const PARTS =
-      "h1, h2, h3, h4, button, a[href], th, label, dt, dd, legend, [role='tab'], [role='columnheader'], [role='combobox'], input, .section-chip, .register-result-count, .register-status-line";
+      "h1, h2, h3, h4, button, a[href], th, label, dt, dd, legend, [role='tab'], [role='columnheader'], [role='combobox'], input, .number-title, .section-chip, .register-result-count, .register-status-line";
     // Chrome that stands outside the page, and notices that come and go by design.
     const OUTSIDE =
       ".shell-sidebar, .shell-topbar, .toast-viewport, .toast-slot, .shell-page-exit, [data-leaving], .shell-header, .shell-nav-drawer";
@@ -70,8 +70,8 @@ export async function installFrameRecorder(page: Page) {
         return node.matches("button, a") ? "icon" : "";
       // Figures change when data lands; the words around them may not.
       const words = text
-        // The number or name after a title's slash is a value too.
-        .replace(node.querySelector(".heading-which")?.textContent ?? "", "")
+        // The number after a title is a value too.
+        .replace(node.querySelector(".heading-number")?.textContent ?? "", "")
         .replace(/[\d.,…\u2007▼]+/g, "")
         .replace(/\s+/g, " ")
         .trim()

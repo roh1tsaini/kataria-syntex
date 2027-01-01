@@ -361,7 +361,7 @@ const ItemRow = memo(function ItemRow({
 
 const COLUMNS: { label: string; className?: string }[] = [
   { label: "Sr." },
-  { label: "Box / Bag", className: "entry-col-pack" },
+  { label: "Pack", className: "entry-col-pack" },
   { label: "Box number", className: "entry-col-box" },
   { label: "Lot", className: "entry-col-lot" },
   { label: "Denier", className: "entry-col-picker" },

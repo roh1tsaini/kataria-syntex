@@ -3,11 +3,14 @@ import type { ReactNode } from "react";
 /** A printed number in three parts: only the digits can be changed. */
 export type NumberParts = { head: string; digits: string; tail: string };
 
-/** A title whose number can be changed where it stands. */
+/** The number that follows a title: `New challan DC1-3`, `Edit DC1-2`. */
 export type TitleNumber = {
-  /** Which side of the slash it is on. */
-  part: "head" | "which";
-  parts: NumberParts;
+  text: string;
+  /** The record already has it, so it reads as its name. A number that is only
+   *  next in line is quiet. */
+  saved?: boolean;
+  /** Where the digits can be changed. */
+  parts?: NumberParts;
   /** Left out by a loading frame, which draws the box and offers nothing. */
   edit?: {
     /** Screen reader name of the control. */
@@ -19,26 +22,30 @@ export type TitleNumber = {
   };
 };
 
-/** Wide spaces mark the split, so a name that holds a plain slash stays whole. */
-export const SLASH = "\u2002/\u2002";
+/** The whole title in words. */
+export const headingWords = (title: string, number?: TitleNumber): string =>
+  number ? `${title} ${number.text}` : title;
 
 /**
- * The title of something new or opened: its number or name, a slash, then what
- * follows, such as `ORD-2 / Shah Textiles` or `Shah Textiles / Edit`
- * (design.md, Headings). The pages above it come from `headingPath`.
+ * What a screen reader hears where the title alone does not tell two open
+ * records apart: `Kataria Syntex, Companies` over `Masters / Companies`.
  */
-export const slashTitle = (what: string, which?: string | null): string =>
-  which ? `${what}${SLASH}${which}` : what;
+export function headingLabel(title: string, name?: string): string | undefined {
+  if (!name || title.includes(name)) return undefined;
+  return name.toLowerCase().includes(title.toLowerCase())
+    ? name
+    : `${name}, ${title}`;
+}
 
-/** What a title names first: `ORD-2` in `ORD-2 / Shah Textiles`. */
-export const titleHead = (title: string): string => title.split(SLASH, 1)[0];
-
-/** The quiet levels before a title on a PC: `Masters / Companies /`. */
-export function HeadingPath({ path }: { path?: string }) {
-  if (!path) return null;
+/**
+ * The quiet place before a title on a PC: `Masters /`. This is the only slash a
+ * heading has (design.md, Density and type).
+ */
+export function HeadingPlace({ place }: { place?: string }) {
+  if (!place) return null;
   return (
-    <p className="heading-path">
-      <span className="heading-path-levels">{path}</span>
+    <p className="heading-place">
+      <span className="heading-place-name">{place}</span>
       <span aria-hidden>/</span>
     </p>
   );
@@ -62,43 +69,33 @@ export function BoxedNumber({
   );
 }
 
-/** `HeadingText` for a title whose number can be changed. */
-export function NumberHeading({
+/** A title and its number, which are cut apart, so the number stays whole. */
+export function HeadingText({
   title,
   number,
 }: {
   title: string;
-  number: TitleNumber;
+  number?: TitleNumber;
 }) {
-  const [head = "", which = ""] = title.split(SLASH);
-  const control = number.edit?.control ?? (
-    <span className="number-title">
-      <BoxedNumber parts={number.parts} />
-    </span>
-  );
   return (
     <>
-      <span className="heading-name">
-        {number.part === "head" ? control : head}
-      </span>
-      {which && (
-        <span className="heading-which">
-          {SLASH}
-          {number.part === "head" ? which : control}
+      <span className="heading-title">{title}</span>
+      {number && (
+        <span
+          className="heading-number"
+          data-quiet={!number.saved || undefined}
+        >
+          {" "}
+          {number.edit?.control ??
+            (number.parts ? (
+              <span className="number-title">
+                <BoxedNumber parts={number.parts} />
+              </span>
+            ) : (
+              number.text
+            ))}
         </span>
       )}
-    </>
-  );
-}
-
-/** Paints a title with its slash and what follows it in quieter ink. */
-export function HeadingText({ text }: { text: string }) {
-  const at = text.indexOf(SLASH);
-  if (at < 0) return text;
-  return (
-    <>
-      <span className="heading-name">{text.slice(0, at)}</span>
-      <span className="heading-which">{text.slice(at)}</span>
     </>
   );
 }

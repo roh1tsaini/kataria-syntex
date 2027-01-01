@@ -38,7 +38,6 @@ type ActionProps = Omit<
 export function PdfPage({
   id,
   title,
-  within,
   onBack,
   headingRef,
   menu,
@@ -57,7 +56,6 @@ export function PdfPage({
     /** `data-work-page`, as on every work page. */
     id: string;
     title: string;
-    within?: string;
     onBack: () => void;
     headingRef?: Ref<HTMLHeadingElement>;
     /** The record's own rows behind the three dots. */
@@ -93,7 +91,6 @@ export function PdfPage({
       width="wide"
       id={id}
       title={title}
-      within={within}
       onBack={onBack}
       headingRef={headingRef}
       actions={

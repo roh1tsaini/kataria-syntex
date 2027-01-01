@@ -35,7 +35,6 @@ import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { useAccess } from "@/ui/hooks/use-access";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useConfirm } from "./confirm-dialog";
-import { slashTitle } from "./heading-text";
 import { useMarkReturned } from "./job-lots/return-sheet";
 import { LoadingButton } from "./loading-button";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
@@ -58,6 +57,7 @@ import {
   RecordSection,
   goodFigure,
   quantityFigure,
+  RecordName,
 } from "./record-view";
 import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
@@ -462,7 +462,7 @@ export function OrderDetailsPage({
       id="order-details"
       width="compact"
       view
-      title={slashTitle(freshOrder.orderNo, freshOrder.partyName)}
+      title={freshOrder.orderNo}
       onBack={onBack}
       backDisabled={busy}
       actions={actions}
@@ -480,6 +480,7 @@ export function OrderDetailsPage({
         ) : undefined
       }
     >
+      <RecordName>{freshOrder.partyName}</RecordName>
       {error && (
         <ScreenNotice
           tone="error"

@@ -1,6 +1,10 @@
 import { PencilLine, Trash } from "lucide-react";
-import type { ColorRecipeRecord } from "@kataria-syntex/shared/color-recipes";
+import {
+  colorRecipeLabel,
+  type ColorRecipeRecord,
+} from "@kataria-syntex/shared/color-recipes";
 import { Button } from "./ui/button";
+import { RecordName } from "./record-view";
 import { WorkPage } from "./work-page";
 import { YarnSwatch } from "./yarn-swatch";
 import "@/ui/styles/color-recipes.css";
@@ -25,7 +29,8 @@ export function ColorRecipeDetailsPage({
       id="color-recipe-details"
       width="compact"
       view
-      title={record.colorName}
+      title="Color recipes"
+      name={colorRecipeLabel(record)}
       onBack={onBack}
       actions={
         canEdit ? (
@@ -44,30 +49,29 @@ export function ColorRecipeDetailsPage({
         ) : undefined
       }
     >
-      <div
-        className="record-card color-recipe-detail"
-        data-has-swatch={record.swatchHex ? "true" : "false"}
-      >
-        {record.swatchHex && (
-          <YarnSwatch
-            hex={record.swatchHex}
-            rowHeight={8}
-            className="color-recipe-detail-swatch"
-          />
-        )}
-        <dl className="record-facts color-recipe-detail-facts">
-          <div>
-            <dt>Denier</dt>
-            <dd>{record.denier}</dd>
-          </div>
-          {record.note && (
-            <div data-wide>
-              <dt>Note</dt>
-              <dd>{record.note}</dd>
-            </div>
+      <RecordName>{colorRecipeLabel(record)}</RecordName>
+      {(record.swatchHex || record.note) && (
+        <div
+          className="record-card color-recipe-detail"
+          data-has-swatch={record.swatchHex ? "true" : "false"}
+        >
+          {record.swatchHex && (
+            <YarnSwatch
+              hex={record.swatchHex}
+              rowHeight={8}
+              className="color-recipe-detail-swatch"
+            />
           )}
-        </dl>
-      </div>
+          {record.note && (
+            <dl className="record-facts color-recipe-detail-facts">
+              <div data-wide>
+                <dt>Note</dt>
+                <dd>{record.note}</dd>
+              </div>
+            </dl>
+          )}
+        </div>
+      )}
     </WorkPage>
   );
 }

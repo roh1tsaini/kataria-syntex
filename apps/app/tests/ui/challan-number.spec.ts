@@ -202,7 +202,9 @@ test("a PC heading keeps the whole number at every width and after every resize"
       const number = line.querySelector(".number-title");
       const box = number?.getBoundingClientRect();
       const room = line.getBoundingClientRect();
-      const path = line.querySelector(".heading-path")?.getBoundingClientRect();
+      const path = line
+        .querySelector(".heading-place")
+        ?.getBoundingClientRect();
       const at = box && [box.right - 3, box.top + box.height / 2];
       return {
         text: number?.textContent,

@@ -135,6 +135,7 @@
     padding-block: 0;
     border-bottom: var(--border-w) solid var(--border);
     background: var(--table-head-surface);
+    color: var(--table-head-ink);
     font-size: var(--text-dense);
     font-weight: 500;
   }

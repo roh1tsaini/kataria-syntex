@@ -150,7 +150,7 @@ test("orders register navigation, settings gear and New order form", async ({
   if (!isMobile)
     expect(await form.locator("thead th").allTextContents()).toEqual([
       "Sr.",
-      "Denier / quality",
+      "Denier",
       "Color",
       "Cones",
       "Rough weight",
@@ -162,7 +162,7 @@ test("orders register navigation, settings gear and New order form", async ({
     "Order date",
     "Party",
     "Address",
-    "Denier / quality",
+    "Denier",
     "Color",
     ...(isMobile ? ["Cones", "Rough weight"] : []),
     "Job worker",
@@ -216,7 +216,7 @@ test("a new order is saved by itself, marks a wrong weight and opens", async ({
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await pickOrderField(page, form, "Party", /Shah Textiles/);
-  await pickOrderField(page, form, "Denier / quality", "150/48");
+  await pickOrderField(page, form, "Denier", "150/48");
   await pickOrderField(page, form, "Color", /Maroon/);
   await form.getByLabel("Cones", { exact: true }).fill("60");
   const weight = form.getByLabel("Rough weight", { exact: true });
@@ -250,7 +250,7 @@ test("each row is saved as an order of its own, and an empty one is ignored", as
   await expect(orderRows(form)).toHaveCount(2);
   // The caret waits on the new denier, and only the job worker is copied.
   await expect(
-    form.getByRole("combobox", { name: "Denier / quality, row 2" }),
+    form.getByRole("combobox", { name: "Denier, row 2" }),
   ).toBeFocused();
   const worker = form.getByRole("combobox", { name: "Job worker, row 2" });
   await expect(worker).toHaveValue("Surat Dye Works");
@@ -261,9 +261,9 @@ test("each row is saved as an order of its own, and an empty one is ignored", as
   const heading = form.getByRole("heading").first();
   await expect(heading).not.toContainText("ORD-6");
 
-  await pickOrderField(page, form, "Denier / quality, row 2", "75/36");
+  await pickOrderField(page, form, "Denier, row 2", "75/36");
   await form.getByRole("button", { name: "Add row", exact: true }).click();
-  await pickOrderField(page, form, "Denier / quality, row 3", "150/48");
+  await pickOrderField(page, form, "Denier, row 3", "150/48");
   await pickOrderField(page, form, "Color, row 3", /Maroon/);
   await form.getByLabel("Rough weight, row 3", { exact: true }).fill("12.5");
   await form.getByRole("button", { name: "Add row", exact: true }).click();
@@ -316,17 +316,17 @@ test("a wrong row is named and marked, and a removed one can come back", async (
   await cones.fill("0");
   await form.getByRole("button", { name: "Save orders", exact: true }).click();
   const denier = form.getByRole("combobox", {
-    name: "Denier / quality, row 2",
+    name: "Denier, row 2",
   });
   await expect(denier).toHaveAttribute("aria-invalid", "true");
   await expect(denier).toBeFocused();
   await expect(cones).toHaveAttribute("aria-invalid", "true");
   await expect(
-    form.getByRole("combobox", { name: "Denier / quality, row 1" }),
+    form.getByRole("combobox", { name: "Denier, row 1" }),
   ).not.toHaveAttribute("aria-invalid", "true");
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Row 2: Choose a denier or quality",
+      hasText: "Row 2: Choose a denier",
     }),
   ).toBeVisible();
 
@@ -346,7 +346,7 @@ test("the same yarn twice in the form is noticed and never blocks", async ({
 }) => {
   const form = await newOrder(page);
   await form.getByRole("button", { name: "Add row", exact: true }).click();
-  await pickOrderField(page, form, "Denier / quality, row 2", "150/48");
+  await pickOrderField(page, form, "Denier, row 2", "150/48");
   const notice = form.getByText("Row 2: same yarn as row 1.");
   await expect(notice).toBeVisible();
   await pickOrderField(page, form, "Color, row 2", /Maroon/);
@@ -372,7 +372,7 @@ test("Enter in the last field adds a row", async ({ page }) => {
   await page.keyboard.press("Escape");
   await page.keyboard.press("Enter");
   await expect(
-    form.getByRole("combobox", { name: "Denier / quality, row 2" }),
+    form.getByRole("combobox", { name: "Denier, row 2" }),
   ).toBeFocused();
 });
 
@@ -534,10 +534,10 @@ test("uncertain save of three orders resolves without another post", async ({
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await pickOrderField(page, form, "Party", /Shah Textiles/);
-  await pickOrderField(page, form, "Denier / quality", "150/48");
+  await pickOrderField(page, form, "Denier", "150/48");
   for (const row of ["row 2", "row 3"]) {
     await form.getByRole("button", { name: "Add row", exact: true }).click();
-    await pickOrderField(page, form, `Denier / quality, ${row}`, "75/36");
+    await pickOrderField(page, form, `Denier, ${row}`, "75/36");
   }
   let posts = 0;
   let checks = 0;
@@ -762,7 +762,7 @@ test("a possible duplicate is shown and the order can still be saved", async ({
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await pickOrderField(page, form, "Party", /Shah Textiles/);
-  await pickOrderField(page, form, "Denier / quality", "150/48");
+  await pickOrderField(page, form, "Denier", "150/48");
   await pickOrderField(page, form, "Color", /Maroon/);
   await pickDate(page, form, "Order date", order.date);
   await expect(
@@ -772,7 +772,10 @@ test("a possible duplicate is shown and the order can still be saved", async ({
   const createdDetail = page.locator('[data-work-page="order-details"]');
   await expect(createdDetail).toBeVisible();
   await expect(createdDetail.getByRole("heading").first()).toContainText(
-    /ORD-\d+\s+\/\s+Shah Textiles/,
+    /ORD-\d+/,
+  );
+  await expect(createdDetail.locator(".record-name")).toHaveText(
+    "Shah Textiles",
   );
 });
 

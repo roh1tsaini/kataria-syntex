@@ -343,3 +343,26 @@ test("Job work chips keep positions steady and opening a worker filters lots wit
   await expect(tag).toHaveCount(0);
   await expect(page).not.toHaveURL(/\?worker=/);
 });
+
+test("every list page is as wide as the next on a large screen", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "a phone page always fills the screen");
+  await serveSampleApi(page, createSampleApi());
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  const spans: Record<string, { left: number; width: number }> = {};
+  for (const def of PAGES) {
+    await openAndSettle(page, def);
+    const box = await page
+      .locator(".page-layout:visible")
+      .first()
+      .boundingBox();
+    spans[def.name] = {
+      left: Math.round(box?.x ?? 0),
+      width: Math.round(box?.width ?? 0),
+    };
+  }
+  for (const [name, span] of Object.entries(spans))
+    expect(span, name).toEqual(spans.Orders);
+});

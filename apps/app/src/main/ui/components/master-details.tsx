@@ -15,6 +15,7 @@ import {
   type MasterRecord,
   type PartyLocation,
 } from "@kataria-syntex/shared/masters";
+import { masterList } from "@kataria-syntex/shared/master-kinds";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import { colorRecipesQueryOptions } from "@/lib/color-recipes-api";
 import { registerAccountKey } from "@/lib/query";
@@ -22,6 +23,7 @@ import { useAccess } from "@/ui/hooks/use-access";
 import { MasterRecipesLoading } from "./record-loading";
 import {
   RecordFacts,
+  RecordName,
   RecordSection,
   RecordTable,
   type RecordColumn,
@@ -217,7 +219,8 @@ export function MasterDetailsPage({
       id="master-details"
       width="compact"
       view
-      title={record.name}
+      title={masterList(record.kind).label}
+      name={record.name}
       onBack={onBack}
       actions={
         canEdit ? (
@@ -236,6 +239,7 @@ export function MasterDetailsPage({
         ) : undefined
       }
     >
+      <RecordName>{record.name}</RecordName>
       <RecordFacts facts={facts} />
       {showAddresses && (
         <RecordSection title="Addresses">

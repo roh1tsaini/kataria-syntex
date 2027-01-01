@@ -725,7 +725,7 @@ export function JobWorkPage() {
       }
       items.push({
         label: lot.allocations.length
-          ? "Edit color / order"
+          ? "Edit color and order"
           : "Assign to order",
         name: `Assign ${lotLabel(lot.lotNo)}`,
         icon: Tag,
@@ -904,9 +904,9 @@ export function JobWorkPage() {
           )}
         </th>
       )}
-      <th scope="col">Lot / Yarn</th>
+      <th scope="col">Lot</th>
       <th scope="col">Job worker</th>
-      <th scope="col">Party / Order</th>
+      <th scope="col">Party</th>
       <th scope="col">Sent vs back</th>
       <th scope="col" className="register-col-date">
         Date
@@ -1242,7 +1242,7 @@ export function JobWorkPage() {
 
   return (
     <WorkLayerStack layers={openLayers}>
-      <PageLayout width="wide">
+      <PageLayout>
         <PageHeader
           title="Job work"
           action={wide && companyId ? undefined : newChallanAction}

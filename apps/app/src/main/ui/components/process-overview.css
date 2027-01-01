@@ -115,7 +115,7 @@
 
 /* A column is a quiet tray, so its cards are what stands out. */
 .home-lanes > .home-lane {
-  background: var(--table-head-surface);
+  background: var(--tray-surface);
 }
 
 .home-lanes :is(.home-lane-virtual-list, .home-lane-list) {

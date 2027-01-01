@@ -83,8 +83,8 @@ const OrderRow = memo(function OrderRow({
   const denier = (
     <PickerField
       {...picker}
-      label="Denier / quality"
-      accessibleLabel={named("Denier / quality")}
+      label="Denier"
+      accessibleLabel={named("Denier")}
       value={row.denier || null}
       options={yarn.qualityOptions}
       placeholder="Choose"

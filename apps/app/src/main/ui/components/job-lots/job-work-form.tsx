@@ -50,7 +50,6 @@ import {
 } from "@/ui/components/challan-form-parts";
 import { ChallanFoot } from "@/ui/components/challan-summary";
 import { NO_CHALLAN } from "@/ui/components/challan-type-field";
-import { slashTitle } from "@/ui/components/heading-text";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { TareBar, boxLabel } from "@/ui/components/tare-controls";
 import { toast } from "@/ui/components/toast";
@@ -93,6 +92,7 @@ import {
   savedLot,
   type WorkerLots,
 } from "./job-work-lots";
+import { jobWorkName } from "./job-work-format";
 import "@/ui/styles/job-work.css";
 import "./job-lots.css";
 
@@ -267,7 +267,6 @@ export function JobWorkForm({
     typeKey: makeChallan ? typeId : NO_CHALLAN,
     date,
     saved: initialRecord,
-    part: savedNo ? "head" : "which",
     disabled: busy,
     onResume: (print) => saveLatest.current(print),
   });
@@ -456,15 +455,19 @@ export function JobWorkForm({
   const title = draft
     ? "Edit job work draft"
     : savedNo
-      ? slashTitle(number.shown ?? savedNo, "Edit")
+      ? "Edit"
       : initialRecord
-        ? slashTitle("Edit job work", makeChallan ? number.shown : null)
+        ? `Edit ${jobWorkName(initialRecord)}`
         : fromRejects
-          ? slashTitle("Send for re-dyeing", makeChallan ? number.shown : null)
-          : slashTitle(
-              "New challan",
-              makeChallan ? (number.shown ?? "…") : "No number",
-            );
+          ? "Send for re-dyeing"
+          : "New challan";
+  const titleNumber = draft
+    ? undefined
+    : makeChallan
+      ? number.heading
+      : title === "New challan"
+        ? { text: "No number" }
+        : undefined;
 
   const waitingForType = Boolean(
     draft && makeChallan && typeId && !chosenType && typeChoices.isPending,
@@ -475,7 +478,7 @@ export function JobWorkForm({
         form="jobWork"
         noChallan={!makeChallan}
         title={title}
-        nextNumber={chosenType?.nextChallanNo}
+        number={titleNumber?.text}
         filled={loading}
         record={saved ?? undefined}
         onBack={requestBack}
@@ -532,7 +535,14 @@ export function JobWorkForm({
       id="job-work-form"
       width="wide"
       title={title}
-      titleNumber={number.titleNumber}
+      number={titleNumber}
+      name={
+        savedNo
+          ? number.heading.text
+          : initialRecord
+            ? jobWorkName(initialRecord)
+            : undefined
+      }
       onBack={requestBack}
       backDisabled={busy}
       actionsClassName="form-page-actions"

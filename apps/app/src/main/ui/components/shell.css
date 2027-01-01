@@ -914,8 +914,8 @@
     flex-wrap: nowrap;
     align-items: flex-start;
   }
-  /* One line. When the path and the title do not both fit, the title takes the
-     line and the path goes above it, out of sight: Back already says it. */
+  /* One line. When the place and the title do not both fit, the title takes the
+     line and the place goes above it, out of sight: Back already says it. */
   .work-page-heading[data-work-page-actions="true"] .page-title-line {
     flex: 1 1 0;
     flex-wrap: wrap;
@@ -929,37 +929,20 @@
   .work-page-heading[data-work-page-actions="true"] .page-title-line > * {
     font-size: var(--heading-size, var(--text-page));
   }
-  .work-page-heading[data-work-page-actions="true"] .heading-path {
-    max-width: none;
-  }
-  /* The name and what follows the slash are cut apart from each other, so a
-     number always stays whole. */
+  /* The words are cut before the number, which always stays whole. */
   .work-page-heading[data-work-page-actions="true"] .page-title {
     display: flex;
     min-width: 0;
     flex: 0 1 auto;
     white-space: nowrap;
   }
-  .work-page-heading[data-work-page-actions="true"]
-    .page-title
-    > :is(.heading-name, .heading-which) {
+  .work-page-heading[data-work-page-actions="true"] .heading-title {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .work-page-heading[data-work-page-actions="true"]
-    .page-title
-    > .heading-which {
-    flex-shrink: 1000;
-  }
-  .work-page-heading[data-work-page-actions="true"]
-    .page-title[data-boxed="head"]
-    > .heading-name,
-  .work-page-heading[data-work-page-actions="true"]
-    .page-title[data-boxed="which"]
-    > .heading-which {
+  .work-page-heading[data-work-page-actions="true"] .heading-number {
     flex: none;
-    overflow: visible;
   }
   .work-page-heading[data-work-page-actions="true"] .page-header-action {
     min-width: 0;
@@ -1792,14 +1775,14 @@
     min-width: 0;
     max-width: 100%;
   }
-  .mobile-shell-header :is(.shell-page-topic-path, .shell-page-topic-title) {
+  .mobile-shell-header :is(.shell-page-topic-place, .shell-page-topic-title) {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   /* Where the open page sits: one quiet line over its own name. */
-  .mobile-shell-header .shell-page-topic-path {
+  .mobile-shell-header .shell-page-topic-place {
     color: var(--muted-foreground);
     font-size: var(--text-xs);
     font-weight: 400;
@@ -1824,23 +1807,18 @@
   .shell-page-topic-edit:focus-visible {
     outline: var(--focus-outline-w) solid var(--ring);
   }
-  .shell-page-topic-number {
+  .mobile-shell-header .shell-page-topic-title[data-numbered="true"] {
     display: flex;
     min-width: 0;
-    align-items: center;
     justify-content: center;
-    white-space: pre;
   }
-  .shell-page-topic-number > span {
+  .shell-page-topic-title[data-numbered="true"] > .heading-title {
     min-width: 0;
-    flex: 0 1 auto;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .shell-page-topic-number[data-part="which"] > .heading-which,
-  .shell-page-topic-number[data-part="head"] > span:first-child {
-    flex-shrink: 0;
-    max-width: 100%;
+  .shell-page-topic-title > .heading-number {
+    flex: none;
   }
   /* The leaving copy of a crossfade shares the one grid cell with the incoming
      label, so the header stays steady while only the words change. */

@@ -17,7 +17,10 @@ import {
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { Info, Plus, Search, Settings } from "lucide-react";
-import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
+import {
+  MASTER_LISTS,
+  type MasterKind,
+} from "@kataria-syntex/shared/master-kinds";
 import type { DateRange } from "@kataria-syntex/app-core/date-range";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { SectionChips } from "@/ui/components/register-sections";
@@ -166,7 +169,6 @@ function StaticPageActions({
 function RegisterPageSkeleton({
   title,
   label,
-  width,
   className,
   settings,
   action,
@@ -176,7 +178,6 @@ function RegisterPageSkeleton({
   title: string;
   /** What is loading, for a screen reader. */
   label: string;
-  width?: "wide";
   className?: string;
   /** The label of the gear the loaded page has. */
   settings?: string;
@@ -190,7 +191,7 @@ function RegisterPageSkeleton({
     <StaticPageActions settings={settings} action={action} />
   );
   return (
-    <PageLayout width={width} role="status" aria-label={label}>
+    <PageLayout role="status" aria-label={label}>
       <PageHeader title={title} action={wide ? undefined : actions} />
       <section className={cn("register-section", className)} aria-hidden>
         <PendingRegisterToolbar
@@ -213,11 +214,9 @@ const MASTER_SEARCH: Record<MasterKind, string> = {
   company: "Search companies",
   party: "Search parties",
   color: "Search colors",
-  quality: "Search denier or quality",
+  quality: "Search deniers",
   tare_item: "Search tare items",
 };
-
-type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
 
 function HomeSkeleton() {
   // Without Orders, Home holds no board to wait for.
@@ -409,7 +408,7 @@ function SettingsSectionPageSkeleton({
       aria-label="Loading Settings section…"
     >
       <div className="settings-page-heading" aria-hidden>
-        <PageHeader title={settingsSectionLabel(section)} path="Settings" />
+        <PageHeader title={settingsSectionLabel(section)} place="Settings" />
       </div>
       <div className="settings-pane">
         <SettingsPaneSkeleton pane={section} />
@@ -640,7 +639,6 @@ function JobWorkSkeleton() {
     <RegisterPageSkeleton
       title="Job work"
       label="Loading job work…"
-      width="wide"
       className="jw-page"
       action={canEdit ? "New challan" : undefined}
       toolbar={{

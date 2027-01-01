@@ -91,7 +91,7 @@ test("every register counts in its own words on one line above its rows", async 
   }
 });
 
-test("filters join the count on the same line and leave the rows in place", async ({
+test("a search narrows the count, adds no tag and leaves the rows in place", async ({
   page,
   isMobile,
 }) => {
@@ -115,23 +115,14 @@ test("filters join the count on the same line and leave the rows in place", asyn
     .getByRole("searchbox", { name: "Search orders" })
     .fill("zzzz-no-order");
   await expect(count).toHaveText(/^Showing 0 of \d+ orders?$/);
-  const chip = active.getByRole("button", {
-    name: "Remove Search: zzzz-no-order filter",
-  });
-  await expect(chip).toBeVisible();
-  const countBox = await count.boundingBox();
-  const chipBox = await chip.boundingBox();
-  if (!countBox || !chipBox) throw new Error("Missing count line parts");
-  expect(
-    Math.abs(
-      countBox.y + countBox.height / 2 - (chipBox.y + chipBox.height / 2),
-    ),
-  ).toBeLessThanOrEqual(2);
+  // The field shows the words and clears them, so the line repeats neither.
+  await expect(active).toHaveCount(0);
+  await expect(page.getByText("Search: zzzz-no-order")).toHaveCount(0);
   await expect
     .poll(async () => (await measureLine(page)).nextTop)
     .toBeCloseTo(before.nextTop, 0);
   await page.getByRole("button", { name: "Clear all" }).click();
-  await expect(active).toHaveCount(0);
+  await expect(count).toHaveText(/^\d+ orders?$/);
   await expect(
     page.getByRole("button", { name: /^Completed/ }),
     "clearing keeps the chosen chip",

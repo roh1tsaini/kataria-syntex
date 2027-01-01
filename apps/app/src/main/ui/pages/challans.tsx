@@ -1,4 +1,3 @@
-import { slashTitle } from "@/ui/components/heading-text";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import { CHALLAN_NOUN, DRAFT_NOUN } from "@/ui/lib/register-nouns";
@@ -35,7 +34,6 @@ import {
   type ChallanSummary,
   type ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
-import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   deleteChallanDraft,
@@ -95,6 +93,7 @@ import type {
   ChallanDraftRecord,
   ChallanRecord,
 } from "@kataria-syntex/shared/challan";
+import { jobWorkName } from "@/ui/components/job-lots/job-work-format";
 import { deleteJobWorkRecord } from "@kataria-syntex/app-core/job-work-flow";
 import {
   ChallanForm,
@@ -1058,11 +1057,11 @@ export function ChallansPage() {
         </SortableHeading>
       ) : (
         <SortableHeading column="challanNo" sort={sort} onSortChange={setSort}>
-          Challan / Party
+          Challan
         </SortableHeading>
       )}
       {isDrafts ? (
-        <th scope="col">Type / Date</th>
+        <th scope="col">Type</th>
       ) : (
         <SortableHeading column="date" sort={sort} onSortChange={setSort}>
           Date
@@ -1143,7 +1142,8 @@ export function ChallansPage() {
       case "types":
         return (
           <LazyWorkLayer
-            title="Challan settings"
+            title="Settings"
+            name="Challan settings"
             skeleton={<ChallanTypesSkeleton onBack={back} />}
             onBack={back}
           >
@@ -1169,7 +1169,8 @@ export function ChallansPage() {
       case "type":
         return (
           <LazyWorkLayer
-            title="Challan settings"
+            title="Settings"
+            name="Challan settings"
             skeleton={<ChallanTypeDetailsSkeleton onBack={back} />}
             onBack={back}
           >
@@ -1185,7 +1186,8 @@ export function ChallansPage() {
       case "type-edit":
         return (
           <LazyWorkLayer
-            title="Challan settings"
+            title="Settings"
+            name="Challan settings"
             skeleton={
               <ChallanTypeFormSkeleton
                 editing
@@ -1207,15 +1209,6 @@ export function ChallansPage() {
           <JobWorkViewLayer
             companyId={companyId}
             recordId={layer.id}
-            title={
-              jobWorkRecord &&
-              slashTitle(
-                (jobWorkRecord.makeChallan && jobWorkRecord.challanNo) ||
-                  NO_CHALLAN_LABEL,
-                jobWorkRecord.jobWorkerName,
-              )
-            }
-            makeChallan={jobWorkRecord?.makeChallan}
             known={jobWorkRecord}
             paper
             onBack={back}
@@ -1234,19 +1227,14 @@ export function ChallansPage() {
             companyId={companyId}
             recordId={layer.id}
             seed={editSeed}
-            title={
-              jobWorkRecord?.challanNo
-                ? slashTitle(jobWorkRecord.challanNo, "Edit")
-                : undefined
-            }
+            title={jobWorkRecord && `Edit ${jobWorkName(jobWorkRecord)}`}
             noChallan={jobWorkRecord && !jobWorkRecord.makeChallan}
             onBack={back}
             onSaved={savedInto(index)}
           />
         );
       case "view": {
-        const title =
-          challan && slashTitle(challan.challanNo, challan.partyName);
+        const title = challan?.challanNo;
         const skeleton = <ChallanPaperSkeleton title={title} onBack={back} />;
         return (
           <ChallanRecordPage
@@ -1276,11 +1264,11 @@ export function ChallansPage() {
         );
       }
       case "edit": {
-        const title = challan && slashTitle(challan.challanNo, "Edit");
         const skeleton = (
           <FormLayerSkeleton
             form={workFormForChallanType(challan?.challanType)}
-            title={title}
+            title={challan && "Edit"}
+            number={challan?.challanNo}
             record={challan}
             editing
             onBack={back}
@@ -1297,7 +1285,8 @@ export function ChallansPage() {
           >
             {(record) => (
               <LazyWorkLayer
-                title={title ?? "Challan"}
+                title={challan ? `Edit ${challan.challanNo}` : "Challan"}
+                name={challan?.challanNo}
                 width="wide"
                 skeleton={skeleton}
                 onBack={back}

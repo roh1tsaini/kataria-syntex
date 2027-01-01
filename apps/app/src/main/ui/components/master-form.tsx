@@ -1,10 +1,9 @@
-import { slashTitle } from "@/ui/components/heading-text";
 import { useId, useRef, useState } from "react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
 import {
-  MASTER_LISTS,
+  masterList,
   type MasterKind,
 } from "@kataria-syntex/shared/master-kinds";
 import {
@@ -77,9 +76,8 @@ export function MasterFormPage({
   const formRef = useRef<HTMLFormElement>(null);
   useEnterToNext(formRef);
   const formId = useId();
-  const label =
-    MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
-  const title = editing ? slashTitle(editing.name, "Edit") : `Add ${label}`;
+  const label = masterList(kind).singular;
+  const title = `${editing ? "Edit" : "Add"} ${label}`;
 
   async function submit() {
     if (pending.current) return;
@@ -123,6 +121,7 @@ export function MasterFormPage({
       id="master-form"
       width="form"
       title={title}
+      name={editing?.name}
       onBack={() => {
         if (!pending.current) requestBack();
       }}

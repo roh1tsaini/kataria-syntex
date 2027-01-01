@@ -18,7 +18,7 @@ import {
   type WorkPageWidth,
 } from "@/ui/lib/work-layer-context";
 import { morphViewSize } from "@/ui/lib/view-size-morph";
-import { useLayerHeading } from "@/ui/lib/heading-path";
+import { useLayerHeading } from "@/ui/lib/layer-heading";
 import { WorkWindow } from "@/ui/components/work-window";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
 import type { TitleNumber } from "@/ui/components/heading-text";
@@ -42,10 +42,11 @@ function assignRef(
 type WorkPageProps = {
   id: string;
   title: string;
-  /** The number in the title, where it can be changed. Full pages only. */
-  titleNumber?: TitleNumber;
-  /** The level between the page and this layer, when the address has none. */
-  within?: string;
+  /** The number after the title. Only a full page can change it. */
+  number?: TitleNumber;
+  /** The record's own name, where the title does not hold it: the work tab and
+   *  a screen reader say it, and `RecordName` shows it. */
+  name?: string;
   description?: string;
   width?: WorkPageWidth;
   onBack: () => void;
@@ -107,7 +108,7 @@ export function WorkPage({ view = false, ...props }: WorkPageProps) {
             }),
         }
       : undefined;
-  const { titleNumber: _number, frame: _frame, ...windowProps } = props;
+  const { frame: _frame, ...windowProps } = props;
   return presentation === "window" ? (
     <WorkWindow {...windowProps} size={size} />
   ) : (
@@ -122,8 +123,8 @@ export function WorkPage({ view = false, ...props }: WorkPageProps) {
 function FullWorkPage({
   id,
   title,
-  titleNumber,
-  within,
+  number,
+  name,
   description,
   width = "compact",
   onBack,
@@ -137,7 +138,7 @@ function FullWorkPage({
   frame,
 }: Omit<WorkPageProps, "view"> & { size?: ViewSize }) {
   const phone = useFormFactor();
-  const path = useLayerHeading(title, within);
+  const place = useLayerHeading(title, name ?? title);
   const wide = useWideLayout();
   useShellBackAction({ onBack, disabled: backDisabled, label: "Back" });
   const localRef = useRef<HTMLHeadingElement | null>(null);
@@ -220,8 +221,9 @@ function FullWorkPage({
           )}
           <PageHeader
             title={title}
-            titleNumber={titleNumber}
-            path={path}
+            number={number}
+            name={name}
+            place={place}
             description={description}
             titleRef={mergedRef}
             action={

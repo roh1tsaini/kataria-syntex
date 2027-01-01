@@ -47,7 +47,6 @@ import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useOrderStatus } from "@/ui/hooks/use-order-status";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
-import { slashTitle } from "@/ui/components/heading-text";
 import { RecordUnavailable } from "@/ui/components/record-unavailable";
 import { LazyWorkLayer, WorkLayerError } from "@/ui/components/lazy-work-layer";
 import {
@@ -159,7 +158,7 @@ const sortOptions: RegisterSortOption<SortKey>[] = [
 
 const TABLE_HEAD = (
   <>
-    <th scope="col">Order / Party</th>
+    <th scope="col">Order</th>
     <th scope="col">Yarn</th>
     <th scope="col">Date</th>
     <th scope="col" className="text-right">
@@ -660,7 +659,7 @@ export function OrdersPage() {
         <WorkLayerError
           title={
             layer.kind === "settings"
-              ? "Order settings"
+              ? "Settings"
               : layer.kind === "new"
                 ? "New order"
                 : "Order"
@@ -676,7 +675,8 @@ export function OrdersPage() {
       if (!companyId) return skeleton;
       return (
         <LazyWorkLayer
-          title="Order settings"
+          title="Settings"
+          name="Order settings"
           width="form"
           skeleton={skeleton}
           onBack={back}
@@ -713,15 +713,15 @@ export function OrdersPage() {
       record ??
       rows.find((row) => row.id === layer.id) ??
       boardOrder(accountId, companyId, layer.id);
-    const viewTitle = named && slashTitle(named.orderNo, named.partyName);
-    const editTitle = named && slashTitle(named.orderNo, "Edit");
+    const editTitle = named && `Edit ${named.orderNo}`;
     const skeleton =
       layer.kind === "detail" ? (
-        <OrderDetailsSkeleton title={viewTitle} onBack={back} />
+        <OrderDetailsSkeleton order={named} onBack={back} />
       ) : (
         <FormLayerSkeleton
           form="order"
           title={editTitle}
+          name={named?.orderNo}
           editing
           onBack={back}
         />
@@ -745,7 +745,10 @@ export function OrdersPage() {
     if (!record || !companyId) return skeleton;
     return (
       <LazyWorkLayer
-        title={(layer.kind === "detail" ? viewTitle : editTitle) ?? "Order"}
+        title={
+          (layer.kind === "detail" ? named?.orderNo : editTitle) ?? "Order"
+        }
+        name={named?.orderNo}
         width={layer.kind === "detail" ? "compact" : "form"}
         skeleton={skeleton}
         onBack={back}

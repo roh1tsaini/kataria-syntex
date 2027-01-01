@@ -1079,7 +1079,7 @@ test("the Colors form saves and renames a color by its name", async ({
   await view.getByRole("button", { name: "Edit", exact: true }).click();
   const edit = page.locator('[data-work-page="master-form"]');
   await expect(
-    edit.getByRole("heading", { name: /^Test Maroon 2\s+\/\s+Edit$/ }),
+    edit.getByRole("heading", { name: "Test Maroon 2, Edit color" }),
   ).toBeVisible();
   await expect(edit.getByLabel("Name", { exact: true })).toHaveValue(
     "Test Maroon 2",
@@ -1088,8 +1088,9 @@ test("the Colors form saves and renames a color by its name", async ({
   await edit.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(edit).toBeHidden();
   await expect(
-    view.getByRole("heading", { name: "Test Maroon 3", exact: true }),
+    view.getByRole("heading", { name: "Test Maroon 3, Colors", exact: true }),
   ).toBeVisible();
+  await expect(view.locator(".record-name")).toHaveText("Test Maroon 3");
 });
 
 test("tare item master saves a kg weight and applies-to choice", async ({
@@ -1187,14 +1188,12 @@ test("denier creation updates entry pickers and master searches show an empty re
   isMobile,
 }) => {
   await page.goto("/masters?list=quality");
-  await page
-    .getByRole("button", { name: "Add denier / quality", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Add denier", exact: true }).click();
   const form = page.locator('[data-work-page="master-form"]');
   const nameField = form.getByLabel("Name", { exact: true });
   await expect(nameField).toHaveAttribute("maxlength", "120");
   await nameField.fill("600/192");
-  await form.getByRole("button", { name: "Add denier / quality" }).click();
+  await form.getByRole("button", { name: "Add denier" }).click();
   await expect(form).not.toBeVisible();
   if (!isMobile) {
     // An empty result is what the wide list's own field reaches; phone has no
@@ -1442,7 +1441,7 @@ test("master tabs stay visible across viewports and keyboard navigation", async 
   const nav = page.getByRole("navigation", { name: "Master lists" });
   const colorLink = nav.getByRole("link", { name: "Colors", exact: true });
   const qualityLink = nav.getByRole("link", {
-    name: "Denier / quality",
+    name: "Deniers",
     exact: true,
   });
   await colorLink.focus();
@@ -1659,13 +1658,11 @@ test("a quality saves by name alone and a case and whitespace variant is refused
   isMobile,
 }) => {
   await page.goto("/masters?list=quality");
-  await page
-    .getByRole("button", { name: "Add denier / quality", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Add denier", exact: true }).click();
   const form = page.locator('[data-work-page="master-form"]');
   await form.getByLabel("Name", { exact: true }).fill("3/30 SPUN");
   await fits(page);
-  await form.getByRole("button", { name: "Add denier / quality" }).click();
+  await form.getByRole("button", { name: "Add denier" }).click();
   await expect(form).not.toBeVisible();
   if (!isMobile) {
     // The wide field finds the new record by its own name.
@@ -1678,12 +1675,10 @@ test("a quality saves by name alone and a case and whitespace variant is refused
   }
   // The duplicate check folds case and whitespace, so the same name in
   // another spelling is refused instead of saved twice.
-  await page
-    .getByRole("button", { name: "Add denier / quality", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Add denier", exact: true }).click();
   const duplicate = page.locator('[data-work-page="master-form"]');
   await duplicate.getByLabel("Name", { exact: true }).fill("  3/30   spun ");
-  await duplicate.getByRole("button", { name: "Add denier / quality" }).click();
+  await duplicate.getByRole("button", { name: "Add denier" }).click();
   await expect(
     page.locator(".toast-slot", {
       hasText: "This name already exists in the master lists",

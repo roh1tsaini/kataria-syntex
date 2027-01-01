@@ -43,7 +43,6 @@ export function useChallanNumber({
   typeKey,
   date,
   saved,
-  part,
   disabled,
   onResume,
 }: {
@@ -54,8 +53,6 @@ export function useChallanNumber({
   typeKey: string | null;
   date: string;
   saved: { id: string; challanNo: string | null } | null;
-  /** Which side of the title's slash the number is on. */
-  part: TitleNumber["part"];
   disabled: boolean;
   /** Runs a save that waited for the number to be settled. */
   onResume: (print: boolean) => void;
@@ -254,30 +251,31 @@ export function useChallanNumber({
     ...affixes,
     digits: String(typed?.number ?? base ?? ""),
   };
-  const titleNumber: TitleNumber | undefined =
-    editable && base !== null
-      ? {
-          part,
-          parts,
-          edit: {
-            label: "Change challan number",
-            disabled,
-            open,
-            control: (
-              <ChallanNumberControl
-                parts={parts}
-                editing={wide && field !== null}
-                disabled={disabled}
-                input={input}
-                buttonRef={buttonRef}
-                inputRef={inputRef}
-                onOpen={open}
-                onCancel={() => close(typed)}
-              />
-            ),
-          },
-        }
-      : undefined;
+  const heading: TitleNumber = {
+    text: shown ?? "…",
+    saved: savedNo !== null,
+    ...(editable &&
+      base !== null && {
+        parts,
+        edit: {
+          label: "Change challan number",
+          disabled,
+          open,
+          control: (
+            <ChallanNumberControl
+              parts={parts}
+              editing={wide && field !== null}
+              disabled={disabled}
+              input={input}
+              buttonRef={buttonRef}
+              inputRef={inputRef}
+              onOpen={open}
+              onCancel={() => close(typed)}
+            />
+          ),
+        },
+      }),
+  };
   const dialog = type ? (
     <ChallanNumberDialog
       field={wide ? null : field}
@@ -297,7 +295,7 @@ export function useChallanNumber({
   return {
     shown,
     typed: typed ?? undefined,
-    titleNumber,
+    heading,
     dialog,
     holdSave,
     refused,

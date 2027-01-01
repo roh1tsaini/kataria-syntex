@@ -175,7 +175,7 @@ test("the first job work challan asks for its settings, then opens", async ({
   await expect(popup.getByLabel("Prefix", { exact: true })).toHaveValue("D/");
   await save.click();
   const challan = page.locator('[data-work-page="job-work-form"]');
-  await expect(challan).toContainText("New challan / D/1");
+  await expect(challan).toContainText("New challan D/1");
   await expect(popup).toHaveCount(0);
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(/\/job-work$/);
@@ -191,7 +191,7 @@ test("the first delivery asks too, and switching asks for the other one", async 
     .getByRole("button", { name: "Save and continue" })
     .click();
   const delivery = page.locator('[data-work-page="challan-form"]');
-  await expect(delivery).toContainText("New challan / 1");
+  await expect(delivery).toContainText("New challan 1");
   const remarks = delivery.getByLabel("Remarks", { exact: true });
   await remarks.fill("Handle dry");
 
@@ -212,7 +212,7 @@ test("the first delivery asks too, and switching asks for the other one", async 
   await pick(page, "Job Work Delivery Challan");
   await popup.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.locator('[data-work-page="job-work-form"]')).toContainText(
-    "New challan / 1",
+    "New challan 1",
   );
 });
 
@@ -268,7 +268,7 @@ test("when someone else sets it up first, theirs stands and work goes on", async
   await setUpChallan(sampleApi, "delivery", { prefix: "THEIRS" });
   await popup.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.locator('[data-work-page="challan-form"]')).toContainText(
-    "New challan / THEIRS-1",
+    "New challan THEIRS-1",
   );
 });
 
@@ -293,7 +293,7 @@ test.describe("someone who may only make job work challans", () => {
       .click();
     await expect(
       page.locator('[data-work-page="job-work-form"]'),
-    ).toContainText("New challan / 1");
+    ).toContainText("New challan 1");
   });
 });
 
@@ -303,7 +303,7 @@ test("changing the type swaps the form and asks before losing work", async ({
   await page.goto("/challans?task=new");
   const delivery = page.locator('[data-work-page="challan-form"]');
   const jobWork = page.locator('[data-work-page="job-work-form"]');
-  await expect(delivery).toContainText("New challan / DC1-");
+  await expect(delivery).toContainText("New challan DC1-");
   await delivery.getByLabel("Remarks", { exact: true }).fill("Handle dry");
   await pick(page, "Job Work Delivery Challan");
   const ask = page.getByRole("alertdialog", {
@@ -315,7 +315,7 @@ test("changing the type swaps the form and asks before losing work", async ({
   );
   await pick(page, "Job Work Delivery Challan");
   await ask.getByRole("button", { name: "Discard" }).click();
-  await expect(jobWork).toContainText("New challan / JW1-");
+  await expect(jobWork).toContainText("New challan JW1-");
   // Clean now, so going back to Delivery asks nothing.
   await pick(page, "Delivery Challan");
   await expect(delivery).toBeVisible();
@@ -330,9 +330,7 @@ test("the Challans list opens every kind of challan", async ({ page }) => {
   await page
     .getByRole("button", { name: "Details for JW1-1", exact: true })
     .click();
-  await expect(
-    page.getByRole("heading", { name: /JW1-1 \/ Surat Dye Works/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: /JW1-1/ })).toBeVisible();
   await expect(page).toHaveURL(/\/challans\?task=job/);
 });
 

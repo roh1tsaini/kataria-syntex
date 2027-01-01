@@ -5,13 +5,20 @@ import { cn } from "@/ui/lib/cn";
 import "./record-view.css";
 
 /**
- * How a saved record reads, the same for every kind: its facts in straight
- * columns, its figures in one row, then one table for each list it holds. The
- * window's title already names the record, so nothing here repeats it.
+ * How a saved record reads, the same for every kind: its name, its figures in
+ * one row, its facts in straight columns, then one table for each list it holds.
  */
 
 const isBlank = (value: ReactNode) =>
   value === "" || value === null || value === undefined || value === false;
+
+/**
+ * What leads a record under its heading: a master's own name, or the party of
+ * an order or a challan. Nothing below says it again.
+ */
+export function RecordName({ children }: { children: ReactNode }) {
+  return isBlank(children) ? null : <p className="record-name">{children}</p>;
+}
 
 export type RecordFact = {
   label: string;

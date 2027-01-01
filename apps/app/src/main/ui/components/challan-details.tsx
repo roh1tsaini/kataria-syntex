@@ -16,11 +16,11 @@ import {
   groupChallanRows,
 } from "./challan-delivery-groups";
 import { ChallanPaperPage } from "./challan-paper-page";
-import { slashTitle } from "./heading-text";
 import { TextBar } from "./motion";
 import {
   RecordFacts,
   RecordFigures,
+  RecordName,
   RecordSection,
   weightFigures,
 } from "./record-view";
@@ -173,7 +173,7 @@ export function ChallanDetailsPage({
     <ChallanPaperPage
       id="challan-detail"
       record={paperRecord}
-      title={slashTitle(record.challanNo, record.partyName)}
+      title={record.challanNo}
       onBack={onBack}
       moreLabel="More challan actions"
       edit={
@@ -186,6 +186,7 @@ export function ChallanDetailsPage({
       }
       details={
         <>
+          <RecordName>{record.partyName}</RecordName>
           <RecordFigures
             label="Challan figures"
             figures={weightFigures({

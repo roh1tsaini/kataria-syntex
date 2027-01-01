@@ -26,7 +26,6 @@ import { recordGone } from "@/lib/record-gone";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
-import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import type {
   JobWorkAllocation,
   JobWorkLotStateRecord,
@@ -46,12 +45,12 @@ import {
 import { registerAccountKey } from "@/lib/query";
 import { ChallanPaperPage } from "@/ui/components/challan-paper-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import { slashTitle } from "@/ui/components/heading-text";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { RecordUnavailable } from "@/ui/components/record-unavailable";
 import {
   RecordFacts,
   RecordFigures,
+  RecordName,
   RecordSection,
   RecordTable,
   type RecordColumn,
@@ -81,7 +80,12 @@ import {
   type BoxMetrics,
 } from "@/ui/lib/weight-field";
 import { AssignLotDialog } from "./assign-lot-dialog";
-import { lotLabel, lotStateBadge, lotTitleText } from "./job-work-format";
+import {
+  jobWorkName,
+  lotLabel,
+  lotStateBadge,
+  lotTitleText,
+} from "./job-work-format";
 import { ReturnSheet, useMarkReturned } from "./return-sheet";
 import "./job-lots.css";
 
@@ -231,15 +235,7 @@ export function JobWorkDetails({
 
   if (detailQuery.isPending || (lots && chainQuery.isPending)) {
     const knownRecord = detailQuery.data?.record ?? known;
-    const knownRef = knownRecord
-      ? knownRecord.makeChallan && knownRecord.challanNo
-        ? knownRecord.challanNo
-        : NO_CHALLAN_LABEL
-      : null;
-    const knownTitle =
-      knownRecord && knownRef
-        ? slashTitle(knownRef, knownRecord.jobWorkerName)
-        : "Job work";
+    const knownTitle = knownRecord ? jobWorkName(knownRecord) : "Job work";
     if (paperRecord && knownRecord)
       return (
         <ChallanPaperPage
@@ -255,14 +251,7 @@ export function JobWorkDetails({
       );
     if (paper && !knownRecord)
       return <ChallanPaperSkeleton jobWork onBack={onBack} />;
-    return (
-      <JobWorkDetailsSkeleton
-        title={knownTitle}
-        makeChallan={knownRecord?.makeChallan}
-        record={knownRecord}
-        onBack={onBack}
-      />
-    );
+    return <JobWorkDetailsSkeleton record={knownRecord} onBack={onBack} />;
   }
 
   if (!detailQuery.data || recordGone(detailQuery.error)) {
@@ -282,11 +271,7 @@ export function JobWorkDetails({
   const { record, lotStates } = detailQuery.data;
   const stateById = new Map(lotStates.map((state) => [state.id, state]));
   const canPrint = Boolean(record.makeChallan && record.challanNo);
-  const headingRef = canPrint ? record.challanNo : NO_CHALLAN_LABEL;
-  const heading = slashTitle(
-    headingRef ?? NO_CHALLAN_LABEL,
-    record.jobWorkerName,
-  );
+  const heading = jobWorkName(record);
   const singleLot = record.lots.length === 1 ? record.lots[0] : null;
   const singleOrder =
     singleLot && singleLot.allocations.length === 1
@@ -355,7 +340,7 @@ export function JobWorkDetails({
 
   const handleDelete = () => {
     void confirm({
-      title: `Delete ${headingRef}?`,
+      title: `Delete ${heading}?`,
       description:
         "If any lot has returns, re-dyeing or a delivery linked to it, deletion will be refused.",
       confirmLabel: "Delete",
@@ -571,6 +556,7 @@ export function JobWorkDetails({
 
   const details = (
     <>
+      <RecordName>{record.jobWorkerName}</RecordName>
       <RecordFigures label="Job work figures" figures={figures} />
       <RecordFacts facts={facts} />
 
@@ -710,8 +696,8 @@ export function JobWorkDetails({
                     >
                       <Tag aria-hidden />
                       {state.allocations.length
-                        ? "Edit color / order"
-                        : "Set color / order"}
+                        ? "Edit color and order"
+                        : "Set color and order"}
                     </Button>
                     {state.state !== "returned" ? (
                       <>

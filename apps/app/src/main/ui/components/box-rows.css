@@ -132,7 +132,7 @@
   height: var(--table-head-h);
   border-bottom: var(--border-w) solid var(--border);
   background: var(--table-head-surface);
-  color: var(--muted-foreground);
+  color: var(--table-head-ink);
   font-size: var(--text-dense);
   font-weight: 500;
   text-align: start;

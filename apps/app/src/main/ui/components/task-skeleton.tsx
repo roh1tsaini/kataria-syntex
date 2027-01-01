@@ -1,5 +1,4 @@
-import { slashTitle } from "@/ui/components/heading-text";
-import type { ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import type {
   ChallanDraftRecord,
@@ -7,12 +6,10 @@ import type {
   ChallanRegisterRecord,
 } from "@kataria-syntex/shared/challan";
 import { isFixedChallan } from "@kataria-syntex/shared/challan-core";
-import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import type {
   JobWorkRecord,
   OrderRowItem,
 } from "@kataria-syntex/shared/job-work-flow";
-import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { masterKindSchema } from "@kataria-syntex/shared/masters";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -23,6 +20,7 @@ import {
 } from "@/lib/challan-types";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
+import { jobWorkName } from "@/ui/components/job-lots/job-work-format";
 import { ChallanPaperSkeleton } from "@/ui/components/challan-paper-skeleton";
 import {
   ChallanTypeDetailsSkeleton,
@@ -41,6 +39,7 @@ import {
 } from "@/ui/components/work-layer-skeleton";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { readChallanHandoff } from "@/ui/lib/challan-handoff";
+import { WorkLayerContext } from "@/ui/lib/work-layer-context";
 import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
 
 type Scope = { account: string | null; companyId: string | null; id: string };
@@ -65,8 +64,8 @@ const cachedPages = <Page,>(queryKey: readonly unknown[]): Page[] =>
     .getQueriesData<{ pages?: Page[] }>({ queryKey })
     .flatMap(([, data]) => data?.pages ?? []);
 
-function cachedOrderTitle(scope: Scope, editing: boolean): string | undefined {
-  const order = cachedRecord<Pick<OrderRecord, "orderNo" | "partyName">>(
+const cachedOrder = (scope: Scope) =>
+  cachedRecord<Pick<OrderRecord, "orderNo" | "partyName">>(
     (account, companyId) =>
       appQueryClient.getQueryData<OrderRecord>([
         "orders",
@@ -91,10 +90,6 @@ function cachedOrderTitle(scope: Scope, editing: boolean): string | undefined {
     ],
     scope,
   );
-  return order
-    ? slashTitle(order.orderNo, editing ? "Edit" : order.partyName)
-    : undefined;
-}
 
 const cachedDraft = (scope: Scope) =>
   cachedRecord<ChallanDraftRecord>(
@@ -179,6 +174,12 @@ export function TaskSkeleton({
 }) {
   const [params, setParams] = useSearchParams();
   const wide = useWideLayout();
+  const held = useContext(WorkLayerContext);
+  // A window opened from another one shows Back where Close was.
+  const place = useMemo(
+    () => ({ ...held, overWindow: task.includes(",") }),
+    [held, task],
+  );
   const account = useAuth((state) => registerAccountKey(state.user));
   const companyId = useMasters((state) => state.activeCompanyId);
   const topTask = task.split(",").at(-1) ?? "";
@@ -201,28 +202,29 @@ export function TaskSkeleton({
     wide ? (
       <>
         {page}
-        {frame}
+        <WorkLayerContext value={place}>{frame}</WorkLayerContext>
       </>
     ) : (
       frame
     );
   if (route === "/orders") {
-    const title = cachedOrderTitle(scope, editing);
     if (kind === "new")
       return over(
         <FormLayerSkeleton form="order" title="New order" onBack={onBack} />,
       );
+    const order = cachedOrder(scope) ?? undefined;
     if (editing)
       return over(
         <FormLayerSkeleton
           form="order"
-          title={title}
+          title={order && `Edit ${order.orderNo}`}
+          name={order?.orderNo}
           editing
           onBack={onBack}
         />,
       );
     if (kind === "detail")
-      return over(<OrderDetailsSkeleton title={title} onBack={onBack} />);
+      return over(<OrderDetailsSkeleton order={order} onBack={onBack} />);
     if (kind === "settings")
       return over(<OrderSettingsSkeleton onBack={onBack} />);
   }
@@ -249,7 +251,7 @@ export function TaskSkeleton({
         <FormLayerSkeleton
           form={workFormForChallanType(challanKind)}
           title="New challan"
-          nextNumber={cached?.nextChallanNo || undefined}
+          number={cached?.nextChallanNo || "…"}
           filled={Boolean(handoff?.rowIds.length || handoff?.redye.length)}
           onBack={onBack}
         />
@@ -270,16 +272,11 @@ export function TaskSkeleton({
     }
     if (kind === "job-edit" || (route === "/job-work" && editing)) {
       const record = cachedJobWork(scope);
-      const title = record
-        ? record.challanNo
-          ? slashTitle(record.challanNo, "Edit")
-          : "Edit job work"
-        : undefined;
       return (
         <FormLayerSkeleton
           form="jobWork"
           noChallan={record ? !record.makeChallan : false}
-          title={title}
+          title={record ? `Edit ${jobWorkName(record)}` : undefined}
           record={record ?? undefined}
           editing
           onBack={onBack}
@@ -291,7 +288,8 @@ export function TaskSkeleton({
       return (
         <FormLayerSkeleton
           form={workFormForChallanType(record?.challanType)}
-          title={record ? slashTitle(record.challanNo, "Edit") : undefined}
+          title={record ? "Edit" : undefined}
+          number={record?.challanNo}
           record={record ?? undefined}
           editing
           onBack={onBack}
@@ -300,55 +298,33 @@ export function TaskSkeleton({
     }
     if (kind === "job" || (route === "/job-work" && kind === "view")) {
       const record = cachedJobWork(scope);
-      const title = record
-        ? slashTitle(
-            record.makeChallan && record.challanNo
-              ? record.challanNo
-              : NO_CHALLAN_LABEL,
-            record.jobWorkerName,
-          )
-        : "Job work";
       if (route === "/challans" && record?.makeChallan !== false)
         return (
           <ChallanPaperSkeleton
-            title={record ? title : undefined}
+            title={record ? jobWorkName(record) : undefined}
             jobWork
             onBack={onBack}
           />
         );
       return over(
-        <JobWorkDetailsSkeleton
-          title={title}
-          makeChallan={record?.makeChallan}
-          onBack={onBack}
-        />,
+        <JobWorkDetailsSkeleton record={record ?? undefined} onBack={onBack} />,
       );
     }
     if (kind === "challan")
       return <ChallanPaperSkeleton jobWork only onBack={onBack} />;
     if (kind === "view") {
       const record = cachedChallan(scope);
-      return (
-        <ChallanPaperSkeleton
-          title={
-            record ? slashTitle(record.challanNo, record.partyName) : undefined
-          }
-          onBack={onBack}
-        />
-      );
+      return <ChallanPaperSkeleton title={record?.challanNo} onBack={onBack} />;
     }
   }
   if (route === "/masters") {
     const parsedKind = masterKindSchema.safeParse(params.get("list"));
     const masterKind = parsedKind.success ? parsedKind.data : "company";
-    const list =
-      MASTER_LISTS.find((item) => item.kind === masterKind) ?? MASTER_LISTS[0];
     if (kind === "new" || editing) {
       return over(
         <MasterFormSkeleton
           kind={masterKind}
           editing={editing}
-          title={editing ? undefined : `Add ${list.singular}`}
           onBack={onBack}
         />,
       );

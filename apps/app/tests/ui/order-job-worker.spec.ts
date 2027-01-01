@@ -10,7 +10,7 @@ test("a new order keeps its job worker and is edited in a popup on PC", async ({
   await expect(form).toBeVisible();
 
   await pickOrderField(page, form, "Party", /Shah Textiles/);
-  await pickOrderField(page, form, "Denier / quality", "75/36");
+  await pickOrderField(page, form, "Denier", "75/36");
   await pickOrderField(page, form, "Job worker", "Surat Dye Works");
   // Short work on a PC is a window over the list, not a page of its own.
   if (!isMobile)

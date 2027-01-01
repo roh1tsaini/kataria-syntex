@@ -1,4 +1,3 @@
-import { slashTitle } from "@/ui/components/heading-text";
 import { useId, useRef, useState } from "react";
 import {
   ACCESS_AREAS,
@@ -162,7 +161,8 @@ export function UserFormPage({
     <WorkPage
       id="user-form"
       width="form"
-      title={user ? slashTitle(user.name, "Edit") : "Add user"}
+      title={user ? "Edit user" : "Add user"}
+      name={user?.name}
       onBack={requestBack}
       backDisabled={saving}
       actions={

@@ -61,8 +61,7 @@
      and once more on every resize, so a page title would reflow after first
      paint. */
 }
-/* The path and the title share one line. The path gives way first, so the name
-   of what is open stays readable. */
+/* The place and the title share one line. */
 .page-title-line,
 .work-window-title-line {
   display: flex;
@@ -73,30 +72,28 @@
 .work-window-title-line > [data-slot="dialog-title"] {
   flex: 0 1 auto;
 }
-.heading-path {
+.heading-place {
   display: flex;
-  /* The page name stays whole, and a long name after it is the one cut. */
-  max-width: 40%;
   flex: none;
+  /* A space on either side of the slash. */
+  gap: 0.35em;
+  margin-inline-end: 0.35em;
   color: var(--muted-foreground);
   font-family: var(--font-heading);
   font-weight: 400;
   letter-spacing: var(--tracking-page);
   line-height: 1.15;
   white-space: nowrap;
-  /* The same wide spaces the slash inside a title has. */
-  gap: 0.5em;
-  margin-inline-end: 0.5em;
 }
-.page-title-line > .heading-path {
+.page-title-line > .heading-place {
   font-size: var(--text-page);
 }
-.work-window-title-line > .heading-path {
+.work-window-title-line > .heading-place {
   font-size: var(--text-title);
   letter-spacing: var(--tracking-section);
   line-height: var(--leading-heading);
 }
-.heading-path-levels {
+.heading-place-name {
   min-width: 2em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -290,10 +287,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The slash and the number or name after it (`New challan / JW-1`), quieter
-   than what the page is. */
-.heading-which {
+/* The number after a title (`Edit DC1-2`). One that is only next in line
+   (`New challan DC1-3`) is quieter than what the page is. */
+.heading-number {
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.heading-number[data-quiet] {
   color: var(--muted-foreground);
   font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }

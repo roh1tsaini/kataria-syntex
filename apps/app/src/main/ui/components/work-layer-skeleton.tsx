@@ -1,10 +1,8 @@
 import { cachedNumberParts } from "@/lib/challan-types";
 import {
-  HeadingPath,
+  headingLabel,
+  HeadingPlace,
   HeadingText,
-  NumberHeading,
-  SLASH,
-  slashTitle,
   type TitleNumber,
 } from "@/ui/components/heading-text";
 import { PhoneInputSkeleton } from "@/ui/components/phone-field";
@@ -28,7 +26,7 @@ import {
 } from "@kataria-syntex/shared/access";
 import { FIXED_CHALLAN_NAMES } from "@kataria-syntex/shared/challan-core";
 import {
-  MASTER_LISTS,
+  masterList,
   type MasterKind,
 } from "@kataria-syntex/shared/master-kinds";
 import {
@@ -56,6 +54,7 @@ import { Radio } from "@/ui/components/ui/checkbox";
 import { RecordFacts, RecordSection } from "@/ui/components/record-view";
 import { Switch } from "@/ui/components/ui/switch";
 import { Textarea } from "@/ui/components/ui/textarea";
+import { jobWorkName } from "@/ui/components/job-lots/job-work-format";
 import { cn } from "@/ui/lib/cn";
 import { usePageHeading } from "@/ui/components/page-heading";
 import { useShellBackAction } from "@/ui/components/shell-back";
@@ -70,7 +69,7 @@ import {
   useWorkPresentation,
   type WorkPageWidth,
 } from "@/ui/lib/work-layer-context";
-import { useLayerHeading } from "@/ui/lib/heading-path";
+import { useLayerHeading } from "@/ui/lib/layer-heading";
 import { loadingRows } from "@/ui/lib/loaded-shape";
 import {
   AddRowButton,
@@ -88,7 +87,7 @@ import {
   MasterRecipesLoading,
   OrderHistoryLoading,
 } from "@/ui/components/record-loading";
-import { RecordFigures } from "@/ui/components/record-view";
+import { RecordFigures, RecordName } from "@/ui/components/record-view";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
 import type { WorkFrame } from "@/ui/components/work-page";
 // The work page geometry this placeholder borrows rides with it, so the page
@@ -151,24 +150,18 @@ export function ChallanTypeListsSkeleton() {
 }
 
 /** One challan's settings while they load. */
-export function ChallanTypeDetailsSkeleton({
-  title,
-  onBack,
-}: {
-  title?: string;
-  onBack: () => void;
-}) {
+export function ChallanTypeDetailsSkeleton({ onBack }: { onBack: () => void }) {
   const access = useAccess("challans");
   return (
     <WorkLayerFrame
       view
       width="compact"
-      title={title}
-      within="Challan settings"
+      title="Settings"
       onBack={onBack}
       actions={access.edit ? <EditButton /> : undefined}
       danger={access.remove ? <DeleteButton /> : undefined}
     >
+      <LoadingName />
       <RecordFacts
         facts={[
           bar("Next number", "w-16"),
@@ -184,7 +177,8 @@ export function ChallanTypesSkeleton({ onBack }: { onBack: () => void }) {
   return (
     <WorkLayerFrame
       width="compact"
-      title="Challan settings"
+      title="Settings"
+      name="Challan settings"
       onBack={onBack}
       actions={
         edit ? (
@@ -243,7 +237,8 @@ export function OrderSettingsSkeleton({ onBack }: { onBack: () => void }) {
   return (
     <WorkLayerFrame
       width="form"
-      title="Order settings"
+      title="Settings"
+      name="Order settings"
       description="Orders already made keep their number."
       onBack={onBack}
       actions={<Button disabled>Save changes</Button>}
@@ -274,8 +269,13 @@ export function ChallanTypeFormSkeleton({
   return (
     <WorkLayerFrame
       width="form"
-      title={editing ? undefined : "Add custom challan"}
-      within="Challan settings"
+      title={
+        !editing
+          ? "Add custom challan"
+          : fixed
+            ? undefined
+            : "Edit custom challan"
+      }
       onBack={onBack}
       actions={
         <Button disabled>
@@ -302,6 +302,11 @@ const bar = (label: string, width: string) => ({
   label,
   value: <TextBar className={width} />,
 });
+
+/** `RecordName`, or its bar while the name is still on its way. */
+function LoadingName({ name }: { name?: string }) {
+  return <RecordName>{name ?? <TextBar className="w-48" />}</RecordName>;
+}
 
 function EditButton() {
   return (
@@ -333,9 +338,10 @@ function DisabledMoreButton({ label }: { label: string }) {
   );
 }
 
-function OrderDetailsBodySkeleton() {
+function OrderDetailsBodySkeleton({ party }: { party?: string }) {
   return (
     <>
+      <LoadingName name={party} />
       <RecordFigures
         label="Order figures"
         figures={[
@@ -367,10 +373,11 @@ function OrderDetailsBodySkeleton() {
 
 /** Order details placeholder matching `OrderDetailsPage`. */
 export function OrderDetailsSkeleton({
-  title,
+  order,
   onBack = () => undefined,
 }: {
-  title?: string;
+  /** The order, when a list already holds it. */
+  order?: { orderNo: string; partyName: string };
   onBack?: () => void;
 }) {
   const orders = useAccess("orders");
@@ -381,7 +388,8 @@ export function OrderDetailsSkeleton({
     <WorkLayerFrame
       view
       width="compact"
-      title={title}
+      title={order?.orderNo}
+      name={order?.orderNo}
       onBack={onBack}
       actionsClassName="job-detail-footer"
       danger={orders.remove ? <DeleteButton label="Delete order" /> : undefined}
@@ -396,7 +404,7 @@ export function OrderDetailsSkeleton({
         ) : undefined
       }
     >
-      <OrderDetailsBodySkeleton />
+      <OrderDetailsBodySkeleton party={order?.partyName} />
     </WorkLayerFrame>
   );
 }
@@ -479,24 +487,21 @@ function SavedBoxTableSkeleton({
 
 /** Job work detail placeholder matching `JobWorkDetails`. */
 export function JobWorkDetailsSkeleton({
-  title = "Job work",
-  makeChallan,
   record,
   onBack,
 }: {
-  title?: string;
-  makeChallan?: boolean;
   /** The saved record, when the list it was opened from already holds it. */
   record?: JobWorkRecord;
   onBack: () => void;
 }) {
   const access = useAccess("job_work");
-  const showMore = makeChallan !== false;
+  const showMore = record?.makeChallan !== false;
   return (
     <WorkLayerFrame
       view
       width="compact"
-      title={title}
+      title={record ? jobWorkName(record) : "Job work"}
+      name={record && jobWorkName(record)}
       onBack={onBack}
       actionsClassName="job-detail-footer"
       danger={
@@ -511,17 +516,15 @@ export function JobWorkDetailsSkeleton({
         ) : undefined
       }
     >
-      <JobWorkDetailsBodySkeleton makeChallan={makeChallan} record={record} />
+      <JobWorkDetailsBodySkeleton record={record} />
     </WorkLayerFrame>
   );
 }
 
 /** What stands inside a job work view while it loads. */
 export function JobWorkDetailsBodySkeleton({
-  makeChallan,
   record,
 }: {
-  makeChallan?: boolean;
   record?: JobWorkRecord;
 }) {
   const access = useAccess("job_work");
@@ -551,10 +554,11 @@ export function JobWorkDetailsBodySkeleton({
       ];
   return (
     <>
+      <LoadingName name={record?.jobWorkerName} />
       <RecordFigures label="Job work figures" figures={summaryFigures} />
       <RecordFacts
         facts={[
-          ...(makeChallan !== false
+          ...(record?.makeChallan !== false
             ? [
                 {
                   label: "Challan type",
@@ -613,8 +617,8 @@ export function JobWorkDetailsBodySkeleton({
                 <Button type="button" variant="outline" size="sm" disabled>
                   <Tag aria-hidden />
                   {lot?.allocations.length
-                    ? "Edit color / order"
-                    : "Set color / order"}
+                    ? "Edit color and order"
+                    : "Set color and order"}
                 </Button>
                 <Button type="button" variant="outline" size="sm" disabled>
                   Return with count
@@ -666,23 +670,23 @@ export function JobWorkDetailsBodySkeleton({
 export function MasterFormSkeleton({
   kind,
   editing = false,
-  title,
+  name,
   onBack,
 }: {
   kind: MasterKind;
   editing?: boolean;
-  title?: string;
+  name?: string;
   onBack: () => void;
 }) {
-  const singular =
-    MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
-  const submitLabel = editing ? "Save changes" : `Add ${singular}`;
+  const { singular } = masterList(kind);
+  const addLabel = `Add ${singular}`;
   return (
     <WorkLayerFrame
       width="form"
-      title={title}
+      title={editing ? `Edit ${singular}` : addLabel}
+      name={name}
       onBack={onBack}
-      actions={<Button disabled>{submitLabel}</Button>}
+      actions={<Button disabled>{editing ? "Save changes" : addLabel}</Button>}
     >
       <div className="master-fields">
         {kind === "tare_item" ? (
@@ -766,11 +770,11 @@ export function MasterFormSkeleton({
 /** Master view placeholder matching `MasterDetailsPage` for each kind. */
 export function MasterDetailsSkeleton({
   kind,
-  title,
+  name,
   onBack,
 }: {
   kind: MasterKind;
-  title?: string;
+  name?: string;
   onBack: () => void;
 }) {
   const access = useAccess("masters");
@@ -782,11 +786,13 @@ export function MasterDetailsSkeleton({
     <WorkLayerFrame
       view
       width="compact"
-      title={title}
+      title={masterList(kind).label}
+      name={name}
       onBack={onBack}
       actions={canEdit ? <EditButton /> : undefined}
       danger={canDelete ? <DeleteButton /> : undefined}
     >
+      <LoadingName name={name} />
       {kind === "company" && (
         <RecordFacts
           facts={[
@@ -825,19 +831,15 @@ export function ColorRecipeDetailsSkeleton({ onBack }: { onBack: () => void }) {
     <WorkLayerFrame
       view
       width="compact"
+      title="Color recipes"
       onBack={onBack}
       actions={access.edit ? <EditButton /> : undefined}
       danger={access.remove ? <DeleteButton /> : undefined}
     >
+      <LoadingName />
       <div className="record-card color-recipe-detail" data-has-swatch="true">
         <Skeleton className="color-recipe-detail-swatch" />
         <dl className="record-facts color-recipe-detail-facts">
-          <div>
-            <dt>Denier</dt>
-            <dd>
-              <TextBar className="w-16" />
-            </dd>
-          </div>
           <div data-wide>
             <dt>Note</dt>
             <dd>
@@ -861,7 +863,7 @@ export function ColorRecipeFormSkeleton({
   return (
     <WorkLayerFrame
       width="form"
-      title={editing ? undefined : "Add recipe"}
+      title={editing ? "Edit recipe" : "Add recipe"}
       onBack={onBack}
       actions={
         <Button disabled>{editing ? "Save changes" : "Add recipe"}</Button>
@@ -887,7 +889,7 @@ export function UserFormSkeleton({
   return (
     <WorkLayerFrame
       width="form"
-      title={editing ? undefined : "Add user"}
+      title={editing ? "Edit user" : "Add user"}
       onBack={onBack}
       actions={
         <Button disabled>{editing ? "Save changes" : "Add user"}</Button>
@@ -961,6 +963,7 @@ export function UserDetailsSkeleton({ onBack }: { onBack: () => void }) {
     <WorkLayerFrame
       view
       width="compact"
+      title="Users"
       onBack={onBack}
       actionsClassName="job-detail-footer"
       actions={
@@ -970,6 +973,7 @@ export function UserDetailsSkeleton({ onBack }: { onBack: () => void }) {
         </>
       }
     >
+      <LoadingName />
       <dl className="job-facts">
         <div>
           <dt>Role</dt>
@@ -1087,10 +1091,9 @@ export function ReturnSheetBodySkeleton({
 type FrameProps = {
   width: WorkPageWidth;
   title?: string;
-  /** The number the loaded page boxes in its title, so nothing moves. */
-  titleNumber?: TitleNumber;
-  /** The same extra level the loaded layer names. */
-  within?: string;
+  /** The number the loaded page has after its title, so nothing moves. */
+  number?: TitleNumber;
+  name?: string;
   description?: ReactNode;
   onBack: () => void;
   actions?: ReactNode;
@@ -1116,7 +1119,8 @@ export function WorkLayerFrame(props: FrameProps) {
 /** `WorkWindow` without its dialog, so the frame costs no overlay code. */
 function WindowFrame({
   title,
-  within,
+  number,
+  name,
   description,
   onBack,
   actions,
@@ -1125,7 +1129,7 @@ function WindowFrame({
   children,
 }: FrameProps) {
   const { top, overWindow } = useContext(WorkLayerContext);
-  const path = useLayerHeading(title, within);
+  const place = useLayerHeading(title, name);
   const takesOver = useWindowHandoff("loading");
   if (!top) return null;
   return (
@@ -1148,13 +1152,14 @@ function WindowFrame({
           {overWindow && <BackButton label="Back" onClick={onBack} />}
           <div className="work-window-heading">
             <div className="work-window-title-line">
-              <HeadingPath path={path} />
+              <HeadingPlace place={place} />
               <h2
                 data-slot="dialog-title"
                 className="font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-section)"
+                aria-label={title && headingLabel(title, name)}
               >
                 {title ? (
-                  <HeadingText text={title} />
+                  <HeadingText title={title} number={number} />
                 ) : (
                   <TextBar className="w-48" />
                 )}
@@ -1187,8 +1192,8 @@ function WindowFrame({
 function PageFrame({
   width,
   title,
-  titleNumber,
-  within,
+  number,
+  name,
   description,
   onBack,
   actions,
@@ -1197,10 +1202,10 @@ function PageFrame({
   frame,
   children,
 }: FrameProps) {
-  const path = useLayerHeading(title, within);
+  const place = useLayerHeading(title, name);
   // The placeholder heading is the loaded page's heading, so the phone title
   // pill names this layer exactly as it will once the record arrives.
-  const headingRef = usePageHeading(title ?? "…", undefined, path, titleNumber);
+  const headingRef = usePageHeading(title ?? "…", undefined, place, number);
   const wide = useWideLayout();
   const renderedActions = actions ? (
     <WorkPageActions
@@ -1228,12 +1233,10 @@ function PageFrame({
         <div className="page-header" aria-hidden>
           <div className="page-header-main">
             <div className="page-title-line">
-              <HeadingPath path={path} />
+              <HeadingPlace place={place} />
               <h1 ref={headingRef} className="page-title">
-                {title && titleNumber && wide ? (
-                  <NumberHeading title={title} number={titleNumber} />
-                ) : title ? (
-                  <HeadingText text={title} />
+                {title ? (
+                  <HeadingText title={title} number={number} />
                 ) : (
                   <TextBar className="w-48" />
                 )}
@@ -1297,7 +1300,7 @@ const CUSTOM_CHALLAN_COLUMNS: readonly {
   className?: string;
 }[] = [
   { label: "Sr." },
-  { label: "Box / Bag", className: "entry-col-pack" },
+  { label: "Pack", className: "entry-col-pack" },
   { label: "Box number", className: "entry-col-box" },
   { label: "Lot", className: "entry-col-lot" },
   { label: "Denier", className: "entry-col-picker" },
@@ -1520,7 +1523,7 @@ function OrderRowsSkeleton({
             </span>
           </div>
           <div className="br-card-fields order-card-fields">
-            <FieldSkeleton label="Denier / quality" required />
+            <FieldSkeleton label="Denier" required />
             <FieldSkeleton label="Color" />
             <FieldSkeleton label="Cones" />
             <FieldSkeleton label="Rough weight" />
@@ -1586,7 +1589,7 @@ function EntryTableSkeleton() {
                     {column.label === "Sr." ? (
                       <div className="entry-row-index">1</div>
                     ) : (
-                      <BoxCell pack={column.label === "Box / Bag"} />
+                      <BoxCell pack={column.label === "Pack"} />
                     )}
                   </td>
                 ))}
@@ -1627,23 +1630,25 @@ type WorkForm = "order" | "challan" | "custom" | "jobWork";
 export function FormLayerSkeleton({
   form,
   title,
+  number,
+  name,
   editing = false,
   filled = editing,
   noChallan = false,
-  nextNumber,
   record,
   onBack,
 }: {
   form: WorkForm;
   title?: string;
+  /** The challan's number after the title: its own, or the next one. */
+  number?: string;
+  name?: string;
   /** Editing a saved record offers Save changes and no draft. */
   editing?: boolean;
   /** Its lots come with their denier, from a saved record or from orders. */
   filled?: boolean;
   /** Job work without a challan hides Save & print and saves as Save. */
   noChallan?: boolean;
-  /** Known next challan number from cached types, avoiding a blank bar. */
-  nextNumber?: string;
   /** The saved challan or draft, when the list already holds it. */
   record?: KnownForm;
   onBack: () => void;
@@ -1659,7 +1664,9 @@ export function FormLayerSkeleton({
     return (
       <WorkLayerFrame
         width="form"
-        title={editing ? title : slashTitle("New order", "…")}
+        title={title}
+        name={name}
+        number={editing ? undefined : { text: "…" }}
         onBack={onBack}
         actions={
           <Button disabled>{editing ? "Save changes" : "Save order"}</Button>
@@ -1682,16 +1689,6 @@ export function FormLayerSkeleton({
       </WorkLayerFrame>
     );
   }
-  const challanTitle =
-    editing || title !== "New challan"
-      ? title
-      : slashTitle(title, noChallan ? "No number" : (nextNumber ?? "…"));
-  // A draft and "No challan" have no number, so they match no type here.
-  const printed = challanTitle?.split(SLASH)[editing ? 0 : 1];
-  const parts = printed ? cachedNumberParts(printed) : null;
-  const titleNumber: TitleNumber | undefined = parts
-    ? { part: editing ? "head" : "which", parts }
-    : undefined;
   const jobWork = form === "jobWork";
   const head = (
     <>
@@ -1705,8 +1702,17 @@ export function FormLayerSkeleton({
   return (
     <WorkLayerFrame
       width="wide"
-      title={challanTitle}
-      titleNumber={titleNumber}
+      title={title}
+      name={name ?? (editing ? number : undefined)}
+      number={
+        number === undefined
+          ? undefined
+          : {
+              text: number,
+              saved: editing,
+              parts: cachedNumberParts(number) ?? undefined,
+            }
+      }
       onBack={onBack}
       actionsClassName="form-page-actions"
       actions={

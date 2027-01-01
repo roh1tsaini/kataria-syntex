@@ -24,9 +24,9 @@ export const MASTER_LISTS = [
   },
   {
     kind: "quality",
-    label: "Denier / quality",
-    singular: "denier / quality",
-    emptyTitle: "No denier or quality names yet",
+    label: "Deniers",
+    singular: "denier",
+    emptyTitle: "No deniers yet",
   },
   {
     kind: "tare_item",
@@ -37,3 +37,7 @@ export const MASTER_LISTS = [
 ] as const;
 
 export type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
+
+/** One list by its kind. */
+export const masterList = (kind: MasterKind) =>
+  MASTER_LISTS.find((list) => list.kind === kind) ?? MASTER_LISTS[0];

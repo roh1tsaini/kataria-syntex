@@ -56,15 +56,13 @@ async function pickDenier(
   value: string,
   mobile: boolean,
 ) {
-  const box = scope
-    .getByRole("combobox", { name: /^Denier \/ quality/ })
-    .first();
+  const box = scope.getByRole("combobox", { name: /^Denier/ }).first();
   await box.click();
   if (!mobile) {
     await box.fill(value);
   } else {
     const search = page.getByRole("combobox", {
-      name: /Search Denier \/ quality/i,
+      name: /Search Denier/i,
     });
     if (await search.count()) await search.fill(value);
   }

@@ -2,7 +2,6 @@
  * The job work record pages. Job work opens them for the yarn and Challans for
  * the paper: one record, shown the same way in both places.
  */
-import { slashTitle } from "@/ui/components/heading-text";
 import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -22,6 +21,8 @@ import {
   JobWorkDetailsSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
+
+import { jobWorkName } from "./job-work-format";
 
 export const JobWorkForm = lazyRoute(() =>
   import("./job-work-form").then((module) => ({
@@ -64,9 +65,7 @@ function LayerError({
 export function JobWorkViewLayer({
   companyId,
   recordId,
-  title,
   known,
-  makeChallan,
   paper = false,
   onBack,
   onEdit,
@@ -75,8 +74,6 @@ export function JobWorkViewLayer({
 }: {
   companyId: string;
   recordId: string;
-  title?: string;
-  makeChallan?: boolean;
   /** The record as the list holds it. */
   known?: JobWorkRecord;
   /** Opened under Challans, where its paper comes first. */
@@ -98,15 +95,14 @@ export function JobWorkViewLayer({
     >
       <Suspense
         fallback={
-          paper && makeChallan !== false ? (
-            <ChallanPaperSkeleton title={title} jobWork onBack={onBack} />
-          ) : (
-            <JobWorkDetailsSkeleton
-              title={title ?? "Job work"}
-              makeChallan={makeChallan}
-              record={known}
+          paper && known?.makeChallan !== false ? (
+            <ChallanPaperSkeleton
+              title={known && jobWorkName(known)}
+              jobWork
               onBack={onBack}
             />
+          ) : (
+            <JobWorkDetailsSkeleton record={known} onBack={onBack} />
           )
         }
       >
@@ -188,11 +184,7 @@ export function JobWorkEditLayer({
       form="jobWork"
       noChallan={held ? !held.record.makeChallan : noChallan}
       title={
-        held
-          ? held.record.challanNo
-            ? slashTitle(held.record.challanNo, "Edit")
-            : "Edit job work"
-          : (title ?? "Edit job work")
+        held ? `Edit ${jobWorkName(held.record)}` : (title ?? "Edit job work")
       }
       editing
       onBack={onBack}

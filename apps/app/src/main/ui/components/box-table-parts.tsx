@@ -57,7 +57,7 @@ export function LotLine({
 export function boxColumns(hasTareItems: boolean): BoxColumn[] {
   return [
     SERIAL_COLUMN,
-    { label: "Box / Bag", size: "pack" },
+    { label: "Pack", size: "pack" },
     { label: "Box number" },
     { label: "Cones", numeric: true },
     { label: "Gross kg", numeric: true },
@@ -70,7 +70,7 @@ export function boxColumns(hasTareItems: boolean): BoxColumn[] {
 /** One order in each row of the order form. */
 export const ORDER_COLUMNS: readonly BoxColumn[] = [
   SERIAL_COLUMN,
-  { label: "Denier / quality", size: "denier" },
+  { label: "Denier", size: "denier" },
   { label: "Color" },
   { label: "Cones", numeric: true, size: "cones" },
   { label: "Rough weight", numeric: true, size: "weight" },

@@ -71,7 +71,6 @@ import {
   customTotals,
   type ItemErrorsByKey,
 } from "@/ui/components/custom-challan-items";
-import { slashTitle } from "@/ui/components/heading-text";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { TareBar, boxLabel } from "@/ui/components/tare-controls";
 import { toast } from "@/ui/components/toast";
@@ -498,7 +497,6 @@ export function ChallanForm({
     typeKey: typeId,
     date,
     saved: initialDraft,
-    part: initialDraft ? "head" : "which",
     disabled: busy,
     onResume: (print) => saveLatest.current(print),
   });
@@ -742,10 +740,11 @@ export function ChallanForm({
   const remarksId = useId();
   const reasonId = useId();
   const title = initialDraft
-    ? slashTitle(number.shown ?? initialDraft.challanNo, "Edit")
+    ? "Edit"
     : draft
       ? "Edit challan draft"
-      : slashTitle("New challan", number.shown ?? "…");
+      : "New challan";
+  const titleNumber = draft ? undefined : number.heading;
 
   if (loading || waitingForType)
     return (
@@ -753,6 +752,7 @@ export function ChallanForm({
         form={delivery ? "challan" : "custom"}
         editing={Boolean(initialDraft)}
         title={title}
+        number={titleNumber?.text}
         filled={openedWith.length > 0 || Boolean(initialDraft)}
         record={saved ?? undefined}
         onBack={requestBack}
@@ -801,7 +801,8 @@ export function ChallanForm({
       id="challan-form"
       width="wide"
       title={title}
-      titleNumber={number.titleNumber}
+      number={titleNumber}
+      name={initialDraft ? titleNumber?.text : undefined}
       onBack={requestBack}
       backDisabled={busy}
       actionsClassName="form-page-actions"

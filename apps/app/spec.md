@@ -173,7 +173,7 @@ flowchart TD
 
 - Two or more active own firms are allowed at the same time.
 - Operational data stays strictly separate per firm: Orders, Job work, Challans, Challan drafts, the per-firm Recycle bin for orders and operations, and firm-checked order mutations.
-- Only Masters data is shared across firms: Parties, Deniers / qualities, Colors, Tare items and Color recipes.
+- Only Masters data is shared across firms: Parties, Deniers, Colors, Tare items and Color recipes.
 - Deleted masters and Color recipes in the Recycle bin are shared across firms; deleted Orders, Job work and Challans stay in their own firm's Recycle bin.
 - Restoring a firm brings back its linked operational records.
 - Deleting the very last active firm is blocked (`409 last_company_delete`).
@@ -181,7 +181,7 @@ flowchart TD
 
 ```mermaid
 flowchart TB
-  Firms["Active own firms, two or more"] --> Shared["Shared Masters: Parties, Deniers / qualities, Colors, Tare items, Color recipes"]
+  Firms["Active own firms, two or more"] --> Shared["Shared Masters: Parties, Deniers, Colors, Tare items, Color recipes"]
   Firms --> FirmA["Firm A: Orders, Job work, Challans, Challan drafts"]
   Firms --> FirmB["Firm B: separate operations"]
   FirmA --> Shared
@@ -313,10 +313,11 @@ Some lists can be read for a range of dates, from one date control at the top of
 
 - There are no built-in masters: no built-in `In-house` party or any other seeded master record. Users add every record.
 - **Companies** keep optional `GSTIN` and `PAN`; **Parties** keep optional `GSTIN`. Both are identity text for printed challans; blank values are omitted when printing.
+- A **denier** is the yarn quality, such as `150/48`.
 - **Companies** keep one `phones` list only; there is no separate `mobile` field or column.
 - **Parties** form one list where any party can act as a customer, a job worker, or both.
-- Every master list (Companies, Parties, Deniers / qualities, Colors and Tare items) rejects an active duplicate name after trimming, ignoring case and collapsing repeated spaces (`409 master_name_taken`).
-- Soft delete moves records from any of the six master lists (Companies, Parties, Deniers / qualities, Colors, Tare items and Color recipes) to the shared **Recycle bin**, where they can be restored for 30 days. Rules: [Recycle bin](#recycle-bin).
+- Every master list (Companies, Parties, Deniers, Colors and Tare items) rejects an active duplicate name after trimming, ignoring case and collapsing repeated spaces (`409 master_name_taken`).
+- Soft delete moves records from any of the six master lists (Companies, Parties, Deniers, Colors, Tare items and Color recipes) to the shared **Recycle bin**, where they can be restored for 30 days. Rules: [Recycle bin](#recycle-bin).
 - Single **Tare items** master: `Name`, optional `Weight (kg)` (up to 3 decimals; blank reads `0 kg`) and `Applies to` (`Per cone` or `Per row`, default `Per cone`), with no tube or box category. A blank weight reads as `0 kg` everywhere, and list details read for example `0.025 kg · Per cone`.
 - **Color recipes** link a required Denier (`quality_id` -> `qualities.id`), a required Color and an optional Note of up to 1000 characters. Renaming a Denier updates its recipes live. The register sorts by Denier, then Color.
 - A Color recipe keeps an optional saved `swatchHex` (`#rrggbb`, lowercase). When set, the recipe shows a one-strip woven yarn preview on both phone and PC in the Color recipes list and the Add/Edit dialog. Clearing the swatch saves null.
@@ -332,7 +333,7 @@ Some lists can be read for a range of dates, from one date control at the top of
 
 ```mermaid
 flowchart LR
-  Masters["Masters: Companies, Parties, Deniers / qualities, Colors, Tare items"] -->|"Delete"| Bin["Shared Recycle bin: kept 30 days"]
+  Masters["Masters: Companies, Parties, Deniers, Colors, Tare items"] -->|"Delete"| Bin["Shared Recycle bin: kept 30 days"]
   Recipes["Color recipes"] -->|"Delete"| Bin
   Bin -->|"Restore"| Masters
   Bin -->|"Restore"| Recipes
@@ -462,7 +463,7 @@ flowchart LR
 
 - A challan being filled can be saved as a draft. Drafts work for every challan.
 - Drafts appear only inside the Challans section, under their own chip. There is no separate Drafts tab in the main navigation.
-- A draft may be incomplete: any field can be empty, including date, party, job worker, rows, weights and remarks. It is never wholly empty: **Save draft** needs at least one thing the person entered, such as a party or job worker, yarn, color, lot, box number, cones, weight, tare item or remarks. What the app fills in by itself (type, date, numbers) and the Box / Bag switch do not count. Emptying an opened draft and saving it leaves the stored draft as it was. Leaving an empty challan closes it without a question.
+- A draft may be incomplete: any field can be empty, including date, party, job worker, rows, weights and remarks. It is never wholly empty: **Save draft** needs at least one thing the person entered, such as a party or job worker, yarn, color, lot, box number, cones, weight, tare item or remarks. What the app fills in by itself (type, date, numbers) and the Pack switch do not count. Emptying an opened draft and saving it leaves the stored draft as it was. Leaving an empty challan closes it without a question.
 - A draft has no challan number and shows none, in its form, the list, search or Logs. A number typed before **Save draft** is dropped.
 - A draft has no effect on stock, job work balances, orders, reports, exports, dashboards, register counts or numbering.
 - A draft cannot be printed as a challan.
@@ -566,7 +567,7 @@ flowchart LR
 - Printed terms come only from that challan's settings.
 - No company-level terms and no default Surat lines.
 - Every row shows a serial number, **Sr.**, that counts on through all lots of the challan. It is never saved or sent and stands apart from the **Box number**. The paper prints the same count as the saved challan, where each lot's rows stand together.
-- Every box row has a **Box / Bag** switch. It only decides which word prints; nothing else changes. A new row copies the choice of the row above it, and a new lot that of the last row of the lot before it. Changing a row never changes another.
+- Every box row has a **Pack** switch between **Box** and **Bag**. It only decides which word prints; nothing else changes. A new row copies the choice of the row above it, and a new lot that of the last row of the lot before it. Changing a row never changes another.
 - A challan of one kind prints **Box No.** or **Bag No.** and **Total Box** or **Total Bag**. A challan with both prints the word beside each number.
 - Blank terms omits the entire Terms & Conditions section.
 - Blank Delivery At is omitted.

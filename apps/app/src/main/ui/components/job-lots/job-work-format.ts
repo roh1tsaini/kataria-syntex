@@ -6,6 +6,7 @@ import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { UNCOUNTED_RETURN_LABEL } from "@kataria-syntex/shared/flow-core";
 import type {
   JobWorkLotStateRecord,
+  JobWorkRecord,
   JobWorkWorkerSummary,
 } from "@kataria-syntex/shared/job-work-flow";
 
@@ -70,6 +71,20 @@ export function lotColorText(colorLabel: string | null | undefined): string {
 export function lotLabel(lotNo: string | null | undefined): string {
   const trimmed = lotNo?.trim() ?? "";
   return trimmed ? `Lot ${trimmed}` : "Lot";
+}
+
+/** What a job work record is called: its challan, or its lots without one. */
+export function jobWorkName({
+  makeChallan,
+  challanNo,
+  lots,
+}: Pick<JobWorkRecord, "makeChallan" | "challanNo"> & {
+  lots: readonly { lotNo: string }[];
+}): string {
+  if (makeChallan && challanNo) return challanNo;
+  const numbers = lots.map((lot) => lot.lotNo.trim()).filter(Boolean);
+  if (!numbers.length) return "Job work";
+  return `${numbers.length > 1 ? "Lots" : "Lot"} ${numbers.join(", ")}`;
 }
 
 /** Joins lot number, optional color (omitted when blank), and denier cleanly. */

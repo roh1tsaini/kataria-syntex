@@ -45,7 +45,8 @@ export function OrderSettingsPage({
     <WorkPage
       id="order-settings"
       width="form"
-      title="Order settings"
+      title="Settings"
+      name="Order settings"
       onBack={onBack}
     >
       <ScreenNotice
@@ -131,7 +132,8 @@ function OrderSettingsForm({
     <WorkPage
       id="order-settings"
       width="form"
-      title="Order settings"
+      title="Settings"
+      name="Order settings"
       description="Orders already made keep their number."
       onBack={requestBack}
       backDisabled={saving}

@@ -240,8 +240,7 @@
  *
  * The frame matches the .data-table registers: flat and shadow-free, one
  * hairline border, --card fill and --radius-surface corners. Every color is a
- * token; --table-head-surface is scoped on .entry-table exactly the way
- * .data-table scopes it in screens.css, because it is not a global token.
+ * token.
  * ------------------------------------------------------------------------- */
 
 @media (width >= 768px) {
@@ -322,7 +321,7 @@
     padding: var(--space-1-5) var(--space-2);
     border-bottom: var(--border-w) solid var(--border);
     background: var(--table-head-surface);
-    color: var(--muted-foreground);
+    color: var(--table-head-ink);
     font-size: var(--text-dense);
     font-weight: 500;
     letter-spacing: normal;

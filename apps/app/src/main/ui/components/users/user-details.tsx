@@ -13,6 +13,7 @@ import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
   RecordFacts,
+  RecordName,
   RecordSection,
   RecordTable,
   type RecordColumn,
@@ -103,7 +104,8 @@ export function UserDetailsPage({
       id="user-details"
       width="compact"
       view
-      title={user.name}
+      title="Users"
+      name={user.name}
       onBack={onBack}
       actions={
         <>
@@ -132,6 +134,7 @@ export function UserDetailsPage({
         )
       }
     >
+      <RecordName>{user.name}</RecordName>
       <RecordFacts
         facts={[
           { label: "Role", value: USER_ROLE_LABELS[user.role] },

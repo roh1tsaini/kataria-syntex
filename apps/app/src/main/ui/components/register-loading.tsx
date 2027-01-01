@@ -96,7 +96,7 @@ const ACTIONS: LoadingColumn = {
 
 const LOT_COLUMNS: readonly LoadingColumn[] = [
   {
-    label: "Lot / Yarn",
+    label: "Lot",
     width: 21,
     cell: (
       <>
@@ -107,7 +107,7 @@ const LOT_COLUMNS: readonly LoadingColumn[] = [
   },
   { label: "Job worker", width: 15, cell: <TextBar className="w-28" /> },
   {
-    label: "Party / Order",
+    label: "Party",
     width: 19,
     cell: (
       <div className="text-(length:--text-dense)">
@@ -172,7 +172,7 @@ const TARE_ITEM_COLUMNS: readonly LoadingColumn[] = [
 ];
 
 const ORDER_COLUMNS: readonly LoadingColumn[] = [
-  { label: "Order / Party", width: 34, cell: <TextBar className="w-44" /> },
+  { label: "Order", width: 34, cell: <TextBar className="w-44" /> },
   { label: "Yarn", width: 30, cell: <TextBar className="w-36" /> },
   { label: "Date", width: 18, cell: <TextBar className="w-20" /> },
   {
@@ -258,7 +258,7 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
   ],
   challan: [
     {
-      label: "Challan / Party",
+      label: "Challan",
       width: 30,
       cell: (
         <>
@@ -310,7 +310,7 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
       ),
     },
     {
-      label: "Type / Date",
+      label: "Type",
       width: 24,
       cell: (
         <>

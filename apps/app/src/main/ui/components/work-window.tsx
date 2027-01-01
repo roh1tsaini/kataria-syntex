@@ -10,10 +10,16 @@ import { useAddedRowMotion } from "@/ui/hooks/use-added-row-motion";
 import { useFocusInvalid } from "@/ui/hooks/use-focus-invalid";
 import { WorkPageElementRefContext } from "@/ui/lib/overlay-registry";
 import { WorkLayerContext } from "@/ui/lib/work-layer-context";
-import { useLayerHeading } from "@/ui/lib/heading-path";
+import { useLayerHeading } from "@/ui/lib/layer-heading";
 import { cn } from "@/ui/lib/cn";
 import type { ViewSize } from "./work-page";
-import { HeadingPath, HeadingText } from "./heading-text";
+import {
+  headingLabel,
+  HeadingPlace,
+  HeadingText,
+  headingWords,
+  type TitleNumber,
+} from "./heading-text";
 import { BackButton, CloseButton, ViewSizeButton } from "./icon-button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import "@/ui/styles/masters.css";
@@ -24,7 +30,8 @@ import "./work-window.css";
 export function WorkWindow({
   id,
   title,
-  within,
+  number,
+  name,
   description,
   onBack,
   backDisabled = false,
@@ -37,7 +44,8 @@ export function WorkWindow({
 }: {
   id: string;
   title: string;
-  within?: string;
+  number?: TitleNumber;
+  name?: string;
   description?: string;
   onBack: () => void;
   backDisabled?: boolean;
@@ -49,7 +57,7 @@ export function WorkWindow({
   children: ReactNode;
 }) {
   const { top, overWindow } = useContext(WorkLayerContext);
-  const path = useLayerHeading(title, within);
+  const place = useLayerHeading(title, name ?? title);
   const elementRef = useRef<HTMLElement | null>(null);
   const rowMotionRef = useAddedRowMotion<HTMLDivElement>();
   const popupRef = useCallback(
@@ -104,9 +112,13 @@ export function WorkWindow({
               )}
               <div className="work-window-heading">
                 <div className="work-window-title-line">
-                  <HeadingPath path={path} />
-                  <DialogTitle ref={headingRef} title={title}>
-                    <HeadingText text={title} />
+                  <HeadingPlace place={place} />
+                  <DialogTitle
+                    ref={headingRef}
+                    title={headingWords(title, number)}
+                    aria-label={headingLabel(title, name)}
+                  >
+                    <HeadingText title={title} number={number} />
                   </DialogTitle>
                 </div>
                 {description && (

@@ -9,6 +9,17 @@
   background: var(--card);
 }
 
+.record-name {
+  min-width: 0;
+  flex-shrink: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+  line-height: var(--leading-heading);
+  overflow-wrap: anywhere;
+}
+
 .record-facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -149,7 +160,7 @@
   height: var(--table-head-h);
   padding-block: 0;
   background: var(--table-head-surface);
-  color: var(--muted-foreground);
+  color: var(--table-head-ink);
   font-size: var(--text-dense);
   font-weight: 500;
   vertical-align: middle;

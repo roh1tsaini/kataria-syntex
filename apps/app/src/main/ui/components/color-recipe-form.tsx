@@ -22,7 +22,6 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
-import { slashTitle } from "./heading-text";
 import { LoadingButton } from "./loading-button";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
@@ -99,9 +98,7 @@ export function ColorRecipeFormPage({
   usePendingSaveGuard(saving);
   useEnterToNext(formRef);
   const { requestBack, dialog } = useDiscardGuard(typed !== baseline, onBack);
-  const title = record
-    ? slashTitle(colorRecipeLabel(record), "Edit")
-    : "Add recipe";
+  const title = record ? "Edit recipe" : "Add recipe";
 
   const qualities = useMasters((state) => state.qualities);
   const mastersLoaded = useMasters((state) => state.loaded);
@@ -176,6 +173,7 @@ export function ColorRecipeFormPage({
         id="color-recipe-form"
         width="form"
         title={title}
+        name={record ? colorRecipeLabel(record) : undefined}
         onBack={requestBack}
         backDisabled={saving}
         actions={

@@ -217,7 +217,7 @@ test("send form: keyboard entry copies cones and tare, focuses gross, saves with
   await page.getByRole("combobox", { name: "Challan type" }).click();
   await page.getByRole("option", { name: "No challan", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "New challan / No number" }),
+    page.getByRole("heading", { name: "New challan No number" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Save & print" })).toHaveCount(
     0,

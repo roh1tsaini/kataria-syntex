@@ -35,7 +35,6 @@ import { nextOrderNumbers, useOrderNumbering } from "@/lib/order-numbering";
 import { parseNumberField } from "@/store/draft-workspaces";
 import { useMasters } from "@/store/masters";
 import { DeliveryAddressField } from "@/ui/components/delivery-address-field";
-import { slashTitle } from "@/ui/components/heading-text";
 import { LoadingButton } from "@/ui/components/loading-button";
 import {
   blankOrderRow,
@@ -79,7 +78,7 @@ const ROW_ISSUES: Record<
   string,
   { field?: keyof OrderRowErrors; text: string }
 > = {
-  denier: { field: "denier", text: "Choose a denier or quality." },
+  denier: { field: "denier", text: "Choose a denier." },
   targetCones: { field: "cones", text: "Enter a whole number of cones." },
   targetKg: { field: "kg", text: "Enter a valid rough weight above zero." },
   jobWorkerId: { text: "Choose a job worker." },
@@ -356,6 +355,8 @@ function OrderFormPage({
   draft,
   companyId,
   title,
+  number,
+  name,
   savedId,
   busy,
   actions,
@@ -367,6 +368,9 @@ function OrderFormPage({
   draft: OrderDraft;
   companyId: string;
   title: string;
+  /** The next number, or the first and last of several. */
+  number?: string;
+  name?: string;
   /** The order being edited: one row, and a note. */
   savedId?: string;
   busy: boolean;
@@ -391,6 +395,8 @@ function OrderFormPage({
       id="order-form"
       width="form"
       title={title}
+      number={number ? { text: number } : undefined}
+      name={name}
       onBack={() => {
         if (!busy) requestBack();
       }}
@@ -583,10 +589,10 @@ function NewOrderForm({ companyId, onBack, onSaved }: FormProps) {
     <OrderFormPage
       draft={draft}
       companyId={companyId}
-      title={slashTitle(
-        "New order",
-        numbering ? nextOrderNumbers(numbering, draft.toSave.length) : "…",
-      )}
+      title="New order"
+      number={
+        numbering ? nextOrderNumbers(numbering, draft.toSave.length) : "…"
+      }
       busy={blocked}
       onBack={onBack}
       onSubmit={submit}
@@ -684,7 +690,8 @@ function EditOrderForm({
     <OrderFormPage
       draft={draft}
       companyId={companyId}
-      title={slashTitle(order.orderNo, "Edit")}
+      title={`Edit ${order.orderNo}`}
+      name={order.orderNo}
       savedId={order.id}
       busy={busy}
       onBack={onBack}

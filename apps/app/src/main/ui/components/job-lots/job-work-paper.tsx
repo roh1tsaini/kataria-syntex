@@ -6,7 +6,6 @@ import { jobWorkRecordDetailQuery } from "@/lib/job-work-flow-queries";
 import { registerAccountKey } from "@/lib/query";
 import { ChallanPaperPage } from "@/ui/components/challan-paper-page";
 import { ChallanPaperSkeleton } from "@/ui/components/challan-paper-skeleton";
-import { slashTitle } from "@/ui/components/heading-text";
 import { RecordUnavailable } from "@/ui/components/record-unavailable";
 import { useAccess } from "@/ui/hooks/use-access";
 
@@ -52,7 +51,7 @@ export function JobWorkPaper({
     <ChallanPaperPage
       id="job-work-paper"
       record={paper}
-      title={slashTitle(record.challanNo ?? "Challan", record.jobWorkerName)}
+      title={record.challanNo ?? "Challan"}
       onBack={onBack}
       moreLabel="More challan actions"
     />
