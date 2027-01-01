@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { House, Lock, Plus } from "lucide-react";
+import { House, Lock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -28,7 +28,7 @@ import { useMasters } from "@/store/masters";
 import { newChallanHref } from "@/ui/lib/challan-handoff";
 import { loadingRows } from "@/ui/lib/loaded-shape";
 import { ORDER_ROW_NOUN } from "@/ui/lib/register-nouns";
-import { useAccess, useIsManager } from "@/ui/hooks/use-access";
+import { useAccess } from "@/ui/hooks/use-access";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
@@ -55,7 +55,6 @@ import {
 } from "@/ui/components/order-board/order-row-menu";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
-import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import {
   ProcessOverview,
   type HomeLaneData,
@@ -242,7 +241,6 @@ export function HomePage() {
   const jobWork = useAccess("job_work");
   const challans = useAccess("challans");
   const masters = useAccess("masters");
-  const manager = useIsManager();
   const noAccess = useAuth(
     ({ user: me }) =>
       me !== null && !ACCESS_AREAS.some((area) => canView(me, area)),
@@ -735,22 +733,7 @@ export function HomePage() {
           width="wide"
           className={showBoard ? "home-board-layout" : undefined}
         >
-          <PageHeader
-            title="Home"
-            action={
-              !companyId &&
-              !noAccess &&
-              manager && (
-                <PagePrimaryAction
-                  onClick={() =>
-                    navigate("/masters?list=company&task=new&select=1")
-                  }
-                  icon={<Plus aria-hidden />}
-                  label="Add company"
-                />
-              )
-            }
-          />
+          <PageHeader title="Home" />
           <HomeGreeting />
           {masterError && (
             <LoadErrorNotice

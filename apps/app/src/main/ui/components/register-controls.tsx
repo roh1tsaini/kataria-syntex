@@ -1030,7 +1030,7 @@ export function CompanyNeeded() {
         {manager && (
           <Button
             nativeButton={false}
-            render={<Link to="/masters?list=company" />}
+            render={<Link to="/masters?list=company&task=new&select=1" />}
           >
             Add company
           </Button>

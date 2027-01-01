@@ -57,6 +57,9 @@ describe("test dev state persistence", () => {
       ),
     ).toBeNull();
     expect(logs.length).toBeGreaterThan(0);
+    expect(resolveDevStatePath("/repo/.preview/data/state.json", "/repo")).toBe(
+      "/repo/.preview/data/state.json",
+    );
     expect(
       resolveDevStatePath("/tmp/kataria-state.json", "/repo", (m) =>
         logs.push(m),

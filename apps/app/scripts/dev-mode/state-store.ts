@@ -219,7 +219,8 @@ type ValidationReport = {
 
 /**
  * Resolves `KC_DEV_STATE_FILE`. Returns `null` when unset/blank or when the
- * target path points inside the repository.
+ * target path points inside the repository, where it could be committed. The
+ * git-ignored `.preview` folder of the live preview is the one exception.
  */
 export function resolveDevStatePath(
   raw: string | undefined = process.env.KC_DEV_STATE_FILE,
@@ -231,7 +232,8 @@ export function resolveDevStatePath(
   const resolved = path.resolve(trimmed);
   const root = path.resolve(repoRoot);
   const rel = path.relative(root, resolved);
-  if (!rel || (!rel.startsWith("..") && !path.isAbsolute(rel))) {
+  const inside = !rel || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  if (inside && !rel.startsWith(`.preview${path.sep}`)) {
     log(`[dev-state] refusing state file inside repository: ${resolved}`);
     return null;
   }
