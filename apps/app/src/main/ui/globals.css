@@ -117,14 +117,14 @@
      the full step at 16px because every touch target there is already large. */
   --icon-size-sm: calc(14px * var(--text-scale));
   --icon-stroke: 1.75px;
-  /* The wordmark by height, its thread included. Its width follows from the
+  /* The wordmark by height. Its width follows from the
      artwork's own shape. */
-  --brand-h: calc(27px * var(--text-scale));
-  --brand-h-lg: calc(56px * var(--text-scale));
-  --brand-ratio: 2.9712;
-  /* The logo's short form, the letter with its thread. */
+  --brand-h: calc(20px * var(--text-scale));
+  --brand-h-lg: calc(42px * var(--text-scale));
+  --brand-ratio: 4.6098;
+  /* The logo's short form, its `t`. */
   --brand-mark-h: calc(24px * var(--text-scale));
-  --brand-mark-ratio: 0.882;
+  --brand-mark-ratio: 0.6876;
   --app-bar-h: 56px;
   --work-tab-bar-h: 48px;
   /* Wide enough for the wordmark and its three icons at every text size. */

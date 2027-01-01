@@ -1,8 +1,8 @@
 {
   "name": "@kataria-syntex/threads",
-  "version": "2.54",
+  "version": "2.55",
   "minAppVersion": "2.38",
-  "minNativeVersionCode": 2054000,
+  "minNativeVersionCode": 2055000,
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",

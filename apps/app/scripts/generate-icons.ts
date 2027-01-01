@@ -49,9 +49,9 @@ const ANDROID_RES = "../android/android/app/src/main/res";
 
 // A launcher may cut the icon to any shape, so the stitches run in a ring that
 // stays inside the 33dp safe radius of the 108dp canvas. In the 512 tile no ink
-// of the centred monogram lies further than 229.2 units from (256, 256); the
+// of the centred monogram lies further than 171 units from (256, 256); the
 // scale maps that to 24.5dp, inside the ring.
-const FOREGROUND_SCALE = 24.5 / 229.2;
+const FOREGROUND_SCALE = 24.5 / 171;
 const STITCHES = 30;
 const foreground =
   `<circle cx="54" cy="54" r="30.5" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" pathLength="${STITCHES * 10}" stroke-dasharray="6 4"/>` +

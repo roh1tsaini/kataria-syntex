@@ -139,9 +139,9 @@ One route tree and one set of components. CSS and one media query choose the lay
 | Compact dialog  | `--form-dialog-w`         | 32rem  | Short master forms           |
 | Search launcher | `--palette-w`             | 640px  | Wide search                  |
 
-**The name.** The app is `threads` in every label, title and message: lowercase, with no period. The wordmark, the name with the thread under it, is the logo inside the app, and only a closed sidebar shortens it to its `t` and thread. Both are outlines in [brand.tsx](src/main/ui/components/brand.tsx), never typed, stitched or redrawn. The wordmark is sized by height, thread included: `--brand-h` (27px) in the sidebar and the phone menu, `--brand-h-lg` (56px) on sign-in, downloads, approval and the Android permissions, both following text size. Both wear the theme's `--primary`, and the system text color under forced colors; the app icon stays blue, because it cannot follow a theme.
+**The name.** The app is `threads` in every label, title and message: lowercase, with no period. The wordmark is the logo inside the app: separate letters, each one thin strand, the `t` and the `r` ending in a curl and a gap only where the bar of the `t` crosses its stem. Only a closed sidebar shortens it to the `t`. Both are outlines in [brand.tsx](src/main/ui/components/brand.tsx), never typed, stitched or redrawn. The wordmark is sized by height: `--brand-h` (20px) in the sidebar and the phone menu, `--brand-h-lg` (42px) on sign-in, downloads, approval and the Android permissions, both following text size. Both wear the theme's `--primary`, and the system text color under forced colors; the app icon stays blue, because it cannot follow a theme.
 
-**The icon.** A white `t` over its thread on a `#3346d3` tile with a stitched border, from [icon.svg](resources/icon.svg); `bun run icons` writes every size. On Android the stitches run in a ring, so no launcher shape cuts them. The favicon and the tray have none: they blur when small.
+**The icon.** The white `t` on a `#3346d3` tile with a stitched border, from [icon.svg](resources/icon.svg); `bun run icons` writes every size. On Android the stitches run in a ring, so no launcher shape cuts them. The favicon and the tray have none: they blur when small.
 
 **Phone menu**
 
