@@ -10,7 +10,11 @@
 
 export {
   configureCore,
-  printDocument,
+  printPdf,
+  sharePdf,
+  type HostPdf,
+  type PdfShareResult,
+  type PdfShareTarget,
   type Host,
   type CoreStorage,
   type PlatformAdapter,
@@ -46,12 +50,7 @@ export { useNetworkState } from "./network";
 export { invalidateDataCaches, registerDataCache } from "./data-caches";
 
 export {
-  registerPeriodBounds,
-  registerPeriodActive,
-  registerPeriodParts,
-  makeCustomRegisterPeriod,
   type RegisterSort,
-  type RegisterPeriod,
   type RecycleFilters,
   type RecycleSortKey,
 } from "./registers";

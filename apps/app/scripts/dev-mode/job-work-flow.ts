@@ -321,7 +321,11 @@ export function createDevJobWorkFlow(
       throw new DevFlowError("invalid_request", 400);
     }
     const draftId = input.draftId ?? null;
-    if (draftId && id !== null) {
+    // A draft has no number of its own, so it always takes the next one.
+    if (
+      (draftId && (id !== null || input.typedNumber)) ||
+      (input.typedNumber && !input.fields.makeChallan)
+    ) {
       throw new DevFlowError("invalid_request", 400);
     }
     if (opRef) {
@@ -387,6 +391,26 @@ export function createDevJobWorkFlow(
       : [];
     const existingById = new Map(existingLots.map((l) => [l.id, l]));
     const ordersApi = getOrders();
+
+    if (
+      previous?.challanNo &&
+      fields.makeChallan &&
+      previous.typeId !== fields.typeId
+    )
+      throw new DevFlowError("invalid_request", 400);
+    const numbered = fields.makeChallan
+      ? types.claim({
+          company: companyId,
+          recordId,
+          typeId: fields.typeId ?? "",
+          challanType: "job_work",
+          date: fields.date,
+          typed: input.typedNumber,
+          previous: previous?.challanNo
+            ? { ...previous, challanNo: previous.challanNo }
+            : null,
+        })
+      : null;
 
     // Check typed + auto numbers and validate allocations.
     const savedLots: JobWorkLotRecord[] = [];
@@ -511,18 +535,6 @@ export function createDevJobWorkFlow(
       }));
     }
 
-    if (
-      previous?.challanNo &&
-      fields.makeChallan &&
-      previous.typeId !== fields.typeId
-    )
-      throw new DevFlowError("invalid_request", 400);
-    const numbered = !fields.makeChallan
-      ? { challanNo: null, typeName: "" }
-      : previous?.challanNo
-        ? previous
-        : types.take(companyId, fields.typeId ?? "", "job_work", fields.date);
-
     const record: JobWorkRecord = jobWorkRecordSchema.parse({
       companyId,
       date: fields.date,
@@ -533,18 +545,19 @@ export function createDevJobWorkFlow(
       remarks: fields.remarks,
       makeChallan: fields.makeChallan,
       typeId: fields.makeChallan ? fields.typeId : null,
-      typeName: numbered.typeName,
+      typeName: numbered?.typeName ?? "",
       tareItems: fields.tareItems,
       id: recordId,
       revision: (previous?.revision ?? 0) + 1,
       updatedAt: now,
-      challanNo: numbered.challanNo,
+      challanNo: numbered?.challanNo ?? null,
       financialYear: previous?.financialYear || financialYearLabel(fields.date),
       reason: input.reason.trim(),
       lots: savedLots,
       ...jobWorkTotals(savedLots, fields.tareItems),
     });
 
+    numbered?.commit();
     records.set(recordId, { record, deletedAt: null });
     for (const old of existingLots) {
       if (!keptIds.has(old.id)) lots.delete(old.id);
@@ -911,8 +924,11 @@ export function createDevJobWorkFlow(
 
   const jobWorkApp = new Hono();
   jobWorkApp.onError((error, c) => {
-    if (error instanceof DevFlowError || error instanceof RegisterError) {
+    if (error instanceof DevFlowError) {
       return c.json({ error: error.code }, error.status);
+    }
+    if (error instanceof RegisterError) {
+      return c.json({ error: error.code, ...error.detail }, error.status);
     }
     throw error;
   });
@@ -1081,6 +1097,8 @@ export function createDevJobWorkFlow(
         if (idSet && !idSet.has(lot.id.toLowerCase())) return false;
         if (criteria.worker && lot.jobWorkerId !== criteria.worker)
           return false;
+        if (criteria.first && lot.date < criteria.first) return false;
+        if (criteria.last && lot.date > criteria.last) return false;
         if (
           criteria.order &&
           !lot.allocations.some((a) => a.orderId === criteria.order)

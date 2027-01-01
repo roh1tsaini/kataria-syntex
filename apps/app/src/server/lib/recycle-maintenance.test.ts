@@ -60,6 +60,7 @@ describe("emptying the Recycle bin", () => {
       "job_work_redyes",
       "job_work_lots",
       "delivery_lines",
+      "challan_numbers",
     ]) {
       const index = at(queries, `delete from \`${child}\``);
       expect(index).toBeGreaterThan(-1);

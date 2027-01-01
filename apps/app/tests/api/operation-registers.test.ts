@@ -157,6 +157,14 @@ function mockSql(
       financial_year: "",
       next_number: 1,
     },
+    challan_numbers: {
+      record_id: "ch-1",
+      company_id: companyId,
+      type_id: "smp",
+      financial_year: "2026-27",
+      challan_no: "SMP-1",
+      number: 1,
+    },
     operation_series_settings: {
       company_id: companyId,
       series: "DC1",
@@ -203,6 +211,18 @@ function mockSql(
     }
     if (/^select/i.test(query)) {
       const fromTable = /from `([^`]+)`/i.exec(query)?.[1] ?? "";
+      // Who has a number, read out of that challan's own saved text.
+      if (/from `challan_numbers` inner join/.test(query))
+        return Response.json(
+          {
+            rows: [["SMP-1", "Party", null, "2026-11-26", null]],
+            types: ["challan_no", "party", "worker", "date", "deleted_at"].map(
+              (name) => ({ name, type: "VARCHAR" }),
+            ),
+            rowsAffected: 1,
+          },
+          { headers: { "TiDB-Session": "api-test-session" } },
+        );
       if (/sum\(/i.test(query) || /count\(\*\)/i.test(query)) {
         return Response.json(
           {
@@ -437,6 +457,69 @@ describe("operation register HTTP routes", () => {
     ).toBe(400);
   });
 
+  test("a typed number is checked before the save and again inside it", async () => {
+    const queries = mockSql();
+    const ask = (query: string, type = "smp") =>
+      app.request(
+        `/api/challans/types/${type}/number?company=${companyId}&${query}`,
+        { headers: baseHeaders },
+        databaseEnv,
+      );
+    const holder = {
+      challanNo: "SMP-1",
+      name: "Party",
+      date: "2026-11-26",
+      deleted: false,
+    };
+    const checked = await ask("date=2026-11-26&number=1");
+    expect(checked.status).toBe(200);
+    expect(await checked.json()).toMatchObject({ holder, next: 2, after: 2 });
+    for (const bad of [
+      "date=2026-11-26&number=0",
+      "date=2026-11-26&number=1.5",
+      "date=2026-11-26&number=1000000000",
+      "date=2026-11-26",
+      "number=4",
+    ])
+      expect((await ask(bad)).status).toBe(400);
+
+    const save = (typedNumber: object, more: object = {}) =>
+      app.request(
+        "/api/challans",
+        {
+          method: "POST",
+          headers: { ...opHeaders, "X-Operation-Id": crypto.randomUUID() },
+          body: JSON.stringify({
+            revision: null,
+            reason: "",
+            typedNumber,
+            ...more,
+            fields: {
+              ...validChallanBody.fields,
+              challanType: "custom",
+              typeId: "smp",
+            },
+          }),
+        },
+        databaseEnv,
+      );
+    const refused = await save({ number: 1 });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({
+      error: "challan_number_taken",
+      holder,
+    });
+    expect(
+      queries.some((query) => /insert into `operation_records`/.test(query)),
+    ).toBe(false);
+    for (const bad of [{ number: 0 }, { number: "JE-4" }, {}])
+      expect((await save(bad)).status).toBe(400);
+    // A draft has no number of its own.
+    expect((await save({ number: 4 }, { draftId: "draft-1" })).status).toBe(
+      400,
+    );
+  });
+
   test("challan staff read, add, change and delete challan types", async () => {
     const queries = mockSql();
     const read = await app.request(
@@ -455,8 +538,9 @@ describe("operation register HTTP routes", () => {
           suffix: "",
           terms: "",
           resetOnFinancialYear: false,
-          nextNumber: 1,
-          nextChallanNo: "SMP-1",
+          // The count steps over SMP-1, which a challan already has.
+          nextNumber: 2,
+          nextChallanNo: "SMP-2",
         },
       ],
     });

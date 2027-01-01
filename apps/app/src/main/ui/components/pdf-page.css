@@ -1,0 +1,112 @@
+/* A record view that holds a sheet of paper (`frame="paper"` on `WorkPage`).
+   The paper area fills it and scrolls by itself, so the title and the buttons
+   stay in view. */
+.pdf-page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.pdf-page-switch {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  padding: var(--space-2) var(--gutter);
+  border-bottom: var(--border-w) solid var(--border);
+}
+.pdf-page-pane {
+  position: relative;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.pdf-page-paper {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.pdf-page-paper[inert] {
+  visibility: hidden;
+}
+.pdf-page-details {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--overlay-padding);
+  scrollbar-width: thin;
+}
+/* Delete belongs to the details, not under the paper. */
+.pdf-page[data-pane="paper"] ~ .record-danger-page {
+  display: none;
+}
+.pdf-page ~ .record-danger-page {
+  flex: none;
+  padding-block-start: var(--space-3);
+}
+.pdf-page-details > * {
+  flex: none;
+}
+
+/* A whole A5 sheet at its real size, clear of the switch and the controls. */
+.work-window[data-work-frame="paper"] {
+  --form-dialog-w: 864px;
+  --form-dialog-max-h: 53rem;
+  height: var(--form-dialog-max-h);
+}
+.work-window[data-work-frame="paper"] .work-window-body {
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+/* A whole page: from its heading to the end of the window. */
+.work-page[data-work-frame="paper"] .work-page-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  gap: 0;
+}
+@media (width >= 768px) {
+  .work-page[data-work-frame="paper"] {
+    height: calc(
+      100dvh - var(--app-bar-h) - var(--border-w) - var(--page-top-gap) -
+        max(var(--space-8), var(--safe-area-inset-bottom))
+    );
+  }
+  .work-page[data-work-frame="paper"] .pdf-page {
+    overflow: hidden;
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+  }
+}
+@media (width < 768px) {
+  /* Exactly the sheet under the header, so only the paper scrolls. */
+  .work-page[data-work-frame="paper"] {
+    min-height: 0;
+    height: calc(
+      100dvh -
+        max(var(--app-bar-h), calc(var(--control-h) + var(--space-3) * 2)) -
+        max(var(--safe-area-inset-top), var(--chrome-top-inset)) -
+        var(--border-w) - var(--gutter) -
+        max(var(--space-7), var(--safe-area-inset-bottom))
+    );
+  }
+  .work-page[data-work-frame="paper"] .work-page-actions::after {
+    content: none;
+  }
+  /* More, Print, Share and the main button share one line. */
+  .work-page[data-work-frame="paper"]
+    .work-page-actions
+    > [data-slot="button"]:not([data-shape="circle"]) {
+    padding-inline: var(--space-2);
+  }
+  /* Paper runs to the sides of the screen and up to the header. */
+  .work-page[data-work-frame="paper"] .pdf-page {
+    margin: calc(-1 * var(--gutter))
+      calc(-1 * max(var(--gutter), var(--safe-area-inset-right))) 0
+      calc(-1 * max(var(--gutter), var(--safe-area-inset-left)));
+  }
+}

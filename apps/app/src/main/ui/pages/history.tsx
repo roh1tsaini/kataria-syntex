@@ -7,6 +7,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtDay, fmtTime } from "@kataria-syntex/app-core/format-date";
+import { rangeDays, type DateRange } from "@kataria-syntex/app-core/date-range";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   ACCESS_AREA_LABELS,
@@ -206,14 +207,18 @@ export function HistoryPage() {
     "/logs:filters",
     NO_FILTERS,
   );
+  const [range, setRange] = useRestartState<DateRange>("/logs:range", "all");
+  const days = useMemo(() => rangeDays(range), [range]);
   const criteria = useMemo(
     () => ({
       ...(filters.area ? { area: filters.area as HistoryArea } : {}),
       ...(filters.action ? { action: filters.action as HistoryAction } : {}),
       ...(filters.company ? { company: filters.company } : {}),
       ...(query ? { q: query.slice(0, 100) } : {}),
+      ...(days?.first ? { first: days.first } : {}),
+      ...(days?.last ? { last: days.last } : {}),
     }),
-    [filters, query],
+    [filters, query, days],
   );
   const history = useInfiniteQuery({
     ...historyPageQuery(account, criteria),
@@ -252,7 +257,7 @@ export function HistoryPage() {
         ]
       : [],
   );
-  const hasCriteria = chips.length > 0 || query.length > 0;
+  const hasCriteria = chips.length > 0 || days !== null || query.length > 0;
   const loaded = history.data !== undefined;
   // The server pages by cursor and sends no total, so a count shows only once
   // every match is here.
@@ -261,6 +266,7 @@ export function HistoryPage() {
   const clearAll = () => {
     setSearch("");
     setFilters(NO_FILTERS);
+    setRange("all");
   };
 
   return (
@@ -281,6 +287,7 @@ export function HistoryPage() {
           filters={chips}
           onClearFilters={() => setFilters(NO_FILTERS)}
           onClearAll={clearAll}
+          range={{ label: "Date", value: range, onChange: setRange }}
           noun={HISTORY_NOUN}
         >
           <RegisterFilterField

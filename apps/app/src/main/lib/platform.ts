@@ -14,11 +14,11 @@
 import {
   configureCore,
   type CoreStorage,
+  type PdfShareTarget,
   type PlatformAdapter,
 } from "@kataria-syntex/app-core/adapter";
 import { DEVICE_LABELS } from "@kataria-syntex/shared/devices";
 import { parseQrScanId } from "@kataria-syntex/shared/next-path";
-import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
 import type { DesktopBridge } from "../../../electron/preload";
 import { bakedApiOrigin, detectHost } from "./platform-origin";
 
@@ -1240,109 +1240,29 @@ function localStorageStorage(): CoreStorage {
   };
 }
 
-type DocumentPrintPlugin = {
-  printDocument(options: {
-    html: string;
-    title: string;
-    paper: PrintPaper;
-  }): Promise<void>;
-};
+const platformPdf = loadOnce(() => import("./platform-pdf"));
 
-const documentPrint = loadOnce(() =>
-  capacitorCore().then(({ registerPlugin }): DocumentPrintPlugin => {
-    const plugin = registerPlugin<DocumentPrintPlugin>("DocumentPrint");
-    return { printDocument: (options) => plugin.printDocument(options) };
-  }),
-);
-
-/** Each shell ships this bundle inside its own package, so the desktop
- *  bridge and the Android plugin are always present in their shell. */
-async function printDocumentInHost(
-  html: string,
-  title: string,
-  paper: PrintPaper = "a5-portrait",
-): Promise<void> {
-  const desktop = desktopBridge();
-  if (desktop) {
-    await desktop.printDocument(html, title, paper);
-    return;
-  }
-  if (detectHost() === "android") {
-    await (await documentPrint()).printDocument({ html, title, paper });
-    return;
-  }
-  await new Promise<void>((resolve, reject) => {
-    const frame = document.createElement("iframe");
-    frame.title = title;
-    // allow-same-origin is load-bearing: without it the frame is an opaque
-    // origin, and the parent cannot read `print()` or attach `afterprint` on
-    // it (Chrome throws SecurityError for both). The sheet stays script-free
-    // through its own `default-src 'none'` meta CSP, and every builder
-    // escapes its values, so the granted origin reaches no attacker script.
-    frame.setAttribute("sandbox", "allow-same-origin allow-modals");
-    Object.assign(frame.style, {
-      position: "fixed",
-      width: "0",
-      height: "0",
-      border: "0",
-    });
-    let finished = false;
-    const finish = (error?: Error) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      frame.remove();
-      if (error) reject(error);
-      else resolve();
-    };
-    const timer = setTimeout(
-      () => finish(new Error("The print dialog did not open. Try again.")),
-      120_000,
-    );
-    frame.onload = () => {
-      const target = frame.contentWindow;
-      if (!target) {
-        finish(new Error("Could not prepare the challan."));
-        return;
-      }
-      target.addEventListener("afterprint", () => finish(), { once: true });
-      try {
-        target.focus();
-        target.print();
-      } catch {
-        finish(new Error("Could not open the print dialog."));
-      }
-    };
-    // The web dialog takes its page from CSS, so honor `paper` there too,
-    // unless the sheet already declares its own `@page`, which wins. Only
-    // the size is injected (no margin): each sheet lays out its own insets.
-    const pageSize =
-      paper === "a5-landscape"
-        ? "A5 landscape"
-        : paper === "a4-portrait"
-          ? "A4 portrait"
-          : paper === "a4-landscape"
-            ? "A4 landscape"
-            : "A5 portrait";
-    const sheet = /@page\b/i.test(html)
-      ? html
-      : (() => {
-          const style = `<style>@page { size: ${pageSize}; }</style>`;
-          // `\b` keeps <header> and other head-prefixed tags out of this.
-          const head = /<head\b[^>]*>/i.exec(html);
-          if (head) {
-            const after = head.index + head[0].length;
-            return html.slice(0, after) + style + html.slice(after);
-          }
-          // Without a head the style sits after a leading doctype, so the
-          // sheet stays in standards mode instead of losing its doctype.
-          const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
-          const after = doctype ? doctype[0].length : 0;
-          return html.slice(0, after) + style + html.slice(after);
-        })();
-    frame.srcdoc = sheet;
-    document.body.append(frame);
+/** True when this browser's share sheet takes a PDF file. */
+function sharesPdfFiles(): boolean {
+  if (typeof navigator.canShare !== "function") return false;
+  const sample = new File(["%PDF-"], "challan.pdf", {
+    type: "application/pdf",
   });
+  return navigator.canShare({ files: [sample] });
+}
+
+/**
+ * Where this device can send a PDF, best first. WhatsApp needs the desktop
+ * app's wide layout, because only that layout has the WhatsApp tab.
+ */
+export function pdfShareTargets(): readonly PdfShareTarget[] {
+  const host = detectHost();
+  if (host === "android") return ["system"];
+  if (host === "electron")
+    return window.matchMedia("(min-width: 768px)").matches
+      ? ["whatsapp", "save"]
+      : ["save"];
+  return sharesPdfFiles() ? ["system", "save"] : ["save"];
 }
 
 /** Configures app-core before the first render. Web uses an HttpOnly cookie,
@@ -1358,7 +1278,9 @@ export function configureWebCore(appVersion: string): void {
     host,
     apiBaseUrl: apiOrigin,
     appVersion,
-    printDocument: printDocumentInHost,
+    printPdf: async (file) => (await platformPdf()).printPdfInHost(file),
+    sharePdf: async (file, target) =>
+      (await platformPdf()).sharePdfInHost(file, target),
     storage: host === "android" ? androidStorage() : localStorageStorage(),
     fetchCredentials: host === "web" ? "include" : "omit",
     async requestHeaders(): Promise<Record<string, string>> {

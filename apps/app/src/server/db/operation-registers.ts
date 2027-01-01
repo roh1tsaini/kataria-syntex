@@ -64,6 +64,31 @@ export const challanTypes = mysqlTable(
   (table) => [index("idx_challan_types_company").on(table.companyId)],
 );
 
+/**
+ * One row for each challan that has a number, kept until the challan is removed
+ * for good. `number` is the running number in the type's present prefix and
+ * suffix, and 0 for one printed in an earlier format.
+ */
+export const challanNumbers = mysqlTable(
+  "challan_numbers",
+  {
+    recordId: varchar("record_id", { length: 36 }).primaryKey(),
+    companyId: varchar("company_id", { length: 36 }).notNull(),
+    typeId: varchar("type_id", { length: 36 }).notNull(),
+    financialYear: varchar("financial_year", { length: 10 }).notNull(),
+    challanNo: varchar("challan_no", { length: 80 }).notNull(),
+    number: int("number").notNull(),
+  },
+  (table) => [
+    index("idx_challan_numbers_number").on(
+      table.companyId,
+      table.typeId,
+      table.number,
+      table.financialYear,
+    ),
+  ],
+);
+
 export const challanDrafts = mysqlTable(
   "challan_drafts",
   {

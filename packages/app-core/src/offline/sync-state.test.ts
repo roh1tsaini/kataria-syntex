@@ -17,7 +17,8 @@ function configureTransport(
     readToken: async () => null,
     writeToken: async () => {},
     onNetworkChange: () => () => {},
-    printDocument: async () => {},
+    printPdf: async () => {},
+    sharePdf: async () => "done",
     transport,
   });
 }

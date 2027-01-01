@@ -19,7 +19,8 @@ export function testAdapter(overrides: Partial<PlatformAdapter> = {}) {
     readToken: async () => null,
     writeToken: async () => {},
     onNetworkChange: () => () => {},
-    printDocument: async () => {},
+    printPdf: async () => {},
+    sharePdf: async () => "done",
     ...overrides,
   };
   configureCore(adapter);

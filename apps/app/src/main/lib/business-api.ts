@@ -82,6 +82,8 @@ export async function listOrders(params: {
   partyId?: string;
   denier?: string;
   q?: string;
+  first?: string;
+  last?: string;
   sort?: OrderSortKey;
   direction?: "asc" | "desc";
   cursor?: OrderCursor;
@@ -92,6 +94,8 @@ export async function listOrders(params: {
   if (params.partyId) query.set("party", params.partyId);
   if (params.denier) query.set("denier", params.denier);
   if (params.q) query.set("q", params.q);
+  if (params.first) query.set("first", params.first);
+  if (params.last) query.set("last", params.last);
   if (params.sort) query.set("sort", params.sort);
   if (params.direction) query.set("direction", params.direction);
   if (params.cursor) {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one folder another app may read, and only the file it was handed.
+     DocumentPrintPlugin empties it before each share. -->
+<paths>
+    <cache-path
+        name="pdf"
+        path="shared-pdf/" />
+</paths>

@@ -15,6 +15,8 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
+    /** The error's body, for the few codes that say more than their name. */
+    public readonly body?: unknown,
   ) {
     super(code);
   }
@@ -205,7 +207,7 @@ function classify<T>(status: number, body: unknown): T {
       if (typeof err === "string" && err) code = err;
     }
     if (status === 426 || code === "update_required") raiseUpdateRequired(body);
-    throw new ApiError(status, code);
+    throw new ApiError(status, code, body);
   }
   if (status === 204) return undefined as T;
   // A 2xx with an empty/HTML body (captive portal, truncated response) must

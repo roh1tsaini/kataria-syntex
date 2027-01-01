@@ -999,6 +999,46 @@ describe("order transactions", () => {
   });
 });
 
+describe("order date range", () => {
+  const range = { first: "2026-04-01", last: "2026-04-30" };
+  const bounded = (query: string) => {
+    expect(query).toContain("`orders`.`date` >= '2026-04-01'");
+    expect(query).toContain("`orders`.`date` <= '2026-04-30'");
+  };
+  const step: Step = { query: /^select .* from `orders`/, inspect: bounded };
+
+  test("bounds the counts, the rows and the cursor pages", async () => {
+    const fixture = database([step, step, step, step]);
+    await listOrders(fixture.db, { companyId: "company", ...range });
+    await listOrders(fixture.db, {
+      companyId: "company",
+      ...range,
+      beforeDate: "2026-04-15",
+      beforeId: "order",
+    });
+    fixture.done();
+  });
+
+  test("bounds the picker read and leaves an open end alone", async () => {
+    const fixture = database([
+      step,
+      {
+        query: /^select .* from `orders`/,
+        inspect: (query) => {
+          expect(query).toContain("`orders`.`date` >= '2026-04-01'");
+          expect(query).not.toContain("`orders`.`date` <=");
+        },
+      },
+    ]);
+    await listOrderOptions(fixture.db, { companyId: "company", ...range });
+    await listOrderOptions(fixture.db, {
+      companyId: "company",
+      first: range.first,
+    });
+    fixture.done();
+  });
+});
+
 describe("order reads and transitions", () => {
   test("lists slim picker options with one company-scoped read", async () => {
     const fixture = database([

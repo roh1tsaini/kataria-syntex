@@ -26,4 +26,27 @@ describe("friendly error copy", () => {
       "Restore the denier or color from the Recycle bin first, then restore this recipe.",
     );
   });
+
+  test("a refused challan number names who has it", () => {
+    const holder = {
+      challanNo: "JE-2",
+      name: "Shah Textiles",
+      date: "2026-12-28",
+      deleted: false,
+    };
+    const refused = (body?: unknown) =>
+      friendlyError(new ApiError(409, "challan_number_taken", body));
+    expect(refused({ holder })).toBe(
+      "JE-2 is already used: Shah Textiles, 28 Dec 2026.",
+    );
+    expect(refused({ holder: { ...holder, deleted: true } })).toContain(
+      "Recycle bin",
+    );
+    expect(refused({ holder: { challanNo: 2 } })).toBe(
+      "That challan number is already used. Enter another.",
+    );
+    expect(refused()).toBe(
+      "That challan number is already used. Enter another.",
+    );
+  });
 });

@@ -15,6 +15,7 @@ import {
   openTareWorking,
   pickTareItems,
   registerRows,
+  showDetails,
 } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
@@ -182,9 +183,10 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
 
   // Reopen the challan and verify the saved figures and edit reason.
   await challanRow.click();
-  // A saved record opens its read-first page; editing is one step on.
+  // A saved challan opens on its paper, with its details one tap away.
   const savedChallanDetail = page.locator('[data-work-page="challan-detail"]');
   await expect(savedChallanDetail).toBeVisible();
+  await showDetails(savedChallanDetail);
   const figures = savedChallanDetail.locator(".record-figures");
   await expect(figures).toContainText("9.75 kg");
   await expect(figures).toContainText("0.25 kg");
@@ -206,7 +208,7 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
   await challanForm.getByLabel("Remarks", { exact: true }).fill("Gate 2");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(challanForm).toBeHidden();
-  // A save returns to the page it came from: the challan's read-first page.
+  // A save returns to the page it came from: the challan's view.
   await expect(page.locator('[data-work-page="challan-detail"]')).toBeVisible();
   await closeWork(page);
   await expect(challanRow).toBeVisible();

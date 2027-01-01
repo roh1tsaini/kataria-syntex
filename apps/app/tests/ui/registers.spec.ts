@@ -155,7 +155,8 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   page,
 }) => {
   test.skip(isPhoneViewport(page), "Wide menu presentation");
-  await page.goto("/challans");
+  await page.goto(ORDERS);
+  await expect(orderRows(page)).toHaveCount(2);
   await filterTrigger(page).click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
@@ -163,7 +164,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
     filters.getByText("Filter records", { exact: true }),
   ).toHaveCount(0);
   await expect(filters.getByRole("button", { name: "Done" })).toHaveCount(0);
-  const parent = filters.getByRole("menuitem", { name: /^Challan date:/ });
+  const parent = filters.getByRole("menuitem", { name: /^Party:/ });
   await expect(parent.locator(".register-filter-parent-chevron")).toBeVisible();
   await expect(
     filters.getByRole("menuitem", { name: "Clear filters" }),
@@ -172,7 +173,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   await parent.press("ArrowRight");
   await expect(parent).toHaveAttribute("aria-expanded", "true");
   const selected = page.getByRole("menuitemradio", {
-    name: "Any date",
+    name: "All parties",
     exact: true,
   });
   await expect(selected).toHaveAttribute("aria-checked", "true");
@@ -185,7 +186,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   await expect(parent).toBeFocused();
   await parent.hover();
   await expect(selected).toBeVisible();
-  await choose(page, "Challan date", "Today");
+  await choose(page, "Party", "Shah Textiles");
   await expect(filters).toBeVisible();
   await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
   const clearFilters = filters.getByRole("menuitem", {
@@ -335,45 +336,6 @@ test("wide submenus clear the parent on right, left and bottom", async ({
   await checkPlacement({ width: 768, height: 1024 }, "bottom");
 });
 
-test("wide date submenus apply and clear inclusive custom ranges", async ({
-  page,
-}) => {
-  test.skip(isPhoneViewport(page), "Phone keeps its existing date fields");
-  await page.goto("/challans");
-  await choose(page, "Challan date", "Custom range…");
-  await closeFilters(page);
-  await expect(filterTrigger(page)).toBeVisible();
-  await choose(page, "Challan date", "Custom range…");
-  await page.getByLabel("From date", { exact: true }).fill("01/01/2026");
-  await page.getByLabel("To date", { exact: true }).fill("31/12/2026");
-  await expect(page.locator(".register-filter-custom-dates")).toBeVisible();
-  await closeFilters(page);
-  await expect(
-    page.getByRole("button", {
-      name: "Remove Date: 01 Jan 2026 to 31 Dec 2026 filter",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await filterTrigger(page, 1).click();
-  const filters = filterSurface(page);
-  await expect(filters).toBeVisible();
-  const clearFilters = filters.getByRole("menuitem", {
-    name: "Clear filters",
-    exact: true,
-  });
-  await clearFilters.click();
-  await expect(filters).toBeVisible();
-  await expect(clearFilters).toHaveAttribute("data-disabled");
-  await expect(filterTrigger(page)).toBeVisible();
-  await choose(page, "Challan date", "Custom range…");
-  await expect(page.locator(".register-filter-custom-dates")).toBeVisible();
-  await choose(page, "Challan date", "Any date");
-  await expect(filters).toBeVisible();
-  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
-  await expect(filterTrigger(page)).toBeVisible();
-  await closeFilters(page);
-});
-
 test("every filter-bearing register opens the shared cascading menu", async ({
   page,
 }) => {
@@ -394,8 +356,7 @@ test("every filter-bearing register opens the shared cascading menu", async ({
   const cases = [
     { route: "/orders", field: "Party" },
     { route: ORDERS, field: "Denier" },
-    { route: "/challans", field: "Challan date" },
-    { route: "/recycle-bin", field: "Deleted date" },
+    { route: "/recycle-bin", field: "Listed until" },
   ];
   for (const { route, field } of cases) {
     await page.goto(route);
@@ -412,23 +373,25 @@ test("every filter-bearing register opens the shared cascading menu", async ({
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
   }
-  // Masters sorts and searches but has no filter fields, so it does not show
-  // the filter action or an empty filter menu.
-  await page.goto("/masters");
-  await expect(
-    page.getByRole("button", { name: "Filters", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("combobox", { name: "Sort records", exact: true }),
-  ).toBeVisible();
+  // Masters and Challans sort and search but have no filter fields, so they
+  // do not show the filter action or an empty filter menu.
+  for (const route of ["/masters", "/challans"]) {
+    await page.goto(route);
+    await expect(
+      page.getByRole("combobox", { name: "Sort records", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Filters", exact: true }),
+    ).toHaveCount(0);
+  }
 });
 
 test("Clear filters uses the destructive action styling", async ({ page }) => {
-  await page.goto("/challans");
+  await page.goto(ORDERS);
   await filterTrigger(page).click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
-  await choose(page, "Challan date", "Today");
+  await choose(page, "Party", "Shah Textiles");
   const clear = isPhoneViewport(page)
     ? filters.getByRole("button", { name: "Clear filters", exact: true })
     : filters.getByRole("menuitem", { name: "Clear filters", exact: true });
@@ -664,23 +627,27 @@ test("recycle bin combines date filters and retains a working restore action", a
   await expect(visibleRows(page)).toHaveCount(0);
   await listedChip.click();
   await expect(visibleRows(page)).toHaveCount(1);
-  await filterTrigger(page).click();
-  await expect(filterSurface(page)).toBeVisible();
-  await choose(page, "Deleted date", "Last 7 days");
-  await closeFilters(page);
-  await expect(
-    page.getByRole("button", {
-      name: "Remove Deleted: Last 7 days filter",
-      exact: true,
-    }),
-  ).toBeVisible();
+  // The deletion date has its own control beside Filters, and no chip.
+  await page.getByRole("button", { name: /^Deleted date:/ }).click();
   await page
-    .getByRole("button", {
-      name: "Remove Deleted: Last 7 days filter",
+    .getByRole("dialog", { name: "Deleted date" })
+    .getByRole(isPhoneViewport(page) ? "button" : "option", {
+      name: "Last 7 days",
       exact: true,
     })
     .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Deleted date: Last 7 days",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(filterTrigger(page)).toBeVisible();
   await expect(visibleRows(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear all", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Deleted date: Any date", exact: true }),
+  ).toBeVisible();
   // Every row action lives inside the row's three-dot menu now: open it
   // first, then choose Restore from the menu (wide) or the sheet (phone).
   await visibleRows(page)

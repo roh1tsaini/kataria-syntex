@@ -42,7 +42,8 @@ function configureSessionCache(cached = true) {
       tokenWrites.push(token);
     },
     onNetworkChange: () => () => undefined,
-    printDocument: async () => undefined,
+    printPdf: async () => undefined,
+    sharePdf: async () => "done",
   });
   useAuth.setState({
     status: "loading",

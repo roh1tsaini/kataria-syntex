@@ -1,0 +1,115 @@
+/* The challan number of a form's title on a PC: plain text that turns into a
+   field where it stands. */
+.work-page-heading[data-work-page-actions="true"]
+  .page-title[data-boxed="true"] {
+  /* Lets the focus edge paint past the words. */
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
+}
+/* At rest the number is plain heading text. Only typing in it, or reaching it
+   with the keyboard, draws a field. */
+button.number-title:not(:disabled) {
+  cursor: text;
+}
+button.number-title:not(:disabled):hover .number-box {
+  color: var(--foreground);
+}
+button.number-title:focus-visible {
+  outline: none;
+}
+button.number-title:focus-visible .number-box,
+.number-title[data-editing="true"] .number-box {
+  display: inline-block;
+  margin-inline: 0.1em 0.05em;
+  padding-inline: 0.24em;
+  color: var(--foreground);
+}
+button.number-title:focus-visible .number-box::before,
+button.number-title:focus-visible .number-box::after,
+.number-title[data-editing="true"] .number-box::before,
+.number-title[data-editing="true"] .number-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* A phone's field corners would turn a box this small into a pill. */
+  border-radius: var(--shape-sm);
+  pointer-events: none;
+}
+button.number-title:focus-visible .number-box::before,
+.number-title[data-editing="true"] .number-box::before {
+  z-index: -1;
+  background: var(--card);
+}
+/* Over the digits, so a selection never paints across the edge. */
+button.number-title:focus-visible .number-box::after,
+.number-title[data-editing="true"] .number-box::after {
+  border: var(--border-w) solid var(--ring);
+  outline: var(--field-focus-w) solid var(--ring);
+  outline-offset: calc(-1 * var(--field-focus-w));
+}
+.number-title[data-invalid="true"] .number-box::after {
+  border-color: var(--destructive);
+  outline-color: var(--destructive);
+}
+.number-field {
+  position: relative;
+  display: inline-block;
+}
+/* Sets the width, so the field is as wide as its digits. */
+.number-field > span {
+  visibility: hidden;
+}
+.number-field > input {
+  position: absolute;
+  inset: 0;
+  /* Room for the caret after the last digit. */
+  width: calc(100% + var(--space-0-5));
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  font-variant-numeric: inherit;
+  outline: none;
+}
+
+/* The popup's field reads as one printed number: the prefix and suffix share
+   the digits' type and stand right against them. */
+.number-group > [data-slot="input-group-addon"] {
+  padding-block: 0;
+  font-size: var(--number-group-text);
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: var(--leading-body);
+}
+.number-group {
+  --number-group-text: var(--text-section);
+}
+.number-group > [data-align="inline-start"] {
+  padding-inline-start: var(--control-px);
+}
+.number-group > [data-slot="input-group-control"] {
+  /* Evens the room on the two sides of a prefix's dash. */
+  padding-inline: 0.1em;
+  font-size: var(--number-group-text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  line-height: var(--leading-body);
+}
+.number-group > [data-slot="input-group-control"]:first-child {
+  padding-inline-start: var(--control-px);
+}
+/* With a suffix the field is as wide as its digits, and the suffix takes the
+   rest of the line, so a tap anywhere still lands in the field. */
+.number-group:has(> [data-align="inline-end"])
+  > [data-slot="input-group-control"] {
+  width: auto;
+  flex: none;
+  field-sizing: content;
+}
+.number-group > [data-align="inline-end"] {
+  flex: 1;
+  justify-content: flex-start;
+}

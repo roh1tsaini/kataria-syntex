@@ -5,7 +5,7 @@
  */
 import { TARE_APPLIES_TO_LABELS } from "@kataria-syntex/shared/challan-core";
 import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
-import { and, desc, eq, gte, lt, or } from "drizzle-orm";
+import { and, desc, eq, gte, lt, lte, or } from "drizzle-orm";
 import {
   HISTORY_RETENTION_DAYS,
   type HistoryAction,
@@ -15,6 +15,7 @@ import {
   type HistoryQuery,
 } from "@kataria-syntex/shared/history";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import { indiaDayEnd, indiaDayStart } from "@kataria-syntex/shared/india-time";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { Writer } from "../auth/session";
 import { changeHistory } from "../db/change-history";
@@ -281,6 +282,10 @@ export async function listHistory(
     .where(
       and(
         gte(changeHistory.at, retentionCutoff(new Date())),
+        query.first
+          ? gte(changeHistory.at, indiaDayStart(query.first))
+          : undefined,
+        query.last ? lte(changeHistory.at, indiaDayEnd(query.last)) : undefined,
         query.area ? eq(changeHistory.area, query.area) : undefined,
         query.action ? eq(changeHistory.action, query.action) : undefined,
         query.company ? eq(changeHistory.companyId, query.company) : undefined,

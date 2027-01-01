@@ -593,14 +593,27 @@ describe("TiDB operation register transactions", () => {
         row: { next_number: 4 },
       },
       {
+        // One indexed read answers which numbers from here on are taken.
+        query:
+          /^select `number` from `challan_numbers`.*`number` >= 4.*for update$/,
+        rows: [{ number: 4 }, { number: 6 }],
+      },
+      {
         // The yearly and the continuous counter move together.
         query: /^insert into `operation_sequences`.*greatest/i,
-        inspect: (query) => expect(query).toContain("2026-27"),
+        inspect: (query) => {
+          expect(query).toContain("2026-27");
+          expect(query).toContain("6");
+        },
+      },
+      {
+        query: /^insert into `challan_numbers`.*on duplicate key update/,
+        inspect: (query) => expect(query).toContain("KS/5"),
       },
       {
         query: /^insert into `operation_records`/,
         inspect: (q) => {
-          expect(q).toContain("KS/4");
+          expect(q).toContain("KS/5");
           expect(q).toContain("Shree Textiles");
           expect(q).toContain("Gate 2, Ring Road, Surat");
         },

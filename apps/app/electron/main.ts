@@ -50,9 +50,10 @@ import {
   type DesktopState,
 } from "./state";
 import { APP_BRAND } from "@kataria-syntex/shared/business";
-import { isPrintPaper } from "@kataria-syntex/shared/print-paper";
 import { releaseVersion } from "@kataria-syntex/shared/semver";
 import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
+import { printPdf, savePdf } from "./pdf";
+import { parsePdfRequest } from "./pdf-file";
 import { initUpdater, type AppIdle } from "./updater";
 import {
   getStartupSettings,
@@ -707,91 +708,14 @@ async function handleApi(raw: unknown) {
 
 function registerIpc(): void {
   ipcMain.handle("kc:print", async (event, raw: unknown) => {
-    if (
-      !isTrustedSender(event) ||
-      typeof raw !== "object" ||
-      raw === null ||
-      !("html" in raw) ||
-      typeof raw.html !== "string" ||
-      raw.html.length > 2_000_000 ||
-      !("title" in raw) ||
-      typeof raw.title !== "string" ||
-      raw.title.length > 100 ||
-      ("paper" in raw && raw.paper !== undefined && !isPrintPaper(raw.paper))
-    )
-      throw new Error("invalid_print_request");
-    const paper =
-      "paper" in raw && isPrintPaper(raw.paper) ? raw.paper : "a5-portrait";
-    const printWindow = new BrowserWindow({
-      show: false,
-      title: raw.title,
-      webPreferences: {
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        javascript: false,
-      },
-    });
-    printWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    // The sheet is app-generated HTML in a hidden window: it may load its
-    // own data URL and nothing else: no navigation, frame navigation or
-    // redirect may leave it (the overlay view blocks the same way). The
-    // one intended URL is allowed explicitly so the guard can be attached
-    // before the load it must not block.
-    const printTarget = `data:text/html;charset=utf-8,${encodeURIComponent(raw.html)}`;
-    printWindow.webContents.on("will-navigate", (event) => {
-      if (event.url !== printTarget) event.preventDefault();
-    });
-    printWindow.webContents.on("will-frame-navigate", (event) => {
-      if (event.url !== printTarget) event.preventDefault();
-    });
-    printWindow.webContents.on("will-redirect", (event) => {
-      if (event.url !== printTarget) event.preventDefault();
-    });
-    try {
-      await printWindow.loadURL(printTarget);
-      await new Promise<void>((resolve, reject) => {
-        // A driver that accepts the job and never calls back would leave this
-        // channel hanging and the hidden window alive, so the dialog gets two
-        // minutes and then the caller hears that the printer did not answer.
-        let settled = false;
-        const timer = setTimeout(() => {
-          if (settled) return;
-          settled = true;
-          reject(new Error("The printer did not respond. Try again."));
-        }, 120_000);
-        const finish = (error?: Error) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          if (error) reject(error);
-          else resolve();
-        };
-        printWindow.webContents.print(
-          {
-            silent: false,
-            printBackground: false,
-            pageSize: paper.startsWith("a4") ? "A4" : "A5",
-            landscape: paper.endsWith("landscape"),
-            margins: {
-              marginType:
-                paper === "a5-landscape" || paper === "a4-portrait"
-                  ? "none"
-                  : "printableArea",
-            },
-          },
-          (success, reason) => {
-            if (success || reason.toLowerCase().includes("cancel")) finish();
-            else
-              finish(
-                new Error("Could not print. Check the printer and try again."),
-              );
-          },
-        );
-      });
-    } finally {
-      printWindow.destroy();
-    }
+    const file = isTrustedSender(event) ? parsePdfRequest(raw) : null;
+    if (!file) throw new Error("invalid_print_request");
+    await printPdf(file);
+  });
+  ipcMain.handle("kc:pdf:save", (event, raw: unknown) => {
+    const file = isTrustedSender(event) ? parsePdfRequest(raw) : null;
+    if (!file) throw new Error("invalid_save_request");
+    return savePdf(mainWindow, file);
   });
   ipcMain.handle("kc:set-token", (event, token: unknown) => {
     if (!isTrustedSender(event)) return;

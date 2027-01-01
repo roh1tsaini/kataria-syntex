@@ -12,6 +12,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -102,6 +103,7 @@ import { Textarea } from "@/ui/components/ui/textarea";
 import { WorkPage } from "@/ui/components/work-page";
 import { FormLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import type { RedyeSelection } from "@/ui/lib/challan-handoff";
+import { useChallanNumber } from "@/ui/hooks/use-challan-number";
 import { useCleanLeave } from "@/ui/hooks/use-clean-leave";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -757,6 +759,27 @@ export function JobWorkForm({
         "")
       : "");
 
+  const savedNo = initialRecord?.challanNo ?? null;
+  const titleLead = savedNo
+    ? undefined
+    : isEditing
+      ? "Edit job work"
+      : hasRedyePrefill
+        ? "Send for re-dyeing"
+        : "New challan";
+  const saveLatest = useRef<(print: boolean) => void>(() => {});
+  const number = useChallanNumber({
+    companyId,
+    // A draft has no number until it is saved as a challan.
+    type: isDraft || !makeChallan ? null : chosenType,
+    typeKey: makeChallan ? typeId : NO_CHALLAN,
+    date,
+    saved: initialRecord,
+    part: savedNo ? "head" : "which",
+    disabled: locked || draftSaving,
+    onResume: (print) => saveLatest.current(print),
+  });
+
   const snapshot = useMemo(
     () => [
       date,
@@ -768,6 +791,7 @@ export function JobWorkForm({
       lots,
       tareItems,
       reason,
+      number.typed,
     ],
     [
       date,
@@ -779,6 +803,7 @@ export function JobWorkForm({
       lots,
       tareItems,
       reason,
+      number.typed,
     ],
   );
   const [baseline, setBaseline] = useState(snapshot);
@@ -1019,6 +1044,7 @@ export function JobWorkForm({
 
   const handleSubmit = (shouldPrint: boolean) => {
     if (locked || draftSaving) return;
+    if (number.holdSave(shouldPrint)) return;
     printAfterSaveRef.current = shouldPrint && makeChallan;
     const fields = buildFields();
     if (!fields) {
@@ -1032,6 +1058,7 @@ export function JobWorkForm({
     const payload = {
       revision: initialRecord?.revision ?? null,
       reason: reason.trim(),
+      ...(number.typed ? { typedNumber: number.typed } : {}),
       ...(draft?.id ? { draftId: draft.id } : {}),
       fields,
     };
@@ -1098,6 +1125,7 @@ export function JobWorkForm({
           setLots(nextItem.lots);
           setTareItems([]);
           setRemarks("");
+          number.reset();
           prefillBaselineRef.current = true;
           return;
         }
@@ -1119,8 +1147,12 @@ export function JobWorkForm({
           : undefined;
         leave(() => onSaved(savedId, savedTypeId));
       },
+      number.refused,
     );
   };
+  useLayoutEffect(() => {
+    saveLatest.current = handleSubmit;
+  });
 
   const weights = sumBoxMetrics(
     lots.flatMap((lot) =>
@@ -1128,18 +1160,16 @@ export function JobWorkForm({
     ),
   );
 
-  const title = isEditing
-    ? initialRecord?.challanNo
-      ? slashTitle(initialRecord.challanNo, "Edit")
-      : "Edit job work"
-    : isDraft
-      ? "Edit job work draft"
-      : hasRedyePrefill
-        ? "Send for re-dyeing"
-        : slashTitle(
-            "New challan",
-            makeChallan ? (chosenType?.nextChallanNo ?? "…") : "No number",
-          );
+  const title = isDraft
+    ? "Edit job work draft"
+    : titleLead === undefined
+      ? slashTitle(number.shown ?? savedNo ?? "", "Edit")
+      : titleLead === "New challan"
+        ? slashTitle(
+            titleLead,
+            makeChallan ? (number.shown ?? "…") : "No number",
+          )
+        : slashTitle(titleLead, makeChallan ? number.shown : null);
 
   const remarksId = useId();
   const reasonId = useId();
@@ -1203,6 +1233,7 @@ export function JobWorkForm({
       id="job-work-form"
       width="wide"
       title={title}
+      titleNumber={number.titleNumber}
       onBack={requestBack}
       actions={actions}
       actionsClassName="form-page-actions"
@@ -1584,6 +1615,7 @@ export function JobWorkForm({
         </div>
       )}
 
+      {number.dialog}
       {discardDialog}
     </WorkPage>
   );

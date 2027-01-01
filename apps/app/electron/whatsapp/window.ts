@@ -51,7 +51,6 @@ import {
 } from "./accounts";
 import {
   ATTACHED_FILE_TTL_MS,
-  SHARE_LIMITS,
   createShareFolder,
   parseShareRequest,
   removeShareFolder,
@@ -163,7 +162,6 @@ type Queue = {
 };
 type ShareJob = {
   folder: string | null;
-  pdfWindow: BrowserWindow | null;
   accountId: string | null;
 };
 
@@ -248,7 +246,7 @@ let preloadDeadline: number | null = null;
 /** Changes whenever a tab closes, so requests from a closed tab go stale even
  *  though its preloaded surfaces carry on. */
 let tabGeneration = 0;
-/** The job object identifies the request across asynchronous PDF generation. */
+/** The job object identifies the request across asynchronous file writes. */
 let activeShare: ShareJob | null = null;
 let shareRootReady: Promise<boolean> | null = null;
 /** Partitions whose sign-in is being cleared; no view may open on them. */
@@ -1387,55 +1385,6 @@ function stopPolling(): void {
 
 // ── Files ───────────────────────────────────────────────────────────────────
 
-/** Renders app-generated HTML to an A5 PDF in a hidden window with scripts
- *  disabled, the same isolation as the print window. */
-async function renderPdf(html: string, job: ShareJob): Promise<Buffer> {
-  const pdfWindow = new BrowserWindow({
-    show: false,
-    webPreferences: {
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      javascript: false,
-    },
-  });
-  job.pdfWindow = pdfWindow;
-  pdfWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // Same guard as the hidden print window: the sheet may load only its own
-  // data URL: no navigation, frame navigation or redirect may leave it.
-  // The intended URL is allowed explicitly so the guard can be attached
-  // before the load it must not block.
-  const pdfTarget = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
-  pdfWindow.webContents.on("will-navigate", (event) => {
-    if (event.url !== pdfTarget) event.preventDefault();
-  });
-  pdfWindow.webContents.on("will-frame-navigate", (event) => {
-    if (event.url !== pdfTarget) event.preventDefault();
-  });
-  pdfWindow.webContents.on("will-redirect", (event) => {
-    if (event.url !== pdfTarget) event.preventDefault();
-  });
-  try {
-    await pdfWindow.loadURL(pdfTarget);
-    return await pdfWindow.webContents.printToPDF({
-      pageSize: "A5",
-      preferCSSPageSize: true,
-      printBackground: false,
-    });
-  } finally {
-    job.pdfWindow = null;
-    if (!pdfWindow.isDestroyed()) pdfWindow.destroy();
-  }
-}
-
-/** One generator per allowlisted kind. */
-const GENERATORS: Record<
-  ShareDocument["kind"],
-  (doc: ShareDocument, job: ShareJob) => Promise<Buffer>
-> = {
-  pdf: (doc, job) => renderPdf(doc.html, job),
-};
-
 async function writeShare(
   documents: ShareDocument[],
   job: ShareJob,
@@ -1448,13 +1397,9 @@ async function writeShare(
     const files: Queue["files"] = [];
     for (const [index, doc] of documents.entries()) {
       if (activeShare !== job) throw new Error("share_cancelled");
-      const data = await GENERATORS[doc.kind](doc, job);
-      if (activeShare !== job) throw new Error("share_cancelled");
-      if (data.byteLength === 0 || data.byteLength > SHARE_LIMITS.maxFileBytes)
-        throw new Error("share_file_too_large");
       const name = names[index] ?? `Document ${index + 1}.pdf`;
       const path = join(folder, name);
-      await writeFile(path, data, { mode: 0o600, flag: "wx" });
+      await writeFile(path, doc.bytes, { mode: 0o600, flag: "wx" });
       files.push({ name, path });
     }
     return { folder, files, accountId };
@@ -1467,7 +1412,6 @@ async function writeShare(
 function cancelShare(): void {
   const job = activeShare;
   activeShare = null;
-  if (job?.pdfWindow && !job.pdfWindow.isDestroyed()) job.pdfWindow.destroy();
   if (job?.folder) removeShareFolderSync(root(), job.folder);
 }
 
@@ -1514,7 +1458,6 @@ async function share(raw: unknown): Promise<WhatsAppShareResult> {
   cancelShare();
   const job: ShareJob = {
     folder: null,
-    pdfWindow: null,
     accountId: accountsLoaded ? registry.activeAccountId : null,
   };
   if (job.accountId && !shareAccountAvailable(job.accountId))

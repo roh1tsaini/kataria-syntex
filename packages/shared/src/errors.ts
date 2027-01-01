@@ -20,6 +20,7 @@ const API_CODES = [
   "challan_type_missing",
   "challan_type_taken",
   "challan_number_used",
+  "challan_number_taken",
   "order_number_used",
   "operation_conflict",
   "operation_expired",

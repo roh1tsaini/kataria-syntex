@@ -112,14 +112,17 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
       ) => { companyId: string; orderNo: string; partyId: string } | null)
     | null = null;
   let flowRef: ReturnType<typeof createDevJobWorkFlow> | null = null;
-  const types = createDevChallanTypes(data.challanTypes);
-  const operations = devOperationRegisters(
-    data,
-    types,
-    (id) => findOrder?.(id) ?? null,
-    masters.findMaster,
-    () => flowRef,
+  const types = createDevChallanTypes(data.challanTypes, (company) =>
+    operations.heldNumbers(company),
   );
+  const operations: ReturnType<typeof devOperationRegisters> =
+    devOperationRegisters(
+      data,
+      types,
+      (id) => findOrder?.(id) ?? null,
+      masters.findMaster,
+      () => flowRef,
+    );
   const orders = devOrdersApi(
     data,
     operations,

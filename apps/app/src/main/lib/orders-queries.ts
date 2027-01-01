@@ -14,6 +14,8 @@ type OrdersRegisterCriteria = {
   partyId?: string;
   denier?: string;
   q?: string;
+  first?: string;
+  last?: string;
   sort: OrderSortKey;
   direction: "asc" | "desc";
 };

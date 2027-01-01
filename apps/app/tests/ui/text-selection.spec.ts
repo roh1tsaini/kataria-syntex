@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures/app";
+import { expect, test, showDetails } from "./fixtures/app";
 
 /** What Select all picks up, the way Ctrl+A does. */
 const selectAll = (page: Page) =>
@@ -43,6 +43,7 @@ test("typed text and an opened record's values can still be copied", async ({
   await page.getByRole("button", { name: /^Details for DC1-1/ }).click();
   const detail = page.locator('[data-work-page="challan-detail"]');
   await expect(detail).toBeVisible();
+  await showDetails(detail);
   const picked = await selectAll(page);
   expect(picked).toContain("DC1-1");
   expect(picked).not.toContain("Edit");

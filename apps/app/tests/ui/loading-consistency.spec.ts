@@ -31,6 +31,21 @@ function expectStableBox(
   }
 }
 
+/**
+ * The board's box, found and measured in one step. The page's own loading frame
+ * replaces the route's while the data waits, and a board found just before that
+ * swap would be measured after it, off the page, as a box at 0.
+ */
+const lanesBox = (page: Page): Promise<Box | null> =>
+  page.evaluate(() => {
+    const el = [...document.querySelectorAll(".home-lanes")].find((lanes) =>
+      lanes.checkVisibility(),
+    );
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return { top: rect.top, height: rect.height };
+  });
+
 test("/ keeps its board layout stable while data loads", async ({
   page,
   isMobile,
@@ -80,10 +95,7 @@ test("/ keeps its board layout stable while data loads", async ({
       const rect = el.getBoundingClientRect();
       return { top: rect.top, height: rect.height };
     });
-    loadingLanes = await lanes.evaluate((el) => {
-      const rect = el.getBoundingClientRect();
-      return { top: rect.top, height: rect.height };
-    });
+    loadingLanes = await lanesBox(page);
   } finally {
     release();
   }
@@ -97,12 +109,7 @@ test("/ keeps its board layout stable while data loads", async ({
     const rect = el.getBoundingClientRect();
     return { top: rect.top, height: rect.height };
   });
-  const loadedLanes = await page
-    .locator(".home-lanes:visible")
-    .evaluate((el) => {
-      const rect = el.getBoundingClientRect();
-      return { top: rect.top, height: rect.height };
-    });
+  const loadedLanes = await lanesBox(page);
   expectStableBox(
     ".page-header",
     loadingHeader,

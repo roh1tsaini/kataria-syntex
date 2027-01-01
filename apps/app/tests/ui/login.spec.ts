@@ -184,6 +184,12 @@ test("wide paints the split screen with the QR already running beside the form",
   ).toBeVisible();
   await expect(page.locator(".auth-split-qr .qr-code-frame")).toBeVisible();
   await expect(page.getByText(DEV_LOGIN.code, { exact: true })).toBeVisible();
+  // The code never folds onto a second line.
+  expect(
+    await page
+      .locator(".code-text-line")
+      .evaluate((line) => line.getClientRects().length),
+  ).toBe(1);
   if ((await page.locator(".auth-split-qr .auth-challenge").count()) > 0)
     expect(startBodies).toEqual([{ turnstileToken: "test-token" }]);
   else expect(startBodies).toEqual([{}]);

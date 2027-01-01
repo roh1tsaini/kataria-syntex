@@ -4,7 +4,9 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentType,
   type ReactNode,
+  type SVGProps,
 } from "react";
 import { createPortal } from "react-dom";
 import { Ellipsis, type LucideIcon } from "lucide-react";
@@ -28,10 +30,10 @@ const MoreMenuOverlay = lazyRoute(() =>
 );
 warmLater(MoreMenuOverlay.preload);
 
-const MORE_MENU_POPUP_CLASS =
+export const MORE_MENU_POPUP_CLASS =
   "ui-menu z-(--z-popover) flex max-h-(--available-height) min-w-48 flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none";
 
-function MoreMenuScroll({ children }: { children: ReactNode }) {
+export function MoreMenuScroll({ children }: { children: ReactNode }) {
   return <div className="ui-popup-scroll">{children}</div>;
 }
 
@@ -40,7 +42,7 @@ export type MoreMenuItem = {
   label: string;
   onSelect: () => void;
   /** The same mark the register uses for this action. */
-  icon?: LucideIcon;
+  icon?: LucideIcon | ComponentType<SVGProps<SVGSVGElement>>;
   destructive?: boolean;
   disabled?: boolean;
 };

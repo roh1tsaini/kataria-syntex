@@ -9,6 +9,8 @@ import {
 import { createPortal } from "react-dom";
 import { ArrowDownUp, ChevronDown, ListFilter, Search } from "lucide-react";
 import { fmtInt } from "@kataria-syntex/shared/format";
+import type { DateRange } from "@kataria-syntex/app-core/date-range";
+import { DateRangePicker } from "@/ui/components/date-range-picker";
 import { Skeleton } from "@/ui/components/motion";
 import {
   PhoneFilterActionHostContext,
@@ -222,6 +224,7 @@ export function PendingRegisterToolbar({
   figures,
   hideCount = false,
   countEnd,
+  range,
 }: {
   /** A screen-specific disabled view choice, such as List and Grid. */
   viewControl?: ReactNode;
@@ -259,8 +262,13 @@ export function PendingRegisterToolbar({
   hideCount?: boolean;
   /** A control at the far end of the count line, such as Select. */
   countEnd?: ReactNode;
+  /** The loaded toolbar's date range, disabled, with the choice that stands. */
+  range?: { label: string; value: DateRange };
 }) {
   const phone = useFormFactor();
+  const rangeControl = range && (
+    <DateRangePicker {...range} onChange={() => {}} disabled />
+  );
   // Phone holds the disabled Filter / Sort circle beside the bottom-left
   // Search circle from the first frame, portalled into the shell's host, so
   // the loaded register's own circle takes over in place with zero pop-in.
@@ -344,6 +352,7 @@ export function PendingRegisterToolbar({
               disabled
             />
           </InputGroup>
+          {rangeControl}
           {showFilters && (
             <Button
               type="button"
@@ -388,19 +397,38 @@ export function PendingRegisterToolbar({
         </div>
       )}
       {figures && <div className="register-figures">{figures}</div>}
-      {!hideCount && <PendingStatusLine trailing={countEnd} />}
+      {!hideCount && (
+        <PendingStatusLine
+          trailing={countEnd}
+          pinned={phone ? rangeControl : undefined}
+        />
+      )}
     </div>
   );
 }
 
 /** The count line while its register loads: the count is the only unknown. */
-export function PendingStatusLine({ trailing }: { trailing?: ReactNode }) {
-  return (
+export function PendingStatusLine({
+  trailing,
+  pinned,
+}: {
+  trailing?: ReactNode;
+  /** A control that holds the line's far end, as the loaded line does. */
+  pinned?: ReactNode;
+}) {
+  const line = (
     <div className="register-status-line">
       <span className="register-result-count">
         <CountSkeleton />
       </span>
       {trailing && <span className="register-count-end">{trailing}</span>}
+    </div>
+  );
+  if (!pinned) return line;
+  return (
+    <div className="register-status-row">
+      {line}
+      {pinned}
     </div>
   );
 }

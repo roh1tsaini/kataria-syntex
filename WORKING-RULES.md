@@ -13,12 +13,11 @@ These rules come from Rohit. Read this file first in every session. If an older 
 
 ## Sub-agent model
 
-Use Claude Sonnet for sub-agents (`sonnet`), as Rohit asked on 2026-12-31. Small jobs can go to it too, once the main agent knows exactly what it wants back. If it is not available, tell Rohit. Do not swap in another.
+Use Claude Opus 5.6 at medium effort for every sub-agent (`opus`, `medium`), as Rohit asked on 2026-12-31. Small jobs can go to it too, once the main agent knows exactly what it wants back. If it is not available, tell Rohit. Do not swap in another.
 
-- `high`: ordinary, clearly scoped work.
-- `xhigh`: complex work, such as business logic, work across many parts of the app, hard bugs or detailed design.
 - The main agent decides the approach and gives a clear brief. The sub-agent follows that brief, does not make its own decisions and asks when something is unclear.
 - Every brief says what Rohit wants and why, the exact result expected, what must not change, and which rules to follow. For screens, that means the design language, tokens and shared parts in [apps/app/design.md](apps/app/design.md). The sub-agent never brings in its own style, tokens or ideas.
+- The main agent never sits waiting for a sub-agent. It starts every piece of work Rohit gives at once, carries on with the next, and checks each result when it is done.
 - Work that drifts from the brief is sent back or redone, never accepted because it looks fine.
 - The main agent reviews the result and sends back corrections until it is right.
 

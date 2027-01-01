@@ -4,6 +4,7 @@ import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
   challanRowWeights,
   roundKg,
+  type ChallanNumberHolder,
 } from "@kataria-syntex/shared/challan-core";
 import type {
   ChallanFields,
@@ -15,8 +16,17 @@ export class RegisterError extends Error {
   constructor(
     public code: ApiCode,
     public status: 400 | 404 | 409 = 409,
+    /** Sent beside the code, for a message that names a record. */
+    public detail?: Record<string, unknown>,
   ) {
     super(code);
+  }
+}
+
+/** Another challan already has the number. */
+export class ChallanNumberTakenError extends RegisterError {
+  constructor(holder: ChallanNumberHolder) {
+    super("challan_number_taken", 409, { holder });
   }
 }
 

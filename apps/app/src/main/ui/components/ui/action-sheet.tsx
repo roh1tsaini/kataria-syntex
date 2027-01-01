@@ -33,6 +33,7 @@ export function FieldActionSheet({
   onOpenChangeComplete,
   title,
   children,
+  footer,
   initialFocus,
   returnFocusRef,
   keepMounted = false,
@@ -43,6 +44,9 @@ export function FieldActionSheet({
   onOpenChangeComplete?: (open: boolean) => void;
   title: string;
   children: ReactNode;
+  /** The sheet's main button, pinned under the scrolling body. A choice shown
+   *  inside an outer sheet has none. */
+  footer?: ReactNode;
   initialFocus?: DialogPrimitive.Popup.Props["initialFocus"];
   /** The field that opened the choice. Taps do not always focus a button,
    *  so the opener is the surest place to return to. */
@@ -267,6 +271,9 @@ export function FieldActionSheet({
               />
             </div>
           </SheetHostContext.Provider>
+          {footer && !choice && (
+            <div className="ui-field-sheet-footer">{footer}</div>
+          )}
         </DialogPrimitive.Popup>
       </DialogPortal>
     </Dialog>

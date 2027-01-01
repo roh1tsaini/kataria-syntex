@@ -14,6 +14,12 @@ import { Button } from "@/ui/components/ui/button";
 
 type CalendarProps = {
   selected?: Date;
+  /**
+   * Range use: the two ends are marked instead of one day, with one band over
+   * the days between. While the last end is missing, the day under the pointer
+   * or the keyboard stands in for it, so the band shows before it is chosen.
+   */
+  range?: { first?: Date; last?: Date };
   month: Date;
   onMonthChange: (date: Date) => void;
   onSelect: (date: Date) => void;
@@ -72,8 +78,17 @@ function shiftMonth(date: Date, offset: number) {
   );
   return next;
 }
+/** Where a day stands on the band between two ends, in either order. */
+function bandPart(date: Date, one?: Date, other?: Date) {
+  if (!one || !other || sameDay(one, other)) return undefined;
+  const [from, to] = one < other ? [one, other] : [other, one];
+  if (date < from || date > to) return undefined;
+  if (sameDay(date, from)) return "start";
+  return sameDay(date, to) ? "end" : "middle";
+}
 function Calendar({
   selected,
+  range,
   month,
   onMonthChange,
   onSelect,
@@ -82,7 +97,10 @@ function Calendar({
   const [year0, month0, day0] = todayIso().split("-").map(Number);
   const today = localDate(year0, month0 - 1, day0);
   const headingId = useId();
-  const [focused, setFocused] = useState(() => selected ?? today);
+  // The day the grid opens on: the one chosen, or the range's latest end.
+  const chosen = selected ?? range?.last ?? range?.first;
+  const [focused, setFocused] = useState(() => chosen ?? today);
+  const [pointed, setPointed] = useState<Date>();
   const focusPending = useRef(false);
   const grid = useRef<HTMLDivElement>(null);
   const year = month.getFullYear();
@@ -96,10 +114,10 @@ function Calendar({
   const activeDate =
     focused.getFullYear() === year && focused.getMonth() === monthIndex
       ? focused
-      : selected &&
-          selected.getFullYear() === year &&
-          selected.getMonth() === monthIndex
-        ? selected
+      : chosen &&
+          chosen.getFullYear() === year &&
+          chosen.getMonth() === monthIndex
+        ? chosen
         : localDate(year, monthIndex, 1);
   // The roving day follows an arrow key in the same commit that painted the
   // new month, never one frame later: a passive effect would leave the caret
@@ -200,7 +218,10 @@ function Calendar({
   const label = monthLabelFormat.format(month);
   const shortLabel = shortMonthLabelFormat.format(month);
   return (
-    <div className={cn("ui-calendar", className)}>
+    <div
+      className={cn("ui-calendar", className)}
+      data-range={range ? "" : undefined}
+    >
       <div className="calendar-header">
         <Button
           type="button"
@@ -244,7 +265,9 @@ function Calendar({
         ref={grid}
         role="grid"
         aria-labelledby={headingId}
+        aria-multiselectable={range ? true : undefined}
         className="calendar-grid"
+        onPointerLeave={range ? () => setPointed(undefined) : undefined}
       >
         <div role="row" className="calendar-week calendar-weekdays">
           {Array.from({ length: 7 }, (_, i) => (
@@ -273,9 +296,21 @@ function Calendar({
               const day = week * 7 + weekday - first + 1;
               const date = localDate(year, monthIndex, day);
               const outside = date.getMonth() !== monthIndex;
-              const isSelected = !!selected && sameDay(date, selected);
+              const isSelected = range
+                ? (!!range.first && sameDay(date, range.first)) ||
+                  (!!range.last && sameDay(date, range.last))
+                : !!selected && sameDay(date, selected);
+              const band = range
+                ? bandPart(date, range.first, range.last ?? pointed)
+                : undefined;
               return (
-                <div role="gridcell" aria-selected={isSelected} key={weekday}>
+                <div
+                  role="gridcell"
+                  // A day under a previewed band is not chosen yet.
+                  aria-selected={isSelected || (!!range?.last && !!band)}
+                  data-band={band}
+                  key={weekday}
+                >
                   <Button
                     type="button"
                     variant={isSelected ? "default" : "ghost"}
@@ -287,7 +322,17 @@ function Calendar({
                     tabIndex={sameDay(date, activeDate) ? 0 : -1}
                     aria-label={dayLabel(date)}
                     aria-current={sameDay(date, today) ? "date" : undefined}
-                    onFocus={() => setFocused(date)}
+                    onFocus={() => {
+                      setFocused(date);
+                      if (range) setPointed(date);
+                    }}
+                    onPointerEnter={
+                      range
+                        ? (event) => {
+                            if (event.pointerType === "mouse") setPointed(date);
+                          }
+                        : undefined
+                    }
                     onKeyDown={(event) => move(event, date)}
                     onClick={() => onSelect(date)}
                   >

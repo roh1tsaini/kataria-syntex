@@ -11,6 +11,7 @@ export {
   operationRecords,
   operationSequences,
   challanTypes,
+  challanNumbers,
   challanDrafts,
 } from "./operation-registers";
 export { colorRecipes } from "./color-recipes";

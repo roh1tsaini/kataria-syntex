@@ -8,22 +8,20 @@ import "@/ui/styles/code.css";
 
 /** Every code in the app is read, shown and typed four characters at a time. */
 const GROUP = 4;
-/** A long code wraps into rows of two groups, so its boxes stay a full size. */
-const WRAP_OVER = 12;
+/** A longer code takes one box for each group, so it still fits on one line. */
+const LONG_OVER = 12;
 
 const chunk = <T,>(items: readonly T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
     items.slice(index * size, (index + 1) * size),
   );
 
-/** Rows of groups of positions: 8 is one row of two, 16 is two rows of two. */
-const codeRows = (length: number) => {
-  const groups = chunk(
+/** The positions of each group: 8 characters are two groups, 16 are four. */
+const codeGroups = (length: number) =>
+  chunk(
     Array.from({ length }, (_, index) => index),
     GROUP,
   );
-  return length > WRAP_OVER ? chunk(groups, 2) : [groups];
-};
 
 /** The code as it is written down, for example `K7MP-4XRT`. */
 export const dashedCode = (code: string) =>
@@ -45,8 +43,8 @@ function cleanCode(text: string, length: number): string {
 }
 
 /**
- * The code field: one box for each character, in groups of four with a dash
- * between them. One real text field lies over the boxes, so the phone's
+ * The code field, always one line: one box for each character, in groups of
+ * four with a dash between them. A long code has one box for each group. One real text field lies over the boxes, so the phone's
  * keyboard, one-time code autofill, paste and screen readers all work as in
  * any other field; the boxes only draw what it holds. `value` is the bare code.
  */
@@ -72,61 +70,62 @@ export function CodeInput({
       start: input.selectionStart ?? input.value.length,
       end: input.selectionEnd ?? input.value.length,
     });
-  /** The boxes wrap and the text under them does not, so a tap is matched to
-   *  the box it landed on. */
-  const placeCaret = (input: HTMLInputElement, x: number, y: number) => {
+  /** The text under the boxes is spaced differently, so a tap is matched to
+   *  the place it landed on. */
+  const placeCaret = (input: HTMLInputElement, x: number) => {
     const cells = [
       ...(boxes.current?.querySelectorAll<HTMLElement>("[data-cell]") ?? []),
     ];
-    const hit = cells.findIndex((cell) => {
-      const box = cell.getBoundingClientRect();
-      return x <= box.right && y <= box.bottom;
-    });
+    const hit = cells.findIndex(
+      (cell) => x <= cell.getBoundingClientRect().right,
+    );
     const at = Math.min(hit === -1 ? length : hit, input.value.length);
     input.setSelectionRange(at, at);
     readCaret(input);
   };
-  const rows = codeRows(length);
+  const isActive = (index: number) =>
+    caret !== null &&
+    (caret.start === caret.end
+      ? index === Math.min(caret.start, length - 1)
+      : index >= caret.start && index < caret.end);
   return (
     <div
       className={cn("code-field", className)}
       data-invalid={props["aria-invalid"] === true || undefined}
       data-disabled={props.disabled || undefined}
+      data-long={length > LONG_OVER || undefined}
     >
       <div ref={boxes} className="code-boxes" aria-hidden="true">
-        {rows.map((groups, row) => (
-          <div key={row} className="code-row">
-            {groups.map((group, position) => (
-              <Fragment key={group[0]}>
-                {position > 0 && <span className="code-dash" />}
-                <div className="code-group">
-                  {group.map((index) => (
-                    <span
-                      key={index}
-                      className="code-box"
-                      data-cell
-                      data-filled={index < value.length || undefined}
-                      data-active={
-                        (caret !== null &&
-                          (caret.start === caret.end
-                            ? index === Math.min(caret.start, length - 1)
-                            : index >= caret.start && index < caret.end)) ||
-                        undefined
-                      }
-                      data-caret={
-                        (caret !== null &&
-                          caret.start === caret.end &&
-                          index === caret.start) ||
-                        undefined
-                      }
-                    >
-                      {value[index]}
-                    </span>
-                  ))}
-                </div>
-              </Fragment>
-            ))}
-          </div>
+        {codeGroups(length).map((group, position) => (
+          <Fragment key={group[0]}>
+            {position > 0 && <span className="code-dash" />}
+            <div
+              className="code-group"
+              data-active={group.some(isActive) || undefined}
+            >
+              {group.map((index) => (
+                <span
+                  key={index}
+                  className="code-box"
+                  data-cell
+                  data-filled={index < value.length || undefined}
+                  data-active={isActive(index) || undefined}
+                  data-selected={
+                    (isActive(index) && caret?.start !== caret?.end) ||
+                    undefined
+                  }
+                  data-caret={
+                    (caret !== null &&
+                      caret.start === caret.end &&
+                      index === caret.start) ||
+                    undefined
+                  }
+                >
+                  {value[index]}
+                </span>
+              ))}
+            </div>
+          </Fragment>
         ))}
       </div>
       <input
@@ -175,7 +174,7 @@ export function CodeInput({
           const input = event.currentTarget;
           // A double click or a drag selected something: keep it.
           if (input.selectionStart === input.selectionEnd && event.detail > 0)
-            placeCaret(input, event.clientX, event.clientY);
+            placeCaret(input, event.clientX);
         }}
         onFocus={(event) => {
           readCaret(event.currentTarget);
@@ -190,7 +189,7 @@ export function CodeInput({
   );
 }
 
-/** A code to read aloud or type elsewhere, laid out like the boxes it goes in. */
+/** A code to read aloud or type elsewhere, on one line in the same groups. */
 export function CodeText({
   code,
   className,
@@ -200,24 +199,19 @@ export function CodeText({
   className?: string;
 }) {
   const bare = code.replace(/-/g, "");
-  const rows = codeRows(bare.length);
   return (
-    <p className={cn("code-text", className)}>
-      {rows.map((groups, row) => (
-        <span key={row} className="code-text-row">
-          {groups.map((group, index) => (
-            <span key={group[0]}>
-              {/* A dash that ends a row is there to be copied, not seen. */}
-              {(row > 0 || index > 0) && (
-                <span className={index > 0 ? "code-text-dash" : "sr-only"}>
-                  -
-                </span>
-              )}
-              {group.map((position) => bare[position]).join("")}
-            </span>
-          ))}
-        </span>
-      ))}
+    <p
+      className={cn("code-text", className)}
+      data-long={bare.length > LONG_OVER || undefined}
+    >
+      <span className="code-text-line">
+        {codeGroups(bare.length).map((group, index) => (
+          <Fragment key={group[0]}>
+            {index > 0 && <span className="code-text-dash">-</span>}
+            {group.map((position) => bare[position]).join("")}
+          </Fragment>
+        ))}
+      </span>
     </p>
   );
 }

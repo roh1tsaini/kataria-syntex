@@ -34,6 +34,7 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import { HomeGreeting } from "@/ui/components/home-greeting";
 import {
   HOME_LANES,
   HomeLaneChipsSkeleton,
@@ -936,6 +937,7 @@ export function HomePage() {
               )
             }
           />
+          <HomeGreeting />
           {masterError && (
             <ScreenNotice
               tone="error"

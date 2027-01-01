@@ -3,9 +3,11 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { listChallanTypes } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import type {
-  ChallanType,
-  ChallanTypeSetting,
+import {
+  numberAffixes,
+  readOperationNumber,
+  type ChallanType,
+  type ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
 import { useAccess } from "@/ui/hooks/use-access";
 import { keepRowsWhen, appQueryClient, registerAccountKey } from "./query";
@@ -109,6 +111,35 @@ export function cachedChallanType(
     ?.types;
   if (!types?.length) return null;
   return preferredChallanType(companyId, types, use);
+}
+
+/**
+ * A printed number split by the type it belongs to, from types already in
+ * memory, so a loading frame draws the number as its form will.
+ */
+export function cachedNumberParts(challanNo: string): {
+  head: string;
+  digits: string;
+  tail: string;
+} | null {
+  const entries = appQueryClient.getQueriesData<{
+    types: ChallanTypeSetting[];
+  }>({
+    predicate: ({ queryKey }) =>
+      queryKey[0] === "operations" &&
+      queryKey[3] === "challan" &&
+      queryKey[4] === "types",
+  });
+  for (const [, data] of entries)
+    for (const type of data?.types ?? []) {
+      const number = readOperationNumber(challanNo, type.prefix, type.suffix);
+      if (number !== null)
+        return {
+          ...numberAffixes(type.prefix, type.suffix),
+          digits: String(number),
+        };
+    }
+  return null;
 }
 
 /** Maps a challan kind to the matching loading form variant. */

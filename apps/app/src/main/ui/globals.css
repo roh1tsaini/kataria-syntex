@@ -664,6 +664,11 @@
   --scanner-scrim: rgb(0 0 0 / 66%);
   /* The yarn scanner mask sits over arbitrary photos in both modes, so its
      dim, highlight tint and outline stay theme-invariant like the scrim. */
+  /* A sheet in the PDF viewer, which shows what the printer prints, so it is
+     white paper under every theme and mode. */
+  --paper: #ffffff;
+  --paper-ink: #1b1b1d;
+  --paper-selection: rgb(24 104 219 / 28%);
   /* India's flag, in its official colors under every theme and mode. */
   --flag-saffron: #ff671f;
   --flag-white: #ffffff;

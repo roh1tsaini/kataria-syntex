@@ -1081,6 +1081,35 @@ describe("listJobWorkLots SQL filters", () => {
     ).toBe(true);
   });
 
+  test("listJobWorkLots bounds rows and filter counts by the sent day", async () => {
+    const { db, queries } = mockQueryDb((q) => {
+      if (q.includes("count(*)")) return { fields: ["count"], rows: [[0]] };
+      return { fields: ["id"], rows: [] };
+    });
+
+    await listJobWorkLots(
+      db,
+      {
+        company: "comp-1",
+        state: "all",
+        unassigned: false,
+        first: "2026-04-01",
+        last: "2026-04-30",
+      },
+      "s".repeat(43),
+    );
+    const bounded = queries.filter(
+      (q) =>
+        q.includes("`job_work_lots`.`date` >= '2026-04-01'") &&
+        q.includes("`job_work_lots`.`date` <= '2026-04-30'"),
+    );
+    // The page and its state counts; the company totals stay unfiltered.
+    expect(queries).toHaveLength(3);
+    expect(bounded).toHaveLength(2);
+    const totals = queries.find((q) => !bounded.includes(q));
+    expect(totals).not.toContain("`job_work_lots`.`date`");
+  });
+
   test("listOrderRows breaks ties by order id desc (and cursor)", async () => {
     const { db, queries } = mockQueryDb((q) => {
       if (q.includes("count(*)")) return { fields: ["count"], rows: [[0]] };

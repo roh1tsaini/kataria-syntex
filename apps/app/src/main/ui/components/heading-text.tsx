@@ -1,3 +1,24 @@
+import type { ReactNode } from "react";
+
+/** A printed number in three parts: only the digits can be changed. */
+export type NumberParts = { head: string; digits: string; tail: string };
+
+/** A title whose number can be changed where it stands. */
+export type TitleNumber = {
+  /** Which side of the slash it is on. */
+  part: "head" | "which";
+  parts: NumberParts;
+  /** Left out by a loading frame, which draws the box and offers nothing. */
+  edit?: {
+    /** Screen reader name of the control. */
+    label: string;
+    disabled: boolean;
+    open: () => void;
+    /** The number as a PC's title holds it: a button, or its open field. */
+    control: ReactNode;
+  };
+};
+
 /** Wide spaces mark the split, so a name that holds a plain slash stays whole. */
 export const SLASH = "\u2002/\u2002";
 
@@ -20,6 +41,51 @@ export function HeadingPath({ path }: { path?: string }) {
       <span className="heading-path-levels">{path}</span>
       <span aria-hidden>/</span>
     </p>
+  );
+}
+
+/** A printed number with its digits apart, so they can be changed. */
+export function BoxedNumber({
+  parts,
+  children,
+}: {
+  parts: NumberParts;
+  /** What stands in place of the digits. */
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      {parts.head}
+      <span className="number-box">{children ?? parts.digits}</span>
+      {parts.tail}
+    </>
+  );
+}
+
+/** `HeadingText` for a title whose number can be changed. */
+export function NumberHeading({
+  title,
+  number,
+}: {
+  title: string;
+  number: TitleNumber;
+}) {
+  const [head = "", which = ""] = title.split(SLASH);
+  const control = number.edit?.control ?? (
+    <span className="number-title">
+      <BoxedNumber parts={number.parts} />
+    </span>
+  );
+  return (
+    <>
+      {number.part === "head" ? control : head}
+      {which && (
+        <span className="heading-which">
+          {SLASH}
+          {number.part === "head" ? which : control}
+        </span>
+      )}
+    </>
   );
 }
 

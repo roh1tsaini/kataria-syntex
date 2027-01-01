@@ -16,6 +16,13 @@ export function indiaDay(at: Date | string | number): string {
     : "";
 }
 
+/** The first and last moment of a `YYYY-MM-DD` day in India, as UTC
+ *  timestamps in the form saved changes are stored in. */
+export const indiaDayStart = (day: string): string =>
+  new Date(Date.parse(`${day}T00:00:00.000+05:30`)).toISOString();
+export const indiaDayEnd = (day: string): string =>
+  new Date(Date.parse(`${day}T23:59:59.999+05:30`)).toISOString();
+
 /** Today in India as `YYYY-MM-DD`. */
 export const indiaToday = (): string => indiaDay(Date.now());
 

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures/app";
+import { expect, test, showDetails } from "./fixtures/app";
 
 const FORMS = [
   {
@@ -134,29 +134,6 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
   sampleApi,
   isMobile,
 }) => {
-  await page.addInitScript(() => {
-    const captured: string[] = [];
-    (window as unknown as { __capturedPrints?: string[] }).__capturedPrints =
-      captured;
-    const descriptor = Object.getOwnPropertyDescriptor(
-      HTMLIFrameElement.prototype,
-      "srcdoc",
-    );
-    if (descriptor?.set) {
-      Object.defineProperty(HTMLIFrameElement.prototype, "srcdoc", {
-        configurable: true,
-        get() {
-          return descriptor.get?.call(this) ?? "";
-        },
-        set(value: string) {
-          captured.push(value);
-          descriptor.set?.call(this, value);
-        },
-      });
-    }
-    window.print = () => undefined;
-  });
-
   // Order
   await page.goto("/orders?task=new");
   let form = page.locator('[data-work-page="order-form"]');
@@ -224,6 +201,7 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
     .click();
   const challanDetail = page.locator('[data-work-page="challan-detail"]');
   await expect(challanDetail).toBeVisible();
+  await showDetails(challanDetail);
   await expect(challanDetail).toContainText("Shah Textiles Warehouse");
 
   // Job Work Challan
@@ -258,32 +236,16 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
     .click();
   const sendDetail = page.locator('[data-work-page="job-work-detail"]');
   await expect(sendDetail).toBeVisible();
-  await expect(sendDetail).toContainText("Surat Dye Works Unit 2");
-  await page
-    .getByRole("button", { name: "More job work actions", exact: true })
-    .click();
-  await page
-    .getByRole("menuitem", { name: "Print", exact: true })
-    .or(page.getByRole("button", { name: "Print", exact: true }))
-    .first()
-    .click();
+  // The paper names the address once on the Original and once on the Duplicate.
+  const paper = sendDetail.locator(".pdf-sheet").first();
   await expect
-    .poll(async () =>
-      page.evaluate(
-        () =>
-          (window as unknown as { __capturedPrints?: string[] })
-            .__capturedPrints ?? [],
-      ),
+    .poll(
+      async () =>
+        ((await paper.textContent()) ?? "").match(/Near Sachin GIDC|Unit\s*2/g)
+          ?.length ?? 0,
     )
-    .toEqual([expect.stringContaining('class="party-address"')]);
-  const prints = (
-    await page.evaluate(
-      () =>
-        (window as unknown as { __capturedPrints?: string[] })
-          .__capturedPrints ?? [],
-    )
-  ).join("\n");
-  expect(prints).toContain("Surat Dye Works Unit 2");
-  expect(prints).not.toContain("Delivery At");
-  expect(prints.split("Surat Dye Works Unit 2")).toHaveLength(3); // Original + Duplicate
+    .toBeGreaterThanOrEqual(2);
+  await expect(paper).not.toContainText("Delivery At");
+  await showDetails(sendDetail);
+  await expect(sendDetail).toContainText("Surat Dye Works Unit 2");
 });

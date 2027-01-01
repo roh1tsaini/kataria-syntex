@@ -24,8 +24,16 @@ import {
   challanRowWeights,
 } from "./challan-core";
 import { tareItemSnapshotSchema } from "./tare-item";
-import { jobWorkLotInputSchema, type JobWorkRecord } from "./job-work-flow";
+import {
+  jobWorkLotInputSchema,
+  typedChallanNumberSchema,
+  type JobWorkRecord,
+} from "./job-work-flow";
 
+export {
+  typedChallanNumberSchema,
+  type TypedChallanNumber,
+} from "./job-work-flow";
 export { formatKgInput, tareBreakdown } from "./challan-core";
 export { tareItemSnapshotSchema, type TareItemSnapshot } from "./tare-item";
 export {
@@ -114,6 +122,8 @@ const save = {
 };
 export const challanSaveSchema = object({
   ...save,
+  /** Sent only when someone typed a number. */
+  typedNumber: typedChallanNumberSchema.optional(),
   draftId: id.nullable().optional(),
   finishOrderIds: array(id).max(100).optional().default([]),
   fields: challanFieldsSchema,

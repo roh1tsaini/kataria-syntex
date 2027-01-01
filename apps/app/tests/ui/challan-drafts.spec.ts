@@ -5,6 +5,7 @@ import {
   pickTareItems,
   registerRows,
   test,
+  showDetails,
 } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
@@ -202,6 +203,7 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
     .getByRole("button", { name: `Details for ${converted.challanNo}` })
     .click();
   const details = page.locator('[data-work-page="challan-detail"]');
+  await showDetails(details);
   await expect(details).toContainText("DRAFT-UI-2");
   await closeWork(page);
   await expect(details).toBeHidden();

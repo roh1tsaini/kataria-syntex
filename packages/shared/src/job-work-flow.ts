@@ -19,6 +19,7 @@ import { tareItemSnapshotSchema } from "./tare-item";
 import {
   PACK_TYPES,
   boxNetKg,
+  MAX_CHALLAN_START_NUMBER,
   MAX_CHALLAN_TYPE_NAME_LENGTH,
   MAX_OPERATION_NUMBER_LENGTH,
 } from "./challan-core";
@@ -191,9 +192,21 @@ export const jobWorkFieldsSchema = object({
 });
 export type JobWorkFields = ZodInfer<typeof jobWorkFieldsSchema>;
 
+/**
+ * A number typed in the heading: the running number alone, never the prefix.
+ * `continues` moves the type's count on from it.
+ */
+export const typedChallanNumberSchema = object({
+  number: zNumber().int().min(1).max(MAX_CHALLAN_START_NUMBER),
+  continues: boolean().default(false),
+});
+export type TypedChallanNumber = ZodInfer<typeof typedChallanNumberSchema>;
+
 export const jobWorkSaveSchema = object({
   revision: revision.nullable(),
   reason: text(1000).default(""),
+  /** Sent only when someone typed a number. */
+  typedNumber: typedChallanNumberSchema.optional(),
   draftId: id.nullable().optional(),
   fields: jobWorkFieldsSchema,
 });
@@ -411,6 +424,9 @@ export const jobWorkLotsQuerySchema = object({
   ids: idsList,
   worker: id.optional(),
   state: zEnum(["out", "returned", "all"]).default("all"),
+  /** The day the lot was sent, both days included. */
+  first: iso.date().optional(),
+  last: iso.date().optional(),
   order: id.optional(),
   /** Lots re-dyed from any of these lots. */
   redyeOf: idsList,

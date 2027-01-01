@@ -18,6 +18,7 @@ Three layers, one owner each. Tokens carry geometry, density, type, color, layer
 - [users.css](src/main/ui/styles/users.css) and [history.css](src/main/ui/styles/history.css): The Users form and created code, and the Logs list.
 - [job-work.css](src/main/ui/styles/job-work.css) and [draft-forms.css](src/main/ui/styles/draft-forms.css): Operation forms and the draft forms.
 - [record-view.css](src/main/ui/components/record-view.css): The shared record view (figures, facts, sections and tables).
+- [pdf-viewer.css](src/main/ui/components/pdf-viewer.css) and [pdf-page.css](src/main/ui/components/pdf-page.css): The PDF viewer and the record view that holds it.
 - [android-permissions.css](src/main/ui/components/android-permissions.css): The permission row shared by the Android setup and Settings, and the permission prompt.
 - [camera-scanner.css](src/main/ui/styles/camera-scanner.css): Shared live-camera scanner chrome for QR sign-in, device approval and the yarn color scanner.
 - [yarn-swatch.css](src/main/ui/components/yarn-swatch.css), [color-recipes.css](src/main/ui/styles/color-recipes.css) and [yarn-scanner.css](src/main/ui/styles/yarn-scanner.css): Color recipe yarn swatch previews, the List and Grid register layouts, the recipe swatch field and the phone-only yarn color scanner.
@@ -430,6 +431,19 @@ Every record opens to a view first: orders, challans, job work, masters, color r
 - **Lists** (`RecordTable`) are one plain table on a PC and two-line rows on a phone. Numbers end under their heading and the unit is in the heading. A linked record is its number, never a chip.
 - **Bottom bar:** Delete or Block at the start of a window's bar, and at the end of a phone's page. The more menu and the main button stand at the other end. Each menu item carries the icon its list action uses.
 
+#### PDF viewer
+
+Every PDF opens in the app, in the one viewer ([pdf-viewer.tsx](src/main/ui/components/pdf-viewer.tsx)). `PdfPage` ([pdf-page.tsx](src/main/ui/components/pdf-page.tsx)) puts it in the record view.
+
+- **Paper** is white in both modes (`--paper`) with a hairline and no shadow, on the `--muted` surface. It waits as a blank sheet with the shared skeleton in the exact place the real sheet takes.
+- **Opening view.** A PC shows the width of the sheet. A phone shows the part the PDF names, such as one copy of a challan, from edge to edge.
+- **Zoom controls** float at the bottom centre: minus, percent, plus and **Fit page**. The percent goes back to the opening view. Steps run from 50 to 400 percent, and lower where a whole page needs it. A page count stands beside them for more than one page. The paper keeps their height free under its last line.
+- **Gestures.** `Ctrl` or `Cmd` with the wheel, a trackpad pinch and a two-finger pinch zoom around the pointer or the fingers. A double tap goes in and back. `Ctrl` or `Cmd` with plus, minus and 0 work while the viewer has focus. None of them zooms the app or opens the phone menu.
+- **No blank frame.** The picture on screen scales at once with a transform, and a sharp one replaces it when the gesture ends. Expanding the window keeps the picture.
+- **Window.** 864px wide and up to 53rem tall, so a whole A5 sheet is in view at its real size. Only the paper scrolls.
+- **Actions.** Print and Share stand in the action bar beside the more menu and the main button. Share opens a menu only where the device has more than one way to send. Delete stands at the start of a window's bar and after the details on a phone, never under the paper.
+- **A challan** opens on its paper, with a two-way **Challan** and **Details** switch over it. Going to the details and back keeps the zoom and the place.
+
 #### Circular buttons
 
 Four families, all from [icon-button.tsx](src/main/ui/components/icon-button.tsx) or `Button` with a circle shape. A screen never restyles a family with its own CSS.
@@ -630,18 +644,18 @@ Each recipe states the shape, the measurements and the one interaction contract 
 
 - **One order on every list page**, the one Masters has, top to bottom:
   1. **Chips**, on pages that split their list.
-  2. **The control line:** search, then **Filters**, sort and the view switch, and the page's buttons at the far end, with the main button last. A PC has no other line for buttons.
+  2. **The control line:** search, then the [date range](#date-range), **Filters**, sort and the view switch, and the page's buttons at the far end, with the main button last. A PC has no other line for buttons.
   3. **Figures**, on pages that have them: the totals strip or a one-line note.
   4. **The count line.**
   5. **The list.**
-- A page without one of these leaves it out and keeps the order of the rest. Every page has the same start height, the same gaps and the same left and right edge. A phone keeps the same order: its search, filters and buttons float at the bottom, so chips come first, then figures, the count and the list.
+- A page without one of these leaves it out and keeps the order of the rest. Every page has the same start height, the same gaps and the same left and right edge. A phone keeps the same order: its search, filters and buttons float at the bottom, so chips come first, then figures, the count with the date range at its end, and the list.
 - **Wide summary strip:** use a card with a crisp hairline and hairline-separated columns. Each figure has a muted metadata label above a title-size weight 600 value and a quieter unit, with at most one single-line note.
 - **Summary notes:** place a note opposite its figure on that figure's row while it fits. When one note does not fit, move all notes into one quiet row beneath the figures under the strip hairline, matching phone. Never cut a note with an ellipsis.
 - **Phone summary:** use one rounded card sharing `--register-divider` with `.ui-register` and `.register-loading`. Stack each 18px weight 600 tabular value above its 13px muted label, with 1px hairlines between cells and a crisp outer border.
 - **Phone summary notes:** put factual notes in a quiet tinted footer below a divider. Reserve their invisible height while empty: one line, or two below 24rem, so the toolbar cannot shift. Hide explanation-only notes.
 - The phone grid adapts cleanly by count in both skeleton and loaded states: one metric uses one column, three metrics promote the first into a full-width top hero row above the two side-by-side metrics underneath (separated by a top hairline and a middle vertical divider), and even counts stay in two fixed columns.
 - **Rhythm**: 12px between title, toolbar, notes and records, 16px record insets, 4px between a name and its secondary line.
-- **Control line on wide:** a 28rem search, then **Filters**, sort and the view switch, and the page's buttons (the More menu and the main button) at the end; below a 34rem container, the search takes its own line.
+- **Control line on wide:** a 28rem search, then the date range, **Filters**, sort and the view switch, and the page's buttons (the More menu and the main button) at the end; below a 34rem container, the search takes its own line.
 - **Toolbar on phone:** keep search in the shell's search page. Show no inline filter button; open sort and filters in one sheet from the floating Filter / Sort circle.
 - **Section chip rows:** every chip row, on every screen, sits above the register card at page level, never inside `.ui-register`: on phone it carries the page's full-bleed margins, and on wide it aligns with the page content edge. They stand above the control line, first on the page.
 - **Phone Filter / Sort placement:** use a floating circle at the bottom-left rail, portalled into the shell host so page transitions cannot re-anchor it and a background work layer cannot own it.
@@ -653,8 +667,8 @@ Each recipe states the shape, the measurements and the one interaction contract 
 - **Sort labels name their field first** with a colon, and each label has exactly one opposite: **Date: newest first** and **Date: oldest first**, **Party: A to Z** and **Party: Z to A**, **Listed until: soonest first** and **Listed until: furthest first**, **Net kg: high to low** and **Net kg: low to high**.
 - **Count line:** one `.register-status-line` sits directly above every register's rows, below the control line and any figures or note, on wide and phone. It is the only place that states how many records a register holds. It counts in the page's own words from `register-nouns.ts`, such as **2 orders** or **1 company**, and never says results. Numbers use Indian digit grouping.
 - **A chosen chip is never repeated as a filter.** The highlighted chip already says what the list shows, so it adds no removable chip, no **Showing X of Y** and no second choice in the Filters menu, and **Clear all** leaves it as it is.
-- **Active filters:** when a search or filter narrows the list, the same line reads **Showing X of Y orders** followed by one removable chip per filter, the search text included, and **Clear all**. X of Y compares with every record of that list. The line never wraps: it scrolls sideways, and on wide it keeps its height so the rows below stay put.
-- **The toolbar stays mounted and disabled** while a register loads or is empty with no criteria, so nothing shifts and nothing disappears. Only the wide search field, the Filter control and the sort control go disabled there. On wide, the view switch is disabled only while the register's loading frame shows, and it is live once the register's own toolbar is mounted.
+- **Active filters:** when a search or filter narrows the list, the same line reads **Showing X of Y orders** followed by one removable chip per filter, the search text included, and **Clear all**. X of Y compares with every record of that list. On a phone the line is as tall as a button, on every list alike. The line never wraps: it scrolls sideways, and on wide it keeps its height so the rows below stay put. Only a phone's line beside a [date range](#date-range) wraps its count.
+- **The toolbar stays mounted and disabled** while a register loads or is empty with no criteria, so nothing shifts and nothing disappears. Only the wide search field, the date range, the Filter control and the sort control go disabled there. On wide, the view switch is disabled only while the register's loading frame shows, and it is live once the register's own toolbar is mounted.
 - **Wide table frame:** use one card-surface container at the surface radius, closed by a crisp `--border` hairline. Give it an opaque `--table-head-surface` header at 40px, weight 500 dense size, with one full-strength divider beneath.
 - **Table header tint:** every table head and column band uses `--table-head-surface`, half a fill step over the card in both modes, with `--table-head-hover` and `--table-head-active` for its sort buttons.
 - Rows are separated by full-width hairlines, with no stripes. Cells take 16px inline and 8px block padding, a single-line row is 48px (52px on a phone), and numeric columns are right-aligned and tabular.
@@ -675,12 +689,28 @@ Each recipe states the shape, the measurements and the one interaction contract 
 
 Owner: [screens.css](src/main/ui/styles/screens.css).
 
+### Date range
+
+One control, [date-range-picker.tsx](src/main/ui/components/date-range-picker.tsx), on every list that can be read for its dates. [spec.md](spec.md#dates-on-a-list) owns which lists, which date and the choices.
+
+- **Place:** never inside **Filters**. On wide it stands right after the search. On a phone it stands at the end of the count line.
+- **The button** reads the range in words behind the CalendarDays glyph, with **Any date** at rest. A range that narrows the list gives it the same tint as active **Filters**. It adds no filter chip, and **Clear all** clears it.
+- **Picked days read in the fewest words:** `28 to 31 Dec 2026`, `28 Nov to 31 Dec 2026`, `28 Dec 2025 to 31 Dec 2026`, and one day alone as one date.
+- **Phone count line:** the range stays on one line. The count wraps beside it, with **Clear all** as its last words while no filter chip shows. Where the count would have less than 9.5 times its text size, the button takes the line below. They never overlap. The narrowest phone at the largest text drops the arrow.
+- **Popup on wide:** the text field on top, the calendar on the left, the ready choices and financial years on the right, **From**, **To** and **Apply** at the foot. Its size never changes while someone types.
+- **Sheet on a phone:** the text field, the ready choices as chips, the calendar, **From** and **To**, with **Apply** pinned. It opens with the keyboard down.
+- **Typing** replaces the ready choices with guesses, best first, and Enter takes the highlighted one. The highlight is only a background. A check or a filled chip marks the range that stands and nothing else, and none shows once other days are being picked.
+- **Calendar:** the first and last day are filled circles with a soft band between them. A first click starts a range and a second ends it, in either order. Nothing is read until **Apply**. A ready choice or a guess applies at once.
+- **Loading:** the loading frame draws the same control, disabled, in the same place and with the range that stands.
+
+Owner: [date-range-picker.css](src/main/ui/components/date-range-picker.css).
+
 ### Register loading
 
 A skeleton stands only for a value the client cannot know yet. Everything else is its real element from the first paint, disabled only while it cannot act.
 
 - **Waits**: register rows and cards, summary figures, register counts, release versions, device, session and permission states, QR approval claims, and a fetched record title or field value.
-- **Never waits**: sidebar branding, the search launcher, navigation and footer, page headings, primary actions, tab and section chips, the register's own controls, the Settings headings, the public brand, Android permission titles, and a work page's static title.
+- **Never waits**: sidebar branding, the search launcher, navigation and footer, page headings, primary actions, tab and section chips, the register's own controls, the date range included, the Settings headings, the public brand, Android permission titles, and a work page's static title.
 - **One frame from first paint to data.** The route skeleton and the page draw the same loading component, built from the loaded row's own classes ([register-loading.tsx](src/main/ui/components/register-loading.tsx), [flow-skeletons.tsx](src/main/ui/components/flow-skeletons.tsx), [order-rows-skeleton.tsx](src/main/ui/components/order-rows/order-rows-skeleton.tsx), [work-layer-skeleton.tsx](src/main/ui/components/work-layer-skeleton.tsx) and [settings-rows-skeleton.tsx](src/main/ui/components/settings-rows-skeleton.tsx)). `TextBar` stands inside the element that will hold the text, so that element's line height sets the height.
 - **An address that opens a form or a record** (`?task=`) loads as that form or record, never as the list first.
 - **`CompanyGate` waits for the company list.** Every page that belongs to a company stands behind it, so its page code can read "no company" as a fact.
@@ -705,6 +735,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 ### Home
 
+- **Greeting.** Plain type over the board, styled by [home-greeting.css](src/main/ui/components/home-greeting.css): **Good morning**, **Good afternoon** or **Good evening** in the normal ink, the name in the theme's `--primary`, and the weekday, date and time in muted text. It never gets a box, a fill, a gradient or an icon. Wide puts the date at the far end of the same line, inside the page's top room; phone puts it under the words. The loading frame draws the same greeting, so nothing below it moves. Hours are owned by [spec.md](spec.md).
 - Home is the board: three columns of orders for the active company, **Not sent**, **With job worker** and **Ready to deliver**, each with its count. Rules: [spec.md](spec.md#one-job-for-each-page).
 - **Control line** as on every list page: search, **Filters** (Party, Job worker, Denier, Color) and sort, oldest order first by default. They act on all three columns together.
 - **Wide:** the columns fill the window's height and each scrolls by itself under a head that stays put, with the shared [scroll edges](#scroll-edges). **Phone:** the three names are the chip row, one column shows at a time, and the page scrolls.
@@ -792,7 +823,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - Managers only, in the sidebar **Manage** group beside **Recycle bin**. Newest first, grouped under day headings (**Today**, **Yesterday**, then the date).
 - One row for each change: an action badge (**Added**, **Edited**, **Deleted**, **Restored**) and the record's title, then who, the time, the firm and the area on one muted line. Changed fields follow as `Field: before → after`, with a blank value shown as **Blank**. Unchanged fields never appear.
 - Wide rows put the changed fields beside the title; phone rows stack them.
-- The toolbar has search and the **Area**, **Action** and **Firm** filters, and no sort. The next page loads near the end of the list. The count shows once every match is loaded.
+- The toolbar has search, the [date range](#date-range) and the **Area**, **Action** and **Firm** filters, and no sort. The next page loads near the end of the list. The count shows once every match is loaded.
 - There is no restore or other action anywhere on the page.
 
 [history.tsx](src/main/ui/pages/history.tsx) and [history.css](src/main/ui/styles/history.css).
@@ -840,6 +871,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - **Rows lead with the action that matters** inside the three-dot menu: challans menus list **Print** and **Print 3 copies** first.
 - **Challan settings**, the gear beside **New challan**, opens the challan types. The list holds every type of challan in one row shape, and a job work challan sent without a weight reads **Not weighed**, never zero.
 - **New challan:** one form frame for every type. **Challan type** is the first field, then **Challan date**, the party or job worker, and the address, in that order for every type, with the next number in the title: `New challan / JW-1`, or `New challan / No number`. Picking a type that needs the other form asks before dropping typed work. With no fitting type, the **Add challan type** form opens in its place with one line saying it is set up once.
+- **The number in the heading** of a challan form can be changed where it stands ([Typing a number](spec.md#typing-a-number)). At rest it is plain heading text, with no box, edge or icon; on a PC the pointer turns to a text cursor and the digits take the full ink on hover. Pressing it puts a field around the digits alone (`.number-box`: `--card` fill, `--shape-sm` corners, the normal field focus edge, or `--destructive` when the number is refused), in the heading's own type, with the prefix and suffix as plain text beside it. Accepting or leaving it takes the box away again. On a phone the whole header title is the 44px target, the other words shorten before the number does, and a tap opens the small bottom popup with the one field and the number keypad. The sequence and edit questions share one popup and never follow each other. A draft, **No challan** and a record view cannot be changed here.
 - **Challan settings** is a window of one card with a table of types (**Name**, **Type**, right-aligned **Next number** and **Actions** on a PC; compact cards on a phone). Tapping a type name opens its view (**Type**, **Next number**, **Restarts every 1 April** as **Yes** or **No**, and wide **Terms** when set), with **Edit** as the main button and **Delete** apart for people who may delete. The row menu keeps **Edit** and **Delete**, and **Add type** opens the form directly. The form asks **Type** as three tick rows with a one-line meaning each (a plain line once it is fixed), then **Name**, **Numbering** (**Prefix**, **Start from** or **Next number**, **Suffix**, a muted row showing the number exactly as it will print, and the 1 April switch) and **Terms**. A quiet line names another type that numbers the same way. [challan-types.css](src/main/ui/components/challan-types.css) owns it.
 - **Printed documents** (challans) follow one print identity and never read app tokens or the screen theme: system text on canvas with a light color scheme, millimetre and point sizes, Arial with a Georgia masthead. Blank firm or party GSTIN, PAN and contact phone lines are omitted from printed challans.
 - They use black rules and bold weight instead of fills, because the desktop print window prints no backgrounds, so the challan's column head prints as bold text over a heavy rule. Challan copies are 105 by 148 mm with a dashed cut line.
@@ -848,7 +880,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 - Every challan form ends in the shared [foot](#challan-rows-and-foot) with Remarks and the summary.
 - **Challans** put type, date and party with its delivery address beside it in the shared three-column header. There is no header Order picker on either type ([spec.md](spec.md#orders-job-work-and-challans)).
 - **Delivery challan yarn cards and box rows:** The **Yarn** section holds the tare bar and one card per yarn lot. Opened from orders, the form fills party, address and one card per order with denier, color, order number and the returned lot with yarn left (offering a picker when several returned lots exist), placing focus on the first box's **Gross kg** field. Each box uses the shared `BoxRows` editor ([box-rows.tsx](src/main/ui/components/box-rows.tsx), [box-rows.css](src/main/ui/components/box-rows.css)) with normal resting borders, quieter automatic numbers and derived **Net kg**, **Add box** copying cones and focusing gross, and `Enter` advancing through the row and adding a box from the last field. Live progress reads `75 of 95 cones ready` or, when uncounted, `75 of 100 sent`. Over-delivery stays allowed with a calm note such as `5 more than the 95 ready.`. **Order completed** is a plain inline switch beside the count; only the uncounted-short ask state gets the soft warning tint with a short question. Without an order, choosing a party with ready rows shows those rows (plus **Add yarn without an order**) with no empty starter card; once rows are ticked or passed from Orders, the picker folds to one line (`Add more from <Party> (N ready)`). A standalone card titles itself **New yarn** until a denier is chosen. Only party, denier and box weight above zero are required. Editing or deleting a challan states when it reopens orders finished by that challan. [challan-delivery.css](src/main/ui/components/challan-delivery.css) owns these surfaces.
-- **Challan chips** use the Orders chip row (`.orders-stage-chips` with `.section-chip`), first on the page: **Drafts**, then one chip for each challan name. There is no **All** chip. Every chip shows its count, **Drafts** also at 0. The chip owns the choice, so **Filters** holds only the date and no filter tag repeats the chip. Changing the chip moves nothing above the list.
+- **Challan chips** use the Orders chip row (`.orders-stage-chips` with `.section-chip`), first on the page: **Drafts**, then one chip for each challan name. There is no **All** chip. Every chip shows its count, **Drafts** also at 0. The chip owns the choice, so no filter tag repeats it. The page has a [date range](#date-range) and no **Filters**. Changing the chip moves nothing above the list.
 - **One line of totals:** the count line reads `6 challans · 831.45 kg · 9 boxes`, and `Showing 2 of 6 challans · 220 kg · 3 boxes` while a search or filter narrows it. Under **Drafts** it reads `3 drafts`. The page has no totals box.
 - **Drafts** fill the same table and the same phone cards as challans, column for column: the party or job worker with the last-saved day, the type and date, boxes, lots and cones, and the net typed so far. The row opens the draft, and its three dots hold **Open** and **Delete**. A draft shows no challan number and cannot print ([spec.md](spec.md#challan-drafts)).
 - **Tare:** every challan form and saved challan follows [Tare on a challan](#tare-on-a-challan). Print-only items also keep **Bags**.
@@ -913,9 +945,9 @@ Rules: [spec.md](spec.md#users-and-staff-access). The interface hides what a per
 
 ### Codes
 
-- **Typing a code:** one box for each character, in groups of four with a dash between them: `CodeInput` in [code-input.tsx](src/main/ui/components/code-input.tsx), styled by [code.css](src/main/ui/styles/code.css). The sign-in code has 8 boxes, an AI connection code 12, the end of a login code 4. The 16-character login code takes two rows of eight, so its boxes keep their size.
+- **Typing a code:** one box for each character, in groups of four with a dash between them: `CodeInput` in [code-input.tsx](src/main/ui/components/code-input.tsx), styled by [code.css](src/main/ui/styles/code.css). The sign-in code has 8 boxes, an AI connection code 12, the end of a login code 4. The 16-character login code has four boxes of four characters. A code is always one line and never folds.
 - One real field lies over the boxes, so the phone keyboard, code autofill, paste, small letters and screen readers work as in any field. The box being typed in takes the focus edge and a caret, a tap on a box moves the caret there, and every box turns red when the code is refused.
-- **Showing a code:** `CodeText` sets the same groups in Inter at `--text-title`, semibold with open spacing and a quiet dash, with no frame. It is laid out in the rows it is typed in, so it can be read across from one screen to the other.
+- **Showing a code:** `CodeText` sets the same groups in Inter at `--text-title`, semibold with open spacing and a quiet dash, with no frame. It is always one line: a long code gets smaller before it would fold.
 
 ### Sign-in
 

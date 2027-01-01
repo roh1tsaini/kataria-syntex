@@ -181,6 +181,9 @@ export const orderRegisterQuerySchema = object({
   party: id.optional(),
   denier: string().max(60).optional(),
   q: string().trim().max(1000).optional(),
+  /** Order date, both days included. */
+  first: iso.date().optional(),
+  last: iso.date().optional(),
   beforeDate: iso.date().optional(),
   beforeId: id.optional(),
   beforeValue: string().max(250).optional(),

@@ -426,6 +426,8 @@ export function devOrdersApi(
       company,
       status,
       party,
+      first: firstDay,
+      last: lastDay,
       beforeDate,
       beforeId,
       beforeValue,
@@ -457,6 +459,8 @@ export function devOrdersApi(
       .filter(
         (o) =>
           (!party || o.partyId === party) &&
+          (!firstDay || o.date >= firstDay) &&
+          (!lastDay || o.date <= lastDay) &&
           (!denier || o.denier.toLowerCase() === denier) &&
           words.every((word) =>
             searchableText(o).some((field) =>

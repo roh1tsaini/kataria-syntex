@@ -5,13 +5,17 @@ import {
   challanRecordSchema,
   challanRegisterCriteriaSchema,
   challanTypeSaveSchema,
+  typedChallanNumberSchema,
 } from "./challan";
 import {
   CHALLAN_TYPES,
+  MAX_CHALLAN_START_NUMBER,
   MAX_OPERATION_NUMBER_LENGTH,
   MAX_SERIES_PREFIX_LENGTH,
   MAX_SERIES_SUFFIX_LENGTH,
+  firstFreeNumber,
   formatOperationNumber,
+  numberAffixes,
   readOperationNumber,
 } from "./challan-core";
 
@@ -269,5 +273,30 @@ describe("challan tare rules", () => {
         rows: [{ ...looseRow, grossKg: "2.201" }],
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("typed challan numbers", () => {
+  test("only the number part is accepted, within the range a type can count", () => {
+    expect(typedChallanNumberSchema.parse({ number: 50 })).toEqual({
+      number: 50,
+      continues: false,
+    });
+    for (const number of [0, -1, 1.5, "5", MAX_CHALLAN_START_NUMBER + 1])
+      expect(typedChallanNumberSchema.safeParse({ number }).success).toBe(
+        false,
+      );
+  });
+
+  test("the first free number steps over every used one", () => {
+    expect(firstFreeNumber(49, [50])).toBe(49);
+    expect(firstFreeNumber(50, [50, 51, 53])).toBe(52);
+    expect(firstFreeNumber(1, [])).toBe(1);
+  });
+
+  test("a prefix and a suffix stand apart from the number", () => {
+    expect(numberAffixes(" JE ", "/26")).toEqual({ head: "JE-", tail: "/26" });
+    expect(numberAffixes("KS/")).toEqual({ head: "KS/", tail: "" });
+    expect(numberAffixes("")).toEqual({ head: "", tail: "" });
   });
 });

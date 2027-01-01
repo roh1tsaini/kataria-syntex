@@ -3,7 +3,7 @@
  * Nothing is predefined, so a new firm has no type until someone adds one.
  */
 import { indiaToday } from "@kataria-syntex/shared/india-time";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import {
   formatOperationNumber,
   type ChallanType,
@@ -13,19 +13,12 @@ import type { ChallanTypeSave } from "@kataria-syntex/shared/challan";
 import { financialYearKey } from "@kataria-syntex/shared/print-format";
 import { businessTransaction } from "../auth/permissions";
 import type { Actor } from "../auth/session";
-import {
-  challanTypes,
-  companies,
-  operationRecords,
-  operationSequences,
-} from "../db/schema";
+import { challanTypes, companies, operationSequences } from "../db/schema";
 import type { Database, Transaction } from "../lib/db";
 import { challanTypeHistory } from "./challan-history";
+import { isNumberUsed, renumberType, skipUsedNumbers } from "./challan-numbers";
 import {
-  MAX_SEQUENCE,
-  advanceSeriesCounters,
   counterYear,
-  highestFormattedNumber,
   readSeriesCounter,
   setSeriesCounters,
 } from "./flow-counters";
@@ -70,14 +63,20 @@ export async function listChallanTypes(
   const next = new Map(
     counters.map((row) => [`${row.series}|${row.financialYear}`, row]),
   );
-  return rows.map((row) =>
-    presentType(
-      row,
-      next.get(
-        `${row.id}|${counterYear(Boolean(row.resetOnFinancialYear), date)}`,
-      )?.nextNumber ?? 1,
+  const free = await skipUsedNumbers(
+    db,
+    rows,
+    date,
+    new Map(
+      rows.flatMap((row) => {
+        const held = next.get(
+          `${row.id}|${counterYear(Boolean(row.resetOnFinancialYear), date)}`,
+        );
+        return held ? [[row.id, held.nextNumber] as const] : [];
+      }),
     ),
   );
+  return rows.map((row) => presentType(row, free.get(row.id) ?? 1));
 }
 
 async function lockCompany(tx: Transaction, company: string) {
@@ -88,30 +87,6 @@ async function lockCompany(tx: Transaction, company: string) {
     .limit(1)
     .for("update");
   if (!row) throw new RegisterError("not_found", 404);
-}
-
-async function highestPrinted(
-  tx: Transaction,
-  company: string,
-  typeId: string,
-  input: Pick<ChallanTypeSave, "prefix" | "suffix" | "resetOnFinancialYear">,
-  year: string,
-): Promise<number> {
-  const rows = await tx
-    .select({
-      number: sql<
-        string | null
-      >`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
-      date: operationRecords.date,
-    })
-    .from(operationRecords)
-    .where(
-      and(
-        eq(operationRecords.companyId, company),
-        sql`json_unquote(json_extract(${operationRecords.data}, '$.typeId')) = ${typeId}`,
-      ),
-    );
-  return highestFormattedNumber(rows, input, year);
 }
 
 /** Adds a type, or changes one. What a type does is fixed once it is added. */
@@ -139,30 +114,31 @@ export function saveChallanType(
 
     const typeId = old?.id ?? newTypeId();
     const year = financialYearKey(indiaToday());
-    const renumbered =
-      !old ||
-      input.nextNumber !== undefined ||
-      old.prefix !== input.prefix ||
-      old.suffix !== input.suffix ||
-      Boolean(old.resetOnFinancialYear) !== input.resetOnFinancialYear;
-    const next =
-      input.nextNumber ??
-      (old && renumbered
-        ? await readSeriesCounter(
+    const resetOnFinancialYear = input.resetOnFinancialYear ? 1 : 0;
+    const reformatted =
+      old && (old.prefix !== input.prefix || old.suffix !== input.suffix);
+    if (reformatted) await renumberType(tx, company, typeId, input);
+    const numbering = { id: typeId, companyId: company, resetOnFinancialYear };
+    // One type never prints the same number twice, and going back to an earlier
+    // prefix never lands the count below numbers it already printed.
+    const used =
+      old && input.nextNumber !== undefined
+        ? await isNumberUsed(tx, numbering, indiaToday(), input.nextNumber)
+        : reformatted &&
+          (await isNumberUsed(
             tx,
-            company,
-            typeId,
-            counterYear(input.resetOnFinancialYear, indiaToday()),
+            numbering,
+            indiaToday(),
+            await readSeriesCounter(
+              tx,
+              company,
+              typeId,
+              counterYear(input.resetOnFinancialYear, indiaToday()),
+              true,
+            ),
             true,
-          )
-        : 1);
-    // One type never prints the same number twice.
-    if (
-      old &&
-      renumbered &&
-      (await highestPrinted(tx, company, typeId, input, year)) >= next
-    )
-      throw new RegisterError("challan_number_used");
+          ));
+    if (used) throw new RegisterError("challan_number_used");
 
     const now = new Date().toISOString();
     const values = {
@@ -170,7 +146,7 @@ export function saveChallanType(
       prefix: input.prefix,
       suffix: input.suffix,
       terms: input.terms || null,
-      resetOnFinancialYear: input.resetOnFinancialYear ? 1 : 0,
+      resetOnFinancialYear,
       updatedAt: now,
     };
     if (old) {
@@ -190,7 +166,7 @@ export function saveChallanType(
     if (!old || input.nextNumber !== undefined) {
       // Both counters start together, so turning the yearly restart on or off
       // carries on from the same number.
-      await setSeriesCounters(tx, company, typeId, year, next);
+      await setSeriesCounters(tx, company, typeId, year, input.nextNumber ?? 1);
     }
     await recordHistory(tx, historyActor(auth), [
       challanTypeHistory(
@@ -233,45 +209,4 @@ export function deleteChallanType(
       challanTypeHistory("deleted", company, row),
     ]);
   });
-}
-
-/**
- * Gives a new challan its number and the type name it prints. Call inside the
- * save's transaction, after the firm is locked.
- */
-export async function takeChallanNumber(
-  tx: Transaction,
-  company: string,
-  typeId: string,
-  challanType: ChallanType,
-  date: string,
-): Promise<{ typeName: string; challanNo: string }> {
-  const [type] = await tx
-    .select()
-    .from(challanTypes)
-    .where(
-      and(eq(challanTypes.id, typeId), eq(challanTypes.companyId, company)),
-    )
-    .limit(1)
-    .for("update");
-  if (!type) throw new RegisterError("challan_type_missing");
-  if (type.challanType !== challanType)
-    throw new RegisterError("invalid_request", 400);
-  const reset = Boolean(type.resetOnFinancialYear);
-  const next = await readSeriesCounter(
-    tx,
-    company,
-    typeId,
-    counterYear(reset, date),
-    true,
-  );
-  if (next >= MAX_SEQUENCE)
-    throw new RegisterError("operation_number_unavailable");
-  // Both counters move, so a later change of the yearly restart never reuses a
-  // number.
-  await advanceSeriesCounters(tx, company, typeId, date, next + 1);
-  return {
-    typeName: type.name,
-    challanNo: formatOperationNumber(type.prefix, next, type.suffix),
-  };
 }

@@ -21,6 +21,7 @@ import { morphViewSize } from "@/ui/lib/view-size-morph";
 import { useLayerHeading } from "@/ui/lib/heading-path";
 import { WorkWindow } from "@/ui/components/work-window";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
+import type { TitleNumber } from "@/ui/components/heading-text";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
@@ -41,6 +42,8 @@ function assignRef(
 type WorkPageProps = {
   id: string;
   title: string;
+  /** The number in the title, where it can be changed. Full pages only. */
+  titleNumber?: TitleNumber;
   /** The level between the page and this layer, when the address has none. */
   within?: string;
   description?: string;
@@ -58,7 +61,12 @@ type WorkPageProps = {
   /** A saved record to read. On a PC its window can be expanded to a full page
    *  and collapsed again; forms, settings and errors leave this out. */
   view?: boolean;
+  /** `paper` is a record shown as its PDF: a larger window of one fixed height,
+   *  and content that fills it and scrolls by itself (`pdf-page.css`). */
+  frame?: WorkFrame;
 };
+
+export type WorkFrame = "paper";
 
 /** The size a record view has now, and how to change it. */
 export type ViewSize = {
@@ -99,8 +107,9 @@ export function WorkPage({ view = false, ...props }: WorkPageProps) {
             }),
         }
       : undefined;
+  const { titleNumber: _pageOnly, ...windowProps } = props;
   return presentation === "window" ? (
-    <WorkWindow {...props} size={size} />
+    <WorkWindow {...windowProps} size={size} />
   ) : (
     <FullWorkPage
       {...props}
@@ -113,6 +122,7 @@ export function WorkPage({ view = false, ...props }: WorkPageProps) {
 function FullWorkPage({
   id,
   title,
+  titleNumber,
   within,
   description,
   width = "compact",
@@ -124,6 +134,7 @@ function FullWorkPage({
   children,
   headingRef,
   size,
+  frame,
 }: Omit<WorkPageProps, "view"> & { size?: ViewSize }) {
   const phone = useFormFactor();
   const path = useLayerHeading(title, within);
@@ -185,6 +196,7 @@ function FullWorkPage({
         className="work-page"
         data-work-page={id}
         data-view-size={size ? "page" : undefined}
+        data-work-frame={frame}
         onSubmitCapture={focusInvalid}
       >
         <div
@@ -208,6 +220,7 @@ function FullWorkPage({
           )}
           <PageHeader
             title={title}
+            titleNumber={titleNumber}
             path={path}
             description={description}
             titleRef={mergedRef}

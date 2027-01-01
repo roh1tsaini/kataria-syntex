@@ -40,6 +40,7 @@ import type {
   JobWorkWorkerSummary,
 } from "@kataria-syntex/shared/job-work-flow";
 import { reopenJobWorkLot } from "@kataria-syntex/app-core/job-work-flow";
+import { rangeDays, type DateRange } from "@kataria-syntex/app-core/date-range";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
@@ -135,6 +136,8 @@ import {
   JobWorkDetails,
   JobWorkEditLayer,
   JobWorkForm,
+  JobWorkPaper,
+  JobWorkPaperLayer,
   JobWorkViewLayer,
   type JobWorkEditSeed,
 } from "@/ui/components/job-lots/job-work-layers";
@@ -158,15 +161,19 @@ import {
 } from "@/ui/components/job-lots/return-sheet";
 import "@/ui/components/job-lots/job-lots.css";
 
-const PAGE_LAYERS = [JobWorkForm, JobWorkDetails];
+const PAGE_LAYERS = [JobWorkForm, JobWorkDetails, JobWorkPaper];
 
-type JobWorkLayer = { kind: "view" | "edit"; id: string };
+type JobWorkLayer = { kind: "view" | "edit" | "challan"; id: string };
 
 const jobWorkLayers = createWorkLayers<JobWorkLayer>(
   (part) => {
-    const match = /^(view|edit):(.+)$/.exec(part);
+    const match = /^(view|edit|challan):(.+)$/.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
-    return { kind: match[1] === "edit" ? "edit" : "view", id: match[2] };
+    const kind = match[1];
+    return {
+      kind: kind === "edit" || kind === "challan" ? kind : "view",
+      id: match[2],
+    };
   },
   (layer) => `${layer.kind}:${layer.id}`,
 );
@@ -987,6 +994,10 @@ export function JobWorkPage() {
     "/job-work:orderFilter",
     "all",
   );
+  const [range, setRange] = useRestartState<DateRange>(
+    "/job-work:range",
+    "all",
+  );
   const [search, setSearch] = useRestartState("/job-work:search", "");
   const debouncedSearch = useDebouncedValue(search).trim();
   const [selectedLotIds, setSelectedLotIds] = useState<Set<string>>(new Set());
@@ -1010,9 +1021,15 @@ export function JobWorkPage() {
   const showingReturned = effectiveTab === "returned" && !showingWorkerLots;
   const showingLots =
     showingWorkerLots || isSearchingWorkers || showingReturned;
-  const showOrderFilter = showingWorkerLots || showingReturned;
+  const showLotFilters = showingWorkerLots || showingReturned;
   const lotsState: "out" | "returned" = showingReturned ? "returned" : "out";
-  const unassignedOnly = showOrderFilter && orderFilter === "no_order";
+  // The balances and the rejects are other reads, and a search from the job
+  // workers looks through every lot, so none of them takes a date.
+  const days = useMemo(
+    () => (showLotFilters ? rangeDays(range) : null),
+    [showLotFilters, range],
+  );
+  const unassignedOnly = showLotFilters && orderFilter === "no_order";
 
   const workersQuery = useQuery({
     ...jobWorkWorkersQuery(account, companyId ?? ""),
@@ -1046,8 +1063,17 @@ export function JobWorkPage() {
       state: lotsState,
       unassigned: unassignedOnly,
       q: debouncedSearch || undefined,
+      first: days?.first || undefined,
+      last: days?.last || undefined,
     }),
-    [companyId, selectedWorkerId, lotsState, unassignedOnly, debouncedSearch],
+    [
+      companyId,
+      selectedWorkerId,
+      lotsState,
+      unassignedOnly,
+      debouncedSearch,
+      days,
+    ],
   );
 
   const lotsQuery = useInfiniteQuery({
@@ -1099,6 +1125,7 @@ export function JobWorkPage() {
     (workerId: string) => {
       setSearch("");
       setOrderFilter("all");
+      setRange("all");
       clearSelection();
       setParams(
         (prev) => {
@@ -1109,12 +1136,13 @@ export function JobWorkPage() {
         { state: { jobWorkWorkers: true } },
       );
     },
-    [clearSelection, setOrderFilter, setParams, setSearch],
+    [clearSelection, setOrderFilter, setParams, setRange, setSearch],
   );
 
   const closeWorker = useCallback(() => {
     setSearch("");
     setOrderFilter("all");
+    setRange("all");
     clearSelection();
     if (fromJobWorkers) {
       navigate(-1);
@@ -1133,6 +1161,7 @@ export function JobWorkPage() {
     fromJobWorkers,
     navigate,
     setOrderFilter,
+    setRange,
     setParams,
     setSearch,
   ]);
@@ -1147,11 +1176,13 @@ export function JobWorkPage() {
           return;
         }
         setOrderFilter("all");
+        setRange("all");
         return;
       }
       setFilter(nextTab);
       if (selectedWorkerId) {
         setOrderFilter("all");
+        setRange("all");
         setParams(
           (prev) => {
             const next = new URLSearchParams(prev);
@@ -1168,6 +1199,7 @@ export function JobWorkPage() {
       selectedWorkerId,
       setFilter,
       setOrderFilter,
+      setRange,
       setParams,
     ],
   );
@@ -1301,8 +1333,16 @@ export function JobWorkPage() {
         lotsState,
         unassignedOnly,
         debouncedSearch,
+        days,
       ]),
-    [companyId, selectedWorkerId, lotsState, unassignedOnly, debouncedSearch],
+    [
+      companyId,
+      selectedWorkerId,
+      lotsState,
+      unassignedOnly,
+      debouncedSearch,
+      days,
+    ],
   );
 
   const heldWorkers = workersQuery.data?.workers.length;
@@ -1316,6 +1356,7 @@ export function JobWorkPage() {
       !debouncedSearch &&
       !selectedWorkerId &&
       !unassignedOnly &&
+      !days &&
       lotsState === "out"
     ) {
       rememberLoadedRows(jobWorkListKey("out"), summary.openTotal);
@@ -1332,6 +1373,7 @@ export function JobWorkPage() {
     debouncedSearch,
     selectedWorkerId,
     unassignedOnly,
+    days,
     lotsState,
     returnedBaseCount,
     heldWorkers,
@@ -1386,7 +1428,7 @@ export function JobWorkPage() {
           },
         ]
       : []),
-    ...(showOrderFilter && orderFilter === "no_order"
+    ...(showLotFilters && orderFilter === "no_order"
       ? [
           {
             key: "order",
@@ -1406,6 +1448,7 @@ export function JobWorkPage() {
     }
     setSearch("");
     setOrderFilter("all");
+    setRange("all");
     clearSelection();
   };
 
@@ -1430,6 +1473,13 @@ export function JobWorkPage() {
                     { kind: "view", id },
                   ])
                 }
+                onViewChallan={() => push({ kind: "challan", id: layer.id })}
+              />
+            ) : layer.kind === "challan" ? (
+              <JobWorkPaperLayer
+                companyId={companyId}
+                recordId={layer.id}
+                onBack={back}
               />
             ) : (
               <JobWorkEditLayer
@@ -1635,11 +1685,23 @@ export function JobWorkPage() {
                   ? () => setSearch("")
                   : clearLotFilters
               }
+              range={
+                showLotFilters
+                  ? {
+                      label: "Sent date",
+                      value: range,
+                      onChange: (next) => {
+                        setRange(next);
+                        clearSelection();
+                      },
+                    }
+                  : undefined
+              }
               actions={wide ? newChallanAction : undefined}
               lead={jobWorkChips}
               figures={phone ? phoneSearchField : undefined}
             >
-              {showOrderFilter ? (
+              {showLotFilters ? (
                 <RegisterFilterField
                   label="Order"
                   value={orderFilter}
@@ -1740,11 +1802,13 @@ export function JobWorkPage() {
                     list={jobWorkListKey(lotsState)}
                     label="Loading job work lots…"
                   />
-                ) : lots.length === 0 && (debouncedSearch || unassignedOnly) ? (
+                ) : lots.length === 0 &&
+                  (debouncedSearch || unassignedOnly || days) ? (
                   <RegisterNoMatches
                     onClear={() => {
                       setSearch("");
                       setOrderFilter("all");
+                      setRange("all");
                       clearSelection();
                     }}
                   />

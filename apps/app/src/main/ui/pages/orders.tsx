@@ -28,6 +28,7 @@ import { type OrderStatus } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { rangeDays, type DateRange } from "@kataria-syntex/app-core/date-range";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
@@ -498,6 +499,8 @@ export function OrdersPage() {
   );
   const [party, setParty] = useRestartState("/orders:party", "");
   const [denier, setDenier] = useRestartState("/orders:denier", "");
+  const [range, setRange] = useRestartState<DateRange>("/orders:range", "all");
+  const days = useMemo(() => rangeDays(range), [range]);
   const [sort, setSort] = useRestartState<RegisterSort<SortKey>>(
     "/orders:order-by",
     sortOptions[0].sort,
@@ -518,7 +521,7 @@ export function OrdersPage() {
       .catch((e: unknown) => setMastersError(friendlyError(e)));
   }, []);
 
-  const hasFilterCriteria = Boolean(party || denier || query);
+  const hasFilterCriteria = Boolean(party || denier || days || query);
   const criteria = useMemo(
     () => ({
       companyId: companyId ?? "",
@@ -526,10 +529,12 @@ export function OrdersPage() {
       partyId: party || undefined,
       denier: denier || undefined,
       q: query || undefined,
+      first: days?.first || undefined,
+      last: days?.last || undefined,
       sort: sort.key,
       direction: sort.direction,
     }),
-    [companyId, status, party, denier, query, sort],
+    [companyId, status, party, denier, query, days, sort],
   );
   const criteriaKey = JSON.stringify(criteria);
   const accountId = registerAccountKey(user);
@@ -562,14 +567,23 @@ export function OrdersPage() {
     });
     for (const [key, data] of cached) {
       const queryCriteria = key[4] as
-        | { status?: string; partyId?: string; denier?: string; q?: string }
+        | {
+            status?: string;
+            partyId?: string;
+            denier?: string;
+            q?: string;
+            first?: string;
+            last?: string;
+          }
         | undefined;
       if (
         queryCriteria &&
         queryCriteria.status === status &&
         !queryCriteria.partyId &&
         !queryCriteria.denier &&
-        !queryCriteria.q
+        !queryCriteria.q &&
+        !queryCriteria.first &&
+        !queryCriteria.last
       ) {
         const value = data?.pages[0]?.summary.totalMatching;
         if (value !== undefined) return value;
@@ -790,7 +804,8 @@ export function OrdersPage() {
     setSearch("");
     setParty("");
     setDenier("");
-  }, [setDenier, setParty, setSearch]);
+    setRange("all");
+  }, [setDenier, setParty, setRange, setSearch]);
   const clearFilters = useCallback(() => {
     setParty("");
     setDenier("");
@@ -1493,6 +1508,11 @@ export function OrdersPage() {
                   filters={filters}
                   onClearFilters={clearFilters}
                   onClearAll={clear}
+                  range={{
+                    label: "Order date",
+                    value: range,
+                    onChange: setRange,
+                  }}
                   actions={wide ? orderActions : undefined}
                   noun={ORDER_NOUN}
                   lead={
@@ -1552,7 +1572,7 @@ export function OrdersPage() {
                   />
                 ) : rows.length === 0 ? (
                   <RegisterCard>
-                    {filters.length || search ? (
+                    {filters.length || days || search ? (
                       <RegisterNoMatches onClear={clear} />
                     ) : (
                       <Empty className="register-empty">

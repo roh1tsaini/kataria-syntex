@@ -192,7 +192,7 @@ test("phone: the More circle never overlaps its neighbours on Challans", async (
       expect(
         geometry.filterHit,
         `${where}: the Filter center tap hits Filter`,
-      ).toBe("Filter and sort");
+      ).toBe("Sort");
     } else {
       expect(geometry.filter, `${where}: no Filter circle`).toBeNull();
     }

@@ -151,6 +151,7 @@ export function taskTabLabel(path: string, href: string): string | null {
   }
   if (path === "/job-work") {
     if (top.startsWith("view:")) return "Job work";
+    if (top.startsWith("challan:")) return "Challan";
     if (top.startsWith("edit:")) return "Edit job work";
   }
   if (path === "/masters") {

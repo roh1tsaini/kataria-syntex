@@ -1,6 +1,11 @@
 import { createDevInstance } from "../../scripts/dev-mode/api";
+import type { JobWorkLotsPage } from "@kataria-syntex/shared/job-work-flow";
 import { describe, expect, test } from "bun:test";
-import { addChallanType, createSampleApi } from "../fixtures/sample-api";
+import {
+  addChallanType,
+  createSampleApi,
+  createSampleInstance,
+} from "../fixtures/sample-api";
 
 const json = (body: unknown) => ({
   headers: { "Content-Type": "application/json" },
@@ -1198,5 +1203,60 @@ describe("job work flow end-to-end (test API)", () => {
     for (const item of saved) {
       expect(allRows.some((r) => r.id === item.id)).toBe(true);
     }
+  });
+});
+
+describe("job work lots date range (test API)", () => {
+  test("reads, counts and pages only the lots sent between two days", async () => {
+    const { app, flow } = createSampleInstance();
+    const read = async (query: string) =>
+      (await (
+        await app.request(`/api/job-work/lots?company=test-company${query}`)
+      ).json()) as JobWorkLotsPage;
+    const before = await read("");
+    for (const date of ["2031-03-31", "2031-04-01", "2031-04-30"])
+      flow.saveRecord(
+        {
+          revision: null,
+          reason: "",
+          fields: {
+            companyId: "test-company",
+            date,
+            jobWorkerId: "test-worker",
+            jobWorkerName: "Surat Dye Works",
+            makeChallan: false,
+            typeId: null,
+            lots: Array.from({ length: 30 }, (_, index) => ({
+              key: `${date}-${index}`,
+              denier: "150/48",
+              boxes: [{ key: `${date}-box-${index}`, cones: "1" }],
+            })),
+          },
+        },
+        null,
+      );
+
+    const range = "&first=2031-04-01&last=2031-04-30";
+    const page = await read(range);
+    expect(page.summary).toMatchObject({
+      count: 60,
+      outCount: 60,
+      total: before.summary.total + 90,
+      openTotal: before.summary.openTotal + 90,
+    });
+    expect(page.lots).toHaveLength(50);
+    const cursor = encodeURIComponent(JSON.stringify(page.next));
+    const rest = await read(`${range}&cursor=${cursor}`);
+    expect(rest.lots).toHaveLength(10);
+    expect(rest.next).toBeNull();
+    expect(
+      new Set([...page.lots, ...rest.lots].map((lot) => lot.date)),
+    ).toEqual(new Set(["2031-04-30", "2031-04-01"]));
+    expect((await read("&first=2031-04-30&last=2031-04-01")).lots).toEqual([]);
+
+    const otherRange = await app.request(
+      `/api/job-work/lots?company=test-company&first=2031-04-02&cursor=${cursor}`,
+    );
+    expect(otherRange.status).toBe(400);
   });
 });

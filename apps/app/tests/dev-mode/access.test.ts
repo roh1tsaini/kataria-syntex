@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { NO_ACCESS, type StaffAccess } from "@kataria-syntex/shared/access";
 import type { HistoryPage } from "@kataria-syntex/shared/history";
 import type { ManagedUser } from "@kataria-syntex/shared/users";
@@ -146,5 +146,46 @@ describe("Dev mode users", () => {
         `${method} ${path} 403`,
       );
     }
+  });
+});
+
+describe("Dev mode Logs date range", () => {
+  afterEach(() => setSystemTime());
+
+  test("reads days in India and pages within them", async () => {
+    const api = createDevInstance().app;
+    const addAt = async (at: string, index: number) => {
+      setSystemTime(new Date(at));
+      const added = await send(api, "/api/users", "POST", {
+        ...person,
+        name: `Person ${index}`,
+        phone: `98765 ${String(10000 + index)}`,
+      });
+      expect(added.status).toBe(200);
+    };
+    // The India day turns at 18:30:00Z.
+    await addAt("2026-12-29T18:29:59.999Z", 0);
+    for (let index = 1; index <= 51; index++)
+      await addAt("2026-12-29T18:30:00.000Z", index);
+    await addAt("2026-12-30T18:30:00.000Z", 52);
+
+    const day = "?first=2026-12-30&last=2026-12-30";
+    const page = await history(api, day);
+    expect(page.items).toHaveLength(50);
+    const rest = await history(api, `${day}&cursor=${page.nextCursor}`);
+    expect(rest.items).toHaveLength(1);
+    expect(rest.nextCursor).toBeNull();
+    const earlier = await history(api, "?last=2026-12-29");
+    expect(earlier.items.map((entry) => entry.title)).toEqual([
+      "User Person 0",
+    ]);
+    const later = await history(api, "?first=2026-12-31");
+    expect(later.items.map((entry) => entry.title)).toEqual(["User Person 52"]);
+    expect(
+      (await history(api, "?first=2026-12-31&last=2026-12-30")).items,
+    ).toEqual([]);
+    expect((await api.request("/api/history?first=2026-12-32")).status).toBe(
+      400,
+    );
   });
 });

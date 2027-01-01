@@ -1993,6 +1993,43 @@
     font-weight: 400;
     letter-spacing: normal;
   }
+  /* A title with a number that can be changed: the whole title is its button,
+     a full touch target tall. */
+  .mobile-shell-header .shell-page-topic[data-edit="true"] {
+    position: relative;
+    min-height: var(--touch-min);
+    overflow: visible;
+  }
+  .shell-page-topic-edit {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    pointer-events: auto;
+  }
+  .shell-page-topic-edit:focus-visible {
+    outline: var(--focus-outline-w) solid var(--ring);
+  }
+  .shell-page-topic-number {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    white-space: pre;
+  }
+  .shell-page-topic-number > span {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .shell-page-topic-number[data-part="which"] > .heading-which,
+  .shell-page-topic-number[data-part="head"] > span:first-child {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
   /* The leaving copy of a crossfade shares the one grid cell with the incoming
      label, so the header stays steady while only the words change. */
   .mobile-shell-header .shell-page-topic-label-leaving {

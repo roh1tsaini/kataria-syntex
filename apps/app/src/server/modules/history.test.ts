@@ -1327,6 +1327,23 @@ describe("reading History", () => {
       expect(query).toContain(part);
   });
 
+  test("reads a day as midnight to midnight in India", async () => {
+    setSystemTime(now);
+    const fixture = historyDatabase("user-ravi", () => []);
+    await listHistory(fixture.db, {
+      first: "2026-12-20",
+      last: "2026-12-21",
+    });
+    const [query] = fixture.queries;
+    // 18:30:00Z on the 19th starts the 20th; 18:30:00Z on the 21st is the 22nd.
+    expect(query).toContain(
+      "`change_history`.`at` >= '2026-12-19T18:30:00.000Z'",
+    );
+    expect(query).toContain(
+      "`change_history`.`at` <= '2026-12-21T18:29:59.999Z'",
+    );
+  });
+
   test("refuses a cursor it did not write", async () => {
     const fixture = historyDatabase("user-ravi");
     await expect(

@@ -65,7 +65,8 @@ function setup(transport: NonNullable<PlatformAdapter["transport"]>) {
     writeToken: async () => {},
     onNetworkChange: () => () => {},
     transport,
-    printDocument: async () => {},
+    printPdf: async () => {},
+    sharePdf: async () => "done",
   });
 }
 

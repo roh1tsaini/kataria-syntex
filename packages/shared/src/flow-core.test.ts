@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { jobWorkLotsQuerySchema } from "./job-work-flow";
 import {
   computeAvailableRejects,
   computeLotState,
@@ -581,5 +582,16 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
     expect(grouped[1]?.colorLabel).toBe("");
     expect(grouped[1]?.totalCones).toBe(25);
     expect(grouped[1]?.totalKg).toBeNull();
+  });
+});
+
+describe("job work lots date range", () => {
+  test("takes two optional days and refuses a day that does not exist", () => {
+    const query = { company: "firm", first: "2026-04-01", last: "2026-04-30" };
+    expect(jobWorkLotsQuerySchema.parse(query)).toMatchObject(query);
+    for (const bad of [{ first: "2026-13-01" }, { last: "30/04/2026" }])
+      expect(
+        jobWorkLotsQuerySchema.safeParse({ company: "firm", ...bad }).success,
+      ).toBe(false);
   });
 });

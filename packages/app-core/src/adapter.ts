@@ -36,6 +36,22 @@ type DesktopTransport = (
   headers: Record<string, string>;
 }>;
 
+/** A finished PDF as a host needs it: a name to show, a file name ending in
+ *  `.pdf`, its paper and its bytes. */
+export type HostPdf = {
+  title: string;
+  fileName: string;
+  paper: PrintPaper;
+  bytes: Uint8Array<ArrayBuffer>;
+};
+
+/** Where a host can send a PDF: its own share sheet, the app's WhatsApp tab or
+ *  a file on this device. */
+export type PdfShareTarget = "system" | "whatsapp" | "save";
+
+/** `cancelled` when the person closed the share sheet or the save dialog. */
+export type PdfShareResult = "done" | "cancelled";
+
 export interface PlatformAdapter {
   host: Host;
   /** Absolute API origin, "" for same-origin web and the Vite dev proxy. */
@@ -56,11 +72,10 @@ export interface PlatformAdapter {
   fetchCredentials?: RequestCredentials;
   /** Platform identification and any credentials needed by this transport. */
   requestHeaders?(): Promise<Record<string, string>>;
-  /**
-   * Opens the host print dialog for an app-generated, self-contained HTML
-   * document laid out for `paper` (A5 portrait when omitted).
-   */
-  printDocument(html: string, title: string, paper?: PrintPaper): Promise<void>;
+  /** Opens the host print dialog for a PDF, on the PDF's own paper size. */
+  printPdf(file: HostPdf): Promise<void>;
+  /** Sends a PDF to one of the targets this host offers. */
+  sharePdf(file: HostPdf, target: PdfShareTarget): Promise<PdfShareResult>;
 }
 
 let adapter: PlatformAdapter | null = null;
@@ -76,10 +91,13 @@ export function core(): PlatformAdapter {
   return adapter;
 }
 
-export function printDocument(
-  html: string,
-  title: string,
-  paper?: PrintPaper,
-): Promise<void> {
-  return core().printDocument(html, title, paper);
+export function printPdf(file: HostPdf): Promise<void> {
+  return core().printPdf(file);
+}
+
+export function sharePdf(
+  file: HostPdf,
+  target: PdfShareTarget,
+): Promise<PdfShareResult> {
+  return core().sharePdf(file, target);
 }

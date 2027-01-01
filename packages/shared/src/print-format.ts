@@ -5,17 +5,6 @@
  */
 import { PACK_TYPE_LABELS, type PackType } from "./challan-core";
 
-/** Escapes text for HTML element content and quoted attribute values. */
-export function escapeHtml(value: string | number | null | undefined): string {
-  return String(value ?? "").replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        char
-      ] ?? char,
-  );
-}
-
 /** Paper weights always show three decimals ("36.650"), like the real pads. */
 export function printKg(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value))
@@ -103,16 +92,4 @@ export function joinFilled(
     .map((part) => part?.trim() ?? "")
     .filter(Boolean)
     .join(separator);
-}
-
-/**
- * Shared document head: script-free, no remote resources, light paper colors
- * from the system palette so screen themes never reach the printout.
- */
-export function printDocumentShell(
-  title: string,
-  css: string,
-  body: string,
-): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${escapeHtml(title)}</title><style>*{box-sizing:border-box}html,body{margin:0;padding:0;color:CanvasText;background:Canvas}body{font-family:Arial,Helvetica,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:none;text-size-adjust:none}p,h1,h2,h3{margin:0}${css}</style></head><body>${body}</body></html>`;
 }

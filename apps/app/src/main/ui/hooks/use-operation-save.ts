@@ -28,6 +28,8 @@ type SaveIntent = {
   reference: StockOperationReference;
   write: () => Promise<{ id: string }>;
   onSaved: () => void;
+  /** Shows a refusal where it belongs in the form. True when it did. */
+  onRefused?: (error: unknown) => boolean;
   /**
    * The signed-in user this save belongs to, never an auth-version bump. The
    * server keys its receipt on `stock_operations(user_id, id)`, so an
@@ -142,6 +144,7 @@ export function createOperationSaveController({
     // stays and the second write keeps `unresolvedWrite` set.
     if (settled && !unresolvedWrite) {
       drop(intent);
+      if (intent.onRefused?.(error)) return;
       notify.error("Could not save", { description: friendlyError(error) });
       return;
     }
@@ -202,6 +205,7 @@ export function createOperationSaveController({
       reference: StockOperationReference,
     ) => Promise<{ id: string }>,
     onSaved: () => void,
+    onRefused?: (error: unknown) => boolean,
   ) {
     if (running) return;
     if (pending) {
@@ -216,6 +220,7 @@ export function createOperationSaveController({
       reference,
       write: () => send(body, reference),
       onSaved,
+      onRefused,
       userId: readUserId(),
     };
     pending = intent;

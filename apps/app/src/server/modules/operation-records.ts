@@ -64,7 +64,7 @@ import {
 import type { OperationRecord } from "./operation-register-rules";
 import { challanChanges, challanHistory } from "./challan-history";
 import { lockDraftForConversion } from "./challan-drafts";
-import { takeChallanNumber } from "./challan-types";
+import { claimChallanNumber } from "./challan-numbers";
 import { bumpReservedCounterPast, takeReservedCounter } from "./flow-counters";
 import { historyActor, recordHistory, type HistoryRecord } from "./history";
 import { jobWorkHistory, jobWorkTitle } from "./job-work-history";
@@ -487,7 +487,8 @@ export function saveOperationRecord(
         const company = input.fields.companyId;
         await lockOperationCompany(tx, company);
         const draftId = save.input.draftId ?? null;
-        if (draftId && id !== null) {
+        // A draft has no number of its own, so it always takes the next one.
+        if (draftId && (id !== null || input.typedNumber)) {
           throw new RegisterError("invalid_request", 400);
         }
         const draft = draftId
@@ -625,15 +626,18 @@ export function saveOperationRecord(
           });
         }
 
-        const numbered =
-          old ??
-          (await takeChallanNumber(
-            tx,
-            company,
-            fields.typeId,
-            fields.challanType,
-            fields.date,
-          ));
+        // What a saved challan does and which type it is stay fixed.
+        if (old && old.typeId !== fields.typeId)
+          throw new RegisterError("operation_challan_reason_required", 400);
+        const numbered = await claimChallanNumber(tx, {
+          company,
+          recordId,
+          typeId: fields.typeId,
+          challanType: fields.challanType,
+          date: fields.date,
+          typed: input.typedNumber,
+          previous: old,
+        });
         record = buildChallanRecord(
           {
             ...save.input,

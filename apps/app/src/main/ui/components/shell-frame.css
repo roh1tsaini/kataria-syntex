@@ -299,6 +299,25 @@
   font-size: var(--text-page);
 }
 
+/* A number in a title that can be changed. It reads as plain heading text until
+   it is pressed (`challan-number.css`). */
+.number-title {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  white-space: nowrap;
+}
+.number-box {
+  position: relative;
+  z-index: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The slash and the number or name after it (`New challan / JW-1`), quieter
    than what the page is. */
 .heading-which {

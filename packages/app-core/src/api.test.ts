@@ -36,7 +36,8 @@ function configure(fetchImpl: typeof fetch): void {
     readToken: async () => null,
     writeToken: async () => {},
     onNetworkChange: () => () => {},
-    printDocument: async () => {},
+    printPdf: async () => {},
+    sharePdf: async () => "done",
   });
   globalThis.fetch = fetchImpl;
 }

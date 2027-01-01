@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures/app";
+import { expect, test, showDetails } from "./fixtures/app";
 
 /**
  * A box table is one grid. A lot detail, a heading or a box field that starts
@@ -107,6 +107,7 @@ test("every lot detail, heading and box field stands on the table's columns", as
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/challans");
   await page.getByRole("button", { name: /^Details for DC1-1/ }).click();
+  await showDetails(page.locator("[data-work-page]:visible").last());
   await expect(
     page.locator(".br-saved-table .br-lot-value").first(),
   ).toBeVisible();

@@ -13,6 +13,8 @@
     "./adapter": "./src/adapter.ts",
     "./api": "./src/api.ts",
     "./data-caches": "./src/data-caches.ts",
+    "./date-range": "./src/date-range.ts",
+    "./day-part": "./src/day-part.ts",
     "./errors": "./src/errors.ts",
     "./format-date": "./src/format-date.ts",
     "./id": "./src/id.ts",

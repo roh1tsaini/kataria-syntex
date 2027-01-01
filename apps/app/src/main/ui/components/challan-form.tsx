@@ -56,6 +56,7 @@ import {
 } from "@/lib/challan-types";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
+import { useChallanNumber } from "@/ui/hooks/use-challan-number";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -1257,6 +1258,19 @@ export function ChallanForm({
     [],
   );
 
+  const saveLatest = useRef<(print: boolean) => void>(() => {});
+  const number = useChallanNumber({
+    companyId,
+    // A draft has no number until it is saved as a challan.
+    type: draftRecord ? null : chosenType,
+    typeKey: typeId,
+    date,
+    saved: initialDraft,
+    part: initialDraft ? "head" : "which",
+    disabled: locked || draftSaving,
+    onResume: (print) => saveLatest.current(print),
+  });
+
   // Build snapshot for discard guard (ignore live returnedLots/progress metadata).
   const snapshot = useMemo(
     () => [
@@ -1280,6 +1294,7 @@ export function ChallanForm({
           }))
         : customRows,
       reason,
+      number.typed,
     ],
     [
       challanType,
@@ -1292,6 +1307,7 @@ export function ChallanForm({
       deliveryGroups,
       customRows,
       reason,
+      number.typed,
     ],
   );
   const [baseline, setBaseline] = useState<unknown[] | null>(
@@ -1756,6 +1772,7 @@ export function ChallanForm({
     const print = printAfterSave.current;
     printAfterSave.current = false;
     if (locked || draftSaving) return;
+    if (number.holdSave(print)) return;
     const nextHeader: {
       date?: string;
       partyId?: string;
@@ -1885,6 +1902,7 @@ export function ChallanForm({
         revision: initialDraft?.revision ?? null,
         reason,
         finishOrderIds,
+        ...(number.typed ? { typedNumber: number.typed } : {}),
         ...(draftRecord ? { draftId: draftRecord.id } : {}),
       },
       async (body, reference) => {
@@ -1919,8 +1937,15 @@ export function ChallanForm({
         });
         if (print && savedId) onPrintSaved?.(savedId);
       },
+      number.refused,
     );
   };
+  useLayoutEffect(() => {
+    saveLatest.current = (print) => {
+      printAfterSave.current = print;
+      handleSubmit();
+    };
+  });
 
   useEnterToNext(formRef);
 
@@ -1959,10 +1984,10 @@ export function ChallanForm({
     isGroupBlankStandalone(deliveryGroups[0]);
   const visibleDeliveryGroups = hideBlankStarterCard ? [] : deliveryGroups;
   const formTitle = initialDraft
-    ? slashTitle(initialDraft.challanNo, "Edit")
+    ? slashTitle(number.shown ?? initialDraft.challanNo, "Edit")
     : draftRecord
       ? "Edit challan draft"
-      : slashTitle("New challan", chosenType?.nextChallanNo ?? "…");
+      : slashTitle("New challan", number.shown ?? "…");
 
   if (holdingFormFrame) {
     return (
@@ -1981,6 +2006,7 @@ export function ChallanForm({
       id="challan-form"
       width="wide"
       title={formTitle}
+      titleNumber={number.titleNumber}
       onBack={requestBack}
       backDisabled={locked || draftSaving}
       actionsClassName="form-page-actions"
@@ -2027,6 +2053,7 @@ export function ChallanForm({
         </>
       }
     >
+      {number.dialog}
       {dialog}
       <form
         ref={formRef}

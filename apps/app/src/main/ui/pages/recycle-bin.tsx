@@ -20,9 +20,9 @@ import { fmtDay, fmtRelative } from "@kataria-syntex/shared/format";
 import type { RecycleBinCriteria } from "@kataria-syntex/shared/recycle-bin";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { rangeDays, type DateRange } from "@kataria-syntex/app-core/date-range";
+import { indiaDayEnd, indiaDayStart } from "@kataria-syntex/shared/india-time";
 import {
-  registerPeriodActive,
-  registerPeriodBounds,
   type RecycleFilters,
   type RecycleSortKey,
   type RegisterSort,
@@ -55,8 +55,6 @@ import {
 } from "@/ui/components/register-card";
 import {
   RegisterFilterField,
-  RegisterPeriodFilterField,
-  registerPeriodLabel,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -86,7 +84,7 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 
-const EMPTY_FILTERS: RecycleFilters = { period: "all", deadline: "all" };
+const EMPTY_FILTERS: RecycleFilters = { deadline: "all" };
 const DEFAULT_SORT: RegisterSort<RecycleSortKey> = {
   key: "deletedAt",
   direction: "desc",
@@ -427,28 +425,12 @@ const RecycleTableList = memo(function RecycleTableList({
   );
 });
 
-function periodIsoBounds(period: RecycleFilters["period"]) {
-  const bounds = registerPeriodBounds(period);
-  if (!bounds) return {};
-  const boundary = (day: string, end: boolean) => {
-    if (!day) return undefined;
-    const [year, month, date] = day.split("-").map(Number);
-    if (!year || !month || !date) return undefined;
-    return new Date(
-      year,
-      month - 1,
-      date,
-      end ? 23 : 0,
-      end ? 59 : 0,
-      end ? 59 : 0,
-      end ? 999 : 0,
-    ).toISOString();
-  };
-  const deletedAfter = boundary(bounds.first, false);
-  const deletedBefore = boundary(bounds.last, true);
+/** The moments a range of India days covers, as deletion times are stored. */
+function deletedBounds(range: DateRange) {
+  const days = rangeDays(range);
   return {
-    ...(deletedAfter ? { deletedAfter } : {}),
-    ...(deletedBefore ? { deletedBefore } : {}),
+    ...(days?.first ? { deletedAfter: indiaDayStart(days.first) } : {}),
+    ...(days?.last ? { deletedBefore: indiaDayEnd(days.last) } : {}),
   };
 }
 
@@ -466,17 +448,18 @@ export function RecycleBinPage() {
     "/recycle-bin:filters",
     EMPTY_FILTERS,
   );
+  const [range, setRange] = useRestartState<DateRange>(
+    "/recycle-bin:range",
+    "all",
+  );
   const [sort, setSort] = useRestartState("/recycle-bin:sort", DEFAULT_SORT);
   const [restoringId, setRestoringId] = useState<string | null>(null);
-  const periodBounds = useMemo(
-    () => periodIsoBounds(filters.period),
-    [filters.period],
-  );
+  const rangeBounds = useMemo(() => deletedBounds(range), [range]);
   const criteria: RecycleBinCriteria = useMemo(
     () => ({
       company: companyId ?? "",
       ...(deferredSearch.trim() ? { q: deferredSearch.trim() } : {}),
-      ...periodBounds,
+      ...rangeBounds,
       deadline: filters.deadline,
       sort: sort.key,
       direction: sort.direction,
@@ -484,7 +467,7 @@ export function RecycleBinPage() {
     [
       companyId,
       deferredSearch,
-      periodBounds,
+      rangeBounds,
       filters.deadline,
       sort.key,
       sort.direction,
@@ -569,8 +552,9 @@ export function RecycleBinPage() {
   );
 
   const viewKey = useMemo(
-    () => JSON.stringify([companyId, deferredSearch.trim(), filters, sort]),
-    [companyId, deferredSearch, filters, sort],
+    () =>
+      JSON.stringify([companyId, deferredSearch.trim(), range, filters, sort]),
+    [companyId, deferredSearch, range, filters, sort],
   );
   const phone = useFormFactor();
   const presentation = phone ? "cards" : "table";
@@ -596,18 +580,8 @@ export function RecycleBinPage() {
       total={summary?.count ?? rows.length}
     />
   );
-  const activeFilters = [
-    ...(registerPeriodActive(filters.period)
-      ? [
-          {
-            key: "period",
-            label: `Deleted: ${registerPeriodLabel(filters.period)}`,
-            onRemove: () =>
-              setFilters((current) => ({ ...current, period: "all" })),
-          },
-        ]
-      : []),
-    ...(filters.deadline !== "all"
+  const activeFilters =
+    filters.deadline !== "all"
       ? [
           {
             key: "deadline",
@@ -616,10 +590,10 @@ export function RecycleBinPage() {
               setFilters((current) => ({ ...current, deadline: "all" })),
           },
         ]
-      : []),
-  ];
+      : [];
   const clearAll = () => {
     setSearch("");
+    setRange("all");
     setFilters(EMPTY_FILTERS);
   };
 
@@ -703,6 +677,11 @@ export function RecycleBinPage() {
               filters={activeFilters}
               onClearFilters={() => setFilters(EMPTY_FILTERS)}
               onClearAll={clearAll}
+              range={{
+                label: "Deleted date",
+                value: range,
+                onChange: setRange,
+              }}
               noun={DELETED_NOUN}
               // The note is static policy copy, so it stays mounted in every
               // state and the card keeps its place when data lands.
@@ -713,13 +692,6 @@ export function RecycleBinPage() {
                 </div>
               }
             >
-              <RegisterPeriodFilterField
-                label="Deleted date"
-                value={filters.period}
-                onChange={(period) =>
-                  setFilters((current) => ({ ...current, period }))
-                }
-              />
               <RegisterFilterField
                 label="Listed until"
                 value={filters.deadline}

@@ -57,6 +57,18 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Hands a shared PDF to the app the person picked. Not exported:
+             reading needs the one-file grant that goes out with the share. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.pdfshare"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/pdf_share_paths" />
+        </provider>
     </application>
 
     <!-- Permissions -->

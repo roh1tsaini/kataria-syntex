@@ -161,14 +161,14 @@ test("selecting a chip narrows the list and count line without changing chip cou
   await expect(deliveryChip).toHaveAttribute("aria-pressed", "true");
 
   if (!isMobile) {
-    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    // The chips choose the type, and the date has its own control, so there
+    // is nothing left for a Filters menu.
     await expect(
-      page.getByRole("menuitem", { name: /^Challan type:/ }),
+      page.getByRole("button", { name: "Filters", exact: true }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("menuitem", { name: /^Challan date:/ }),
+      page.getByRole("button", { name: /^Challan date:/ }),
     ).toBeVisible();
-    await page.keyboard.press("Escape");
 
     await page
       .getByRole("searchbox", { name: "Search challan entries" })

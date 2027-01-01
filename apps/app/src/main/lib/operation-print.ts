@@ -1,15 +1,16 @@
 /**
- * Print actions for saved challans: load the firm, party and shade masters,
- * map the record into its view model and hand the document to the host print
- * dialog. The same HTML prints on web, desktop and Android.
+ * Saved challans as PDFs: load the firm, party and shade masters, map the
+ * record into its view model and draw it. Viewing, printing and sharing all
+ * take this one file, so what is seen is what prints on every shell.
  */
-import { printDocument } from "@kataria-syntex/app-core/adapter";
+import { printPdf } from "@kataria-syntex/app-core/adapter";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import { useMasters } from "@/store/masters";
-import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
+import type { DeliveryChallanView } from "@kataria-syntex/shared/challan-paper";
+import { safeFileStem } from "@kataria-syntex/shared/file-name";
 import {
   colorMap,
   deliveryChallanView,
@@ -19,6 +20,7 @@ import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { challanTypesQuery } from "./challan-types";
 import { appQueryClient, registerAccountKey } from "./query";
 import { masterListQuery } from "./masters-api";
+import { CHALLAN_SHEET, type PdfFile } from "./pdf/pdf-file";
 
 async function masters(kind: MasterKind): Promise<MasterRecord[]> {
   const account = registerAccountKey(useAuth.getState().user);
@@ -80,10 +82,22 @@ function savedPartyMaster(
   };
 }
 
-export async function printChallanRecord(
+/** The drawing code and its PDF library load with the first challan. */
+async function challanFile(view: DeliveryChallanView): Promise<PdfFile> {
+  const { challanPdf } = await import("./pdf/challan-pdf");
+  const title = `${view.title} ${view.number}`;
+  return {
+    title,
+    fileName: `${safeFileStem(title)}.pdf`,
+    ...CHALLAN_SHEET,
+    bytes: await challanPdf(view),
+  };
+}
+
+export async function challanRecordPdf(
   record: ChallanRecord,
   options: { triplicate?: boolean } = {},
-): Promise<void> {
+): Promise<PdfFile> {
   const [companies, parties, colors, terms] = await Promise.all([
     masters("company"),
     masters("party"),
@@ -108,21 +122,17 @@ export async function printChallanRecord(
     },
     { triplicate: options.triplicate },
   );
-  await printDocument(
-    deliveryChallanHtml(view),
-    `${record.typeName} ${record.challanNo}`,
-    "a5-landscape",
-  );
+  return challanFile(view);
 }
 
 /**
- * Prints a new `job_work` record using the shared A5 two-up challan layout,
- * grouped by lot. Refuses "No challan" records.
+ * A `job_work` record in the shared A5 two-up challan layout, grouped by lot.
+ * Refuses "No challan" records.
  */
-export async function printJobWorkRecord(
+export async function jobWorkRecordPdf(
   record: JobWorkRecord,
   options: { triplicate?: boolean } = {},
-): Promise<void> {
+): Promise<PdfFile> {
   if (!record.makeChallan || !record.challanNo) {
     throw new Error("no_challan");
   }
@@ -150,9 +160,19 @@ export async function printJobWorkRecord(
     },
     { triplicate: options.triplicate },
   );
-  await printDocument(
-    deliveryChallanHtml(view),
-    `${record.typeName} ${record.challanNo}`,
-    "a5-landscape",
-  );
+  return challanFile(view);
+}
+
+export async function printChallanRecord(
+  record: ChallanRecord,
+  options: { triplicate?: boolean } = {},
+): Promise<void> {
+  await printPdf(await challanRecordPdf(record, options));
+}
+
+export async function printJobWorkRecord(
+  record: JobWorkRecord,
+  options: { triplicate?: boolean } = {},
+): Promise<void> {
+  await printPdf(await jobWorkRecordPdf(record, options));
 }

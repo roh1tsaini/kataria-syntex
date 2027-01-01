@@ -74,7 +74,9 @@ test("manual code approval grants the waiting device", async ({
     page.getByText(`${DEV_LOGIN.deviceLabel} · Desktop app`, { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Signs in as", { exact: true })).toBeVisible();
-  await expect(page.getByText("Test user", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("definition").getByText("Test user", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Expires", { exact: true })).toBeVisible();
   const submit = page.getByRole("button", {
     name: "Approve device",

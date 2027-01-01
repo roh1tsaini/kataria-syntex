@@ -1,4 +1,4 @@
-import { enum as zEnum, object, string } from "zod";
+import { enum as zEnum, iso, object, string } from "zod";
 import type { output as ZodOutput } from "zod";
 import { ACCESS_AREAS } from "./access";
 
@@ -49,6 +49,9 @@ export const historyQuerySchema = object({
   company: string().trim().min(1).max(36).optional(),
   /** Matches the title and the person's name. */
   q: string().trim().max(100).optional(),
+  /** Days in India the change was made, both included. */
+  first: iso.date().optional(),
+  last: iso.date().optional(),
   cursor: string().max(120).optional(),
 });
 export type HistoryQuery = ZodOutput<typeof historyQuerySchema>;

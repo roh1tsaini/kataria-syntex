@@ -311,6 +311,11 @@ export async function closeWork(page: Page): Promise<void> {
     .click();
 }
 
+/** A challan opens on its paper; its figures, facts and tables are one tap on. */
+export async function showDetails(view: Locator): Promise<void> {
+  await view.getByRole("button", { name: "Details", exact: true }).click();
+}
+
 /** One figure in the Summary at the foot of a challan form. */
 export function challanTotal(
   form: Locator,

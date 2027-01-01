@@ -26,6 +26,7 @@ import {
   qualities,
   tareItems,
 } from "../db/schema";
+import { releaseChallanNumbers } from "../modules/challan-numbers";
 import { purgeInBatches, type Database } from "./db";
 
 /** Challans, or shared records, removed in one run. The rest wait a day. */
@@ -82,6 +83,8 @@ async function purgeChallans(db: Database, cutoff: string): Promise<number> {
     await db.delete(jobWorkLots).where(inArray(jobWorkLots.id, lotIds));
   }
   await db.delete(deliveryLines).where(inArray(deliveryLines.recordId, ids));
+  // Only now is a deleted challan's number free again.
+  await releaseChallanNumbers(db, ids);
   await db.delete(operationRecords).where(inArray(operationRecords.id, ids));
   return ids.length;
 }

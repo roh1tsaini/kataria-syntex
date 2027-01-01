@@ -13,6 +13,7 @@ import {
   operationDeleteSchema,
   roundKg,
   stockOperationReferenceSchema,
+  typedChallanNumberSchema,
   type ChallanDraftRecord,
   type ChallanDraftSave,
   type ChallanRecord,
@@ -40,8 +41,8 @@ import {
   RegisterError,
 } from "../../src/server/modules/operation-register-rules.ts";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
-import { canView } from "@kataria-syntex/shared/access";
-import type { DevChallanTypes } from "./challan-types.ts";
+import { canEdit, canView } from "@kataria-syntex/shared/access";
+import type { DevChallanTypes, DevPrintedChallan } from "./challan-types.ts";
 import type { DevRecords } from "./records.ts";
 
 const DAY = 86_400_000;
@@ -244,6 +245,24 @@ export function devOperationRegisters(
     records.set(record.id, { kind: "challan", record, deletedAt });
   }
 
+  /** Every numbered challan of a firm, until the Recycle bin lets it go. */
+  function heldNumbers(company: string): DevPrintedChallan[] {
+    const cutoff = recycleCutoff();
+    return [...records.values(), ...(getFlow?.()?.allRecords(company) ?? [])]
+      .filter(
+        ({ record, deletedAt }) =>
+          record.companyId === company && (!deletedAt || deletedAt > cutoff),
+      )
+      .map(({ record, deletedAt }) => ({
+        id: record.id,
+        typeId: record.typeId,
+        challanNo: record.challanNo,
+        date: record.date,
+        name: "partyName" in record ? record.partyName : record.jobWorkerName,
+        deleted: deletedAt !== null,
+      }));
+  }
+
   function activeRecords(company: string): ChallanRecord[] {
     const out: ChallanRecord[] = [];
     for (const row of records.values()) {
@@ -269,7 +288,7 @@ export function devOperationRegisters(
   }
   app.onError((error, c) => {
     if (error instanceof RegisterError) {
-      return c.json({ error: error.code }, error.status);
+      return c.json({ error: error.code, ...error.detail }, error.status);
     }
     throw error;
   });
@@ -681,15 +700,37 @@ export function devOperationRegisters(
     const company = parsed.data.companyId;
     if (!data.companies.some((row) => row.id === company))
       return c.json({ error: "not_found" }, 404);
-    const saved = types.save(parsed.data, id, (typeId) => [
-      ...[...records.values()].flatMap((row) =>
-        row.record.typeId === typeId ? [row.record] : [],
-      ),
-      ...(getFlow?.()?.allRecords(company) ?? []).flatMap((row) =>
-        row.record.typeId === typeId ? [row.record] : [],
-      ),
-    ]);
-    return c.json(saved, id ? 200 : 201);
+    return c.json(types.save(parsed.data, id), id ? 200 : 201);
+  });
+
+  app.get(`${path}/types/:id/number`, (c) => {
+    const query = z
+      .object({
+        company: z.string().min(1),
+        date: z.iso.date(),
+        number: z.coerce.number().pipe(typedChallanNumberSchema.shape.number),
+        record: z.string().min(1).optional(),
+      })
+      .safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "invalid_request" }, 400);
+    const { company, record, ...typed } = query.data;
+    const type = types
+      .list(company)
+      .find((entry) => entry.id === c.req.param("id"));
+    if (
+      type &&
+      !canEdit(
+        data.user,
+        type.challanType === "job_work" ? "job_work" : "challans",
+      )
+    )
+      return c.json({ error: "not_found" }, 404);
+    return c.json(
+      types.check(company, c.req.param("id"), {
+        ...typed,
+        record: record ?? null,
+      }),
+    );
   });
 
   app.delete(`${path}/types/:id`, (c) => {
@@ -749,7 +790,8 @@ export function devOperationRegisters(
           throw new RegisterError("not_found", 404);
         }
         const draftId = input.draftId ?? null;
-        if (draftId && pathId !== undefined) {
+        // A draft has no number of its own, so it always takes the next one.
+        if (draftId && (pathId !== undefined || input.typedNumber)) {
           throw new RegisterError("invalid_request", 400);
         }
         const draft = draftId ? drafts.get(draftId) : null;
@@ -779,6 +821,17 @@ export function devOperationRegisters(
                 ),
               )
             : new Set(),
+        });
+        if (previous && previous.typeId !== fields.typeId)
+          throw new RegisterError("operation_challan_reason_required", 400);
+        const numbered = types.claim({
+          company: fields.companyId,
+          recordId: id,
+          typeId: fields.typeId,
+          challanType: fields.challanType,
+          date: fields.date,
+          typed: input.typedNumber,
+          previous,
         });
         const flow = getFlow?.() ?? null;
         const autoLotByKey = new Map<string, string>();
@@ -841,13 +894,7 @@ export function devOperationRegisters(
           previous,
           id,
           now,
-          previous ??
-            types.take(
-              fields.companyId,
-              fields.typeId,
-              fields.challanType,
-              fields.date,
-            ),
+          numbered,
         );
         if (fields.challanType === "delivery" && flow) {
           flow.syncDeliveryChallan(
@@ -859,6 +906,7 @@ export function devOperationRegisters(
             now,
           );
         }
+        numbered.commit();
         change(record, null);
         if (draftId) drafts.delete(draftId);
         return { id };
@@ -1190,6 +1238,7 @@ export function devOperationRegisters(
     app,
     recycleItems,
     listActiveRecords,
+    heldNumbers,
     consumeJobWorkDraft,
     exportState,
     replaceState,

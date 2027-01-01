@@ -109,7 +109,7 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 5      | Android secure token          | implicit | [SecureTokenPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/SecureTokenPlugin.kt)       | absent, encrypted at rest, cached in memory                                       |
 | 5      | Android local cache           | implicit | [LocalCachePlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/LocalCachePlugin.kt)         | cold, hydrated                                                                    |
 | 5      | Android keyboard insets       | implicit | [KeyboardInsetsPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/KeyboardInsetsPlugin.kt) | hidden, shown                                                                     |
-| 5      | Android document print        | implicit | [DocumentPrintPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/DocumentPrintPlugin.kt)   | idle, rendering, printing, destroyed                                              |
+| 5      | Android document print        | implicit | [DocumentPrintPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/DocumentPrintPlugin.kt)   | idle, printing, sharing, destroyed                                                |
 | 5      | Auth and QR polling UI        | implicit | [auth.tsx](src/main/ui/pages/auth.tsx)                                                                              | form, polling, approved, claimed, failed                                          |
 | 5      | Update dialog                 | derived  | [updates.ts](src/main/store/updates.ts)                                                                             | hidden, required, optional, failed                                                |
 
@@ -727,14 +727,14 @@ States: created, loading, ready, closing, destroyed.
 
 `OverlayStatus` in [types.ts](electron/whatsapp/types.ts) is `ready`, `attaching`, `no-chat`, `preview-open`, `failed`. The share pipeline that feeds it is sequential.
 
-| Stage     | What happens                                          | Status                         |
-| --------- | ----------------------------------------------------- | ------------------------------ |
-| preparing | request parsed, account chosen                        | `ready` with no files          |
-| writing   | `writeShare` renders the PDFs into a per-share folder | `ready`, queue set             |
-| waiting   | the overlay waits for an open chat                    | `no-chat` until a chat is open |
-| attaching | `setInputFiles`, then a drop fallback                 | `attaching`                    |
-| attached  | WhatsApp owns the files, delete scheduled             | `ready`                        |
-| failed    | no chat, an open preview, or a lost page              | `failed` or `preview-open`     |
+| Stage     | What happens                                         | Status                         |
+| --------- | ---------------------------------------------------- | ------------------------------ |
+| preparing | request parsed, account chosen                       | `ready` with no files          |
+| writing   | `writeShare` writes the PDFs into a per-share folder | `ready`, queue set             |
+| waiting   | the overlay waits for an open chat                   | `no-chat` until a chat is open |
+| attaching | `setInputFiles`, then a drop fallback                | `attaching`                    |
+| attached  | WhatsApp owns the files, delete scheduled            | `ready`                        |
+| failed    | no chat, an open preview, or a lost page             | `failed` or `preview-open`     |
 
 - A share replaces the previous queue and deletes the previous folder.
 - Attached folders join `pendingDeletes` and are removed after `ATTACHED_FILE_TTL_MS`.
@@ -746,7 +746,7 @@ States: created, loading, ready, closing, destroyed.
 stateDiagram-v2
   direction LR
   [*] --> Ready : share request parsed
-  Ready --> Writing : writeShare renders PDFs
+  Ready --> Writing : writeShare writes PDFs
   Writing --> Waiting : queue set, no chat open
   Writing --> Attaching : chat already open
   Waiting --> Attaching : chat opened
@@ -794,7 +794,7 @@ Failure codes are stable strings (`CODE_*`), never exception text. A failed or c
 - [SecureTokenPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/SecureTokenPlugin.kt): an encrypted token at rest plus a memory cache. `readToken` and `writeToken` are the only entry points.
 - [LocalCachePlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/LocalCachePlugin.kt): one background-thread `readAll` over `SharedPreferences.getAll()`, never a per-key round trip.
 - [KeyboardInsetsPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/KeyboardInsetsPlugin.kt): reports the keyboard's end state once per opening or closing and settles it when a dragged keyboard lands, releasing on destroy.
-- [DocumentPrintPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/DocumentPrintPlugin.kt): idle, rendering, printing, destroyed. `printingView` is the single-render guard and `pendingCall` is settled once, so a main-frame load error, a renderer crash and destroy each clear both; `handleOnDestroy` destroys the view on the main looper.
+- [DocumentPrintPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/threads/DocumentPrintPlugin.kt): idle, printing, sharing, destroyed. It takes a finished PDF. `printing` is the single-job guard and its call is settled once, by `onFinish`, a failed start, a 2 second grace after the app resumes, or destroy. A share writes one file into the `shared-pdf` cache folder, which is emptied before each share, and answers once the chooser opens.
 
 ### Auth, QR and update UI flows
 

@@ -13,7 +13,9 @@ import {
   isNotNull,
   isNull,
   gt,
+  gte,
   lt,
+  lte,
   ne,
   not,
   notInArray,
@@ -94,7 +96,7 @@ import {
 import { executeStockOperation } from "../lib/stock-operation";
 import { generateId } from "../lib/token";
 import { lockDraftForConversion } from "./challan-drafts";
-import { takeChallanNumber } from "./challan-types";
+import { claimChallanNumber, releaseChallanNumbers } from "./challan-numbers";
 import {
   bumpReservedCounterPast,
   peekReservedCounter,
@@ -955,7 +957,11 @@ export function saveJobWorkRecord(
         await lockCompany(tx, companyId);
 
         const draftId = input.draftId ?? null;
-        if (draftId && id !== null) {
+        // A draft has no number of its own, so it always takes the next one.
+        if (
+          (draftId && (id !== null || input.typedNumber)) ||
+          (input.typedNumber && !fields.makeChallan)
+        ) {
           throw new RegisterError("invalid_request", 400);
         }
         const draft = draftId
@@ -1150,22 +1156,27 @@ export function saveJobWorkRecord(
           }
         }
 
-        // A number is given once and kept; "No challan" gives it up.
+        // A challan keeps its type; "No challan" gives its number up.
         if (previous?.challanNo && fields.makeChallan) {
           if (previous.typeId !== fields.typeId)
             throw new RegisterError("invalid_request", 400);
         }
-        const numbered = !fields.makeChallan
-          ? { challanNo: null, typeName: "" }
-          : previous?.challanNo
-            ? previous
-            : await takeChallanNumber(
-                tx,
-                companyId,
-                fields.typeId ?? "",
-                "job_work",
-                fields.date,
-              );
+        const typeId = fields.typeId ?? "";
+        const numbered = fields.makeChallan
+          ? await claimChallanNumber(tx, {
+              company: companyId,
+              recordId,
+              typeId,
+              challanType: "job_work",
+              date: fields.date,
+              typed: input.typedNumber,
+              previous: previous?.challanNo
+                ? { ...previous, typeId, challanNo: previous.challanNo }
+                : null,
+            })
+          : { challanNo: null, typeName: "" };
+        if (previous?.challanNo && !fields.makeChallan)
+          await releaseChallanNumbers(tx, [recordId]);
 
         const totals = jobWorkTotals(savedLots, fields.tareItems);
         const record: JobWorkRecord = jobWorkRecordSchema.parse({
@@ -1434,6 +1445,8 @@ export async function listJobWorkLots(
     isNull(jobWorkLots.deletedAt),
     query.ids?.length ? inArray(jobWorkLots.id, query.ids) : undefined,
     query.worker ? eq(jobWorkLots.jobWorkerId, query.worker) : undefined,
+    query.first ? gte(jobWorkLots.date, query.first) : undefined,
+    query.last ? lte(jobWorkLots.date, query.last) : undefined,
     query.order
       ? exists(
           db

@@ -1,7 +1,11 @@
+import { cachedNumberParts } from "@/lib/challan-types";
 import {
   HeadingPath,
   HeadingText,
+  NumberHeading,
+  SLASH,
   slashTitle,
+  type TitleNumber,
 } from "@/ui/components/heading-text";
 import { PhoneInputSkeleton } from "@/ui/components/phone-field";
 import { Badge } from "@/ui/components/ui/badge";
@@ -91,6 +95,7 @@ import {
 } from "@/ui/components/saved-box-table";
 import { RecordFigures } from "@/ui/components/record-view";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
+import type { WorkFrame } from "@/ui/components/work-page";
 // The work page geometry this placeholder borrows rides with it, so the page
 // header and body never paint unstyled while the route chunk loads.
 import "@/ui/components/record-view.css";
@@ -723,75 +728,6 @@ function SavedBoxTableSkeleton({
   );
 }
 
-/** Challan detail placeholder matching `ChallanDetailsPage`. */
-export function ChallanDetailsSkeleton({
-  title,
-  custom = false,
-  onBack,
-}: {
-  title?: string;
-  custom?: boolean;
-  onBack: () => void;
-}) {
-  const access = useAccess("challans");
-  const tableLabel = custom ? "Items" : "Yarn";
-  const boxTable = <SavedBoxTableSkeleton label={tableLabel} />;
-  return (
-    <WorkLayerFrame
-      view
-      width="compact"
-      title={title}
-      onBack={onBack}
-      actionsClassName="job-detail-footer"
-      danger={
-        access.remove ? (
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            Delete challan
-          </Button>
-        ) : undefined
-      }
-      actions={
-        <>
-          <DisabledMoreButton label="More challan actions" />
-          {access.edit && (
-            <Button disabled>
-              <PencilLine aria-hidden />
-              Edit challan
-            </Button>
-          )}
-        </>
-      }
-    >
-      <RecordFigures
-        label="Challan figures"
-        figures={[
-          {
-            label: "Net weight",
-            value: <TextBar className="w-14" />,
-            unit: "kg",
-          },
-          { label: "Gross", value: <TextBar className="w-14" />, unit: "kg" },
-          { label: "Tare", value: <TextBar className="w-12" />, unit: "kg" },
-          { label: "Boxes", value: <TextBar className="w-8" /> },
-          { label: "Cones", value: <TextBar className="w-10" /> },
-        ]}
-      />
-      <RecordFacts
-        facts={[
-          { label: "Challan type", value: <TextBar className="w-28" /> },
-          { label: "Date", value: <TextBar className="w-20" /> },
-        ]}
-      />
-      {custom ? (
-        <RecordSection title="Items">{boxTable}</RecordSection>
-      ) : (
-        boxTable
-      )}
-    </WorkLayerFrame>
-  );
-}
-
 /** Job work detail placeholder matching `JobWorkDetails`. */
 export function JobWorkDetailsSkeleton({
   title = "Job work",
@@ -807,34 +743,6 @@ export function JobWorkDetailsSkeleton({
 }) {
   const access = useAccess("job_work");
   const showMore = makeChallan !== false;
-  const lots = record?.lots ?? [null];
-  const weighed = !record || record.totalGrossKg !== null;
-  // One lot for one order names it among the facts, not on the lot.
-  const onlyLot = record?.lots.length === 1 ? record.lots[0] : undefined;
-  const onlyOrder =
-    onlyLot?.allocations.length === 1 ? onlyLot.allocations[0] : undefined;
-  const summaryFigures = weighed
-    ? [
-        {
-          label: "Net weight",
-          value: <TextBar className="w-14" />,
-          unit: "kg",
-        },
-        { label: "Gross", value: <TextBar className="w-14" />, unit: "kg" },
-        { label: "Tare", value: <TextBar className="w-12" />, unit: "kg" },
-        { label: "Boxes", value: <TextBar className="w-8" /> },
-        { label: "Cones", value: <TextBar className="w-10" /> },
-      ]
-    : [
-        ...(record.totalLots > 1
-          ? [{ label: "Lots", value: fmtInt(record.totalLots) }]
-          : []),
-        { label: "Boxes", value: fmtInt(record.totalBoxes) },
-        {
-          label: "Cones",
-          value: record.totalCones !== null ? fmtInt(record.totalCones) : "-",
-        },
-      ];
   return (
     <WorkLayerFrame
       view
@@ -864,6 +772,50 @@ export function JobWorkDetailsSkeleton({
         ) : undefined
       }
     >
+      <JobWorkDetailsBodySkeleton makeChallan={makeChallan} record={record} />
+    </WorkLayerFrame>
+  );
+}
+
+/** What stands inside a job work view while it loads. */
+export function JobWorkDetailsBodySkeleton({
+  makeChallan,
+  record,
+}: {
+  makeChallan?: boolean;
+  record?: JobWorkRecord;
+}) {
+  const access = useAccess("job_work");
+  const lots = record?.lots ?? [null];
+  const weighed = !record || record.totalGrossKg !== null;
+  // One lot for one order names it among the facts, not on the lot.
+  const onlyLot = record?.lots.length === 1 ? record.lots[0] : undefined;
+  const onlyOrder =
+    onlyLot?.allocations.length === 1 ? onlyLot.allocations[0] : undefined;
+  const summaryFigures = weighed
+    ? [
+        {
+          label: "Net weight",
+          value: <TextBar className="w-14" />,
+          unit: "kg",
+        },
+        { label: "Gross", value: <TextBar className="w-14" />, unit: "kg" },
+        { label: "Tare", value: <TextBar className="w-12" />, unit: "kg" },
+        { label: "Boxes", value: <TextBar className="w-8" /> },
+        { label: "Cones", value: <TextBar className="w-10" /> },
+      ]
+    : [
+        ...(record.totalLots > 1
+          ? [{ label: "Lots", value: fmtInt(record.totalLots) }]
+          : []),
+        { label: "Boxes", value: fmtInt(record.totalBoxes) },
+        {
+          label: "Cones",
+          value: record.totalCones !== null ? fmtInt(record.totalCones) : "-",
+        },
+      ];
+  return (
+    <>
       <RecordFigures label="Job work figures" figures={summaryFigures} />
       <RecordFacts
         facts={[
@@ -968,7 +920,7 @@ export function JobWorkDetailsSkeleton({
           />
         </RecordSection>
       ))}
-    </WorkLayerFrame>
+    </>
   );
 }
 
@@ -1442,6 +1394,8 @@ export function ReturnSheetBodySkeleton({
 type FrameProps = {
   width: WorkPageWidth;
   title?: string;
+  /** The number the loaded page boxes in its title, so nothing moves. */
+  titleNumber?: TitleNumber;
   /** The same extra level the loaded layer names. */
   within?: string;
   description?: ReactNode;
@@ -1452,12 +1406,14 @@ type FrameProps = {
   danger?: ReactNode;
   /** The loaded layer is a record view, which can be expanded. */
   view?: boolean;
+  /** The loaded layer shows a PDF. */
+  frame?: WorkFrame;
   children: ReactNode;
 };
 
 /** What a work layer paints while it loads: a window or a whole page, exactly
  *  as the layer itself will open. */
-function WorkLayerFrame(props: FrameProps) {
+export function WorkLayerFrame(props: FrameProps) {
   return useWorkPresentation(props.width) === "window" ? (
     <WindowFrame {...props} />
   ) : (
@@ -1474,6 +1430,7 @@ function WindowFrame({
   actions,
   danger,
   view,
+  frame,
   children,
 }: FrameProps) {
   const { top, overWindow } = useContext(WorkLayerContext);
@@ -1493,6 +1450,7 @@ function WindowFrame({
       />
       <div
         data-slot="dialog-content"
+        data-work-frame={frame}
         data-takeover={takesOver || undefined}
         className="ui-dialog ui-form-dialog master-dialog work-window fixed z-(--z-overlay) flex flex-col overflow-hidden rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
       >
@@ -1539,6 +1497,7 @@ function WindowFrame({
 function PageFrame({
   width,
   title,
+  titleNumber,
   within,
   description,
   onBack,
@@ -1546,12 +1505,13 @@ function PageFrame({
   actions,
   actionsClassName,
   danger,
+  frame,
   children,
 }: FrameProps) {
   const path = useLayerHeading(title, within);
   // The placeholder heading is the loaded page's heading, so the phone title
   // pill names this layer exactly as it will once the record arrives.
-  const headingRef = usePageHeading(title ?? "…", undefined, path);
+  const headingRef = usePageHeading(title ?? "…", undefined, path, titleNumber);
   const wide = useWideLayout();
   const renderedActions = actions ? (
     <WorkPageActions
@@ -1562,7 +1522,12 @@ function PageFrame({
     </WorkPageActions>
   ) : null;
   return (
-    <PageLayout width={width} className="work-page" role="status">
+    <PageLayout
+      width={width}
+      className="work-page"
+      role="status"
+      data-work-frame={frame}
+    >
       <span className="sr-only">Loading page…</span>
       <div
         className="work-page-heading"
@@ -1576,7 +1541,9 @@ function PageFrame({
             <div className="page-title-line">
               <HeadingPath path={path} />
               <h1 ref={headingRef} className="page-title">
-                {title ? (
+                {title && titleNumber && wide ? (
+                  <NumberHeading title={title} number={titleNumber} />
+                ) : title ? (
                   <HeadingText text={title} />
                 ) : (
                   <TextBar className="w-48" />
@@ -2033,6 +2000,12 @@ export function FormLayerSkeleton({
     editing || title !== "New challan"
       ? title
       : slashTitle(title, noChallan ? "No number" : (nextNumber ?? "…"));
+  // A draft and "No challan" have no number, so they match no type here.
+  const printed = challanTitle?.split(SLASH)[editing ? 0 : 1];
+  const parts = printed ? cachedNumberParts(printed) : null;
+  const titleNumber: TitleNumber | undefined = parts
+    ? { part: editing ? "head" : "which", parts }
+    : undefined;
   const challanActions = (
     <>
       {!editing && (
@@ -2056,6 +2029,7 @@ export function FormLayerSkeleton({
       <WorkLayerFrame
         width="wide"
         title={challanTitle}
+        titleNumber={titleNumber}
         onBack={onBack}
         actionsClassName="form-page-actions"
         actions={challanActions}
@@ -2116,6 +2090,7 @@ export function FormLayerSkeleton({
       <WorkLayerFrame
         width="wide"
         title={challanTitle}
+        titleNumber={titleNumber}
         onBack={onBack}
         actionsClassName="form-page-actions"
         actions={challanActions}
@@ -2192,6 +2167,7 @@ export function FormLayerSkeleton({
     <WorkLayerFrame
       width="wide"
       title={challanTitle}
+      titleNumber={titleNumber}
       onBack={onBack}
       actionsClassName="form-page-actions"
       actions={challanActions}

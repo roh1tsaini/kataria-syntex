@@ -35,7 +35,8 @@ function bridgeKeys(source: string): string[] {
 describe("preload bridge", () => {
   test("exposes exactly the documented methods", () => {
     expect(bridgeKeys(SOURCE)).toEqual([
-      "printDocument",
+      "printPdf",
+      "savePdf",
       "shareOnWhatsApp",
       "setWhatsAppTab",
       "captureWhatsApp",

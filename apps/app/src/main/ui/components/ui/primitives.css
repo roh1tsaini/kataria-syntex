@@ -868,6 +868,21 @@
     max(var(--space-grid), var(--safe-area-inset-left));
 }
 
+/* A sheet's one main button stays under the scrolling body. */
+.ui-field-sheet-footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: var(--space-grid)
+    max(
+      var(--sheet-inset, var(--overlay-padding)),
+      var(--safe-area-inset-right)
+    )
+    var(--sheet-inset, var(--overlay-padding))
+    max(var(--sheet-inset, var(--overlay-padding)), var(--safe-area-inset-left));
+  border-top: var(--border-w) solid var(--border);
+}
+
 /* While the keyboard covers part of the island, the sheet controller pads
    the scroller from below: lower options always stay reachable by
    scrolling, and focus scrolling lands clear of the keys. */
@@ -1184,6 +1199,20 @@
   padding-bottom: 0;
 }
 
+/* A date typed in numbers, under its own quiet label. */
+.ui-date-input {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+
+.ui-date-input .ui-input {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The date field is one button: the whole box opens the calendar, with the
    calendar glyph leading the date text at the same inset every other field
    starts its text, and the optional clear button sitting inside the trailing
@@ -1431,6 +1460,64 @@
 /* A pressed selected day must not stay on the hover color under the finger. */
 .ui-calendar .calendar-day[data-selected]:active {
   background: var(--primary-active);
+}
+
+/* A range: the days between its two ends stand on one soft band, as tall as a
+   day and reaching across the gaps between cells, under the solid ends. */
+.ui-calendar[data-range] [role="gridcell"] {
+  position: relative;
+  container-type: inline-size;
+}
+
+.ui-calendar[data-range] .calendar-day {
+  position: relative;
+}
+
+.ui-calendar [role="gridcell"][data-band]::before {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline: calc(var(--calendar-gap) / -2);
+  height: min(100cqi, var(--calendar-day-size));
+  translate: 0 -50%;
+  background: var(--accent);
+  content: "";
+}
+
+/* A week's own ends close the band round, and never paint past the grid. */
+.ui-calendar [role="gridcell"][data-band]:first-child::before {
+  inset-inline-start: 0;
+  border-start-start-radius: var(--radius-full);
+  border-end-start-radius: var(--radius-full);
+}
+
+.ui-calendar [role="gridcell"][data-band]:last-child::before {
+  inset-inline-end: 0;
+  border-start-end-radius: var(--radius-full);
+  border-end-end-radius: var(--radius-full);
+}
+
+/* The band starts and stops at the middle of its two end days. */
+.ui-calendar [role="gridcell"][data-band="start"]::before {
+  inset-inline-start: 50%;
+  border-radius: 0;
+}
+
+.ui-calendar [role="gridcell"][data-band="end"]::before {
+  inset-inline-end: 50%;
+  border-radius: 0;
+}
+
+@media (forced-colors: active) {
+  .ui-calendar [role="gridcell"][data-band]::before {
+    border-block: var(--focus-outline-w) solid Highlight;
+    background: transparent;
+  }
+
+  .ui-calendar[data-range] .calendar-day[data-selected] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 
 .ui-calendar [role="columnheader"] {

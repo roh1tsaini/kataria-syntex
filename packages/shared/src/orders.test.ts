@@ -7,6 +7,7 @@ import {
   orderNumberingSaveSchema,
   orderNumberingSchema,
   orderRecordSchema,
+  orderRegisterQuerySchema,
   orderSaveResultSchema,
   orderStatusActionSchema,
   orderUpdateInputSchema,
@@ -217,5 +218,19 @@ describe("orders", () => {
     expect(
       findDuplicateOrderMatches({ denier: "30d", colorId: null }, matches),
     ).toEqual([matches[0]]);
+  });
+});
+
+describe("orders register date range", () => {
+  test("takes two optional days and refuses a day that does not exist", () => {
+    const query = { company: "firm", first: "2026-04-01", last: "2026-04-30" };
+    expect(orderRegisterQuerySchema.parse(query)).toMatchObject(query);
+    expect(
+      orderRegisterQuerySchema.parse({ company: "firm" }),
+    ).not.toHaveProperty("first");
+    for (const bad of [{ first: "2026-02-30" }, { last: "" }])
+      expect(
+        orderRegisterQuerySchema.safeParse({ company: "firm", ...bad }).success,
+      ).toBe(false);
   });
 });

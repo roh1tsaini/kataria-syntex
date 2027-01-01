@@ -2,7 +2,7 @@
  * Electron preload: the ONLY bridge between renderer and main.
  *
  * Sandboxed (no Node), exposes via contextBridge:
- * - printDocument / shareOnWhatsApp: app-generated documents only
+ * - printPdf / savePdf / shareOnWhatsApp: app-generated PDFs only
  * - setWhatsAppTab / focusWhatsAppTab / WhatsApp account and state calls:
  *   host WhatsApp in the work pane
  * - showWhatsAppMenu / hideWhatsAppMenu / menu action and close events: draw
@@ -19,7 +19,7 @@
  * Nothing else crosses the boundary.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
+import type { PdfRequest } from "./pdf-file";
 import type { DesktopStartupSettings } from "./startup";
 import type { AppIdle, UpdateRestartResult, UpdateStatus } from "./updater";
 import type {
@@ -49,12 +49,13 @@ type DesktopApiResponse = {
 };
 
 const desktop = {
-  printDocument: (
-    html: string,
-    title: string,
-    paper?: PrintPaper,
-  ): Promise<void> => ipcRenderer.invoke("kc:print", { html, title, paper }),
-  /** Generates and queues documents in main. The renderer never passes paths. */
+  /** Settles when the system print dialog closes. */
+  printPdf: (file: PdfRequest): Promise<void> =>
+    ipcRenderer.invoke("kc:print", file),
+  /** Opens the Save dialog in main; false when the person closes it. */
+  savePdf: (file: PdfRequest): Promise<boolean> =>
+    ipcRenderer.invoke("kc:pdf:save", file),
+  /** Queues PDFs for the WhatsApp tab. The renderer never passes paths. */
   shareOnWhatsApp: (
     request: WhatsAppShareRequest,
   ): Promise<WhatsAppShareResult> => ipcRenderer.invoke("kc:wa:share", request),

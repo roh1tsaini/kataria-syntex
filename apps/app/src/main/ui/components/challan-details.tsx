@@ -1,6 +1,5 @@
 import { useMemo, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { PencilLine, Printer, Trash } from "lucide-react";
 import { Link } from "react-router-dom";
 import { tareBreakdown } from "@kataria-syntex/shared/challan-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
@@ -12,6 +11,7 @@ import {
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { PaperRecord } from "@/lib/challan-paper";
 import { useChallanTypes } from "@/lib/challan-types";
 import { orderDetailQuery } from "@/lib/orders-queries";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
@@ -21,8 +21,8 @@ import {
   badgeForFinishedByChallan,
   groupChallanRows,
 } from "./challan-delivery-groups";
+import { ChallanPaperPage } from "./challan-paper-page";
 import { slashTitle } from "./heading-text";
-import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { TextBar } from "./motion";
 import {
   RecordFacts,
@@ -33,28 +33,22 @@ import {
 } from "./record-view";
 import { SavedBoxTable } from "./saved-box-table";
 import { TareWorking, tareItemText } from "./tare-controls";
-import { Button } from "./ui/button";
-import { WorkPage } from "./work-page";
 
 type ChallanDetailsPageProps = {
   record: ChallanRecord;
   onBack: () => void;
   onEdit: () => void;
-  onPrint: () => void;
-  onPrintTriplicate: () => void;
   onDelete: (record: ChallanRecord) => void;
 };
 
 /**
- * Read-first challan view: figures, facts, then one neat table per lot with
- * empty columns hidden and the tare working popup kept intact.
+ * A saved challan: its paper first, and behind "Details" the record itself:
+ * figures, facts, then one neat table per lot with empty columns hidden.
  */
 export function ChallanDetailsPage({
   record,
   onBack,
   onEdit,
-  onPrint,
-  onPrintTriplicate,
   onDelete,
 }: ChallanDetailsPageProps) {
   const user = useAuth((state) => state.user);
@@ -247,28 +241,6 @@ export function ChallanDetailsPage({
       : []),
   ];
 
-  const moreItems: MoreMenuItem[] = [
-    { id: "print", label: "Print", icon: Printer, onSelect: onPrint },
-    {
-      id: "print-triplicate",
-      label: "Print 3 copies",
-      icon: Printer,
-      onSelect: onPrintTriplicate,
-    },
-  ];
-
-  const actions = (
-    <>
-      <MoreMenu items={moreItems} label="More challan actions" />
-      {access.edit && (
-        <Button onClick={onEdit}>
-          <PencilLine aria-hidden="true" />
-          Edit challan
-        </Button>
-      )}
-    </>
-  );
-
   const tableLabel = record.challanType === "custom" ? "Items" : "Yarn";
   const boxTables = (
     <SavedBoxTable
@@ -305,34 +277,37 @@ export function ChallanDetailsPage({
     />
   );
 
+  const paperRecord = useMemo<PaperRecord>(
+    () => ({ kind: "challan", ...record }),
+    [record],
+  );
+
   return (
-    <WorkPage
+    <ChallanPaperPage
       id="challan-detail"
-      width="compact"
-      view
+      record={paperRecord}
       title={slashTitle(record.challanNo, record.partyName)}
       onBack={onBack}
-      actions={actions}
-      actionsClassName="job-detail-footer"
-      danger={
-        access.remove ? (
-          <Button
-            variant="destructive-outline"
-            onClick={() => onDelete(record)}
-          >
-            <Trash aria-hidden="true" />
-            Delete challan
-          </Button>
-        ) : undefined
+      moreLabel="More challan actions"
+      edit={
+        access.edit ? { label: "Edit challan", onClick: onEdit } : undefined
       }
-    >
-      <RecordFigures label="Challan figures" figures={figures} />
-      <RecordFacts facts={facts} />
-      {record.challanType === "custom" ? (
-        <RecordSection title="Items">{boxTables}</RecordSection>
-      ) : (
-        boxTables
-      )}
-    </WorkPage>
+      remove={
+        access.remove
+          ? { label: "Delete challan", onClick: () => onDelete(record) }
+          : undefined
+      }
+      details={
+        <>
+          <RecordFigures label="Challan figures" figures={figures} />
+          <RecordFacts facts={facts} />
+          {record.challanType === "custom" ? (
+            <RecordSection title="Items">{boxTables}</RecordSection>
+          ) : (
+            boxTables
+          )}
+        </>
+      }
+    />
   );
 }

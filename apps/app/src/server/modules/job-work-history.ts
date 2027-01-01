@@ -58,7 +58,7 @@ const recordFields = (record: JobWorkRecord): HistoryFields => ({
   "Delivery address": record.deliveryLocationLabel,
   Remarks: record.remarks,
   "Tare items": showTareItems(record.tareItems),
-  Challan: record.challanNo ?? "No challan",
+  "Challan number": record.challanNo ?? "No challan",
 });
 
 /** Lot totals are left out: they only repeat what the boxes say. */

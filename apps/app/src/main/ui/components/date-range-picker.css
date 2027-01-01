@@ -1,0 +1,236 @@
+/* The date range of a register: one button beside Filters and Sort, a popup on
+   a PC and a bottom sheet on a phone. The active tint it shares with Filters is
+   in screens.css. */
+
+.date-range-value {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.date-range-chevron {
+  color: var(--muted-foreground);
+}
+
+/* Room for the longest ready choice, so choosing one never moves Filters or
+   Sort. */
+.register-toolbar .date-range-value {
+  min-inline-size: 10ch;
+}
+
+/* On a phone it sits at the end of the count line, compact and in the line's
+   own type. The range stays on one line. */
+.register-status-row > .date-range-trigger {
+  flex: none;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  font-size: var(--text-meta);
+  line-height: var(--leading-heading);
+}
+
+.register-status-row > .date-range-trigger .date-range-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.register-status-row > .date-range-trigger svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+}
+
+/* The narrowest phone at the largest text gives the arrow's room to the days,
+   so a range over two years is never cut. */
+@container register-status-row (width < 19em) {
+  .register-status-row > .date-range-trigger .date-range-chevron {
+    display: none;
+  }
+}
+
+/* The popup is exactly as wide as the calendar and the choices beside it: both
+   have a set width, so no text field or typed guess ever widens it. */
+.date-range-popover.ui-popover {
+  --date-range-calendar-w: calc(
+    var(--calendar-day-size) * 7 + var(--calendar-gap) * 6 +
+      var(--calendar-padding) * 2
+  );
+  --date-range-list-w: calc(13rem * var(--text-scale));
+  width: calc(
+    var(--date-range-calendar-w) + var(--date-range-list-w) + var(--border-w) *
+      3
+  );
+  max-height: min(
+    var(--available-height, 100dvh),
+    calc(100dvh - var(--space-6))
+  );
+  overflow: hidden;
+}
+
+.date-range-search {
+  padding: var(--calendar-padding);
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+/* The calendar and the ready choices set the height between them, and typed
+   guesses lie over the choices, so typing never changes the popup's size.
+   Where the window is narrow the choices give up width first. */
+.date-range-columns {
+  display: grid;
+  grid-template-columns: var(--date-range-calendar-w) minmax(0, 1fr);
+}
+
+.date-range-calendar {
+  padding: var(--calendar-padding);
+}
+
+.date-range-side {
+  border-inline-start: var(--border-w) solid var(--border);
+}
+
+.date-range-side .date-range-choices {
+  padding: var(--space-unit);
+}
+
+.date-range-foot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: var(--space-inline);
+  padding: var(--calendar-padding);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.date-range-option {
+  display: flex;
+  width: 100%;
+  min-height: var(--control-h-sm);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline);
+  padding: var(--space-unit) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--popover-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.date-range-option[data-highlighted] {
+  background: var(--quiet-hover);
+  color: var(--foreground);
+}
+
+.date-range-option:active {
+  background: var(--quiet-active);
+}
+
+.date-range-option > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
+  color: var(--primary);
+}
+
+/* Hidden by its row, never shown by it: a check that turned itself visible
+   would show through the guesses lying over the unseen ready choices. */
+.date-range-option:not([aria-selected="true"]) > svg {
+  visibility: hidden;
+}
+
+.date-range-heading {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-unit);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
+.date-range-empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+
+/* Phone sheet. */
+.date-range-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-grid);
+  font-size: var(--text-body);
+}
+
+/* Guesses over the ready choices, which keep their room while hidden. */
+.date-range-stack {
+  display: grid;
+  align-content: start;
+}
+
+.date-range-stack > * {
+  min-width: 0;
+  grid-area: 1 / 1;
+}
+
+.date-range-chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.date-range-stack > [data-typing] {
+  visibility: hidden;
+}
+
+.date-range-chips > .date-range-heading {
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+
+/* Two chips a row, or one where large text would cut a choice in two. */
+.date-range-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(7.5em, (100% - var(--space-2)) / 2)), 1fr)
+  );
+  gap: var(--space-2);
+}
+
+.date-range-chip-grid > .section-chip {
+  width: 100%;
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+
+.date-range-guesses {
+  align-self: start;
+}
+
+/* A guess starts where the typed text does. */
+.date-range-guesses .date-range-option {
+  min-height: var(--control-h);
+  padding-inline: var(--control-px);
+}
+
+/* Two fields side by side, one under the other where large text needs it. */
+.date-range-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+  gap: var(--space-inline);
+}
+
+@media (forced-colors: active) {
+  .date-range-option[data-highlighted] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .date-range-option[data-highlighted] > svg {
+    color: HighlightText;
+  }
+}

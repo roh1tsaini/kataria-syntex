@@ -4,9 +4,11 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNull,
   lt,
+  lte,
   or,
   sql,
 } from "drizzle-orm";
@@ -477,6 +479,8 @@ type ListQuery = {
   partyId?: string;
   denier?: string;
   q?: string;
+  first?: string;
+  last?: string;
   beforeDate?: string;
   beforeId?: string;
   beforeValue?: OrderCursor["value"];
@@ -506,6 +510,8 @@ function orderFilterParts(query: ListQuery) {
     eq(orders.companyId, query.companyId),
     isNull(orders.deletedAt),
     query.partyId ? eq(orders.partyId, query.partyId) : undefined,
+    query.first ? gte(orders.date, query.first) : undefined,
+    query.last ? lte(orders.date, query.last) : undefined,
     denier ? sql`lower(${orders.denier}) = ${denier}` : undefined,
     ...words.map((word) =>
       containsWord(

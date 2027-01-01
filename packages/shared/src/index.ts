@@ -13,7 +13,7 @@ export {
 } from "./stock-operation-core";
 export { stockOperationReferenceSchema } from "./stock-operation";
 export * from "./print-format";
-export * from "./delivery-challan-html";
+export * from "./challan-paper";
 export * from "./challan-view";
 export { MASTER_LISTS, type MasterKind } from "./master-kinds";
 export * from "./masters";

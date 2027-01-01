@@ -214,6 +214,11 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
     "/api/challans/types?company=firm",
     view("challans", "job_work"),
   ],
+  [
+    "GET /api/challans/types/:id/number",
+    "/api/challans/types/dc1/number?company=firm&date=2026-12-17&number=5",
+    edit("challans", "job_work"),
+  ],
   ["POST /api/challans/types", "/api/challans/types", edit("challans")],
   ["PUT /api/challans/types", "/api/challans/types", edit("challans")],
   ["POST /api/challans/types/:id", "/api/challans/types/dc1", edit("challans")],

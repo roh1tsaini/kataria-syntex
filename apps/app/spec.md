@@ -290,6 +290,25 @@ flowchart TD
 - **Calculator and modal editors.** On a PC the calculator always attaches as a column on the left (default, joined to the sidebar) or right edge and moves the page across so nothing is covered. It never floats. A button moves it between the left and right sides, remembered on the device, while keeping the current sum, history and focus. Opening it closes the sidebar to its rail, and closing it brings the sidebar back as it was. From 1100 pixels wide the sidebar can also be opened beside it; from 768 to 1099 pixels wide, opening the sidebar closes the calculator (keeping its sums) and narrowing below 1100 pixels with both open keeps the calculator and drops the sidebar to its rail. When unsaved work holds the wide shell below 768 pixels, the calculator uses the full-screen page and returns to the attached column when widened. It stays open while pages change. Masters and Color recipes edit in modal dialogs, and an open modal dialog keeps tab changes blocked so its overlay and focus stay intact.
 - **WhatsApp in the menu (Desktop only).** On Desktop wide layouts, WhatsApp appears in the wide sidebar menu and in the `+` new work tab menu. Either entry opens the single WhatsApp tab, or selects it when already open. Web, Android and phone layouts never show these entries.
 
+### Dates on a list
+
+Some lists can be read for a range of dates, from one date control at the top of the page.
+
+| Page        | Date used                   | Where                                                     |
+| ----------- | --------------------------- | --------------------------------------------------------- |
+| Orders      | Order date                  | Every status                                              |
+| Job work    | The day the yarn was sent   | **Returned**, and the lots still with a chosen job worker |
+| Challans    | Challan date                | Every challan name and **Drafts**                         |
+| Recycle bin | The day it was deleted      | The whole list                                            |
+| Logs        | The day the change was made | The whole list                                            |
+
+- Home has no date control. In Job work, the job workers' balances, a search from the job workers list and **Rejected** have none either.
+- A range is whole days in India, and both its first and its last day are included. There are no hours or minutes.
+- Ready choices: **Any date**, **Today**, **Yesterday**, **Last 7 days**, **Last 30 days**, **This month**, **Last month**, and the three latest financial years. A financial year runs from 1 April to 31 March.
+- A range can also be typed, such as `30` for the last 30 days, weeks or months, `Dec`, `2026-27` or `1 Dec to 5 Dec`, picked on the calendar, or typed as **From** and **To**.
+- **Last 30 days**, **This month** and the like move on with the calendar. Picked days stay where they are.
+- The range works together with the search and the filters. It stays until it is cleared, by **Any date** or **Clear all**, or the page is left. Opening or leaving a job worker in Job work clears it with that page's other filters, and changing firm clears it in Challans.
+
 ## Masters and Color recipes
 
 - There are no built-in masters: no built-in `In-house` party or any other seeded master record. Users add every record.
@@ -381,6 +400,7 @@ Each page answers one question, and no page repeats another page's list.
 | **Job work** | Which job worker has what? | Job workers with their lots, then Returned and Rejected |
 | **Challans** | Which papers did we make?  | Drafts and every challan name                           |
 
+- **Home opens with a greeting.** One line above the board says **Good morning** (from 4 am), **Good afternoon** (from 12 noon) or **Good evening** (from 5 pm until 4 am) with the person's name, the weekday, the date and the time. It follows the clock in India and never says good night. Someone with no access yet sees the welcome message instead.
 - **The board is the only place for progress.** Every order that needs work stands on it as a card with the one button for its next step: **Send**, **Mark returned** or **Deliver**. Finished and cancelled orders leave the board.
 - **Part-sent orders stand in more than one column,** each card with its own quantity. With 60 of 100 cones sent, 40 stand under **Not sent** and 60 under **With job worker**.
 - **Cards are never dragged.** A card moves when its challan or return is saved, so the counts stay true.
@@ -431,10 +451,11 @@ flowchart LR
 - A challan being filled can be saved as a draft. Drafts work for every challan type.
 - Drafts appear only inside the Challans section, under their own chip. There is no separate Drafts tab in the main navigation.
 - A draft may be incomplete: any field can be empty, including date, party, job worker, rows, weights and remarks.
-- A draft takes no challan number and has no effect on stock, job work balances, orders, reports, exports, dashboards, register counts or numbering.
+- A draft has no challan number and shows none, in its form, the list, search or Logs. A number typed before **Save draft** is dropped.
+- A draft has no effect on stock, job work balances, orders, reports, exports, dashboards, register counts or numbering.
 - A draft cannot be printed as a challan.
 - A draft can be opened, edited and deleted. Deleting a draft removes it. Anyone with **Edit** in the draft's area can discard it; the Delete switch is not needed, because a draft is not a saved record.
-- Saving a draft as a challan runs the normal validation for its challan type, assigns the challan number, applies its normal order effects, and removes the draft in one transaction. A draft cannot be converted twice.
+- Saving a draft as a challan runs the normal validation for its challan type, gives it the next free number at that moment, applies its normal order effects, and removes the draft in one transaction. A draft cannot be converted twice.
 - Drafts are stored on the server per firm, so a draft made on a phone shows on the PC.
 - Anyone who can enter challans can create and edit drafts. Only those allowed to make challans can turn a draft into a challan.
 - Draft rows capture the same details as the challan rows they become: weights, packing tare, cones, tare items, lot, box number, color and denier. They use the same automatic tare and net calculation as that challan type.
@@ -444,7 +465,7 @@ flowchart LR
 flowchart LR
   Fill["Fill a challan"] -->|"Save draft, any field may be empty"| Draft["Challan draft: server stored per firm, no number, no stock or report effect"]
   Draft -->|"Open, edit or delete"| Draft
-  Draft -->|"Save as challan: normal validation, number, effects and draft removal in one transaction"| Saved["Saved challan"]
+  Draft -->|"Save as challan: normal validation, next free number, effects and draft removal in one transaction"| Saved["Saved challan"]
   Draft -.->|"Cannot be printed or converted twice"| Draft
 ```
 
@@ -452,9 +473,21 @@ flowchart LR
 
 - Each challan type counts up by one from the starting number its firm chose.
 - The prefix and suffix are optional, each up to 24 characters. Without them the challan prints a plain number.
-- The next number can be changed at any time. One type never prints the same number twice, so a number already used is refused.
-- With the restart on, the count goes back to 1 every 1 April.
-- A draft does not take a number.
+- The next number can be changed at any time in Challan settings. One type never prints the same number twice, so a number already used is refused. Going back to an earlier prefix while the count is below numbers it already printed is refused too.
+- With the restart on, the count goes back to 1 every 1 April, and a number may repeat in another financial year.
+
+#### Typing a number
+
+- The number in the heading of a new challan, or of one being edited, can be changed there, by anyone who may make or edit that challan. Only the number: the prefix and suffix stay. It is a whole number from 1 to 999999999.
+- The heading shows the next number or the typed one. Nothing is reserved: the number is taken only when the challan is saved.
+- A number another challan of the type has is refused, and the message names that challan's party and date. A challan in the Recycle bin still has its number until it is removed for good, so restoring one never makes a duplicate.
+- A number higher than the next one asks once: **Continue from** the number after it, or **Only this challan**, which leaves the next number as it is.
+- A lower free number is accepted and leaves the next number as it is. The count never moves back.
+- Automatic numbers step over the ones typed by hand. With 50 typed, 51 comes after 49.
+- A number nobody typed needs no check: when someone else takes it first, the challan gets the next free one.
+- Choosing another challan type drops a typed number. A date in another financial year checks it again when the type restarts every 1 April.
+- Changing a saved challan's number asks once, because printed copies keep the old one. The old number is then free. The change is in Logs, and every list, link and search shows the new number. A challan printed with a prefix its type no longer uses keeps its number.
+- The number is checked when it is typed and again when the challan is saved, which decides. Without a connection the typed number stays until the save.
 
 ```mermaid
 flowchart LR
@@ -471,6 +504,20 @@ flowchart LR
   JW --> Yarn["Job Work page: yarn, returns, rejects"]
   DC -.->|"optional link"| Order["Order: counted as dispatched"]
   Button["New challan on the Job Work page"] -.->|"shortcut"| New
+```
+
+```mermaid
+flowchart LR
+  Typed["Number typed in the heading"] --> Used{"Does another challan of the type have it?"}
+  Used -->|"Yes, or in the Recycle bin"| Refused["Refused, with that challan's party and date"]
+  Refused --> Typed
+  Used -->|"No"| Higher{"Higher than the next number?"}
+  Higher -->|"No"| Keep["Count stays"]
+  Higher -->|"Yes: Only this challan"| Keep
+  Higher -->|"Yes: Continue from the one after"| Move["Count moves on"]
+  Keep --> Save["Save checks again, then takes the number"]
+  Move --> Save
+  Free["Number left alone, or a draft"] -->|"next free number"| Save
 ```
 
 ## Weights and Tare
@@ -512,6 +559,31 @@ flowchart LR
 - Blank terms omits the entire Terms & Conditions section.
 - Blank Delivery At is omitted.
 - Blank `GSTIN`, `PAN`, contact phone and mobile values are omitted when printing.
+- **One PDF is the paper.** Viewing, printing and sharing a challan all use the same PDF, so what is seen is what prints. The file is named after the challan, such as `Delivery Challan DC1-2.pdf`.
+- **A challan opens on its paper.** Delivery, job work and print only challans show their PDF first, every time. **Details** beside it shows the saved record: figures, facts, boxes, tare working and order links. Edit, Print and Share are in reach from both, and Print 3 copies is in the more menu.
+- A job work record opened from **Job work** opens on its yarn, and **View challan** in its more menu opens the paper. A **No challan** record has no paper, and a draft never shows as one.
+- A list row can print and share a challan without opening it.
+- The paper is A5 landscape with the Original on the left and the Duplicate on the right. A Triplicate prints on its own sheet with a blank right half.
+- A long challan continues on numbered pages that repeat the firm, party and number, and the totals always cover the whole challan. A very long address, order list, remark or terms text prints on continuation pages.
+
+| App     | Print                                                                                                         | Share                                                                       |
+| ------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Web     | The browser's print window. A browser that cannot print inside a page opens the PDF in a new tab, or saves it | The device's share sheet where the browser can send files, and **Save PDF** |
+| Desktop | The system print window                                                                                       | The app's own WhatsApp tab, and **Save PDF** with a folder to choose        |
+| Android | The system print screen                                                                                       | The system share sheet                                                      |
+
+```mermaid
+flowchart LR
+  Record["Saved challan"] --> Pdf["One PDF"]
+  Pdf --> See["Viewer"]
+  Pdf --> Print["Print"]
+  Pdf --> Share{"Share"}
+  Share -->|"Web"| Sheet["Share sheet or Save PDF"]
+  Share -->|"Desktop"| Pc["WhatsApp tab or Save PDF"]
+  Share -->|"Android"| Phone["Share sheet"]
+```
+
+- Closing the print window, the share sheet or the Save window is not an error.
 
 ## Controls
 

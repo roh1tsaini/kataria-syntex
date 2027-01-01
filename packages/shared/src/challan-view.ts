@@ -3,7 +3,7 @@ import type {
   DeliveryChallanView,
   PrintFirm,
   PrintParty,
-} from "./delivery-challan-html";
+} from "./challan-paper";
 import type { MasterRecord } from "./masters";
 import type { ChallanRecord, TareItemSnapshot } from "./challan";
 import { boxNetKg, challanRowWeights } from "./challan-core";

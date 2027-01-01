@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { app } from "../../src/server/index";
 import { writeAuthority } from "../../src/server/db/auth-fixture";
+import { registerScope } from "../../src/server/lib/register-read";
+import { jobWorkLotsQuerySchema } from "@kataria-syntex/shared/job-work-flow";
 import { databaseEnv, headers, sessionReply } from "./session-fixture";
 
 afterEach(() => mock.restore());
@@ -444,4 +446,92 @@ describe("orders route firm scoping", () => {
       expect(orderLookup).toContain("firm-b");
     },
   );
+});
+
+describe("date ranges on list routes", () => {
+  const routes = [
+    "/api/orders?company=company",
+    "/api/job-work/lots?company=company",
+    "/api/history?",
+  ];
+
+  function capture() {
+    const queries: string[] = [];
+    spyOn(globalThis, "fetch").mockImplementation((async (
+      _url: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const { query = "" } = JSON.parse(String(init?.body ?? "{}")) as {
+        query?: string;
+      };
+      if (query.includes("from `sessions`")) return sessionReply();
+      queries.push(query);
+      return emptyReply();
+    }) as typeof fetch);
+    return queries;
+  }
+
+  test.each(routes)("%s reads between two days", async (path) => {
+    const queries = capture();
+    const response = await app.request(
+      `${path}&first=2026-04-01&last=2026-04-30`,
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    expect(queries.join("\n")).toContain("2026-04-");
+  });
+
+  test.each(routes)(
+    "%s accepts a reversed range, which holds nothing",
+    async (path) => {
+      capture();
+      const response = await app.request(
+        `${path}&first=2026-04-30&last=2026-04-01`,
+        { headers },
+        databaseEnv,
+      );
+      expect(response.status).toBe(200);
+    },
+  );
+
+  test.each(
+    routes.flatMap((path) =>
+      ["first=2026-02-30", "last=30-04-2026", "first="].map(
+        (bad) => `${path}&${bad}`,
+      ),
+    ),
+  )("%s refuses a bad day", async (path) => {
+    const queries = capture();
+    const response = await app.request(path, { headers }, databaseEnv);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+    expect(queries).toEqual([]);
+  });
+
+  test("a job work lots cursor from another range is refused", async () => {
+    capture();
+    const cursor = encodeURIComponent(
+      JSON.stringify({
+        scope: await registerScope(
+          { userId: "staff", authVersion: 1 },
+          "job-work:lots",
+          jobWorkLotsQuerySchema.parse({
+            company: "company",
+            first: "2026-04-01",
+          }),
+        ),
+        date: "2026-04-15",
+        id: "lot",
+      }),
+    );
+    const read = (first: string) =>
+      app.request(
+        `/api/job-work/lots?company=company&first=${first}&cursor=${cursor}`,
+        { headers },
+        databaseEnv,
+      );
+    expect((await read("2026-04-01")).status).toBe(200);
+    expect((await read("2026-04-02")).status).toBe(400);
+  });
 });

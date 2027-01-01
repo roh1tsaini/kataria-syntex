@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { iso, object } from "zod";
+import { coerce, iso, object } from "zod";
 import {
   challanDraftSaveSchema,
   challanRegisterCriteriaSchema,
@@ -9,6 +9,7 @@ import {
   operationDeleteSchema,
   operationIdSchema,
   operationRequestResultSchema,
+  typedChallanNumberSchema,
 } from "@kataria-syntex/shared/challan";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type { OperationKind } from "@kataria-syntex/shared/challan-core";
@@ -54,6 +55,7 @@ import {
   listChallanTypes,
   saveChallanType,
 } from "../modules/challan-types";
+import { checkChallanNumber } from "../modules/challan-numbers";
 import { RegisterError } from "../modules/operation-register-rules";
 import type { AuthEnv } from "./auth-shared";
 
@@ -62,12 +64,18 @@ const datedCompanyQuery = companyQuery.extend({
   date: iso.date().optional(),
 });
 
+const numberQuery = companyQuery.extend({
+  date: iso.date(),
+  number: coerce.number().pipe(typedChallanNumberSchema.shape.number),
+  record: operationIdSchema.optional(),
+});
+
 export function registerRoute() {
   const route = new Hono<AuthEnv>();
   route.use("*", requireAuth);
   route.onError((error, c) => {
     if (error instanceof RegisterError) {
-      return apiError(c, error.code, error.status);
+      return apiError(c, error.code, error.status, error.detail);
     }
     if (error instanceof OperationError) {
       if (error.code === "operation_invalid") {
@@ -162,6 +170,31 @@ export function operationRegisterRoute() {
         : types.filter((type) => type.challanType === "job_work"),
     });
   });
+  // Only someone who can make or change a challan of this type may ask.
+  route.get(
+    "/types/:id/number",
+    requireAccess(
+      (user) => canEdit(user, "challans") || canEdit(user, "job_work"),
+    ),
+    async (c) => {
+      const id = operationIdSchema.safeParse(c.req.param("id"));
+      const query = numberQuery.safeParse(c.req.query());
+      if (!id.success || !query.success)
+        return apiError(c, "invalid_request", 400);
+      const auth = c.get("auth");
+      const { company, date, number, record } = query.data;
+      return c.json(
+        await checkChallanNumber(
+          getDb(c.env),
+          company,
+          id.data,
+          { date, number, record: record ?? null },
+          (challanType) =>
+            canEdit(auth, challanType === "job_work" ? "job_work" : "challans"),
+        ),
+      );
+    },
+  );
   route.on(
     ["POST", "PUT"],
     ["/types", "/types/:id"],

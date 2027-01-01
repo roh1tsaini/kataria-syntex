@@ -1,26 +1,28 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { HostPdf } from "@kataria-syntex/app-core/adapter";
+import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { challanRecordSchema } from "@kataria-syntex/shared";
 import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import type { ChallanRecord, MasterRecord } from "@kataria-syntex/shared";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { masterListQuery } from "../../src/main/lib/masters-api";
-import { printChallanRecord } from "../../src/main/lib/operation-print";
+import {
+  challanRecordPdf,
+  jobWorkRecordPdf,
+  printChallanRecord,
+} from "../../src/main/lib/operation-print";
 import { appQueryClient, registerAccountKey } from "../../src/main/lib/query";
 import { testAdapter } from "./adapter";
+import { copyText, readPdf } from "./pdf-text";
 import {
-  challanRowHeightMm,
-  challanRowSpaceMm,
   challanTotals,
-  deliveryChallanHtml,
-  paginateChallanRows,
   type DeliveryChallanRow,
-} from "@kataria-syntex/shared/delivery-challan-html";
+} from "@kataria-syntex/shared/challan-paper";
 import {
   colorMap,
   deliveryChallanView,
 } from "@kataria-syntex/shared/challan-view";
 import {
-  escapeHtml,
   financialYearLabel,
   printKg,
   printShortDate,
@@ -133,9 +135,6 @@ describe("paper formats", () => {
     expect(printKg(36.65)).toBe("36.650");
     expect(printKg(0.1 + 0.2)).toBe("0.300");
     expect(printKg(null)).toBe("");
-    expect(escapeHtml(`<b>"x" & 'y'</b>`)).toBe(
-      "&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;",
-    );
   });
 });
 
@@ -174,32 +173,26 @@ describe("delivery challan", () => {
     expect(view.rows[1].color).toBe("OFF WHITE -8012");
   });
 
-  test("prints trimmed series terms and omits the terms block when blank", () => {
+  test("takes trimmed series terms and none when blank", () => {
     const custom = deliveryChallanView(challan(), {
       ...sources,
       typeTerms: "  Series terms line.  ",
     });
     expect(custom.firm.terms).toBe("Series terms line.");
-    const customHtml = deliveryChallanHtml(custom);
-    expect(customHtml).toContain("<b>Terms &amp; Conditions:</b>");
-    expect(customHtml).toContain("Series terms line.");
-    expect(customHtml).not.toContain("Please do not mix");
-    expect(customHtml).not.toContain("Subject to Surat");
-
     for (const typeTerms of ["", "   ", null, undefined]) {
       const blank = deliveryChallanView(challan(), {
         ...sources,
         typeTerms,
       });
       expect(blank.firm.terms).toBe("");
-      const html = deliveryChallanHtml(blank);
-      expect(html).not.toContain("Terms &amp; Conditions");
-      expect(html).not.toContain('class="terms"');
-      expect(html).not.toContain("Please do not mix");
-      expect(html).not.toContain("Subject to Surat");
-      expect(html).not.toContain('class="signs has-terms"');
-      expect(html).toContain('<div class="signs"><div class="receiver">');
     }
+  });
+
+  test("a firm without GSTIN, PAN or phones prints none", () => {
+    const bare = { ...company, gstin: "", pan: "", phones: [] };
+    expect(
+      deliveryChallanView(challan(), { ...sources, company: bare }).firm,
+    ).toMatchObject({ name: "KATARIA SYNTEX", gstin: "", pan: "", mobile: "" });
   });
 
   test("the title is the type's own name", () => {
@@ -209,24 +202,9 @@ describe("delivery challan", () => {
     ).toBe("Sample challan");
   });
 
-  test("always prints the party name and GSTIN on the challan", () => {
-    const html = deliveryChallanHtml(deliveryChallanView(challan(), sources));
-    expect(html).toContain("SHRI RAM EMBROIDERY");
-    expect(html).toContain("03ABCDE1234F1Z5");
-    expect(html).toContain('class="party-name"');
-  });
-
-  test("prints one chosen address under the party name without Delivery At", () => {
+  test("takes the chosen address, also when its location is gone", () => {
     const matched = deliveryChallanView(challan(), sources);
     expect(matched.party.address).toBe("Focal Point, Ludhiana");
-    const html = deliveryChallanHtml(matched);
-    expect(html).not.toContain("Delivery At");
-    expect(html).not.toContain('class="delivery-at"');
-    expect(html).toContain(
-      '<p class="party-address">Focal Point, Ludhiana</p>',
-    );
-    expect(html.split("Focal Point, Ludhiana")).toHaveLength(3); // Original + Duplicate
-
     const removed = deliveryChallanView(
       challan({ deliveryLocationId: "deleted-loc" }),
       sources,
@@ -238,70 +216,6 @@ describe("delivery challan", () => {
       sources,
     );
     expect(none.party.address).toBe("");
-    const noneHtml = deliveryChallanHtml(none);
-    expect(noneHtml).not.toContain("Delivery At");
-    expect(noneHtml).not.toContain('class="party-address"');
-  });
-
-  test("prints the real column words and totals stack", () => {
-    const html = deliveryChallanHtml(deliveryChallanView(challan(), sources));
-    for (const word of [
-      "Sr.",
-      "Box No.",
-      "Cones",
-      "Gross Wt.",
-      "Tare Wt.",
-      "Net Wt.",
-      "Denier",
-      "Color",
-      "Lot No.",
-      "Total Box",
-      "Total Cones",
-      "Total Gross Wt.",
-      "Total Tare Wt.",
-      "Total Net Wt.",
-      "GSTIN : 24ABCDE1234F1Z5",
-      "PAN No. : ABCDE1234F",
-      "Receiver's Sign.",
-      "AUTHORISED SIGNATORY",
-      "FY 2026-27",
-      "08-08-2026",
-      "@page{size:A5 landscape",
-    ])
-      expect(html).toContain(word);
-    expect(html.indexOf("Total Box")).toBeLessThan(
-      html.indexOf("Total Net Wt."),
-    );
-    expect(html.match(/data-copy="Original"/g)).toHaveLength(1);
-    expect(html.match(/data-copy="Duplicate"/g)).toHaveLength(1);
-    expect(html).not.toContain("Triplicate");
-    expect(html).toContain('<b class="strong">75.000</b>');
-    expect(html).not.toContain("Terms &amp; Conditions");
-    expect(html).not.toContain("Please do not mix");
-    expect(html).not.toContain("<script");
-  });
-
-  test("does not print broker, buyer order, invoice or HSN labels", () => {
-    const html = deliveryChallanHtml(deliveryChallanView(challan(), sources));
-    for (const label of [
-      "Broker:",
-      "Buyer's Order No.:",
-      "Invoice No.:",
-      "HSN:",
-    ]) {
-      expect(html).not.toContain(label);
-    }
-    expect(html).not.toContain('<dl class="extras"></dl>');
-  });
-
-  test("wrapped names make a row taller", () => {
-    const base = deliveryChallanView(challan(), sources).rows[0];
-    expect(challanRowHeightMm({ ...base, denier: "300 LICHI" })).toBeLessThan(
-      challanRowHeightMm({
-        ...base,
-        denier: "225 RESAM SILK MILLS SPECIAL TWIST EXTRA",
-      }),
-    );
   });
 
   test("totals count box rows once and loose rows by bags", () => {
@@ -342,96 +256,36 @@ describe("delivery challan", () => {
 
   test("counts one mixed-lot carton while adding both rows' weights", () => {
     const [row] = deliveryChallanView(challan(), sources).rows;
-    const view = deliveryChallanView(challan(), sources);
     expect(challanTotals([row, { ...row, lotNo: "other" }])).toMatchObject({
       boxes: 1,
       netKg: 73.3,
     });
-    const html = deliveryChallanHtml({
-      ...view,
-      firm: { ...view.firm, gstin: "A & B", pan: "A < B" },
-    });
-    expect(html).toContain("GSTIN : A &amp; B<br>PAN No. : A &lt; B");
-  });
-
-  test("long challans continue on numbered pages and repeat identity", () => {
-    const many = challan({
-      rows: Array.from({ length: 30 }, (_, index) => ({
-        ...challan().rows[0],
-        key: `r${index}`,
-        boxNo: `BOX-${2000 + index}`,
-      })),
-    });
-    const view = deliveryChallanView(many, sources, { triplicate: true });
-    const space = challanRowSpaceMm(view);
-    expect(space).toBeGreaterThan(30);
-    const pages = paginateChallanRows(view.rows, space);
-    expect(pages.flat()).toHaveLength(30);
-    for (const page of pages)
-      expect(
-        page.reduce((sum, row) => sum + challanRowHeightMm(row), 0),
-      ).toBeLessThanOrEqual(space);
-    const html = deliveryChallanHtml(view);
-    const pageCount = html.match(/Page 1 of (\d+)/)?.[1];
-    expect(Number(pageCount)).toBeGreaterThan(1);
-    // Original, Duplicate and Triplicate on every content page.
-    expect(html.match(/<section class="copy"/g)).toHaveLength(
-      Number(pageCount) * 3,
-    );
-    expect(html).toContain("Challan totals · all pages");
-    expect(html).toContain(">30<");
-  });
-
-  test("prints long custom terms, addresses and remarks on each copy's continuation", () => {
-    const view = deliveryChallanView(challan(), sources, { triplicate: true });
-    const html = deliveryChallanHtml({
-      ...view,
-      firm: {
-        ...view.firm,
-        address: "Industrial estate address ".repeat(25) + "Address-end",
-        terms: "Keep lots separate. ".repeat(30) + "Terms-end",
-      },
-      remarks: "Keep packages dry. ".repeat(25) + "Remarks-end",
-    });
-    expect(html).toContain("See continuation pages.");
-    expect(html).toContain("Terms &amp; Conditions");
-    for (const end of ["Address-end", "Terms-end", "Remarks-end"])
-      expect(html.split(end)).toHaveLength(4);
-    expect(html).toContain('class="copy appendix" data-copy="Triplicate"');
-    expect(html).not.toContain("Please do not mix");
-  });
-
-  test("omits terms and the continuation page when terms are blank", () => {
-    const html = deliveryChallanHtml(
-      deliveryChallanView(challan(), { ...sources, typeTerms: "" }),
-    );
-    expect(html).not.toContain("Terms &amp; Conditions");
-    expect(html).not.toContain("See continuation pages.");
   });
 });
 
-describe("printing with soft-deleted masters", () => {
-  test("reprinting a challan keeps the saved party name and address", async () => {
-    const printed: { html: string; title: string }[] = [];
+describe("challan files", () => {
+  const user = {
+    id: "print-test-account",
+    name: "Print test",
+    phone: "+919000000000",
+    email: null,
+    role: "developer" as const,
+    access: NO_ACCESS,
+    status: "active" as const,
+    authVersion: 1,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  const account = registerAccountKey(user) ?? "";
+  let printed: HostPdf[] = [];
+
+  beforeEach(() => {
+    printed = [];
     testAdapter({
-      printDocument: async (html, title) => {
-        printed.push({ html, title });
+      printPdf: async (file) => {
+        printed.push(file);
       },
     });
-    const user = {
-      id: "print-test-account",
-      name: "Print test",
-      phone: "+919000000000",
-      email: null,
-      role: "developer" as const,
-      access: NO_ACCESS,
-      status: "active" as const,
-      authVersion: 1,
-      createdAt: "2026-01-01T00:00:00.000Z",
-    };
     useAuth.setState({ status: "authed", user });
-    const account = registerAccountKey(user);
-    if (!account) throw new Error("Expected an account key");
     const seed = (
       kind: "company" | "party" | "color",
       records: MasterRecord[],
@@ -443,33 +297,68 @@ describe("printing with soft-deleted masters", () => {
     seed("company", [company]);
     seed("party", []);
     seed("color", [color]);
-    const deletedChallan = challan({
-      partyId: "deleted-party",
-      partyName: "SAVED CHALLAN PARTY",
-      deliveryLocationId: "deleted-location",
-      deliveryLocationLabel: "Saved delivery address",
-    });
     appQueryClient.setQueryData(
-      [
-        "operations",
-        account,
-        deletedChallan.companyId,
-        "challan",
-        "types",
-        deletedChallan.date,
-      ],
+      ["operations", account, "c1", "challan", "types", "2026-08-08"],
       { types: [] },
     );
-    try {
-      await printChallanRecord(deletedChallan);
-      const challanHtml = printed.at(-1)?.html ?? "";
-      expect(challanHtml).toContain("SAVED CHALLAN PARTY");
-      expect(challanHtml).toContain("Saved delivery address");
-      expect(challanHtml).toContain('class="party-name"');
-    } finally {
-      appQueryClient.removeQueries({ queryKey: ["master-list", account] });
-      appQueryClient.removeQueries({ queryKey: ["operations", account] });
-      useAuth.setState({ status: "loading", user: null });
-    }
+  });
+  afterEach(() => {
+    appQueryClient.removeQueries({ queryKey: ["master-list", account] });
+    appQueryClient.removeQueries({ queryKey: ["operations", account] });
+    useAuth.setState({ status: "loading", user: null });
+  });
+
+  const deleted = challan({
+    partyId: "deleted-party",
+    partyName: "SAVED CHALLAN PARTY",
+    deliveryLocationId: "deleted-location",
+    deliveryLocationLabel: "Saved delivery address",
+  });
+
+  test("names the file after the challan, safe on every file system", async () => {
+    const file = await challanRecordPdf(
+      challan({ challanNo: "DC/1:267", typeName: "Delivery Challan" }),
+    );
+    expect(file).toMatchObject({
+      title: "Delivery Challan DC/1:267",
+      fileName: "Delivery Challan DC-1-267.pdf",
+      paper: "a5-landscape",
+      phoneFocus: { left: 0, top: 0, width: 0.5, height: 1 },
+    });
+  });
+
+  test("a deleted party keeps its saved name and address", async () => {
+    const { bytes } = await challanRecordPdf(deleted);
+    const text = copyText((await readPdf(bytes)).pages[0]);
+    expect(text).toContain("SAVED CHALLAN PARTY Saved delivery address");
+    expect(text).toContain("KATARIA SYNTEX");
+  });
+
+  test("the Triplicate is a second sheet when asked for", async () => {
+    const pages = async (triplicate: boolean) =>
+      (await readPdf((await challanRecordPdf(deleted, { triplicate })).bytes))
+        .pages.length;
+    expect(await pages(false)).toBe(1);
+    expect(await pages(true)).toBe(2);
+  });
+
+  test("Print hands the host the same file the viewer shows", async () => {
+    await printChallanRecord(deleted);
+    const shown = await challanRecordPdf(deleted);
+    expect(printed).toHaveLength(1);
+    expect(printed[0]).toMatchObject({
+      title: shown.title,
+      fileName: shown.fileName,
+      paper: shown.paper,
+    });
+    const text = async (bytes: Uint8Array | undefined) =>
+      copyText((await readPdf(bytes ?? new Uint8Array())).pages[0]);
+    expect(await text(printed[0]?.bytes)).toBe(await text(shown.bytes));
+  });
+
+  test("a Job Work record without a challan has nothing to print", async () => {
+    const record = { makeChallan: false, challanNo: null };
+    const refused = jobWorkRecordPdf(record as unknown as JobWorkRecord);
+    await expect(refused).rejects.toThrow("no_challan");
   });
 });

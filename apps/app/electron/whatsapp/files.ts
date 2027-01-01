@@ -3,17 +3,19 @@
  * and how those files are cleaned up. Pure Node only (no Electron import) so
  * Bun unit tests cover every rule here.
  *
- * The renderer never hands over a path. It sends app-generated documents
- * (kind + title + source HTML); the main process generates each file into a
- * private per-share folder under the OS temp area.
+ * The renderer never hands over a path. It sends finished PDFs (kind + title +
+ * bytes); the main process writes each one into a private per-share folder
+ * under the OS temp area.
  */
 import { rmSync } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
+import { safeFileStem } from "@kataria-syntex/shared/file-name";
+import { isPdfBytes, isPdfTitle } from "../pdf-file";
 
-/** Allowlisted file kinds. Adding a kind is one entry here plus a generator
- *  in window.ts (for example `xlsx` with its own extension and source). */
+/** Allowlisted file kinds. Adding a kind is one entry here plus its own
+ *  check of the bytes in `parseShareRequest`. */
 const SHARE_FILE_TYPES = {
   pdf: { extension: ".pdf", mimeType: "application/pdf", label: "PDF" },
 } as const;
@@ -23,14 +25,6 @@ export type ShareFileKind = keyof typeof SHARE_FILE_TYPES;
 export const SHARE_LIMITS = {
   /** Files in one share. */
   maxFiles: 10,
-  /** Size of each generated file, in bytes (20 MB). */
-  maxFileBytes: 20 * 1024 * 1024,
-  /** Source HTML for one document, in characters (same as `kc:print`). */
-  maxHtmlChars: 2_000_000,
-  /** Document title, in characters (same as `kc:print`). */
-  maxTitleChars: 100,
-  /** File name stem after sanitizing, in characters. */
-  maxNameChars: 80,
 } as const;
 
 /** Minutes a file stays on disk after WhatsApp accepted it: WhatsApp may still
@@ -43,8 +37,7 @@ export type ShareDocument = {
   kind: ShareFileKind;
   /** File name stem, for example "Challan JW1-12". */
   title: string;
-  /** Self-contained HTML the main process renders without scripts. */
-  html: string;
+  bytes: Uint8Array<ArrayBuffer>;
 };
 
 export function isShareFileKind(value: unknown): value is ShareFileKind {
@@ -64,45 +57,12 @@ export function parseShareRequest(raw: unknown): ShareDocument[] | null {
   const parsed: ShareDocument[] = [];
   for (const entry of documents as unknown[]) {
     if (entry === null || typeof entry !== "object") return null;
-    const { kind, title, html } = entry as Record<string, unknown>;
-    if (!isShareFileKind(kind)) return null;
-    if (
-      typeof title !== "string" ||
-      title.trim() === "" ||
-      title.length > SHARE_LIMITS.maxTitleChars
-    )
+    const { kind, title, bytes } = entry as Record<string, unknown>;
+    if (!isShareFileKind(kind) || !isPdfTitle(title) || !isPdfBytes(bytes))
       return null;
-    if (
-      typeof html !== "string" ||
-      html === "" ||
-      html.length > SHARE_LIMITS.maxHtmlChars
-    )
-      return null;
-    parsed.push({ kind, title, html });
+    parsed.push({ kind, title, bytes });
   }
   return parsed;
-}
-
-const RESERVED_WINDOWS_NAMES =
-  /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
-
-/** A file name stem that is safe on Windows, macOS and Linux. Characters the
- *  OS forbids become "-", whitespace collapses, trailing dots and spaces go,
- *  and reserved device names get a leading underscore. */
-export function sanitizeFileStem(raw: string): string {
-  let stem = raw
-    .normalize("NFC")
-    // Control characters and the characters Windows forbids in file names.
-    .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, "-")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^[.\s]+/, "")
-    .replace(/[.\s]+$/, "");
-  if (stem.length > SHARE_LIMITS.maxNameChars)
-    stem = stem.slice(0, SHARE_LIMITS.maxNameChars).replace(/[.\s]+$/, "");
-  if (stem === "" || /^-+$/.test(stem)) stem = "Document";
-  if (RESERVED_WINDOWS_NAMES.test(stem)) stem = `_${stem}`;
-  return stem;
 }
 
 /** File names for one share: sanitized, with the kind's extension, and made
@@ -110,7 +70,7 @@ export function sanitizeFileStem(raw: string): string {
 export function shareFileNames(documents: readonly ShareDocument[]): string[] {
   const used = new Set<string>();
   return documents.map(({ kind, title }) => {
-    const stem = sanitizeFileStem(title);
+    const stem = safeFileStem(title);
     const extension = SHARE_FILE_TYPES[kind].extension;
     let name = stem + extension;
     for (let n = 2; used.has(name.toLowerCase()); n++)

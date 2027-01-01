@@ -19,6 +19,9 @@ import {
   ReceiptText,
   Plus,
   Printer,
+  Share2,
+  Download,
+  type LucideIcon,
   Settings,
   Trash,
 } from "lucide-react";
@@ -42,14 +45,17 @@ import {
   deleteOperationEntry,
   readOperationRecord,
 } from "@kataria-syntex/app-core/operation-registers";
+import { rangeDays, type DateRange } from "@kataria-syntex/app-core/date-range";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import type { PdfShareTarget } from "@kataria-syntex/app-core/adapter";
 import {
-  registerPeriodActive,
-  registerPeriodBounds,
-  type RegisterSort,
-} from "@kataria-syntex/app-core/registers";
+  challanPaper,
+  printPaper,
+  sharePaper,
+  type PaperRecord,
+} from "@/lib/challan-paper";
+import { pdfShareTargets } from "@/lib/platform";
 import { lazyRoute } from "@/lib/lazy-route";
-
-type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
 import {
   forgetChallanDraft,
   invalidateOperations,
@@ -62,9 +68,9 @@ import {
   registerLotSummary,
   reopenWarningText,
 } from "@/ui/components/challan-delivery-groups";
+import { ChallanPaperSkeleton } from "@/ui/components/challan-paper-skeleton";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import {
-  ChallanDetailsSkeleton,
   ChallanTypeDetailsSkeleton,
   ChallanTypeFormSkeleton,
   ChallanTypesSkeleton,
@@ -82,7 +88,21 @@ const preloadChallanDetails = () => {
 const preloadChallanForm = () => {
   void ChallanForm.preload().catch(() => {});
 };
-const PAGE_LAYERS = [ChallanForm, ChallanDetailsPage, JobWorkForm];
+/** A row sends its paper without opening it, one action for each way out. */
+const SHARE_ACTIONS: Record<
+  PdfShareTarget,
+  { label: string; icon: LucideIcon }
+> = {
+  system: { label: "Share", icon: Share2 },
+  whatsapp: { label: "Send on WhatsApp", icon: Share2 },
+  save: { label: "Save PDF", icon: Download },
+};
+const PAGE_LAYERS = [
+  ChallanForm,
+  ChallanDetailsPage,
+  JobWorkDetails,
+  JobWorkForm,
+];
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -122,6 +142,7 @@ import {
   NewChallan,
 } from "@/ui/components/new-challan";
 import {
+  JobWorkDetails,
   JobWorkEditLayer,
   JobWorkForm,
   JobWorkViewLayer,
@@ -145,8 +166,6 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  RegisterPeriodFilterField,
-  registerPeriodLabel,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -320,14 +339,6 @@ function ChallanDraftLayer({
     </LazyLoadBoundary>
   );
 }
-
-type ChallanFilters = {
-  period: RegisterPeriod;
-};
-
-const EMPTY_FILTERS: ChallanFilters = {
-  period: "all",
-};
 
 const EMPTY_TYPES: readonly ChallanTypeSetting[] = [];
 
@@ -740,9 +751,9 @@ export function ChallansPage() {
     [setSelectedList],
   );
   const [search, setSearch] = useRestartState("/challans:search", "");
-  const [filters, setFilters] = useRestartState<ChallanFilters>(
-    "/challans:filters",
-    EMPTY_FILTERS,
+  const [range, setRange] = useRestartState<DateRange>(
+    "/challans:range",
+    "all",
   );
   const [sort, setSort] = useRestartState<RegisterSort<ChallanSortKey>>(
     "/challans:sort",
@@ -753,10 +764,7 @@ export function ChallansPage() {
     DEFAULT_DRAFT_SORT,
   );
   const deferredSearch = useDebouncedValue(search);
-  const periodBounds = useMemo(
-    () => registerPeriodBounds(filters.period),
-    [filters.period],
-  );
+  const days = useMemo(() => rangeDays(range), [range]);
   const typesQuery = useChallanTypes(companyId, todayIso());
   const access = useAccess("challans");
   const jobWork = useAccess("job_work");
@@ -879,21 +887,13 @@ export function ChallansPage() {
       q: isDrafts
         ? undefined
         : deferredSearch.trim().slice(0, 1000) || undefined,
-      first: isDrafts ? undefined : periodBounds?.first,
-      last: isDrafts ? undefined : periodBounds?.last,
+      first: isDrafts ? undefined : days?.first || undefined,
+      last: isDrafts ? undefined : days?.last || undefined,
       typeId: targetTypeId,
       sort: sort.key,
       direction: sort.direction,
     }),
-    [
-      deferredSearch,
-      isDrafts,
-      periodBounds?.first,
-      periodBounds?.last,
-      sort.key,
-      sort.direction,
-      targetTypeId,
-    ],
+    [deferredSearch, isDrafts, days, sort.key, sort.direction, targetTypeId],
   );
 
   const recordsQuery = useChallanRegister(
@@ -1043,17 +1043,10 @@ export function ChallansPage() {
     if (!previous) return;
     setSelectedList(loadedLabels(CHALLAN_CHIP_IN_USE)[0]?.id ?? "");
     setSearch("");
-    setFilters(EMPTY_FILTERS);
+    setRange("all");
     setSort(DEFAULT_SORT);
     setDraftSort(DEFAULT_DRAFT_SORT);
-  }, [
-    companyId,
-    setDraftSort,
-    setFilters,
-    setSearch,
-    setSelectedList,
-    setSort,
-  ]);
+  }, [companyId, setDraftSort, setRange, setSearch, setSelectedList, setSort]);
 
   const pages = useMemo(
     () => recordsQuery.data?.pages ?? [],
@@ -1082,10 +1075,8 @@ export function ChallansPage() {
         !words.every((word) => row.searchText.includes(word))
       )
         return false;
-      if (periodBounds?.first && (!row.date || row.date < periodBounds.first))
-        return false;
-      if (periodBounds?.last && (!row.date || row.date > periodBounds.last))
-        return false;
+      if (days?.first && (!row.date || row.date < days.first)) return false;
+      if (days?.last && (!row.date || row.date > days.last)) return false;
       return true;
     });
     const factor = draftSort.direction === "asc" ? 1 : -1;
@@ -1101,13 +1092,7 @@ export function ChallansPage() {
       if (bySaved !== 0) return bySaved * factor;
       return b.id.localeCompare(a.id);
     });
-  }, [
-    deferredSearch,
-    draftRows,
-    draftSort.direction,
-    draftSort.key,
-    periodBounds,
-  ]);
+  }, [deferredSearch, draftRows, draftSort.direction, draftSort.key, days]);
   const activeRows: readonly ChallanRow[] = isDrafts
     ? filteredDraftRows
     : records;
@@ -1139,25 +1124,10 @@ export function ChallansPage() {
       : undefined;
   const listKey = challanListKey(activeList);
 
-  const activeFilters = useMemo(
-    () =>
-      registerPeriodActive(filters.period)
-        ? [
-            {
-              key: "period",
-              label: `Date: ${registerPeriodLabel(filters.period)}`,
-              onRemove: () =>
-                setFilters((current) => ({ ...current, period: "all" })),
-            },
-          ]
-        : [],
-    [filters.period, setFilters],
-  );
-
   const clearAll = useCallback(() => {
     setSearch("");
-    setFilters(EMPTY_FILTERS);
-  }, [setFilters, setSearch]);
+    setRange("all");
+  }, [setRange, setSearch]);
 
   const handleToolbarSortChange = useCallback(
     (next: RegisterSort<ChallanListSortKey>) => {
@@ -1200,8 +1170,8 @@ export function ChallansPage() {
             companyId,
             "drafts",
             deferredSearch.trim(),
-            periodBounds?.first ?? "",
-            periodBounds?.last ?? "",
+            days?.first ?? "",
+            days?.last ?? "",
             draftSort.key,
             draftSort.direction,
           ])
@@ -1213,8 +1183,7 @@ export function ChallansPage() {
       draftSort.direction,
       draftSort.key,
       isDrafts,
-      periodBounds?.first,
-      periodBounds?.last,
+      days,
     ],
   );
   const openDraft = useCallback(
@@ -1235,20 +1204,9 @@ export function ChallansPage() {
     [appendLayer, openDraft],
   );
 
-  // Print code loads on first use, keeping it out of the register chunk.
   const printChallan = useCallback(
-    (record: SavedChallanRow["record"], triplicate: boolean) => {
-      void import("@/lib/operation-print")
-        .then(({ printChallanRecord, printJobWorkRecord }) =>
-          record.kind === "job_work"
-            ? printJobWorkRecord(record, { triplicate })
-            : printChallanRecord(record, { triplicate }),
-        )
-        .catch((error: unknown) =>
-          toast.error("Could not print the challan", {
-            description: friendlyError(error),
-          }),
-        );
+    (record: PaperRecord, triplicate: boolean) => {
+      void printPaper(() => challanPaper(record, { triplicate }));
     },
     [],
   );
@@ -1372,6 +1330,12 @@ export function ChallansPage() {
           title: "Print Original, Duplicate and Triplicate",
           onSelect: () => printChallan(row.record, true),
         },
+        ...pdfShareTargets().map((target) => ({
+          ...SHARE_ACTIONS[target],
+          name: `${SHARE_ACTIONS[target].label} ${row.challanNo}`,
+          onSelect: () =>
+            void sharePaper(() => challanPaper(row.record), target, navigate),
+        })),
         ...(companyId &&
         (row.record.kind === "job_work" ? jobWork.remove : access.remove)
           ? [
@@ -1392,6 +1356,7 @@ export function ChallansPage() {
       deleteChallan,
       deleteDraft,
       jobWork.remove,
+      navigate,
       openDraft,
       printChallan,
     ],
@@ -1435,13 +1400,12 @@ export function ChallansPage() {
           const listedJobWork =
             listedRecord?.kind === "job_work" ? listedRecord : undefined;
           const challanViewSkeleton = (
-            <ChallanDetailsSkeleton
+            <ChallanPaperSkeleton
               title={
                 listedChallan
                   ? slashTitle(listedChallan.challanNo, listedChallan.partyName)
                   : undefined
               }
-              custom={listedChallan?.challanType === "custom"}
               onBack={back}
             />
           );
@@ -1551,6 +1515,7 @@ export function ChallansPage() {
                     }
                     makeChallan={listedJobWork?.makeChallan}
                     known={listedJobWork}
+                    paper
                     onBack={back}
                     onEdit={(seed) => {
                       setEditSeed(seed);
@@ -1609,15 +1574,6 @@ export function ChallansPage() {
                             onBack={back}
                             onEdit={() =>
                               appendLayer({ kind: "edit", id: record.id })
-                            }
-                            onPrint={() =>
-                              printChallan(
-                                { kind: "challan", ...record },
-                                false,
-                              )
-                            }
-                            onPrintTriplicate={() =>
-                              printChallan({ kind: "challan", ...record }, true)
                             }
                             onDelete={(target: ChallanRecord) =>
                               deleteChallan({ kind: "challan", ...target })
@@ -1755,9 +1711,12 @@ export function ChallansPage() {
                 sort={isDrafts ? draftSort : sort}
                 sortOptions={isDrafts ? DRAFT_SORT_OPTIONS : SORT_OPTIONS}
                 onSortChange={handleToolbarSortChange}
-                filters={activeFilters}
-                onClearFilters={() => setFilters(EMPTY_FILTERS)}
                 onClearAll={clearAll}
+                range={{
+                  label: "Challan date",
+                  value: range,
+                  onChange: setRange,
+                }}
                 actions={wide ? headerActions : undefined}
                 noun={isDrafts ? DRAFT_NOUN : CHALLAN_NOUN}
                 lead={
@@ -1769,15 +1728,7 @@ export function ChallansPage() {
                     />
                   ) : undefined
                 }
-              >
-                <RegisterPeriodFilterField
-                  label="Challan date"
-                  value={filters.period}
-                  onChange={(period) =>
-                    setFilters((current) => ({ ...current, period }))
-                  }
-                />
-              </RegisterToolbar>
+              />
 
               <RegisterCard>
                 {showActiveError ? (

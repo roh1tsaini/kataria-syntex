@@ -1,4 +1,6 @@
+import type { ChallanNumberHolder } from "@kataria-syntex/shared/challan-core";
 import type { ApiCode } from "@kataria-syntex/shared/errors";
+import { fmtDay } from "@kataria-syntex/shared/format";
 import { ApiError } from "./api";
 
 /** Codes this layer generates itself, never emitted by the server. */
@@ -33,6 +35,7 @@ const SERVER_MESSAGES = {
   challan_type_taken: "Another challan type already has this name.",
   challan_number_used:
     "Challans of this type already use these numbers. Start from a higher number or change the prefix.",
+  challan_number_taken: "That challan number is already used. Enter another.",
   order_number_used:
     "Orders already use these numbers. Start from a higher number or change the prefix.",
   operation_conflict:
@@ -96,10 +99,50 @@ const MESSAGES = { ...CLIENT_MESSAGES, ...SERVER_MESSAGES } satisfies Record<
   string
 >;
 
+/** The challan a refused number belongs to, from the error's own body. */
+export function challanNumberHolder(err: unknown): ChallanNumberHolder | null {
+  if (!(err instanceof ApiError) || err.code !== "challan_number_taken")
+    return null;
+  const body = err.body;
+  if (body === null || typeof body !== "object" || !("holder" in body))
+    return null;
+  const holder = body.holder;
+  if (
+    holder === null ||
+    typeof holder !== "object" ||
+    !("challanNo" in holder && typeof holder.challanNo === "string") ||
+    !("name" in holder && typeof holder.name === "string") ||
+    !("date" in holder && typeof holder.date === "string") ||
+    !("deleted" in holder && typeof holder.deleted === "boolean")
+  )
+    return null;
+  const { challanNo, name, date, deleted } = holder;
+  return { challanNo, name, date, deleted };
+}
+
+/** A refused number as one heading and the line that says who has it. */
+export function challanNumberTaken(holder: ChallanNumberHolder): {
+  title: string;
+  description: string;
+} {
+  const who = [holder.name, fmtDay(holder.date)].filter(Boolean).join(", ");
+  return {
+    title: `${holder.challanNo} is already used`,
+    description: holder.deleted
+      ? `${who}. It is in the Recycle bin and still holds the number.`
+      : `${who}.`,
+  };
+}
+
 export function friendlyError(
   err: unknown,
   fallback = "Something went wrong. Try again.",
 ): string {
+  const holder = challanNumberHolder(err);
+  if (holder) {
+    const { title, description } = challanNumberTaken(holder);
+    return `${title}: ${description}`;
+  }
   if (err instanceof ApiError) {
     const key = err.code as keyof typeof MESSAGES;
     return MESSAGES[key] ?? fallback;

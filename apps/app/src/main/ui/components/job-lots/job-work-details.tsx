@@ -10,6 +10,7 @@ import {
   Check,
   PencilLine,
   Printer,
+  ReceiptText,
   RotateCcw,
   Tag,
   Trash,
@@ -42,8 +43,13 @@ import {
   invalidateFlowQueries,
   jobWorkRecordDetailQuery,
 } from "@/lib/job-work-flow-queries";
-import { printJobWorkRecord } from "@/lib/operation-print";
+import {
+  challanPaper,
+  printPaper,
+  type PaperRecord,
+} from "@/lib/challan-paper";
 import { registerAccountKey } from "@/lib/query";
+import { ChallanPaperPage } from "@/ui/components/challan-paper-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { slashTitle } from "@/ui/components/heading-text";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
@@ -66,7 +72,11 @@ import { TareWorking, tareItemText } from "@/ui/components/tare-controls";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
-import { JobWorkDetailsSkeleton } from "@/ui/components/work-layer-skeleton";
+import { ChallanPaperSkeleton } from "@/ui/components/challan-paper-skeleton";
+import {
+  JobWorkDetailsBodySkeleton,
+  JobWorkDetailsSkeleton,
+} from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { useAccess } from "@/ui/hooks/use-access";
 import {
@@ -184,18 +194,24 @@ export function JobWorkDetails({
   companyId,
   recordId,
   known,
+  paper = false,
   onBack,
   onEdit,
   onOpenRecord,
+  onViewChallan,
   onDeleted,
 }: {
   companyId: string;
   recordId: string;
   /** The record as the list holds it, for the frame shown while it is read. */
   known?: JobWorkRecord;
+  /** Opened as a challan: its paper first, this view behind "Details". */
+  paper?: boolean;
   onBack: () => void;
   onEdit: (record: JobWorkRecord, lotStates: JobWorkLotStateRecord[]) => void;
   onOpenRecord?: (targetRecordId: string) => void;
+  /** Opens the paper over this view. */
+  onViewChallan?: () => void;
   onDeleted: () => void;
 }) {
   const phone = useFormFactor();
@@ -304,6 +320,16 @@ export function JobWorkDetails({
     [chainLotsQuery.data],
   );
 
+  // The same object for one record, so its paper is not made twice.
+  const paperSource = paper ? recordForTypes : undefined;
+  const paperRecord = useMemo<PaperRecord | null>(
+    () =>
+      paperSource?.makeChallan && paperSource.challanNo
+        ? { kind: "job_work", ...paperSource }
+        : null,
+    [paperSource],
+  );
+
   const waitingForChain = chainEnabled && chainLotsQuery.isPending;
 
   if (detailQuery.isPending || waitingForChain) {
@@ -317,6 +343,21 @@ export function JobWorkDetails({
       knownRecord && knownRef
         ? slashTitle(knownRef, knownRecord.jobWorkerName)
         : "Job work";
+    if (paperRecord && knownRecord)
+      return (
+        <ChallanPaperPage
+          id="job-work-detail"
+          record={paperRecord}
+          title={knownTitle}
+          onBack={onBack}
+          moreLabel="More job work actions"
+          edit={access.edit ? { label: "Edit" } : undefined}
+          remove={access.remove ? { label: "Delete job work" } : undefined}
+          details={<JobWorkDetailsBodySkeleton record={knownRecord} />}
+        />
+      );
+    if (paper && !knownRecord)
+      return <ChallanPaperSkeleton jobWork onBack={onBack} />;
     return (
       <JobWorkDetailsSkeleton
         title={knownTitle}
@@ -375,11 +416,9 @@ export function JobWorkDetails({
       : null;
 
   const handlePrint = (triplicate = false) => {
-    void printJobWorkRecord(record, { triplicate }).catch((error: unknown) => {
-      toast.error("Could not print", {
-        description: friendlyError(error),
-      });
-    });
+    void printPaper(() =>
+      challanPaper({ kind: "job_work", ...record }, { triplicate }),
+    );
   };
 
   const handleReopen = async (lot: JobWorkLotStateRecord) => {
@@ -444,6 +483,16 @@ export function JobWorkDetails({
 
   const moreItems: MoreMenuItem[] = canPrint
     ? [
+        ...(onViewChallan
+          ? [
+              {
+                id: "view-challan",
+                label: "View challan",
+                icon: ReceiptText,
+                onSelect: onViewChallan,
+              },
+            ]
+          : []),
         {
           id: "print",
           label: "Print",
@@ -705,24 +754,8 @@ export function JobWorkDetails({
       : []),
   ];
 
-  return (
-    <WorkPage
-      id="job-work-detail"
-      width="compact"
-      view
-      title={heading}
-      onBack={onBack}
-      actions={actions}
-      actionsClassName="job-detail-footer"
-      danger={
-        access.remove ? (
-          <Button variant="destructive-outline" onClick={handleDelete}>
-            <Trash aria-hidden />
-            Delete job work
-          </Button>
-        ) : undefined
-      }
-    >
+  const details = (
+    <>
       <RecordFigures label="Job work figures" figures={figures} />
       <RecordFacts facts={facts} />
 
@@ -957,7 +990,10 @@ export function JobWorkDetails({
           </RecordSection>
         );
       })}
-
+    </>
+  );
+  const popups = (
+    <>
       {oneTapReturn.sheet}
       {returnLotIds && (
         <ReturnSheet
@@ -982,6 +1018,52 @@ export function JobWorkDetails({
         />
       )}
       {confirmDialog}
+    </>
+  );
+
+  if (paperRecord)
+    return (
+      <ChallanPaperPage
+        id="job-work-detail"
+        record={paperRecord}
+        title={heading}
+        onBack={onBack}
+        moreLabel="More job work actions"
+        edit={
+          access.edit
+            ? { label: "Edit", onClick: () => onEdit(record, lotStates) }
+            : undefined
+        }
+        remove={
+          access.remove
+            ? { label: "Delete job work", onClick: handleDelete }
+            : undefined
+        }
+        details={details}
+        overlays={popups}
+      />
+    );
+
+  return (
+    <WorkPage
+      id="job-work-detail"
+      width="compact"
+      view
+      title={heading}
+      onBack={onBack}
+      actions={actions}
+      actionsClassName="job-detail-footer"
+      danger={
+        access.remove ? (
+          <Button variant="destructive-outline" onClick={handleDelete}>
+            <Trash aria-hidden />
+            Delete job work
+          </Button>
+        ) : undefined
+      }
+    >
+      {details}
+      {popups}
     </WorkPage>
   );
 }

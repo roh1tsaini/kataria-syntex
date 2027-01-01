@@ -9,15 +9,10 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
-  type KeyboardEvent,
 } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronRight } from "lucide-react";
-import { fmtDay, typedDay, foldSearch } from "@kataria-syntex/shared/format";
-import {
-  makeCustomRegisterPeriod,
-  registerPeriodParts,
-} from "@kataria-syntex/app-core/registers";
+import { foldSearch } from "@kataria-syntex/shared/format";
 
 import { Input } from "@/ui/components/ui/input";
 import { cn } from "@/ui/lib/cn";
@@ -31,68 +26,6 @@ const MENU_SURFACE_CLASS =
 
 const MENU_ITEM_CLASS =
   "register-filter-option ui-menu-item flex min-h-(--row-h-menu) w-full cursor-default items-center gap-3 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-45 data-highlighted:bg-(--quiet-hover) data-highlighted:text-foreground";
-
-/** Parses a typed Indian day-month-year date into the stored ISO day. */
-function parseIndianDate(text: string): string | null {
-  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim());
-  if (!match) return null;
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  )
-    return null;
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-/** A compact custom-range field: typed in numbers as DD/MM/YYYY, and shown like
- *  every other date once the person moves on. */
-function IndianDateInput({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  min?: string;
-  max?: string;
-  onChange: (iso: string) => void;
-}) {
-  /** What is being typed; null while the field is only showing its date. */
-  const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <label>
-      <span>{label}</span>
-      <Input
-        type="text"
-        inputMode="numeric"
-        placeholder="DD/MM/YYYY"
-        aria-label={label}
-        value={draft ?? (value ? fmtDay(value) : "")}
-        onFocus={() => setDraft(value ? typedDay(value) : "")}
-        onChange={(event) => {
-          const next = event.currentTarget.value;
-          setDraft(next);
-          const iso = parseIndianDate(next);
-          if (!iso) return;
-          if (min && iso < min) return;
-          if (max && iso > max) return;
-          onChange(iso);
-        }}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-          if (event.key !== "Escape") event.stopPropagation();
-        }}
-      />
-    </label>
-  );
-}
 
 const ParentFilterPopupContext =
   createContext<RefObject<HTMLDivElement | null> | null>(null);
@@ -166,25 +99,18 @@ function RegisterFilterMenuField({
   value,
   options,
   onChange,
-  period = false,
 }: {
   label: string;
   value: string;
   options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
-  period?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const parentPopup = useContext(ParentFilterPopupContext);
   const triggerRef = useRef<HTMLElement | null>(null);
   const searchable = options.length > 8;
-  const selected = period
-    ? registerPeriodParts(value)
-      ? "Custom range"
-      : options.find((option) => option.value === value)?.label
-    : options.find((option) => option.value === value)?.label;
-  const custom = period ? registerPeriodParts(value) : null;
+  const selected = options.find((option) => option.value === value)?.label;
   const visibleOptions = useMemo(() => {
     const search = foldSearch(query.trim());
     if (!search) return options;
@@ -263,13 +189,10 @@ function RegisterFilterMenuField({
               <Menu.RadioGroup
                 value={value}
                 onValueChange={(next) => {
-                  const nextValue = next as string;
-                  onChange(nextValue);
+                  onChange(next as string);
                   // A chosen option closes the side menu so the main filter
-                  // box stays put for the next choice. A custom date range
-                  // keeps it open while its two date fields are filled.
-                  if (!(period && registerPeriodParts(nextValue)))
-                    setOpen(false);
+                  // box stays put for the next choice.
+                  setOpen(false);
                 }}
               >
                 {visibleOptions.map((option) => (
@@ -290,26 +213,6 @@ function RegisterFilterMenuField({
                 ))}
               </Menu.RadioGroup>
             </Menu.List>
-            {custom && (
-              <div className="register-filter-custom-dates">
-                <IndianDateInput
-                  label="From date"
-                  value={custom.first}
-                  max={custom.last || undefined}
-                  onChange={(iso) =>
-                    onChange(makeCustomRegisterPeriod(iso, custom.last))
-                  }
-                />
-                <IndianDateInput
-                  label="To date"
-                  value={custom.last}
-                  min={custom.first || undefined}
-                  onChange={(iso) =>
-                    onChange(makeCustomRegisterPeriod(custom.first, iso))
-                  }
-                />
-              </div>
-            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

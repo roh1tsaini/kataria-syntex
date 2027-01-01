@@ -23,8 +23,8 @@ import {
 } from "@/lib/challan-types";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
+import { ChallanPaperSkeleton } from "@/ui/components/challan-paper-skeleton";
 import {
-  ChallanDetailsSkeleton,
   ChallanTypeDetailsSkeleton,
   ChallanTypeFormSkeleton,
   ChallanTypesSkeleton,
@@ -329,6 +329,14 @@ export function TaskSkeleton({
             record.jobWorkerName,
           )
         : "Job work";
+      if (route === "/challans" && record?.makeChallan !== false)
+        return over(
+          <ChallanPaperSkeleton
+            title={record ? title : undefined}
+            jobWork
+            onBack={onBack}
+          />,
+        );
       return over(
         <JobWorkDetailsSkeleton
           title={title}
@@ -337,14 +345,15 @@ export function TaskSkeleton({
         />,
       );
     }
+    if (kind === "challan")
+      return over(<ChallanPaperSkeleton jobWork only onBack={onBack} />);
     if (kind === "view") {
       const record = cachedChallan(account, companyId, taskId);
       return over(
-        <ChallanDetailsSkeleton
+        <ChallanPaperSkeleton
           title={
             record ? slashTitle(record.challanNo, record.partyName) : undefined
           }
-          custom={record?.challanType === "custom"}
           onBack={onBack}
         />,
       );

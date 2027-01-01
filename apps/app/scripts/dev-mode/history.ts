@@ -13,6 +13,7 @@ import {
   type HistoryQuery,
 } from "@kataria-syntex/shared/history";
 import { fmtDay } from "@kataria-syntex/shared/format";
+import { indiaDayEnd, indiaDayStart } from "@kataria-syntex/shared/india-time";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { DevStateSnapshot } from "./state-store.ts";
 
@@ -146,6 +147,7 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
       companyId: record.companyId,
       deleted: deletedAt !== null,
       fields: {
+        "Challan number": record.challanNo,
         Date: day(record.date),
         Party: text(record.partyName),
         Address: text(record.deliveryLocationLabel),
@@ -162,6 +164,7 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
       companyId: record.companyId,
       deleted: deletedAt !== null,
       fields: {
+        "Challan number": record.challanNo ?? "No challan",
         "Job worker": record.jobWorkerName,
         Date: day(record.date),
         Remarks: text(record.remarks),
@@ -293,11 +296,15 @@ export function devHistory(
         Date.now() - HISTORY_RETENTION_DAYS * 86_400_000,
       ).toISOString();
       const words = (query.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+      const from = query.first ? indiaDayStart(query.first) : "";
+      const to = query.last ? indiaDayEnd(query.last) : "";
       const matching = entries
         .filter((entry) => {
           const haystack = `${entry.title} ${entry.actorName}`.toLowerCase();
           return (
             entry.at >= cutoff &&
+            (!from || entry.at >= from) &&
+            (!to || entry.at <= to) &&
             (!query.area || entry.area === query.area) &&
             (!query.action || entry.action === query.action) &&
             (!query.company || entry.companyId === query.company) &&

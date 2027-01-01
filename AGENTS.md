@@ -131,7 +131,7 @@
 - Android-native source is Kotlin (`.kt`); never add Java (`.java`).
 - Domain types: `packages/shared`. Shared client logic: `packages/app-core`.
 - API business logic stays in server modules; never copy it into shell code.
-- All shells configure `PlatformAdapter` through `apps/app/src/main/lib/platform.ts` plus its adapter-owned satellites `lib/platform-android.ts`, `lib/platform-download.ts` and `lib/platform-whatsapp.ts`.
+- All shells configure `PlatformAdapter` through `apps/app/src/main/lib/platform.ts` plus its adapter-owned satellites `lib/platform-android.ts`, `lib/platform-download.ts`, `lib/platform-pdf.ts` and `lib/platform-whatsapp.ts`.
 - Host detection lives in `platform.ts` and those satellites; pages import capabilities and never call `detectHost`.
 - Native host implementations expose capabilities; pages never detect platforms.
 

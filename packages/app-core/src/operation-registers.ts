@@ -1,4 +1,5 @@
 import type {
+  ChallanNumberCheck,
   ChallanRegisterCriteria,
   ChallanSummary,
   ChallanTypeSetting,
@@ -94,6 +95,27 @@ export function listChallanTypes(
   if (date) params.set("date", date);
   return api<{ types: ChallanTypeSetting[] }>(
     `${OPERATION_PATHS.challan}/types?${params.toString()}`,
+    { signal },
+  );
+}
+
+/** What a typed number would do. `record` is the challan being edited. */
+export function checkChallanNumber(
+  input: {
+    company: string;
+    typeId: string;
+    date: string;
+    number: number;
+    record: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const params = scope(input.company);
+  params.set("date", input.date);
+  params.set("number", String(input.number));
+  if (input.record) params.set("record", input.record);
+  return api<ChallanNumberCheck>(
+    `${OPERATION_PATHS.challan}/types/${encodeURIComponent(input.typeId)}/number?${params.toString()}`,
     { signal },
   );
 }

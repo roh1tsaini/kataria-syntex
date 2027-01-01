@@ -21,11 +21,19 @@ import {
   parseShareRequest,
   removeShareFolder,
   removeShareFolderSync,
-  sanitizeFileStem,
   shareFileNames,
   shareRoot,
   sweepShareRoot,
 } from "../../electron/whatsapp/files";
+import {
+  MAX_PDF_BYTES,
+  MAX_PDF_TITLE_CHARS,
+  parsePdfRequest,
+} from "../../electron/pdf-file";
+import {
+  MAX_FILE_STEM_CHARS,
+  safeFileStem,
+} from "@kataria-syntex/shared/file-name";
 import {
   MEDIA_GESTURE_WINDOW_MS,
   allowWhatsAppPermission,
@@ -89,17 +97,25 @@ const card = (overrides: Partial<OverlayState> = {}): OverlayState => ({
   ...overrides,
 });
 
+const pdf = new TextEncoder().encode("%PDF-1.7 challan");
+/** Right at the start, and one byte over the size the bridge takes. */
+const hugePdf = () => {
+  const bytes = new Uint8Array(MAX_PDF_BYTES + 1);
+  bytes.set(pdf);
+  return bytes;
+};
+
 const doc = (overrides: Record<string, unknown> = {}) => ({
   kind: "pdf",
   title: "Challan JW1-12",
-  html: "<p>Challan</p>",
+  bytes: pdf,
   ...overrides,
 });
 
 describe("share request validation", () => {
   test("accepts app-generated documents", () => {
     expect(parseShareRequest({ documents: [doc()] })).toEqual([
-      { kind: "pdf", title: "Challan JW1-12", html: "<p>Challan</p>" },
+      { kind: "pdf", title: "Challan JW1-12", bytes: pdf },
     ]);
   });
 
@@ -117,10 +133,13 @@ describe("share request validation", () => {
       { documents: [doc({ title: "   " })] },
       { documents: [doc({ title: 12 })] },
       {
-        documents: [doc({ title: "x".repeat(SHARE_LIMITS.maxTitleChars + 1) })],
+        documents: [doc({ title: "x".repeat(MAX_PDF_TITLE_CHARS + 1) })],
       },
-      { documents: [doc({ html: "" })] },
-      { documents: [doc({ html: "x".repeat(SHARE_LIMITS.maxHtmlChars + 1) })] },
+      { documents: [doc({ bytes: undefined, html: "<p>Challan</p>" })] },
+      { documents: [doc({ bytes: new Uint8Array() })] },
+      { documents: [doc({ bytes: "%PDF-1.7" })] },
+      { documents: [doc({ bytes: new TextEncoder().encode("<html>") })] },
+      { documents: [doc({ bytes: hugePdf() })] },
       { documents: Array.from({ length: SHARE_LIMITS.maxFiles + 1 }, doc) },
     ];
     for (const raw of rejected) expect(parseShareRequest(raw)).toBeNull();
@@ -129,9 +148,7 @@ describe("share request validation", () => {
   test("never accepts a file path from the renderer", () => {
     expect(
       parseShareRequest({ documents: [doc({ path: "C:\\Windows\\win.ini" })] }),
-    ).toEqual([
-      { kind: "pdf", title: "Challan JW1-12", html: "<p>Challan</p>" },
-    ]);
+    ).toEqual([{ kind: "pdf", title: "Challan JW1-12", bytes: pdf }]);
   });
 
   test("file type allowlist holds PDF only", () => {
@@ -141,38 +158,79 @@ describe("share request validation", () => {
   });
 });
 
+describe("print and save request validation", () => {
+  const request = (overrides: Record<string, unknown> = {}) => ({
+    title: "Delivery Challan DC1/2",
+    fileName: "Delivery Challan DC1-2.pdf",
+    paper: "a5-landscape",
+    bytes: pdf,
+    ...overrides,
+  });
+
+  test("accepts a finished PDF and drops everything else it was sent", () => {
+    expect(parsePdfRequest(request({ path: "/etc/passwd" }))).toEqual({
+      title: "Delivery Challan DC1/2",
+      fileName: "Delivery Challan DC1-2.pdf",
+      paper: "a5-landscape",
+      bytes: pdf,
+    });
+  });
+
+  test("makes the file name safe and always a PDF", () => {
+    const name = (fileName: string) =>
+      parsePdfRequest(request({ fileName }))?.fileName;
+    expect(name("../../secret.pdf")).toBe("-..-secret.pdf");
+    expect(name("C:\\Windows\\run.exe")).toBe("C--Windows-run.exe.pdf");
+    expect(name("")).toBe("Document.pdf");
+  });
+
+  test("rejects anything off-contract", () => {
+    for (const raw of [
+      null,
+      "pdf",
+      {},
+      request({ title: " " }),
+      request({ title: "x".repeat(MAX_PDF_TITLE_CHARS + 1) }),
+      request({ paper: undefined }),
+      request({ paper: "letter" }),
+      request({ fileName: 4 }),
+      request({ bytes: undefined }),
+      request({ bytes: [...pdf] }),
+      request({ bytes: new TextEncoder().encode("<!doctype html>") }),
+      request({ bytes: hugePdf() }),
+    ])
+      expect(parsePdfRequest(raw)).toBeNull();
+  });
+});
+
 describe("file names", () => {
   test("strips characters Windows forbids and path separators", () => {
-    expect(sanitizeFileStem('a<b>c:d"e/f\\g|h?i*j')).toBe(
-      "a-b-c-d-e-f-g-h-i-j",
-    );
-    expect(sanitizeFileStem("..\\..\\secret")).toBe("-..-secret");
-    expect(sanitizeFileStem("tab\there\u0000  end")).toBe("tab-here- end");
+    expect(safeFileStem('a<b>c:d"e/f\\g|h?i*j')).toBe("a-b-c-d-e-f-g-h-i-j");
+    expect(safeFileStem("..\\..\\secret")).toBe("-..-secret");
+    expect(safeFileStem("tab\there\u0000  end")).toBe("tab-here- end");
   });
 
   test("trims dots and spaces and falls back to Document", () => {
-    expect(sanitizeFileStem("  report.  ")).toBe("report");
-    expect(sanitizeFileStem("...")).toBe("Document");
-    expect(sanitizeFileStem("///")).toBe("Document");
+    expect(safeFileStem("  report.  ")).toBe("report");
+    expect(safeFileStem("...")).toBe("Document");
+    expect(safeFileStem("///")).toBe("Document");
   });
 
   test("guards reserved Windows device names", () => {
-    expect(sanitizeFileStem("CON")).toBe("_CON");
-    expect(sanitizeFileStem("lpt1.txt")).toBe("_lpt1.txt");
-    expect(sanitizeFileStem("Console")).toBe("Console");
+    expect(safeFileStem("CON")).toBe("_CON");
+    expect(safeFileStem("lpt1.txt")).toBe("_lpt1.txt");
+    expect(safeFileStem("Console")).toBe("Console");
   });
 
   test("limits length", () => {
-    expect(sanitizeFileStem("x".repeat(200))).toHaveLength(
-      SHARE_LIMITS.maxNameChars,
-    );
+    expect(safeFileStem("x".repeat(200))).toHaveLength(MAX_FILE_STEM_CHARS);
   });
 
   test("adds the extension and keeps names unique ignoring case", () => {
     const names = shareFileNames([
-      { kind: "pdf", title: "Challan A", html: "x" },
-      { kind: "pdf", title: "challan a", html: "x" },
-      { kind: "pdf", title: "Challan A", html: "x" },
+      { kind: "pdf", title: "Challan A", bytes: pdf },
+      { kind: "pdf", title: "challan a", bytes: pdf },
+      { kind: "pdf", title: "Challan A", bytes: pdf },
     ]);
     expect(names).toEqual([
       "Challan A.pdf",
@@ -749,7 +807,6 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
   let menu: FakeView | undefined;
   let win: FakeWindow;
   let backend: typeof import("../../electron/whatsapp/window") | undefined;
-  let printPdf: () => Promise<Buffer>;
   let clearData: () => Promise<void>;
   let clearCodeCaches: () => Promise<void>;
   let pageState: string;
@@ -861,9 +918,7 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
   }
 
   class FakeWindow extends EventEmitter {
-    webContents = Object.assign(new FakeContents(), {
-      printToPDF: () => printPdf(),
-    });
+    webContents = new FakeContents();
     isDestroyed = this.webContents.isDestroyed;
     isFocused = this.webContents.isFocused;
     destroy = () => this.webContents.destroy();
@@ -907,7 +962,6 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     trace.length = 0;
     revealed.length = 0;
     pageState = "chat";
-    printPdf = async () => Buffer.from("test PDF");
     clearData = async () => {};
     clearCodeCaches = async () => {};
     evaluate = () => "no-chat";
@@ -992,18 +1046,16 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     return next.revision;
   }
 
+  test("queues the very bytes the viewer showed", async () => {
+    expect(await share()).toEqual({ queued: 1 });
+    const [folder] = await readdir(shareRoot(directory));
+    const file = join(shareRoot(directory), folder ?? "", "Challan JW1-12.pdf");
+    expect(new Uint8Array(await readFile(file))).toEqual(pdf);
+  });
+
   test("removal cancels a PDF being prepared for that account and discards its files", async () => {
-    const started = Promise.withResolvers<void>();
-    const pdf = Promise.withResolvers<Buffer>();
-    printPdf = () => {
-      started.resolve();
-      return pdf.promise;
-    };
     const preparing = share();
-    await started.promise;
-    expect((await readdir(shareRoot(directory))).length).toBe(1);
     expect(await remove()).toEqual({ ok: true });
-    pdf.resolve(Buffer.from("late PDF"));
     expect(await preparing).toEqual({ queued: 0 });
     expect((await state()).activeAccountId).toBe(PRIMARY_ACCOUNT_ID);
     expect((await state()).waiting).toBeNull();

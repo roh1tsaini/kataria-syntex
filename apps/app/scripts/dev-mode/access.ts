@@ -63,6 +63,8 @@ function challans(method: string, parts: readonly string[]): Rule {
   const [first] = parts;
   if (!first && method === "GET") return view("challans", "job_work");
   if (first === "types") {
+    if (method === "GET" && parts[2] === "number")
+      return (user) => canEdit(user, "challans") || canEdit(user, "job_work");
     if (method === "GET") return view("challans", "job_work");
     if (method !== "DELETE") return (user) => canEdit(user, "challans");
   }

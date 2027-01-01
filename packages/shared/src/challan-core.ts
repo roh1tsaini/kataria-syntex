@@ -26,7 +26,7 @@ export const CHALLAN_TYPE_LABELS: Readonly<Record<ChallanType, string>> = {
 };
 
 export const MAX_CHALLAN_TYPE_NAME_LENGTH = 80;
-/** Highest starting number a type accepts, leaving room to count on. */
+/** Highest number someone may type, leaving room to count on. */
 export const MAX_CHALLAN_START_NUMBER = 999_999_999;
 
 export const MAX_SERIES_PREFIX_LENGTH = 24;
@@ -49,10 +49,47 @@ export function formatOperationNumber(
   sequence: number,
   suffix = "",
 ): string {
+  const { head, tail } = numberAffixes(prefix, suffix);
+  return `${head}${sequence}${tail}`;
+}
+
+/** What prints before and after the running number. */
+export function numberAffixes(
+  prefix: string,
+  suffix = "",
+): { head: string; tail: string } {
   const head = prefix.trim();
   const separator = head && !/[-/]$/.test(head) ? "-" : "";
-  return `${head}${separator}${sequence}${suffix.trim()}`;
+  return { head: `${head}${separator}`, tail: suffix.trim() };
 }
+
+/** The first number from `from` up that is not in `used`. */
+export function firstFreeNumber(from: number, used: Iterable<number>): number {
+  const taken = new Set(used);
+  let next = from;
+  while (taken.has(next)) next += 1;
+  return next;
+}
+
+/** The challan that already holds a number, as the message names it. */
+export type ChallanNumberHolder = {
+  challanNo: string;
+  /** The party or the job worker. */
+  name: string;
+  date: string;
+  /** It is in the Recycle bin, which still holds its number. */
+  deleted: boolean;
+};
+
+/** What one typed number would do, before the challan is saved. */
+export type ChallanNumberCheck = {
+  /** Another challan with this number, or null when it is free. */
+  holder: ChallanNumberHolder | null;
+  /** The number the type gives out next. */
+  next: number;
+  /** The first free number after the typed one. */
+  after: number;
+};
 
 /**
  * Reads the running number back out of a printed challan number, or null when
@@ -63,12 +100,7 @@ export function readOperationNumber(
   prefix: string,
   suffix = "",
 ): number | null {
-  const [head, tail] = formatOperationNumber(
-    prefix,
-    0,
-    `\u0000${suffix}`,
-  ).split("0\u0000");
-  if (head === undefined || tail === undefined) return null;
+  const { head, tail } = numberAffixes(prefix, suffix);
   if (!challanNo.startsWith(head) || !challanNo.endsWith(tail)) return null;
   const middle = challanNo.slice(head.length, challanNo.length - tail.length);
   if (!/^[1-9]\d*$/.test(middle)) return null;

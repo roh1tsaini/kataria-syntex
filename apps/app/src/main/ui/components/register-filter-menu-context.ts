@@ -6,7 +6,6 @@ export type RegisterFilterMenuFieldProps<Value extends string = string> = {
   value: Value;
   options: readonly { value: Value; label: string }[];
   onChange: (value: Value) => void;
-  period?: boolean;
 };
 
 /**

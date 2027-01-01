@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { challanTotal, expect, test } from "./fixtures/app";
+import { challanTotal, expect, test, showDetails } from "./fixtures/app";
 
 const COMPANY = "test-company";
 
@@ -358,6 +358,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   await page.goto(`/challans?task=view:${saved.id}`);
   const detail = page.locator('[data-work-page="challan-detail"]');
   await expect(detail).toBeVisible();
+  await showDetails(detail);
   // Wide prints the lot in its own table column, phone as a badge.
   for (const lot of ["502", "503"]) {
     await expect(

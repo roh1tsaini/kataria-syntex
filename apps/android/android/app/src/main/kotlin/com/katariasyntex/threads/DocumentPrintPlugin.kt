@@ -1,8 +1,9 @@
 package com.katariasyntex.threads
 
-import android.annotation.TargetApi
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
-import android.os.Build
+import android.content.Intent
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
@@ -11,66 +12,90 @@ import android.os.ParcelFileDescriptor
 import android.print.PageRange
 import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
 import android.print.PrintManager
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.util.Base64
+import androidx.core.content.FileProvider
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
-/** Only renders app-generated documents; this WebView has no script or network access. */
+/** Prints and shares finished, app-generated PDFs. It draws nothing itself. */
 @CapacitorPlugin(name = "DocumentPrint")
 class DocumentPrintPlugin : Plugin() {
     private companion object {
-        /** One message for every way the sheet can fail, so the dialog copy
-         *  the renderer shows stays in one place. */
+        /** One message for every way a print can fail, so the dialog copy the
+         *  renderer shows stays in one place. */
         const val PRINT_FAILED = "Could not open printing. Try again."
+        const val SHARE_FAILED = "Could not share the PDF. Try again."
 
-        /** How long the page may take to render before the sheet is given
-         *  up on. The timeout is disarmed the moment the system print
-         *  dialog opens, so it never fires while a dialog is on screen. */
-        const val PRINT_TIMEOUT_MS = 120_000L
-
-        /** Grace after the app resumes before a handed-off job is released.
-         *  A print service or OEM that never calls onFinish would otherwise
-         *  keep the view, and with it every later print, wedged for the life
-         *  of the process. onFinish normally lands inside this window. */
+        /** Grace after the app resumes before a print job is released. A print
+         *  service or OEM that never calls onFinish would otherwise refuse
+         *  every later print for the life of the process. onFinish normally
+         *  lands inside this window. */
         const val RESUME_GRACE_MS = 2_000L
+
+        /** Largest PDF taken from the page, in base64 characters (20 MB). */
+        const val MAX_DATA_CHARS = 28_000_000
+        const val MAX_TITLE_CHARS = 200
+        const val MAX_FILE_NAME_CHARS = 120
+
+        /** The only folder the file provider can hand out (pdf_share_paths.xml). */
+        const val SHARE_FOLDER = "shared-pdf"
+        const val PDF_TYPE = "application/pdf"
+        val PDF_HEADER = "%PDF-".toByteArray(Charsets.US_ASCII)
     }
 
-    private var printingView: WebView? = null
+    /** One open print dialog: the call that waits for it, settled once. */
+    private class PrintJob(val call: PluginCall)
 
-    /** The call waiting for the page to render. Cleared the moment it settles,
-     *  so a late page, error or teardown can never settle it twice. */
-    private var pendingCall: PluginCall? = null
+    /** The open job. Only the main thread reads or writes it. */
+    private var printing: PrintJob? = null
 
-    /** True once the print service owns the view: the render timeout is gone
-     *  and a page error no longer speaks for the job. Cleared with the view. */
-    private var handedOff = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** Carries the print timeout on the main looper, where the view lives. */
-    private val timeoutHandler = Handler(Looper.getMainLooper())
+    /** The armed resume grace, or null once disarmed. */
+    private var resumeGrace: Runnable? = null
 
-    /** The armed timeout for the current job, or null once disarmed. */
-    private var printTimeout: Runnable? = null
+    /** Writes shared files off the main thread. Created with the first share. */
+    private var fileExecutor: ExecutorService? = null
+
+    /** The PDF in `data`, or null when it is missing, too large or no PDF. */
+    private fun readPdf(call: PluginCall): ByteArray? {
+        val data = call.getString("data") ?: return null
+        if (data.length > MAX_DATA_CHARS) return null
+        val bytes = try {
+            Base64.decode(data, Base64.DEFAULT)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (bytes.size < PDF_HEADER.size) return null
+        return if (PDF_HEADER.indices.all { bytes[it] == PDF_HEADER[it] }) bytes else null
+    }
+
+    private fun readTitle(call: PluginCall): String? =
+        call.getString("title")?.takeIf { it.isNotBlank() && it.length <= MAX_TITLE_CHARS }
+
+    // Printing
 
     @PluginMethod
-    fun printDocument(call: PluginCall) {
-        val html = call.getString("html")
-        val title = call.getString("title")
-        val paper = call.getString("paper") ?: "a5-portrait"
-        val mediaSize = when (paper) {
+    fun printPdf(call: PluginCall) {
+        val bytes = readPdf(call)
+        val title = readTitle(call)
+        val mediaSize = when (call.getString("paper")) {
             "a5-portrait" -> PrintAttributes.MediaSize.ISO_A5
             "a5-landscape" -> PrintAttributes.MediaSize.ISO_A5.asLandscape()
             "a4-portrait" -> PrintAttributes.MediaSize.ISO_A4
             "a4-landscape" -> PrintAttributes.MediaSize.ISO_A4.asLandscape()
             else -> null
         }
-        if (html == null || html.length > 2_000_000 || title == null || title.length > 100 || mediaSize == null) {
+        if (bytes == null || title == null || mediaSize == null) {
             call.reject("Invalid print document")
             return
         }
@@ -83,198 +108,183 @@ class DocumentPrintPlugin : Plugin() {
             return
         }
         currentActivity.runOnUiThread {
-            if (printingView != null) {
+            if (printing != null) {
                 call.reject("Finish the current print dialog before printing again.")
                 return@runOnUiThread
             }
-            val view = WebView(currentActivity)
-            printingView = view
-            pendingCall = call
-            handedOff = false
-            startPrintTimeout()
-            view.settings.javaScriptEnabled = false
-            view.settings.blockNetworkLoads = true
-            view.settings.allowFileAccess = false
-            view.settings.allowContentAccess = false
-            var started = false
-            view.webViewClient = object : WebViewClient() {
-                override fun onPageFinished(webView: WebView, url: String) {
-                    // A page that already failed or was released must not open
-                    // a print dialog, and one page prints once.
-                    if (started || printingView !== webView) return
-                    started = true
-                    try {
-                        val manager = currentActivity.getSystemService(Context.PRINT_SERVICE) as PrintManager
-                        val delegate = webView.createPrintDocumentAdapter(title)
-                        val adapter = object : PrintDocumentAdapter() {
-                            override fun onStart() = delegate.onStart()
-                            override fun onLayout(oldAttributes: PrintAttributes?, newAttributes: PrintAttributes?, signal: CancellationSignal?, callback: LayoutResultCallback?, extras: Bundle?) {
-                                delegate.onLayout(oldAttributes, newAttributes, signal, callback, extras)
-                            }
-                            override fun onWrite(pages: Array<out PageRange>?, destination: ParcelFileDescriptor?, signal: CancellationSignal?, callback: WriteResultCallback?) {
-                                delegate.onWrite(pages, destination, signal, callback)
-                            }
-                            override fun onFinish() {
-                                delegate.onFinish()
-                                // The dialog is closed, printed or cancelled:
-                                // onFinish runs for both, which is exactly when
-                                // Electron's print callback fires too. Settle
-                                // here (error and timeout paths settle sooner),
-                                // then the sheet is no longer needed.
-                                discard(webView)
-                                settle()
-                            }
-                        }
-                        val attributes = PrintAttributes.Builder()
-                            .setMediaSize(mediaSize)
-                            .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
-                        // These fixed sheets already include their own insets.
-                        if (paper == "a5-landscape" || paper == "a4-portrait") {
-                            attributes.setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-                        }
-                        manager.print(title, adapter, attributes.build())
-                        // The page rendered and the dialog is live, so the
-                        // load timeout must not fire while it stays open: the
-                        // adapter's onFinish owns the job from here and
-                        // settles the call when the dialog closes. Marking
-                        // the handoff also stops a late page error from
-                        // destroying a view the print service still reads.
-                        handedOff = true
-                        cancelPrintTimeout()
-                        // No settle at handoff either: onFinish settles.
-                    } catch (_: Exception) {
-                        discard(webView)
-                        settle(PRINT_FAILED)
-                    }
-                }
-
-                override fun onReceivedError(webView: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    // A lost sub-resource (a font, a badge) still leaves a
-                    // printable sheet; only a lost main document is fatal.
-                    // After the handoff the print service owns the view and
-                    // still reads it, so the adapter's onFinish settles this
-                    // job and a page error must not tear the view down.
-                    if (!request.isForMainFrame || handedOff) return
-                    started = true
-                    discard(webView)
-                    settle(PRINT_FAILED)
-                }
-
-                // Added in API 26; minSdk is 24, where the framework never
-                // calls it, so the override is inert there.
-                @TargetApi(Build.VERSION_CODES.O)
-                override fun onRenderProcessGone(webView: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    // The renderer died with the page, so nothing can print any
-                    // more. Returning false lets WebView kill the app, so the
-                    // view is always released here.
-                    started = true
-                    discard(webView)
-                    settle(PRINT_FAILED)
-                    return true
-                }
+            val job = PrintJob(call)
+            printing = job
+            try {
+                val manager = currentActivity.getSystemService(Context.PRINT_SERVICE) as PrintManager
+                val attributes = PrintAttributes.Builder()
+                    .setMediaSize(mediaSize)
+                    .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
+                    // The pages already carry their own margins.
+                    .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                    .build()
+                manager.print(title, PdfAdapter(title, bytes) { finish(job) }, attributes)
+            } catch (_: Exception) {
+                finish(job, PRINT_FAILED)
             }
-            view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         }
     }
 
-    /** Arms the print timeout for the job that just became pending. */
-    private fun startPrintTimeout() {
-        cancelPrintTimeout()
-        val timeout = Runnable {
-            printTimeout = null
-            // No call waiting means the job already settled; its timeout
-            // was disarmed then, so this only fires for a live job.
-            if (pendingCall == null) return@Runnable
-            val view = printingView
-            if (view != null) discard(view)
-            settle(PRINT_FAILED)
+    /** Hands the finished bytes to the print service, page sizes unchanged. */
+    private class PdfAdapter(
+        private val title: String,
+        private val bytes: ByteArray,
+        private val onClosed: () -> Unit,
+    ) : PrintDocumentAdapter() {
+        override fun onLayout(
+            oldAttributes: PrintAttributes?,
+            newAttributes: PrintAttributes?,
+            signal: CancellationSignal?,
+            callback: LayoutResultCallback?,
+            extras: Bundle?,
+        ) {
+            if (signal?.isCanceled == true) {
+                callback?.onLayoutCancelled()
+                return
+            }
+            // The service counts the pages itself from the bytes.
+            val info = PrintDocumentInfo.Builder("$title.pdf")
+                .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
+                .build()
+            // The content never depends on the chosen paper, so only the first
+            // layout is new to the service.
+            callback?.onLayoutFinished(info, oldAttributes == null)
         }
-        printTimeout = timeout
-        timeoutHandler.postDelayed(timeout, PRINT_TIMEOUT_MS)
+
+        override fun onWrite(
+            pages: Array<out PageRange>?,
+            destination: ParcelFileDescriptor?,
+            signal: CancellationSignal?,
+            callback: WriteResultCallback?,
+        ) {
+            if (signal?.isCanceled == true) {
+                callback?.onWriteCancelled()
+                return
+            }
+            if (destination == null) {
+                callback?.onWriteFailed(PRINT_FAILED)
+                return
+            }
+            try {
+                // The descriptor belongs to the framework, which closes it.
+                FileOutputStream(destination.fileDescriptor).write(bytes)
+                callback?.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+            } catch (_: Exception) {
+                callback?.onWriteFailed(PRINT_FAILED)
+            }
+        }
+
+        /** Runs once the dialog closes, printed or cancelled. */
+        override fun onFinish() = onClosed()
     }
 
-    /** Disarms the print timeout, if armed. */
-    private fun cancelPrintTimeout() {
-        printTimeout?.let { timeoutHandler.removeCallbacks(it) }
-        printTimeout = null
+    /** Settles a job once. A late onFinish from an older job does nothing. */
+    private fun finish(job: PrintJob, error: String? = null) {
+        if (printing !== job) return
+        printing = null
+        cancelResumeGrace()
+        if (error == null) job.call.resolve() else job.call.reject(error)
     }
 
-    /**
-     * Releases a handed-off job once the app is back in front and onFinish has
-     * still not arrived. Some print services and OEM skins never call it, and
-     * the view would then stay for the life of the process: every later print
-     * is refused as "a dialog is open" and the renderer waits forever.
-     *
-     * The grace is armed on the same handler as the render timeout, so
-     * onFinish and discard() cancel it, and a second resume simply re-arms it
-     * from that moment.
-     */
+    private fun cancelResumeGrace() {
+        resumeGrace?.let { mainHandler.removeCallbacks(it) }
+        resumeGrace = null
+    }
+
+    /** Releases a job once the app is back in front and onFinish has still not
+     *  arrived; a second resume re-arms the grace from that moment. */
     override fun handleOnResume() {
-        val view = printingView
-        if (handedOff && view != null) {
-            cancelPrintTimeout()
-            val grace = Runnable {
-                printTimeout = null
-                if (printingView !== view) return@Runnable
-                // Nothing left to wait for: the dialog is gone and the print
-                // service dropped its callback. Settle as onFinish would.
-                discard(view)
-                settle()
-            }
-            printTimeout = grace
-            timeoutHandler.postDelayed(grace, RESUME_GRACE_MS)
+        val job = printing
+        if (job != null) {
+            cancelResumeGrace()
+            val grace = Runnable { finish(job) }
+            resumeGrace = grace
+            mainHandler.postDelayed(grace, RESUME_GRACE_MS)
         }
         super.handleOnResume()
     }
 
-    /** Resolves or rejects the waiting call once; every later caller is a
-     *  no-op, so an error after a handoff cannot settle the same call twice.
-     *  Settling always disarms the timeout: the job is over either way. */
-    private fun settle(error: String? = null) {
-        cancelPrintTimeout()
-        val call = pendingCall ?: return
-        pendingCall = null
-        if (error == null) call.resolve() else call.reject(error)
+    // Sharing
+
+    @PluginMethod
+    fun sharePdf(call: PluginCall) {
+        val bytes = readPdf(call)
+        val title = readTitle(call)
+        val fileName = call.getString("fileName")?.takeIf(::isSafeFileName)
+        if (bytes == null || title == null || fileName == null) {
+            call.reject("Invalid share document")
+            return
+        }
+        executor().execute {
+            val file = try {
+                writeShareFile(fileName, bytes)
+            } catch (_: Exception) {
+                call.reject(SHARE_FAILED)
+                return@execute
+            }
+            val currentActivity = activity
+            if (currentActivity == null || currentActivity.isFinishing || currentActivity.isDestroyed) {
+                call.reject(SHARE_FAILED)
+                return@execute
+            }
+            currentActivity.runOnUiThread {
+                try {
+                    val uri = FileProvider.getUriForFile(
+                        currentActivity,
+                        "${currentActivity.packageName}.pdfshare",
+                        file,
+                    )
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = PDF_TYPE
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, title)
+                        // The clip carries the read grant through the chooser.
+                        clipData = ClipData.newRawUri(title, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    currentActivity.startActivity(Intent.createChooser(send, title))
+                    call.resolve()
+                } catch (_: ActivityNotFoundException) {
+                    call.reject(SHARE_FAILED)
+                } catch (_: RuntimeException) {
+                    call.reject(SHARE_FAILED)
+                }
+            }
+        }
     }
 
-    /** Drops a page this plugin still holds and destroys it once. */
-    private fun discard(view: WebView) {
-        // Identity, not just null: an error callback and the print adapter's
-        // onFinish can both reach a view another path already released, and a
-        // second destroy() on the same WebView throws.
-        if (printingView !== view) return
-        cancelPrintTimeout()
-        printingView = null
-        handedOff = false
-        // The view belongs to the main thread and that thread outlives the
-        // activity, so the main looper - never `activity` - carries the
-        // destroy when the plugin is torn down with the activity already gone.
-        Handler(Looper.getMainLooper()).post { runCatching { view.destroy() } }
+    /** A plain file name: no folder, no hidden file, and only ever a PDF. */
+    private fun isSafeFileName(name: String): Boolean =
+        name.length in 5..MAX_FILE_NAME_CHARS &&
+            name.endsWith(".pdf") &&
+            !name.startsWith(".") &&
+            name.none { it == '/' || it == '\\' || it.isISOControl() }
+
+    /** The app that received the last share may still be reading it, so its file
+     *  stays until the next share empties the folder. */
+    private fun writeShareFile(fileName: String, bytes: ByteArray): File {
+        val folder = File(context.cacheDir, SHARE_FOLDER)
+        folder.deleteRecursively()
+        if (!folder.mkdirs() && !folder.isDirectory) throw IOException("share folder")
+        return File(folder, fileName).apply { writeBytes(bytes) }
     }
+
+    @Synchronized
+    private fun executor(): ExecutorService =
+        fileExecutor ?: Executors.newSingleThreadExecutor().also { fileExecutor = it }
 
     override fun handleOnDestroy() {
-        // A call still waiting on a page would otherwise block every later
-        // print and keep the WebView (and its renderer) reachable for the life
-        // of the app.
-        settle(PRINT_FAILED)
-        // Take the reference here instead of inside the UI-thread runnable: the
-        // activity may already be gone while the bridge tears plugins down, and
-        // a runnable that never runs would leave the WebView (and its renderer
-        // process) reachable for the life of the app.
-        val view = printingView
-        printingView = null
-        if (view != null) {
-            if (activity != null) {
-                // Read again on purpose: the bridge can clear the activity
-                // between the check and the call, so the call itself stays
-                // null-safe.
-                activity?.runOnUiThread { view.destroy() }
-            } else {
-                // No activity to post through, but the view still belongs to
-                // the main thread: hand the destruction to the main looper so
-                // it always runs.
-                Handler(Looper.getMainLooper()).post { view.destroy() }
-            }
+        // A call still waiting for a dialog would otherwise never answer, and
+        // would hold the PDF for the life of the app.
+        printing?.let { finish(it, PRINT_FAILED) }
+        synchronized(this) {
+            fileExecutor?.shutdown()
+            fileExecutor = null
         }
         super.handleOnDestroy()
     }

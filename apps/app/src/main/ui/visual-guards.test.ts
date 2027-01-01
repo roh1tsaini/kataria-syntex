@@ -122,6 +122,7 @@ test("a loading frame is on screen from the first frame", () => {
     "ui/components/work-tabs.tsx",
     "ui/components/color-recipe-form.tsx",
     "ui/components/phone-field.tsx",
+    "ui/components/date-range-picker.tsx",
   ];
   const blank = sources(here)
     .filter((path) => readFileSync(path, "utf8").includes("fallback={null}"))
@@ -305,9 +306,9 @@ test("no page reads today or a time from the device's own clock zone", () => {
   // The app runs on India time (shared/india-time.ts). The calendar widget and
   // typed-date checks only do arithmetic on a chosen day.
   const calendarMath = [
-    "ui/components/register-filter-menu.tsx",
     "ui/components/ui/calendar.tsx",
     "ui/components/ui/date-field.tsx",
+    "ui/components/ui/indian-date-input.tsx",
   ];
   const offenders = sources(MAIN_DIR)
     .filter((path) =>

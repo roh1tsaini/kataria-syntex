@@ -95,6 +95,52 @@ describe("dev orders", () => {
     );
   });
 
+  test("reads and pages only the orders between two days", async () => {
+    const api = createSampleApi();
+    for (const date of ["2026-03-31", "2026-04-01", "2026-04-30"]) {
+      const saved = await api.request("/api/orders", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          ...batch,
+          date,
+          orders: Array.from({ length: 30 }, () => entryA),
+        }),
+      });
+      expect(saved.status).toBe(201);
+    }
+    const range = "company=test-company&first=2026-04-01&last=2026-04-30";
+    const read = async (path: string) =>
+      orderPageSchema.parse(await (await api.request(path)).json());
+    const page = await read(`/api/orders?${range}`);
+    expect(page.summary).toMatchObject({ totalMatching: 60, openCount: 60 });
+    expect(page.orders).toHaveLength(50);
+    const cursor = page.nextCursor!;
+    const rest = await read(
+      `/api/orders?${range}&beforeDate=${cursor.date}&beforeId=${cursor.id}`,
+    );
+    expect(rest.orders).toHaveLength(10);
+    expect(rest.nextCursor).toBeNull();
+    expect(
+      new Set([...page.orders, ...rest.orders].map((order) => order.date)),
+    ).toEqual(new Set(["2026-04-30", "2026-04-01"]));
+
+    const options = orderOptionsPageSchema.parse(
+      await (await api.request(`/api/orders/options?${range}`)).json(),
+    );
+    expect(options.orders.map((order) => order.id)).toEqual(
+      page.orders.map((order) => order.id),
+    );
+    const reversed = await read(
+      "/api/orders?company=test-company&first=2026-04-30&last=2026-04-01",
+    );
+    expect(reversed.orders).toEqual([]);
+    expect(
+      (await api.request("/api/orders?company=test-company&first=2026-02-30"))
+        .status,
+    ).toBe(400);
+  });
+
   test("creates consecutive orders once, rolls back bad batches, edits, transitions and recycles", async () => {
     const api = createSampleApi();
     const reference = headers();

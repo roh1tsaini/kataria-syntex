@@ -53,6 +53,7 @@ const rowSummary = (row: Row) =>
     .join(", ");
 
 const recordFields = (record: ChallanRecord): HistoryFields => ({
+  "Challan number": record.challanNo,
   Date: showDay(record.date),
   Party: record.partyName,
   "Delivery address": record.deliveryLocationLabel,

@@ -35,20 +35,15 @@ import {
   type VirtualItem,
   type Virtualizer,
 } from "@tanstack/react-virtual";
-import type {
-  RegisterSort,
-  RegisterPeriod,
-} from "@kataria-syntex/app-core/registers";
-import {
-  makeCustomRegisterPeriod,
-  registerPeriodParts,
-} from "@kataria-syntex/app-core/registers";
-import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { rangeDays, type DateRange } from "@kataria-syntex/app-core/date-range";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 import {
   PhoneFilterActionHostContext,
   useAnchorVisible,
 } from "@/ui/components/phone-bottom-search";
+import { DateRangePicker } from "@/ui/components/date-range-picker";
 import { rememberRowHeights, rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { CountSkeleton } from "@/ui/components/register-chrome";
 import {
@@ -59,7 +54,6 @@ import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { Button } from "@/ui/components/ui/button";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
-import { DateField } from "@/ui/components/ui/date-field";
 import {
   InputGroup,
   InputGroupAddon,
@@ -104,7 +98,6 @@ function WideFilterMenuField<Value extends string>({
   value,
   options,
   onChange,
-  period,
 }: RegisterFilterMenuFieldProps<Value>) {
   const Field = useContext(RegisterFilterMenuFieldContext);
   if (!Field) return null;
@@ -114,18 +107,9 @@ function WideFilterMenuField<Value extends string>({
       value={value}
       options={options}
       onChange={(next) => onChange(next as Value)}
-      period={period}
     />
   );
 }
-
-const REGISTER_PERIOD_OPTIONS = [
-  { value: "all", label: "Any date" },
-  { value: "today", label: "Today" },
-  { value: "week", label: "Last 7 days" },
-  { value: "month", label: "Last 30 days" },
-  { value: "this-month", label: "This month" },
-] as const;
 
 export type RegisterSortOption<Key extends string> = {
   label: string;
@@ -242,103 +226,6 @@ export function RegisterFilterField<Value extends string>({
   );
 }
 
-/** The active-filter chip text for a preset or an inclusive custom range. */
-export function registerPeriodLabel(period: RegisterPeriod): string {
-  const preset = REGISTER_PERIOD_OPTIONS.find(
-    (option) => option.value === period,
-  );
-  if (preset) return preset.label;
-  const custom = registerPeriodParts(period);
-  if (!custom) return period;
-  const first = custom.first ? fmtDay(custom.first) : "Any start";
-  const last = custom.last ? fmtDay(custom.last) : "Any end";
-  return `${first} to ${last}`;
-}
-
-/** Shared period presets with the wide cascading custom-range editor. */
-export function RegisterPeriodFilterField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: RegisterPeriod;
-  onChange: (value: RegisterPeriod) => void;
-}) {
-  const phone = useFormFactor();
-  const id = useId();
-  const custom = registerPeriodParts(value);
-  const customValue = custom ? value : makeCustomRegisterPeriod("", "");
-  const options: { value: RegisterPeriod; label: string }[] = [
-    ...REGISTER_PERIOD_OPTIONS,
-    ...(phone && !custom
-      ? []
-      : [
-          {
-            value: customValue,
-            label: phone ? registerPeriodLabel(value) : "Custom range…",
-          },
-        ]),
-  ];
-  if (!phone) {
-    return (
-      <WideFilterMenuField
-        label={label}
-        value={value}
-        options={options}
-        onChange={onChange}
-        period
-      />
-    );
-  }
-  return (
-    <>
-      <Field>
-        <FieldLabel id={id}>{label}</FieldLabel>
-        <Select
-          value={value}
-          items={options}
-          onValueChange={(next) => {
-            if (next !== null) onChange(next);
-          }}
-          sheetTitle={label}
-        >
-          <SelectTrigger aria-labelledby={id} layout="field">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
-            {options.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      {custom && (
-        <>
-          <DateField
-            label="From date"
-            value={custom?.first ?? ""}
-            onChange={(first) =>
-              onChange(makeCustomRegisterPeriod(first, custom?.last ?? ""))
-            }
-            optional
-          />
-          <DateField
-            label="To date"
-            value={custom?.last ?? ""}
-            onChange={(last) =>
-              onChange(makeCustomRegisterPeriod(custom?.first ?? "", last))
-            }
-            optional
-          />
-        </>
-      )}
-    </>
-  );
-}
-
 /** What a register counts, in the words of its own page. */
 export type RegisterNoun = { one: string; many: string };
 
@@ -388,6 +275,8 @@ export function RegisterStatusLine({
   filters,
   onClearAll,
   chipsRef,
+  narrowed = false,
+  pinned,
 }: {
   count?: number;
   total?: number;
@@ -409,63 +298,97 @@ export function RegisterStatusLine({
   filters: readonly RegisterActiveFilter[];
   onClearAll: () => void;
   chipsRef?: RefObject<HTMLDivElement | null>;
+  /** The list is narrowed by a control that draws no chip, such as the date
+   *  range: the line still reads X of Y and offers Clear all. */
+  narrowed?: boolean;
+  /** A control that holds the line's far end and never scrolls away. */
+  pinned?: ReactNode;
 }) {
   const words = search.trim();
-  const active = filters.length > 0 || words.length > 0;
+  const chipped = filters.length > 0 || words.length > 0;
+  const active = narrowed || chipped;
   const shown = loading ? knownCount : count;
-  if (hideCount && !active) return null;
+  const line =
+    hideCount && !active ? null : (
+      <div
+        className="register-status-line"
+        // Beside a pinned control with nothing to scroll, Clear all follows the
+        // count as its last words instead of sliding out of view.
+        data-flows={pinned && !chipped ? "" : undefined}
+      >
+        {hideCount ? null : loading && knownCount === undefined ? (
+          <span className="register-result-count">
+            <CountSkeleton />
+          </span>
+        ) : shown === undefined || error ? null : (
+          <span
+            className="register-result-count"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {/* A line that wraps keeps each fact and its dot whole, except the
+              count, which may break between its words. */}
+            {[
+              registerCountLabel(noun, shown, active ? total : undefined),
+              ...(detail ? detail.split(" · ") : []),
+            ].map((fact, index, facts) => {
+              const whole = index > 0 ? 0 : fact.lastIndexOf(" ") + 1;
+              return (
+                <Fragment key={index}>
+                  {index > 0 && " "}
+                  {fact.slice(0, whole)}
+                  <span className="whitespace-nowrap">
+                    {fact.slice(whole)}
+                    {index < facts.length - 1 && " ·"}
+                  </span>
+                </Fragment>
+              );
+            })}
+          </span>
+        )}
+        {active && (
+          <div
+            className="register-filter-chips"
+            ref={chipsRef}
+            role="group"
+            aria-label="Active filters"
+          >
+            {words.length > 0 && onSearchChange && (
+              <RegisterFilterChip
+                chipKey="__search__"
+                label={`Search: ${words}`}
+                onRemove={() => onSearchChange("")}
+              />
+            )}
+            {filters.map((filter) => (
+              <RegisterFilterChip
+                key={filter.key}
+                chipKey={filter.key}
+                label={filter.label}
+                onRemove={filter.onRemove}
+              />
+            ))}
+            {count !== 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                data-filter-chip="__clear_all__"
+                onClick={onClearAll}
+              >
+                Clear all
+              </Button>
+            )}
+          </div>
+        )}
+        {countEnd && <span className="register-count-end">{countEnd}</span>}
+      </div>
+    );
+  if (!pinned) return line;
   return (
-    <div className="register-status-line">
-      {hideCount ? null : loading && knownCount === undefined ? (
-        <span className="register-result-count">
-          <CountSkeleton />
-        </span>
-      ) : shown === undefined || error ? null : (
-        <span
-          className="register-result-count"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {registerCountLabel(noun, shown, active ? total : undefined)}
-          {detail ? ` · ${detail}` : null}
-        </span>
-      )}
-      {active && (
-        <div
-          className="register-filter-chips"
-          ref={chipsRef}
-          role="group"
-          aria-label="Active filters"
-        >
-          {words.length > 0 && onSearchChange && (
-            <RegisterFilterChip
-              chipKey="__search__"
-              label={`Search: ${words}`}
-              onRemove={() => onSearchChange("")}
-            />
-          )}
-          {filters.map((filter) => (
-            <RegisterFilterChip
-              key={filter.key}
-              chipKey={filter.key}
-              label={filter.label}
-              onRemove={filter.onRemove}
-            />
-          ))}
-          {count !== 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              data-filter-chip="__clear_all__"
-              onClick={onClearAll}
-            >
-              Clear all
-            </Button>
-          )}
-        </div>
-      )}
-      {countEnd && <span className="register-count-end">{countEnd}</span>}
+    <div className="register-status-row">
+      {line}
+      {pinned}
     </div>
   );
 }
@@ -553,6 +476,9 @@ function animateFlip(
   void motion.finished.then(forget, forget);
 }
 
+const NO_FILTERS: RegisterActiveFilter[] = [];
+const keepFilters = () => {};
+
 export function RegisterToolbar<Key extends string>({
   title,
   list = title,
@@ -572,9 +498,10 @@ export function RegisterToolbar<Key extends string>({
   sort,
   sortOptions,
   onSortChange,
-  filters,
-  onClearFilters,
+  filters = NO_FILTERS,
+  onClearFilters = keepFilters,
   onClearAll,
+  range,
   viewControl,
   actions,
   lead,
@@ -620,9 +547,20 @@ export function RegisterToolbar<Key extends string>({
   sort?: RegisterSort<Key>;
   sortOptions?: readonly RegisterSortOption<Key>[];
   onSortChange?: (value: RegisterSort<Key>) => void;
-  filters: RegisterActiveFilter[];
-  onClearFilters: () => void;
+  /** Left out, with `onClearFilters`, by a register with no filter fields. */
+  filters?: RegisterActiveFilter[];
+  onClearFilters?: () => void;
+  /** Clears the search, the filters and the date range together. */
   onClearAll: () => void;
+  /**
+   * The dates the list is read for, in a control of its own: after the search
+   * on wide, at the end of the count line on phone. It draws no filter chip.
+   */
+  range?: {
+    label: string;
+    value: DateRange;
+    onChange: (value: DateRange) => void;
+  };
   /**
    * The screen's view switch, shown on wide only. Phone draws its own choice
    * above the list, and its Filter / Sort control floats as the circle beside
@@ -713,6 +651,7 @@ export function RegisterToolbar<Key extends string>({
   const filterSignature = `${filters
     .map((filter) => `${filter.key}=${filter.label}`)
     .join("\u0000")}|${String(count !== 0)}`;
+  const rangeActive = range !== undefined && rangeDays(range.value) !== null;
   // A register whose counts have not arrived is still loading, so the toolbar
   // never unmounts for the wait and pops back in when the data lands.
   const pending =
@@ -723,6 +662,7 @@ export function RegisterToolbar<Key extends string>({
     pending ||
     error ||
     filters.length > 0 ||
+    rangeActive ||
     search.length > 0
       ? undefined
       : (total ?? count);
@@ -735,8 +675,12 @@ export function RegisterToolbar<Key extends string>({
     !pending &&
     (total === 0 || (error && count === undefined)) &&
     filters.length === 0 &&
+    !rangeActive &&
     search.length === 0;
   const controlsDisabled = pending || idle;
+  const rangeControl = range && (
+    <DateRangePicker {...range} disabled={controlsDisabled} />
+  );
   const sortValue = sort ? `${sort.key}:${sort.direction}` : "";
   const needSortControls = Boolean(sort) && (!phone || filtersMounted);
   // Both directions of every declared sort: a blank label in the picker is a
@@ -1017,6 +961,7 @@ export function RegisterToolbar<Key extends string>({
                 </InputGroupButton>
               )}
             </InputGroup>
+            {rangeControl}
             {children &&
               (filterMenuReady && filterMenuOpened ? (
                 <Suspense fallback={filterButton}>
@@ -1079,6 +1024,8 @@ export function RegisterToolbar<Key extends string>({
           filters={filters}
           onClearAll={onClearAll}
           chipsRef={chipsRef}
+          narrowed={rangeActive}
+          pinned={phone ? rangeControl : undefined}
         />
       </>
     </div>

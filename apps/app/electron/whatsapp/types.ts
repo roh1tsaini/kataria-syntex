@@ -69,9 +69,13 @@ export type WhatsAppTabPresentation = {
   radius: number;
 } | null;
 
-/** Renderer request: app-generated documents, never file paths. */
+/** Renderer request: app-generated PDFs, never file paths. */
 export type WhatsAppShareRequest = {
-  documents: { kind: "pdf"; title: string; html: string }[];
+  documents: {
+    kind: "pdf";
+    title: string;
+    bytes: Uint8Array<ArrayBuffer>;
+  }[];
 };
 
 export type WhatsAppShareResult = {

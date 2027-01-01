@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
+import type { DateRange } from "@kataria-syntex/app-core/date-range";
 import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
@@ -35,6 +36,7 @@ import { PageLayout } from "@/ui/components/page-layout";
 import { keptView } from "@/lib/restart-views";
 import { WorkTabIdContext } from "@/ui/lib/tab-work-state";
 import { useShellBackAction } from "@/ui/components/shell-back";
+import { HomeGreeting } from "@/ui/components/home-greeting";
 import { PageHeader } from "@/ui/components/page-header";
 import {
   PagePrimaryAction,
@@ -313,6 +315,7 @@ function HomeSkeleton() {
         aria-label="Loading Home…"
       >
         <StaticPageHeader title="Home" />
+        <HomeGreeting />
         {orders ? (
           <>
             <PendingRegisterToolbar
@@ -591,6 +594,8 @@ function SettingsSkeleton() {
 }
 
 function RecycleBinSkeleton() {
+  const tabId = useContext(WorkTabIdContext);
+  const range = keptView<DateRange>(tabId, "/recycle-bin:range", "all");
   return (
     <PageLayout role="status" aria-label="Loading recycle bin…">
       <StaticPageHeader title="Recycle bin" />
@@ -600,6 +605,7 @@ function RecycleBinSkeleton() {
           srOnlyTitle
           searchLabel="Search deleted records"
           placeholder="Search deleted records"
+          range={{ label: "Deleted date", value: range }}
           sortChars={"Listed until: furthest first".length}
           // The retention note is constant policy copy, so it rides the
           // loading state as real text and the card keeps its place.
@@ -623,6 +629,8 @@ function RecycleBinSkeleton() {
 }
 
 function HistorySkeleton() {
+  const tabId = useContext(WorkTabIdContext);
+  const range = keptView<DateRange>(tabId, "/logs:range", "all");
   return (
     <PageLayout role="status" aria-label="Loading logs…">
       <StaticPageHeader title="Logs" />
@@ -633,6 +641,7 @@ function HistorySkeleton() {
           srOnlyTitle
           searchLabel="Search logs"
           placeholder="Search what changed or who"
+          range={{ label: "Date", value: range }}
         />
         <RegisterCard>
           <HistoryRowsSkeleton />
@@ -727,6 +736,7 @@ function OrdersSkeleton() {
     rawStatus === "cancelled"
       ? rawStatus
       : "open";
+  const range = keptView<DateRange>(tabId, "/orders:range", "all");
   const statusChipsRef = useSectionChipsScroll(activeStatus);
   const actions =
     wide && newOrder ? (
@@ -746,7 +756,8 @@ function OrdersSkeleton() {
           srOnlyTitle
           searchLabel="Search orders"
           placeholder="Search orders"
-          sortChars={"Date: oldest first".length}
+          range={{ label: "Order date", value: range }}
+          sortChars={"Order number: Z to A".length}
           lead={
             <div
               ref={statusChipsRef}
@@ -792,6 +803,7 @@ function JobWorkSkeleton() {
   const tab = keptJobWorkTab(tabId);
   const effectiveTab: JobWorkTab = hasWorker ? "workers" : tab;
   const showFilters = hasWorker || effectiveTab === "returned";
+  const range = keptView<DateRange>(tabId, "/job-work:range", "all");
   const newChallan = canEdit ? { icon: Plus, label: "New challan" } : undefined;
   return (
     <PageLayout width="wide" role="status" aria-label="Loading job work…">
@@ -804,6 +816,7 @@ function JobWorkSkeleton() {
           title="Job work"
           srOnlyTitle
           showFilters={showFilters}
+          range={showFilters ? { label: "Sent date", value: range } : undefined}
           showSort={false}
           searchLabel="Search lots"
           placeholder="Search lot, denier, color or worker"
@@ -856,6 +869,7 @@ function ChallansSkeleton() {
   const settings = dispatch ? "Challan settings" : undefined;
   const newChallan = canEdit ? { icon: Plus, label: "New challan" } : undefined;
   const tabId = useContext(WorkTabIdContext);
+  const range = keptView<DateRange>(tabId, "/challans:range", "all");
   const rawList = keptView<string>(
     tabId,
     "/challans:list",
@@ -883,6 +897,8 @@ function ChallansSkeleton() {
         <PendingRegisterToolbar
           title="Challans"
           srOnlyTitle
+          showFilters={false}
+          range={{ label: "Challan date", value: range }}
           searchLabel={isDrafts ? "Search drafts" : "Search challan entries"}
           placeholder={
             isDrafts
