@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { challanDraftSaveSchema } from "@kataria-syntex/shared/challan";
 import { reference, testFirm } from "../db/firm-fixture";
-import { createChallanDraft } from "./challan-drafts";
+import { saveChallanDraft } from "./challan-drafts";
 import {
   assignJobWorkLot,
   createBulkJobWorkReturns,
@@ -103,17 +103,23 @@ describe("sending", () => {
     await remove();
     expect((await remove()).lot.availableRejectsCones).toBe(3);
 
-    const draft = () =>
-      createChallanDraft(
+    const draft = (id: string | null, operation: typeof asDraft) =>
+      saveChallanDraft(
         db,
         auth,
+        id,
         challanDraftSaveSchema.parse({
+          revision: id ? 1 : null,
           fields: { companyId: "firm", challanType: "delivery" },
         }),
         "firm",
-        asDraft,
+        operation,
       );
-    expect(await draft()).toEqual(await draft());
+    const made = await draft(null, asDraft);
+    expect(await draft(null, asDraft)).toEqual(made);
+    const edit = reference();
+    expect((await draft(made.id, edit)).revision).toBe(2);
+    expect((await draft(made.id, edit)).revision).toBe(2);
     expect(all("select * from challan_drafts")).toHaveLength(1);
   });
 

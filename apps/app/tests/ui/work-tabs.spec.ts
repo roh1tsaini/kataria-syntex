@@ -1,5 +1,5 @@
 import { addOpenOrders, test, expect } from "./fixtures/app";
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { beginPointerDrag } from "./fixtures/pointer-drag";
 import { openTab } from "./fixtures/work-tab";
 
@@ -87,65 +87,62 @@ async function expectLoneCloseWithoutFlicker(
   expect(Math.abs((addAfter?.x ?? -1) - addBefore.x)).toBeLessThanOrEqual(1);
 }
 
-for (const theme of ["light", "dark"] as const) {
-  test(`${theme}: sidebar replaces the current tab and preserves other tabs`, async ({
-    page,
-    isMobile,
-  }) => {
-    test.skip(isMobile, "Wide work tabs only");
-    await page.emulateMedia({ colorScheme: theme });
-    await startWork(page);
-    const strip = page.getByRole("tablist", { name: "Open work pages" });
-    const firstId = await strip.getByRole("tab").first().getAttribute("id");
-    await page.getByRole("link", { name: "Masters", exact: true }).click();
-    await expect(strip.getByRole("tab")).toHaveCount(1);
-    await expect(strip.getByRole("tab")).toHaveAttribute("id", firstId ?? "");
-    await expect(strip.getByRole("tab")).toHaveText("Masters");
-    await page.getByRole("link", { name: "Orders", exact: true }).click();
-    const search = page.getByRole("searchbox", {
-      name: "Search orders",
-    });
-    await search.fill("FIRST-TAB-FILTER");
-    await openTab(page, "Masters");
-    const secondId = await strip.getByRole("tab").nth(1).getAttribute("id");
-    expect(secondId).not.toBe(firstId);
-    await page.getByRole("link", { name: "Orders", exact: true }).click();
-    await expect(strip.getByRole("tab")).toHaveCount(2);
-    await expect(strip.getByRole("tab").nth(1)).toHaveAttribute(
-      "id",
-      secondId ?? "",
-    );
-    await expect(strip.getByRole("tab").nth(1)).toHaveText("Orders");
-    await page.getByRole("link", { name: "Orders", exact: true }).click();
-    await expect(strip.getByRole("tab")).toHaveCount(2);
-    await expect(strip.getByRole("tab").nth(1)).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await expect(search).toHaveValue("");
-    await search.fill("SECOND-TAB-FILTER");
-    const controls = await strip.getByRole("tab").evaluateAll((tabs) =>
-      tabs.map((tab) => ({
-        id: tab.id,
-        controls: tab.getAttribute("aria-controls"),
-      })),
-    );
-    expect(new Set(controls.map((tab) => tab.id)).size).toBe(2);
-    expect(new Set(controls.map((tab) => tab.controls)).size).toBe(2);
-    await strip.getByRole("tab").first().click();
-    await expect(search).toHaveValue("FIRST-TAB-FILTER");
-    await strip.getByRole("tab").nth(1).click();
-    await expect(search).toHaveValue("SECOND-TAB-FILTER");
-    await strip
-      .getByRole("tab")
-      .nth(1)
-      .locator("..")
-      .getByRole("button", { name: "Close Orders tab" })
-      .click();
-    await expect(strip.getByRole("tab")).toHaveCount(1);
-    await expect(search).toHaveValue("FIRST-TAB-FILTER");
+test("sidebar replaces the current tab and preserves other tabs", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await startWork(page);
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  const firstId = await strip.getByRole("tab").first().getAttribute("id");
+  await page.getByRole("link", { name: "Masters", exact: true }).click();
+  await expect(strip.getByRole("tab")).toHaveCount(1);
+  await expect(strip.getByRole("tab")).toHaveAttribute("id", firstId ?? "");
+  await expect(strip.getByRole("tab")).toHaveText("Masters");
+  await page.getByRole("link", { name: "Orders", exact: true }).click();
+  const search = page.getByRole("searchbox", {
+    name: "Search orders",
   });
-}
+  await search.fill("FIRST-TAB-FILTER");
+  await openTab(page, "Masters");
+  const secondId = await strip.getByRole("tab").nth(1).getAttribute("id");
+  expect(secondId).not.toBe(firstId);
+  await page.getByRole("link", { name: "Orders", exact: true }).click();
+  await expect(strip.getByRole("tab")).toHaveCount(2);
+  await expect(strip.getByRole("tab").nth(1)).toHaveAttribute(
+    "id",
+    secondId ?? "",
+  );
+  await expect(strip.getByRole("tab").nth(1)).toHaveText("Orders");
+  await page.getByRole("link", { name: "Orders", exact: true }).click();
+  await expect(strip.getByRole("tab")).toHaveCount(2);
+  await expect(strip.getByRole("tab").nth(1)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(search).toHaveValue("");
+  await search.fill("SECOND-TAB-FILTER");
+  const controls = await strip.getByRole("tab").evaluateAll((tabs) =>
+    tabs.map((tab) => ({
+      id: tab.id,
+      controls: tab.getAttribute("aria-controls"),
+    })),
+  );
+  expect(new Set(controls.map((tab) => tab.id)).size).toBe(2);
+  expect(new Set(controls.map((tab) => tab.controls)).size).toBe(2);
+  await strip.getByRole("tab").first().click();
+  await expect(search).toHaveValue("FIRST-TAB-FILTER");
+  await strip.getByRole("tab").nth(1).click();
+  await expect(search).toHaveValue("SECOND-TAB-FILTER");
+  await strip
+    .getByRole("tab")
+    .nth(1)
+    .locator("..")
+    .getByRole("button", { name: "Close Orders tab" })
+    .click();
+  await expect(strip.getByRole("tab")).toHaveCount(1);
+  await expect(search).toHaveValue("FIRST-TAB-FILTER");
+});
 
 test("only choosing a work page from + creates a tab", async ({
   page,
@@ -268,80 +265,77 @@ test("Back and Forward replace the current tab without growing the strip", async
   );
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`${theme}: work tabs retain page searches and scroll on wide layouts only`, async ({
-    page,
-    sampleApi,
-    isMobile,
-  }) => {
-    await addOpenOrders(sampleApi, 6);
-    await page.emulateMedia({ colorScheme: theme });
-    await page.setViewportSize({
-      width: page.viewportSize()?.width ?? 1440,
-      height: 380,
-    });
-    await page.goto("/orders");
-    const search = page.getByRole("searchbox", {
-      name: "Search orders",
-    });
-    if (isMobile) {
-      await expect(
-        page.getByRole("tablist", { name: "Open work pages" }),
-      ).toHaveCount(0);
-      await expect(
-        page.getByRole("button", { name: "New work tab" }),
-      ).toHaveCount(0);
-      await page
-        .getByRole("button", { name: "Open navigation", exact: true })
-        .click();
-      await page
-        .getByRole("link", { name: "Masters", exact: true })
-        .filter({ visible: true })
-        .click();
-      await expect(
-        page.getByRole("heading", { name: "Masters", exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("tablist", { name: "Open work pages" }),
-      ).toHaveCount(0);
-      return;
-    }
-    const strip = page.getByRole("tablist", { name: "Open work pages" });
-    // Only the wide register keeps its own field; phone keeps none.
-    await expect(search).toBeVisible();
+test("work tabs retain page searches and scroll on wide layouts only", async ({
+  page,
+  sampleApi,
+  isMobile,
+}) => {
+  await addOpenOrders(sampleApi, 6);
+  await page.setViewportSize({
+    width: page.viewportSize()?.width ?? 1440,
+    height: 380,
+  });
+  await page.goto("/orders");
+  const search = page.getByRole("searchbox", {
+    name: "Search orders",
+  });
+  if (isMobile) {
     await expect(
-      strip.getByRole("tab", { name: "Orders", exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
-    await search.fill("NO-MATCH-TAB-SEARCH");
-    await openTab(page, "Masters");
+      page.getByRole("tablist", { name: "Open work pages" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "New work tab" }),
+    ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+    await page
+      .getByRole("link", { name: "Masters", exact: true })
+      .filter({ visible: true })
+      .click();
     await expect(
       page.getByRole("heading", { name: "Masters", exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".shell-tab-pane:visible")).toHaveCount(1);
-    await strip.getByRole("tab", { name: "Orders", exact: true }).click();
-    await expect(search).toHaveValue("NO-MATCH-TAB-SEARCH");
-    await search.fill("");
-    // Each tab pane keeps its own page scroll position.
-    const pane = page.locator(".shell-tab-pane:visible");
-    await pane.evaluate((element) => {
-      element.scrollTop = 180;
-    });
-    const savedScroll = await pane.evaluate((element) => element.scrollTop);
-    expect(savedScroll).toBeGreaterThan(100);
-    await strip.getByRole("tab", { name: "Masters", exact: true }).click();
-    await expect(page.locator(".shell-tab-pane:visible")).toHaveCount(1);
-    await strip.getByRole("tab", { name: "Orders", exact: true }).click();
-    await expect
-      .poll(() => pane.evaluate((element) => element.scrollTop))
-      .toBe(savedScroll);
-    await expect(strip.getByRole("tab")).toHaveCount(2);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
+    await expect(
+      page.getByRole("tablist", { name: "Open work pages" }),
+    ).toHaveCount(0);
+    return;
+  }
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  // Only the wide register keeps its own field; phone keeps none.
+  await expect(search).toBeVisible();
+  await expect(
+    strip.getByRole("tab", { name: "Orders", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await search.fill("NO-MATCH-TAB-SEARCH");
+  await openTab(page, "Masters");
+  await expect(
+    page.getByRole("heading", { name: "Masters", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".shell-tab-pane:visible")).toHaveCount(1);
+  await strip.getByRole("tab", { name: "Orders", exact: true }).click();
+  await expect(search).toHaveValue("NO-MATCH-TAB-SEARCH");
+  await search.fill("");
+  // Each tab pane keeps its own page scroll position.
+  const pane = page.locator(".shell-tab-pane:visible");
+  await pane.evaluate((element) => {
+    element.scrollTop = 180;
   });
-}
+  const savedScroll = await pane.evaluate((element) => element.scrollTop);
+  expect(savedScroll).toBeGreaterThan(100);
+  await strip.getByRole("tab", { name: "Masters", exact: true }).click();
+  await expect(page.locator(".shell-tab-pane:visible")).toHaveCount(1);
+  await strip.getByRole("tab", { name: "Orders", exact: true }).click();
+  await expect
+    .poll(() => pane.evaluate((element) => element.scrollTop))
+    .toBe(savedScroll);
+  await expect(strip.getByRole("tab")).toHaveCount(2);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
 
 test("the active tab names the page while its heading stays for screen readers", async ({
   page,
@@ -920,7 +914,9 @@ test("the + button stops new tabs once the strip is full for the window width", 
   test.skip(isMobile, "Wide work tabs only");
   await page.setViewportSize({ width: 768, height: 700 });
   await page.goto("/orders");
-  const add = page.getByRole("button", { name: /^New work tab/ });
+  // The loading frame's own button is switched off; this is the live one.
+  const add = page.locator(".work-tab-add:not(:disabled)");
+  await expect(add).toBeVisible();
   const names = [
     "Home",
     "Masters",
@@ -938,7 +934,7 @@ test("the + button stops new tabs once the strip is full for the window width", 
   expect(opened).toBeGreaterThan(0);
   await expect(add).toBeDisabled();
   await expect(add).toHaveAccessibleName(
-    "New work tab unavailable. Close a tab to open another.",
+    "No room for more tabs. Close a tab to open another.",
   );
   const strip = page.getByRole("tablist", { name: "Open work pages" });
   const dimensions = await strip.evaluate((element) => ({

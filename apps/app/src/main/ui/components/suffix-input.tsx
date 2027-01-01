@@ -48,20 +48,20 @@ export function SuffixInput({
   value,
   onChange,
   error,
-  disabled = false,
+  readOnly = false,
 }: {
   id: string;
   value: string;
   onChange: (next: string) => void;
   error?: string | null;
-  disabled?: boolean;
+  readOnly?: boolean;
 }) {
   return (
     <CodeInput
       id={id}
       className="code-field-short"
       length={4}
-      disabled={disabled}
+      readOnly={readOnly}
       value={value}
       onCode={onChange}
       autoComplete="off"

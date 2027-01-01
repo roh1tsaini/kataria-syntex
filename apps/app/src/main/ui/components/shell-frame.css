@@ -75,8 +75,9 @@
 }
 .heading-path {
   display: flex;
-  min-width: 0;
-  flex: 0 1000 auto;
+  /* The page name stays whole, and a long name after it is the one cut. */
+  max-width: 40%;
+  flex: none;
   color: var(--muted-foreground);
   font-family: var(--font-heading);
   font-weight: 400;
@@ -96,7 +97,7 @@
   line-height: var(--leading-heading);
 }
 .heading-path-levels {
-  min-width: 0;
+  min-width: 2em;
   overflow: hidden;
   text-overflow: ellipsis;
 }

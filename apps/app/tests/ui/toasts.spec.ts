@@ -27,6 +27,29 @@ async function openApp(page: Page) {
   });
 }
 
+/** The app with a clock the test moves by hand. */
+async function openWithClock(page: Page) {
+  await page.clock.install();
+  await openApp(page);
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+}
+
+/** The window goes to the background, or comes back. */
+const setHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => value,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+
+const expectStack = (page: Page, state: "expanded" | "paused", on: boolean) =>
+  expect(page.locator(".toast-stack")).toHaveAttribute(
+    `data-${state}`,
+    String(on),
+  );
+
 const slots = (page: Page) =>
   page.locator('.toast-slot:not([data-closing="true"])');
 const front = (page: Page) =>
@@ -69,10 +92,7 @@ test.describe("notification stack", () => {
       await expect(more).toHaveText("+5 more");
       await more.click();
       await expect(front(page)).toHaveCount(6);
-      await expect(page.locator(".toast-stack")).toHaveAttribute(
-        "data-expanded",
-        "true",
-      );
+      await expectStack(page, "expanded", true);
       const showLess = page.getByRole("button", { name: "Show less" });
       const clearAll = page.getByRole("button", { name: "Clear all" });
       await expect(showLess).toBeVisible();
@@ -90,10 +110,7 @@ test.describe("notification stack", () => {
       await expect(more).toBeHidden();
       await hoverStack(page);
       await expect(front(page)).toHaveCount(6);
-      await expect(page.locator(".toast-stack")).toHaveAttribute(
-        "data-expanded",
-        "true",
-      );
+      await expectStack(page, "expanded", true);
       await expect(page.getByRole("button", { name: "Show less" })).toHaveCount(
         0,
       );
@@ -102,10 +119,7 @@ test.describe("notification stack", () => {
 
       await page.mouse.move(10, 500);
       await expect(front(page)).toHaveCount(1);
-      await expect(page.locator(".toast-stack")).toHaveAttribute(
-        "data-expanded",
-        "false",
-      );
+      await expectStack(page, "expanded", false);
 
       await hoverStack(page);
       await expect(clearAll).toBeVisible();
@@ -161,9 +175,7 @@ test.describe("notification stack", () => {
     isMobile,
   }) => {
     test.skip(isMobile, "Pointer hover");
-    await page.clock.install();
-    await openApp(page);
-    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    await openWithClock(page);
     await page.evaluate(() => {
       const toast = (window as unknown as Win).__toast;
       toast.success("First auto", { duration: 4000 });
@@ -172,26 +184,14 @@ test.describe("notification stack", () => {
     });
     await hoverStack(page);
     await page.clock.runFor(200);
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-expanded",
-      "true",
-    );
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-paused",
-      "true",
-    );
+    await expectStack(page, "expanded", true);
+    await expectStack(page, "paused", true);
     await expect(front(page)).toHaveCount(3);
 
     await page.mouse.move(10, 500);
     await page.clock.runFor(250);
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-expanded",
-      "false",
-    );
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-paused",
-      "false",
-    );
+    await expectStack(page, "expanded", false);
+    await expectStack(page, "paused", false);
     await expect(front(page)).toHaveCount(1);
 
     await page.clock.runFor(4_500);
@@ -201,9 +201,7 @@ test.describe("notification stack", () => {
   test("after a hold ends, a notice keeps at least two seconds or its own duration if shorter", async ({
     page,
   }) => {
-    await page.clock.install();
-    await openApp(page);
-    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    await openWithClock(page);
 
     // Duration longer than 2000 ms: topped up to 2000 ms after hold ends.
     await page.evaluate(() => {
@@ -211,30 +209,12 @@ test.describe("notification stack", () => {
     });
     await page.clock.runFor(3_500);
     await expect(slots(page)).toHaveCount(1);
-    await page.evaluate(() => {
-      Object.defineProperty(document, "hidden", {
-        configurable: true,
-        get: () => true,
-      });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-paused",
-      "true",
-    );
+    await setHidden(page, true);
+    await expectStack(page, "paused", true);
     await page.clock.runFor(3_000);
     await expect(slots(page)).toHaveCount(1);
-    await page.evaluate(() => {
-      Object.defineProperty(document, "hidden", {
-        configurable: true,
-        get: () => false,
-      });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-paused",
-      "false",
-    );
+    await setHidden(page, false);
+    await expectStack(page, "paused", false);
     await page.clock.runFor(1_500);
     await expect(slots(page)).toHaveCount(1);
     await page.clock.runFor(800);
@@ -246,28 +226,10 @@ test.describe("notification stack", () => {
     });
     await page.clock.runFor(500);
     await expect(slots(page)).toHaveCount(1);
-    await page.evaluate(() => {
-      Object.defineProperty(document, "hidden", {
-        configurable: true,
-        get: () => true,
-      });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-paused",
-      "true",
-    );
-    await page.evaluate(() => {
-      Object.defineProperty(document, "hidden", {
-        configurable: true,
-        get: () => false,
-      });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-paused",
-      "false",
-    );
+    await setHidden(page, true);
+    await expectStack(page, "paused", true);
+    await setHidden(page, false);
+    await expectStack(page, "paused", false);
     await page.clock.runFor(600);
     await expect(slots(page)).toHaveCount(1);
     await page.clock.runFor(500);
@@ -368,9 +330,7 @@ test.describe("notification stack", () => {
   test("a repeated notice is a card of its own, never a count", async ({
     page,
   }) => {
-    await page.clock.install();
-    await openApp(page);
-    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    await openWithClock(page);
     await page.evaluate(() => {
       const toast = (window as unknown as Win).__toast;
       for (let index = 0; index < 4; index += 1)
@@ -606,17 +566,8 @@ test.describe("notification stack", () => {
     });
     await page.waitForTimeout(1400);
     await expect(slots(page)).toHaveCount(1);
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-paused",
-      "true",
-    );
-    await page.evaluate(() => {
-      Object.defineProperty(document, "hidden", {
-        configurable: true,
-        get: () => false,
-      });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
+    await expectStack(page, "paused", true);
+    await setHidden(page, false);
     await expect(slots(page)).toHaveCount(0, { timeout: 3000 });
   });
 
@@ -648,10 +599,7 @@ test.describe("notification stack", () => {
       toast.info("Under the pointer", { duration: 0 });
     });
     await hoverStack(page);
-    await expect(page.locator(".toast-stack")).toHaveAttribute(
-      "data-paused",
-      "true",
-    );
+    await expectStack(page, "paused", true);
     await page.evaluate(() => (window as unknown as Win).__toast.dismiss());
     await expect(page.locator(".toast-slot")).toHaveCount(0);
     await page.mouse.move(10, 500);
@@ -675,9 +623,8 @@ test.describe("notification stack", () => {
       );
     });
     await hoverStack(page);
-    const stack = page.locator(".toast-stack");
-    await expect(stack).toHaveAttribute("data-expanded", "true");
-    await expect(stack).toHaveAttribute("data-paused", "true");
+    await expectStack(page, "expanded", true);
+    await expectStack(page, "paused", true);
 
     // Move to the bottom-most card in the open list.
     const bottomBox = await front(page).last().boundingBox();
@@ -686,7 +633,7 @@ test.describe("notification stack", () => {
       bottomBox.x + bottomBox.width / 2,
       bottomBox.y + bottomBox.height / 2,
     );
-    await expect(stack).toHaveAttribute("data-paused", "true");
+    await expectStack(page, "paused", true);
 
     // Remove the bottom notices without moving the mouse so the list shrinks
     // above the pointer.
@@ -697,7 +644,7 @@ test.describe("notification stack", () => {
       },
       ids.slice(0, 3),
     );
-    await expect(stack).toHaveAttribute("data-paused", "false");
+    await expectStack(page, "paused", false);
   });
 
   test("an open list stays open under a still mouse while notices come and go", async ({
@@ -713,21 +660,20 @@ test.describe("notification stack", () => {
     });
     await page.waitForTimeout(300);
     await hoverStack(page);
-    const stack = page.locator(".toast-stack");
-    await expect(stack).toHaveAttribute("data-expanded", "true");
+    await expectStack(page, "expanded", true);
     await page.evaluate(() =>
       (window as unknown as Win).__toast.info("Late", { duration: 0 }),
     );
     await expect(front(page)).toHaveCount(5);
     await page.waitForTimeout(400);
-    await expect(stack).toHaveAttribute("data-expanded", "true");
+    await expectStack(page, "expanded", true);
     // The next card moves up under the mouse, so X works down the list.
     for (const left of [4, 3, 2]) {
       await front(page).first().locator(".toast-close").click();
       await expect(page.locator(".toast-slot")).toHaveCount(left);
       await page.waitForTimeout(300);
-      await expect(stack).toHaveAttribute("data-expanded", "true");
-      await expect(stack).toHaveAttribute("data-paused", "true");
+      await expectStack(page, "expanded", true);
+      await expectStack(page, "paused", true);
     }
   });
 
@@ -772,13 +718,12 @@ test.describe("notification stack", () => {
     await touch("touchStart", box.x + 60);
     await touch("touchMove", box.x + 75);
     await touch("touchMove", box.x + 95);
-    const stack = page.locator(".toast-stack");
-    await expect(stack).toHaveAttribute("data-paused", "true");
+    await expectStack(page, "paused", true);
     await page.evaluate(() =>
       (window as unknown as Win).__toast.info("Newer", { duration: 0 }),
     );
     await touch("touchEnd", box.x + 95);
-    await expect(stack).toHaveAttribute("data-paused", "false");
+    await expectStack(page, "paused", false);
     await expect(page.locator(".toast-card", { hasText: "Swiped" })).toHaveCSS(
       "translate",
       "none",
@@ -820,11 +765,10 @@ test.describe("notification stack", () => {
     });
     await page.waitForTimeout(300);
     await hoverStack(page);
-    const stack = page.locator(".toast-stack");
-    await expect(stack).toHaveAttribute("data-paused", "true");
-    await expect(stack).toHaveAttribute("data-expanded", "false");
+    await expectStack(page, "paused", true);
+    await expectStack(page, "expanded", false);
     await page.getByRole("button", { name: /Show 1 more/ }).click();
-    await expect(stack).toHaveAttribute("data-expanded", "true");
+    await expectStack(page, "expanded", true);
   });
 
   test("hovering a control below a resting notice does not pause it", async ({
@@ -847,11 +791,10 @@ test.describe("notification stack", () => {
     if (!box) throw new Error("Expected New order");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(300);
-    const stack = page.locator(".toast-stack");
-    await expect(stack).toHaveAttribute("data-paused", "false");
+    await expectStack(page, "paused", false);
 
     await hoverStack(page);
-    await expect(stack).toHaveAttribute("data-paused", "true");
+    await expectStack(page, "paused", true);
   });
 
   test("the close button dismisses one notice and matches layout sizing", async ({

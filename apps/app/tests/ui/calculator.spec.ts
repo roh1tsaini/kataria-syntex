@@ -89,6 +89,15 @@ async function sidebarCalculatorRow(page: Page) {
   return row;
 }
 
+const pressSidebar = (page: Page, change: "Open" | "Close") =>
+  page.getByRole("button", { name: `${change} sidebar`, exact: true }).click();
+
+const expectSidebar = (page: Page, state: "open" | "closed") =>
+  expect(page.locator(".app-shell-root")).toHaveAttribute(
+    "data-sidebar",
+    state,
+  );
+
 async function openPhoneCalculator(page: Page) {
   await phoneCircle(page).click();
   await expect(calculatorPage(page)).toHaveAttribute("data-state", "open");
@@ -769,10 +778,7 @@ test("wide: opens attached on the left by default, pushes the page across, toggl
 
   // The sidebar closes to its rail, and the page still moves across for the
   // column instead of being covered.
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-sidebar",
-    "closed",
-  );
+  await expectSidebar(page, "closed");
   await expect
     .poll(async () => {
       const box = await page.locator(".app-shell-col").boundingBox();
@@ -833,10 +839,8 @@ test("wide: moving left and right keeps sum, history, focus, DOM order and persi
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/orders");
   const root = page.locator(".app-shell-root");
-  await page
-    .getByRole("button", { name: "Close sidebar", exact: true })
-    .click();
-  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await pressSidebar(page, "Close");
+  await expectSidebar(page, "closed");
   const tabsClosed = await page.locator(".shell-topbar").boundingBox();
   const dock = await openWideDocked(page);
   await focusReading(dock);
@@ -963,46 +967,6 @@ test("wide: moving left and right keeps sum, history, focus, DOM order and persi
   );
 });
 
-test("wide: closed sidebar keeps the left attached calculator under the wordmark beside the icon rail", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Wide closed sidebar");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/orders");
-  await page
-    .getByRole("button", { name: "Close sidebar", exact: true })
-    .click();
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-sidebar",
-    "closed",
-  );
-  const railRow = page
-    .getByRole("complementary", { name: "Sidebar", exact: true })
-    .getByRole("button", { name: "Calculator", exact: true });
-  await railRow.click();
-  const dock = calculatorDock(page);
-  await expect(dock).toBeVisible();
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-calculator-docked",
-    "true",
-  );
-
-  const fit = await surfaceLayout(dock);
-  expect(fit.surfaceScrollsY).toBe(false);
-  expect(fit.surfaceScrollsX).toBe(false);
-  const bodyBox = await dock.locator(".calculator-dock-body").boundingBox();
-  const railBox = await page.locator(".shell-sidebar").boundingBox();
-  expect(bodyBox?.x ?? 0).toBeGreaterThanOrEqual((railBox?.x ?? 0) - 2);
-  expect(bodyBox?.y ?? 0).toBeGreaterThan(0);
-
-  // Rail row toggles closed.
-  await railRow.click();
-  await expect(
-    page.locator('[data-calculator-scope="docked"]'),
-  ).toHaveAttribute("inert", "");
-});
-
 test("wide: closing the sidebar and attached calculator in either order never covers the rail", async ({
   page,
   isMobile,
@@ -1027,14 +991,13 @@ test("wide: closing the sidebar and attached calculator in either order never co
   };
 
   // Order 1: close the sidebar, open calculator, then close it.
-  await page
-    .getByRole("button", { name: "Close sidebar", exact: true })
-    .click();
+  await pressSidebar(page, "Close");
   const dock = await openWideDocked(page);
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-sidebar",
-    "closed",
-  );
+  await expectSidebar(page, "closed");
+  // Beside the icon rail the whole calculator still fits.
+  const fit = await surfaceLayout(dock);
+  expect(fit.surfaceScrollsY).toBe(false);
+  expect(fit.surfaceScrollsX).toBe(false);
   await dock
     .getByRole("button", { name: "Close calculator", exact: true })
     .click();
@@ -1053,18 +1016,10 @@ test("wide: closing the sidebar and attached calculator in either order never co
   await expectRightOfRail();
 
   // Order 2: reopen sidebar, close sidebar first, then open and close dock.
-  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-sidebar",
-    "open",
-  );
-  await page
-    .getByRole("button", { name: "Close sidebar", exact: true })
-    .click();
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-sidebar",
-    "closed",
-  );
+  await pressSidebar(page, "Open");
+  await expectSidebar(page, "open");
+  await pressSidebar(page, "Close");
+  await expectSidebar(page, "closed");
   await railRow.click();
   await expect(dockedScope).not.toHaveAttribute("inert", "");
   await railRow.click();
@@ -1083,7 +1038,7 @@ test("wide: a list keeps its table, whole, beside the sidebar and the attached c
   const table = page.locator(".register-table-scroll");
   await expect(row).toBeVisible();
   const dock = await openWideDocked(page);
-  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await pressSidebar(page, "Open");
   await expect(row).toBeVisible();
   await expect(table).toHaveAttribute("data-overflow", "fit");
   await dock
@@ -1173,9 +1128,8 @@ test("wide: 768px to 1099px attaches, closes calculator when sidebar opens, and 
   test.skip(isMobile, "Wide narrow-band interplay");
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto("/orders");
-  const root = page.locator(".app-shell-root");
   const dock = await openWideDocked(page);
-  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expectSidebar(page, "closed");
   await expect(dock).toHaveAttribute("data-side", "left");
   await expect(
     dock.getByRole("button", { name: "Move to right side", exact: true }),
@@ -1186,8 +1140,8 @@ test("wide: 768px to 1099px attaches, closes calculator when sidebar opens, and 
 
   // Below 1100px, opening the sidebar closes the calculator (keeping its sum)
   // and leaves the sidebar open.
-  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(root).toHaveAttribute("data-sidebar", "open");
+  await pressSidebar(page, "Open");
+  await expectSidebar(page, "open");
   await expect(
     page.locator('[data-calculator-scope="docked"]'),
   ).toHaveAttribute("inert", "");
@@ -1195,20 +1149,20 @@ test("wide: 768px to 1099px attaches, closes calculator when sidebar opens, and 
   // Reopen calculator: sum survived.
   const reopened = await openWideDocked(page);
   await expect(result(reopened)).toHaveText("42");
-  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expectSidebar(page, "closed");
 
   // Narrowing from >= 1100px with both open keeps the calculator and drops the
   // sidebar to its rail; widening back keeps a consistent state.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(root).toHaveAttribute("data-sidebar", "open");
+  await pressSidebar(page, "Open");
+  await expectSidebar(page, "open");
   await expect(reopened).not.toHaveAttribute("inert", "");
   await page.setViewportSize({ width: 1000, height: 800 });
-  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expectSidebar(page, "closed");
   await expect(reopened).not.toHaveAttribute("inert", "");
   await expect(result(reopened)).toHaveText("42");
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expectSidebar(page, "closed");
   await expect(reopened).not.toHaveAttribute("inert", "");
 });
 

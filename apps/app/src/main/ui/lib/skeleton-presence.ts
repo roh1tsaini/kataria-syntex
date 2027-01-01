@@ -9,7 +9,7 @@ let bars = 0;
 let lastLeftAt = -Infinity;
 const HANDOFF_MS = 100;
 
-export function hasOnScreenSkeleton(): boolean {
+function hasOnScreenSkeleton(): boolean {
   return bars > 0 || performance.now() - lastLeftAt < HANDOFF_MS;
 }
 

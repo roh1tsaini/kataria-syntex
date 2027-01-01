@@ -106,11 +106,13 @@ function printInBrowser(file: HostPdf): Promise<void> {
       clearTimeout(timer);
       frame.remove();
       URL.revokeObjectURL(url);
+      // A print that another one replaced has nothing left to wait for.
+      resolve();
     };
     releaseLastPrint = release;
     const timer = setTimeout(() => {
-      release();
       reject(new Error("The print dialog did not open. Try again."));
+      release();
     }, PRINT_TIMEOUT_MS);
     frame.onload = () => {
       clearTimeout(timer);

@@ -3,7 +3,6 @@ import { BackButton, SidebarIcon } from "@/ui/components/icon-button";
 import { ShellBackProvider, useShellBack } from "@/ui/components/shell-back";
 import {
   createContext,
-  memo,
   Suspense,
   useCallback,
   useContext,
@@ -14,7 +13,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type HTMLAttributes,
   type RefObject,
   type ReactNode,
 } from "react";
@@ -24,13 +22,8 @@ import {
   loadDrawerModule,
   loadedDrawerModule,
 } from "@/ui/lib/phone-drawer-loader";
-import {
-  cancelRouteDataPrefetch,
-  prefetchRoute,
-  prefetchRouteDataSoon,
-} from "@/ui/App";
-import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
-import { Calculator, ChevronLeft, Search, X } from "lucide-react";
+import { useLocation, useNavigate, useOutlet } from "react-router-dom";
+import { Calculator, Search, X } from "lucide-react";
 import { useNetworkState } from "@kataria-syntex/app-core/network";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
@@ -57,24 +50,29 @@ import {
   useWorkTabs,
   type WorkTab,
 } from "@/store/work-tabs";
-import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
 import { ThreadsWordmark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
-import { WhatsAppIcon } from "./whatsapp-host";
+import { GlyphSwap, StartGlyphSwap } from "@/ui/components/phone-glyph-swap";
+import { PageSwipe, holdUntilSwiped } from "@/ui/components/phone-page-swipe";
+import {
+  DrawerAccount,
+  Navigation,
+  RouteLinks,
+  UpdateSlot,
+} from "@/ui/components/shell-navigation";
+import {
+  PhoneActionSync,
+  WorkActionsSync,
+} from "@/ui/components/shell-page-sync";
 import {
   PageHeadingProvider,
   ScrolledPageTitle,
 } from "@/ui/components/page-heading";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
 import { PhoneFilterActionHostContext } from "@/ui/components/phone-bottom-search";
-import { pageHasRegister, routeSkeleton } from "@/ui/components/page-skeletons";
-import {
-  SECTIONS,
-  firstWorkPath,
-  sectionsFor,
-  type NavItem,
-} from "@/ui/components/nav-config";
+import { routeSkeleton } from "@/ui/components/page-skeletons";
+import { SECTIONS, firstWorkPath } from "@/ui/components/nav-config";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { canOpenPath } from "@/ui/lib/route-access";
 import {
@@ -87,13 +85,7 @@ import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
-import {
-  getKeyboardInsetState,
-  isKeyboardGliding,
-  subscribeKeyboardInsetState,
-} from "@/ui/lib/keyboard-inset";
-import { createLayoutFrame } from "@/ui/lib/layout-frame";
-import { getMotionTiming } from "@/ui/lib/motion";
+import { foldWhileScrolling } from "@/ui/lib/primary-action-fold";
 import {
   useFormFactor,
   useSidebarOpen,
@@ -181,165 +173,6 @@ const WHATSAPP_COMMAND_KEYS: Record<WhatsAppCommand, string> = {
   sidebar: "b",
 };
 const ShellContext = createContext(false);
-// The floating phone action folds into an icon circle only for a deliberate
-// downward scroll of a page that can really scroll. Any upward move, the top of
-// the page or a new page unfolds it again; a pause keeps the current shape, so
-// reading mid-page never makes the button bounce.
-/** Downward travel the page needs before the action folds. */
-const PRIMARY_ACTION_FOLD_TRAVEL = 24;
-/** Scroll offset the page needs before the action may fold. */
-const PRIMARY_ACTION_FOLD_TOP = 48;
-/** Upward travel that unfolds the action again. */
-const PRIMARY_ACTION_UNFOLD_TRAVEL = 16;
-/** Scroll offset treated as the top of the page. */
-const PRIMARY_ACTION_TOP = 24;
-/** Content overflow, in pixels, a page needs before the action may fold. */
-const PRIMARY_ACTION_MIN_OVERFLOW = 72;
-
-const NavItemLink = memo(function NavItemLink({
-  item,
-  phone,
-  collapsed = false,
-  circle = false,
-  onNavigate,
-}: {
-  item: NavItem;
-  phone: boolean;
-  /** True on the collapsed wide icon rail, where rows show tooltips. */
-  collapsed?: boolean;
-  /** True in the phone drawer footer, where the link is a floating circle. */
-  circle?: boolean;
-  onNavigate?: () => void;
-}) {
-  const tooltip = useTooltip(collapsed ? item.label : undefined, {
-    placement: "right",
-  });
-  return (
-    <NavLink
-      {...tooltip}
-      to={item.to}
-      end={item.end}
-      aria-label={circle ? item.label : undefined}
-      className={({ isActive }) =>
-        circle
-          ? cn(
-              "mobile-shell-circle mobile-drawer-settings",
-              isActive && "mobile-drawer-settings-active",
-            )
-          : cn("shell-nav-link", isActive && "shell-nav-link-active")
-      }
-      onPointerEnter={(event) => {
-        prefetchRoute(item.to);
-        prefetchRouteDataSoon(item.to);
-        tooltip.onPointerEnter(event);
-      }}
-      onPointerLeave={() => {
-        cancelRouteDataPrefetch(item.to);
-        tooltip.onPointerLeave();
-      }}
-      onFocus={(event) => {
-        prefetchRoute(item.to);
-        prefetchRouteDataSoon(item.to);
-        tooltip.onFocus(event);
-      }}
-      onBlur={() => {
-        cancelRouteDataPrefetch(item.to);
-        tooltip.onBlur();
-      }}
-      onClick={(event) => {
-        const allowTabbedTask =
-          !phone && item.to === "/settings" && hasWorkTabs();
-        if (
-          blockWorkNavigation(
-            allowTabbedTask ? { allowTabbedTask: true } : undefined,
-          )
-        ) {
-          event.preventDefault();
-          return;
-        }
-        if (!phone && hasOpenWorkDialog()) {
-          event.preventDefault();
-          return;
-        }
-        onNavigate?.();
-      }}
-    >
-      <item.icon aria-hidden />
-      {!circle && <span>{item.label}</span>}
-    </NavLink>
-  );
-});
-
-/** Desktop wide sidebar: opens or selects the single WhatsApp work tab. */
-const WhatsAppNavLink = memo(function WhatsAppNavLink({
-  collapsed = false,
-  onNavigate,
-}: {
-  /** True on the collapsed wide icon rail, where rows show tooltips. */
-  collapsed?: boolean;
-  onNavigate?: () => void;
-}) {
-  const tooltip = useTooltip(collapsed ? "WhatsApp" : undefined, {
-    placement: "right",
-  });
-  const active = useWorkTabs((state) => {
-    const tab = state.tabs.find((item) => item.id === state.activeId);
-    return tab ? isWhatsAppTab(tab) : false;
-  });
-  return (
-    <NavLink
-      {...tooltip}
-      to={WHATSAPP_TAB_PATH}
-      className={cn("shell-nav-link", active && "shell-nav-link-active")}
-      onPointerEnter={(event) => tooltip.onPointerEnter(event)}
-      onPointerLeave={() => tooltip.onPointerLeave()}
-      onFocus={(event) => tooltip.onFocus(event)}
-      onBlur={() => tooltip.onBlur()}
-      onClick={(event) => {
-        if (blockWorkNavigation()) {
-          event.preventDefault();
-          return;
-        }
-        if (hasOpenWorkDialog()) {
-          event.preventDefault();
-          return;
-        }
-        useWorkTabs.getState().openWhatsApp();
-        onNavigate?.();
-      }}
-    >
-      <WhatsAppIcon aria-hidden />
-      <span>WhatsApp</span>
-    </NavLink>
-  );
-});
-
-const RouteLinks = memo(function RouteLinks({
-  routes,
-  onNavigate,
-  collapsed = false,
-  circle = false,
-}: {
-  routes: NavItem[];
-  onNavigate?: () => void;
-  /** True on the collapsed wide icon rail, where rows show tooltips. */
-  collapsed?: boolean;
-  /** True in the phone drawer footer, where links render as floating circles. */
-  circle?: boolean;
-}) {
-  const phone = useFormFactor();
-  return routes.map((item) => (
-    <NavItemLink
-      key={item.to}
-      item={item}
-      phone={phone}
-      collapsed={collapsed}
-      circle={circle}
-      onNavigate={onNavigate}
-    />
-  ));
-});
-
 /**
  * The wide top row's Calculator icon, between Search and the sidebar toggle.
  * Where the calculator is a page of its own it opens that page; everywhere else
@@ -364,7 +197,7 @@ function CalculatorTopButton({
       variant="ghost"
       size="icon"
       shape="control"
-      className="shell-calculator-trigger"
+      className="shell-top-icon shell-calculator-trigger"
       {...tooltip}
       aria-label="Calculator"
       aria-current={open && !attached ? "page" : undefined}
@@ -384,81 +217,8 @@ function CalculatorTopButton({
   );
 }
 
-/**
- * The update button brings the updates store with it, which loads after the
- * first paint, so its place stays empty until both are here.
- */
-const UpdateButton = lazyRoute(() =>
-  import("@/ui/components/update-button").then((module) => ({
-    default: module.UpdateButton,
-  })),
-);
 warmLater(CalculatorPage.preload);
 warmLater(CalculatorDock.preload);
-function UpdateSlot({ collapsed }: { collapsed: boolean }) {
-  return (
-    <LazyLoadBoundary fallback={null}>
-      <Suspense fallback={null}>
-        <UpdateButton collapsed={collapsed} />
-      </Suspense>
-    </LazyLoadBoundary>
-  );
-}
-
-/** Who is signed in, under the company name in the phone menu. */
-function DrawerAccount() {
-  const name = useAuth((state) => state.user?.name);
-  const role = useAuth((state) => state.user?.role);
-  if (!name || !role) return null;
-  return (
-    <span className="company-switcher-note">
-      {name} · {USER_ROLE_LABELS[role]}
-    </span>
-  );
-}
-
-const Navigation = memo(function Navigation({
-  onNavigate,
-  id,
-  collapsed = false,
-  whatsapp = false,
-  downloads = false,
-}: {
-  onNavigate?: () => void;
-  id: string;
-  /** True on the collapsed wide icon rail, where rows show tooltips. */
-  collapsed?: boolean;
-  /** Desktop wide sidebar: offer the WhatsApp work tab in the menu. */
-  whatsapp?: boolean;
-  /** Wide plain-browser sidebar: offer Download app at the end of Manage. */
-  downloads?: boolean;
-}) {
-  const user = useAuth((state) => state.user);
-  const sections = useMemo(
-    () => sectionsFor(user, { downloads }),
-    [user, downloads],
-  );
-  return (
-    <nav id={id} aria-label="Main navigation" className="shell-navigation">
-      {sections.map((section, index) => (
-        <div key={section.title} className="shell-nav-section">
-          <p className="shell-section-label">{section.title}</p>
-          <div className="shell-nav-list">
-            <RouteLinks
-              routes={section.items}
-              onNavigate={onNavigate}
-              collapsed={collapsed}
-            />
-            {whatsapp && index === 0 && (
-              <WhatsAppNavLink collapsed={collapsed} onNavigate={onNavigate} />
-            )}
-          </div>
-        </div>
-      ))}
-    </nav>
-  );
-});
-
 type AppShellProps = {
   children?: ReactNode;
   renderPage?: (href: string) => ReactNode;
@@ -639,11 +399,8 @@ function ChoiceResetOnCompanySwitch({ switches }: { switches: number }) {
 }
 
 /**
- * Owns the work-tab bookkeeping for the shell's workspace region: the
- * empty-workspace reset on mount and the route-to-tab sync. It hands the visible tabs to the chrome that renders
- * them. Keyed remounting (a company switch on a wide layout) starts an empty
- * workspace exactly like a fresh shell, while the chrome around the region
- * keeps its mount.
+ * Keeps the work tabs of one workspace. It is keyed, so a company switch starts
+ * an empty workspace while the chrome around it keeps its mount.
  */
 function WorkspaceRegion({
   enabled,
@@ -654,8 +411,7 @@ function WorkspaceRegion({
   wide: boolean;
   children: (tabs: ReturnType<typeof useCurrentWorkTabs>) => ReactNode;
 }) {
-  const workTabs = useCurrentWorkTabs(enabled, wide);
-  return <>{children(workTabs)}</>;
+  return children(useCurrentWorkTabs(enabled, wide));
 }
 
 /**
@@ -714,6 +470,14 @@ function ShellNetwork() {
   return null;
 }
 
+const MENU_CIRCLE = {
+  variant: "outline",
+  size: "icon",
+  shape: "circle",
+  className: "mobile-shell-circle mobile-nav-trigger",
+  "aria-label": "Open navigation",
+} as const;
+
 /**
  * The phone's top-left navigation circle. It stays fixed in the window's corner
  * beneath the open menu scrim.
@@ -753,26 +517,14 @@ function PhoneNavigationTriggerHost({
         <drawer.Drawer.Trigger
           handle={handle}
           ref={menuRef}
-          render={
-            <Button
-              variant="outline"
-              size="icon"
-              shape="circle"
-              className="mobile-shell-circle mobile-nav-trigger"
-              aria-label="Open navigation"
-            />
-          }
+          render={<Button {...MENU_CIRCLE} />}
         >
           <SidebarIcon />
         </drawer.Drawer.Trigger>
       ) : (
         <Button
+          {...MENU_CIRCLE}
           ref={menuRef}
-          variant="outline"
-          size="icon"
-          shape="circle"
-          className="mobile-shell-circle mobile-nav-trigger"
-          aria-label="Open navigation"
           aria-haspopup="dialog"
           aria-expanded={false}
           onClick={onOpen}
@@ -807,476 +559,6 @@ function PhoneHeaderStartSlot({
   ) : (
     <span aria-hidden="true" />
   );
-}
-
-/** The corner glyph that just left, held on screen for one cross-fade. */
-type LeavingGlyph = {
-  /** Which glyph left: the navigation pair or the calculator pair. */
-  glyph: "menu" | "back" | "calculator" | "close";
-  /** The edge the corner sits on, so one layer serves both circles. */
-  edge: "start" | "end";
-  /** Bumped per swap, so two swaps in a row restart the animation. */
-  id: number;
-};
-
-/**
- * The decorative copy of the glyph that just left a phone corner circle, so the
- * outgoing and incoming glyphs cross-fade over one another instead of the
- * circle standing empty for the length of the entry animation. It paints in the
- * same fixed spot as the real circle and takes no pointer, name or focus: the
- * incoming button owns all three from its first frame.
- */
-function LeavingGlyphLayer({ leaving }: { leaving: LeavingGlyph | null }) {
-  if (!leaving) return null;
-  return (
-    <span
-      key={leaving.id}
-      className="mobile-glyph-cross"
-      data-edge={leaving.edge}
-      aria-hidden="true"
-      style={noDragStyle}
-    >
-      {leaving.glyph === "menu" ? (
-        <SidebarIcon />
-      ) : leaving.glyph === "back" ? (
-        <ChevronLeft className="-translate-x-px" aria-hidden />
-      ) : leaving.glyph === "calculator" ? (
-        <Calculator aria-hidden />
-      ) : (
-        <X aria-hidden />
-      )}
-    </span>
-  );
-}
-
-/** Frames of slack past the leave animation, so the glyph never blinks back
- * for a render before its own CSS animation has finished. */
-const LEAVING_GLYPH_SLACK_MS = 60;
-
-const CORNER_GLYPH = {
-  start: ":is(.mobile-nav-trigger, .mobile-back-circle) svg",
-  end: ".mobile-calculator-trigger svg",
-};
-
-/**
- * Cross-fades a phone corner circle's glyph when its job changes. Only one real
- * button is ever mounted; the glyph that left stays painted for the same beat,
- * so the circle is never empty. A first mount, a crossing of 768px (`glyph` is
- * null) and reduced motion all cut straight to the new glyph.
- */
-function GlyphSwap({
-  glyph,
-  edge,
-  travel = 0,
-}: {
-  glyph: LeavingGlyph["glyph"] | null;
-  edge: LeavingGlyph["edge"];
-  /** Sideways pixels the new glyph arrives from. */
-  travel?: number;
-}) {
-  const shown = useRef<LeavingGlyph["glyph"] | null>(null);
-  const sequence = useRef(0);
-  const [leaving, setLeaving] = useState<LeavingGlyph | null>(null);
-  useLayoutEffect(() => {
-    const previous = shown.current;
-    shown.current = glyph;
-    if (previous === null || glyph === null || previous === glyph) return;
-    const timing = getMotionTiming("enter");
-    const incoming = document.querySelector(CORNER_GLYPH[edge]);
-    if (!incoming || timing.duration === 0) return;
-    sequence.current += 1;
-    setLeaving({ glyph: previous, edge, id: sequence.current });
-    const motion = incoming.animate(
-      [
-        { opacity: 0, transform: `translate3d(${travel}px, 0, 0) scale(0.76)` },
-        { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
-      ],
-      timing,
-    );
-    const timer = window.setTimeout(
-      () => setLeaving(null),
-      timing.duration + LEAVING_GLYPH_SLACK_MS,
-    );
-    return () => {
-      window.clearTimeout(timer);
-      motion.cancel();
-    };
-  }, [glyph, edge, travel]);
-  return <LeavingGlyphLayer leaving={leaving} />;
-}
-
-/** The navigation and Back pair in the top-left corner. It reads the Back
- *  action here so a work page never re-renders the shell for it. */
-function StartGlyphSwap({
-  phone,
-  forceMenu,
-}: {
-  phone: boolean;
-  forceMenu: boolean;
-}) {
-  const back = useShellBack() !== null && !forceMenu;
-  return (
-    <GlyphSwap
-      glyph={phone ? (back ? "back" : "menu") : null}
-      edge="start"
-      travel={back ? 4 : -4}
-    />
-  );
-}
-
-/** The first match in the page that is not hidden, covered or leaving. */
-function visibleInPage(container: HTMLElement, selector: string) {
-  for (const element of container.querySelectorAll<HTMLElement>(selector))
-    if (element.closest("[hidden], [inert], .shell-page-exit") === null)
-      return element;
-  return null;
-}
-
-/** How close to the bottom edge a docked action bar has to sit. */
-const WORK_ACTIONS_PINNED_SLACK = 8;
-
-/** Tells the page and the notices how tall the heading row of a whole-page task
- *  is, or that there is none. */
-function publishWorkHeading(heading: HTMLElement | null) {
-  const page = document.documentElement;
-  setBoolAttr(page, "data-work-heading", heading !== null);
-  if (heading)
-    page.style.setProperty(
-      "--work-heading-h",
-      `${heading.getBoundingClientRect().height}px`,
-    );
-  else page.style.removeProperty("--work-heading-h");
-}
-
-/**
- * Mirrors the visible page's sticky chrome onto the document: on a phone,
- * whether an action bar is on screen and docked at the bottom edge, and on wide
- * the height of the heading row, which every scroller reads for its clearance.
- * It lives outside the page tree, so page navigation never re-renders `Shell`
- * and no ancestor `:has()` sweep is needed.
- */
-function WorkActionsSync({
-  phone,
-  rootRef,
-  scrollRef,
-  href,
-  companySwitches,
-}: {
-  phone: boolean;
-  rootRef: RefObject<HTMLDivElement | null>;
-  scrollRef: RefObject<HTMLDivElement | null>;
-  href: string;
-  companySwitches: number;
-}) {
-  // Before paint, so a new page never shows one frame of the old bottom bar.
-  useLayoutEffect(() => {
-    let attachFrame = 0;
-    let disconnect: (() => void) | null = null;
-    const attach = () => {
-      const root = rootRef.current;
-      const container = scrollRef.current;
-      // An outer Suspense boundary can leave the refs unset on the first pass.
-      if (!root || !container) {
-        attachFrame = requestAnimationFrame(attach);
-        return;
-      }
-      const stage = container.querySelector(".shell-page-stage") ?? container;
-      disconnect = phone
-        ? trackPhoneActions(root, container, stage, href)
-        : trackWideHeading(container, stage);
-    };
-    attach();
-    return () => {
-      cancelAnimationFrame(attachFrame);
-      disconnect?.();
-    };
-  }, [phone, rootRef, scrollRef, href, companySwitches]);
-  return null;
-}
-
-function trackPhoneActions(
-  root: HTMLElement,
-  container: HTMLElement,
-  stage: Element,
-  href: string,
-) {
-  let bar: HTMLElement | null = null;
-  const pinnedFrame = createLayoutFrame(() => {
-    // Mid-glide the bar's rect is a passing place; the store reports again once
-    // it has landed.
-    if (isKeyboardGliding()) return;
-    setBoolAttr(
-      root,
-      "data-work-actions-pinned",
-      bar !== null &&
-        bar.getBoundingClientRect().bottom >=
-          getKeyboardInsetState().visibleBottom - WORK_ACTIONS_PINNED_SLACK,
-    );
-  });
-  const sync = () => {
-    bar = visibleInPage(container, ".work-page-actions");
-    setBoolAttr(root, "data-work-actions", bar !== null);
-    pinnedFrame.schedule();
-  };
-  setBoolAttr(root, "data-register", pageHasRegister(href));
-  sync();
-  // A bar that arrives with its record resizes the stage before paint.
-  const resize = new ResizeObserver(sync);
-  resize.observe(stage);
-  container.addEventListener("scroll", pinnedFrame.schedule, {
-    passive: true,
-  });
-  const unsubscribeKeyboard = subscribeKeyboardInsetState(pinnedFrame.schedule);
-  return () => {
-    resize.disconnect();
-    container.removeEventListener("scroll", pinnedFrame.schedule);
-    unsubscribeKeyboard();
-    pinnedFrame.cancel();
-    delete root.dataset.register;
-    delete root.dataset.workActions;
-    delete root.dataset.workActionsPinned;
-  };
-}
-
-function trackWideHeading(container: HTMLElement, stage: Element) {
-  let heading: HTMLElement | null = null;
-  const resize = new ResizeObserver(() => sync());
-  const sync = () => {
-    const next = visibleInPage(
-      container,
-      '.work-page-heading[data-work-page-actions="true"]',
-    );
-    if (next !== heading) {
-      if (heading) resize.unobserve(heading);
-      heading = next;
-      if (heading) resize.observe(heading);
-    }
-    publishWorkHeading(heading);
-  };
-  sync();
-  resize.observe(stage);
-  // A tab's stage has a fixed height, so a heading that mounts inside it, or
-  // replaces its loading copy, is found by the insertion instead of a resize.
-  const mounts = new MutationObserver(() => {
-    const next = visibleInPage(
-      container,
-      '.work-page-heading[data-work-page-actions="true"]',
-    );
-    if (next !== heading) sync();
-  });
-  mounts.observe(stage, { childList: true, subtree: true });
-  return () => {
-    resize.disconnect();
-    mounts.disconnect();
-    publishWorkHeading(null);
-  };
-}
-
-/**
- * States on the shell root which floating controls the phone page has. They
- * portal into two slots that follow the page column, so no rule can select a
- * control and its page together: the page's end room and the primary action's
- * widest state read these attributes instead.
- */
-function PhoneActionSync({
-  phone,
-  rootRef,
-  primaryHost,
-  filterHost,
-}: {
-  phone: boolean;
-  rootRef: RefObject<HTMLDivElement | null>;
-  primaryHost: HTMLElement | null;
-  filterHost: HTMLElement | null;
-}) {
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!phone || !root || !primaryHost || !filterHost) return;
-    const publish = () => {
-      setBoolAttr(root, "data-page-action", primaryHost.childElementCount > 0);
-      setBoolAttr(root, "data-filter-action", filterHost.childElementCount > 0);
-      setBoolAttr(
-        root,
-        "data-more-action",
-        primaryHost.querySelector(".more-menu-fab") !== null,
-      );
-    };
-    publish();
-    const observer = new MutationObserver(publish);
-    observer.observe(primaryHost, { childList: true });
-    observer.observe(filterHost, { childList: true });
-    return () => {
-      observer.disconnect();
-      delete root.dataset.pageAction;
-      delete root.dataset.filterAction;
-      delete root.dataset.moreAction;
-    };
-  }, [phone, rootRef, primaryHost, filterHost]);
-  return null;
-}
-
-/** How far a finger travels before the page decides which way it is going. */
-const PAGE_SWIPE_SLOP = 10;
-/** How far a right swipe travels to open the menu. From the middle of the page
- *  a thumb has little room, so half the menu's width would be out of reach. */
-const PAGE_SWIPE_OPEN = 70;
-
-/** True where a sideways drag already has a job of its own. */
-function ownsSidewaysDrag(target: EventTarget | null, page: HTMLElement) {
-  if (!(target instanceof Element)) return true;
-  // Text being typed keeps its cursor and selection drags; a slider its thumb.
-  const field = target.closest('input, textarea, [contenteditable="true"]');
-  if (
-    field &&
-    (field === document.activeElement || field.matches("[type=range]"))
-  )
-    return true;
-  for (
-    let node: Element | null = target;
-    node && node !== page;
-    node = node.parentElement
-  ) {
-    // A strip that is already scrolled takes the drag back to its start first.
-    if (node.scrollLeft > 0) return true;
-  }
-  return false;
-}
-
-/**
- * Opens the menu from a right swipe that starts anywhere on the page.
- * The page watches the finger and, once the drag is clearly sideways, replays it
- * on the drawer's own swipe area. Taps still work.
- */
-function PageSwipe({
-  pageRef,
-  areaRef,
-  isOpenRef,
-}: {
-  pageRef: RefObject<HTMLDivElement | null>;
-  areaRef: RefObject<HTMLDivElement | null>;
-  isOpenRef: RefObject<boolean>;
-}) {
-  useEffect(() => {
-    const page = pageRef.current;
-    if (!page) return;
-    let start: Touch | null = null;
-    let handedOver = false;
-    let shift = 0;
-    let lastX = 0;
-    let goingRight = false;
-    const replay = (type: string, touch: Touch, x = touch.clientX - shift) => {
-      const area = areaRef.current;
-      if (!area) return;
-      const copy = new Touch({
-        identifier: touch.identifier,
-        target: area,
-        // The drawer refuses a swipe that lands on a button or a strip, so the
-        // copy starts on its own empty edge and keeps the same distances.
-        clientX: x,
-        clientY: touch.clientY,
-      });
-      const live = type === "touchend" || type === "touchcancel" ? [] : [copy];
-      area.dispatchEvent(
-        new TouchEvent(type, {
-          bubbles: true,
-          cancelable: true,
-          touches: live,
-          targetTouches: live,
-          changedTouches: [copy],
-        }),
-      );
-    };
-    const onStart = (event: TouchEvent) => {
-      handedOver = false;
-      start =
-        event.touches.length === 1 &&
-        !isOpenRef.current &&
-        !event.defaultPrevented &&
-        !ownsSidewaysDrag(event.target, page)
-          ? (event.touches[0] ?? null)
-          : null;
-    };
-    const onMove = (event: TouchEvent) => {
-      const touch = event.touches[0];
-      if (!start || !touch) return;
-      if (!handedOver) {
-        const dx = touch.clientX - start.clientX;
-        const dy = Math.abs(touch.clientY - start.clientY);
-        if (Math.max(Math.abs(dx), dy) < PAGE_SWIPE_SLOP) return;
-        // Up, down or left belongs to the page; the browser may also have
-        // started scrolling already, and then the move cannot be taken over.
-        if (dx < dy * 1.5 || !event.cancelable) {
-          start = null;
-          return;
-        }
-        handedOver = true;
-        lastX = start.clientX;
-        shift = touch.clientX - 1;
-        // From here, not from the first touch, so the panel never jumps.
-        replay("touchstart", touch);
-      }
-      event.preventDefault();
-      if (touch.clientX !== lastX) goingRight = touch.clientX > lastX;
-      lastX = touch.clientX;
-      replay("touchmove", touch);
-    };
-    const onEnd = (event: TouchEvent) => {
-      const touch = event.changedTouches[0];
-      if (handedOver && touch) {
-        // The finger moved the panel, so its release is not a tap.
-        if (event.cancelable) event.preventDefault();
-        // Far enough and still going right counts as open, also after a pause.
-        // The drawer opens on half its width or on speed, so the release leaves
-        // with a last 3px nudge, too small to see.
-        const x = touch.clientX - shift;
-        if (
-          event.type === "touchend" &&
-          goingRight &&
-          start &&
-          touch.clientX - start.clientX >= PAGE_SWIPE_OPEN
-        ) {
-          replay("touchmove", touch, x + 1);
-          replay("touchmove", touch, x + 3);
-        }
-        replay(event.type, touch);
-      }
-      start = null;
-      handedOver = false;
-    };
-    page.addEventListener("touchstart", onStart, { passive: true });
-    page.addEventListener("touchmove", onMove, { passive: false });
-    page.addEventListener("touchend", onEnd);
-    page.addEventListener("touchcancel", onEnd);
-    return () => {
-      page.removeEventListener("touchstart", onStart);
-      page.removeEventListener("touchmove", onMove);
-      page.removeEventListener("touchend", onEnd);
-      page.removeEventListener("touchcancel", onEnd);
-    };
-  }, [pageRef, areaRef, isOpenRef]);
-  return null;
-}
-
-/**
- * An edge swipe opens the menu before its first move is applied. The panel and
- * scrim stay closed for that moment, so they never start sliding by themselves
- * and the finger picks the panel up from the window's edge.
- */
-function holdUntilSwiped(...parts: (HTMLElement | null)[]) {
-  const panel = parts[0];
-  if (!panel) return;
-  const release = () => {
-    observer.disconnect();
-    for (const type of ends) window.removeEventListener(type, release, true);
-    for (const part of parts) part?.removeAttribute("data-swipe-hold");
-  };
-  const ends = ["pointerup", "pointercancel", "touchend", "touchcancel"];
-  const observer = new MutationObserver(() => {
-    if (panel.hasAttribute("data-swiping")) release();
-  });
-  for (const part of parts) part?.setAttribute("data-swipe-hold", "");
-  observer.observe(panel, { attributeFilter: ["data-swiping"] });
-  for (const type of ends) window.addEventListener(type, release, true);
 }
 
 function NavigationSwipeArea({
@@ -1391,8 +673,6 @@ function Shell({
   );
   const moveCalculatorSide = useCallback(() => {
     const next = calculatorSide === "left" ? "right" : "left";
-    const root = rootRef.current;
-    if (root) root.setAttribute("data-calculator-swap", "true");
     document.documentElement.setAttribute("data-calculator-swap", "true");
     if (swapFrameRef.current) cancelAnimationFrame(swapFrameRef.current);
     // Hold the swap flag across commit and first painted frame so swapping
@@ -1400,18 +680,16 @@ function Shell({
     swapFrameRef.current = requestAnimationFrame(() => {
       swapFrameRef.current = requestAnimationFrame(() => {
         swapFrameRef.current = 0;
-        rootRef.current?.removeAttribute("data-calculator-swap");
         document.documentElement.removeAttribute("data-calculator-swap");
       });
     });
     setCalculatorSide(next);
   }, [calculatorSide, setCalculatorSide]);
-  // Warm the wide Search dialog and the Calculator presentation this shell
-  // opens once the page is idle, so the first open does not wait on a lazy
-  // chunk download. Phone Search lives in the shell bundle already.
+  // Search and the calculator open at once, ready for the first key, so their
+  // code loads as soon as the page is idle and not after every other page.
   useEffect(() => {
     const warm = () => {
-      if (!phone) preloadSearchDialog();
+      if (!phone) void preloadSearchDialog();
       if (attachedCalculator) prefetchCalculatorDock();
       else prefetchCalculatorPage();
     };
@@ -1687,107 +965,13 @@ function Shell({
   // Set when the counterpart open/close control should take focus.
   const sidebarFocusRef = useRef(false);
 
-  // Fold the floating phone action into an icon circle on a deliberate downward
-  // scroll, and unfold it on any upward move, near the top, or on a new route or
-  // layer. Reduced motion removes the transition, never the state: this effect
-  // reads no motion preference and writes the same fold either way, because the
-  // stylesheet is what cuts the circle at once instead of animating its width.
-  // Nothing here waits on an animation frame either: the one frame used below
-  // only coalesces resize writes, which run under any motion preference.
+  // `companySwitches` and `workspaceHref` swap the page under a slot that keeps
+  // its mount, so each starts the fold again.
   useEffect(() => {
-    const root = rootRef.current;
     const container = scrollRef.current;
-    if (!phone || !root || !container) return;
-    // The fold belongs to the floating action, so it is written on the slot the
-    // action is portaled into and no selector above that slot answers for it.
-    // That slot is a sibling of the page column, so it is read from the shell
-    // root instead of the column.
-    const foldHost = root.querySelector<HTMLElement>(
-      ".mobile-primary-action-host",
-    );
-    if (!foldHost) return;
-    let lastTop = container.scrollTop;
-    // Same-direction travel since the last reversal, so slow drags that move
-    // a pixel or two per event still cross the thresholds.
-    let travel = 0;
-    let folded = false;
-    let canScroll = false;
-
-    const updateScrollable = () => {
-      canScroll =
-        container.scrollHeight >
-        container.clientHeight + PRIMARY_ACTION_MIN_OVERFLOW;
-    };
-
-    const expand = () => {
-      travel = 0;
-      if (!folded) return;
-      folded = false;
-      delete foldHost.dataset.scrollDirection;
-    };
-
-    const collapse = () => {
-      folded = true;
-      travel = 0;
-      foldHost.dataset.scrollDirection = "down";
-    };
-
-    const checkUnfold = () => {
-      if (container.scrollTop <= PRIMARY_ACTION_TOP || !canScroll) expand();
-    };
-
-    const onScroll = () => {
-      const top = container.scrollTop;
-      const delta = top - lastTop;
-      lastTop = top;
-      if (delta !== 0) {
-        travel =
-          Math.sign(delta) === Math.sign(travel) ? travel + delta : delta;
-      }
-      if (top <= PRIMARY_ACTION_TOP || !canScroll) {
-        expand();
-        return;
-      }
-      if (travel < -PRIMARY_ACTION_UNFOLD_TRAVEL) {
-        expand();
-        return;
-      }
-      if (folded) return;
-      if (travel > PRIMARY_ACTION_FOLD_TRAVEL && top > PRIMARY_ACTION_FOLD_TOP)
-        collapse();
-    };
-
-    // Rotating the phone, opening the keyboard, resizing the window, or a
-    // filter emptying the list changes stage or container size and updates the
-    // cached overflow state without reading layout on every scroll event.
-    const layoutFrame = createLayoutFrame(() => {
-      updateScrollable();
-      lastTop = container.scrollTop;
-      checkUnfold();
-    });
-    const resize = new ResizeObserver(layoutFrame.schedule);
-
-    updateScrollable();
-    expand();
-    container.addEventListener("scroll", onScroll, { passive: true });
-    resize.observe(container);
-    const main = container.firstElementChild;
-    if (main) resize.observe(main, { box: "border-box" });
-    const stage = container.querySelector(".shell-page-stage");
-    if (stage && stage !== main) resize.observe(stage);
-    return () => {
-      container.removeEventListener("scroll", onScroll);
-      resize.disconnect();
-      layoutFrame.cancel();
-      expand();
-    };
-    // The action slot sits outside the page region a company switch keys, so a
-    // switch swaps the page under a slot that keeps its mount: this run clears
-    // the fold and re-reads whether the new page can scroll. `workspaceKey`
-    // covers the held form factor's remount, which rebuilds the slot and the
-    // scroll container, and `workspaceHref` the route swap, which swaps the
-    // page under that same slot.
-  }, [phone, workspaceKey, workspaceHref, companySwitches]);
+    if (!phone || !primaryActionHost || !container) return;
+    return foldWhileScrolling(container, primaryActionHost);
+  }, [phone, primaryActionHost, workspaceHref, companySwitches]);
 
   // True from the page's first entry frame until its own exit reports back, so
   // the floating controls stay away while it is on screen. The attached column
@@ -1990,7 +1174,7 @@ function Shell({
                         variant="ghost"
                         size="icon"
                         shape="control"
-                        className="shell-search-trigger"
+                        className="shell-top-icon shell-search-trigger"
                         {...searchTooltip}
                         onClick={(event) => openSearch(event.currentTarget)}
                         onPointerEnter={(event) => {
@@ -2019,7 +1203,7 @@ function Shell({
                         variant="ghost"
                         size="icon"
                         shape="control"
-                        className="shell-sidebar-toggle"
+                        className="shell-top-icon shell-sidebar-toggle"
                         aria-label={
                           sidebarOpen ? "Close sidebar" : "Open sidebar"
                         }

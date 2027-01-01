@@ -112,6 +112,7 @@ test("a loading frame is on screen from the first frame", () => {
     "ui/components/page-skeletons.tsx",
     "ui/components/register-card.tsx",
     "ui/components/settings-page.tsx",
+    "ui/components/shell-navigation.tsx",
     "ui/components/ui/date-field.tsx",
     "ui/components/ui/theme-select.tsx",
     "ui/components/whatsapp-toolbar.tsx",
@@ -208,8 +209,7 @@ test("no page stands grey blocks in place of its rows", () => {
   const offenders = components(join(here, "pages")).filter((path) =>
     /<Skeleton\s+className="[^"]*\bw-full\b/.test(readFileSync(path, "utf8")),
   );
-  // The one that remains stands for the QR card, not for rows.
-  expect(offenders.map(nameOf)).toEqual(["ui/pages/scan-approve.tsx"]);
+  expect(offenders.map(nameOf)).toEqual([]);
 });
 
 test("a popup draws one Close button", () => {

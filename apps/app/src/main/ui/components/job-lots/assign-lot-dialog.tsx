@@ -2,7 +2,7 @@
  * Assign color and/or order to a job work lot (e.g. yarn sent in advance
  * without an order or without a color).
  */
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { assignJobWorkLot } from "@kataria-syntex/app-core/job-work-flow";
@@ -31,7 +31,10 @@ import {
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { lotColorText, lotLabel, parseOptionalWhole } from "./job-work-format";
 import "./job-lots.css";
 
@@ -48,20 +51,22 @@ export function AssignLotDialog({
 }) {
   const account = useAuth((state) => registerAccountKey(state.user));
   const [colorId, setColorId] = useState<string | null>(lot.colorId);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
-    lot.allocations[0]?.orderId ?? null,
-  );
-  const [conesText, setConesText] = useState(
-    lot.allocations[0]?.cones !== null &&
-      lot.allocations[0]?.cones !== undefined
-      ? String(lot.allocations[0].cones)
-      : lot.sentCones !== null
-        ? String(lot.sentCones)
-        : "",
+  // A lot can hold the yarn of several orders. Each keeps its own cones here.
+  const combined = lot.allocations.length > 1;
+  const [shares, setShares] = useState<{ orderId: string; cones: string }[]>(
+    () =>
+      lot.allocations.map((share) => ({
+        orderId: share.orderId,
+        cones: String(share.cones ?? (combined ? null : lot.sentCones) ?? ""),
+      })),
   );
   const [orderSearch, setOrderSearch] = useState("");
   const debouncedOrderSearch = useDebouncedValue(orderSearch);
   const [saving, setSaving] = useState(false);
+  const fieldId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  useEnterToNext(formRef);
+  usePendingSaveGuard(saving);
 
   const colorsQuery = useQuery({
     ...masterListQuery(account, "color"),
@@ -127,38 +132,20 @@ export function AssignLotDialog({
 
   const handleSave = async () => {
     if (saving) return;
-    const cones = parseOptionalWhole(conesText);
-    if (cones !== null && (Number.isNaN(cones) || cones < 0)) {
-      toast.error("Enter a whole number of cones");
+    const allocations = shares.map((share) => ({
+      orderId: share.orderId,
+      cones: parseOptionalWhole(share.cones),
+    }));
+    if (allocations.some((share) => Number.isNaN(share.cones))) {
+      notifyFormErrors("Enter a whole number of cones.");
       return;
-    }
-
-    let nextAllocations:
-      { orderId: string; cones: number | null }[] | undefined;
-
-    if (selectedOrderId === null) {
-      nextAllocations = [];
-    } else {
-      const picked = rowById.get(selectedOrderId);
-      const existing = lot.allocations.find(
-        (alloc) => alloc.orderId === selectedOrderId,
-      );
-      const orderId = picked?.id ?? existing?.orderId;
-      if (orderId) {
-        nextAllocations = [
-          {
-            orderId,
-            cones,
-          },
-        ];
-      }
     }
 
     setSaving(true);
     try {
       const result = await assignJobWorkLot(companyId, lot.id, {
         colorId,
-        allocations: nextAllocations,
+        allocations,
       });
       void invalidateFlowQueries(companyId);
       toast.success(`${lotLabel(lot.lotNo)} updated`);
@@ -188,49 +175,83 @@ export function AssignLotDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="jw-return-body min-h-0 flex-1 overflow-y-auto">
+        <form
+          ref={formRef}
+          id={`${fieldId}-form`}
+          noValidate
+          className="jw-return-body min-h-0 flex-1 overflow-y-auto"
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void handleSave();
+          }}
+        >
           <PickerField
             label="Color"
             value={colorId}
             options={colorOptions}
             placeholder="Choose color"
             optional
-            clearLabel="No color"
+            clearLabel="None"
             onChange={setColorId}
           />
-          <PickerField
-            label="Order"
-            value={selectedOrderId}
-            options={orderRowOptions}
-            placeholder="Choose order"
-            optional
-            clearLabel="No order"
-            onSearchChange={setOrderSearch}
-            hasMore={Boolean(rowsQuery.hasNextPage)}
-            loadingMore={rowsQuery.isFetchingNextPage}
-            onLoadMore={() => void rowsQuery.fetchNextPage()}
-            onChange={(nextOrderId) => {
-              setSelectedOrderId(nextOrderId);
-              if (nextOrderId) {
-                const picked = rowById.get(nextOrderId);
+          {!combined && (
+            <PickerField
+              label="Order"
+              value={shares[0]?.orderId ?? null}
+              options={orderRowOptions}
+              placeholder="Choose order"
+              optional
+              clearLabel="No order"
+              onSearchChange={setOrderSearch}
+              hasMore={Boolean(rowsQuery.hasNextPage)}
+              loadingMore={rowsQuery.isFetchingNextPage}
+              onLoadMore={() => void rowsQuery.fetchNextPage()}
+              onChange={(orderId) => {
+                setShares((current) =>
+                  orderId
+                    ? [
+                        {
+                          orderId,
+                          cones:
+                            current[0]?.cones ?? String(lot.sentCones ?? ""),
+                        },
+                      ]
+                    : [],
+                );
+                const picked = orderId ? rowById.get(orderId) : undefined;
                 if (picked?.colorId && !colorId) setColorId(picked.colorId);
-              }
-            }}
-          />
-          {selectedOrderId && (
-            <Field>
-              <FieldLabel>Cones for this order</FieldLabel>
+              }}
+            />
+          )}
+          {shares.map((share, index) => (
+            <Field key={index}>
+              <FieldLabel htmlFor={`${fieldId}-${index}`}>
+                {combined
+                  ? `Cones for ${orderRowOptions.find((option) => option.id === share.orderId)?.name ?? "this order"}`
+                  : "Cones for this order"}
+              </FieldLabel>
               <Input
+                id={`${fieldId}-${index}`}
                 type="text"
                 inputMode="numeric"
-                value={conesText}
+                enterKeyHint="next"
+                maxLength={24}
+                value={share.cones}
                 disabled={saving}
                 className="tabular-nums"
-                onChange={(event) => setConesText(event.target.value)}
+                onChange={(event) => {
+                  const cones = event.target.value;
+                  setShares((current) =>
+                    current.map((entry, at) =>
+                      at === index ? { ...entry, cones } : entry,
+                    ),
+                  );
+                }}
               />
             </Field>
-          )}
-        </div>
+          ))}
+        </form>
 
         <DialogFooter>
           <Button
@@ -242,9 +263,9 @@ export function AssignLotDialog({
             Cancel
           </Button>
           <LoadingButton
-            type="button"
+            type="submit"
+            form={`${fieldId}-form`}
             loading={saving}
-            onClick={() => void handleSave()}
           >
             <Check aria-hidden />
             Save

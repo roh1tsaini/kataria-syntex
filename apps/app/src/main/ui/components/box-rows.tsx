@@ -1,7 +1,6 @@
 import {
-  forwardRef,
+  memo,
   useCallback,
-  useImperativeHandle,
   useRef,
   type KeyboardEvent,
   type ReactNode,
@@ -9,10 +8,12 @@ import {
 import { Plus, Trash } from "lucide-react";
 import { fmtKg } from "@kataria-syntex/shared/format";
 import {
+  MAX_CHALLAN_BOXES,
   PACK_TYPE_LABELS,
-  type PackType,
-  type TareBreakdown,
 } from "@kataria-syntex/shared/challan-core";
+import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
+import { boxNumbers, focusBox, type BoxDraft } from "@/ui/hooks/use-box-groups";
+import { computeBoxMetrics, type BoxErrors } from "@/ui/lib/weight-field";
 import { Button } from "./ui/button";
 import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
@@ -20,496 +21,379 @@ import { PackSwitch } from "./pack-switch";
 import { TareWorking } from "./tare-controls";
 import { LotHead, LotTable, boxColumns, type LotCell } from "./box-table-parts";
 
-export type BoxRowField = "boxNo" | "cones" | "grossKg" | "packingTareKg";
+type BoxField = "boxNo" | "cones" | "grossKg" | "packingTareKg";
 
-export type BoxRowErrors = {
-  cones?: string;
-  grossKg?: string;
-  packingTareKg?: string;
-  netKg?: string;
-};
-
-export type BoxRowConesRenderProps = {
-  value: string;
-  ariaLabel: string;
-  ariaInvalid: boolean;
-  disabled: boolean;
-  enterKeyHint: "next";
-  onChange: (value: string) => void;
-  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-  inputRef: (el: HTMLInputElement | null) => void;
-};
-
-export type BoxRowItem = {
-  key: string;
-  boxNo: string;
-  cones: string;
-  grossKg: string;
-  packingTareKg: string;
-  packType: PackType;
-  /** Total tare and how it adds up. */
-  tare: TareBreakdown;
-  /** Null until the box is weighed. */
-  netKg: number | null;
-  errors?: BoxRowErrors;
-  /** Optional custom Cones input (e.g. Job Work past-cones suggestions). */
-  renderCones?: (props: BoxRowConesRenderProps) => ReactNode;
-};
-
-export type BoxRowsHandle = {
-  focusField: (boxKey: string, field: BoxRowField) => void;
-};
-
-type BoxRowsProps = {
-  groupId: string;
-  groupLabel: string;
-  rows: readonly BoxRowItem[];
-  /** Auto-number placeholder preview for each row with blank `boxNo`. */
-  boxPreviews?: readonly string[];
-  phone: boolean;
-  disabled?: boolean;
-  grossRequired?: boolean;
-  /** The challan deducts tare items, so their sum and the total show too. */
-  hasTareItems: boolean;
-  /** Leaves a tare item out of one box, or puts it back. */
-  onSkipTare: (boxKey: string, itemId: string, skip: boolean) => void;
-  addLabel?: string;
-  onChange: (
-    key: string,
-    change: Partial<
-      Pick<
-        BoxRowItem,
-        "boxNo" | "cones" | "grossKg" | "packingTareKg" | "packType"
-      >
-    >,
-  ) => void;
-  /** Called with what the new row copies from the last one. */
-  onAdd: (copyFrom?: Pick<BoxRowItem, "cones" | "packType">) => void;
-  onRemove: (key: string) => void;
-  /** Optional note rendered between the boxes and the footer row. */
-  footerNote?: ReactNode;
-  /** Optional content rendered on the left of the footer row beside Add box. */
-  footerStart?: ReactNode;
-  /** Wide layout: lot number, denier and color, once above all its boxes. */
-  lotCells: readonly LotCell[];
-  /** Wide layout: the lot's order and badges, under its details. */
-  lotNote?: ReactNode;
-  /** Wide layout: attributes for the lot's row group. */
-  groupProps?: { className?: string; [attribute: `data-${string}`]: string };
-  /** Wide layout: removes the whole lot from its heading. */
-  onRemoveGroup?: () => void;
-};
-
-const FIELD_ORDER: readonly BoxRowField[] = [
+const FIELD_ORDER: readonly BoxField[] = [
   "boxNo",
   "cones",
   "grossKg",
   "packingTareKg",
 ];
 
-/**
- * Shared weighed box-row editor for Delivery challans and Job Work send forms.
- * Enter advances across Box, Cones, Gross and Packing tare; Enter on the last
- * field of the last box adds a new box (copying its cones) and focuses
- * its Gross weight input.
- */
-export const BoxRows = forwardRef<BoxRowsHandle, BoxRowsProps>(function BoxRows(
-  {
-    groupId,
-    groupLabel,
-    rows,
-    boxPreviews,
-    phone,
-    disabled = false,
-    grossRequired = false,
-    hasTareItems,
-    onSkipTare,
-    addLabel = "Add box",
-    onChange,
-    onAdd,
-    onRemove,
-    footerNote,
-    footerStart,
-    lotCells,
-    lotNote,
-    groupProps,
-    onRemoveGroup,
-  },
-  ref,
-) {
-  const rootRef = useRef<HTMLElement | null>(null);
-  const inputRefs = useRef(new Map<string, HTMLInputElement>());
-  const refKey = (boxKey: string, field: BoxRowField) => `${boxKey}:${field}`;
+const FIELD_NAMES: Record<BoxField, string> = {
+  boxNo: "Box number",
+  cones: "Cones",
+  grossKg: "Gross weight",
+  packingTareKg: "Packing tare",
+};
 
-  const setInputRef =
-    (boxKey: string, field: BoxRowField) => (el: HTMLInputElement | null) => {
-      const k = refKey(boxKey, field);
-      if (el) inputRefs.current.set(k, el);
-      else inputRefs.current.delete(k);
-    };
+type BoxHandlers = {
+  onChange: (boxKey: string, change: Partial<BoxDraft>) => void;
+  onRemove: (boxKey: string) => void;
+  /** Leaves a tare item out of these boxes, or puts it back. */
+  onSkipTare: (
+    itemId: string,
+    boxKeys: readonly string[],
+    skip: boolean,
+  ) => void;
+};
 
-  const focusField = useCallback(
-    (boxKey: string, field: BoxRowField) => {
-      const direct = inputRefs.current.get(refKey(boxKey, field));
-      if (direct) {
-        direct.focus();
-        return;
+/** One box. It renders again only when its own figures change. */
+const BoxRow = memo(function BoxRow({
+  box,
+  label,
+  autoNumber,
+  position,
+  last,
+  removable,
+  phone,
+  disabled,
+  weightRequired,
+  conesListId,
+  tareItems,
+  errors = {},
+  onChange,
+  onRemove,
+  onSkipTare,
+  onEnter,
+}: BoxHandlers & {
+  box: BoxDraft;
+  label: string;
+  /** The number it gets on saving while none is typed. */
+  autoNumber: string;
+  position: number;
+  last: boolean;
+  removable: boolean;
+  phone: boolean;
+  disabled: boolean;
+  weightRequired: boolean;
+  conesListId?: string;
+  tareItems: readonly TareItemSnapshot[];
+  errors?: BoxErrors;
+  onEnter: (event: KeyboardEvent<HTMLInputElement>) => void;
+}) {
+  const { tare, netKg } = computeBoxMetrics(box, tareItems);
+  const invalid: Record<BoxField, boolean> = {
+    boxNo: false,
+    cones: Boolean(errors.cones),
+    grossKg: Boolean(errors.grossKg),
+    packingTareKg: Boolean(errors.packingTareKg ?? errors.netKg),
+  };
+  const input = (field: BoxField) => (
+    <Input
+      data-dc-box={box.key}
+      data-dc-field={field}
+      aria-label={`${FIELD_NAMES[field]}, ${label}`}
+      aria-invalid={invalid[field] || undefined}
+      autoComplete="off"
+      inputMode={
+        field === "boxNo"
+          ? undefined
+          : field === "cones"
+            ? "numeric"
+            : "decimal"
       }
-      const selector = `[data-dc-group="${CSS.escape(groupId)}"][data-dc-box="${CSS.escape(boxKey)}"][data-dc-field="${CSS.escape(field)}"]`;
-      rootRef.current?.querySelector<HTMLInputElement>(selector)?.focus();
-    },
-    [groupId],
+      enterKeyHint={last && field === "packingTareKg" ? "done" : "next"}
+      maxLength={field === "boxNo" ? 32 : 24}
+      list={field === "cones" ? conesListId : undefined}
+      required={field === "grossKg" && weightRequired}
+      placeholder={
+        field === "boxNo"
+          ? autoNumber
+          : field === "packingTareKg"
+            ? "0"
+            : undefined
+      }
+      disabled={disabled}
+      value={box[field]}
+      className={
+        field === "boxNo" ? "tabular-nums br-input-auto" : "br-input-num"
+      }
+      onKeyDown={onEnter}
+      onChange={(event) => onChange(box.key, { [field]: event.target.value })}
+    />
   );
+  const packSwitch = (
+    <PackSwitch
+      value={box.packType}
+      label={label}
+      disabled={disabled}
+      onChange={(packType) => onChange(box.key, { packType })}
+    />
+  );
+  const working = (
+    <TareWorking
+      breakdown={tare}
+      weighed={netKg !== null}
+      label={`Total tare, ${label}`}
+      onSkip={
+        disabled
+          ? undefined
+          : (itemId, skip) => onSkipTare(itemId, [box.key], skip)
+      }
+    />
+  );
+  const net = {
+    "data-invalid":
+      (netKg !== null && netKg < 0) || errors.netKg ? "true" : undefined,
+    "data-empty": netKg === null ? "true" : undefined,
+    "aria-live": "polite",
+  } as const;
+  const netText = netKg === null ? "-" : fmtKg(netKg);
 
-  useImperativeHandle(ref, () => ({ focusField }), [focusField]);
-
-  const handleAdd = () => {
-    const last = rows.at(-1);
-    onAdd(last ? { cones: last.cones, packType: last.packType } : undefined);
-  };
-
-  const handleKeyDown = (
-    event: KeyboardEvent<HTMLInputElement>,
-    rowIndex: number,
-    field: BoxRowField,
-  ) => {
-    if (event.nativeEvent.isComposing || event.key !== "Enter") return;
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
-      return;
-    event.preventDefault();
-    event.nativeEvent.stopPropagation();
-    const row = rows[rowIndex];
-    if (!row) return;
-    const nextField = FIELD_ORDER[FIELD_ORDER.indexOf(field) + 1];
-    if (nextField) {
-      focusField(row.key, nextField);
-      return;
-    }
-    const nextRow = rows[rowIndex + 1];
-    if (nextRow) {
-      focusField(nextRow.key, "grossKg");
-      return;
-    }
-    handleAdd();
-  };
-
-  const boxRows = rows.map((row, rowIndex) => {
-    const preview = boxPreviews?.[rowIndex] ?? "";
-    const net = row.netKg;
-    const errors = row.errors ?? {};
-    const negative = net !== null && net < 0;
-    const tareInvalid = Boolean(errors.packingTareKg) || Boolean(errors.netKg);
-    const rowLabel = `${groupLabel}, box ${rowIndex + 1}`;
-    const netText = net === null ? "-" : fmtKg(net);
-    const isLast = rowIndex === rows.length - 1;
-
-    const conesNode = row.renderCones ? (
-      row.renderCones({
-        value: row.cones,
-        ariaLabel: `Cones, ${rowLabel}`,
-        ariaInvalid: Boolean(errors.cones),
-        disabled,
-        enterKeyHint: "next",
-        onChange: (cones) => onChange(row.key, { cones }),
-        onKeyDown: (e) => handleKeyDown(e, rowIndex, "cones"),
-        inputRef: setInputRef(row.key, "cones"),
-      })
-    ) : (
-      <Input
-        ref={setInputRef(row.key, "cones")}
-        data-dc-group={groupId}
-        data-dc-box={row.key}
-        data-dc-field="cones"
-        aria-label={`Cones, ${rowLabel}`}
-        inputMode="numeric"
-        enterKeyHint="next"
-        disabled={disabled}
-        value={row.cones}
-        aria-invalid={Boolean(errors.cones) || undefined}
-        className="br-input-num"
-        onKeyDown={(e) => handleKeyDown(e, rowIndex, "cones")}
-        onChange={(e) => onChange(row.key, { cones: e.target.value })}
-      />
+  if (phone) {
+    const field = (name: BoxField, text: string) => (
+      <Field data-invalid={invalid[name] || undefined}>
+        <FieldLabel>{text}</FieldLabel>
+        {input(name)}
+      </Field>
     );
-
-    const tareInput = (
-      <Input
-        ref={setInputRef(row.key, "packingTareKg")}
-        data-dc-group={groupId}
-        data-dc-box={row.key}
-        data-dc-field="packingTareKg"
-        aria-label={`Packing tare, ${rowLabel}`}
-        inputMode="decimal"
-        enterKeyHint={isLast ? "done" : "next"}
-        placeholder="0"
-        disabled={disabled}
-        value={row.packingTareKg}
-        aria-invalid={tareInvalid || undefined}
-        className="br-input-num"
-        onKeyDown={(e) => handleKeyDown(e, rowIndex, "packingTareKg")}
-        onChange={(e) => onChange(row.key, { packingTareKg: e.target.value })}
-      />
-    );
-
-    const packSwitch = (
-      <PackSwitch
-        value={row.packType}
-        label={rowLabel}
-        disabled={disabled}
-        onChange={(packType) => onChange(row.key, { packType })}
-      />
-    );
-
-    const working = (
-      <TareWorking
-        breakdown={row.tare}
-        weighed={net !== null}
-        label={`Total tare, ${rowLabel}`}
-        onSkip={
-          disabled
-            ? undefined
-            : (itemId, skip) => onSkipTare(row.key, itemId, skip)
-        }
-      />
-    );
-
-    if (phone) {
-      return (
-        <div key={row.key} className="br-card">
-          <div className="br-card-head">
-            <span className="br-card-title">
-              {PACK_TYPE_LABELS[row.packType]}{" "}
-              {row.boxNo.trim() || preview || rowIndex + 1}
-            </span>
-            {packSwitch}
-            {rows.length > 1 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                shape="circle"
-                disabled={disabled}
-                aria-label={`Remove ${rowLabel}`}
-                onClick={() => onRemove(row.key)}
-              >
-                <Trash aria-hidden />
-              </Button>
-            )}
-          </div>
-          <div className="br-card-fields">
-            <Field>
-              <FieldLabel>Number</FieldLabel>
-              <Input
-                ref={setInputRef(row.key, "boxNo")}
-                data-dc-group={groupId}
-                data-dc-box={row.key}
-                data-dc-field="boxNo"
-                aria-label={`Box number, ${rowLabel}`}
-                value={row.boxNo}
-                placeholder={preview}
-                maxLength={32}
-                enterKeyHint="next"
-                disabled={disabled}
-                className="tabular-nums br-input-auto"
-                onKeyDown={(e) => handleKeyDown(e, rowIndex, "boxNo")}
-                onChange={(e) => onChange(row.key, { boxNo: e.target.value })}
-              />
-            </Field>
-            <Field data-invalid={Boolean(errors.cones) || undefined}>
-              <FieldLabel>Cones</FieldLabel>
-              {conesNode}
-            </Field>
-            <Field data-invalid={Boolean(errors.grossKg) || undefined}>
-              <FieldLabel>Gross kg</FieldLabel>
-              <Input
-                ref={setInputRef(row.key, "grossKg")}
-                data-dc-group={groupId}
-                data-dc-box={row.key}
-                data-dc-field="grossKg"
-                aria-label={`Gross weight, ${rowLabel}`}
-                inputMode="decimal"
-                enterKeyHint="next"
-                required={grossRequired}
-                disabled={disabled}
-                value={row.grossKg}
-                aria-invalid={Boolean(errors.grossKg) || undefined}
-                className="br-input-num"
-                onKeyDown={(e) => handleKeyDown(e, rowIndex, "grossKg")}
-                onChange={(e) => onChange(row.key, { grossKg: e.target.value })}
-              />
-            </Field>
-            <Field data-invalid={tareInvalid || undefined}>
-              <FieldLabel>Packing tare</FieldLabel>
-              {tareInput}
-            </Field>
-          </div>
-          <div
-            className="br-net"
-            data-invalid={negative || errors.netKg ? "true" : undefined}
-            data-empty={net === null ? "true" : undefined}
-            aria-live="polite"
-          >
-            {hasTareItems && (
-              <span className="br-net-tare">Tare {working} kg</span>
-            )}
-            <span>Net {netText} kg</span>
-          </div>
-        </div>
-      );
-    }
-
     return (
-      <tr key={row.key}>
-        <td>{packSwitch}</td>
-        <td>
-          <Input
-            ref={setInputRef(row.key, "boxNo")}
-            data-dc-group={groupId}
-            data-dc-box={row.key}
-            data-dc-field="boxNo"
-            aria-label={`Box number, ${rowLabel}`}
-            value={row.boxNo}
-            placeholder={preview}
-            maxLength={32}
-            enterKeyHint="next"
-            disabled={disabled}
-            className="tabular-nums br-input-auto"
-            onKeyDown={(e) => handleKeyDown(e, rowIndex, "boxNo")}
-            onChange={(e) => onChange(row.key, { boxNo: e.target.value })}
-          />
-        </td>
-        <td>{conesNode}</td>
-        <td>
-          <Input
-            ref={setInputRef(row.key, "grossKg")}
-            data-dc-group={groupId}
-            data-dc-box={row.key}
-            data-dc-field="grossKg"
-            aria-label={`Gross weight, ${rowLabel}`}
-            inputMode="decimal"
-            enterKeyHint="next"
-            required={grossRequired}
-            disabled={disabled}
-            value={row.grossKg}
-            aria-invalid={Boolean(errors.grossKg) || undefined}
-            className="br-input-num"
-            onKeyDown={(e) => handleKeyDown(e, rowIndex, "grossKg")}
-            onChange={(e) => onChange(row.key, { grossKg: e.target.value })}
-          />
-        </td>
-        <td>{tareInput}</td>
-        {hasTareItems && (
-          <td>
-            <output className="br-net br-derived">{working}</output>
-          </td>
-        )}
-        <td>
-          <output
-            className="br-net"
-            data-invalid={negative || errors.netKg ? "true" : undefined}
-            data-empty={net === null ? "true" : undefined}
-            aria-live="polite"
-          >
-            {netText}
-          </output>
-        </td>
-        <td className="entry-cell-actions">
-          <span className="br-actions">
-            {rows.length > 1 && (
-              <button
-                type="button"
-                className="entry-row-remove"
-                disabled={disabled}
-                aria-label={`Remove ${rowLabel}`}
-                onClick={() => onRemove(row.key)}
-              >
-                <Trash aria-hidden />
-              </button>
-            )}
+      <div className="br-card">
+        <div className="br-card-head">
+          <span className="br-card-title">
+            {PACK_TYPE_LABELS[box.packType]}{" "}
+            {box.boxNo.trim() || autoNumber || position}
           </span>
-        </td>
-      </tr>
-    );
-  });
-
-  if (!phone) {
-    const columns = boxColumns(hasTareItems);
-    return (
-      <LotTable
-        label={groupLabel}
-        hasTareItems={hasTareItems}
-        frameProps={groupProps}
-        frameRef={(node) => {
-          rootRef.current = node;
-        }}
-      >
-        <LotHead
-          columns={columns}
-          cells={lotCells}
-          note={lotNote}
-          end={{
-            content: onRemoveGroup && (
-              <button
-                type="button"
-                className="entry-row-remove"
-                disabled={disabled}
-                aria-label={`Remove ${groupLabel}`}
-                onClick={onRemoveGroup}
-              >
-                <Trash aria-hidden />
-              </button>
-            ),
-          }}
-        />
-        {boxRows}
-        <tr className="entry-row-sub">
-          <td colSpan={columns.length + 1}>
-            <div className="br-meta">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="br-add"
-                disabled={disabled}
-                aria-label={`${addLabel}, ${groupLabel}`}
-                onClick={handleAdd}
-              >
-                <Plus aria-hidden />
-                {addLabel}
-              </Button>
-              {footerStart}
-              {footerNote}
-            </div>
-          </td>
-        </tr>
-      </LotTable>
+          {packSwitch}
+          {removable && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              shape="circle"
+              disabled={disabled}
+              aria-label={`Remove ${label}`}
+              onClick={() => onRemove(box.key)}
+            >
+              <Trash aria-hidden />
+            </Button>
+          )}
+        </div>
+        <div className="br-card-fields">
+          {field("boxNo", "Number")}
+          {field("cones", "Cones")}
+          {field("grossKg", "Gross kg")}
+          {field("packingTareKg", "Packing tare")}
+        </div>
+        <div className="br-net" {...net}>
+          {tareItems.length > 0 && (
+            <span className="br-net-tare">Tare {working} kg</span>
+          )}
+          <span>Net {netText} kg</span>
+        </div>
+      </div>
     );
   }
-
   return (
-    <div
-      ref={(node) => {
-        rootRef.current = node;
-      }}
-      className="br-wrap"
-    >
-      {boxRows}
-
-      {footerNote}
-
-      <div className="br-foot">
-        <div className="br-foot-start">{footerStart}</div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={handleAdd}
-        >
-          <Plus aria-hidden />
-          {addLabel}
-        </Button>
-      </div>
-    </div>
+    <tr>
+      <td>{packSwitch}</td>
+      {FIELD_ORDER.map((field) => (
+        <td key={field}>{input(field)}</td>
+      ))}
+      {tareItems.length > 0 && (
+        <td>
+          <output className="br-net br-derived">{working}</output>
+        </td>
+      )}
+      <td>
+        <output className="br-net" {...net}>
+          {netText}
+        </output>
+      </td>
+      <td className="entry-cell-actions">
+        <span className="br-actions">
+          {removable && (
+            <button
+              type="button"
+              className="entry-row-remove"
+              disabled={disabled}
+              aria-label={`Remove ${label}`}
+              onClick={() => onRemove(box.key)}
+            >
+              <Trash aria-hidden />
+            </button>
+          )}
+        </span>
+      </td>
+    </tr>
   );
 });
+
+/**
+ * The boxes of one lot, on every challan form: a table on a PC, cards on a
+ * phone. Enter goes across Box, Cones, Gross and Packing tare, then to the next
+ * box's weight; on the last box it adds one, which copies the cones and starts
+ * at its weight.
+ */
+export function BoxRows({
+  groupKey,
+  label,
+  boxes,
+  firstNumber,
+  errors,
+  tareItems,
+  phone,
+  disabled,
+  weightRequired,
+  conesListId,
+  onAdd,
+  footerStart,
+  footerNote,
+  lotCells,
+  lotNote,
+  frameProps,
+  onRemoveGroup,
+  ...handlers
+}: BoxHandlers & {
+  groupKey: string;
+  label: string;
+  boxes: readonly BoxDraft[];
+  /** The number the first unnumbered box gets on saving, once known. */
+  firstNumber: number | undefined;
+  /** What is wrong with each box, by its key. */
+  errors: Record<string, BoxErrors>;
+  /** What the challan deducts. Without any, the total tare column stays out. */
+  tareItems: readonly TareItemSnapshot[];
+  phone: boolean;
+  disabled: boolean;
+  weightRequired: boolean;
+  conesListId?: string;
+  onAdd: (groupKey: string) => void;
+  /** Left of the footer row, beside Add box. */
+  footerStart?: ReactNode;
+  /** Between the boxes and the footer row. */
+  footerNote?: ReactNode;
+  /** Wide: lot number, denier and color, once above all its boxes. */
+  lotCells: readonly LotCell[];
+  /** Wide: the lot's order and badges, under its details. */
+  lotNote?: ReactNode;
+  /** Wide: attributes for the lot's card. */
+  frameProps?: { className?: string; [attribute: `data-${string}`]: string };
+  /** Wide: removes the whole lot from its heading. */
+  onRemoveGroup?: () => void;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const onEnter = useCallback(
+    (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.nativeEvent.isComposing || event.key !== "Enter") return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+        return;
+      event.preventDefault();
+      event.nativeEvent.stopPropagation();
+      const { dcBox = "", dcField } = event.currentTarget.dataset;
+      const next =
+        FIELD_ORDER[FIELD_ORDER.findIndex((field) => field === dcField) + 1];
+      if (next) {
+        focusBox(rootRef.current, dcBox, next);
+        return;
+      }
+      const weights = [
+        ...(rootRef.current?.querySelectorAll<HTMLInputElement>(
+          '[data-dc-field="grossKg"]',
+        ) ?? []),
+      ];
+      const below =
+        weights[
+          weights.findIndex((input) => input.dataset.dcBox === dcBox) + 1
+        ];
+      if (below) below.focus();
+      else if (weights.length < MAX_CHALLAN_BOXES) onAdd(groupKey);
+    },
+    [groupKey, onAdd],
+  );
+  const numbers = boxNumbers(boxes, firstNumber);
+  const rows = boxes.map((box, index) => (
+    <BoxRow
+      key={box.key}
+      {...handlers}
+      box={box}
+      label={`${label}, box ${index + 1}`}
+      autoNumber={numbers[index]}
+      position={index + 1}
+      last={index === boxes.length - 1}
+      removable={boxes.length > 1}
+      phone={phone}
+      disabled={disabled}
+      weightRequired={weightRequired}
+      conesListId={conesListId}
+      tareItems={tareItems}
+      errors={errors[box.key]}
+      onEnter={onEnter}
+    />
+  ));
+  const addButton = (
+    <Button
+      type="button"
+      variant={phone ? "outline" : "ghost"}
+      size="sm"
+      className={phone ? undefined : "br-add"}
+      disabled={disabled || boxes.length >= MAX_CHALLAN_BOXES}
+      aria-label={`Add box, ${label}`}
+      onClick={() => onAdd(groupKey)}
+    >
+      <Plus aria-hidden />
+      Add box
+    </Button>
+  );
+
+  if (phone)
+    return (
+      <div ref={rootRef} className="br-wrap">
+        {rows}
+        {footerNote}
+        <div className="br-foot">
+          <div className="br-foot-start">{footerStart}</div>
+          {addButton}
+        </div>
+      </div>
+    );
+  const columns = boxColumns(tareItems.length > 0);
+  return (
+    <LotTable
+      label={label}
+      hasTareItems={tareItems.length > 0}
+      frameProps={frameProps}
+      frameRef={rootRef}
+    >
+      <LotHead
+        columns={columns}
+        cells={lotCells}
+        note={lotNote}
+        end={{
+          content: onRemoveGroup && (
+            <button
+              type="button"
+              className="entry-row-remove"
+              disabled={disabled}
+              aria-label={`Remove ${label}`}
+              onClick={onRemoveGroup}
+            >
+              <Trash aria-hidden />
+            </button>
+          ),
+        }}
+      />
+      {rows}
+      <tr className="entry-row-sub">
+        <td colSpan={columns.length + 1}>
+          <div className="br-meta">
+            {addButton}
+            {footerStart}
+            {footerNote}
+          </div>
+        </td>
+      </tr>
+    </LotTable>
+  );
+}

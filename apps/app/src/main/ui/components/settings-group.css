@@ -119,6 +119,8 @@
 }
 .settings-list-actions {
   display: flex;
+  /* On a line of its own it still ends at the right. */
+  margin-inline-start: auto;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
@@ -157,10 +159,18 @@
 .settings-action-row {
   width: 100%;
   border: 0;
-  border-radius: calc(var(--radius-surface) - var(--border-w));
   color: var(--foreground);
   text-align: start;
   transition: background-color var(--duration-fast) var(--ease-out);
+}
+/* Only the card's own corners round, so a divider is never cut short. */
+.settings-action-row:first-child {
+  border-start-start-radius: calc(var(--radius-surface) - var(--border-w));
+  border-start-end-radius: calc(var(--radius-surface) - var(--border-w));
+}
+.settings-action-row:last-child {
+  border-end-start-radius: calc(var(--radius-surface) - var(--border-w));
+  border-end-end-radius: calc(var(--radius-surface) - var(--border-w));
 }
 @media (hover: hover) {
   .settings-action-row:hover {

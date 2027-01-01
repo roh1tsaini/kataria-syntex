@@ -11,7 +11,6 @@ test("manual code approval grants the waiting device", async ({
   });
   await page.goto("/settings?section=devices");
   await page.getByRole("button", { name: "Sign in device" }).click();
-  const phone = (page.viewportSize()?.width ?? 1440) < 768;
   const wide = testInfo.project.name === "wide";
   const back = page.getByRole("button", { name: "Choose another method" });
   // Camera scanning is phone-only. Wide PC web opens code entry directly and
@@ -26,43 +25,27 @@ test("manual code approval grants the waiting device", async ({
     await expect(
       page.getByRole("button", { name: "Scan QR code", exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: /Enter login code/ }).click();
+    await page.getByRole("button", { name: /Enter code/ }).click();
   }
-  const header = phone
-    ? page.locator('[data-slot="sheet-top-bar"]')
-    : page.locator(".device-approval-header");
-  await expect(
-    header.getByRole("button", { name: "Choose another method" }),
-  ).toBeVisible();
-  const backBox = await back.boundingBox();
-  const rightButton = header.getByRole("button", {
-    name: phone ? "Approve device" : "Close",
-  });
-  const rightBox = await rightButton.boundingBox();
-  expect(backBox).not.toBeNull();
-  expect(rightBox).not.toBeNull();
-  expect(backBox?.y).toBe(rightBox?.y);
-  expect(backBox?.x).toBeLessThan(rightBox?.x ?? 0);
-  // Back and the right header action are matched circles.
-  expect(backBox?.width).toBe(rightBox?.width);
-  expect(backBox?.height).toBe(rightBox?.height);
-  expect(backBox?.width).toBe(backBox?.height);
-  if (!phone) {
-    const fill = (name: string) =>
-      header
-        .getByRole("button", { name, exact: true })
-        .evaluate((element) => getComputedStyle(element).backgroundColor);
-    expect(await fill("Choose another method")).toBe(await fill("Close"));
-  }
-  if (!wide) {
-    // Phone returns to the method chooser, then re-enters code entry. Wide has
-    // no chooser, so its code entry is already on screen.
+  const header = page.locator('[data-slot="sheet-top-bar"]');
+  if (wide) await expect(back).toHaveCount(0);
+  else {
+    const action = header.getByRole("button", { name: "Approve device" });
+    const backBox = await back.boundingBox();
+    const actionBox = await action.boundingBox();
+    if (!backBox || !actionBox) throw new Error("Missing header buttons");
+    // Back and the action are matched circles on one line.
+    expect(backBox.y).toBe(actionBox.y);
+    expect(backBox.x).toBeLessThan(actionBox.x);
+    expect(backBox.width).toBe(actionBox.width);
+    expect(backBox.height).toBe(actionBox.height);
+    expect(backBox.width).toBe(backBox.height);
     await back.click();
     await expect(back).toHaveCount(0);
     await expect(
-      page.getByRole("heading", { name: "Sign in another device" }),
+      page.getByRole("heading", { name: "Sign in device" }),
     ).toBeFocused();
-    await page.getByRole("button", { name: /Enter login code/ }).click();
+    await page.getByRole("button", { name: /Enter code/ }).click();
   }
   const code = page.getByLabel("Login code");
   if (!wide) await expect(code).toBeFocused();
@@ -101,7 +84,7 @@ test("scan approval rejects a wrong suffix and preserves the typed value", async
       bodies.push(request.postDataJSON());
   });
   await page.goto(`/login/scan/${DEV_LOGIN.id}`);
-  const suffix = page.getByLabel("Code ends in");
+  const suffix = page.getByLabel("Last 4 characters");
   await suffix.fill("ZZZZ");
   await page.getByRole("button", { name: "Approve device" }).click();
   await expect(
@@ -156,7 +139,7 @@ test("a pending request waits for the code suffix before it can be approved", as
   await expect(
     page.getByRole("button", { name: "Check verification again" }),
   ).toHaveCount(0);
-  await page.getByLabel("Code ends in").fill(DEV_LOGIN.code.slice(-4));
+  await page.getByLabel("Last 4 characters").fill(DEV_LOGIN.code.slice(-4));
   await expect(approve).toBeEnabled();
 });
 
@@ -225,7 +208,7 @@ test("approve screen shows the waiting device details and approves the signed-in
   await expect(page.getByText("Signs in as", { exact: true })).toBeVisible();
   await expect(page.getByText("Test user", { exact: true })).toBeVisible();
   await expect(page.getByText("Expires", { exact: true })).toBeVisible();
-  await page.getByLabel("Code ends in").fill(DEV_LOGIN.code.slice(-4));
+  await page.getByLabel("Last 4 characters").fill(DEV_LOGIN.code.slice(-4));
   await page.getByRole("button", { name: "Approve device" }).click();
   await expect(
     page.getByRole("heading", { name: "Approved", exact: true }),

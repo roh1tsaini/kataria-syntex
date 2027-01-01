@@ -139,7 +139,7 @@ test("creates a code, then blocks and unblocks the person", async ({
   );
   const shown = (await code.textContent()) ?? "";
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+  await dialog.getByRole("button", { name: "Copy code", exact: true }).click();
   await expect(
     dialog.getByRole("button", { name: "Copied", exact: true }),
   ).toBeVisible();

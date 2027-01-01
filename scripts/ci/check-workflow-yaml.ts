@@ -16,7 +16,7 @@ const ACTION_DIRECTORY = join(".github", "actions");
 const YAML_NAME = /\.ya?ml$/;
 const ACTION_NAME = /^action\.ya?ml$/;
 
-export type YamlCheck = {
+type YamlCheck = {
   /** Files found, relative to the root, in a stable order. */
   files: string[];
   /** One line per file that does not parse. */

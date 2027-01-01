@@ -8,7 +8,7 @@ import { isPlainBrowser } from "@/lib/platform";
 import { keepViews } from "@/lib/restart-views";
 
 type Views = Record<string, unknown>;
-export type RestartPage = { path: string; href: string; views?: Views };
+type RestartPage = { path: string; href: string; views?: Views };
 type Memory = {
   at: number;
   userId: string;

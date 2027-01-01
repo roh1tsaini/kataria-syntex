@@ -105,7 +105,7 @@ export function AiConnectionsPanel() {
       }))
     )
       return;
-    await run("Could not make a code", async () =>
+    await run("Could not create a code", async () =>
       setIssued(await renewAiCode(item.id)),
     );
   };

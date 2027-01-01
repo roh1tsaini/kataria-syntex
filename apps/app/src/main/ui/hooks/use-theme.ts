@@ -1,6 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { syncNativeAppearance, normalizeColorHex } from "@/lib/platform";
-import { getMotionTiming } from "@/ui/lib/motion";
 import {
   APPEARANCE_KEYS,
   DEFAULT_HAPTICS_ENABLED,
@@ -27,39 +26,6 @@ const THEME_KEY = APPEARANCE_KEYS.theme;
 const SKIN_KEY = APPEARANCE_KEYS.skin;
 const TEXT_SIZE_KEY = APPEARANCE_KEYS.textSize;
 const CONTRAST_KEY = APPEARANCE_KEYS.contrast;
-// Foreground tokens switch at the visual midpoint of the shared --ease-theme
-// curve, not at half of the elapsed time (the curve is front-loaded).
-const MODE_TEXT_SWITCH_FRACTION = 0.35;
-const MODE_SURFACE_COLORS = [
-  "--background",
-  "--card",
-  "--popover",
-  "--sidebar",
-  "--muted",
-  "--accent",
-  "--border",
-  "--input",
-  "--primary",
-  "--destructive",
-  "--success",
-  "--warning",
-  "--info",
-  "--update",
-  // The soft status fills are registered colors too, so a badge keeps its tint
-  // on the same curve as the card it sits on instead of snapping mid-switch.
-  "--destructive-soft",
-  "--success-soft",
-  "--warning-soft",
-  "--info-soft",
-  "--update-soft",
-] as const;
-const MODE_TEXT_COLORS = [
-  "--foreground",
-  "--secondary-foreground",
-  "--muted-foreground",
-  "--primary-foreground",
-  "--accent-foreground",
-] as const;
 const listeners = new Set<() => void>();
 const systemMode = window.matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -80,8 +46,6 @@ let skin = parseSkin(read(SKIN_KEY));
 let textSize = parseTextSize(read(TEXT_SIZE_KEY));
 let contrast = parseContrast(read(CONTRAST_KEY));
 let theme: Theme = resolveTheme(preference, systemMode.matches);
-let modeTransitionTimeout: ReturnType<typeof setTimeout> | undefined;
-let activeModeAnimations: Animation[] = [];
 type ViewTransitionLike = {
   finished: Promise<void>;
   skipTransition: () => void;
@@ -89,8 +53,7 @@ type ViewTransitionLike = {
 type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => void) => ViewTransitionLike;
 };
-let activeViewTransition: ViewTransitionLike | undefined;
-let modeTransitionToken = 0;
+let activeTransition: ViewTransitionLike | undefined;
 
 function emit() {
   listeners.forEach((listener) => listener());
@@ -121,9 +84,7 @@ function resolvedColor(token: string): string | undefined {
   const value = getComputedStyle(document.documentElement)
     .getPropertyValue(token)
     .trim();
-  // The color tokens register as `<color>`, so the browser computes them to a
-  // color the shell can normalize directly, with no element needed in the
-  // common case. A probe stays only for tokens that do not compute to a color.
+  // A plain color needs no element; a mixed one is read from a probe.
   if (COLOR_VALUE.test(value)) {
     const direct = normalizeColorHex(value);
     if (direct) return direct;
@@ -154,149 +115,47 @@ function apply() {
   if (!syncThemeBackground()) requestAnimationFrame(syncThemeBackground);
 }
 
-function stopModeAnimations() {
-  clearTimeout(modeTransitionTimeout);
-  activeModeAnimations.forEach((animation) => animation.cancel());
-  activeModeAnimations = [];
-  modeTransitionTimeout = undefined;
-  modeTransitionToken += 1;
-  const transition = activeViewTransition;
-  activeViewTransition = undefined;
-  if (transition) {
-    try {
-      transition.skipTransition();
-    } catch {
-      // The transition already finished or was skipped.
-    }
+/** Ends a light and dark switch where it is going. */
+function endModeTransition() {
+  document.documentElement.removeAttribute("data-mode-transition");
+  const transition = activeTransition;
+  activeTransition = undefined;
+  try {
+    transition?.skipTransition();
+  } catch {
+    // The transition already finished or was skipped.
   }
 }
 
-function paletteColors(element: Element, names: readonly string[]) {
-  const style = getComputedStyle(element);
-  return Object.fromEntries(
-    names.map((name) => [name, style.getPropertyValue(name).trim()]),
-  );
-}
-
+/** Crossfades a picture of the outgoing page into the incoming one on the
+ *  compositor. A browser without view transitions changes at once. */
 function applyThemeWithMotion() {
-  const nextTheme: Theme =
-    preference === "system"
-      ? systemMode.matches
-        ? "dark"
-        : "light"
-      : preference;
   const root = document.documentElement;
-  if (nextTheme === theme) {
+  const start = (document as ViewTransitionDocument).startViewTransition;
+  endModeTransition();
+  if (
+    resolveTheme(preference, systemMode.matches) === theme ||
+    typeof start !== "function" ||
+    document.visibilityState !== "visible" ||
+    reducedMotion.matches ||
+    noAnimatePreferences.matches
+  ) {
     apply();
     return;
   }
-
-  const themeTiming = getMotionTiming("theme");
-  const canAnimate =
-    document.visibilityState === "visible" &&
-    !reducedMotion.matches &&
-    !noAnimatePreferences.matches &&
-    themeTiming.duration > 0 &&
-    typeof CSS !== "undefined" &&
-    typeof CSS.registerProperty === "function" &&
-    typeof root.animate === "function";
-  const startViewTransition = (document as ViewTransitionDocument)
-    .startViewTransition;
-
-  // A view transition snapshots the outgoing page and crossfades it into the
-  // incoming one on the compositor. It avoids interpolating every semantic
-  // color token on every element, which is what made the old switch stutter
-  // on large registers.
-  if (canAnimate && typeof startViewTransition === "function") {
-    stopModeAnimations();
-    const token = ++modeTransitionToken;
-    root.toggleAttribute("data-mode-transition", true);
-    try {
-      const transition = startViewTransition.call(document, () => {
-        apply();
-      });
-      activeViewTransition = transition;
-      void transition.finished.finally(() => {
-        if (token !== modeTransitionToken) return;
-        activeViewTransition = undefined;
-        root.removeAttribute("data-mode-transition");
-        syncThemeBackground();
-      });
-      return;
-    } catch {
-      root.removeAttribute("data-mode-transition");
-    }
-  }
-
-  // Capture live colors before cancelling the old motion: this lets a quick
-  // reverse start at exactly the color already visible on screen.
-  const elements = canAnimate
-    ? [root, ...root.querySelectorAll<HTMLElement>("[data-skin]")]
-    : [];
-  const current = elements.map((element) => ({
-    surfaces: paletteColors(element, MODE_SURFACE_COLORS),
-    text: paletteColors(element, MODE_TEXT_COLORS),
-  }));
-
-  stopModeAnimations();
-  root.toggleAttribute("data-mode-transition", canAnimate);
-  apply();
-  if (!canAnimate) return;
-
+  root.toggleAttribute("data-mode-transition", true);
   try {
-    const textSwitchDelay = Math.round(
-      themeTiming.duration * MODE_TEXT_SWITCH_FRACTION,
-    );
-    const animations: Animation[] = [];
-    activeModeAnimations = animations;
-    // Read every destination surface and text token before starting any
-    // animation: raised app contrast mixes secondary and muted text with
-    // --background, so starting the surface animation first would capture the
-    // outgoing canvas instead of the settled destination.
-    const destination = elements.map((element) => ({
-      surfaces: paletteColors(element, MODE_SURFACE_COLORS),
-      text: paletteColors(element, MODE_TEXT_COLORS),
-    }));
-    elements.forEach((element, index) => {
-      animations.push(
-        element.animate(
-          [current[index].surfaces, destination[index].surfaces],
-          {
-            duration: themeTiming.duration,
-            easing: themeTiming.easing,
-            fill: "both",
-          },
-        ),
-      );
-      // Keep labels readable by changing contrast when the eased surfaces
-      // reach the visual midpoint, not halfway through the clock duration.
-      animations.push(
-        element.animate([current[index].text, destination[index].text], {
-          delay: textSwitchDelay,
-          duration: 0,
-          easing: "steps(1, end)",
-          fill: "both",
-        }),
-      );
-    });
-    requestAnimationFrame((frameTime) => {
-      if (activeModeAnimations !== animations) return;
-      animations.forEach((animation) => {
-        if (animation.pending) {
-          animation.startTime = frameTime;
-        }
-      });
-      // Cleanup shares the start frame so a busy render cannot shorten the fade.
-      modeTransitionTimeout = setTimeout(() => {
-        if (activeModeAnimations !== animations) return;
-        stopModeAnimations();
-        root.removeAttribute("data-mode-transition");
-        syncThemeBackground();
-      }, themeTiming.duration + 40);
+    const transition = start.call(document, apply);
+    activeTransition = transition;
+    void transition.finished.finally(() => {
+      if (activeTransition !== transition) return;
+      activeTransition = undefined;
+      root.removeAttribute("data-mode-transition");
+      syncThemeBackground();
     });
   } catch {
-    stopModeAnimations();
-    root.removeAttribute("data-mode-transition");
+    endModeTransition();
+    apply();
   }
 }
 
@@ -326,36 +185,18 @@ systemMode.addEventListener("change", () => {
   emit();
 });
 
-function cancelModeTransition() {
-  const hadMotion =
-    activeModeAnimations.length > 0 ||
-    modeTransitionTimeout !== undefined ||
-    activeViewTransition !== undefined;
-  stopModeAnimations();
-  document.documentElement.removeAttribute("data-mode-transition");
-  // Land on the destination palette immediately instead of easing there.
-  apply();
-  if (hadMotion) syncThemeBackground();
-}
-
-/**
- * Applies a palette change (skin or contrast). It takes priority over an
- * outgoing light and dark switch: that animation was captured for the old
- * palette, so the page lands at once on the new destination instead.
- */
+/** Applies a change that takes the page over from a light and dark switch: it
+ *  lands at once on the new palette. */
 function applyPalette() {
-  stopModeAnimations();
-  document.documentElement.removeAttribute("data-mode-transition");
+  endModeTransition();
   apply();
 }
 
 // Follow reduced-motion and contrast preferences while a switch is in flight.
-reducedMotion.addEventListener("change", (event) => {
-  if (event.matches) cancelModeTransition();
-});
-noAnimatePreferences.addEventListener("change", (event) => {
-  if (event.matches) cancelModeTransition();
-});
+for (const query of [reducedMotion, noAnimatePreferences])
+  query.addEventListener("change", (event) => {
+    if (event.matches) applyPalette();
+  });
 
 window.addEventListener("storage", (event) => {
   if (event.key === null) {

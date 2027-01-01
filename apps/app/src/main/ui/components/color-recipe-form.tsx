@@ -3,7 +3,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Pipette } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
-  colorRecipeInputSchema,
   colorRecipeLabel,
   type ColorRecipeInput,
   type ColorRecipeRecord,
@@ -20,6 +19,7 @@ import { warmLater } from "@/lib/warm-code";
 import { useMasters } from "@/store/masters";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { slashTitle } from "./heading-text";
@@ -47,11 +47,7 @@ const preloadScanner = () => {
   void YarnColorScannerDialog.preload().catch(() => {});
 };
 
-type RecipeFieldErrors = {
-  qualityId?: string;
-  colorId?: string;
-  note?: string;
-};
+type RecipeFieldErrors = { qualityId?: string; colorId?: string };
 
 /**
  * Add or edit one color recipe: required denier and color pickers, optional
@@ -90,14 +86,8 @@ export function ColorRecipeFormPage({
   const formId = useId();
   const noteId = useId();
   const swatchLabelId = useId();
-  const [baseline] = useState(() =>
-    JSON.stringify([
-      record?.qualityId ?? null,
-      record?.colorId ?? null,
-      record?.note ?? "",
-      record?.swatchHex ?? null,
-    ]),
-  );
+  const typed = JSON.stringify([qualityId, colorId, note, swatchHex]);
+  const [baseline] = useState(typed);
   const saveMutation = useMutation({
     mutationKey: [...colorRecipesKey(account), "save"],
     mutationFn: (input: ColorRecipeInput) =>
@@ -107,10 +97,8 @@ export function ColorRecipeFormPage({
   });
   const saving = saveMutation.isPending;
   usePendingSaveGuard(saving);
-  const { requestBack, dialog } = useDiscardGuard(
-    JSON.stringify([qualityId, colorId, note, swatchHex]) !== baseline,
-    onBack,
-  );
+  useEnterToNext(formRef);
+  const { requestBack, dialog } = useDiscardGuard(typed !== baseline, onBack);
   const title = record
     ? slashTitle(colorRecipeLabel(record), "Edit")
     : "Add recipe";
@@ -143,66 +131,24 @@ export function ColorRecipeFormPage({
     return options;
   }, [colorsQuery.data, record]);
   const noActiveQualities = mastersLoaded && qualities.length === 0;
-  const noActiveColors =
-    colorsQuery.isSuccess &&
-    colorPickerOptions(colorsQuery.data?.records).length === 0;
+  const noActiveColors = colorsQuery.data?.records.length === 0;
 
   const clearError = (field: keyof RecipeFieldErrors) =>
-    setFieldErrors((current) => {
-      if (!current[field]) return current;
-      const next = { ...current };
-      delete next[field];
-      return next;
-    });
+    setFieldErrors((current) => ({ ...current, [field]: undefined }));
 
   async function submit() {
     if (pending.current) return;
-    const parsed = colorRecipeInputSchema.safeParse({
-      qualityId: qualityId ?? "",
-      colorId: colorId ?? "",
-      note,
-      swatchHex,
-    });
     const errors: RecipeFieldErrors = {};
-    if (!parsed.success) {
-      if (!qualityId) errors.qualityId = "Choose a denier.";
-      if (!colorId) errors.colorId = "Choose a color.";
-      for (const issue of parsed.error.issues) {
-        const field = issue.path[0];
-        if (field === "qualityId")
-          errors.qualityId ??= "Choose a denier from the list.";
-        else if (field === "colorId")
-          errors.colorId ??= "Choose a color from the list.";
-        else if (field === "note")
-          errors.note ??= "Note must be 1,000 characters or fewer.";
-      }
-    } else {
-      if (
-        mastersLoaded &&
-        qualityId &&
-        !qualities.some((quality) => quality.id === qualityId)
-      ) {
-        errors.qualityId =
-          "This denier is no longer active. Choose another denier.";
-      }
-      if (
-        colorsQuery.isSuccess &&
-        colorId &&
-        !(colorsQuery.data?.records ?? []).some(
-          (item) => item.kind === "color" && item.id === colorId,
-        )
-      ) {
-        errors.colorId =
-          "This color is no longer active. Choose another color.";
-      }
-    }
-    if (!parsed.success || Object.keys(errors).length) {
+    if (!qualityId) errors.qualityId = "Choose a denier.";
+    else if (mastersLoaded && !qualities.some(({ id }) => id === qualityId))
+      errors.qualityId =
+        "This denier is no longer active. Choose another denier.";
+    if (!colorId) errors.colorId = "Choose a color.";
+    else if (colorsQuery.data?.records.every(({ id }) => id !== colorId))
+      errors.colorId = "This color is no longer active. Choose another color.";
+    if (!qualityId || !colorId || errors.qualityId || errors.colorId) {
       setFieldErrors(errors);
-      notifyFormErrors(
-        Object.keys(errors).length
-          ? errors
-          : "Check the recipe fields and try again.",
-      );
+      notifyFormErrors(errors);
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
@@ -210,7 +156,12 @@ export function ColorRecipeFormPage({
     setNotice(null);
     setFieldErrors({});
     try {
-      const { item } = await saveMutation.mutateAsync(parsed.data);
+      const { item } = await saveMutation.mutateAsync({
+        qualityId,
+        colorId,
+        note: note.trim(),
+        swatchHex,
+      });
       onSaved(item, record !== null);
     } catch (cause) {
       setNotice(friendlyError(cause));
@@ -331,18 +282,14 @@ export function ColorRecipeFormPage({
                 </div>
               </Field>
             )}
-            <Field data-invalid={Boolean(fieldErrors.note) || undefined}>
+            <Field>
               <FieldLabel htmlFor={noteId}>Note</FieldLabel>
               <Textarea
                 id={noteId}
                 rows={3}
                 maxLength={1000}
                 value={note}
-                aria-invalid={Boolean(fieldErrors.note) || undefined}
-                onChange={(event) => {
-                  setNote(event.target.value);
-                  clearError("note");
-                }}
+                onChange={(event) => setNote(event.target.value)}
               />
             </Field>
           </fieldset>

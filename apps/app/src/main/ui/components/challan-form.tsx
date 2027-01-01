@@ -1,6 +1,4 @@
-import { slashTitle } from "@/ui/components/heading-text";
 import {
-  memo,
   useCallback,
   useEffect,
   useId,
@@ -10,766 +8,113 @@ import {
   useState,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
-import {
-  type ChallanTypeSetting,
-  type PackType,
-  type DispatchChallanType,
+import { Plus } from "lucide-react";
+import type {
+  ChallanTypeSetting,
+  DispatchChallanType,
 } from "@kataria-syntex/shared/challan-core";
 import {
-  challanDraftFieldsSchema,
   challanFieldsSchema,
   type ChallanDraftRecord,
-  type TareItemSnapshot,
 } from "@kataria-syntex/shared/challan";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
-import {
-  formatKgInput,
-  isTooPreciseWeight,
-  roundKg,
-  weightPrecisionError,
-} from "@kataria-syntex/shared/weight";
-import { randomId } from "@kataria-syntex/app-core/id";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { randomId } from "@kataria-syntex/app-core/id";
+import { saveOperationEntry } from "@kataria-syntex/app-core/operation-registers";
 import {
-  listJobWorkLots,
-  listOrderRows,
-} from "@kataria-syntex/app-core/job-work-flow";
-import {
-  saveChallanDraft,
-  saveOperationEntry,
-} from "@kataria-syntex/app-core/operation-registers";
-import { createSaveOnce } from "@kataria-syntex/app-core/save-once";
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
+  blankDeliveryGroup,
+  fetchPartyOrderRows,
+  groupFromOrderRow,
+  groupsFromSavedRows,
+  isBlankGroup,
+  returnedLotsOf,
+} from "@/lib/delivery-yarn";
 import {
   invalidateFlowQueries,
-  nextJobWorkNumbersQuery,
   loadOrderRowsByIds,
+  nextJobWorkNumbersQuery,
 } from "@/lib/job-work-flow-queries";
-import { storeChallanDraft } from "@/lib/operation-queries";
 import {
   rememberChallanType,
   useChallanTypeChoices,
 } from "@/lib/challan-types";
-import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
-import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
-import { useChallanNumber } from "@/ui/hooks/use-challan-number";
-import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
-import { useOperationSave } from "@/ui/hooks/use-operation-save";
-import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
-import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
-import { ScreenNotice } from "@/ui/components/screen-notice";
-import {
-  TareBar,
-  boxLabel,
-  TareWorking,
-  withTareSkipped,
-} from "@/ui/components/tare-controls";
 import { useTareOptions } from "@/lib/tare-options";
-import {
-  computeBoxMetrics,
-  packingTareError,
-  packingTareToSave,
-  parseWeightField,
-  patchTareSkips,
-  sumBoxMetrics,
-  type BoxMetrics,
-} from "@/ui/lib/weight-field";
+import type { ChallanDraft, ChallanItemDraft } from "@/store/draft-workspaces";
+import { LotCards } from "@/ui/components/box-table-parts";
 import {
   DeliveryGroupCard,
   ReadyOrderRowsPicker,
-  defaultConesForOrderRow,
-  groupChallanRows,
-  groupProgressSummary,
+  finishesOrder,
   isOrderRowReady,
-  pickDefaultReturnedLot,
   reopenCountForEdit,
   reopenWarningText,
-  validateDeliveryBox,
-  type DeliveryBoxDraft,
-  type DeliveryBoxErrors,
-  type DeliveryGroup,
 } from "@/ui/components/challan-delivery-groups";
-import { LotCards } from "@/ui/components/box-table-parts";
+import {
+  ChallanFormActions,
+  ChallanHead,
+  UnconfirmedSave,
+  headErrors,
+  type HeadErrors,
+} from "@/ui/components/challan-form-parts";
 import {
   ChallanFoot,
   EMPTY_CHALLAN_TOTALS,
 } from "@/ui/components/challan-summary";
-import { PackSwitch } from "@/ui/components/pack-switch";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/masters-api";
-import { useMasters } from "@/store/masters";
+import { useConfirm } from "@/ui/components/confirm-dialog";
 import {
-  parseNumberField,
-  type ChallanDraft,
-  type ChallanItemDraft,
-} from "@/store/draft-workspaces";
+  CustomChallanItems,
+  blankItem,
+  checkItems,
+  customTotals,
+  type ItemErrorsByKey,
+} from "@/ui/components/custom-challan-items";
+import { slashTitle } from "@/ui/components/heading-text";
+import { ScreenNotice } from "@/ui/components/screen-notice";
+import { TareBar, boxLabel } from "@/ui/components/tare-controls";
 import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
-import { LoadingButton } from "@/ui/components/loading-button";
-import { DateField, todayIso } from "@/ui/components/ui/date-field";
-import {
-  DeliveryAddressField,
-  type AddressOption,
-} from "@/ui/components/delivery-address-field";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
-import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import {
-  focusFirstInvalid,
-  RowSheetDialog,
-  RowSummaryCard,
-} from "@/ui/components/ui/row-sheet";
+import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { Textarea } from "@/ui/components/ui/textarea";
-import { UnitSuffixInput } from "@/ui/components/suffix-input";
-import { WeightInput } from "@/ui/components/weight-input";
-import { WorkPage } from "@/ui/components/work-page";
 import { FormLayerSkeleton } from "@/ui/components/work-layer-skeleton";
-import { ChallanTypeField } from "@/ui/components/challan-type-field";
+import { WorkPage } from "@/ui/components/work-page";
+import {
+  boxNumbers,
+  groupNumbers,
+  useBoxGroups,
+} from "@/ui/hooks/use-box-groups";
+import { useChallanNumber } from "@/ui/hooks/use-challan-number";
 import { useCleanLeave } from "@/ui/hooks/use-clean-leave";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useDraftSave } from "@/ui/hooks/use-draft-save";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
+import { colorNameOf, useEntryMasters } from "@/ui/hooks/use-entry-masters";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useOperationSave } from "@/ui/hooks/use-operation-save";
+import { usePartyAddress } from "@/ui/hooks/use-party-address";
+import { challanIssueTexts } from "@/ui/lib/challan-issues";
+import { todayIso } from "@/ui/lib/date-iso";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import {
+  computeBoxMetrics,
+  patchTareSkips,
+  sumBoxMetrics,
+  weightToSave,
+} from "@/ui/lib/weight-field";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 
-type RowErrors = {
-  lotNo?: string;
-  denier?: string;
-  bags?: string;
-  cones?: string;
-  grossKg?: string;
-  packingTareKg?: string;
-  netKg?: string;
-};
+const FORM_ID = "challan-form-fields";
 
-type RowMetrics = BoxMetrics & { bags: number };
+const phoneAtMount = () => window.matchMedia("(width < 768px)").matches;
 
-const EMPTY_ROW_ERRORS: RowErrors = {};
-const EMPTY_BOX_ERRORS: Record<string, DeliveryBoxErrors> = {};
+/** A PC starts with one row to type in; a phone adds items from its sheet. */
+const firstItems = () => (phoneAtMount() ? [] : [blankItem()]);
 
-function createCustomItemRow(packType: PackType = "box"): ChallanItemDraft {
-  return {
-    key: randomId(),
-    boxNo: "",
-    lotNo: "",
-    denier: "",
-    colorId: null,
-    colorLabel: "",
-    bags: "",
-    cones: "",
-    grossKg: "",
-    packingTareKg: "",
-    skipTareIds: [],
-    packType,
-    orderId: null,
-    lotId: null,
-  };
-}
-
-function createBlankDeliveryBox(
-  from?: Partial<Pick<DeliveryBoxDraft, "cones" | "packType">>,
-): DeliveryBoxDraft {
-  return {
-    key: randomId(),
-    boxNo: "",
-    cones: from?.cones ?? "",
-    grossKg: "",
-    packingTareKg: "",
-    skipTareIds: [],
-    packType: from?.packType ?? "box",
-    bags: "",
-  };
-}
-
-function createBlankDeliveryGroup(): DeliveryGroup {
-  return {
-    key: randomId(),
-    orderId: null,
-    orderNo: "",
-    partyName: "",
-    denier: "",
-    colorId: null,
-    colorLabel: "",
-    lotId: null,
-    lotNo: "",
-    returnedLots: [],
-    progress: null,
-    priorThisChallan: { cones: 0, netKg: 0 },
-    finishRow: false,
-    finishManual: false,
-    boxes: [createBlankDeliveryBox()],
-  };
-}
-
-function isGroupBlankStandalone(group: DeliveryGroup): boolean {
-  if (group.orderId || group.lotId) return false;
-  if (group.denier.trim() || group.colorId || group.lotNo.trim()) return false;
-  return group.boxes.every(
-    (box) =>
-      !box.boxNo.trim() &&
-      !box.cones.trim() &&
-      !box.grossKg.trim() &&
-      !box.packingTareKg.trim(),
-  );
-}
-
-function phoneAtMount(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(width < 768px)").matches
-  );
-}
-
-function computeCustomRowMetrics(
-  row: ChallanItemDraft,
-  tareItems: readonly TareItemSnapshot[],
-): RowMetrics {
-  const rawBags = parseNumberField(row.bags);
-  const bags =
-    rawBags !== null && Number.isInteger(rawBags) && rawBags >= 0 ? rawBags : 0;
-  return { bags, ...computeBoxMetrics(row, tareItems) };
-}
-
-function validateCustomRow(
-  row: ChallanItemDraft,
-  tareItems: readonly TareItemSnapshot[],
-): RowErrors {
-  const issues: RowErrors = {};
-  const metrics = computeCustomRowMetrics(row, tareItems);
-  if (!row.denier.trim()) {
-    issues.denier = "Choose a denier or quality.";
-  }
-  const rawBags = parseNumberField(row.bags);
-  if (rawBags !== null && (!Number.isInteger(rawBags) || rawBags < 0)) {
-    issues.bags = "Enter a whole number of bags.";
-  }
-  const rawCones = parseNumberField(row.cones);
-  if (rawCones !== null && (!Number.isInteger(rawCones) || rawCones < 0)) {
-    issues.cones = "Enter a whole number of cones.";
-  }
-  if (isTooPreciseWeight(row.grossKg)) {
-    issues.grossKg = weightPrecisionError();
-  } else if (metrics.grossKg === null || metrics.grossKg <= 0) {
-    issues.grossKg = "Enter a gross weight of at least 0.001 kg.";
-  }
-  const packing = packingTareError(row.packingTareKg);
-  if (packing) issues.packingTareKg = packing;
-  if (metrics.netKg !== null && metrics.netKg <= 0) {
-    issues.netKg = "Net weight must be above zero.";
-  }
-  return issues;
-}
-
-async function fetchPartyOrderRows(
-  companyId: string,
-  partyId: string,
-  needs: "ready" | undefined,
-  signal?: AbortSignal,
-): Promise<OrderRowItem[]> {
-  const collected: OrderRowItem[] = [];
-  let cursor: Parameters<typeof listOrderRows>[1] = undefined;
-  for (let page = 0; page < 10; page += 1) {
-    const result = await listOrderRows(
-      {
-        company: companyId,
-        party: partyId,
-        ...(needs ? { needs } : {}),
-        sort: "date",
-        direction: "desc",
-      },
-      cursor,
-      signal,
-    );
-    collected.push(...result.rows);
-    if (!result.next) break;
-    cursor = result.next;
-  }
-  return collected;
-}
-
-async function buildGroupFromOrderRow(
-  companyId: string,
-  row: OrderRowItem,
-  tareItems: readonly TareItemSnapshot[],
-  signal?: AbortSignal,
-): Promise<DeliveryGroup> {
-  let returnedLots: DeliveryGroup["returnedLots"] = [];
-  try {
-    const lotsPage = await listJobWorkLots(
-      {
-        company: companyId,
-        order: row.id,
-        state: "all",
-        unassigned: false,
-      },
-      undefined,
-      signal,
-    );
-    returnedLots = lotsPage.lots.filter((lot) => lot.hasReturn);
-  } catch {
-    returnedLots = [];
-  }
-  const pickedLot = pickDefaultReturnedLot(returnedLots);
-  const firstBox = createBlankDeliveryBox({
-    cones: defaultConesForOrderRow(row),
-  });
-  const baseGroup: DeliveryGroup = {
-    key: randomId(),
-    orderId: row.id,
-    orderNo: row.orderNo,
-    partyName: row.partyName,
-    denier: row.denier,
-    colorId: row.colorId,
-    colorLabel: row.colorId ? (row.colorName ?? "") : "",
-    lotId: pickedLot?.id ?? null,
-    lotNo: pickedLot?.lotNo ?? "",
-    returnedLots,
-    progress: row.progress,
-    priorThisChallan: { cones: 0, netKg: 0 },
-    finishRow: false,
-    finishManual: false,
-    boxes: [firstBox],
-  };
-  const summary = groupProgressSummary(baseGroup, tareItems);
-  return {
-    ...baseGroup,
-    finishRow: summary.suggest === "finish",
-  };
-}
-
-function groupsFromSavedRows(
-  rows: readonly ChallanItemDraft[],
-  tareItems: readonly TareItemSnapshot[],
-  originalFinishOrderIds: readonly string[],
-  isEdit: boolean,
-): DeliveryGroup[] {
-  const finishedSet = new Set(originalFinishOrderIds);
-  const grouped = groupChallanRows(rows);
-  if (!grouped.length) return [createBlankDeliveryGroup()];
-  return grouped.map((g) => {
-    const boxes: DeliveryBoxDraft[] = g.rows.map((row) => ({
-      key: row.key || randomId(),
-      boxNo: row.boxNo,
-      cones: row.cones,
-      grossKg: row.grossKg,
-      packingTareKg: row.packingTareKg,
-      skipTareIds: row.skipTareIds,
-      packType: row.packType,
-      bags: row.bags,
-    }));
-    let priorCones = 0;
-    let priorNetKg = 0;
-    if (isEdit) {
-      for (const box of boxes) {
-        const m = computeBoxMetrics(box, tareItems);
-        priorCones += m.cones;
-        if (m.netKg !== null && m.netKg > 0) priorNetKg += m.netKg;
-      }
-    }
-    return {
-      key: randomId(),
-      orderId: g.orderId,
-      orderNo: "",
-      partyName: "",
-      denier: g.denier,
-      colorId: g.colorId,
-      colorLabel: g.colorLabel,
-      lotId: g.lotId,
-      lotNo: g.lotNo,
-      returnedLots: [],
-      progress: null,
-      priorThisChallan: { cones: priorCones, netKg: roundKg(priorNetKg) },
-      finishRow: Boolean(g.orderId && finishedSet.has(g.orderId)),
-      finishManual: isEdit,
-      boxes,
-    };
-  });
-}
-
-function CustomChallanRowInputs({
-  row,
-  qualityOptions,
-  colorOptions,
-  errors,
-  tareItems,
-  onChange,
-}: {
-  row: ChallanItemDraft;
-  qualityOptions: PickerOption[];
-  colorOptions: PickerOption[];
-  errors: RowErrors;
-  tareItems: readonly TareItemSnapshot[];
-  onChange: (change: Partial<ChallanItemDraft>) => void;
-}) {
-  const boxNoId = useId();
-  const lotNoId = useId();
-  const bagsId = useId();
-  const conesId = useId();
-  const grossId = useId();
-  const packingId = useId();
-  const netId = useId();
-  const metrics = computeCustomRowMetrics(row, tareItems);
-  const packingInvalid = Boolean(errors.packingTareKg);
-
-  return (
-    <div className="grid gap-(--space-grid)">
-      <div className="job-field-grid">
-        <Field>
-          <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
-          <div className="pack-number">
-            <PackSwitch
-              value={row.packType}
-              label="this item"
-              onChange={(packType) => onChange({ packType })}
-            />
-            <Input
-              id={boxNoId}
-              value={row.boxNo}
-              enterKeyHint="next"
-              maxLength={32}
-              placeholder="Auto"
-              className="tabular-nums"
-              onChange={(event) => onChange({ boxNo: event.target.value })}
-            />
-          </div>
-        </Field>
-        <Field data-invalid={Boolean(errors.lotNo) || undefined}>
-          <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
-          <Input
-            id={lotNoId}
-            value={row.lotNo}
-            enterKeyHint="next"
-            maxLength={60}
-            placeholder="Auto"
-            className="tabular-nums"
-            aria-invalid={Boolean(errors.lotNo) || undefined}
-            onChange={(event) => onChange({ lotNo: event.target.value })}
-          />
-        </Field>
-        <PickerField
-          label="Denier / quality"
-          value={row.denier || null}
-          options={qualityOptions}
-          placeholder="Choose denier"
-          error={errors.denier}
-          required
-          onChange={(denier) => onChange({ denier: denier ?? "" })}
-        />
-        <PickerField
-          label="Color"
-          value={row.colorId}
-          options={colorOptions}
-          placeholder="Choose color"
-          optional
-          clearLabel="None"
-          onChange={(colorId) =>
-            onChange({
-              colorId,
-              colorLabel: colorId
-                ? (colorOptions.find((option) => option.id === colorId)?.name ??
-                  "")
-                : "",
-            })
-          }
-        />
-      </div>
-
-      <div className="draft-field-grid-3">
-        <Field data-invalid={Boolean(errors.grossKg) || undefined}>
-          <FieldLabel htmlFor={grossId} required>
-            Gross weight
-          </FieldLabel>
-          <WeightInput
-            id={grossId}
-            label="Gross weight"
-            showUnit
-            required
-            value={row.grossKg}
-            aria-invalid={Boolean(errors.grossKg) || undefined}
-            onChange={(grossKg) => onChange({ grossKg })}
-          />
-        </Field>
-        <Field data-invalid={packingInvalid || undefined}>
-          <FieldLabel htmlFor={packingId}>Packing tare</FieldLabel>
-          <UnitSuffixInput
-            id={packingId}
-            suffix="kg"
-            inputMode="decimal"
-            placeholder="0"
-            value={row.packingTareKg}
-            aria-invalid={packingInvalid || undefined}
-            onChange={(packingTareKg) => onChange({ packingTareKg })}
-          />
-        </Field>
-        {tareItems.length > 0 && (
-          <Field>
-            <FieldLabel>Total tare</FieldLabel>
-            <output className="draft-derived-value">
-              <TareWorking
-                breakdown={metrics.tare}
-                weighed={metrics.grossKg !== null}
-                label="Total tare"
-                onSkip={(itemId, skip) =>
-                  onChange({
-                    skipTareIds: withTareSkipped(row.skipTareIds, itemId, skip),
-                  })
-                }
-              />
-              <span className="draft-derived-unit">kg</span>
-            </output>
-          </Field>
-        )}
-      </div>
-
-      <div className="draft-field-grid-3">
-        <Field data-invalid={Boolean(errors.netKg) || undefined}>
-          <FieldLabel htmlFor={netId}>Net weight</FieldLabel>
-          <output
-            id={netId}
-            className="draft-derived-value"
-            data-invalid={metrics.negativeNet || errors.netKg ? "" : undefined}
-            data-placeholder={metrics.netKg === null ? "" : undefined}
-            aria-live="polite"
-          >
-            <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
-            <span className="draft-derived-unit">kg</span>
-          </output>
-        </Field>
-        <Field data-invalid={Boolean(errors.bags) || undefined}>
-          <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
-          <UnitSuffixInput
-            id={bagsId}
-            suffix="bags"
-            inputMode="numeric"
-            value={row.bags}
-            aria-invalid={Boolean(errors.bags) || undefined}
-            onChange={(bags) => onChange({ bags })}
-          />
-        </Field>
-        <Field data-invalid={Boolean(errors.cones) || undefined}>
-          <FieldLabel htmlFor={conesId}>Cones</FieldLabel>
-          <UnitSuffixInput
-            id={conesId}
-            suffix="cones"
-            inputMode="numeric"
-            value={row.cones}
-            aria-invalid={Boolean(errors.cones) || undefined}
-            onChange={(cones) => onChange({ cones })}
-          />
-        </Field>
-      </div>
-    </div>
-  );
-}
-
-const CustomEntryRow = memo(function CustomEntryRow({
-  row,
-  index,
-  canRemove,
-  qualityOptions,
-  colorOptions,
-  errors,
-  tareItems,
-  onPatch,
-  onRemove,
-}: {
-  row: ChallanItemDraft;
-  index: number;
-  canRemove: boolean;
-  qualityOptions: PickerOption[];
-  colorOptions: PickerOption[];
-  errors: RowErrors;
-  tareItems: readonly TareItemSnapshot[];
-  onPatch: (key: string, change: Partial<ChallanItemDraft>) => void;
-  onRemove: (key: string) => void;
-}) {
-  const boxNoId = useId();
-  const lotNoId = useId();
-  const bagsId = useId();
-  const conesId = useId();
-  const grossId = useId();
-  const packingId = useId();
-  const netId = useId();
-  const metrics = computeCustomRowMetrics(row, tareItems);
-  const packingInvalid = Boolean(errors.packingTareKg);
-
-  const itemLabel = `Item ${index + 1}`;
-  const patch = (change: Partial<ChallanItemDraft>) => onPatch(row.key, change);
-
-  return (
-    <tr className="entry-row" aria-label={itemLabel}>
-      <td>
-        <div className="entry-row-index">{index + 1}</div>
-      </td>
-      <td>
-        <PackSwitch
-          value={row.packType}
-          label={itemLabel}
-          onChange={(packType) => patch({ packType })}
-        />
-      </td>
-      <td>
-        <Input
-          id={boxNoId}
-          aria-label={`Box number, ${itemLabel}`}
-          value={row.boxNo}
-          enterKeyHint="next"
-          maxLength={32}
-          placeholder="Auto"
-          className="tabular-nums"
-          onChange={(event) => patch({ boxNo: event.target.value })}
-        />
-      </td>
-      <td>
-        <Input
-          id={lotNoId}
-          aria-label={`Lot number, ${itemLabel}`}
-          value={row.lotNo}
-          enterKeyHint="next"
-          maxLength={60}
-          placeholder="Auto"
-          className="tabular-nums"
-          aria-invalid={Boolean(errors.lotNo) || undefined}
-          onChange={(event) => patch({ lotNo: event.target.value })}
-        />
-      </td>
-      <td className="entry-col-picker">
-        <PickerField
-          label="Denier / quality"
-          accessibleLabel={`Denier / quality, ${itemLabel}`}
-          hideLabel
-          value={row.denier || null}
-          options={qualityOptions}
-          placeholder="Choose"
-          error={errors.denier}
-          required
-          onChange={(denier) => patch({ denier: denier ?? "" })}
-        />
-      </td>
-      <td className="entry-col-picker">
-        <PickerField
-          label="Color"
-          accessibleLabel={`Color, ${itemLabel}`}
-          hideLabel
-          value={row.colorId}
-          options={colorOptions}
-          placeholder="Choose"
-          optional
-          clearLabel="None"
-          onChange={(colorId) =>
-            patch({
-              colorId,
-              colorLabel: colorId
-                ? (colorOptions.find((option) => option.id === colorId)?.name ??
-                  "")
-                : "",
-            })
-          }
-        />
-      </td>
-      <td className="entry-cell-num">
-        <Input
-          id={grossId}
-          aria-label={`Gross weight, ${itemLabel}`}
-          inputMode="decimal"
-          required
-          value={row.grossKg}
-          aria-invalid={Boolean(errors.grossKg) || undefined}
-          onChange={(event) => patch({ grossKg: event.target.value })}
-          className="entry-cell-num"
-        />
-      </td>
-      <td className="entry-cell-num">
-        <Input
-          id={packingId}
-          aria-label={`Packing tare, ${itemLabel}`}
-          inputMode="decimal"
-          placeholder="0"
-          value={row.packingTareKg}
-          aria-invalid={packingInvalid || undefined}
-          onChange={(event) => patch({ packingTareKg: event.target.value })}
-          className="entry-cell-num"
-        />
-      </td>
-      {tareItems.length > 0 && (
-        <td className="entry-cell-num">
-          <div className="entry-cell-derived">
-            <TareWorking
-              breakdown={metrics.tare}
-              weighed={metrics.grossKg !== null}
-              label={`Total tare, ${itemLabel}`}
-              onSkip={(itemId, skip) =>
-                patch({
-                  skipTareIds: withTareSkipped(row.skipTareIds, itemId, skip),
-                })
-              }
-            />
-          </div>
-        </td>
-      )}
-      <td className="entry-cell-num">
-        <div
-          className="entry-cell-derived"
-          id={netId}
-          data-invalid={metrics.negativeNet || errors.netKg ? "" : undefined}
-          data-placeholder={metrics.netKg === null ? "" : undefined}
-          aria-live="polite"
-        >
-          <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
-        </div>
-      </td>
-      <td className="entry-cell-num">
-        <Input
-          id={bagsId}
-          aria-label={`Bags, ${itemLabel}`}
-          inputMode="numeric"
-          value={row.bags}
-          aria-invalid={Boolean(errors.bags) || undefined}
-          onChange={(event) => patch({ bags: event.target.value })}
-          className="entry-cell-num"
-        />
-      </td>
-      <td className="entry-cell-num">
-        <Input
-          id={conesId}
-          aria-label={`Cones, ${itemLabel}`}
-          inputMode="numeric"
-          value={row.cones}
-          aria-invalid={Boolean(errors.cones) || undefined}
-          onChange={(event) => patch({ cones: event.target.value })}
-          className="entry-cell-num"
-        />
-      </td>
-      <td className="entry-cell-actions">
-        {canRemove && (
-          <button
-            type="button"
-            className="entry-row-remove"
-            aria-label={`Remove item ${index + 1}`}
-            onClick={async (event) => {
-              await animateRowRemoval(
-                event.currentTarget.closest<HTMLElement>(".entry-row"),
-              );
-              onRemove(row.key);
-            }}
-          >
-            <Trash aria-hidden />
-          </button>
-        )}
-      </td>
-    </tr>
-  );
-});
-
-type RowSheetState = {
-  key: string | null;
-  draft: ChallanItemDraft;
-  errors: RowErrors;
-};
-
+/** The form of a delivery or a print-only challan: new, saved or a draft. */
 export function ChallanForm({
   companyId,
   initialDraft,
@@ -782,7 +127,9 @@ export function ChallanForm({
   onSwitchType,
 }: {
   companyId: string;
+  /** The saved challan being edited. */
   initialDraft: ChallanDraft | null;
+  /** The draft being continued. */
   draft?: ChallanDraftRecord | null;
   /** The type a new challan starts with. */
   startType?: ChallanTypeSetting | null;
@@ -794,159 +141,107 @@ export function ChallanForm({
   /** Another type can need another form. Without this, job work types stay out. */
   onSwitchType?: (typeId: string) => void;
 }) {
-  const user = useAuth((state) => state.user);
-  const account = registerAccountKey(user);
-  const parties = useMasters((state) => state.parties);
-  const qualities = useMasters((state) => state.qualities);
-  const operationSave = useOperationSave("challan");
-  const { save, locked, recovery } = operationSave;
-  const draftRecord = draft;
-  const draftFields = draftRecord;
+  const phone = useFormFactor();
+  const formRef = useRef<HTMLFormElement>(null);
+  const operation = useOperationSave("challan");
+  const { save, locked, recovery } = operation;
+  const drafting = useDraftSave(companyId, draft);
+  const busy = locked || drafting.saving;
+  const { confirm, dialog: confirmDialog } = useConfirm();
+
+  const saved = draft ?? initialDraft;
+  const [challanType, setChallanType] = useState<DispatchChallanType>(
+    (saved ?? startType)?.challanType === "custom" ? "custom" : "delivery",
+  );
+  const delivery = challanType === "delivery";
+  const [typeId, setTypeId] = useState(
+    saved ? saved.typeId : (startType?.id ?? null),
+  );
+  const [date, setDate] = useState(saved ? saved.date : todayIso());
+  const [invalidDate, setInvalidDate] = useState(false);
+  const [remarks, setRemarks] = useState(saved?.remarks ?? "");
   const [reason, setReason] = useState("");
-  const [draftSaving, setDraftSaving] = useState(false);
-  const [saveDraftOnce] = useState(createSaveOnce);
-  usePendingSaveGuard(draftSaving);
-  const partyMastersQuery = useQuery({
-    ...masterListQuery(account, "party"),
-    enabled: Boolean(account),
+  const [errors, setErrors] = useState<HeadErrors>({});
+
+  const yarn = useBoxGroups(
+    formRef,
+    () =>
+      groupsFromSavedRows(
+        saved?.rows ?? [],
+        saved?.tareItems ?? [],
+        draft ? null : (initialDraft?.finishOrderIds ?? null),
+      ),
+    blankDeliveryGroup,
+    saved?.tareItems ?? [],
+  );
+  const { groups, setGroups, tareItems, edits } = yarn;
+  const [items, setItems] = useState<ChallanItemDraft[]>(() =>
+    saved?.challanType === "custom" && saved.rows.length
+      ? saved.rows.map((row) => ({
+          ...row,
+          key: row.key || randomId(),
+          orderId: null,
+          lotId: null,
+        }))
+      : firstItems(),
+  );
+  const [itemErrors, setItemErrors] = useState<ItemErrorsByKey>({});
+  const [itemsMissing, setItemsMissing] = useState(false);
+  const [itemEdits] = useState(() => {
+    const settle = (key: string) =>
+      setItemErrors(({ [key]: _fixed, ...rest }) => rest);
+    return {
+      onPatch: (key: string, change: Partial<ChallanItemDraft>) => {
+        setItems((current) =>
+          current.map((item) =>
+            item.key === key ? { ...item, ...change } : item,
+          ),
+        );
+        settle(key);
+      },
+      onSave: (item: ChallanItemDraft) => {
+        setItems((current) =>
+          current.some(({ key }) => key === item.key)
+            ? current.map((entry) => (entry.key === item.key ? item : entry))
+            : [...current, item],
+        );
+        settle(item.key);
+        setItemsMissing(false);
+      },
+      onRemove: (key: string) => {
+        setItems((current) => current.filter((item) => item.key !== key));
+        settle(key);
+      },
+    };
   });
-  const colorsQuery = useQuery({
-    ...masterListQuery(account, "color"),
-    enabled: Boolean(account),
+
+  const masters = useEntryMasters({
+    parties: saved?.partyId
+      ? [{ id: saved.partyId, name: saved.partyName || "Party" }]
+      : [],
+    colors: [...groups, ...items].flatMap(({ colorId, colorLabel }) =>
+      colorId ? [{ id: colorId, name: colorLabel }] : [],
+    ),
   });
+  const { account } = masters;
+  const [savedAddress] = useState(
+    () =>
+      saved && {
+        partyId: saved.partyId,
+        addressId: saved.deliveryLocationId,
+        address: saved.deliveryLocationLabel,
+      },
+  );
+  const address = usePartyAddress(
+    masters.partyRecords,
+    masters.partiesReady,
+    savedAddress,
+  );
+  const { partyId } = address;
+  const partyName = masters.partyName(partyId);
   const tareOptions = useTareOptions();
 
-  const partyOptions = useMemo<PickerOption[]>(() => {
-    const options = [...parties]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((item) => ({ id: item.id, name: item.name }));
-    const savedPartyId = draftFields?.partyId ?? initialDraft?.partyId;
-    const savedPartyName = draftFields?.partyName ?? initialDraft?.partyName;
-    if (savedPartyId && !options.some((option) => option.id === savedPartyId)) {
-      options.unshift({
-        id: savedPartyId,
-        name: savedPartyName || "Party",
-      });
-    }
-    return options;
-  }, [
-    parties,
-    draftFields?.partyId,
-    draftFields?.partyName,
-    initialDraft?.partyId,
-    initialDraft?.partyName,
-  ]);
-  const qualityOptions = useMemo<PickerOption[]>(
-    () => qualityPickerOptions(qualities),
-    [qualities],
-  );
-  const colorOptions = useMemo<PickerOption[]>(() => {
-    const options = colorPickerOptions(colorsQuery.data?.records);
-    for (const row of draftFields?.rows ?? initialDraft?.rows ?? []) {
-      if (
-        row.colorId &&
-        row.colorLabel &&
-        !options.some((option) => option.id === row.colorId)
-      ) {
-        options.unshift({ id: row.colorId, name: row.colorLabel });
-      }
-    }
-    return options;
-  }, [colorsQuery.data, draftFields?.rows, initialDraft?.rows]);
-  const colorNameById = useMemo(
-    () => new Map(colorOptions.map((option) => [option.id, option.name])),
-    [colorOptions],
-  );
-  const [challanType, setChallanType] = useState<DispatchChallanType>(
-    draftFields
-      ? draftFields.challanType === "custom"
-        ? "custom"
-        : "delivery"
-      : (initialDraft?.challanType ??
-          (startType?.challanType === "custom" ? "custom" : "delivery")),
-  );
-  const [typeId, setTypeId] = useState<string | null>(
-    draftFields
-      ? draftFields.typeId
-      : (initialDraft?.typeId ?? startType?.id ?? null),
-  );
-  const [date, setDate] = useState(
-    draftFields ? draftFields.date : (initialDraft?.date ?? todayIso()),
-  );
-  const [invalidDate, setInvalidDate] = useState(false);
-  const [partyId, setPartyId] = useState<string | null>(
-    draftFields?.partyId ?? initialDraft?.partyId ?? null,
-  );
-  const [deliveryLocationId, setDeliveryLocationId] = useState<string | null>(
-    draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId ?? null,
-  );
-  const [remarks, setRemarks] = useState(
-    draftFields?.remarks ?? initialDraft?.remarks ?? "",
-  );
-  const [tareItems, setTareItems] = useState<TareItemSnapshot[]>(
-    () => draftFields?.tareItems ?? initialDraft?.tareItems ?? [],
-  );
-
-  // Delivery grouped state (for challanType === "delivery")
-  const originalFinishOrderIds = useMemo(
-    () => initialDraft?.finishOrderIds ?? [],
-    [initialDraft?.finishOrderIds],
-  );
-  const [deliveryGroups, setDeliveryGroups] = useState<DeliveryGroup[]>(() => {
-    const sourceRows = draftFields?.rows ?? initialDraft?.rows ?? [];
-    if (sourceRows.length) {
-      return groupsFromSavedRows(
-        sourceRows,
-        draftFields?.tareItems ?? initialDraft?.tareItems ?? [],
-        initialDraft?.finishOrderIds ?? [],
-        Boolean(initialDraft),
-      );
-    }
-    return [createBlankDeliveryGroup()];
-  });
-  const [deliveryGroupDenierErrors, setDeliveryGroupDenierErrors] = useState<
-    Record<string, string>
-  >({});
-  const [deliveryBoxErrors, setDeliveryBoxErrors] = useState<
-    Record<string, Record<string, DeliveryBoxErrors>>
-  >({});
-  const [prefillNotice, setPrefillNotice] = useState<string | null>(null);
-  const [showOtherOpenRows, setShowOtherOpenRows] = useState(false);
-  const [readyPickerExpanded, setReadyPickerExpanded] = useState(false);
-  const [addedStandalone, setAddedStandalone] = useState(false);
-
-  // Custom challan row state (for challanType === "custom")
-  const [customRows, setCustomRows] = useState<ChallanItemDraft[]>(() => {
-    if (draftFields?.challanType === "custom") {
-      if (!draftFields.rows.length) {
-        return phoneAtMount() ? [] : [createCustomItemRow()];
-      }
-      return draftFields.rows.map((row) => ({
-        ...row,
-        key: row.key || randomId(),
-        orderId: null,
-        lotId: null,
-      }));
-    }
-    if (initialDraft?.challanType === "custom" && initialDraft.rows.length) {
-      return initialDraft.rows;
-    }
-    return phoneAtMount() ? [] : [createCustomItemRow()];
-  });
-  const [customRowErrors, setCustomRowErrors] = useState<
-    Record<string, RowErrors>
-  >({});
-  const [rowsError, setRowsError] = useState<string | null>(null);
-  const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
-
-  const [headerErrors, setHeaderErrors] = useState<{
-    date?: string;
-    partyId?: string;
-    type?: string;
-    reason?: string;
-  }>({});
-
-  const { query: typeChoicesQuery, types: allTypes } = useChallanTypeChoices(
+  const { query: typeChoices, types: allTypes } = useChallanTypeChoices(
     companyId,
     date || todayIso(),
   );
@@ -958,371 +253,288 @@ export function ChallanForm({
     [allTypes, onSwitchType],
   );
   const chosenType = types.find((type) => type.id === typeId) ?? null;
-
-  const nextNumbersQuery = useQuery({
+  const nextNumbers = useQuery({
     ...nextJobWorkNumbersQuery(account, companyId),
-    enabled: Boolean(account && companyId && challanType === "delivery"),
-  });
+    enabled: Boolean(account && companyId && delivery),
+  }).data;
 
-  // Capture handoff row ids once per mount.
-  const [capturedRowIds] = useState<readonly string[]>(() =>
-    !initialDraft && !draftRecord && prefillRowIds?.length
-      ? [...new Set(prefillRowIds.map((id) => id.trim()).filter(Boolean))]
-      : [],
+  // The orders this form was opened with, taken once.
+  const [openedWith] = useState(() =>
+    saved
+      ? []
+      : [...new Set((prefillRowIds ?? []).map((id) => id.trim()))].filter(
+          Boolean,
+        ),
   );
-  const prefillActive = capturedRowIds.length > 0;
-  const [prefillDone, setPrefillDone] = useState(!prefillActive);
-  const [editHydrationDone, setEditHydrationDone] = useState(
-    () =>
-      prefillActive ||
-      challanType !== "delivery" ||
-      !deliveryGroups.some((group) => Boolean(group.orderId)),
+  const [linkedIds] = useState(() =>
+    groups.flatMap((group) => (group.orderId ? [group.orderId] : [])),
   );
-  const shouldFocusFirstGrossRef = useRef(prefillActive);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [loading, setLoading] = useState(
+    openedWith.length > 0 || (delivery && linkedIds.length > 0),
+  );
+  const [notice, setNotice] = useState<{
+    text: string;
+    retry: boolean;
+  } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
-  const focusBoxField = useCallback(
-    (groupKey: string, boxKey: string, field: string) => {
-      const container = formRef.current;
-      if (!container) return;
-      const selector = `[data-dc-group="${CSS.escape(groupKey)}"][data-dc-box="${CSS.escape(boxKey)}"][data-dc-field="${CSS.escape(field)}"]`;
-      const el = container.querySelector<HTMLInputElement>(selector);
-      el?.focus();
-    },
-    [],
-  );
-
-  // Load prefilled orders when opened with `?rows=<ids>`.
   useEffect(() => {
-    if (!prefillActive) return;
+    if (!loading) return;
     const controller = new AbortController();
-    let live = true;
-    void (async () => {
-      try {
-        const [matched, partyData] = await Promise.all([
-          loadOrderRowsByIds(companyId, capturedRowIds, controller.signal),
-          appQueryClient
-            .ensureQueryData(masterListQuery(account, "party"))
-            .catch(() => undefined),
-        ]);
-        if (!live) return;
-        if (!matched.length) {
-          setPrefillNotice("Could not find those orders.");
-          setPrefillDone(true);
-          return;
-        }
-        const firstPartyId = matched[0]?.partyId ?? null;
-        const sameParty = matched.filter((row) => row.partyId === firstPartyId);
-        const skipped = matched.length - sameParty.length;
-        if (skipped > 0) {
-          setPrefillNotice(
-            `Skipped ${fmtInt(skipped)} ${skipped === 1 ? "row" : "rows"} from another party. One delivery challan holds one party.`,
-          );
-        }
-        if (firstPartyId) setPartyId(firstPartyId);
-        const firstLoc =
-          sameParty.find((row) => row.deliveryLocationId)?.deliveryLocationId ??
-          null;
-        if (firstLoc) {
-          setDeliveryLocationId(firstLoc);
-        } else if (firstPartyId) {
-          const partyRecord = partyData?.records.find(
-            (rec) => rec.kind === "party" && rec.id === firstPartyId,
-          );
-          if (partyRecord?.kind === "party") {
-            setDeliveryLocationId(partyRecord.locations[0]?.id ?? null);
-          }
-        }
-        const groups = await Promise.all(
-          sameParty.map((row) =>
-            buildGroupFromOrderRow(
-              companyId,
-              row,
-              tareItems,
-              controller.signal,
-            ),
+    const { signal } = controller;
+    /** Makes a lot of each order the form was opened with. */
+    const openOrders = async () => {
+      const found = await loadOrderRowsByIds(companyId, openedWith, signal);
+      const party = found[0]?.partyId;
+      const rows = found.filter((row) => row.partyId === party);
+      const made = await Promise.all(
+        rows.map((row) => groupFromOrderRow(companyId, row, signal)),
+      );
+      if (signal.aborted) return;
+      const skipped = found.length - rows.length;
+      setNotice(
+        !party
+          ? { text: "Could not find those orders.", retry: false }
+          : skipped
+            ? {
+                text: `Skipped ${fmtInt(skipped)} ${skipped === 1 ? "order" : "orders"} from another party. One delivery challan holds one party.`,
+                retry: false,
+              }
+            : null,
+      );
+      if (!party) return;
+      address.choose(
+        party,
+        rows.find((row) => row.deliveryLocationId)?.deliveryLocationId,
+      );
+      yarn.focusWeightOf(made[0]?.boxes[0]?.key ?? "");
+      setGroups(made);
+    };
+    /** Brings the live progress and returned lots of a saved challan's orders. */
+    const refreshOrders = async () => {
+      const [rows, lots] = await Promise.all([
+        loadOrderRowsByIds(companyId, linkedIds, signal),
+        Promise.all(
+          linkedIds.map((id) =>
+            returnedLotsOf(companyId, id, signal).catch(() => []),
           ),
-        );
-        if (!live) return;
-        setDeliveryGroups(groups);
-        setPrefillDone(true);
-      } catch {
-        if (!live) return;
-        setPrefillNotice("Could not load the selected orders.");
-        setPrefillDone(true);
-      }
-    })();
-    return () => {
-      live = false;
-      controller.abort();
+        ),
+      ]);
+      if (signal.aborted) return;
+      setGroups((current) =>
+        current.map((group) => {
+          const row = rows.find((entry) => entry.id === group.orderId);
+          return row
+            ? {
+                ...group,
+                orderNo: row.orderNo,
+                partyName: row.partyName,
+                progress: row.progress,
+                returnedLots: lots[linkedIds.indexOf(row.id)] ?? [],
+              }
+            : group;
+        }),
+      );
     };
-    // Run once on mount for the captured handoff row ids.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefillActive, companyId]);
+    void (openedWith.length ? openOrders() : refreshOrders())
+      .catch(() => {
+        // A saved challan can be edited without the live figures.
+        if (!signal.aborted && openedWith.length)
+          setNotice({ text: "Could not load the chosen orders.", retry: true });
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each try
+  }, [attempt]);
 
-  const waitingForDraftType = Boolean(
-    draftRecord && typeId && !chosenType && typeChoicesQuery.isPending,
+  const waitingForType = Boolean(
+    draft && typeId && !chosenType && typeChoices.isPending,
   );
-  const holdingFormFrame =
-    !prefillDone || !editHydrationDone || waitingForDraftType;
 
-  // Focus the first box's gross weight input before the prefilled form paints.
-  useLayoutEffect(() => {
-    if (holdingFormFrame || !shouldFocusFirstGrossRef.current) return;
-    const firstGroup = deliveryGroups[0];
-    const firstBox = firstGroup?.boxes[0];
-    if (!firstGroup || !firstBox) return;
-    shouldFocusFirstGrossRef.current = false;
-    focusBoxField(firstGroup.key, firstBox.key, "grossKg");
-  }, [holdingFormFrame, deliveryGroups, focusBoxField]);
-
-  // Hydrate live order progress and returned lots when editing a saved challan
-  // or reopening a draft whose rows link to orders.
-  const hydratedEditRef = useRef(false);
-  useEffect(() => {
-    if (hydratedEditRef.current || prefillActive || challanType !== "delivery")
-      return;
-    const linkedIds = [
-      ...new Set(deliveryGroups.flatMap((g) => (g.orderId ? [g.orderId] : []))),
-    ];
-    if (!linkedIds.length) {
-      hydratedEditRef.current = true;
-      return;
-    }
-    hydratedEditRef.current = true;
-    const controller = new AbortController();
-    let live = true;
-    void (async () => {
-      try {
-        const orderRows = await loadOrderRowsByIds(
-          companyId,
-          linkedIds,
-          controller.signal,
-        );
-        const byOrder = new Map(orderRows.map((row) => [row.id, row]));
-        const lotsByOrder = new Map<string, DeliveryGroup["returnedLots"]>();
-        await Promise.all(
-          linkedIds.map(async (orderId) => {
-            try {
-              const page = await listJobWorkLots(
-                {
-                  company: companyId,
-                  order: orderId,
-                  state: "all",
-                  unassigned: false,
-                },
-                undefined,
-                controller.signal,
-              );
-              lotsByOrder.set(
-                orderId,
-                page.lots.filter((lot) => lot.hasReturn),
-              );
-            } catch {
-              lotsByOrder.set(orderId, []);
-            }
-          }),
-        );
-        if (!live) return;
-        setDeliveryGroups((current) =>
-          current.map((group) => {
-            if (!group.orderId) return group;
-            const row = byOrder.get(group.orderId);
-            if (!row) return group;
-            return {
-              ...group,
-              orderNo: row.orderNo,
-              partyName: row.partyName,
-              progress: row.progress,
-              returnedLots: lotsByOrder.get(group.orderId) ?? [],
-            };
-          }),
-        );
-        setEditHydrationDone(true);
-      } catch {
-        // Leave saved labels intact if live progress could not refresh.
-        if (live) setEditHydrationDone(true);
-      }
-    })();
-    return () => {
-      live = false;
-      controller.abort();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, challanType, prefillActive]);
-
-  // Load party's ready rows (via needs=ready) and fetch other open rows on demand.
-  const partyReadyRowsQuery = useQuery({
-    queryKey: ["challan-party-ready-rows", account, companyId, partyId ?? ""],
-    enabled: Boolean(
-      account && companyId && partyId && challanType === "delivery",
-    ),
+  // The orders this party has, to tick into the challan.
+  const [showOtherOpen, setShowOtherOpen] = useState(false);
+  const [pickerExpanded, setPickerExpanded] = useState(false);
+  const [withoutOrder, setWithoutOrder] = useState(false);
+  const readyQuery = useQuery({
+    // Under "orders", so a saved challan or return reads them again.
+    queryKey: ["orders", account, companyId, "party-ready", partyId ?? ""],
+    enabled: Boolean(account && companyId && partyId && delivery),
     queryFn: ({ signal }) =>
       fetchPartyOrderRows(companyId, partyId ?? "", "ready", signal),
     staleTime: 10_000,
   });
-  const partyAllRowsQuery = useQuery({
-    queryKey: ["challan-party-all-rows", account, companyId, partyId ?? ""],
+  const allQuery = useQuery({
+    queryKey: ["orders", account, companyId, "party-open", partyId ?? ""],
     enabled: Boolean(
-      account &&
-      companyId &&
-      partyId &&
-      challanType === "delivery" &&
-      showOtherOpenRows,
+      account && companyId && partyId && delivery && showOtherOpen,
     ),
     queryFn: ({ signal }) =>
       fetchPartyOrderRows(companyId, partyId ?? "", undefined, signal),
     staleTime: 10_000,
   });
+  const readyRows = readyQuery.data;
+  const otherOpenRows = useMemo(() => {
+    const ready = new Set(readyRows?.map((row) => row.id));
+    return (allQuery.data ?? []).filter(
+      (row) =>
+        row.status !== "completed" &&
+        row.status !== "cancelled" &&
+        !ready.has(row.id) &&
+        !isOrderRowReady(row),
+    );
+  }, [allQuery.data, readyRows]);
 
-  // Reset party-change default location pending ref.
-  const pendingDefaultPartyRef = useRef<string | null>(null);
-  const selectedPartyRecord = useMemo(
-    () =>
-      (partyMastersQuery.data?.records ?? []).find(
-        (record) => record.kind === "party" && record.id === partyId,
-      ),
-    [partyMastersQuery.data, partyId],
+  /** Orders ticked a moment ago, while their lots are still on the way. */
+  const [adding, setAdding] = useState<readonly string[]>([]);
+  const addingRef = useRef(new Set<string>());
+  const pickedKey = [
+    ...groups.flatMap((group) => (group.orderId ? [group.orderId] : [])),
+    ...adding,
+  ].join(",");
+  const pickedIds = useMemo(
+    () => new Set(pickedKey.split(",").filter(Boolean)),
+    [pickedKey],
   );
-  useEffect(() => {
-    const waitingPartyId = pendingDefaultPartyRef.current;
-    if (!waitingPartyId || waitingPartyId !== partyId) return;
-    if (selectedPartyRecord?.kind !== "party") return;
-    pendingDefaultPartyRef.current = null;
-    setDeliveryLocationId(selectedPartyRecord.locations[0]?.id ?? null);
-  }, [partyId, selectedPartyRecord]);
-
-  const partyLocations = useMemo<AddressOption[]>(() => {
-    const options: AddressOption[] =
-      selectedPartyRecord?.kind === "party"
-        ? [...selectedPartyRecord.locations]
-        : [];
-    const savedLocationId =
-      draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId;
-    const savedLocationLabel =
-      draftFields?.deliveryLocationLabel ?? initialDraft?.deliveryLocationLabel;
-    const savedPartyId = draftFields?.partyId ?? initialDraft?.partyId;
+  const stopAdding = (id: string) => {
+    addingRef.current.delete(id);
+    setAdding([...addingRef.current]);
+  };
+  /** Runs at once, or after a question when it would lose typed weights. */
+  const afterAsking = async (
+    losing: typeof groups,
+    title: string,
+    run: () => void,
+  ) => {
+    const weighed = losing.some((group) =>
+      group.boxes.some((box) => box.grossKg.trim()),
+    );
     if (
-      savedLocationId &&
-      partyId === savedPartyId &&
-      !options.some((loc) => loc.id === savedLocationId) &&
-      savedLocationLabel
-    ) {
-      options.unshift({
-        id: savedLocationId,
-        address: savedLocationLabel,
-      });
+      !weighed ||
+      (await confirm({
+        title,
+        description: "The typed boxes will be lost.",
+        confirmLabel: "Remove",
+        destructive: true,
+      }))
+    )
+      run();
+  };
+  const toggleOrder = async (row: OrderRowItem) => {
+    if (addingRef.current.has(row.id)) {
+      stopAdding(row.id);
+      return;
     }
-    return options;
-  }, [
-    selectedPartyRecord,
-    draftFields?.deliveryLocationId,
-    draftFields?.deliveryLocationLabel,
-    draftFields?.partyId,
-    initialDraft,
-    partyId,
-  ]);
-  const activeLocationId =
-    !partyMastersQuery.isSuccess ||
-    (deliveryLocationId !== null &&
-      partyLocations.some((loc) => loc.id === deliveryLocationId))
-      ? deliveryLocationId
-      : null;
-  const selectedLocation =
-    activeLocationId === null
-      ? null
-      : (partyLocations.find((loc) => loc.id === activeLocationId) ?? null);
-  const locationLabel =
-    selectedLocation?.address ??
-    (activeLocationId !== null &&
-    activeLocationId ===
-      (draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId)
-      ? (draftFields?.deliveryLocationLabel ??
-        initialDraft?.deliveryLocationLabel ??
-        "")
-      : "");
-
-  // Keep finishRow synced with suggestFinished while user has not flipped it manually.
-  const applyAutoFinish = useCallback(
-    (group: DeliveryGroup, nextTareItems: readonly TareItemSnapshot[]) => {
-      if (!group.orderId || !group.progress || group.finishManual) {
-        return group;
-      }
-      const summary = groupProgressSummary(group, nextTareItems);
-      const shouldFinish = summary.suggest === "finish";
-      return group.finishRow === shouldFinish
-        ? group
-        : { ...group, finishRow: shouldFinish };
-    },
+    const mine = groups.find((group) => group.orderId === row.id);
+    if (mine) {
+      await afterAsking([mine], "Remove this order?", () =>
+        edits.removeGroup(mine.key),
+      );
+      return;
+    }
+    if (!address.addressId && row.deliveryLocationId)
+      address.setAddressId(row.deliveryLocationId);
+    addingRef.current.add(row.id);
+    setAdding([...addingRef.current]);
+    try {
+      const made = await groupFromOrderRow(companyId, row);
+      // Unticked, or another party chosen, while it was on the way.
+      if (!addingRef.current.has(row.id)) return;
+      yarn.focusWeightOf(made.boxes[0]?.key ?? "");
+      setGroups((current) => [
+        ...current.filter((group) => !isBlankGroup(group)),
+        made,
+      ]);
+    } catch (error) {
+      if (addingRef.current.has(row.id))
+        toast.error("Could not add the order", {
+          description: friendlyError(error),
+        });
+    } finally {
+      stopAdding(row.id);
+    }
+  };
+  const toggleLatest = useRef(toggleOrder);
+  useLayoutEffect(() => {
+    toggleLatest.current = toggleOrder;
+  });
+  const onToggleOrder = useCallback(
+    (row: OrderRowItem) => void toggleLatest.current(row),
     [],
   );
+
+  const chooseParty = (next: string | null) => {
+    if (next === partyId) return;
+    void afterAsking(
+      groups.filter((group) => group.orderId),
+      "Change the party?",
+      () => {
+        address.choose(next);
+        setErrors((current) => ({ ...current, party: undefined }));
+        // Orders belong to the party before.
+        addingRef.current.clear();
+        setAdding([]);
+        setGroups((current) => {
+          const own = current.filter((group) => !group.orderId);
+          return own.length ? own : [blankDeliveryGroup()];
+        });
+        setShowOtherOpen(false);
+        setPickerExpanded(false);
+        setWithoutOrder(false);
+      },
+    );
+  };
 
   const saveLatest = useRef<(print: boolean) => void>(() => {});
   const number = useChallanNumber({
     companyId,
     // A draft has no number until it is saved as a challan.
-    type: draftRecord ? null : chosenType,
+    type: draft ? null : chosenType,
     typeKey: typeId,
     date,
     saved: initialDraft,
     part: initialDraft ? "head" : "which",
-    disabled: locked || draftSaving,
+    disabled: busy,
     onResume: (print) => saveLatest.current(print),
   });
 
-  // Build snapshot for discard guard (ignore live returnedLots/progress metadata).
-  const snapshot = useMemo(
-    () => [
-      challanType,
-      typeId,
-      date,
-      partyId,
-      deliveryLocationId,
-      remarks,
-      tareItems,
-      challanType === "delivery"
-        ? deliveryGroups.map((g) => ({
-            key: g.key,
-            orderId: g.orderId,
-            lotId: g.lotId,
-            lotNo: g.lotNo,
-            denier: g.denier,
-            colorId: g.colorId,
-            finishRow: g.finishRow,
-            boxes: g.boxes,
-          }))
-        : customRows,
-      reason,
-      number.typed,
-    ],
-    [
-      challanType,
-      typeId,
-      date,
-      partyId,
-      deliveryLocationId,
-      remarks,
-      tareItems,
-      deliveryGroups,
-      customRows,
-      reason,
-      number.typed,
-    ],
-  );
+  // What someone typed or chose, without the figures read beside it.
+  const snapshot = [
+    challanType,
+    typeId,
+    date,
+    address.chosen,
+    remarks,
+    tareItems,
+    delivery
+      ? groups.map(
+          ({ key, orderId, lotId, lotNo, denier, colorId, finish, boxes }) => ({
+            key,
+            orderId,
+            lotId,
+            lotNo,
+            denier,
+            colorId,
+            finish,
+            boxes,
+          }),
+        )
+      : items,
+    reason,
+    number.typed,
+  ];
+  // The orders a form opens with are its starting state, not a change.
   const [baseline, setBaseline] = useState<unknown[] | null>(
-    prefillActive ? null : snapshot,
+    openedWith.length ? null : snapshot,
   );
-  useEffect(() => {
-    if (prefillDone && baseline === null) setBaseline(snapshot);
-  }, [prefillDone, baseline, snapshot]);
-  const isDirty = baseline !== null && isSnapshotDirty(baseline, snapshot);
-  const leave = useCleanLeave(
-    isDirty || draftSaving || locked,
-    useCallback(() => setBaseline(snapshot), [snapshot]),
-  );
-  const { requestBack, confirmLeave, dialog } = useDiscardGuard(isDirty, () =>
+  if (baseline === null && !loading) setBaseline(snapshot);
+  const dirty = baseline !== null && isSnapshotDirty(baseline, snapshot);
+  const leave = useCleanLeave(dirty || busy, () => setBaseline(snapshot));
+  const { requestBack, confirmLeave, dialog } = useDiscardGuard(dirty, () =>
     leave(onBack),
   );
+
   const chooseType = (next: string) => {
     const picked = types.find((type) => type.id === next);
     if (!picked) return;
@@ -1332,572 +544,138 @@ export function ChallanForm({
     }
     setTypeId(next);
     setChallanType(picked.challanType);
-    setHeaderErrors((current) => ({ ...current, type: undefined }));
+    setErrors((current) => ({ ...current, type: undefined }));
   };
 
-  const phone = useFormFactor();
-  const remarksId = useId();
-  const reasonId = useId();
-  const createdIdRef = useRef<string | null>(null);
-  const printAfterSave = useRef(false);
-
-  // Compute sequential auto previews for LOT and DCBOX.
-  const autoPreviews = useMemo(() => {
-    const nextLotStart = nextNumbersQuery.data?.lot ?? null;
-    const nextBoxStart = nextNumbersQuery.data?.deliveryBox ?? null;
-    let lotOffset = 0;
-    let boxOffset = 0;
-    const groupLotPreview = new Map<string, string | null>();
-    const groupBoxPreviews = new Map<string, string[]>();
-    for (const group of deliveryGroups) {
-      if (!group.lotNo.trim() && !group.lotId && nextLotStart !== null) {
-        groupLotPreview.set(group.key, String(nextLotStart + lotOffset));
-        lotOffset += 1;
-      } else {
-        groupLotPreview.set(group.key, null);
-      }
-      const boxList: string[] = [];
-      for (const box of group.boxes) {
-        if (!box.boxNo.trim() && nextBoxStart !== null) {
-          boxList.push(String(nextBoxStart + boxOffset));
-          boxOffset += 1;
-        } else {
-          boxList.push("");
-        }
-      }
-      groupBoxPreviews.set(group.key, boxList);
-    }
-    return { groupLotPreview, groupBoxPreviews };
-  }, [deliveryGroups, nextNumbersQuery.data]);
-
-  const deliveryTotals = useMemo(
-    () =>
-      sumBoxMetrics(
-        deliveryGroups.flatMap((group) =>
-          group.boxes.map((box) => computeBoxMetrics(box, tareItems)),
-        ),
-      ),
-    [deliveryGroups, tareItems],
+  // A new challan waits with its blank card while the party has orders to tick.
+  const hideBlankCard =
+    Boolean(partyId) &&
+    !saved &&
+    !withoutOrder &&
+    (readyQuery.isPending || Boolean(readyRows?.length)) &&
+    groups.length === 1 &&
+    isBlankGroup(groups[0]);
+  const shownGroups = hideBlankCard ? [] : groups;
+  const numbers = groupNumbers(
+    groups,
+    nextNumbers?.lot,
+    nextNumbers?.deliveryBox,
   );
+  const totals = delivery
+    ? shownGroups.length
+      ? sumBoxMetrics(
+          shownGroups.flatMap((group) =>
+            group.boxes.map((box) => computeBoxMetrics(box, tareItems)),
+          ),
+        )
+      : EMPTY_CHALLAN_TOTALS
+    : customTotals(items, tareItems);
+  const finishOrderIds = delivery
+    ? [
+        ...new Set(
+          groups.flatMap((group) =>
+            group.orderId && finishesOrder(group, tareItems)
+              ? [group.orderId]
+              : [],
+          ),
+        ),
+      ]
+    : [];
+  const reopenCount = delivery
+    ? reopenCountForEdit(initialDraft?.finishOrderIds ?? [], finishOrderIds)
+    : 0;
 
-  const customTotals = useMemo(() => {
-    const metrics = customRows.map((row) =>
-      computeCustomRowMetrics(row, tareItems),
+  /** The challan as it is sent, as a draft or to be saved. */
+  const fields = (rows: readonly ChallanItemDraft[]) => ({
+    companyId,
+    challanType,
+    typeId,
+    date,
+    partyId,
+    partyName,
+    deliveryLocationId: address.addressId,
+    deliveryLocationLabel: address.address,
+    tareItems,
+    remarks: remarks.trim(),
+    rows: rows.map((row) => ({
+      ...row,
+      colorLabel:
+        colorNameOf(masters.yarn.colorOptions, row.colorId) ||
+        (row.colorId ? row.colorLabel : ""),
+    })),
+  });
+  const rows = (): ChallanItemDraft[] =>
+    delivery
+      ? groups.flatMap((group) =>
+          group.boxes.map((box) => ({
+            ...box,
+            bags: box.bags ?? "",
+            lotNo: group.lotNo.trim(),
+            denier: group.denier.trim(),
+            colorId: group.colorId,
+            colorLabel: group.colorLabel,
+            orderId: group.orderId,
+            lotId: group.lotId,
+            // Boxes of one unnumbered lot get one number between them.
+            lotKey:
+              !group.lotNo.trim() && !group.lotId && group.boxes.length > 1
+                ? group.key
+                : null,
+          })),
+        )
+      : items;
+
+  const saveDraft = () =>
+    drafting.save({ ...fields(rows()), typeName: chosenType?.name ?? "" }, () =>
+      leave(onSaved),
     );
-    return {
-      ...sumBoxMetrics(metrics),
-      bags: metrics.reduce((sum, row) => sum + row.bags, 0),
+
+  const handleSubmit = (print: boolean) => {
+    if (busy || number.holdSave(print)) return;
+    const head: HeadErrors = {
+      ...headErrors({
+        needsType: !initialDraft && !chosenType,
+        date,
+        invalidDate,
+        partyId,
+        party: "Party",
+      }),
+      ...(initialDraft && !reason.trim()
+        ? { reason: "Enter a reason for these changes." }
+        : {}),
     };
-  }, [customRows, tareItems]);
-
-  const activeTotalsNetKg =
-    challanType === "delivery" ? deliveryTotals.netKg : customTotals.netKg;
-
-  const reopenCount = useMemo(
-    () =>
-      initialDraft && challanType === "delivery"
-        ? reopenCountForEdit(originalFinishOrderIds, deliveryGroups)
-        : 0,
-    [initialDraft, challanType, originalFinishOrderIds, deliveryGroups],
-  );
-
-  const selectedOrderLineIds = useMemo(
-    () =>
-      new Set(deliveryGroups.flatMap((g) => (g.orderId ? [g.orderId] : []))),
-    [deliveryGroups],
-  );
-
-  const selectedPartyName =
-    parties.find((p) => p.id === partyId)?.name ??
-    draftFields?.partyName ??
-    (initialDraft?.partyId === partyId ? initialDraft.partyName : "") ??
-    "";
-
-  // Delivery group handlers
-  const patchGroup = useCallback(
-    (groupKey: string, change: Partial<DeliveryGroup>) => {
-      setDeliveryGroups((current) =>
-        current.map((group) =>
-          group.key === groupKey ? { ...group, ...change } : group,
-        ),
-      );
-      if ("denier" in change) {
-        setDeliveryGroupDenierErrors((current) => {
-          if (!current[groupKey]) return current;
-          const next = { ...current };
-          delete next[groupKey];
-          return next;
-        });
-      }
-    },
-    [],
-  );
-
-  const removeGroup = useCallback((groupKey: string) => {
-    setDeliveryGroups((current) => {
-      const next = current.filter((g) => g.key !== groupKey);
-      return next.length ? next : [createBlankDeliveryGroup()];
-    });
-    setDeliveryGroupDenierErrors((current) => {
-      if (!current[groupKey]) return current;
-      const next = { ...current };
-      delete next[groupKey];
-      return next;
-    });
-    setDeliveryBoxErrors((current) => {
-      if (!current[groupKey]) return current;
-      const next = { ...current };
-      delete next[groupKey];
-      return next;
-    });
-  }, []);
-
-  const patchBox = useCallback(
-    (groupKey: string, boxKey: string, change: Partial<DeliveryBoxDraft>) => {
-      setDeliveryGroups((current) =>
-        current.map((group) => {
-          if (group.key !== groupKey) return group;
-          const nextBoxes = group.boxes.map((box) =>
-            box.key === boxKey ? { ...box, ...change } : box,
-          );
-          return applyAutoFinish({ ...group, boxes: nextBoxes }, tareItems);
-        }),
-      );
-      setDeliveryBoxErrors((current) => {
-        if (!current[groupKey]?.[boxKey]) return current;
-        const groupMap = { ...current[groupKey] };
-        delete groupMap[boxKey];
-        return { ...current, [groupKey]: groupMap };
-      });
-    },
-    [applyAutoFinish, tareItems],
-  );
-
-  const addBox = useCallback(
-    (groupKey: string) => {
-      let addedBoxKey = "";
-      setDeliveryGroups((current) =>
-        current.map((group) => {
-          if (group.key !== groupKey) return group;
-          const lastBox = group.boxes.at(-1);
-          const nextBox = createBlankDeliveryBox(lastBox);
-          addedBoxKey = nextBox.key;
-          const nextBoxes = [...group.boxes, nextBox];
-          return applyAutoFinish({ ...group, boxes: nextBoxes }, tareItems);
-        }),
-      );
-      requestAnimationFrame(() => {
-        if (addedBoxKey) focusBoxField(groupKey, addedBoxKey, "grossKg");
-      });
-    },
-    [applyAutoFinish, focusBoxField, tareItems],
-  );
-
-  const removeBox = useCallback(
-    (groupKey: string, boxKey: string) => {
-      setDeliveryGroups((current) =>
-        current.map((group) => {
-          if (group.key !== groupKey) return group;
-          if (group.boxes.length <= 1) return group;
-          const nextBoxes = group.boxes.filter((b) => b.key !== boxKey);
-          return applyAutoFinish({ ...group, boxes: nextBoxes }, tareItems);
-        }),
-      );
-      setDeliveryBoxErrors((current) => {
-        if (!current[groupKey]?.[boxKey]) return current;
-        const groupMap = { ...current[groupKey] };
-        delete groupMap[boxKey];
-        return { ...current, [groupKey]: groupMap };
-      });
-    },
-    [applyAutoFinish, tareItems],
-  );
-
-  const toggleFinish = useCallback((groupKey: string, next: boolean) => {
-    setDeliveryGroups((current) =>
-      current.map((group) =>
-        group.key === groupKey
-          ? { ...group, finishRow: next, finishManual: true }
-          : group,
-      ),
-    );
-  }, []);
-
-  const handleToggleOrderRow = useCallback(
-    (row: OrderRowItem) => {
-      if (selectedOrderLineIds.has(row.id)) {
-        setDeliveryGroups((current) => {
-          const next = current.filter((g) => g.orderId !== row.id);
-          return next.length ? next : [createBlankDeliveryGroup()];
-        });
-        return;
-      }
-      if (!deliveryLocationId && row.deliveryLocationId) {
-        setDeliveryLocationId(row.deliveryLocationId);
-      }
-      void buildGroupFromOrderRow(companyId, row, tareItems).then((group) => {
-        setDeliveryGroups((current) => {
-          if (current.some((g) => g.orderId === row.id)) return current;
-          const nonBlank = current.filter((g) => !isGroupBlankStandalone(g));
-          return [...nonBlank, group];
-        });
-        const firstBox = group.boxes[0];
-        if (firstBox) {
-          requestAnimationFrame(() =>
-            focusBoxField(group.key, firstBox.key, "grossKg"),
-          );
-        }
-      });
-    },
-    [
-      companyId,
-      deliveryLocationId,
-      focusBoxField,
-      selectedOrderLineIds,
-      tareItems,
-    ],
-  );
-
-  const handleChangeTareItems = useCallback(
-    (next: TareItemSnapshot[]) => {
-      setTareItems(next);
-      setDeliveryGroups((current) =>
-        current.map((group) =>
-          applyAutoFinish(
-            { ...group, boxes: patchTareSkips(group.boxes, { keep: next }) },
-            next,
-          ),
-        ),
-      );
-      setCustomRows((current) => patchTareSkips(current, { keep: next }));
-    },
-    [applyAutoFinish],
-  );
-
-  const handleSkipTare = useCallback(
-    (itemId: string, rowKeys: readonly string[], skip: boolean) => {
-      const change = { itemId, rowKeys, skip };
-      setDeliveryGroups((current) =>
-        current.map((group) =>
-          applyAutoFinish(
-            { ...group, boxes: patchTareSkips(group.boxes, change) },
-            tareItems,
-          ),
-        ),
-      );
-      setCustomRows((current) => patchTareSkips(current, change));
-    },
-    [applyAutoFinish, tareItems],
-  );
-
-  // Custom challan row handlers
-  const patchCustomRow = useCallback(
-    (key: string, change: Partial<ChallanItemDraft>) => {
-      setCustomRows((current) =>
-        current.map((row) => (row.key === key ? { ...row, ...change } : row)),
-      );
-      setCustomRowErrors((current) => {
-        if (!current[key]) return current;
-        const next = { ...current };
-        delete next[key];
-        return next;
-      });
-    },
-    [],
-  );
-
-  const removeCustomRow = useCallback((key: string) => {
-    setCustomRows((current) => current.filter((row) => row.key !== key));
-    setCustomRowErrors((current) => {
-      if (!current[key]) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
-  }, []);
-
-  const patchSheetDraft = useCallback((change: Partial<ChallanItemDraft>) => {
-    setRowSheet((current) => {
-      if (!current) return current;
-      const cleared = { ...current.errors };
-      if ("denier" in change) cleared.denier = undefined;
-      if ("bags" in change) cleared.bags = undefined;
-      if ("cones" in change) cleared.cones = undefined;
-      if ("grossKg" in change) {
-        cleared.grossKg = undefined;
-        cleared.netKg = undefined;
-      }
-      if ("packingTareKg" in change || "skipTareIds" in change) {
-        cleared.packingTareKg = undefined;
-        cleared.netKg = undefined;
-      }
-      return {
-        ...current,
-        draft: { ...current.draft, ...change },
-        errors: cleared,
-      };
-    });
-  }, []);
-
-  const commitRowSheet = () => {
-    if (!rowSheet) return false;
-    const issues = validateCustomRow(rowSheet.draft, tareItems);
-    if (Object.values(issues).some(Boolean)) {
-      setRowSheet({ ...rowSheet, errors: issues });
-      notifyFormErrors(issues);
-      return false;
-    }
-    const { key, draft: sheetDraft } = rowSheet;
-    setCustomRows((current) =>
-      key === null
-        ? [...current, sheetDraft]
-        : current.map((row) => (row.key === key ? sheetDraft : row)),
-    );
-    setRowsError(null);
-    if (key !== null) {
-      setCustomRowErrors((current) => {
-        if (!current[key]) return current;
-        const next = { ...current };
-        delete next[key];
-        return next;
-      });
-    }
-    return true;
-  };
-
-  const commitRowAndNext = () => {
-    if (!rowSheet) return;
-    if (!commitRowSheet()) return;
-    setRowSheet({
-      key: null,
-      draft: createCustomItemRow(rowSheet.draft.packType),
-      errors: {},
-    });
-  };
-
-  const flattenDeliveryRows = (forSave: boolean) => {
-    const out: ChallanItemDraft[] = [];
-    for (const group of deliveryGroups) {
-      const colorLabel = group.colorId
-        ? (colorNameById.get(group.colorId) ?? group.colorLabel)
-        : "";
-      const typedLot = group.lotNo.trim();
-      const useLotKey =
-        forSave && !typedLot && !group.lotId && group.boxes.length > 1;
-      for (const box of group.boxes) {
-        out.push({
-          key: box.key,
-          boxNo: box.boxNo.trim(),
-          lotNo: typedLot,
-          denier: group.denier.trim(),
-          colorId: group.colorId,
-          colorLabel,
-          bags: box.bags,
-          cones: box.cones.trim(),
-          grossKg: forSave
-            ? formatKgInput(parseWeightField(box.grossKg) ?? 0)
-            : box.grossKg,
-          packingTareKg: forSave
-            ? packingTareToSave(box.packingTareKg)
-            : box.packingTareKg,
-          skipTareIds: box.skipTareIds,
-          packType: box.packType,
-          orderId: group.orderId,
-          lotId: group.lotId,
-          lotKey: useLotKey ? group.key : null,
-        });
-      }
-    }
-    return out;
-  };
-
-  const handleSaveDraft = () => {
-    if (locked || draftSaving) return;
-    const partyName = selectedPartyName;
-    const rowsForDraft =
-      challanType === "delivery"
-        ? flattenDeliveryRows(false)
-        : customRows.map((row) => ({
-            ...row,
-            orderId: null,
-            lotId: null,
-            colorLabel: row.colorId
-              ? (colorNameById.get(row.colorId) ?? row.colorLabel)
-              : "",
-          }));
-    const parsed = challanDraftFieldsSchema.safeParse({
-      companyId,
-      challanType,
-      typeId,
-      typeName: chosenType?.name ?? "",
-      date,
-      partyId,
-      partyName,
-      orderId: null,
-      orderNo: "",
-      deliveryLocationId: activeLocationId,
-      deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
-      tareItems,
-      remarks: remarks.trim(),
-      rows: rowsForDraft,
-    });
-    if (!parsed.success) {
-      notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
-      return;
-    }
-    setDraftSaving(true);
-    void saveDraftOnce((reference) =>
-      saveChallanDraft(
-        companyId,
-        { fields: parsed.data, revision: draftRecord?.revision ?? null },
-        draftRecord?.id ?? null,
-        reference,
-      ),
-    )
-      .then((saved) => {
-        storeChallanDraft(companyId, saved.draft);
-        toast.success("Draft saved", {
-          description: "Find it in Challans, under Drafts.",
-        });
-        leave(onSaved);
-        void invalidateFlowQueries(companyId);
-      })
-      .catch((error: unknown) => {
-        toast.error("Could not save the draft", {
-          description: friendlyError(error),
-        });
-      })
-      .finally(() => setDraftSaving(false));
-  };
-
-  const handleSubmit = () => {
-    const print = printAfterSave.current;
-    printAfterSave.current = false;
-    if (locked || draftSaving) return;
-    if (number.holdSave(print)) return;
-    const nextHeader: {
-      date?: string;
-      partyId?: string;
-      type?: string;
-      reason?: string;
-    } = {};
-    if (!initialDraft && !chosenType) {
-      nextHeader.type = "Choose a challan type.";
-    }
-    if (initialDraft && !reason.trim()) {
-      nextHeader.reason = "Enter a reason for these changes.";
-    }
-    if (invalidDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      nextHeader.date = "Choose a valid challan date.";
-    }
-    if (!partyId) {
-      nextHeader.partyId = "Choose a party.";
-    }
-    if (challanType === "custom") {
-      const nextRows: Record<string, RowErrors> = {};
-      for (const row of customRows) {
-        const issues = validateCustomRow(row, tareItems);
-        if (Object.values(issues).some(Boolean)) nextRows[row.key] = issues;
-      }
-      const nextRowsError =
-        customRows.length === 0 ? "Add at least one item." : null;
-      setHeaderErrors(nextHeader);
-      setCustomRowErrors(nextRows);
-      setRowsError(nextRowsError);
-      if (
-        Object.keys(nextHeader).length ||
-        Object.keys(nextRows).length ||
-        nextRowsError
-      ) {
-        notifyFormErrors([
-          ...Object.values(nextHeader),
-          ...Object.values(nextRows).flatMap((issues) => Object.values(issues)),
-          nextRowsError,
-        ]);
-        requestAnimationFrame(() => focusFirstInvalid(formRef.current));
-        return;
-      }
+    setErrors(head);
+    const messages = Object.values(head);
+    if (delivery) {
+      messages.push(...yarn.check(shownGroups, "required"));
+      if (!shownGroups.length) messages.push("Choose an order or add yarn.");
     } else {
-      const nextDenierErrors: Record<string, string> = {};
-      const nextBoxErrors: Record<
-        string,
-        Record<string, DeliveryBoxErrors>
-      > = {};
-      const allMessages: string[] = [];
-      for (const group of visibleDeliveryGroups) {
-        if (!group.denier.trim()) {
-          nextDenierErrors[group.key] = "Choose a denier.";
-          allMessages.push("Choose a denier.");
-        }
-        const gBoxErrors: Record<string, DeliveryBoxErrors> = {};
-        for (const box of group.boxes) {
-          const issues = validateDeliveryBox(box, tareItems);
-          if (Object.values(issues).some(Boolean)) {
-            gBoxErrors[box.key] = issues;
-            allMessages.push(
-              ...Object.values(issues).filter((v): v is string => Boolean(v)),
-            );
-          }
-        }
-        if (Object.keys(gBoxErrors).length) {
-          nextBoxErrors[group.key] = gBoxErrors;
-        }
-      }
-      if (visibleDeliveryGroups.length === 0) {
-        allMessages.push("Choose an order or add yarn.");
-      }
-      setHeaderErrors(nextHeader);
-      setDeliveryGroupDenierErrors(nextDenierErrors);
-      setDeliveryBoxErrors(nextBoxErrors);
-      if (Object.keys(nextHeader).length || allMessages.length) {
-        notifyFormErrors([...Object.values(nextHeader), ...allMessages]);
-        requestAnimationFrame(() => focusFirstInvalid(formRef.current));
-        return;
-      }
+      const found = checkItems(items, tareItems);
+      setItemErrors(found);
+      setItemsMissing(!items.length);
+      messages.push(
+        ...Object.values(found).flatMap((issues) => Object.values(issues)),
+      );
+      if (!items.length) messages.push("Add at least one item.");
     }
-
-    const partyName = selectedPartyName || "Party";
-    const rowsToSave =
-      challanType === "delivery"
-        ? flattenDeliveryRows(true)
-        : customRows.map((row) => ({
-            ...row,
-            orderId: null,
-            lotId: null,
-            grossKg: formatKgInput(parseWeightField(row.grossKg) ?? 0),
-            packingTareKg: packingTareToSave(row.packingTareKg),
-            colorLabel: row.colorId
-              ? (colorNameById.get(row.colorId) ?? row.colorLabel)
-              : "",
-          }));
-    const finishOrderIds =
-      challanType === "delivery"
-        ? [
-            ...new Set(
-              deliveryGroups.flatMap((group) =>
-                group.orderId && group.finishRow ? [group.orderId] : [],
-              ),
-            ),
-          ]
-        : [];
-
-    const parsed = challanFieldsSchema.safeParse({
-      companyId,
-      challanType,
-      typeId,
-      date,
-      partyId,
-      partyName,
-      deliveryLocationId: activeLocationId,
-      deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
-      tareItems,
-      remarks: remarks.trim(),
-      rows: rowsToSave,
-    });
-    if (!parsed.success) {
-      notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
+    if (notifyFormErrors(messages)) {
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
+    const parsed = challanFieldsSchema.safeParse(
+      fields(
+        rows().map((row) => ({
+          ...row,
+          grossKg: weightToSave(row.grossKg),
+          packingTareKg: weightToSave(row.packingTareKg),
+        })),
+      ),
+    );
+    if (!parsed.success) {
+      notifyFormErrors(challanIssueTexts(parsed.error.issues));
+      return;
+    }
+    let savedId = "";
     save(
       {
         fields: parsed.data,
@@ -1905,7 +683,7 @@ export function ChallanForm({
         reason,
         finishOrderIds,
         ...(number.typed ? { typedNumber: number.typed } : {}),
-        ...(draftRecord ? { draftId: draftRecord.id } : {}),
+        ...(draft ? { draftId: draft.id } : {}),
       },
       async (body, reference) => {
         const written = await saveOperationEntry(
@@ -1914,19 +692,16 @@ export function ChallanForm({
           initialDraft?.id ?? null,
           reference,
         );
-        createdIdRef.current = written.id;
+        savedId = written.id;
         return written;
       },
       () => {
-        const savedId = createdIdRef.current;
         if (chosenType && !initialDraft)
           rememberChallanType(companyId, chosenType);
-        const savedTypeId =
-          chosenType?.id ?? initialDraft?.typeId ?? (typeId || undefined);
-        leave(() => onSaved(savedTypeId));
+        leave(() => onSaved(typeId ?? undefined));
         void invalidateFlowQueries(companyId);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {
-          description: `${partyName} · ${fmtKg(activeTotalsNetKg)} kg net`,
+          description: `${partyName} · ${fmtKg(totals.netKg)} kg net`,
           ...(savedId && onPrintSaved && !print
             ? {
                 action: {
@@ -1942,612 +717,266 @@ export function ChallanForm({
     );
   };
   useLayoutEffect(() => {
-    saveLatest.current = (print) => {
-      printAfterSave.current = print;
-      handleSubmit();
-    };
+    saveLatest.current = handleSubmit;
   });
-
   useEnterToNext(formRef);
 
-  const partyReadyRows = useMemo(
-    () => partyReadyRowsQuery.data ?? [],
-    [partyReadyRowsQuery.data],
-  );
-  const partyAllRows = useMemo(
-    () => partyAllRowsQuery.data ?? [],
-    [partyAllRowsQuery.data],
-  );
-  const readyIdSet = useMemo(
-    () => new Set(partyReadyRows.map((row) => row.id)),
-    [partyReadyRows],
-  );
-  const partyOtherOpenRows = useMemo(
-    () =>
-      partyAllRows.filter(
-        (row) =>
-          row.status !== "completed" &&
-          row.status !== "cancelled" &&
-          !readyIdSet.has(row.id) &&
-          !isOrderRowReady(row),
-      ),
-    [partyAllRows, readyIdSet],
-  );
-  const hasOrderRowsPicked = selectedOrderLineIds.size > 0;
-  const hideBlankStarterCard =
-    Boolean(partyId) &&
-    !initialDraft &&
-    !draftRecord &&
-    !addedStandalone &&
-    !hasOrderRowsPicked &&
-    (partyReadyRowsQuery.isPending || partyReadyRows.length > 0) &&
-    deliveryGroups.length === 1 &&
-    isGroupBlankStandalone(deliveryGroups[0]);
-  const visibleDeliveryGroups = hideBlankStarterCard ? [] : deliveryGroups;
-  const formTitle = initialDraft
+  const remarksId = useId();
+  const reasonId = useId();
+  const title = initialDraft
     ? slashTitle(number.shown ?? initialDraft.challanNo, "Edit")
-    : draftRecord
+    : draft
       ? "Edit challan draft"
       : slashTitle("New challan", number.shown ?? "…");
 
-  if (holdingFormFrame) {
+  if (loading || waitingForType)
     return (
       <FormLayerSkeleton
-        form={challanType === "custom" ? "custom" : "challan"}
+        form={delivery ? "challan" : "custom"}
         editing={Boolean(initialDraft)}
-        title={formTitle}
+        title={title}
         record={initialDraft ?? undefined}
         onBack={requestBack}
       />
     );
-  }
+
+  const cards = shownGroups.map((group, index) => (
+    <DeliveryGroupCard
+      key={group.key}
+      group={group}
+      index={index}
+      removable={shownGroups.length > 1}
+      phone={phone}
+      disabled={busy}
+      options={masters.yarn}
+      tareItems={tareItems}
+      errors={yarn.errors}
+      autoLot={numbers[index]?.lot ?? ""}
+      firstBox={numbers[index]?.box}
+      edits={edits}
+    />
+  ));
+  const tareRows = delivery
+    ? shownGroups.flatMap((group, index) => {
+        const auto = boxNumbers(group.boxes, numbers[index]?.box);
+        return group.boxes.map((box, at) => ({
+          key: box.key,
+          label: boxLabel(box.boxNo, auto[at], group.denier),
+          skipTareIds: box.skipTareIds,
+        }));
+      })
+    : items.map((item, index) => ({
+        key: item.key,
+        label: [
+          `Item ${index + 1}`,
+          item.boxNo.trim() && `box ${item.boxNo.trim()}`,
+        ]
+          .filter(Boolean)
+          .join(", "),
+        skipTareIds: item.skipTareIds,
+      }));
 
   return (
     <WorkPage
       id="challan-form"
       width="wide"
-      title={formTitle}
+      title={title}
       titleNumber={number.titleNumber}
       onBack={requestBack}
-      backDisabled={locked || draftSaving}
+      backDisabled={busy}
       actionsClassName="form-page-actions"
       actions={
-        <>
-          <OperationSaveRecovery {...operationSave} />
-          {!recovery && (
-            <>
-              {!initialDraft && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={locked || draftSaving}
-                  onClick={handleSaveDraft}
-                >
-                  {draftSaving ? "Saving draft…" : "Save draft"}
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={locked || draftSaving}
-                onClick={() => {
-                  printAfterSave.current = true;
-                  formRef.current?.requestSubmit();
-                }}
-              >
-                <Printer aria-hidden />
-                Save &amp; print
-              </Button>
-              <LoadingButton
-                type="submit"
-                form="challan-form-fields"
-                loading={operationSave.busy === "write"}
-                disabled={locked || draftSaving}
-                onClick={() => {
-                  printAfterSave.current = false;
-                }}
-              >
-                {initialDraft ? "Save changes" : "Save challan"}
-              </LoadingButton>
-            </>
-          )}
-        </>
+        <ChallanFormActions
+          formId={FORM_ID}
+          operation={operation}
+          draftSaving={drafting.saving}
+          saveLabel={initialDraft ? "Save changes" : "Save challan"}
+          onDraft={initialDraft ? undefined : saveDraft}
+          onPrint={() => handleSubmit(true)}
+        />
       }
     >
       {number.dialog}
       {dialog}
+      {confirmDialog}
+      {recovery && <UnconfirmedSave message={recovery.message} />}
       <form
         ref={formRef}
-        id="challan-form-fields"
+        id={FORM_ID}
         className="work-page-form"
         noValidate
-        inert={locked || draftSaving}
+        inert={busy}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
-          handleSubmit();
+          handleSubmit(false);
         }}
       >
-        <div className="receipt-details-grid challan-header-grid">
-          <ChallanTypeField
-            types={types}
-            value={typeId}
-            saved={
-              initialDraft
-                ? { id: initialDraft.typeId, name: initialDraft.typeName }
-                : null
-            }
-            error={headerErrors.type}
-            disabled={Boolean(initialDraft)}
-            onChange={chooseType}
-          />
-          <DateField
-            label="Challan date"
-            value={date}
-            error={headerErrors.date}
-            onInvalidChange={setInvalidDate}
-            required
-            onChange={(value) => {
-              setDate(value);
-              setHeaderErrors((current) => ({ ...current, date: undefined }));
-            }}
-          />
+        <ChallanHead
+          type={{
+            types,
+            value: typeId,
+            saved: initialDraft
+              ? { id: initialDraft.typeId, name: initialDraft.typeName }
+              : null,
+            disabled: Boolean(initialDraft),
+            onChange: chooseType,
+          }}
+          date={date}
+          onDate={(next) => {
+            setDate(next);
+            setErrors((current) => ({ ...current, date: undefined }));
+          }}
+          onInvalidDate={setInvalidDate}
+          party="Party"
+          partyOptions={masters.partyOptions}
+          partiesPending={masters.partiesPending}
+          address={address}
+          onParty={chooseParty}
+          errors={errors}
+        />
 
-          <div className="party-address-pair">
-            <PickerField
-              label="Party"
-              value={partyId}
-              options={partyOptions}
-              placeholder="Choose party"
-              error={headerErrors.partyId}
-              required
-              onChange={(id) => {
-                setPartyId(id);
-                setHeaderErrors((current) => ({
-                  ...current,
-                  partyId: undefined,
-                }));
-                if (id !== partyId) {
-                  // Drop orders from a previous party when switching party.
-                  setDeliveryGroups((current) => {
-                    const remaining = current.filter((g) => !g.orderId);
-                    return remaining.length
-                      ? remaining
-                      : [createBlankDeliveryGroup()];
-                  });
-                  setShowOtherOpenRows(false);
-                  setReadyPickerExpanded(false);
-                  setAddedStandalone(false);
-                  const picked = id
-                    ? (partyMastersQuery.data?.records ?? []).find(
-                        (record) => record.kind === "party" && record.id === id,
-                      )
-                    : undefined;
-                  if (picked?.kind === "party") {
-                    pendingDefaultPartyRef.current = null;
-                    setDeliveryLocationId(picked.locations[0]?.id ?? null);
-                  } else if (id && partyMastersQuery.isPending) {
-                    pendingDefaultPartyRef.current = id;
-                    setDeliveryLocationId(null);
-                  } else {
-                    pendingDefaultPartyRef.current = null;
-                    setDeliveryLocationId(null);
-                  }
-                }
-              }}
-            />
-            <DeliveryAddressField
-              partyId={partyId}
-              locations={partyLocations}
-              value={activeLocationId}
-              loading={partyMastersQuery.isPending}
-              onChange={(next) => {
-                pendingDefaultPartyRef.current = null;
-                setDeliveryLocationId(next);
-              }}
-            />
-          </div>
-        </div>
-
-        {challanType === "custom" ? (
-          <>
-            <div className="job-section">
-              <h2 className="section-title">Challan items</h2>
-              <TareBar
-                options={tareOptions}
-                items={tareItems}
-                rows={customRows.map((row, index) => ({
-                  key: row.key,
-                  label: row.boxNo.trim()
-                    ? `Item ${index + 1}, box ${row.boxNo.trim()}`
-                    : `Item ${index + 1}`,
-                  skipTareIds: row.skipTareIds,
-                }))}
-                rowsName="items"
-                disabled={locked}
-                onChangeItems={handleChangeTareItems}
-                onSkip={handleSkipTare}
-              />
-              {phone ? (
-                customRows.map((row, index) => {
-                  const metrics = computeCustomRowMetrics(row, tareItems);
-                  const firstError = Object.values(
-                    customRowErrors[row.key] ?? {},
-                  ).find(Boolean);
-                  const colorText = row.colorId
-                    ? (colorNameById.get(row.colorId) ?? row.colorLabel)
-                    : "-";
-                  const blank =
-                    !row.boxNo.trim() &&
-                    !row.lotNo.trim() &&
-                    !row.denier &&
-                    !row.grossKg.trim();
-                  return (
-                    <RowSummaryCard
-                      key={row.key}
-                      title={`Item ${index + 1}`}
-                      label={`Item ${index + 1}`}
-                      quantity={
-                        metrics.netKg !== null
-                          ? { value: fmtKg(metrics.netKg), unit: "kg net" }
-                          : null
-                      }
-                      facts={
-                        blank
-                          ? []
-                          : [
-                              row.boxNo.trim() && `Box ${row.boxNo.trim()}`,
-                              row.lotNo.trim() && `Lot ${row.lotNo.trim()}`,
-                              row.denier || "No denier",
-                              colorText,
-                              metrics.bags > 0 && `${metrics.bags} bags`,
-                              metrics.cones > 0 && `${metrics.cones} cones`,
-                            ]
-                      }
-                      emptyText="Denier and weight not entered yet"
-                      error={firstError}
-                      editLabel={`Edit item ${index + 1}`}
-                      onEdit={() =>
-                        setRowSheet({
-                          key: row.key,
-                          draft: row,
-                          errors: customRowErrors[row.key] ?? EMPTY_ROW_ERRORS,
-                        })
-                      }
-                      removeLabel={`Remove item ${index + 1}`}
-                      onRemove={() => removeCustomRow(row.key)}
-                    />
-                  );
-                })
-              ) : (
-                <>
-                  <div className="entry-table-frame">
-                    <div className="entry-table-wrap">
-                      <table
-                        className="entry-table challan-entry-table"
-                        aria-label="Challan items"
-                        data-actions={
-                          customRows.length > 1 ? undefined : "none"
-                        }
+        <div className="job-section">
+          <h2 className="section-title">
+            {delivery ? "Yarn" : "Challan items"}
+          </h2>
+          {delivery && (
+            <>
+              {notice && (
+                <ScreenNotice
+                  tone="warning"
+                  action={
+                    notice.retry ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setNotice(null);
+                          setLoading(true);
+                          setAttempt((current) => current + 1);
+                        }}
                       >
-                        <thead>
-                          <tr>
-                            <th scope="col">#</th>
-                            <th scope="col" className="entry-col-pack">
-                              Box / Bag
-                            </th>
-                            <th scope="col" className="entry-col-code">
-                              Box #
-                            </th>
-                            <th scope="col" className="entry-col-code">
-                              Lot #
-                            </th>
-                            <th scope="col" className="entry-col-picker">
-                              Denier / quality
-                            </th>
-                            <th scope="col" className="entry-col-picker">
-                              Color
-                            </th>
-                            <th
-                              scope="col"
-                              className="entry-th-num entry-col-num"
-                            >
-                              Gross (kg)
-                            </th>
-                            <th
-                              scope="col"
-                              className="entry-th-num entry-col-num"
-                            >
-                              Packing tare
-                            </th>
-                            {tareItems.length > 0 && (
-                              <th
-                                scope="col"
-                                className="entry-th-num entry-col-num"
-                              >
-                                Total tare
-                              </th>
-                            )}
-                            <th
-                              scope="col"
-                              className="entry-th-num entry-col-num"
-                            >
-                              Net (kg)
-                            </th>
-                            <th
-                              scope="col"
-                              className="entry-th-num entry-col-count"
-                            >
-                              Bags
-                            </th>
-                            <th
-                              scope="col"
-                              className="entry-th-num entry-col-count"
-                            >
-                              Cones
-                            </th>
-                            <th scope="col" className="entry-th-actions">
-                              <span className="sr-only">Actions</span>
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {customRows.map((row, index) => (
-                            <CustomEntryRow
-                              key={row.key}
-                              row={row}
-                              index={index}
-                              canRemove={customRows.length > 1}
-                              qualityOptions={qualityOptions}
-                              colorOptions={colorOptions}
-                              errors={
-                                customRowErrors[row.key] ?? EMPTY_ROW_ERRORS
-                              }
-                              tareItems={tareItems}
-                              onPatch={patchCustomRow}
-                              onRemove={removeCustomRow}
-                            />
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                  <div className="entry-table-toolbar">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-invalid={rowsError ? true : undefined}
-                      onClick={() => {
-                        const next = createCustomItemRow(
-                          customRows.at(-1)?.packType,
-                        );
-                        setCustomRows((current) => [...current, next]);
-                        setRowsError(null);
-                      }}
-                    >
-                      <Plus aria-hidden />
-                      Add item
-                    </Button>
-                  </div>
-                </>
+                        Try again
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {notice.text}
+                </ScreenNotice>
               )}
-
-              {phone && (
-                <div className="flex flex-wrap items-center gap-(--space-inline) self-start">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-invalid={rowsError ? true : undefined}
-                    onClick={() => {
-                      const next = createCustomItemRow(
-                        customRows.at(-1)?.packType,
-                      );
-                      setRowSheet({ key: null, draft: next, errors: {} });
-                    }}
-                  >
-                    <Plus aria-hidden />
-                    Add item
-                  </Button>
-                </div>
+              {reopenCount > 0 && (
+                <ScreenNotice>
+                  {reopenWarningText(reopenCount, "edit")}
+                </ScreenNotice>
               )}
-            </div>
-          </>
-        ) : (
-          <div className="job-section">
-            <h2 className="section-title">Yarn</h2>
-            {prefillNotice && (
-              <ScreenNotice tone="warning">{prefillNotice}</ScreenNotice>
-            )}
-            {reopenCount > 0 && (
-              <ScreenNotice tone="info">
-                {reopenWarningText(reopenCount, "edit")}
-              </ScreenNotice>
-            )}
-
-            {partyId && !initialDraft && (
-              <ReadyOrderRowsPicker
-                partyName={selectedPartyName || "party"}
-                readyRows={partyReadyRows}
-                otherOpenRows={partyOtherOpenRows}
-                selectedLineIds={selectedOrderLineIds}
-                loading={
-                  partyReadyRowsQuery.isPending ||
-                  (showOtherOpenRows && partyAllRowsQuery.isPending)
-                }
-                collapsed={hasOrderRowsPicked}
-                expanded={readyPickerExpanded}
-                showOtherOpen={showOtherOpenRows}
-                onToggleExpanded={() => setReadyPickerExpanded((prev) => !prev)}
-                onToggleShowOtherOpen={() =>
-                  setShowOtherOpenRows((prev) => !prev)
-                }
-                onToggleRow={handleToggleOrderRow}
-              />
-            )}
-
-            {visibleDeliveryGroups.length > 0 && (
-              <TareBar
-                options={tareOptions}
-                items={tareItems}
-                rows={visibleDeliveryGroups.flatMap((group) => {
-                  const previews = autoPreviews.groupBoxPreviews.get(group.key);
-                  return group.boxes.map((box, index) => ({
-                    key: box.key,
-                    label: boxLabel(box.boxNo, previews?.[index], group.denier),
-                    skipTareIds: box.skipTareIds,
-                  }));
-                })}
-                disabled={locked}
-                onChangeItems={handleChangeTareItems}
-                onSkip={handleSkipTare}
-              />
-            )}
-
-            {visibleDeliveryGroups.length > 0 &&
-              (() => {
-                const cards = visibleDeliveryGroups.map((group, index) => (
-                  <DeliveryGroupCard
-                    key={group.key}
-                    group={group}
-                    groupIndex={index}
-                    canRemoveGroup={visibleDeliveryGroups.length > 1}
-                    phone={phone}
-                    locked={locked}
-                    qualityOptions={qualityOptions}
-                    colorOptions={colorOptions}
-                    tareItems={tareItems}
-                    boxErrors={deliveryBoxErrors[group.key] ?? EMPTY_BOX_ERRORS}
-                    groupDenierError={deliveryGroupDenierErrors[group.key]}
-                    previewLotNo={
-                      autoPreviews.groupLotPreview.get(group.key) ?? null
-                    }
-                    previewBoxNos={
-                      autoPreviews.groupBoxPreviews.get(group.key) ?? []
-                    }
-                    onPatchGroup={patchGroup}
-                    onRemoveGroup={removeGroup}
-                    onPatchBox={patchBox}
-                    onAddBox={addBox}
-                    onRemoveBox={removeBox}
-                    onToggleFinish={toggleFinish}
-                  />
-                ));
-                return phone ? (
+              {partyId && !initialDraft && (
+                <ReadyOrderRowsPicker
+                  partyName={partyName || "party"}
+                  readyRows={readyRows}
+                  otherOpenRows={otherOpenRows}
+                  selectedLineIds={pickedIds}
+                  loading={
+                    readyQuery.isPending ||
+                    (showOtherOpen && allQuery.isPending)
+                  }
+                  collapsed={pickedIds.size > 0}
+                  expanded={pickerExpanded}
+                  showOtherOpen={showOtherOpen}
+                  onExpand={setPickerExpanded}
+                  onShowOtherOpen={setShowOtherOpen}
+                  onToggleRow={onToggleOrder}
+                />
+              )}
+            </>
+          )}
+          {(!delivery || shownGroups.length > 0) && (
+            <TareBar
+              options={tareOptions}
+              items={tareItems}
+              rows={tareRows}
+              rowsName={delivery ? "boxes" : "items"}
+              disabled={busy}
+              onChangeItems={(next) => {
+                yarn.changeTareItems(next);
+                setItems((current) => patchTareSkips(current, { keep: next }));
+              }}
+              onSkip={(itemId, rowKeys, skip) => {
+                edits.skipTare(itemId, rowKeys, skip);
+                setItems((current) =>
+                  patchTareSkips(current, { itemId, rowKeys, skip }),
+                );
+              }}
+            />
+          )}
+          {delivery ? (
+            <>
+              {cards.length > 0 &&
+                (phone ? (
                   <div className="dc-groups">{cards}</div>
                 ) : (
                   <LotCards label="Yarn and boxes">{cards}</LotCards>
-                );
-              })()}
-
-            <div className="dc-groups-toolbar">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={locked}
-                onClick={() => {
-                  if (hideBlankStarterCard) {
-                    setAddedStandalone(true);
-                    return;
+                ))}
+              <div className="dc-groups-toolbar">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    hideBlankCard ? setWithoutOrder(true) : yarn.addGroup()
                   }
-                  const next = createBlankDeliveryGroup();
-                  setDeliveryGroups((current) => [...current, next]);
-                }}
-              >
-                <Plus aria-hidden />
-                Add yarn without an order
-              </Button>
-            </div>
-          </div>
-        )}
+                >
+                  <Plus aria-hidden />
+                  Add yarn without an order
+                </Button>
+              </div>
+            </>
+          ) : (
+            <CustomChallanItems
+              items={items}
+              phone={phone}
+              options={masters.yarn}
+              errors={itemErrors}
+              missing={itemsMissing}
+              tareItems={tareItems}
+              {...itemEdits}
+            />
+          )}
+        </div>
 
-        <ChallanFoot
-          totals={
-            challanType === "custom"
-              ? customTotals
-              : visibleDeliveryGroups.length > 0
-                ? deliveryTotals
-                : EMPTY_CHALLAN_TOTALS
-          }
-        >
+        <ChallanFoot totals={totals}>
           <Field>
             <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
             <Textarea
               id={remarksId}
               rows={3}
-              maxLength={500}
+              maxLength={1000}
               value={remarks}
-              placeholder="Delivery instructions or notes"
               onChange={(event) => setRemarks(event.target.value)}
             />
           </Field>
           {initialDraft && (
-            <Field data-invalid={Boolean(headerErrors.reason) || undefined}>
+            <Field data-invalid={Boolean(errors.reason) || undefined}>
               <FieldLabel htmlFor={reasonId} required>
                 Reason for changes
               </FieldLabel>
               <Input
                 id={reasonId}
                 value={reason}
-                enterKeyHint="next"
+                enterKeyHint="done"
                 maxLength={1000}
                 required
-                placeholder="Explain what changed on this challan"
-                aria-invalid={Boolean(headerErrors.reason) || undefined}
+                aria-invalid={Boolean(errors.reason) || undefined}
                 onChange={(event) => {
                   setReason(event.target.value);
-                  setHeaderErrors((current) => ({
-                    ...current,
-                    reason: undefined,
-                  }));
+                  setErrors((current) => ({ ...current, reason: undefined }));
                 }}
               />
             </Field>
           )}
         </ChallanFoot>
-
-        {phone && challanType === "custom" && (
-          <RowSheetDialog
-            open={rowSheet !== null}
-            onOpenChange={(open) => {
-              if (!open) setRowSheet(null);
-            }}
-            title={
-              rowSheet?.key == null
-                ? "Add item"
-                : `Edit item ${customRows.findIndex((row) => row.key === rowSheet.key) + 1}`
-            }
-            submitLabel={rowSheet?.key == null ? "Add item" : "Save changes"}
-            onSubmit={commitRowSheet}
-          >
-            {rowSheet && (
-              <CustomChallanRowInputs
-                row={rowSheet.draft}
-                qualityOptions={qualityOptions}
-                colorOptions={colorOptions}
-                errors={rowSheet.errors}
-                tareItems={tareItems}
-                onChange={patchSheetDraft}
-              />
-            )}
-            {rowSheet?.key === null && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={commitRowAndNext}
-              >
-                <Plus aria-hidden />
-                Add &amp; next
-              </Button>
-            )}
-          </RowSheetDialog>
-        )}
       </form>
-
-      {recovery && <ScreenNotice tone="error">{recovery.message}</ScreenNotice>}
     </WorkPage>
   );
 }

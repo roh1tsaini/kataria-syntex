@@ -31,9 +31,6 @@ import { InputGroup, InputGroupButton } from "@/ui/components/ui/input-group";
 import { addDays } from "@kataria-syntex/shared/india-time";
 import { parseIso, todayDate, todayIso, toIsoDate } from "@/ui/lib/date-iso";
 
-// For the forms that import it from here; the day itself lives in date-iso.ts.
-export { todayIso };
-
 let datePopoverLoaded = false;
 const DateFieldPopover = lazyRoute(() =>
   import("@/ui/components/ui/date-field-popover").then((module) => {

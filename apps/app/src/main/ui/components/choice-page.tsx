@@ -15,7 +15,6 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowLeftRight,
   ArrowRight,
   CircleX,
   Search,
@@ -31,7 +30,7 @@ import {
   Plus,
   type LucideIcon,
 } from "lucide-react";
-import { fmtDay, foldSearch } from "@kataria-syntex/shared/format";
+import { foldSearch } from "@kataria-syntex/shared/format";
 import { SEARCH_CATEGORIES } from "@kataria-syntex/shared/search-categories";
 import type {
   SearchCategory,
@@ -189,14 +188,10 @@ const SearchStateContext = createContext<{
   updateSearch: (id: string, patch: SearchPatch, seed?: SearchSeed) => void;
 } | null>(null);
 
-function useHost(): HostValue {
+export function useChoiceHost(): HostValue {
   const host = useContext(HostContext);
   if (!host) throw new Error("useChoiceHost must be used inside a ChoiceScope");
   return host;
-}
-
-export function useChoiceHost(): HostValue {
-  return useHost();
 }
 
 function stripMarker(state: unknown, scope: string): unknown {
@@ -443,28 +438,6 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
   );
 }
 
-const SEARCH_STATUS_LABELS: Record<string, string> = {
-  open: "Open",
-  completed: "Completed",
-  cancelled: "Cancelled",
-  matched: "Matched",
-  partially_matched: "Partially matched",
-  "partially matched": "Partially matched",
-  unmatched: "Unmatched",
-  not_matched: "Not matched",
-  "not matched": "Not matched",
-};
-
-const ISO_DAY_PATTERN = /\b\d{4}-\d{2}-\d{2}\b/g;
-
-function formatSearchSubtitle(subtitle: string): string {
-  return subtitle.replace(ISO_DAY_PATTERN, (iso) => fmtDay(iso));
-}
-
-function formatSearchBadge(badge: string): string {
-  return SEARCH_STATUS_LABELS[foldSearch(badge.trim())] ?? badge;
-}
-
 /** The heading and icon of every search category; the record type makes a
     new category in SEARCH_CATEGORIES a build error until it has both. */
 const GROUP_META: Record<SearchCategory, { label: string; icon: LucideIcon }> =
@@ -495,7 +468,6 @@ const groups: ReadonlyArray<{
 const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-order": ClipboardList,
   "new-job-work-send": Factory,
-  "receive-job-work": ArrowLeftRight,
   "new-challan": ReceiptText,
   "open-home": House,
   "open-orders": ClipboardList,
@@ -506,7 +478,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
 };
 
 export function PageLauncher() {
-  const { current, currentId, closeChoice } = useHost();
+  const { current, currentId, closeChoice } = useChoiceHost();
   const phone = useFormFactor();
   const [retained, setRetained] = useState<{
     id: string;
@@ -703,6 +675,7 @@ type SearchRowProps = {
   hit: SearchHit;
   position: number;
   selected: boolean;
+  phone: boolean;
   icon: LucideIcon;
   onChoose: (hit: SearchHit) => void;
   onHover: (position: number, x: number, y: number) => void;
@@ -716,6 +689,7 @@ const SearchRow = memo(function SearchRow({
   hit,
   position,
   selected,
+  phone,
   icon: Icon,
   onChoose,
   onHover,
@@ -735,28 +709,16 @@ const SearchRow = memo(function SearchRow({
       <span className="choice-row-icon">
         <Icon className="size-(--icon-size)" aria-hidden />
       </span>
-      <span className="choice-option-main">
-        <span className="choice-option-text">
-          <span className="choice-option-title">{hit.title}</span>
-          {hit.subtitle && (
-            <span className="choice-option-subtitle">
-              {formatSearchSubtitle(hit.subtitle)}
-            </span>
-          )}
-        </span>
-        {hit.badge && (
-          <span className="search-badge">{formatSearchBadge(hit.badge)}</span>
-        )}
-      </span>
-      <span className="choice-option-trailing">
-        <ArrowRight
-          className="choice-option-arrow size-(--icon-size) shrink-0 text-muted-foreground"
-          aria-hidden
-        />
+      <span className="choice-option-title">{hit.title}</span>
+      {hit.subtitle && (
+        <span className="choice-option-subtitle">{hit.subtitle}</span>
+      )}
+      {hit.badge && <span className="search-badge">{hit.badge}</span>}
+      {!phone && (
         <Kbd className="choice-option-enter" aria-hidden>
           &#8629;
         </Kbd>
-      </span>
+      )}
     </button>
   );
 });
@@ -1143,6 +1105,7 @@ function RouteSearchList({
                   hit={hit}
                   position={position}
                   selected={position === index}
+                  phone={phone}
                   icon={Icon}
                   onChoose={choose}
                   onHover={hoverRow}
@@ -1157,16 +1120,13 @@ function RouteSearchList({
   const statuses = (
     <>
       {trimmed && (loading || pending) && rows.length === 0 && (
-        <div className="search-status search-feedback" role="status">
+        <div className="search-feedback" role="status">
           <Spinner className="size-(--icon-size) shrink-0" aria-hidden />
           <span>Searching…</span>
         </div>
       )}
       {trimmed && error && (
-        <div
-          className="search-status search-feedback search-error"
-          role="alert"
-        >
+        <div className="search-feedback" role="alert">
           <span>Search failed. Check your connection.</span>
           <Button variant="outline" size="sm" onClick={retrySearch}>
             Try again
@@ -1174,12 +1134,9 @@ function RouteSearchList({
         </div>
       )}
       {settled && rows.length === 0 && (
-        <div
-          className="search-status search-feedback search-empty"
-          role="status"
-        >
-          <SearchX className="search-empty-icon" aria-hidden />
-          <span className="search-empty-title">No results found.</span>
+        <div className="search-feedback search-empty" role="status">
+          <SearchX aria-hidden />
+          <span>No results found.</span>
         </div>
       )}
     </>

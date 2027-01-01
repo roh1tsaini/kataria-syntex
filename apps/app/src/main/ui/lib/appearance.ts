@@ -44,7 +44,7 @@ export const TEXT_SIZE_STEP = 1;
 export const DEFAULT_TEXT_SIZE = BASE_TEXT_SIZE;
 
 /** Contrast is a percentage of the standard look, in fixed steps. */
-export const DEFAULT_CONTRAST = 100;
+const DEFAULT_CONTRAST = 100;
 export const MIN_CONTRAST = 50;
 export const MAX_CONTRAST = 200;
 export const CONTRAST_STEP = 25;

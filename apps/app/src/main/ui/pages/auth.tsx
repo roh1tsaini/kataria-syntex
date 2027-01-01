@@ -11,9 +11,10 @@ import { QrLoginPanel } from "@/ui/components/qr-login-panel";
 import {
   AuthIdentifierSkeleton,
   AuthSkeleton,
+  QrStarting,
 } from "@/ui/components/public-skeletons";
 import { Button } from "@/ui/components/ui/button";
-import { Spinner } from "@/ui/components/ui/spinner";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { Card } from "@/ui/components/ui/card";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
@@ -50,9 +51,7 @@ export function AuthPage() {
       })
       .catch((err: unknown) => {
         if (!current) return;
-        const message = friendlyError(err, "Could not load sign-in settings.");
-        setError(message);
-        notifyFormErrors(message);
+        setError(friendlyError(err, "Could not load sign-in settings."));
       });
     return () => {
       current = false;
@@ -66,7 +65,6 @@ export function AuthPage() {
   async function openDevMode() {
     if (devModeBusy) return;
     setDevModeBusy(true);
-    setError(null);
     try {
       // The API client loads only when Dev mode actually opens, so the
       // sign-in screen never parses it (or its schemas) to paint.
@@ -75,9 +73,7 @@ export function AuthPage() {
       await useAuth.getState().bootstrap();
       navigate(safeNextPath(params.get("next")), { replace: true });
     } catch (err) {
-      const message = friendlyError(err, "Could not open dev mode.");
-      setError(message);
-      notifyFormErrors(message);
+      notifyFormErrors(friendlyError(err, "Could not open dev mode."));
     } finally {
       setDevModeBusy(false);
     }
@@ -123,24 +119,17 @@ export function AuthPage() {
         />
       ) : (
         <div className="auth-form">
-          {!error && (
-            <>
-              <AuthIdentifierSkeleton />
-              <div className="auth-loading" role="status">
-                <Spinner aria-hidden />
-                <p>Loading sign-in settings…</p>
-              </div>
-            </>
+          {error ? (
+            <LoadErrorNotice
+              message={error}
+              busy={false}
+              onRetry={() => setAttempt((value) => value + 1)}
+            />
+          ) : (
+            <AuthIdentifierSkeleton />
           )}
           <div className="auth-actions">
-            {error ? (
-              <Button
-                size="lg"
-                onClick={() => setAttempt((value) => value + 1)}
-              >
-                Try again
-              </Button>
-            ) : (
+            {!error && (
               <Button size="lg" className="auth-primary-action" disabled>
                 Continue
               </Button>
@@ -161,16 +150,14 @@ export function AuthPage() {
     </header>
   );
 
-  const showSplit = isWide;
-
   return (
-    <main className="auth-page" data-layout={showSplit ? "split" : "single"}>
+    <main className="auth-page" data-layout={isWide ? "split" : "single"}>
       <header className="public-page-header">
         <BrandLockup />
         <ThemeSelect variant="icon" />
       </header>
       <div className="auth-body">
-        {showSplit ? (
+        {isWide ? (
           <Card className="auth-card auth-card-wide">
             <div className="auth-split">
               <section
@@ -200,11 +187,8 @@ export function AuthPage() {
                   </header>
                   {config ? (
                     <QrLoginPanel siteKey={siteKey} />
-                  ) : error ? null : (
-                    <div className="auth-loading">
-                      <Spinner aria-hidden />
-                      <p>Starting…</p>
-                    </div>
+                  ) : (
+                    !error && <QrStarting />
                   )}
                 </div>
               </aside>

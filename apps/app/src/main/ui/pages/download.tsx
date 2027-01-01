@@ -3,111 +3,22 @@
  * every installer URL, and direct /releases/* URLs serve the files.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download } from "lucide-react";
 import { apiOrigin } from "@kataria-syntex/app-core/api";
 import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
 import {
   detectDownloadTarget,
   type DownloadTarget,
 } from "@/lib/platform-download";
-import { likelyDownloadTarget } from "@/lib/likely-download-target";
 import {
-  AndroidGlyph,
-  AppleGlyph,
-  LinuxGlyph,
-  WindowsGlyph,
-} from "@/ui/components/brand-icons";
+  likelyDownloadTarget,
+  type LikelyDownloadTarget,
+} from "@/lib/likely-download-target";
+import { DownloadCards } from "@/ui/components/download-cards";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Skeleton } from "@/ui/components/motion";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import { Button } from "@/ui/components/ui/button";
-import { Card } from "@/ui/components/ui/card";
-import "@/ui/styles/download.css";
-
-type DownloadTargetKey =
-  | "win-x64"
-  | "win-arm64"
-  | "mac-arm64"
-  | "linux-x64"
-  | "linux-arm64"
-  | "android";
-
-type PlatformKey = "windows" | "mac" | "linux" | "android";
-
-type TargetMeta = {
-  variantLabel: string;
-  shortButtonLabel: string;
-  ariaLabel: string;
-};
-
-const TARGET_META: Record<DownloadTargetKey, TargetMeta> = {
-  "win-x64": {
-    variantLabel: "64-bit",
-    shortButtonLabel: "64-bit",
-    ariaLabel: "Download for Windows, 64-bit",
-  },
-  "win-arm64": {
-    variantLabel: "ARM",
-    shortButtonLabel: "ARM",
-    ariaLabel: "Download for Windows, ARM",
-  },
-  "mac-arm64": {
-    variantLabel: "Apple Silicon",
-    shortButtonLabel: "Download",
-    ariaLabel: "Download for macOS, Apple Silicon",
-  },
-  "linux-x64": {
-    variantLabel: "64-bit",
-    shortButtonLabel: "64-bit",
-    ariaLabel: "Download for Linux, 64-bit",
-  },
-  "linux-arm64": {
-    variantLabel: "ARM",
-    shortButtonLabel: "ARM",
-    ariaLabel: "Download for Linux, ARM",
-  },
-  android: {
-    variantLabel: "APK",
-    shortButtonLabel: "Download",
-    ariaLabel: "Download for Android, APK",
-  },
-};
-
-type PlatformGroup = {
-  key: PlatformKey;
-  name: string;
-  icon: typeof WindowsGlyph;
-  targets: readonly DownloadTargetKey[];
-};
-
-const PLATFORM_GROUPS: readonly PlatformGroup[] = [
-  {
-    key: "windows",
-    name: "Windows",
-    icon: WindowsGlyph,
-    targets: ["win-x64", "win-arm64"],
-  },
-  {
-    key: "mac",
-    name: "macOS",
-    icon: AppleGlyph,
-    targets: ["mac-arm64"],
-  },
-  {
-    key: "linux",
-    name: "Linux",
-    icon: LinuxGlyph,
-    targets: ["linux-x64", "linux-arm64"],
-  },
-  {
-    key: "android",
-    name: "Android",
-    icon: AndroidGlyph,
-    targets: ["android"],
-  },
-];
 
 const MEGABYTE_FORMAT = new Intl.NumberFormat("en", {
   maximumFractionDigits: 1,
@@ -117,7 +28,7 @@ function formatMegabytes(bytes: number): string {
   return `${MEGABYTE_FORMAT.format(bytes / (1024 * 1024))} MB`;
 }
 
-function targetKeyFor(detected: DownloadTarget): DownloadTargetKey {
+function targetKeyFor(detected: DownloadTarget): LikelyDownloadTarget {
   if (detected.platform === "android") return "android";
   if (detected.platform === "mac") return "mac-arm64";
   if (detected.platform === "win") {
@@ -126,17 +37,10 @@ function targetKeyFor(detected: DownloadTarget): DownloadTargetKey {
   return detected.arch === "arm64" ? "linux-arm64" : "linux-x64";
 }
 
-function groupForTarget(key: DownloadTargetKey): PlatformGroup {
-  return (
-    PLATFORM_GROUPS.find((group) => group.targets.includes(key)) ??
-    PLATFORM_GROUPS[0]
-  );
-}
-
 type ReleaseInfo = {
   version: string;
   androidSize: number | null;
-  paths: Partial<Record<DownloadTargetKey, string>>;
+  paths: Partial<Record<LikelyDownloadTarget, string>>;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -208,61 +112,6 @@ async function fetchRelease(): Promise<ReleaseFetchResult> {
   }
 }
 
-function metaTextFor(
-  key: DownloadTargetKey,
-  release: ReleaseInfo | null,
-): string {
-  const base = TARGET_META[key].variantLabel;
-  if (key === "android" && release?.androidSize) {
-    return `${base} · ${formatMegabytes(release.androidSize)}`;
-  }
-  return base;
-}
-
-function DownloadAction({
-  href,
-  label,
-  ariaLabel,
-  primary = false,
-  size = "sm",
-  className,
-}: {
-  href: string | null;
-  label: string;
-  ariaLabel: string;
-  primary?: boolean;
-  size?: "sm" | "default";
-  className?: string;
-}) {
-  const link = href !== null;
-  return (
-    <Button
-      render={
-        link ? <a href={href} download aria-label={ariaLabel} /> : undefined
-      }
-      nativeButton={!link}
-      disabled={!link}
-      variant={primary ? "default" : "outline"}
-      size={size}
-      aria-label={ariaLabel}
-      className={className}
-    >
-      <Download aria-hidden />
-      {label}
-    </Button>
-  );
-}
-
-type BuildEntry = {
-  key: DownloadTargetKey;
-  href: string | null;
-};
-
-type PlatformRowData = {
-  group: PlatformGroup;
-  builds: BuildEntry[];
-};
-
 export function DownloadPage() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -271,7 +120,7 @@ export function DownloadPage() {
   const [syncTarget] = useState(likelyDownloadTarget);
   const [targetState, setTargetState] = useState<{
     sure: boolean;
-    target: DownloadTargetKey | null;
+    target: LikelyDownloadTarget | null;
   }>(syncTarget);
   const inFlight = useRef(false);
   const isMounted = useRef(false);
@@ -325,50 +174,27 @@ export function DownloadPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadRelease]);
 
-  const hrefFor = (key: DownloadTargetKey): string | null => {
-    const path = release?.paths[key];
-    return path ? `${apiOrigin()}${path}` : null;
-  };
-
   // Hold the whole card group in its frame until both release and target are
   // known, so nothing is inserted above a visible list after first paint.
   const holdingFrame = loading || !targetState.sure;
+  const links = Object.fromEntries(
+    Object.entries(release?.paths ?? {}).flatMap(([key, path]) =>
+      path ? [[key, `${apiOrigin()}${path}`]] : [],
+    ),
+  ) as Partial<Record<LikelyDownloadTarget, string>>;
+  const releaseMissing = checked && Object.keys(links).length === 0;
   const target = holdingFrame ? syncTarget.target : targetState.target;
-  const publishedTargets = PLATFORM_GROUPS.flatMap((group) =>
-    group.targets.filter((key) => holdingFrame || hrefFor(key) !== null),
-  );
-  const releaseMissing = checked && (!release || publishedTargets.length === 0);
   const primaryKey =
-    !releaseMissing &&
-    target !== null &&
-    (holdingFrame || hrefFor(target) !== null)
-      ? target
-      : null;
-
-  const listRows: PlatformRowData[] = releaseMissing
-    ? []
-    : PLATFORM_GROUPS.flatMap((group) => {
-        const builds = group.targets
-          .filter((key) => key !== primaryKey)
-          .flatMap((key) => {
-            const href = holdingFrame ? null : hrefFor(key);
-            return holdingFrame || href !== null ? [{ key, href }] : [];
-          });
-        return builds.length > 0 ? [{ group, builds }] : [];
-      });
-
-  const primaryGroup = primaryKey ? groupForTarget(primaryKey) : null;
-  const PrimaryIcon = primaryGroup?.icon;
-  const showVersion = !releaseMissing;
+    target !== null && (holdingFrame || links[target]) ? target : null;
 
   return (
     <PageLayout width="download">
       <div
         className="download-head"
-        data-has-version={showVersion ? "true" : undefined}
+        data-has-version={releaseMissing ? undefined : "true"}
       >
         <PageHeader title="Download app" />
-        {showVersion && (
+        {!releaseMissing && (
           <div className="download-version" role="status">
             {holdingFrame ? (
               <Skeleton className="h-4 w-24" />
@@ -396,81 +222,15 @@ export function DownloadPage() {
           Downloads are not available right now.
         </ScreenNotice>
       ) : (
-        <div className="download-cards" aria-busy={holdingFrame || undefined}>
-          {primaryKey && primaryGroup && PrimaryIcon && (
-            <Card className="download-primary">
-              <div className="download-primary-main">
-                <span className="download-icon-tile" aria-hidden="true">
-                  <PrimaryIcon />
-                </span>
-                <div className="download-primary-copy">
-                  <h2 className="section-title">{primaryGroup.name}</h2>
-                  <p className="download-meta">
-                    {metaTextFor(primaryKey, release)}
-                  </p>
-                </div>
-              </div>
-              <DownloadAction
-                href={holdingFrame ? null : hrefFor(primaryKey)}
-                label="Download"
-                ariaLabel={TARGET_META[primaryKey].ariaLabel}
-                primary
-                size="default"
-                className="download-primary-action"
-              />
-            </Card>
-          )}
-
-          {listRows.length > 0 && (
-            <Card className="download-list-card">
-              <div className="download-list-head">
-                <h2 className="section-title">
-                  {primaryKey ? "Other devices" : "All devices"}
-                </h2>
-              </div>
-              <ul className="download-rows">
-                {listRows.map(({ group, builds }) => {
-                  const Icon = group.icon;
-                  const single = builds.length === 1 ? builds[0] : null;
-                  return (
-                    <li key={group.key} className="download-row">
-                      <div className="download-row-main">
-                        <span className="download-row-icon" aria-hidden="true">
-                          <Icon />
-                        </span>
-                        <div className="download-row-copy">
-                          <span className="download-row-name">
-                            {group.name}
-                          </span>
-                          {single && (
-                            <span className="download-meta">
-                              {metaTextFor(single.key, release)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="download-row-actions">
-                        {builds.map((build) => {
-                          const meta = TARGET_META[build.key];
-                          return (
-                            <DownloadAction
-                              key={build.key}
-                              href={build.href}
-                              label={
-                                single ? "Download" : meta.shortButtonLabel
-                              }
-                              ariaLabel={meta.ariaLabel}
-                            />
-                          );
-                        })}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
-          )}
-        </div>
+        <DownloadCards
+          primaryKey={primaryKey}
+          links={holdingFrame ? undefined : links}
+          androidSize={
+            release?.androidSize
+              ? formatMegabytes(release.androidSize)
+              : undefined
+          }
+        />
       )}
     </PageLayout>
   );

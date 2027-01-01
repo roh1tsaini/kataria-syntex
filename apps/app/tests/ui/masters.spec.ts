@@ -235,119 +235,6 @@ async function stripCardPng(page: Page) {
   return Buffer.from(base64, "base64");
 }
 
-async function yarnScenePng(
-  page: Page,
-  baseHex: string,
-  cast: "neutral" | "warm" | "cool" = "neutral",
-) {
-  const base64 = await page.evaluate(
-    ({ baseHex: hex, cast: light }) => {
-      const width = 320;
-      const height = 240;
-      const base = Number.parseInt(hex.slice(1), 16);
-      const baseRgb = [(base >> 16) & 255, (base >> 8) & 255, base & 255];
-      const gains =
-        light === "warm"
-          ? [1.14, 1, 0.78]
-          : light === "cool"
-            ? [0.82, 0.98, 1.16]
-            : [1, 1, 1];
-      const srgbToLinear = (value: number) => {
-        const v = Math.min(1, Math.max(0, value / 255));
-        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-      };
-      const linearToSrgb = (value: number) => {
-        const v = Math.min(1, Math.max(0, value));
-        return (
-          (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255
-        );
-      };
-      const clamp = (value: number) =>
-        Math.max(0, Math.min(255, Math.round(value)));
-      const grain = (x: number, y: number, seed: number) => {
-        const value =
-          Math.sin(x * 12.9898 + y * 78.233 + seed * 37.719) * 43758.5453;
-        return value - Math.floor(value);
-      };
-      const applyCast = (rgb: number[]) => {
-        const linear = rgb.map(
-          (value, index) => srgbToLinear(value) * (gains[index] ?? 1),
-        );
-        return [
-          clamp(linearToSrgb(linear[0] ?? 0)),
-          clamp(linearToSrgb(linear[1] ?? 0)),
-          clamp(linearToSrgb(linear[2] ?? 0)),
-        ];
-      };
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("2d canvas unavailable");
-      const image = context.createImageData(width, height);
-      const background = [214, 212, 206];
-      for (let y = 0; y < height; y += 1) {
-        for (let x = 0; x < width; x += 1) {
-          const inYarn = ((x - 168) / 104) ** 2 + ((y - 122) / 82) ** 2 <= 1;
-          let rgb: number[];
-          if (inYarn) {
-            const phase =
-              y * 1.05 + 0.28 * Math.sin(x * 0.085 + 0.4) + x * 0.06;
-            const strand = Math.sin(phase);
-            const value = grain(x, y, 3);
-            const factor =
-              strand < -0.52
-                ? 0.56 + 0.12 * value
-                : strand > 0.8
-                  ? 1.04 + 0.06 * value
-                  : 0.95 + 0.1 * value;
-            rgb = baseRgb.map((channel) => (channel ?? 0) * factor);
-            const sheen = grain(x, y, 11);
-            if (sheen > 0.935) {
-              const mix = 0.35 + 0.45 * grain(x, y, 12);
-              rgb = rgb.map((channel) => channel + (255 - channel) * mix);
-            } else if (sheen > 0.9) {
-              rgb = rgb.map(
-                (channel, index) =>
-                  channel + ([250, 246, 238][index]! - channel) * 0.22,
-              );
-            }
-          } else if (y > 190) {
-            const value = 0.88 + 0.16 * grain(x * 0.1, y * 0.9, 32);
-            rgb = [132 * value, 90 * value, 55 * value];
-          } else if (x > 285) {
-            const value = grain(x, y, 33) * 8 - 4;
-            rgb = [56 + value, 88 + value, 126 + value];
-          } else if (x < 105 && y > 110) {
-            const value = grain(x, y, 35) * 6 - 3;
-            rgb = [201 + value, 146 + value, 112 + value];
-          } else if (y < 26 && x > 70 && x < 290) {
-            const value = grain(x, y, 36) * 4 - 2;
-            rgb = [48 + value, 50 + value, 56 + value];
-          } else {
-            const value = grain(x, y, 37) * 8 - 4;
-            rgb = [
-              background[0]! + value,
-              background[1]! + value,
-              background[2]! + value,
-            ];
-          }
-          const casted = applyCast(rgb);
-          const offset = (y * width + x) * 4;
-          image.data[offset] = casted[0] ?? 0;
-          image.data[offset + 1] = casted[1] ?? 0;
-          image.data[offset + 2] = casted[2] ?? 0;
-          image.data[offset + 3] = 255;
-        }
-      }
-      context.putImageData(image, 0, 0);
-      return (canvas.toDataURL("image/png").split(",")[1] ?? "").trim();
-    },
-    { baseHex, cast },
-  );
-  return Buffer.from(base64, "base64");
-}
-
 /**
  * Fake live camera feed for the yarn scanner: a canvas stream showing a
  * centered textured yarn hank on a busy table with two alternating exposures.
@@ -1846,7 +1733,6 @@ test("a deleted master waits in the shared Recycle bin without a firm label and 
   const binRow = registerRows(page).filter({ hasText: "Bin test color" });
   await expect(binRow).toHaveCount(1);
   await expect(binRow).toContainText("Color");
-  await expect(binRow).toContainText("Master record");
   // Masters are shared across firms, so the row carries no firm label.
   await expect(binRow).not.toContainText("Kataria Syntex");
   await expect(binRow).not.toContainText("Second test company");

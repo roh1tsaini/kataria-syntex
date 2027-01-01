@@ -561,7 +561,11 @@ export function PickerField({
           aria-required={required ? "true" : undefined}
           aria-invalid={error ? true : undefined}
           data-layout="field"
-          data-placeholder={selected || optional ? undefined : ""}
+          data-placeholder={
+            selected || (optional && (placeholder ?? clearLabel) === clearLabel)
+              ? undefined
+              : ""
+          }
           className={cn(SELECT_TRIGGER_CLASS, "w-full text-left")}
           disabled={disabled}
           onClick={() => handleOpenChange(true)}

@@ -9,16 +9,14 @@ import {
   type SVGProps,
 } from "react";
 import { createPortal } from "react-dom";
-import { Ellipsis, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
 import { warmLater } from "@/lib/warm-code";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { usePhoneFab } from "@/ui/hooks/use-phone-fab";
-import { Button } from "./ui/button";
 import { DotsButton } from "@/ui/components/dots-button";
 import { LazyLoadBoundary } from "./ui/lazy-boundary";
-import { Spinner } from "./ui/spinner";
 import { useTooltip } from "./ui/tooltip";
 
 let moreMenuOverlayLoaded = false;

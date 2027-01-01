@@ -66,3 +66,6 @@ sales.pdf
 label.pdf
 
 # Demos & scratch prototypes
+
+# Live preview on the agent machine: its settings, build and data
+/.preview/

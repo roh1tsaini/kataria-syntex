@@ -6,7 +6,6 @@ import {
   normalizeMasterNameKey,
 } from "./masters";
 import { firmFromMaster } from "./challan-view";
-import type { MasterRecord } from "./masters";
 
 describe("company master details", () => {
   test("normalizes multiple phones and has no separate mobile field", () => {

@@ -17,13 +17,6 @@
   }
 }
 
-/* The send form's own fields: a card on phone, one plain line on PC. */
-.jw-send-top {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
 .jw-row-actions-group {
   display: inline-flex;
   align-items: center;
@@ -34,10 +27,6 @@
 
 .jw-bad-ink {
   color: var(--destructive);
-}
-
-.jw-ok-ink {
-  color: var(--success);
 }
 
 /* ── Bulk selection bar ─────────────────────────────────────────────────────── */
@@ -165,45 +154,6 @@ div.jw-reject-check {
   font-weight: 600;
 }
 
-.jw-send-header {
-  display: grid;
-  grid-template-columns:
-    minmax(0, 14rem) minmax(0, 11rem) minmax(0, 1fr)
-    minmax(0, 1fr);
-  gap: var(--space-grid);
-  align-items: start;
-}
-
-@container work-page (inline-size < 42rem) {
-  .jw-send-header {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (width < 768px) {
-  .jw-send-header {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.jw-lot-card {
-  display: grid;
-  gap: var(--space-3);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--card);
-  padding: var(--space-4);
-  min-width: 0;
-}
-
-.jw-lot-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-}
-
 .jw-lot-meta-list {
   display: flex;
   flex-wrap: wrap;
@@ -223,18 +173,6 @@ div.jw-reject-check {
   padding: 2px var(--space-2-5);
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
-}
-
-.jw-lot-progress {
-  font-size: var(--text-body);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.jw-lot-progress-sub {
-  color: var(--muted-foreground);
-  font-weight: 400;
-  font-size: var(--text-meta);
 }
 
 /* ── Return sheet ───────────────────────────────────────────────────────────── */

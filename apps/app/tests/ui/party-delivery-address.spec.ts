@@ -184,7 +184,7 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
     /^150\/48$/,
     isMobile,
   );
-  await yarn.getByRole("textbox", { name: /^Lot, / }).fill("KS-ADDR-1");
+  await yarn.getByRole("textbox", { name: /^Lot number, / }).fill("KS-ADDR-1");
   await yarn.locator('input[data-dc-field="cones"]').fill("10");
   await yarn.locator('input[data-dc-field="grossKg"]').fill("10");
   await page.getByRole("button", { name: "Save challan", exact: true }).click();

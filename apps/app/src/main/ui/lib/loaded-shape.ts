@@ -11,7 +11,7 @@ import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
  */
 const STORAGE_KEY = "loaded-shape";
 
-export type LoadedLabel = { id: string; label: string };
+type LoadedLabel = { id: string; label: string };
 
 type LoadedShape = {
   /** The company the shapes below are read and written for. */
@@ -178,7 +178,7 @@ export function loadedLabels(list: string): readonly LoadedLabel[] {
   return read().labels[keyOf(list)] ?? [];
 }
 
-export function clearLoadedShape() {
+function clearLoadedShape() {
   shape = { company: "", companyName: "", rows: {}, heights: {}, labels: {} };
   try {
     localStorage.removeItem(STORAGE_KEY);

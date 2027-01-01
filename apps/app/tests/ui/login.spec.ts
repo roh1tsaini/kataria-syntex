@@ -220,12 +220,16 @@ test("wide QR waits for the Turnstile token before it starts a sign-in", async (
   ).toBeVisible();
   // The Dev mode build skips the browser challenge and starts at once.
   if ((await page.locator(".auth-split-qr .auth-challenge").count()) === 0) {
-    await expect(page.locator(".auth-split-qr .qr-code-frame")).toBeVisible();
+    await expect(
+      page.locator(".auth-split-qr .qr-code-frame:not([data-waiting])"),
+    ).toBeVisible();
     expect(startBodies).toEqual([{}]);
     return;
   }
   // No token yet: the panel waits with no request and no QR frame.
-  await expect(page.locator(".auth-split-qr .qr-code-frame")).toHaveCount(0);
+  await expect(
+    page.locator(".auth-split-qr .qr-code-frame[data-waiting]"),
+  ).toBeVisible();
   await expect(
     page.locator(".auth-split-qr").getByText("Starting…", { exact: true }),
   ).toBeVisible();
@@ -239,8 +243,30 @@ test("wide QR waits for the Turnstile token before it starts a sign-in", async (
     if (!callbacks?.length) throw new Error("Missing Turnstile callback");
     for (const callback of callbacks) callback("qr-token");
   });
-  await expect(page.locator(".auth-split-qr .qr-code-frame")).toBeVisible();
+  await expect(
+    page.locator(".auth-split-qr .qr-code-frame:not([data-waiting])"),
+  ).toBeVisible();
   expect(startBodies).toEqual([{ turnstileToken: "qr-token" }]);
+});
+
+test("a QR sign-in that cannot start waits for a tap", async ({ page }) => {
+  test.skip(!wide(page), "Wide layout only");
+  await guest(page);
+  let starts = 0;
+  await page.route("**/api/auth/qr/start", async (route) => {
+    starts += 1;
+    if (starts === 1) await route.abort();
+    else await route.fallback();
+  });
+  await page.goto("/auth");
+  const side = page.locator(".auth-split-qr");
+  const retry = side.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(starts).toBe(1);
+  await retry.click();
+  await expect(page.getByText(DEV_LOGIN.code, { exact: true })).toBeVisible();
+  expect(starts).toBe(2);
 });
 
 test("a rejected code keeps the entry and starts no new request", async ({

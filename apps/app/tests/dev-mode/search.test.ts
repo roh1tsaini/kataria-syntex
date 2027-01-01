@@ -383,7 +383,7 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
       entity: "color_recipe",
       id: created.item.id,
       title: "300 LICHI · RED",
-      description: "No note",
+      description: "",
       companyName: null,
       purgeAt: expect.any(String),
       swatchHex: "#123abc",

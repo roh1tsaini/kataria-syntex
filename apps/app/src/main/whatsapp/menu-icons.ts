@@ -6,7 +6,7 @@
 import { WHATSAPP_MARK } from "../lib/whatsapp-mark";
 import type { WhatsAppMenuIconName } from "../../../electron/whatsapp/types";
 
-export type MenuIconNode = readonly [string, Record<string, string>];
+type MenuIconNode = readonly [string, Record<string, string>];
 
 export const MENU_ICONS: Record<WhatsAppMenuIconName, readonly MenuIconNode[]> =
   {

@@ -87,7 +87,7 @@ export function lotTitleText(
 }
 
 /** Formats cones primary, kg secondary. Returns null when both are unknown. */
-export function formatQtyPair(
+function formatQtyPair(
   cones: number | null | undefined,
   kg: number | null | undefined,
 ): string | null {

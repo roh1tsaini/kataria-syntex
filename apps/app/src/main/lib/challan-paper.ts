@@ -17,10 +17,7 @@ export async function challanPaper(
   record: PaperRecord,
   options: { triplicate?: boolean } = {},
 ): Promise<PdfFile> {
-  const { challanRecordPdf, jobWorkRecordPdf } = await loadPrint();
-  return record.kind === "job_work"
-    ? jobWorkRecordPdf(record, options)
-    : challanRecordPdf(record, options);
+  return (await loadPrint()).recordPdf(record, options);
 }
 
 /** For `warmLater`: what draws a paper, ready before the first one opens. */

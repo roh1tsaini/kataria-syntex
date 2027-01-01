@@ -85,8 +85,7 @@
   inset-block: var(--calculator-phone-header-h) 0;
   inset-inline: 0;
   border-top: var(--border-w) solid var(--border);
-  border-radius: var(--radius-overlay) var(--radius-overlay) var(--radius-none)
-    var(--radius-none);
+  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
   background: var(--background);
   content: "";
   pointer-events: none;

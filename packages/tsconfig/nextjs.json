@@ -3,6 +3,9 @@
   "display": "Next.js",
   "extends": "./base.json",
   "compilerOptions": {
+    // The website is not checked for unused names yet.
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
     "plugins": [{ "name": "next" }]
   }
 }

@@ -5,6 +5,7 @@ import {
   searchResponseSchema,
   type SearchResponse,
 } from "@kataria-syntex/shared";
+import { fmtDay } from "@kataria-syntex/shared/format";
 import { registerWords } from "../../src/server/lib/register-read.ts";
 import { masterMatches } from "./masters.ts";
 import type { DevRecords } from "./records.ts";
@@ -72,11 +73,11 @@ export function devSearchApi({
           subtitle: [
             o.partyName,
             [o.denier, o.colorName].filter(Boolean).join(" "),
-            o.date,
+            fmtDay(o.date),
           ]
             .filter(Boolean)
             .join(" · "),
-          badge: o.status,
+          badge: `${o.status[0].toUpperCase()}${o.status.slice(1)}`,
           href: `/orders?task=detail:${o.id}`,
         }));
     if (company && allowed("challans")) {
@@ -109,7 +110,8 @@ export function devSearchApi({
           category: "challans",
           title: r.challanNo,
           subtitle:
-            [r.partyName, r.date].filter(Boolean).join(" · ") || undefined,
+            [r.partyName, fmtDay(r.date)].filter(Boolean).join(" · ") ||
+            undefined,
           badge: r.typeName,
           href: `/challans?task=view:${r.id}`,
         }));

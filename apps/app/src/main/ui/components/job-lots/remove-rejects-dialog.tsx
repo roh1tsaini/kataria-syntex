@@ -26,6 +26,8 @@ import {
 } from "@/ui/components/ui/dialog";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { lotColorText, lotLabel, parseOptionalWhole } from "./job-work-format";
 import "./job-lots.css";
 
@@ -39,20 +41,21 @@ export function RemoveRejectsDialog({
   onClose: () => void;
 }) {
   const [conesText, setConesText] = useState(String(item.availableCones));
+  const [invalid, setInvalid] = useState(false);
   const [saving, setSaving] = useState(false);
+  usePendingSaveGuard(saving);
   const [saveOnce] = useState(createSaveOnce);
   const inputId = useId();
 
   const handleRemove = async () => {
     if (saving) return;
     const count = parseOptionalWhole(conesText);
-    if (count === null || Number.isNaN(count) || count <= 0) {
-      toast.error("Enter a whole number of cones above zero");
-      return;
-    }
-    if (count > item.availableCones) {
-      toast.error(
-        `Only ${fmtInt(item.availableCones)} rejected ${item.availableCones === 1 ? "cone" : "cones"} left`,
+    if (!count || count > item.availableCones) {
+      setInvalid(true);
+      notifyFormErrors(
+        count && count > item.availableCones
+          ? `Only ${fmtInt(item.availableCones)} rejected ${item.availableCones === 1 ? "cone" : "cones"} left.`
+          : "Enter a whole number of cones above zero.",
       );
       return;
     }
@@ -122,8 +125,17 @@ export function RemoveRejectsDialog({
             {fmtInt(item.availableCones)} available
           </DialogDescription>
         </DialogHeader>
-        <div className="jw-return-body">
-          <Field>
+        <form
+          id={`${inputId}-form`}
+          noValidate
+          className="jw-return-body"
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void handleRemove();
+          }}
+        >
+          <Field data-invalid={invalid || undefined}>
             <FieldLabel htmlFor={inputId} required>
               Cones sold or thrown away
             </FieldLabel>
@@ -131,13 +143,20 @@ export function RemoveRejectsDialog({
               id={inputId}
               type="text"
               inputMode="numeric"
+              enterKeyHint="done"
+              maxLength={24}
+              required
+              aria-invalid={invalid || undefined}
               value={conesText}
               disabled={saving}
               className="tabular-nums"
-              onChange={(event) => setConesText(event.target.value)}
+              onChange={(event) => {
+                setConesText(event.target.value);
+                setInvalid(false);
+              }}
             />
           </Field>
-        </div>
+        </form>
         <DialogFooter>
           <Button
             type="button"
@@ -148,10 +167,10 @@ export function RemoveRejectsDialog({
             Cancel
           </Button>
           <LoadingButton
-            type="button"
+            type="submit"
+            form={`${inputId}-form`}
             variant="destructive-solid"
             loading={saving}
-            onClick={() => void handleRemove()}
           >
             <Trash aria-hidden />
             Remove

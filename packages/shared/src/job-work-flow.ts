@@ -19,7 +19,9 @@ import { tareItemSnapshotSchema } from "./tare-item";
 import {
   PACK_TYPES,
   boxNetKg,
+  MAX_CHALLAN_BOXES,
   MAX_CHALLAN_START_NUMBER,
+  MAX_JOB_WORK_LOTS,
   MAX_CHALLAN_TYPE_NAME_LENGTH,
   MAX_OPERATION_NUMBER_LENGTH,
 } from "./challan-core";
@@ -114,7 +116,7 @@ export const jobWorkLotInputSchema = object({
   colorLabel: text(120).default(""),
   allocations: array(jobWorkAllocationSchema).max(100).default([]),
   redyeOf: array(jobWorkRedyeRefSchema).max(50).default([]),
-  boxes: array(jobWorkBoxSchema).min(1).max(100),
+  boxes: array(jobWorkBoxSchema).min(1).max(MAX_CHALLAN_BOXES),
 });
 export type JobWorkLotInput = ZodInfer<typeof jobWorkLotInputSchema>;
 
@@ -130,7 +132,7 @@ export const jobWorkFieldsSchema = object({
   /** The firm's own challan type; needed whenever a challan is made. */
   typeId: id.nullable().default(null),
   tareItems: array(tareItemSnapshotSchema).max(50).default([]),
-  lots: array(jobWorkLotInputSchema).min(1).max(50),
+  lots: array(jobWorkLotInputSchema).min(1).max(MAX_JOB_WORK_LOTS),
 }).superRefine((value, ctx) => {
   if (value.makeChallan && !value.typeId) {
     ctx.addIssue({
@@ -190,7 +192,6 @@ export const jobWorkFieldsSchema = object({
     });
   });
 });
-export type JobWorkFields = ZodInfer<typeof jobWorkFieldsSchema>;
 
 /**
  * A number typed in the heading: the running number alone, never the prefix.

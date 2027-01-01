@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { getColumns } from "drizzle-orm";
-import { challanSaveSchema } from "@kataria-syntex/shared/challan";
-import { OperationError } from "../lib/stock-operation";
 import {
   createColorRecipe,
   deleteColorRecipe,
@@ -11,142 +9,10 @@ import {
   restoreColorRecipe,
   updateColorRecipe,
 } from "../modules/color-recipes";
-import { fixtureAuth, writeAuthority } from "./auth-fixture";
+import { fixtureAuth } from "./auth-fixture";
 import { operationRecords } from "./schema";
 
 type Row = Record<string, string | number | null>;
-type Step = {
-  query: RegExp;
-  row?: Row;
-  rows?: Row[];
-  fail?: boolean;
-  inspect?: (query: string) => void;
-};
-
-/**
- * Names the selected columns the way the driver reports them. A subquery in the
- * select list carries its own `from` and commas, so the list ends at the first
- * `from` outside any parentheses.
- */
-function selectedFields(query: string): string[] {
-  const start = /^select /i.exec(query)?.[0].length ?? 0;
-  const fields: string[] = [];
-  let depth = 0;
-  let field = "";
-  for (let index = start; index < query.length; index++) {
-    const character = query[index] ?? "";
-    if (depth === 0 && query.slice(index, index + 6).toLowerCase() === " from ")
-      break;
-    if (character === "(") depth++;
-    if (character === ")") depth--;
-    if (depth === 0 && character === ",") {
-      fields.push(field.trim());
-      field = "";
-      continue;
-    }
-    field += character;
-  }
-  fields.push(field.trim());
-  return fields.map(
-    (text) =>
-      / as `([^`]+)`$/i.exec(text)?.[1] ??
-      [...text.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ??
-      text,
-  );
-}
-
-function database(steps: Step[]) {
-  let cursor = 0;
-  const queries: string[] = [];
-  const client = connect({
-    host: "database.example.invalid",
-    username: "test",
-    password: "test",
-    database: "test",
-    fetch: async (_url, init) => {
-      const body: unknown = JSON.parse(String(init?.body ?? "{}"));
-      if (
-        !body ||
-        typeof body !== "object" ||
-        !("query" in body) ||
-        typeof body.query !== "string"
-      ) {
-        throw new Error("invalid_test_request");
-      }
-      queries.push(body.query);
-      const step = steps[cursor++];
-      if (!step) {
-        throw new Error(`Unexpected query #${cursor}: ${body.query}`);
-      }
-      if (!step.query.test(body.query))
-        console.log(
-          "DBG",
-          cursor,
-          String(step.query).slice(0, 60),
-          "GOT",
-          body.query.slice(0, 110),
-        );
-      expect(body.query).toMatch(step.query);
-      if (steps[0]?.query.test("BEGIN") && cursor > 1) {
-        expect(init?.headers?.["TiDB-Session"]).toBe("ops-test-session");
-      }
-      step.inspect?.(body.query);
-      const resultRows = step.rows ?? (step.row ? [step.row] : []);
-      const fields = selectedFields(body.query);
-      return Response.json(
-        step.fail
-          ? { code: "1105", message: "Simulated database error" }
-          : {
-              rows: resultRows.map((row) =>
-                fields.map((field) =>
-                  row[field] === undefined || row[field] === null
-                    ? null
-                    : String(row[field]),
-                ),
-              ),
-              types: fields.map((name) => ({
-                name,
-                type:
-                  typeof resultRows[0]?.[name] === "number"
-                    ? "DOUBLE"
-                    : "VARCHAR",
-              })),
-              rowsAffected: 1,
-            },
-        {
-          status: step.fail ? 400 : 200,
-          headers: { "TiDB-Session": "ops-test-session" },
-        },
-      );
-    },
-  });
-  return {
-    db: drizzle({ client }),
-    queries,
-    done: () => expect(cursor).toBe(steps.length),
-  };
-}
-
-function stockOpPending(scope: string, requestId: string): Step[] {
-  return [
-    {
-      query: /^select .* from `stock_operations`.*for update$/,
-    },
-    {
-      query: /^insert into `stock_operations`/,
-      inspect: (query) => {
-        expect(query).toContain(requestId);
-        expect(query).toContain(scope);
-      },
-    },
-  ];
-}
-
-const begin: Step = { query: /^BEGIN$/ };
-const commit: Step = { query: /^COMMIT$/ };
-const historyInsert: Step = { query: /^insert into `change_history`/ };
-const rollback: Step = { query: /^ROLLBACK$/ };
-
 const auth = fixtureAuth("staff-1");
 
 type ProjectionField = {
@@ -381,12 +247,6 @@ function colorRecipeMockDatabase(options: {
   });
   return { db: drizzle({ client }), queries };
 }
-
-const companyId = "comp-1";
-const opRef = {
-  id: "11111111-1111-4111-8111-111111111111",
-  createdAt: new Date().toISOString(),
-};
 
 describe("TiDB operation register transactions", () => {
   test("operation_records requires a company_id", () => {

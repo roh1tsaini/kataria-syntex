@@ -34,7 +34,7 @@ const COVERAGE_FLAGS = [
 ];
 
 /** `bun test` arguments for one run. */
-export function testArgs(coverage: boolean): string[] {
+function testArgs(coverage: boolean): string[] {
   return [
     "test",
     ...(coverage ? COVERAGE_FLAGS : []),

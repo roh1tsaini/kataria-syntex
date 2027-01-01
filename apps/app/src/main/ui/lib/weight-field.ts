@@ -34,8 +34,8 @@ export function parseWeightField(text: string): number | null {
   return value === null || Number.isNaN(value) ? null : roundKg(value);
 }
 
-/** Packing tare as it is saved: blank stays blank. */
-export const packingTareToSave = (text: string): string =>
+/** A typed weight as it is saved: blank stays blank. */
+export const weightToSave = (text: string): string =>
   text.trim() ? formatKgInput(parseWeightField(text) ?? 0) : "";
 
 /** One typed row weighed: valid cones, gross once typed, tare and net. */
@@ -66,6 +66,59 @@ export function computeBoxMetrics(
     negativeNet: netKg !== null && netKg < 0,
     tare,
   };
+}
+
+export type BoxErrors = {
+  cones?: string;
+  grossKg?: string;
+  packingTareKg?: string;
+  netKg?: string;
+};
+
+const MAX_COUNT = 1_000_000;
+const MAX_KG = 100_000_000;
+
+/** What is wrong with a typed whole number, if anything. */
+export function wholeNumberError(
+  text: string,
+  unit: string,
+): string | undefined {
+  const value = parseNumberField(text);
+  if (value === null) return undefined;
+  if (!Number.isInteger(value) || value < 0)
+    return `Enter a whole number of ${unit}.`;
+  return value > MAX_COUNT ? `Too many ${unit} for one row.` : undefined;
+}
+
+/**
+ * What stops one typed box from saving. Every challan weighs its boxes; job
+ * work may send cones without a weight.
+ */
+export function boxErrors(
+  box: WeighedRow,
+  tareItems: readonly TareItemSnapshot[],
+  weight: "required" | "optional",
+): BoxErrors {
+  const issues: BoxErrors = {};
+  const metrics = computeBoxMetrics(box, tareItems);
+  const typed = box.grossKg.trim() !== "";
+  const cones = wholeNumberError(box.cones, "cones");
+  if (cones) issues.cones = cones;
+  if (isTooPreciseWeight(box.grossKg)) issues.grossKg = weightPrecisionError();
+  else if (metrics.grossKg !== null && metrics.grossKg > MAX_KG)
+    issues.grossKg = "This weight is too large.";
+  else if (
+    (typed || weight === "required") &&
+    (metrics.grossKg === null || metrics.grossKg <= 0)
+  )
+    issues.grossKg = "Enter a weight above zero.";
+  else if (!typed && !cones && metrics.cones === 0)
+    issues.cones = "Enter cones or a weight above zero.";
+  const packing = packingTareError(box.packingTareKg);
+  if (packing) issues.packingTareKg = packing;
+  if (!issues.grossKg && metrics.netKg !== null && metrics.netKg <= 0)
+    issues.netKg = "Net weight must be above zero.";
+  return issues;
 }
 
 /** What is wrong with a typed packing tare, if anything. */

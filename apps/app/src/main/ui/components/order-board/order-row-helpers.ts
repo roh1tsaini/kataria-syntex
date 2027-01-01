@@ -1,4 +1,4 @@
-import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import {
   UNCOUNTED_RETURN_LABEL,
   type OrderRowProgress,
@@ -7,7 +7,7 @@ import {
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 
-export type BoardLaneId = "to_send" | "at_worker" | "ready";
+type BoardLaneId = "to_send" | "at_worker" | "ready";
 
 type OrderRowStageDef = {
   id: OrderRowStage;
@@ -122,7 +122,7 @@ function formatConeLabel(cones: number): string {
   return `${fmtInt(rounded)} ${rounded === 1 ? "cone" : "cones"}`;
 }
 
-export type BoardCardQty = {
+type BoardCardQty = {
   primary: string;
   secondary: string | null;
   rejected: string | null;

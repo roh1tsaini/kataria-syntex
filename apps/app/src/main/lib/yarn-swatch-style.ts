@@ -1,100 +1,49 @@
 import type { CSSProperties } from "react";
 
 /**
- * Pure wound-yarn swatch styling shared by the YarnSwatch component and its
- * unit tests. The runtime color is recipe data; the cylinder shading comes
- * from a repeating linear gradient built per row, matching the public shade
- * card texture (`apps/web/src/components/shade/woven.ts`).
+ * The strands of a wound-yarn swatch, drawn like the public shade card
+ * (`apps/web/src/components/shade/woven.ts`) from one saved `#rrggbb` color.
  */
 
 const ROW_JITTER = [0.05, -0.03, 0.015, -0.055, 0.03, -0.02, 0.04, -0.015];
 
-/** Cylinder profile within one strand: crown highlight to pressed groove. */
-const PROFILE: ReadonlyArray<readonly [number, number]> = [
+/** Shading across one strand: crown highlight to pressed groove. */
+const PROFILE = [
   [0, 0.3],
   [0.1, 0.22],
   [0.36, 0],
   [0.62, -0.1],
   [0.85, -0.26],
   [1, -0.38],
-];
-
-const FALLBACK_HEX = "#808080";
-/** Same 5px strand height the public shade-card wall tiles use. */
-export const DEFAULT_YARN_ROW_HEIGHT = 5;
+] as const;
 
 const cache = new Map<string, CSSProperties>();
 
-function normalizeHex(hex: string): string {
-  const raw = hex.trim().replace(/^#/, "");
-  const full =
-    raw.length === 3
-      ? raw
-          .split("")
-          .map((char) => char + char)
-          .join("")
-      : raw;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return FALLBACK_HEX;
-  return `#${full.toLowerCase()}`;
-}
-
-function parseHex(hex: string): [number, number, number] {
-  const int = Number.parseInt(normalizeHex(hex).slice(1), 16);
-  return [(int >> 16) & 255, (int >> 8) & 255, int & 255];
-}
-
-function toRgb(r: number, g: number, b: number): string {
-  const clamped = (value: number) =>
-    Math.round(Math.min(255, Math.max(0, value)));
-  return `rgb(${clamped(r)} ${clamped(g)} ${clamped(b)})`;
-}
-
 /** amount > 0 lightens toward white, amount < 0 darkens toward black. */
 function shift(hex: string, amount: number): string {
-  const [r, g, b] = parseHex(hex);
+  const int = Number.parseInt(hex.slice(1), 16);
   const target = amount >= 0 ? 255 : 0;
-  const t = Math.abs(amount);
-  return toRgb(
-    r + (target - r) * t,
-    g + (target - g) * t,
-    b + (target - b) * t,
+  const channels = [(int >> 16) & 255, (int >> 8) & 255, int & 255].map(
+    (value) => Math.round(value + (target - value) * Math.abs(amount)),
   );
+  return `rgb(${channels.join(" ")})`;
 }
 
-const format = (value: number) => String(Number(value.toFixed(2)));
-
-export function yarnSwatchStyle(
-  hex: string,
-  rowHeight: number = DEFAULT_YARN_ROW_HEIGHT,
-): CSSProperties {
-  const color = normalizeHex(hex);
-  const height =
-    Number.isFinite(rowHeight) && rowHeight > 0
-      ? rowHeight
-      : DEFAULT_YARN_ROW_HEIGHT;
-  const key = `${color}|${height}`;
+export function yarnSwatchStyle(hex: string, rowHeight = 5): CSSProperties {
+  const key = `${hex}|${rowHeight}`;
   const cached = cache.get(key);
   if (cached) return cached;
-  const stops: string[] = [];
-  for (let row = 0; row < ROW_JITTER.length; row += 1) {
-    const jitter = ROW_JITTER[row] ?? 0;
-    const at = (fraction: number) => {
-      const px = row * height + fraction * height;
-      return px === 0 ? "0" : `${format(px)}px`;
-    };
-    for (const [fraction, amount] of PROFILE) {
-      stops.push(`${shift(color, amount + jitter)} ${at(fraction)}`);
-    }
-  }
-  const strands = `repeating-linear-gradient(180deg, ${stops.join(", ")})`;
-  const result = {
-    backgroundColor: color,
-    "--yarn-strands": strands,
+  const stops = ROW_JITTER.flatMap((jitter, row) =>
+    PROFILE.map(
+      ([at, amount]) =>
+        `${shift(hex, amount + jitter)} ${Number(((row + at) * rowHeight).toFixed(2))}px`,
+    ),
+  );
+  const style = {
+    backgroundColor: hex,
+    "--yarn-strands": `repeating-linear-gradient(180deg, ${stops.join(", ")})`,
   } as CSSProperties;
-  if (cache.size >= 256) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
-  }
-  cache.set(key, result);
-  return result;
+  if (cache.size >= 256) cache.clear();
+  cache.set(key, style);
+  return style;
 }

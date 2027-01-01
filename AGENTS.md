@@ -62,6 +62,7 @@ Read [WORKING-RULES.md](WORKING-RULES.md) first: it wins over this file, and Roh
 ### 1.5 Machines
 
 - Bun only, never npm, pnpm or yarn. Rohit's PC runs Windows 11 and Node 24.
+- Rohit watches the app through a live preview of this folder on the agent machine. Its settings and data are in `.preview/`, outside git, and it uses port 1421: never point a test at it or write to its data, and turn it back on after pausing it.
 - The agent machine is a small Linux VM with little disk: install only what the task needs, clear build output and downloads afterwards, keep the Playwright browser, and ask before a download over 1 GB.
 
 ## 2. Repo map

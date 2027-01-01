@@ -1,4 +1,5 @@
 import { useId, type Key, type ReactNode } from "react";
+import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 import "./record-view.css";
@@ -9,9 +10,12 @@ import "./record-view.css";
  * window's title already names the record, so nothing here repeats it.
  */
 
+const isBlank = (value: ReactNode) =>
+  value === "" || value === null || value === undefined || value === false;
+
 export type RecordFact = {
   label: string;
-  /** Leave a fact out of the list when it has no value. */
+  /** A fact without a value is not shown. */
   value: ReactNode;
   /** Takes the whole row: an address, a note, printed terms. */
   wide?: boolean;
@@ -20,10 +24,11 @@ export type RecordFact = {
 };
 
 export function RecordFacts({ facts }: { facts: readonly RecordFact[] }) {
-  if (!facts.length) return null;
+  const shown = facts.filter((fact) => !isBlank(fact.value));
+  if (!shown.length) return null;
   return (
     <dl className="record-card record-facts">
-      {facts.map((fact) => (
+      {shown.map((fact) => (
         <div
           key={fact.label}
           data-wide={fact.wide || undefined}
@@ -37,7 +42,7 @@ export function RecordFacts({ facts }: { facts: readonly RecordFact[] }) {
   );
 }
 
-export type RecordFigure = {
+type RecordFigure = {
   label: string;
   value: ReactNode;
   unit?: string;
@@ -45,6 +50,84 @@ export type RecordFigure = {
   sub?: ReactNode;
   tone?: "danger" | "muted";
 };
+
+/** Cones with their weight under them, or the weight alone. Nothing entered at
+ *  all reads "-", and `tone` shows only above zero. */
+export function quantityFigure(
+  label: string,
+  cones: number | null,
+  kg: number | null,
+  tone?: RecordFigure["tone"],
+): RecordFigure {
+  if (cones)
+    return {
+      label,
+      value: fmtInt(cones),
+      sub: kg ? `${fmtKg(kg)} kg` : undefined,
+      tone,
+    };
+  if (kg) return { label, value: fmtKg(kg), unit: "kg", tone };
+  const known = cones !== null || kg !== null;
+  return { label, value: known ? "0" : "-", tone: "muted" };
+}
+
+/** What came back good. A return nobody counted says so, never zero. */
+export function goodFigure({
+  hasReturn,
+  counted,
+  cones,
+  kg,
+}: {
+  hasReturn: boolean;
+  counted: boolean;
+  cones: number | null;
+  kg: number | null;
+}): RecordFigure {
+  const figure = quantityFigure("Good", hasReturn ? cones : 0, kg);
+  if (!hasReturn || counted) return figure;
+  if (!cones && !kg) return { ...figure, value: "Not counted" };
+  return {
+    ...figure,
+    sub: figure.sub ? `${figure.sub} · Not counted` : "Not counted",
+  };
+}
+
+/** The totals of a weighed challan or job work. */
+export function weightFigures({
+  netKg,
+  grossKg,
+  packingTareKg,
+  itemsKg,
+  boxes,
+  cones,
+}: {
+  netKg: number;
+  grossKg: number;
+  packingTareKg: number;
+  itemsKg: number;
+  boxes: number;
+  cones: number | null;
+}): RecordFigure[] {
+  const weight = (label: string, kg: number): RecordFigure => ({
+    label,
+    value: fmtKg(kg),
+    unit: "kg",
+    tone: kg === 0 ? "muted" : undefined,
+  });
+  return [
+    weight("Net weight", netKg),
+    weight("Gross", grossKg),
+    {
+      ...weight("Tare", packingTareKg + itemsKg),
+      sub:
+        packingTareKg > 0 && itemsKg > 0
+          ? `Packing ${fmtKg(packingTareKg)} + items ${fmtKg(itemsKg)}`
+          : undefined,
+    },
+    quantityFigure("Boxes", boxes, null),
+    quantityFigure("Cones", cones, null),
+  ];
+}
 
 /** The numbers that matter, each under its own label on one shared line. */
 export function RecordFigures({
@@ -121,8 +204,7 @@ export type RecordColumn<Row> = {
 
 /** Words such as "Not counted" already stand on their own. */
 function withUnit<Row>(column: RecordColumn<Row>, cell: ReactNode): ReactNode {
-  if (!column.phoneUnit || cell === "" || cell === null || cell === undefined)
-    return cell;
+  if (!column.phoneUnit || isBlank(cell)) return cell;
   return (
     <>
       {cell} {column.phoneUnit}
@@ -137,7 +219,6 @@ export function RecordTable<Row>({
   rows,
   rowKey,
   empty,
-  foot,
 }: {
   label: string;
   columns: readonly RecordColumn<Row>[];
@@ -145,8 +226,6 @@ export function RecordTable<Row>({
   rowKey: (row: Row) => Key;
   /** Said in place of the table when the record has none. */
   empty?: string;
-  /** Totals, one cell for each column that has one. */
-  foot?: Readonly<Record<string, ReactNode>>;
 }) {
   const phone = useFormFactor();
   if (!rows.length)
@@ -154,21 +233,15 @@ export function RecordTable<Row>({
   if (phone) {
     const at = (place: RecordColumn<Row>["phone"]) =>
       columns.filter((column) => (column.phone ?? "meta") === place);
+    const filled = (place: RecordColumn<Row>["phone"], row: Row) =>
+      at(place)
+        .map((column) => ({ column, cell: column.cell(row) }))
+        .filter(({ cell }) => !isBlank(cell));
     return (
       <ul className="record-card record-rows" aria-label={label}>
         {rows.map((row) => {
-          const meta = at("meta").flatMap((column) => {
-            const cell = column.cell(row);
-            return cell === null || cell === undefined || cell === ""
-              ? []
-              : [{ column, cell }];
-          });
-          const actions = at("actions").flatMap((column) => {
-            const cell = column.cell(row);
-            return cell === null || cell === undefined || cell === ""
-              ? []
-              : [{ column, cell }];
-          });
+          const meta = filled("meta", row);
+          const actions = filled("actions", row);
           return (
             <li key={rowKey(row)}>
               <span className="record-row-lead">
@@ -241,8 +314,7 @@ export function RecordTable<Row>({
             <tr key={rowKey(row)}>
               {columns.map((column) => {
                 const cell = column.cell(row);
-                const blank =
-                  cell === null || cell === undefined || cell === "";
+                const blank = isBlank(cell);
                 return (
                   <td
                     key={column.key}
@@ -257,21 +329,6 @@ export function RecordTable<Row>({
             </tr>
           ))}
         </tbody>
-        {foot && (
-          <tfoot>
-            <tr>
-              {columns.map((column) => (
-                <td
-                  key={column.key}
-                  className={cn(column.className)}
-                  data-numeric={column.numeric || undefined}
-                >
-                  {foot[column.key]}
-                </td>
-              ))}
-            </tr>
-          </tfoot>
-        )}
       </table>
     </div>
   );

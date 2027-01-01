@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import "./challan-summary.css";
 
-export type ChallanTotals = {
+type ChallanTotals = {
   boxes: number;
   cones: number;
   grossKg: number;

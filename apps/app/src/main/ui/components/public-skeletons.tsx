@@ -1,19 +1,15 @@
-import { Link } from "react-router-dom";
-import { Bot, Monitor, ShieldCheck } from "lucide-react";
+import type { ReactNode } from "react";
+import { Monitor } from "lucide-react";
+import { ApprovalFacts, DeviceRequest } from "@/ui/components/approval-facts";
+import { ApprovalScreen } from "@/ui/components/approval-screen";
 import { BrandLockup } from "@/ui/components/brand";
+import { CodeInput } from "@/ui/components/code-input";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
-import { BackButton } from "@/ui/components/icon-button";
-import { LeadTile } from "@/ui/components/lead-tile";
-import { Skeleton } from "@/ui/components/motion";
+import { Skeleton, TextBar } from "@/ui/components/motion";
 import { PhoneInputSkeleton } from "@/ui/components/phone-field";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/ui/components/ui/card";
+import { Card } from "@/ui/components/ui/card";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { readLoginMode } from "@/ui/lib/login-mode";
 import "@/ui/styles/auth.css";
@@ -70,40 +66,26 @@ export function AuthIdentifierSkeleton() {
         data-slot="sliding-choice-group"
         className="relative segmented-choice auth-identifier-switch"
       >
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-pressed={mode === "phone"}
-          data-choice-item=""
-          disabled
-        >
-          {mode === "phone" && (
-            <span
-              data-slot="sliding-choice-indicator"
-              aria-hidden="true"
-              className={STATIC_THUMB_CLASS}
-            />
-          )}
-          Phone number
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-pressed={mode === "email"}
-          data-choice-item=""
-          disabled
-        >
-          {mode === "email" && (
-            <span
-              data-slot="sliding-choice-indicator"
-              aria-hidden="true"
-              className={STATIC_THUMB_CLASS}
-            />
-          )}
-          Email
-        </Button>
+        {(["phone", "email"] as const).map((option) => (
+          <Button
+            key={option}
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={mode === option}
+            data-choice-item=""
+            disabled
+          >
+            {mode === option && (
+              <span
+                data-slot="sliding-choice-indicator"
+                aria-hidden="true"
+                className={STATIC_THUMB_CLASS}
+              />
+            )}
+            {option === "phone" ? "Phone number" : "Email"}
+          </Button>
+        ))}
       </div>
       <div className="flex w-full min-w-0 flex-col gap-(--space-stack)">
         <span className="text-(length:--text-body) leading-snug font-medium select-none">
@@ -119,12 +101,27 @@ export function AuthIdentifierSkeleton() {
   );
 }
 
+/** The QR side before its code: the same white square, name and line. */
+export function QrStarting() {
+  return (
+    <div className="auth-qr" role="status">
+      <div className="qr-code-frame" data-waiting>
+        <Spinner aria-label="Starting…" />
+      </div>
+      <div className="qr-code-details">
+        <span>Login code</span>
+        <p className="code-text">
+          <TextBar className="w-40" />
+        </p>
+      </div>
+      <p className="auth-waiting">Starting…</p>
+    </div>
+  );
+}
+
 /**
- * The sign-in loading frame. One screen for everyone: the brand row, the
- * card heading and the waiting block the loaded page paints while settings
- * load. Phone holds the single card; wide holds the unified split card, so
- * the handoff keeps the same geometry. No step tabs: the copy is the same
- * for everyone.
+ * The sign-in loading frame: the loaded page with its controls switched off,
+ * so nothing moves when the settings arrive.
  */
 export function AuthSkeleton() {
   const devMode = import.meta.env.MODE === "dev-mode";
@@ -139,13 +136,6 @@ export function AuthSkeleton() {
       </header>
       <div className="auth-form">
         <AuthIdentifierSkeleton />
-        {/* The page's own waiting block. The frame's `main` already announces
-         * the load, so this copy holds no second live region that would
-         * re-announce it. */}
-        <div className="auth-loading">
-          <Spinner aria-hidden />
-          <p>Loading sign-in settings…</p>
-        </div>
         <div className="auth-actions">
           <Button size="lg" className="auth-primary-action" disabled>
             Continue
@@ -184,10 +174,7 @@ export function AuthSkeleton() {
                       Scan with a device that is already signed in.
                     </p>
                   </header>
-                  <div className="auth-loading">
-                    <Spinner aria-hidden />
-                    <p>Starting…</p>
-                  </div>
+                  <QrStarting />
                 </div>
               </aside>
             </div>
@@ -200,106 +187,80 @@ export function AuthSkeleton() {
   );
 }
 
-export function ScanApproveSkeleton() {
+export const APPROVE_TITLE = "Sign in another device?";
+export const APPROVE_TEXT =
+  "Check the other device, then type the last 4 characters of its code.";
+export const CONNECT_TITLE = "Connect an AI app?";
+export const CONNECT_TEXT =
+  "It will be able to read, change and delete masters. Type the code from Settings, AI connections.";
+
+/** The code and button of an approval, waiting for what they approve. */
+function ApprovalFormSkeleton({
+  label,
+  length,
+  action,
+  children,
+}: {
+  label: string;
+  length: number;
+  action: string;
+  /** The facts that stand above the code. */
+  children: ReactNode;
+}) {
   return (
-    <main
-      role="status"
-      aria-label="Loading approval…"
-      className="approval-page"
-    >
-      <header className="public-page-header">
-        <div className="flex min-w-0 items-center gap-2">
-          {/* The real header leads with the Go home circle before the brand. */}
-          <BackButton
-            label="Go home"
-            render={<Link to="/" />}
-            nativeButton={false}
-          />
-          <BrandLockup />
-        </div>
-        <ThemeButtonSkeleton />
-      </header>
-      <div className="auth-body">
-        <div className="approval-frame">
-          <Card className="auth-card">
-            <CardHeader>
-              <LeadTile>
-                <ShieldCheck aria-hidden />
-              </LeadTile>
-              <CardTitle
-                role="heading"
-                aria-level={1}
-                className="auth-title mt-4"
-              >
-                Sign in another device?
-              </CardTitle>
-              <CardDescription>
-                Check the other device, then type the code from its screen.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {/* The waiting approval names the request's own facts, exactly
-               * as the loaded page holds them while the QR info loads: the
-               * labels are real, and only the two server-derived values
-               * wait as skeletons. */}
-              <dl aria-busy className="approval-details">
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted-foreground">Device</dt>
-                  <dd className="font-medium text-foreground">
-                    <Skeleton className="h-3 w-28 max-w-full" />
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted-foreground">Signs in as</dt>
-                  <dd className="font-medium text-foreground">
-                    <Skeleton className="h-3 w-20 max-w-full" />
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted-foreground">Expires</dt>
-                  <dd className="font-medium text-foreground">
-                    <Skeleton className="h-3 w-24 max-w-full" />
-                  </dd>
-                </div>
-              </dl>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </main>
+    <form>
+      {children}
+      <Field data-disabled>
+        <FieldLabel>{label}</FieldLabel>
+        <CodeInput
+          className={length === 4 ? "code-field-short" : undefined}
+          length={length}
+          value=""
+          aria-label={label}
+          disabled
+          onCode={() => {}}
+        />
+      </Field>
+      <Button size="lg" className="auth-primary-action" disabled>
+        {action}
+      </Button>
+    </form>
   );
 }
 
-/** The page an AI app opens, before its code and the app's details arrive. */
+/** The approval page before the session and the request are known. */
+export function ScanApproveSkeleton() {
+  return (
+    <ApprovalScreen
+      home
+      theme={<ThemeButtonSkeleton />}
+      title={APPROVE_TITLE}
+      text={APPROVE_TEXT}
+      loading="Loading approval…"
+    >
+      <ApprovalFormSkeleton
+        label="Last 4 characters"
+        length={4}
+        action="Approve device"
+      >
+        <DeviceRequest info={null} />
+      </ApprovalFormSkeleton>
+    </ApprovalScreen>
+  );
+}
+
+/** The page an AI app opens, before its code arrives. */
 export function ConnectAiSkeleton() {
   return (
-    <main role="status" aria-label="Loading…" className="approval-page">
-      <header className="public-page-header">
-        <BrandLockup />
-        <ThemeButtonSkeleton />
-      </header>
-      <div className="auth-body">
-        <div className="approval-frame">
-          <Card className="auth-card">
-            <CardHeader>
-              <LeadTile>
-                <Bot aria-hidden />
-              </LeadTile>
-              <CardTitle
-                role="heading"
-                aria-level={1}
-                className="auth-title mt-4"
-              >
-                Connect an AI app?
-              </CardTitle>
-              <CardDescription>
-                It will be able to read, change and delete masters. Type the
-                code from Settings, AI connections.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </div>
-      </div>
-    </main>
+    <ApprovalScreen
+      theme={<ThemeButtonSkeleton />}
+      title={CONNECT_TITLE}
+      text={CONNECT_TEXT}
+      loading="Loading…"
+    >
+      <ApprovalFormSkeleton label="Code" length={12} action="Connect">
+        <ApprovalFacts facts={{ App: undefined, "Goes to": undefined }} />
+      </ApprovalFormSkeleton>
+    </ApprovalScreen>
   );
 }

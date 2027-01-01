@@ -180,7 +180,6 @@ export async function searchWorkspaceData(
       category: "job_work",
       title: row.challanNo ?? NO_CHALLAN_LABEL,
       subtitle: subtitle(row.name, fmtDay(row.date)),
-      badge: row.challanNo ? "Job work" : NO_CHALLAN_LABEL,
       href: `/job-work?task=view:${row.id}`,
     }));
   };

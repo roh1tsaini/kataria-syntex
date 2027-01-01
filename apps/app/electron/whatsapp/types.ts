@@ -83,7 +83,7 @@ export type WhatsAppShareResult = {
   queued: number;
 };
 
-export type WhatsAppAccountSummary = { id: string; label: string };
+type WhatsAppAccountSummary = { id: string; label: string };
 
 /** What the WhatsApp page shows for the active account. */
 export type WhatsAppPaneState = "loading" | "signed-out" | "ready" | "failed";

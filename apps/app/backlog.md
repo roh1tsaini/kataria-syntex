@@ -9,6 +9,8 @@ Open questions, assumptions, planned work and live checks. Confirmed rules live 
 - **Closing an order:** today a Delivery Challan closes it. Should that stay, should the app only suggest it, or should it always be by hand?
 - **A return changed after its rejects went out again:** the app allows the edit or delete and shows 0 rejects available. Should it be refused instead?
 - **Several orders at once:** [order-flow.md](order-flow.md#orders) enters several orders together, one line each. The app and [spec.md](spec.md#orders) have one order in each form, which came later. Is one at a time right?
+- **A reason for a change:** editing a challan asks for a reason and will not save without one. Editing job work has a note that can stay empty. Which should both follow?
+- **An order with no quantity:** it saves with neither cones nor weight, while [spec.md](spec.md#orders) asks for cones, a rough weight or both. Should it be refused?
 - **Order and Job Work links** when a linked challan is cancelled or corrected: which weights move back?
 - **Stock reservation** next to the order links, and the cards, linked boards and production columns of a Process board (Question 83): needed at all?
 - **Start-weight hint** on an order from the expected gain: which formula, and whose gain?
@@ -21,6 +23,7 @@ Open questions, assumptions, planned work and live checks. Confirmed rules live 
 **Challans, printing and reports**
 
 - Which fields may a row without a box have, and which other details should print, such as columns?
+- **Long lot numbers:** one like `KS-SALE-75` prints on three lines, so 100 such boxes take 17 pages. Should the lot column be wider, with less room for the others?
 - Statutory challans: fields and number of copies, with Rohit's adviser.
 - **Non-tare deduction note:** what it means, whether it changes a weight, and whether it prints.
 - **Reports:** `Date-Denier`, `Date-Party-Denier` and `Date-Wise`, and what the remarks on a party report mean.
@@ -69,7 +72,6 @@ Chosen without asking. Rohit can change any of them.
 
 - **Saves across a restart:** a save whose answer was lost is not recovered after the app closes, and a few smaller writes have no receipt yet.
 - **Error reports:** capture on the device, a place for the developer to read them, and alerts when something recovers. Setting up their database waits for Rohit.
-- **More back than sent:** the return form must warn and still allow it ([spec.md](spec.md#orders-job-work-and-challans)). It allows it without a warning today.
 - **Masters:** fewer separate reads behind one screen.
 - **Release floor:** raise `minAppVersion` with the first release that breaks older apps.
 - **R2:** answer known release names only, and refuse a release that would pass the free allowance ([S16](../../SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance)).

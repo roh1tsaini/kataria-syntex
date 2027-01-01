@@ -285,7 +285,6 @@ describe("workspace search", () => {
         category: "job_work",
         title: "JW1-3",
         href: "/job-work?task=view:jw-1",
-        badge: "Job work",
       }),
     ]);
     expect(body.job_work[0]?.subtitle).toContain("Shree Dyers");

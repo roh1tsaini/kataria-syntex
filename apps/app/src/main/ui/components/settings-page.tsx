@@ -1,4 +1,4 @@
-import { BackButton, CloseButton } from "@/ui/components/icon-button";
+import { CloseButton } from "@/ui/components/icon-button";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import {
   Suspense,
@@ -857,7 +857,7 @@ function SettingsWindow() {
                 )}
               />
             ) : (
-              <div className="settings-search-results">
+              <div className="settings-nav-list">
                 {hits.map((entry) => {
                   const category = settingsSectionLabel(entry.section);
                   return (
@@ -886,15 +886,13 @@ function SettingsWindow() {
               </div>
             )}
           </nav>
-          <div className="settings-dialog-main">
-            <section
-              ref={paneRef}
-              className="settings-dialog-pane"
-              aria-labelledby="settings-section-title"
-            >
-              <PaneBody key={selected} id={selected} />
-            </section>
-          </div>
+          <section
+            ref={paneRef}
+            className="settings-dialog-pane"
+            aria-labelledby="settings-section-title"
+          >
+            <PaneBody key={selected} id={selected} />
+          </section>
         </div>
       </DialogContent>
     </Dialog>
@@ -938,20 +936,6 @@ function SettingsPage() {
     previousSection.current = active;
   }, [active]);
 
-  // While a phone Settings sub-page is open, the floating bottom-left Search
-  // circle would sit over the pane's text, so the shell hides it. The flag
-  // lives on the document root because the circle is a sibling of the page
-  // column, and an ancestor `:has()` scan is off the table per the performance
-  // rules. The wide Settings dialog never sets it: the circle only exists on
-  // phone, and the dialog already covers the page.
-  useEffect(() => {
-    if (active === null) return;
-    document.documentElement.dataset.settingsDetail = "true";
-    return () => {
-      delete document.documentElement.dataset.settingsDetail;
-    };
-  }, [active]);
-
   return (
     <PageLayout
       ref={pageRef}
@@ -960,18 +944,6 @@ function SettingsPage() {
       data-settings-page
     >
       <div className="settings-page-heading">
-        {active && (
-          <nav
-            className="work-page-topline settings-back-wide"
-            aria-label="Settings location"
-          >
-            <BackButton
-              label="Back to Settings"
-              className="work-page-back"
-              onClick={onBack}
-            />
-          </nav>
-        )}
         <PageHeader
           titleRef={titleRef}
           title={active ? settingsSectionLabel(active) : "Settings"}
@@ -1002,7 +974,7 @@ function SettingsPage() {
                 id={`settings-nav-${id}`}
                 to={`/settings?section=${id}`}
                 state={{ settingsIndex: true }}
-                className="settings-nav-item"
+                className="settings-row settings-action-row"
               >
                 {content}
               </Link>

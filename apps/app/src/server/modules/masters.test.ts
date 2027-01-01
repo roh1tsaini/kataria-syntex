@@ -1313,9 +1313,6 @@ describe("master duplicate names, delete and restore", () => {
         query.startsWith("update `qualities`"),
       ),
     ).toBe(false);
-    const duplicateScan = duplicateDb.queries.find((query) =>
-      /^select `id`, `name` from `qualities`/.test(query),
-    );
 
     const missingDb = restoreDb({ missing: true });
     await expect(

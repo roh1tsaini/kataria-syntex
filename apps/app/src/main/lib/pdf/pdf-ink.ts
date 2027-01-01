@@ -39,7 +39,7 @@ import {
 /** PDF points in one millimetre. */
 export const PT_PER_MM = 72 / 25.4;
 
-export type FaceName = "sans" | "sansBold" | "serifBold";
+type FaceName = "sans" | "sansBold" | "serifBold";
 
 export type TextStyle = {
   face: FaceName;

@@ -1,10 +1,4 @@
-import {
-  expect,
-  test,
-  type Locator,
-  type Page,
-  type Route,
-} from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createSampleApi } from "../fixtures/sample-api";
 import { serveSampleApi } from "./fixtures/serve-api";
 import { choose, openRegisterFilterChoice } from "./fixtures/choose";

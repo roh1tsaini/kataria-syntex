@@ -3,7 +3,6 @@ import {
   test,
   expect,
   closeWork,
-  registerRows,
   newOrder,
   orderFormPage,
 } from "./fixtures/app";
@@ -362,18 +361,18 @@ test("Settings follows section history and keyboard access at each width", async
   // its own card: Account and App.
   const nav = page.locator(".settings-page-navigation");
   await expect(nav).toBeVisible();
-  await expect(nav.locator(".settings-nav-category")).toHaveText([
+  await expect(nav.locator(".settings-group-title")).toHaveText([
     "Account",
     "App",
   ]);
-  await expect(nav.locator(".settings-nav-group")).toHaveCount(2);
-  await expect(nav.locator(".settings-nav-list")).toHaveCount(2);
+  await expect(nav.locator(".settings-group")).toHaveCount(2);
+  await expect(nav.locator(".settings-list")).toHaveCount(2);
 
   // Account files Account and Connected devices, and App files Appearance,
   // Controls and Updates. Phone rows are
   // single-line: icon, heading and chevron only, so each link's accessible
   // name is exactly its heading.
-  const groups = nav.locator(".settings-nav-group");
+  const groups = nav.locator(".settings-group");
   await expect(
     groups.nth(0).getByRole("link", { name: "Account", exact: true }),
   ).toBeVisible();
@@ -743,7 +742,7 @@ test("a stale order link explains the missing order and returns to the register"
   page,
 }) => {
   await page.goto("/orders?task=detail:00000000-0000-4000-8000-000000000000");
-  const missing = page.locator('[data-work-page="order-not-available"]');
+  const missing = page.locator('[data-work-page="record-unavailable"]');
   await expect(
     missing.getByRole("heading", { name: "Order not found" }),
   ).toBeVisible();

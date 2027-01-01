@@ -349,27 +349,6 @@ describe("planPageTransition", () => {
 });
 
 describe("parseTransitionLocation", () => {
-  function expectedFromUrl(href: string) {
-    const url = new URL(href, "http://localhost");
-    const pathname = url.pathname.replace(/\/+$/, "") || "/";
-    const task = url.searchParams.get("task")?.trim() ?? "";
-    const entry = url.searchParams.get("entry")?.trim() ?? "";
-    const section =
-      pathname === "/settings"
-        ? (url.searchParams.get("section")?.trim() ?? "")
-        : "";
-    const taskDepth = task
-      ? task.split(",").filter(Boolean).length
-      : entry
-        ? 1
-        : 0;
-    return {
-      pathname,
-      layerKey: `${pathname}|s=${section}|t=${task || entry}`,
-      depth: taskDepth + (section ? 1 : 0),
-    };
-  }
-
   test("masters task parts parse as normal work layers", () => {
     expect(
       parseTransitionLocation("/masters?list=company&task=view:test-company"),

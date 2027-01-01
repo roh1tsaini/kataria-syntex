@@ -9,7 +9,7 @@ import { writeAuthority } from "./auth-fixture";
 
 export type FixtureRow = Record<string, string | number | null>;
 
-export type SavedHistory = {
+type SavedHistory = {
   actorId: string;
   actorName: string;
   area: string;

@@ -28,7 +28,7 @@ export function createSampleApi(staff?: SampleStaff) {
 }
 
 /** Lots, returns and deliveries in every state, on top of the sample orders. */
-export function seedSampleFlow({ flow, orders }: DevInstance) {
+function seedSampleFlow({ flow, orders }: DevInstance) {
   const { saveRecord, recordReturn } = flow;
   const activeOrders = orders.allActiveOrders("test-company");
   const ord1 = activeOrders[0];

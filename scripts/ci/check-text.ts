@@ -22,9 +22,9 @@ import { join } from "node:path";
 export const EM_DASH = "\u2014";
 
 /** Git reads this many leading bytes to decide a file is binary. */
-export const BINARY_SNIFF_BYTES = 8000;
+const BINARY_SNIFF_BYTES = 8000;
 
-export type TextFinding = {
+type TextFinding = {
   path: string;
   /** 1-based line number. */
   line: number;
@@ -34,7 +34,7 @@ export type TextFinding = {
   excerpt: string;
 };
 
-export type CheckSummary = {
+type CheckSummary = {
   findings: TextFinding[];
   /** Tracked paths examined as text. */
   checked: number;
@@ -48,7 +48,7 @@ export type CheckSummary = {
   report: string[];
 };
 
-export type CheckOptions = {
+type CheckOptions = {
   root: string;
   /** Tracked paths; defaults to `listTrackedFiles(root)`. */
   files?: string[];
@@ -74,7 +74,7 @@ export function isBinary(content: Uint8Array): boolean {
 }
 
 /** Every occurrence in one decoded file, one finding per occurrence. */
-export function findEmDashes(path: string, text: string): TextFinding[] {
+function findEmDashes(path: string, text: string): TextFinding[] {
   const findings: TextFinding[] = [];
   const lines = text.split("\n");
   for (let index = 0; index < lines.length; index += 1) {
@@ -161,10 +161,7 @@ export function checkTrackedFiles(options: CheckOptions): CheckSummary {
 }
 
 /** Findings first, then the count and how to fix it. */
-export function buildReport(
-  findings: TextFinding[],
-  checked: number,
-): string[] {
+function buildReport(findings: TextFinding[], checked: number): string[] {
   if (findings.length === 0) {
     return [`No em dash (U+2014) in ${plural(checked, "tracked text file")}.`];
   }

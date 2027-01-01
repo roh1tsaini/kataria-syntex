@@ -13,7 +13,7 @@ import {
   enum as zEnum,
   null as zNull,
 } from "zod";
-import type { RefinementCtx, ZodType, output as ZodOutput } from "zod";
+import type { ZodType, output as ZodOutput } from "zod";
 import { hasAtMostThreeDecimals } from "./weight";
 import {
   MAX_CHALLAN_START_NUMBER,

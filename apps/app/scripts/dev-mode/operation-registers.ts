@@ -365,25 +365,32 @@ export function devOperationRegisters(
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const company = draftCompany(parsed.data, c.req.query("company"));
     const id = c.req.param("id");
-    const previous = drafts.get(id);
-    if (!previous || previous.companyId !== company) {
-      return c.json({ error: "not_found" }, 404);
-    }
-    if (
-      parsed.data.revision !== undefined &&
-      parsed.data.revision !== null &&
-      previous.revision !== parsed.data.revision
-    ) {
-      throw new RegisterError("operation_revision_changed");
-    }
-    const draft = buildDraftRecord(parsed.data.fields, {
-      companyId: company,
-      id,
-      revision: previous.revision + 1,
-      createdAt: previous.createdAt,
-      updatedAt: new Date().toISOString(),
-    });
-    drafts.set(id, draft);
+    saves.once(
+      c.req.raw.headers,
+      "challan.draft",
+      { company, id, input: parsed.data },
+      () => {
+        const previous = drafts.get(id);
+        if (!previous || previous.companyId !== company)
+          throw new RegisterError("not_found", 404);
+        const revision = parsed.data.revision ?? previous.revision;
+        if (previous.revision !== revision)
+          throw new RegisterError("operation_revision_changed");
+        drafts.set(
+          id,
+          buildDraftRecord(parsed.data.fields, {
+            companyId: company,
+            id,
+            revision: revision + 1,
+            createdAt: previous.createdAt,
+            updatedAt: new Date().toISOString(),
+          }),
+        );
+        return id;
+      },
+    );
+    const draft = drafts.get(id);
+    if (!draft) return c.json({ error: "not_found" }, 404);
     return c.json({ id, draft });
   });
 
@@ -1067,7 +1074,7 @@ export function devOperationRegisters(
           "color_recipe",
           { id: row.id, deletedAt: row.deletedAt },
           `${live.denier} · ${live.colorName}`,
-          row.note || "No note",
+          row.note ?? "",
         ),
         swatchHex: live.swatchHex,
       });

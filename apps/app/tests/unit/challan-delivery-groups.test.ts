@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { OrderRowProgress } from "@kataria-syntex/shared/flow-core";
 import type { JobWorkLotStateRecord } from "@kataria-syntex/shared/job-work-flow";
+import { boxErrors } from "@/ui/lib/weight-field";
 import {
   defaultConesForOrderRow,
   groupChallanRows,
@@ -9,7 +10,6 @@ import {
   pickDefaultReturnedLot,
   reopenCountForEdit,
   reopenWarningText,
-  validateDeliveryBox,
 } from "../../src/main/ui/components/challan-delivery-groups";
 
 function makeProgress(
@@ -346,13 +346,7 @@ describe("groupChallanRows & helpers", () => {
   });
 
   test("counts rows reopened on edit and formats clear messages", () => {
-    const count = reopenCountForEdit(
-      ["line-1", "line-2"],
-      [
-        { orderId: "line-1", finishRow: true },
-        { orderId: "line-2", finishRow: false },
-      ],
-    );
+    const count = reopenCountForEdit(["line-1", "line-2"], ["line-1"]);
     expect(count).toBe(1);
     expect(reopenWarningText(1, "edit")).toBe(
       "Saving will reopen 1 order that this challan completed.",
@@ -364,48 +358,39 @@ describe("groupChallanRows & helpers", () => {
 
   test("validates only weight as required for a delivery box", () => {
     expect(
-      validateDeliveryBox(
+      boxErrors(
         {
-          key: "b1",
-          boxNo: "",
           cones: "",
           grossKg: "",
           packingTareKg: "",
           skipTareIds: [],
-          packType: "box",
-          bags: "",
         },
         [],
+        "required",
       ).grossKg,
     ).toBeDefined();
     expect(
-      validateDeliveryBox(
+      boxErrors(
         {
-          key: "b1",
-          boxNo: "",
           cones: "",
           grossKg: "10",
           packingTareKg: "",
           skipTareIds: [],
-          packType: "box",
-          bags: "",
         },
         [],
+        "required",
       ),
     ).toEqual({});
     expect(
-      validateDeliveryBox(
+      boxErrors(
         {
-          key: "b1",
-          boxNo: "",
           cones: "",
           grossKg: "5",
           packingTareKg: "6",
           skipTareIds: [],
-          packType: "box",
-          bags: "",
         },
         [],
+        "required",
       ).netKg,
     ).toBeDefined();
   });

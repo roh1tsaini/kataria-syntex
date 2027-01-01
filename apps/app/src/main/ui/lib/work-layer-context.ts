@@ -3,7 +3,7 @@ import { useWideLayout } from "@/ui/hooks/use-form-factor";
 
 export type WorkPageWidth = "form" | "compact" | "standard" | "wide";
 
-export type WorkLayerPlace = {
+type WorkLayerPlace = {
   /** Nothing is open above this layer. */
   top: boolean;
   /** Another window waits under this one, so closing goes back to it. */

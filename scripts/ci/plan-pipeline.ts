@@ -19,9 +19,9 @@ import { join } from "node:path";
 import { errorMessage } from "./script-utils";
 
 const EVENT_NAMES = ["push", "pull_request", "workflow_dispatch"] as const;
-export type PipelineEvent = (typeof EVENT_NAMES)[number];
+type PipelineEvent = (typeof EVENT_NAMES)[number];
 
-export const DISPATCH_TARGETS = [
+const DISPATCH_TARGETS = [
   "auto",
   "web",
   "app",
@@ -34,10 +34,9 @@ export const DISPATCH_TARGETS = [
 export type DispatchTarget = (typeof DISPATCH_TARGETS)[number];
 
 /** No live release (HTTP 404) or the version R2 serves for the app. */
-export type VersionedRelease =
-  { kind: "missing" } | { kind: "live"; version: string };
+type VersionedRelease = { kind: "missing" } | { kind: "live"; version: string };
 
-export type CacheKeys = { checks: string; web: string };
+type CacheKeys = { checks: string; web: string };
 
 type Lane =
   | "runChecks"
@@ -80,7 +79,7 @@ export type PlanInput = {
   cacheKeys: CacheKeys;
 };
 
-export type PipelinePlan = Omit<PlanInput, "appUrl" | "liveRelease"> & {
+type PipelinePlan = Omit<PlanInput, "appUrl" | "liveRelease"> & {
   on: ReadonlySet<Lane>;
   turboFilters: string[];
   appOrigin: string;
@@ -249,7 +248,7 @@ function draftOf(lanes: Lane[], filters: string[] = []): Draft {
   return { on: new Set(lanes), filters: new Set(filters) };
 }
 
-export function classifyPaths(changedFiles: string[] | null): Draft {
+function classifyPaths(changedFiles: string[] | null): Draft {
   if (changedFiles === null) return draftOf(["runChecks", ...EVERYTHING]);
   const draft = draftOf([]);
   for (const file of changedFiles) {

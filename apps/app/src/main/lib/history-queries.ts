@@ -2,7 +2,7 @@ import { infiniteQueryOptions } from "@tanstack/react-query";
 import { api } from "@kataria-syntex/app-core/api";
 import type { HistoryPage, HistoryQuery } from "@kataria-syntex/shared/history";
 
-export type HistoryCriteria = Omit<HistoryQuery, "cursor">;
+type HistoryCriteria = Omit<HistoryQuery, "cursor">;
 
 function readHistory(
   criteria: HistoryCriteria,

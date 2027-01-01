@@ -3,7 +3,7 @@
  * Nothing is predefined, so a new firm has no type until someone adds one.
  */
 import { indiaToday } from "@kataria-syntex/shared/india-time";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   formatOperationNumber,
   type ChallanType,
@@ -14,7 +14,7 @@ import { financialYearKey } from "@kataria-syntex/shared/print-format";
 import { businessTransaction } from "../auth/permissions";
 import type { Actor } from "../auth/session";
 import { challanTypes, operationSequences } from "../db/schema";
-import type { Database, Transaction } from "../lib/db";
+import type { Database } from "../lib/db";
 import { challanTypeHistory } from "./challan-history";
 import { isNumberUsed, renumberType, skipUsedNumbers } from "./challan-numbers";
 import {

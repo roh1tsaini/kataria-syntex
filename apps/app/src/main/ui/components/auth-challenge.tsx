@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isPlainBrowser } from "@/lib/platform";
 import { cn } from "@/ui/lib/cn";
-import { notifyFormErrors } from "@/ui/lib/form-errors";
-import { Button } from "./ui/button";
+import { LoadErrorNotice } from "./ui/load-error-notice";
 
 type Widget = {
   render: (element: HTMLElement, options: Record<string, unknown>) => string;
@@ -43,15 +42,11 @@ export function AuthChallenge({
   const [passed, setPassed] = useState(false);
   useEffect(() => {
     if (!isPlainBrowser()) return;
-    const fail = (message: string) => {
-      setError(message);
-      notifyFormErrors(message);
-    };
     callback.current(null);
     setInteractive(false);
     setPassed(false);
     if (!siteKey) {
-      fail("Verification is unavailable. Try again later.");
+      setError("Verification is unavailable. Try again later.");
       return;
     }
     let cancelled = false;
@@ -84,12 +79,12 @@ export function AuthChallenge({
           "expired-callback": () => callback.current(null),
           "error-callback": () => {
             callback.current(null);
-            fail("Verification failed. Try again.");
+            setError("Verification failed. Try again.");
           },
         });
       } catch {
         callback.current(null);
-        fail("Verification could not start. Try again.");
+        setError("Verification could not start. Try again.");
       }
     };
     if (window.turnstile) render();
@@ -100,13 +95,13 @@ export function AuthChallenge({
       script.async = true;
       script.onload = render;
       script.onerror = () =>
-        fail(
+        setError(
           "Verification could not load. Check your connection and try again.",
         );
       document.head.appendChild(script);
       timeout = setTimeout(() => {
         if (!cancelled && !window.turnstile)
-          fail(
+          setError(
             "Verification could not load. Check your connection and try again.",
           );
       }, 10000);
@@ -146,17 +141,12 @@ export function AuthChallenge({
               : "h-0 overflow-hidden",
           )}
         />
-        {error && siteKey && (
-          <div className="mt-2 flex flex-col items-center gap-2 text-center">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setAttempt((value) => value + 1)}
-            >
-              Try again
-            </Button>
-          </div>
+        {error && (
+          <LoadErrorNotice
+            message={error}
+            busy={false}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
         )}
       </div>
     </>

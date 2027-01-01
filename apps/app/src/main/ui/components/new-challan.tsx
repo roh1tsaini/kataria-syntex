@@ -13,7 +13,7 @@ import type { ChallanHandoff } from "@/ui/lib/challan-handoff";
 import { JobWorkForm } from "./job-lots/job-work-layers";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
-import { todayIso } from "./ui/date-field";
+import { todayIso } from "@/ui/lib/date-iso";
 import { LazyLoadBoundary } from "./ui/lazy-boundary";
 import {
   ChallanTypeFormSkeleton,

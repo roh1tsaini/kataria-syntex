@@ -37,6 +37,7 @@ type Element = {
   href?: string;
   download?: string;
   onload?: () => void;
+  removed?: boolean;
   contentWindow: { focus(): void; print(): void };
 };
 
@@ -68,7 +69,10 @@ function environment(
     style: {},
     contentWindow: { focus: () => undefined, print: () => print() },
     setAttribute: () => undefined,
-    remove: () => log.push(`remove ${tag}`),
+    remove(this: Element) {
+      this.removed = true;
+      log.push(`remove ${tag}`);
+    },
     click(this: Element) {
       log.push(`download ${this.download}`);
     },
@@ -87,7 +91,10 @@ function environment(
       body: {
         append: (element: Element) => {
           log.push(`append ${element.tag}`);
-          queueMicrotask(() => element.onload?.());
+          // A frame taken out of the page never loads.
+          setTimeout(() => {
+            if (!element.removed) element.onload?.();
+          });
         },
       },
     },
@@ -156,6 +163,12 @@ describe("browser print", () => {
       "append iframe",
       "print",
     ]);
+  });
+
+  test("a second print before the first one opened leaves nothing waiting", async () => {
+    environment("web");
+    await Promise.all([printPdfInHost(file), printPdfInHost(file)]);
+    expect(log.filter((line) => line === "print")).toHaveLength(1);
   });
 
   test("opens the PDF where a frame cannot print, and saves it without tabs", async () => {

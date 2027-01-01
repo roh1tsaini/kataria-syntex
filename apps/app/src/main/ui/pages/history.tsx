@@ -2,7 +2,7 @@
  * Logs: who changed what, newest first, grouped by day. Managers only. It
  * shows the changed fields and offers no way to restore anything.
  */
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";

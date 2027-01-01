@@ -1,5 +1,3 @@
-import { ApiError } from "@kataria-syntex/app-core/api";
-import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import { changeOrderStatus, fetchOrder } from "@/lib/business-api";
@@ -9,11 +7,8 @@ import { changeOrderStatus, fetchOrder } from "@/lib/business-api";
  * at Open, so staff must hear that exact state, not a generic failure.
  */
 export class OrderReopenedError extends Error {
-  readonly orderId: string;
-  constructor(orderId: string) {
+  constructor() {
     super("This order is open again.");
-    this.name = "OrderReopenedError";
-    this.orderId = orderId;
   }
 }
 
@@ -50,7 +45,7 @@ export async function saveOrderReason(
       reason,
     });
   } catch {
-    throw new OrderReopenedError(id);
+    throw new OrderReopenedError();
   }
 }
 
@@ -60,18 +55,4 @@ export function orderStatusLabel(status: OrderStatus): string {
     completed: "Completed",
     cancelled: "Cancelled",
   }[status];
-}
-
-/** A load failure that can never succeed on retry is not an error state. */
-type OrderLoadFailure =
-  { kind: "missing" } | { kind: "error"; message: string };
-
-/**
- * A 404 means the order is gone for good, so it opens the not-found state
- * instead of a Retry button that would fail every time.
- */
-export function orderLoadFailure(cause: unknown): OrderLoadFailure {
-  return cause instanceof ApiError && cause.code === "not_found"
-    ? { kind: "missing" }
-    : { kind: "error", message: friendlyError(cause) };
 }

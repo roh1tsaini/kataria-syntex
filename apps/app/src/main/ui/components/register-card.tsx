@@ -21,13 +21,6 @@ import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
-import {
-  RegisterCard,
-  RegisterCardActions,
-  RegisterCardFacts,
-  RegisterCardHeader,
-} from "@/ui/components/register-card";
-
 export {
   RegisterCard,
   RegisterCardActions,

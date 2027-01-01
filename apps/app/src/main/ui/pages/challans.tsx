@@ -64,7 +64,7 @@ import {
   reopenWarningText,
 } from "@/ui/components/challan-delivery-groups";
 import { ChallanPaperSkeleton } from "@/ui/components/challan-paper-skeleton";
-import { OperationRecordPage } from "@/ui/components/operation-record-page";
+import { ChallanRecordPage } from "@/ui/components/operation-record-page";
 import {
   ChallanTypeDetailsSkeleton,
   ChallanTypeFormSkeleton,
@@ -114,7 +114,7 @@ import {
   withoutChallanHandoff,
   type ChallanHandoff,
 } from "@/ui/lib/challan-handoff";
-import { todayIso } from "@/ui/components/ui/date-field";
+import { todayIso } from "@/ui/lib/date-iso";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
@@ -1239,8 +1239,7 @@ export function ChallansPage() {
           challan && slashTitle(challan.challanNo, challan.partyName);
         const skeleton = <ChallanPaperSkeleton title={title} onBack={back} />;
         return (
-          <OperationRecordPage
-            kind="challan"
+          <ChallanRecordPage
             company={companyId}
             id={layer.id}
             seed={challan}
@@ -1263,7 +1262,7 @@ export function ChallansPage() {
                 />
               </LazyWorkLayer>
             )}
-          </OperationRecordPage>
+          </ChallanRecordPage>
         );
       }
       case "edit": {
@@ -1278,11 +1277,11 @@ export function ChallansPage() {
           />
         );
         return (
-          <OperationRecordPage
-            kind="challan"
+          <ChallanRecordPage
             company={companyId}
             id={layer.id}
             seed={challan}
+            editing
             onBack={back}
             skeleton={skeleton}
           >
@@ -1302,7 +1301,7 @@ export function ChallansPage() {
                 />
               </LazyWorkLayer>
             )}
-          </OperationRecordPage>
+          </ChallanRecordPage>
         );
       }
       case "draft":

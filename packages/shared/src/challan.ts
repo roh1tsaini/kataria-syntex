@@ -22,6 +22,8 @@ import {
   MAX_SERIES_SUFFIX_LENGTH,
   PACK_TYPES,
   challanRowWeights,
+  MAX_CHALLAN_BOXES,
+  MAX_JOB_WORK_LOTS,
 } from "./challan-core";
 import { tareItemSnapshotSchema } from "./tare-item";
 import {
@@ -94,7 +96,7 @@ const challan = object({
   deliveryLocationLabel: text(1000),
   tareItems: array(tareItemSnapshotSchema).max(50).default([]),
   remarks: text(1000),
-  rows: array(challanItem).min(1).max(100),
+  rows: array(challanItem).min(1).max(MAX_CHALLAN_BOXES),
 });
 
 export const challanFieldsSchema = challan.refine((value) => {
@@ -240,6 +242,20 @@ const draftRow = object({
   lotKey: string().trim().max(36).nullable().optional(),
 });
 
+/** A draft keeps a half-filled lot, with whatever was typed so far. */
+const draftLot = jobWorkLotInputSchema.extend({
+  denier: draftText(60),
+  boxes: array(
+    jobWorkLotInputSchema.shape.boxes.element.extend({
+      cones: draftText(24),
+      grossKg: draftText(24),
+      packingTareKg: draftText(24),
+    }),
+  )
+    .min(1)
+    .max(MAX_CHALLAN_BOXES),
+});
+
 export const challanDraftFieldsSchema = object({
   companyId: id.optional(),
   challanType: zEnum(CHALLAN_TYPES).default("delivery"),
@@ -255,8 +271,8 @@ export const challanDraftFieldsSchema = object({
   jobWorkerId: draftNullableId,
   jobWorkerName: draftText(120),
   makeChallan: boolean().default(true),
-  lots: array(jobWorkLotInputSchema).max(50).default([]),
-  rows: array(draftRow).max(100).default([]),
+  lots: array(draftLot).max(MAX_JOB_WORK_LOTS).default([]),
+  rows: array(draftRow).max(MAX_CHALLAN_BOXES).default([]),
 });
 export type ChallanDraftFields = ZodInfer<typeof challanDraftFieldsSchema>;
 

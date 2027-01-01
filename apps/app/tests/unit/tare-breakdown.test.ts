@@ -12,7 +12,7 @@ import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
 import {
   computeBoxMetrics,
   packingTareError,
-  packingTareToSave,
+  weightToSave,
   patchTareSkips,
   sumBoxMetrics,
 } from "@/ui/lib/weight-field";
@@ -185,8 +185,8 @@ describe("weights while typing", () => {
     expect(packingTareError("0.5")).toBeUndefined();
     expect(packingTareError("-1")).toBeTruthy();
     expect(packingTareError("0.12345")).toBeTruthy();
-    expect(packingTareToSave(" ")).toBe("");
-    expect(packingTareToSave("0.50")).toBe("0.5");
+    expect(weightToSave(" ")).toBe("");
+    expect(weightToSave("0.50")).toBe("0.5");
   });
 
   test("leaves an item out of chosen rows and forgets removed items", () => {

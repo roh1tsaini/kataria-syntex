@@ -1,132 +1,6 @@
 @import "tailwindcss";
 @import "./styles/scroll-fade.css";
 
-/* Native palette interpolation keeps each surface and glyph as live UI.
-   Unlike a full-page image dissolve, it never overlays duplicate text. */
-@property --background {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #f5f5f7;
-}
-@property --card {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #ffffff;
-}
-@property --popover {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #ffffff;
-}
-@property --sidebar {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #eaebf5;
-}
-@property --muted {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #eeeff1;
-}
-@property --accent {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #ebedf7;
-}
-@property --border {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #e3e3e5;
-}
-@property --input {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #838487;
-}
-@property --primary {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #3c4baf;
-}
-@property --foreground {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #18191c;
-}
-@property --secondary-foreground {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #45464a;
-}
-@property --muted-foreground {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #626366;
-}
-@property --primary-foreground {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #ffffff;
-}
-@property --accent-foreground {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #354396;
-}
-@property --destructive {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #ad2e3e;
-}
-@property --success {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #1f6644;
-}
-@property --warning {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #7c5608;
-}
-@property --info {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #2a6496;
-}
-@property --update {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #6b46b5;
-}
-/* The soft status fills mix the card with their own ink, so a mode switch must
-   interpolate them as colors too. Registered here they animate with the
-   surfaces around them instead of snapping a badge halfway through the
-   switch. */
-@property --destructive-soft {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #fdf5f6;
-}
-@property --success-soft {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #f4f8f6;
-}
-@property --warning-soft {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #f8f5ee;
-}
-@property --info-soft {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #f4f7fa;
-}
-@property --update-soft {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #f6f4fa;
-}
 /* The soft keyboard's covered height, kept as a registered length so theme
    motion never tries to interpolate it and consumers read a real px value. */
 @property --keyboard-inset {
@@ -213,7 +87,6 @@
   /* Keycaps: one shared face for every shortcut hint. The box follows the
      text size setting so a 12px glyph never crowds its edge at 20px text. */
   --keycap-h: calc(20px * var(--text-scale));
-  --radius-none: 0px;
   /* The wide shell is two flat sides, so its corners stay crisp. The phone
      block below keeps the softer touch set. */
   --radius-control: var(--shape-md);
@@ -293,7 +166,6 @@
   --focus-outline-w: 2px;
   --field-focus-w: 2px;
   --focus-outline-offset: 3px;
-  --field-focus-offset: -2px;
   --table-cell-padding: 16px;
   --table-row-padding: 8px;
   --table-head-h: 40px;
@@ -416,64 +288,12 @@
   }
 }
 
-/* Theme motion animates the semantic tokens themselves. A control's separate
-   hover-color transition would chase those tokens and visibly lag behind its
-   surrounding surface. Pause only those control transitions during the mode
-   switch; overlays, sheets and navigation can still animate their geometry. */
+/* Light and dark change under one crossfade, so no control eases its own
+   colors beneath it. */
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-mode-transition]
-    :is(
-      .ui-button,
-      .ui-input,
-      .ui-input-group,
-      .ui-select-trigger,
-      [data-slot="textarea"],
-      [data-slot="badge"],
-      .choice-option,
-      .mode-option,
-      .shell-search-trigger,
-      .shell-calculator-trigger,
-      .shell-nav-link,
-      .shell-nav-link svg,
-      .settings-nav-item,
-      .settings-action-row,
-      .ui-stepper-button,
-      .disclosure-row-trigger,
-      .ui-menu-item,
-      .table-sort-button,
-      .draft-pick-row,
-      .tick-choice-row,
-      .record-link,
-      button.receipt-title,
-      .data-table tbody td,
-      .master-list-nav a,
-      .section-chip,
-      .receipt-card,
-      .master-subsection,
-      .job-batch,
-      .work-tab,
-      .work-tab-add,
-      .work-tab-close,
-      .wc,
-      .command-palette-header,
-      .command-palette-search-icon,
-      .choice-row-icon,
-      .command-palette-close-btn,
-      .command-palette-clear,
-      .whatsapp-waiting-switch,
-      .ui-check-box,
-      .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
-      .page-primary-action,
-      [class~="transition-colors"],
-      [class~="transition-all"]
-    ) {
-    transition-property: none !important;
-  }
-
-  /* Pseudo-elements cannot be matched inside `:is()`, so each of these keeps
-     its own rule. */
-  :root[data-mode-transition] .ui-switch::before,
-  :root[data-mode-transition] .wc::before {
+  :root[data-mode-transition] *,
+  :root[data-mode-transition] *::before,
+  :root[data-mode-transition] *::after {
     transition-property: none !important;
   }
 
@@ -668,11 +488,6 @@
   --yarn-sheen-edge: rgb(255 255 255 / 20%);
   --yarn-shadow-edge: rgb(10 25 40 / 28%);
   --yarn-side-shadow: rgb(0 0 0 / 24%);
-  /* Floating navigation chrome is a card with a crisp hairline, so content
-     scrolling under a circle or pill never bleeds through. */
-  --navigation-control-surface: var(--card);
-  --navigation-control-border: var(--border);
-  --navigation-control-hover: var(--surface-hover);
   /* Status inks are deepened so each reads at 5.5:1 or more on its own soft
      fill, which is the surface a badge or a notice actually paints them on. */
   --destructive: #ad2e3e;
@@ -1012,7 +827,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-qr-canvas: var(--qr-canvas);
 }
 
 /* Skeleton motion is owned here beside the tokens that time it, never by an
@@ -1390,42 +1204,27 @@
   transition:
     opacity var(--duration-morph-open) var(--ease-morph),
     transform var(--duration-morph-open) var(--ease-morph);
-}
 
-:is(
-  [data-slot="dialog-overlay"],
-  [data-slot="alert-dialog-overlay"],
-  [data-slot="field-action-sheet-overlay"],
-  [data-slot="dialog-content"],
-  [data-slot="alert-dialog-content"],
-  [data-slot="popover-content"],
-  [data-slot="menu-content"],
-  [data-slot="select-content"],
-  [data-slot="combobox-content"],
-  [data-slot="field-action-sheet-content"]
-):is([data-starting-style], [data-ending-style], [data-closed]) {
-  opacity: 0;
-}
+  &:is([data-starting-style], [data-ending-style], [data-closed]) {
+    opacity: 0;
+  }
 
-:is(
-  [data-slot="dialog-overlay"],
-  [data-slot="alert-dialog-overlay"],
-  [data-slot="field-action-sheet-overlay"],
-  [data-slot="dialog-content"],
-  [data-slot="alert-dialog-content"],
-  [data-slot="popover-content"],
-  [data-slot="menu-content"],
-  [data-slot="select-content"],
-  [data-slot="combobox-content"],
-  [data-slot="field-action-sheet-content"]
-)[data-ending-style] {
-  /* Every layer that leaves through this rule leaves on the exit curve, so a
-     closing menu, popover, sheet or scrim accelerates away instead of keeping
-     the surface curve it arrived on. A wide dialog states its own longer exit
-     in primitives.css and a phone island states its own in sheet-motion.css, so
-     neither reads this duration. */
-  transition-duration: var(--duration-morph-exit);
-  transition-timing-function: var(--ease-exit);
+  /* Leaving accelerates away. A wide dialog and a phone island state their own
+     longer exit in primitives.css and sheet-motion.css. */
+  &[data-ending-style] {
+    transition-duration: var(--duration-morph-exit);
+    transition-timing-function: var(--ease-exit);
+  }
+
+  /* A popup that mounts already open never gets Base UI's starting frame, so
+     its scrim would flash at full strength before it. The browser's own
+     starting style covers every mount. Nothing scales: scaled text is drawn
+     blurred and snaps sharp on the last frame. */
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      opacity: 0;
+    }
+  }
 }
 
 /* A wide dialog and its dimming leave together (primitives.css). */
@@ -1465,31 +1264,6 @@
     [data-slot="dialog-content"]
   )[data-takeover]:not([data-ending-style], [data-closed]) {
   transition: none !important;
-}
-
-/* A popup that mounts already open never gets Base UI's starting frame, and its
-   scrim would then paint at full strength while the popup is still invisible:
-   the page flashes dark and empty before the popup lands. The browser's own
-   starting style covers every mount, so a scrim and its popup always leave from
-   nothing in the same frame. No popup scales: scaled text is drawn blurred and
-   snaps sharp on the last frame, which reads as a flicker. */
-@media (prefers-reduced-motion: no-preference) {
-  @starting-style {
-    :is(
-      [data-slot="dialog-overlay"],
-      [data-slot="alert-dialog-overlay"],
-      [data-slot="field-action-sheet-overlay"],
-      [data-slot="dialog-content"],
-      [data-slot="alert-dialog-content"],
-      [data-slot="popover-content"],
-      [data-slot="menu-content"],
-      [data-slot="select-content"],
-      [data-slot="combobox-content"],
-      [data-slot="field-action-sheet-content"]
-    ) {
-      opacity: 0;
-    }
-  }
 }
 
 @media (width < 768px) {
@@ -1687,7 +1461,6 @@
     --control-border: var(--foreground);
     --control-border-hover: var(--foreground);
     --chip-active-border: var(--foreground);
-    --navigation-control-border: var(--foreground);
   }
   :root {
     --divider-mix: 100%;
@@ -1713,22 +1486,5 @@
   [data-shell="desktop"] .shell-scroll {
     height: auto;
     overflow: visible;
-  }
-}
-
-@keyframes app-approval-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .approval-enter {
-    animation: app-approval-enter var(--duration-morph-open) var(--ease-morph)
-      both;
   }
 }

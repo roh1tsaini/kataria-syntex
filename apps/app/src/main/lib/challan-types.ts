@@ -9,6 +9,10 @@ import {
   type ChallanType,
   type ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
+import {
+  financialYearDisplay,
+  financialYearLabel,
+} from "@kataria-syntex/shared/print-format";
 import { useAccess } from "@/ui/hooks/use-access";
 import { keepRowsWhen, appQueryClient, registerAccountKey } from "./query";
 
@@ -167,4 +171,19 @@ export function preferredChallanType(
     last = null;
   }
   return fitting.find((type) => type.id === last) ?? fitting[0] ?? null;
+}
+
+/** The financial year of a saved challan, only where its numbers restart. */
+export function usePrintedYear(
+  companyId: string,
+  record:
+    | { typeId: string | null; date: string; financialYear: string | null }
+    | undefined,
+): string {
+  const { data } = useChallanTypes(companyId, record?.date ?? "2026-01-01");
+  const type = data?.types.find(({ id }) => id === record?.typeId);
+  if (!record || !type?.resetOnFinancialYear) return "";
+  return financialYearDisplay(
+    record.financialYear || financialYearLabel(record.date),
+  );
 }

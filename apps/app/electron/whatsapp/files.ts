@@ -20,7 +20,7 @@ const SHARE_FILE_TYPES = {
   pdf: { extension: ".pdf", mimeType: "application/pdf", label: "PDF" },
 } as const;
 
-export type ShareFileKind = keyof typeof SHARE_FILE_TYPES;
+type ShareFileKind = keyof typeof SHARE_FILE_TYPES;
 
 export const SHARE_LIMITS = {
   /** Files in one share. */

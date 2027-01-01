@@ -1,6 +1,6 @@
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-export type PdfWord = {
+type PdfWord = {
   text: string;
   /** Box in millimetres from the page's top left; `y` is the baseline. */
   x: number;

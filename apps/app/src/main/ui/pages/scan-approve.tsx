@@ -1,32 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
-import { CircleCheck, RotateCw, ShieldCheck } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
-import {
-  devicePlatformLabel,
-  type QrLoginInfo,
-} from "@kataria-syntex/shared/devices";
-import { BrandLockup } from "@/ui/components/brand";
-import { BackButton } from "@/ui/components/icon-button";
-import { LeadTile } from "@/ui/components/lead-tile";
+import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
+import { DeviceRequest } from "@/ui/components/approval-facts";
+import { ApprovalScreen } from "@/ui/components/approval-screen";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { Button } from "@/ui/components/ui/button";
-import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/ui/components/ui/card";
-import { Field, FieldLabel } from "@/ui/components/ui/field";
-import { Skeleton } from "@/ui/components/motion";
-import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
+  APPROVE_TEXT,
+  APPROVE_TITLE,
+  ScanApproveSkeleton,
+} from "@/ui/components/public-skeletons";
 import { SuffixInput } from "@/ui/components/suffix-input";
+import { Button } from "@/ui/components/ui/button";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
+import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
-import "@/ui/styles/auth.css";
 
 /**
  * Approve page opened by scanning the login QR from any camera device.
@@ -37,7 +27,6 @@ import "@/ui/styles/auth.css";
 export function ScanApprovePage() {
   const { id = "" } = useParams();
   const status = useAuth((s) => s.status);
-  const user = useAuth((s) => s.user);
   const getQrLoginInfo = useAuth((s) => s.getQrLoginInfo);
   const approveQrLogin = useAuth((s) => s.approveQrLogin);
   const [info, setInfo] = useState<QrLoginInfo | null>(null);
@@ -47,6 +36,11 @@ export function ScanApprovePage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [suffix, setSuffix] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // The button that approved is gone, so the answer takes the focus.
+  useEffect(() => {
+    if (approvedAs) titleRef.current?.focus();
+  }, [approvedAs]);
 
   useEffect(() => {
     if (status !== "authed" || !id) return;
@@ -58,10 +52,7 @@ export function ScanApprovePage() {
         if (!cancelled) setInfo(res);
       })
       .catch((err) => {
-        if (cancelled) return;
-        const message = friendlyError(err);
-        setInfoError(message);
-        notifyFormErrors(message);
+        if (!cancelled) setInfoError(friendlyError(err));
       });
     return () => {
       cancelled = true;
@@ -80,15 +71,7 @@ export function ScanApprovePage() {
 
   if (status === "loading") return <ScanApproveSkeleton />;
 
-  const infoLoaded = info !== null && !infoError;
-  const ready = infoLoaded && info.status === "pending" && suffix.length === 4;
-
-  const retryInfo = () => {
-    setInfo(null);
-    setInfoError(null);
-    setSubmitError(null);
-    setReloadToken((token) => token + 1);
-  };
+  const ready = info?.status === "pending" && suffix.length === 4;
 
   const approve = async () => {
     if (!ready || busy) return;
@@ -108,180 +91,80 @@ export function ScanApprovePage() {
     }
   };
 
-  const expiredOrUsed =
-    info && (info.status === "expired" || info.status === "not_found");
-  const alreadyApproved = info?.status === "approved";
-
-  const deviceName = info
-    ? [
-        info.deviceLabel || "Unknown device",
-        info.platform ? devicePlatformLabel(info.platform) : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
-  const accountName = info?.accountName ?? user?.name ?? "your account";
+  const refused = info?.status === "expired" || info?.status === "not_found";
+  const done = approvedAs !== null || refused || info?.status === "approved";
 
   return (
-    <main className="approval-page">
-      <header className="public-page-header">
-        <div className="flex min-w-0 items-center gap-2">
-          <BackButton
-            label="Go home"
-            render={<Link to="/" />}
-            nativeButton={false}
-          />
-          <BrandLockup />
-        </div>
-        <ThemeSelect variant="icon" />
-      </header>
-      <div className="auth-body">
-        <div className="approval-frame approval-enter">
-          <Card className="auth-card">
-            <CardHeader>
-              <LeadTile>
-                {approvedAs ? (
-                  <CircleCheck aria-hidden />
-                ) : (
-                  <ShieldCheck aria-hidden />
-                )}
-              </LeadTile>
-              <CardTitle
-                role="heading"
-                aria-level={1}
-                className="auth-title mt-4"
-              >
-                {approvedAs
-                  ? "Approved"
-                  : expiredOrUsed
-                    ? "Code no longer valid"
-                    : alreadyApproved
-                      ? "Already approved"
-                      : "Sign in another device?"}
-              </CardTitle>
-              <CardDescription>
-                {approvedAs ? (
-                  <>
-                    {info?.deviceLabel || "That device"} can now sign in as{" "}
-                    {approvedAs}.
-                  </>
-                ) : expiredOrUsed ? (
-                  "Ask the other device to show a fresh QR code."
-                ) : alreadyApproved ? null : (
-                  "Check the other device, then type the code from its screen."
-                )}
-              </CardDescription>
-            </CardHeader>
-            {!approvedAs && !expiredOrUsed && !alreadyApproved && (
-              <CardContent className="flex flex-col gap-4">
-                {infoError ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="lg"
-                      onClick={retryInfo}
-                      className="w-full"
-                    >
-                      <RotateCw aria-hidden />
-                      Try again
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    {/* Name the requesting device, not just the account. A prompt
-                      that only reads "log in as <you>" looks identical whether
-                      the QR came from your own second device or from a
-                      stranger's link. The device label is the requester's own
-                      claim, taken off an unauthenticated header; "Signs in as"
-                      is server-derived, and the typed suffix beneath the block
-                      proves this person can see the waiting device's screen. */}
-                    <dl aria-busy={info === null} className="approval-details">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <dt className="text-muted-foreground">Device</dt>
-                        <dd className="font-medium text-foreground">
-                          {info === null ? (
-                            <Skeleton className="h-3 w-28 max-w-full" />
-                          ) : (
-                            deviceName
-                          )}
-                        </dd>
-                      </div>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <dt className="text-muted-foreground">Signs in as</dt>
-                        <dd className="font-medium text-foreground">
-                          {info === null ? (
-                            <Skeleton className="h-3 w-20 max-w-full" />
-                          ) : (
-                            accountName
-                          )}
-                        </dd>
-                      </div>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <dt className="text-muted-foreground">Expires</dt>
-                        <dd className="font-medium text-foreground">
-                          {info === null ? (
-                            <Skeleton className="h-3 w-24 max-w-full" />
-                          ) : info.expiresAt ? (
-                            fmtDateTime(info.expiresAt)
-                          ) : (
-                            "Unknown"
-                          )}
-                        </dd>
-                      </div>
-                    </dl>
-                    {info !== null && info.status === "pending" && (
-                      <form
-                        className="flex flex-col gap-4"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          if (ready && !busy) void approve();
-                        }}
-                      >
-                        <Field data-invalid={Boolean(submitError)}>
-                          <FieldLabel htmlFor="code-suffix">
-                            Code ends in
-                          </FieldLabel>
-                          <SuffixInput
-                            id="code-suffix"
-                            value={suffix}
-                            onChange={(next) => {
-                              setSuffix(next);
-                              setSubmitError(null);
-                            }}
-                            error={submitError}
-                          />
-                        </Field>
-                        <LoadingButton
-                          type="submit"
-                          size="lg"
-                          disabled={!ready}
-                          loading={busy}
-                          className="w-full"
-                        >
-                          Approve device
-                        </LoadingButton>
-                      </form>
-                    )}
-                  </>
-                )}
-              </CardContent>
-            )}
-            {(approvedAs || expiredOrUsed || alreadyApproved) && (
-              <CardContent>
-                <Button
-                  render={<Link to="/" />}
-                  nativeButton={false}
-                  size="lg"
-                  className="w-full"
-                >
-                  Go home
-                </Button>
-              </CardContent>
-            )}
-          </Card>
-        </div>
-      </div>
-    </main>
+    <ApprovalScreen
+      home
+      theme={<ThemeSelect variant="icon" />}
+      titleRef={titleRef}
+      title={
+        approvedAs
+          ? "Approved"
+          : refused
+            ? "Code no longer valid"
+            : done
+              ? "Already approved"
+              : APPROVE_TITLE
+      }
+      text={
+        approvedAs
+          ? `${info?.deviceLabel || "That device"} can now sign in as ${approvedAs}.`
+          : refused
+            ? "Ask the other device to show a fresh QR code."
+            : done
+              ? undefined
+              : APPROVE_TEXT
+      }
+    >
+      {done ? (
+        <Button
+          render={<Link to="/" />}
+          nativeButton={false}
+          size="lg"
+          className="w-full"
+        >
+          Go home
+        </Button>
+      ) : infoError ? (
+        <LoadErrorNotice
+          message={infoError}
+          busy={false}
+          onRetry={() => setReloadToken((token) => token + 1)}
+        />
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void approve();
+          }}
+        >
+          <DeviceRequest info={info} />
+          <Field data-invalid={Boolean(submitError)}>
+            <FieldLabel htmlFor="code-suffix">Last 4 characters</FieldLabel>
+            <SuffixInput
+              id="code-suffix"
+              readOnly={busy}
+              value={suffix}
+              onChange={(next) => {
+                setSuffix(next);
+                setSubmitError(null);
+              }}
+              error={submitError}
+            />
+          </Field>
+          <LoadingButton
+            type="submit"
+            size="lg"
+            className="auth-primary-action"
+            disabled={!ready}
+            loading={busy}
+          >
+            Approve device
+          </LoadingButton>
+        </form>
+      )}
+    </ApprovalScreen>
   );
 }

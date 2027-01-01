@@ -10,13 +10,12 @@ import {
 import { Camera, Check, Flashlight, ImagePlus } from "lucide-react";
 import { hapticSuccess } from "@/lib/platform";
 import {
-  YARN_COLOR_ADJUST_LIMITS,
-  adjustYarnColor,
-  detectYarnColorAuto,
-  smoothYarnColorReading,
-  type RgbaImage,
-  type YarnColorAutoReading,
-  type YarnPreviewMask,
+  readYarnColor,
+  SHADE_LIMIT,
+  shadeYarnColor,
+  smoothYarnColor,
+  type YarnColorReading,
+  type YarnMask,
 } from "@/lib/yarn-color-extract";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useCameraStream } from "@/ui/hooks/use-camera-stream";
@@ -40,22 +39,19 @@ import "@/ui/styles/yarn-scanner.css";
 
 type ScanTab = "camera" | "photo";
 
-type PhotoSource = {
+type Photo = {
   url: string;
-  width: number;
-  height: number;
+  ratio: number;
+  reading: YarnColorReading | null;
 };
 
 const CAMERA_SAMPLE_SIZE = 120;
 const CAMERA_SAMPLE_INTERVAL_MS = 200;
 const PHOTO_MAX_DIMENSION = 1200;
-const LIGHTNESS_MAX = Math.round(YARN_COLOR_ADJUST_LIMITS.lightness * 100);
+const SHADE_STEPS = Math.round(SHADE_LIMIT * 100);
 
-function shadeGradient(baseHex: string): string {
-  const limit = YARN_COLOR_ADJUST_LIMITS.lightness;
-  const low = adjustYarnColor(baseHex, { lightness: -limit });
-  const high = adjustYarnColor(baseHex, { lightness: limit });
-  return `linear-gradient(to right, ${low}, ${baseHex}, ${high})`;
+function shadeGradient(hex: string): string {
+  return `linear-gradient(to right, ${shadeYarnColor(hex, -SHADE_LIMIT)}, ${hex}, ${shadeYarnColor(hex, SHADE_LIMIT)})`;
 }
 
 function shadeValueText(value: number): string {
@@ -63,14 +59,30 @@ function shadeValueText(value: number): string {
   return value > 0 ? `${value}% lighter` : `${Math.abs(value)}% darker`;
 }
 
-function loadPhotoElement(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.decoding = "async";
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("photo_load_failed"));
-    image.src = url;
-  });
+/** A photo small enough to read, as plain pixels. */
+async function photoPixels(url: string): Promise<ImageData> {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const scale = Math.min(
+    1,
+    PHOTO_MAX_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight),
+  );
+  const width = Math.max(1, Math.round(image.naturalWidth * scale));
+  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("canvas_unavailable");
+  context.imageSmoothingQuality = "high";
+  // A cut-out photo reads as if it lay on white paper, never on black.
+  context.fillStyle = "white";
+  context.fillRect(0, 0, width, height);
+  context.drawImage(image, 0, 0, width, height);
+  const pixels = context.getImageData(0, 0, width, height);
+  canvas.width = canvas.height = 0;
+  return pixels;
 }
 
 /**
@@ -78,71 +90,53 @@ function loadPhotoElement(url: string): Promise<HTMLImageElement> {
  * delicate outline around the detected area. Tokens live in globals.css so
  * the overlay stays theme-invariant over arbitrary photos.
  */
-function PhotoMaskOverlay({ mask }: { mask: YarnPreviewMask }) {
+function PhotoMaskOverlay({ mask }: { mask: YarnMask }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const context = canvas.getContext("2d");
-    if (!context) return;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
     const { width, height, cells } = mask;
-    if (width <= 0 || height <= 0 || cells.length < width * height) {
-      canvas.width = 0;
-      canvas.height = 0;
-      return;
-    }
     const scale = 2;
     canvas.width = width * scale;
     canvas.height = height * scale;
     context.setTransform(scale, 0, 0, scale, 0, 0);
-    context.clearRect(0, 0, width, height);
     const styles = getComputedStyle(canvas);
-    const dim = styles.getPropertyValue("--yarn-scan-dim").trim();
-    const tint = styles.getPropertyValue("--yarn-scan-tint").trim();
-    const edge = styles.getPropertyValue("--yarn-scan-edge").trim();
-    const isCell = (x: number, y: number): boolean =>
-      x >= 0 && y >= 0 && x < width && y < height && cells[y * width + x] === 1;
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        context.fillStyle = isCell(x, y) ? tint : dim;
-        context.fillRect(x, y, 1, 1);
-      }
-    }
-    context.strokeStyle = edge;
-    context.lineWidth = 0.36;
-    context.beginPath();
+    const token = (name: string) => styles.getPropertyValue(name).trim();
+    const dim = token("--yarn-scan-dim");
+    const tint = token("--yarn-scan-tint");
     const inside = (x: number, y: number): boolean =>
       x >= 0 && y >= 0 && x < width && y < height;
-    const maskNeighbors = (x: number, y: number): number => {
-      let count = 0;
-      if (isCell(x - 1, y)) count += 1;
-      if (isCell(x + 1, y)) count += 1;
-      if (isCell(x, y - 1)) count += 1;
-      if (isCell(x, y + 1)) count += 1;
-      return count;
+    const isYarn = (x: number, y: number): boolean =>
+      inside(x, y) && cells[y * width + x] === 1;
+    // A notch with yarn on three sides is noise, so it gets no line.
+    const hasEdge = (x: number, y: number): boolean =>
+      inside(x, y) &&
+      !isYarn(x, y) &&
+      [
+        isYarn(x - 1, y),
+        isYarn(x + 1, y),
+        isYarn(x, y - 1),
+        isYarn(x, y + 1),
+      ].filter(Boolean).length < 3;
+    context.strokeStyle = token("--yarn-scan-edge");
+    context.lineWidth = 0.36;
+    context.beginPath();
+    const line = (x1: number, y1: number, x2: number, y2: number) => {
+      context.moveTo(x1, y1);
+      context.lineTo(x2, y2);
     };
-    const edgeVisible = (x: number, y: number): boolean =>
-      inside(x, y) && !isCell(x, y) && maskNeighbors(x, y) < 3;
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
-        if (!isCell(x, y)) continue;
-        if (edgeVisible(x, y - 1)) {
-          context.moveTo(x, y);
-          context.lineTo(x + 1, y);
-        }
-        if (edgeVisible(x, y + 1)) {
-          context.moveTo(x, y + 1);
-          context.lineTo(x + 1, y + 1);
-        }
-        if (edgeVisible(x - 1, y)) {
-          context.moveTo(x, y);
-          context.lineTo(x, y + 1);
-        }
-        if (edgeVisible(x + 1, y)) {
-          context.moveTo(x + 1, y);
-          context.lineTo(x + 1, y + 1);
-        }
+        const yarn = isYarn(x, y);
+        context.fillStyle = yarn ? tint : dim;
+        context.fillRect(x, y, 1, 1);
+        if (!yarn) continue;
+        if (hasEdge(x, y - 1)) line(x, y, x + 1, y);
+        if (hasEdge(x, y + 1)) line(x, y + 1, x + 1, y + 1);
+        if (hasEdge(x - 1, y)) line(x, y, x, y + 1);
+        if (hasEdge(x + 1, y)) line(x + 1, y, x + 1, y + 1);
       }
     }
     context.stroke();
@@ -173,18 +167,15 @@ export function YarnColorScannerDialog({
   const scanSupported = useCameraScanSupported();
   const access = useCameraAccess();
   const [tab, setTab] = useState<ScanTab>("camera");
-  const [result, setResult] = useState<YarnColorAutoReading | null>(null);
-  const [photo, setPhoto] = useState<PhotoSource | null>(null);
+  const [live, setLive] = useState<YarnColorReading | null>(null);
+  const [photo, setPhoto] = useState<Photo | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   /** Steps of one percent lightness around the automatic color. */
   const [shade, setShade] = useState(0);
-  const photoImageRef = useRef<RgbaImage | null>(null);
   const photoUrlRef = useRef<string | null>(null);
   const loadTokenRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sampleContextRef = useRef<CanvasRenderingContext2D | null>(null);
-  const cameraSmoothRef = useRef<YarnColorAutoReading | null>(null);
+  const sampleRef = useRef<CanvasRenderingContext2D | null>(null);
   const shadeId = useId();
 
   const camera = useCameraStream({
@@ -193,49 +184,21 @@ export function YarnColorScannerDialog({
     intervalMs: CAMERA_SAMPLE_INTERVAL_MS,
     autoColorControls: true,
     onFrame(video, region, signal) {
-      let canvas = sampleCanvasRef.current;
-      if (!canvas) {
-        canvas = document.createElement("canvas");
-        canvas.width = CAMERA_SAMPLE_SIZE;
-        canvas.height = CAMERA_SAMPLE_SIZE;
-        sampleCanvasRef.current = canvas;
+      if (!sampleRef.current) {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = CAMERA_SAMPLE_SIZE;
+        sampleRef.current = canvas.getContext("2d", {
+          willReadFrequently: true,
+        });
       }
-      let context = sampleContextRef.current;
-      if (!context) {
-        context = canvas.getContext("2d", { willReadFrequently: true });
-        sampleContextRef.current = context;
-      }
+      const context = sampleRef.current;
       if (!context) return;
-      context.drawImage(
-        video,
-        region.x,
-        region.y,
-        region.width,
-        region.height,
-        0,
-        0,
-        CAMERA_SAMPLE_SIZE,
-        CAMERA_SAMPLE_SIZE,
-      );
-      if (signal.aborted) return;
-      const frame = context.getImageData(
-        0,
-        0,
-        CAMERA_SAMPLE_SIZE,
-        CAMERA_SAMPLE_SIZE,
-      );
-      const raw = detectYarnColorAuto(frame, {
-        maxGridSize: CAMERA_SAMPLE_SIZE,
-      });
-      if (signal.aborted || raw.sampleCount <= 0) return;
-      const next = smoothYarnColorReading(cameraSmoothRef.current, raw);
-      cameraSmoothRef.current = next;
-      if (signal.aborted) return;
-      setResult((current) =>
-        current && current.hex === next.hex && current.quality === next.quality
-          ? current
-          : next,
-      );
+      const { x, y, width, height } = region;
+      const size = CAMERA_SAMPLE_SIZE;
+      context.drawImage(video, x, y, width, height, 0, 0, size, size);
+      const reading = readYarnColor(context.getImageData(0, 0, size, size));
+      if (signal.aborted || !reading) return;
+      setLive((current) => smoothYarnColor(current, reading));
     },
   });
 
@@ -250,11 +213,8 @@ export function YarnColorScannerDialog({
 
   if (!scanSupported) return null;
 
-  const baseHex = result && result.sampleCount > 0 ? result.hex : null;
-  const adjustedHex = baseHex
-    ? adjustYarnColor(baseHex, { lightness: shade / 100 })
-    : null;
-  const gradient = baseHex ? shadeGradient(baseHex) : undefined;
+  const result = tab === "camera" ? live : (photo?.reading ?? null);
+  const shadedHex = result && shadeYarnColor(result.hex, shade / 100);
 
   const openFilePicker = () => fileInputRef.current?.click();
 
@@ -262,47 +222,21 @@ export function YarnColorScannerDialog({
     const token = ++loadTokenRef.current;
     const url = URL.createObjectURL(file);
     try {
-      const image = await loadPhotoElement(url);
+      const pixels = await photoPixels(url);
       if (token !== loadTokenRef.current) {
         URL.revokeObjectURL(url);
         return;
       }
-      if (image.naturalWidth <= 0 || image.naturalHeight <= 0) {
-        throw new Error("photo_empty");
-      }
-      const scale = Math.min(
-        1,
-        PHOTO_MAX_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight),
-      );
-      const width = Math.max(1, Math.round(image.naturalWidth * scale));
-      const height = Math.max(1, Math.round(image.naturalHeight * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) throw new Error("canvas_unavailable");
-      context.imageSmoothingEnabled = true;
-      context.imageSmoothingQuality = "high";
-      context.drawImage(image, 0, 0, width, height);
-      const imageData = context.getImageData(0, 0, width, height);
-      if (token !== loadTokenRef.current) {
-        URL.revokeObjectURL(url);
-        return;
-      }
-      const reading = detectYarnColorAuto(imageData);
-      const previous = photoUrlRef.current;
-      if (previous) URL.revokeObjectURL(previous);
+      const reading = readYarnColor(pixels);
+      if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
       photoUrlRef.current = url;
-      photoImageRef.current = imageData;
-      setPhoto({ url, width, height });
+      setPhoto({ url, ratio: pixels.width / pixels.height, reading });
       setPhotoError(null);
-      setResult(reading);
       setShade(0);
     } catch {
-      if (token === loadTokenRef.current) {
-        URL.revokeObjectURL(url);
+      URL.revokeObjectURL(url);
+      if (token === loadTokenRef.current)
         setPhotoError("Could not open that photo. Try another one.");
-      }
     }
   }
 
@@ -318,19 +252,13 @@ export function YarnColorScannerDialog({
     loadTokenRef.current += 1;
     setTab(next);
     setShade(0);
-    if (next === "photo") {
-      const image = photoImageRef.current;
-      setResult(image ? detectYarnColorAuto(image) : null);
-    } else {
-      cameraSmoothRef.current = null;
-      setResult(null);
-    }
+    setLive(null);
   };
 
   const useColor = () => {
-    if (!adjustedHex) return;
+    if (!shadedHex) return;
     hapticSuccess();
-    onUseColor(adjustedHex.toLowerCase());
+    onUseColor(shadedHex);
   };
 
   const aiming = tab === "camera" && camera.state.status === "ready";
@@ -427,7 +355,7 @@ export function YarnColorScannerDialog({
                   className="yarn-photo-frame"
                   style={
                     {
-                      "--photo-ratio": String(photo.width / photo.height),
+                      "--photo-ratio": String(photo.ratio),
                     } as CSSProperties
                   }
                 >
@@ -437,8 +365,8 @@ export function YarnColorScannerDialog({
                     className="yarn-photo-image"
                     draggable={false}
                   />
-                  {result && result.mask.width > 0 && (
-                    <PhotoMaskOverlay mask={result.mask} />
+                  {photo.reading && (
+                    <PhotoMaskOverlay mask={photo.reading.mask} />
                   )}
                 </div>
               ) : (
@@ -477,10 +405,10 @@ export function YarnColorScannerDialog({
         )}
 
         <footer className="camera-scanner-footer yarn-scanner-footer">
-          {result && adjustedHex ? (
+          {shadedHex ? (
             <div className="yarn-scanner-result">
               <YarnSwatch
-                hex={adjustedHex}
+                hex={shadedHex}
                 rowHeight={6}
                 className="yarn-scanner-result-swatch"
               />
@@ -492,11 +420,15 @@ export function YarnColorScannerDialog({
                   id={shadeId}
                   type="range"
                   className="yarn-scanner-slider"
-                  min={-LIGHTNESS_MAX}
-                  max={LIGHTNESS_MAX}
+                  min={-SHADE_STEPS}
+                  max={SHADE_STEPS}
                   value={shade}
                   aria-valuetext={shadeValueText(shade)}
-                  style={{ "--slider-track": gradient } as CSSProperties}
+                  style={
+                    {
+                      "--slider-track": shadeGradient(result.hex),
+                    } as CSSProperties
+                  }
                   onChange={(event) =>
                     setShade(Number(event.currentTarget.value))
                   }
@@ -513,7 +445,7 @@ export function YarnColorScannerDialog({
                 >
                   {result.hint}
                 </span>
-                <span className="yarn-scanner-result-hex">{adjustedHex}</span>
+                <span className="yarn-scanner-result-hex">{shadedHex}</span>
               </div>
             </div>
           ) : aiming ? (
@@ -525,7 +457,7 @@ export function YarnColorScannerDialog({
             type="button"
             size="lg"
             className="yarn-scanner-use"
-            disabled={!adjustedHex}
+            disabled={!shadedHex}
             onClick={useColor}
           >
             <Check aria-hidden />

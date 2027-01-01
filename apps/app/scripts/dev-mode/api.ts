@@ -40,7 +40,6 @@ import {
   isLoginCode,
   normalizeLoginCode,
 } from "@kataria-syntex/shared/auth-core";
-import { canView } from "@kataria-syntex/shared/access";
 import { historyQuerySchema } from "@kataria-syntex/shared/history";
 import { requiredAccess } from "./access.ts";
 import { devHistory, diffSnapshots } from "./history.ts";

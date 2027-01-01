@@ -102,40 +102,36 @@
   min-width: 0;
   align-items: center;
 }
-/* The company row sits at the top of the flat sidebar panel, below the top
-   row. */
+/* The company row, divided from the pages by one line. */
 .shell-company-row {
   display: grid;
   grid-template-rows: 1fr;
-  min-height: var(--shell-company-row-h);
+  min-height: calc(var(--sidebar-rail-btn) + var(--space-1-5));
   align-items: center;
-  padding-inline: var(--space-3);
+  box-shadow: inset 0 calc(-1 * var(--border-w)) 0 var(--border);
 }
 .shell-company-control {
   display: flex;
   min-width: 0;
   min-height: 0;
   flex: 1;
-}
-.shell-company-row > .shell-company-control {
-  min-height: var(--shell-company-row-h);
   align-items: center;
 }
 /* Search, Calculator and open/close, most used first. The toggle ends the row,
    so it holds the same corner whatever stands before it. */
 .shell-sidebar-actions {
   position: absolute;
-  top: calc((var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2);
+  top: calc(
+    max(var(--tl-inset), var(--safe-area-inset-top)) +
+      (var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2
+  );
   inset-inline-end: var(--space-3);
   display: flex;
   align-items: center;
   gap: var(--space-0-5);
+  transition: inset-inline-end var(--duration-navigation) var(--ease-surface);
 }
-:is(
-  .shell-sidebar-toggle,
-  .shell-search-trigger,
-  .shell-calculator-trigger
-)[data-slot="button"] {
+.shell-top-icon[data-slot="button"] {
   width: var(--sidebar-toggle-size);
   height: var(--sidebar-toggle-size);
   min-width: var(--sidebar-toggle-size);
@@ -146,12 +142,7 @@
   background: transparent;
   color: var(--muted-foreground);
 }
-:is(
-    .shell-sidebar-toggle,
-    .shell-search-trigger,
-    .shell-calculator-trigger
-  )[data-slot="button"]
-  svg {
+.shell-top-icon[data-slot="button"] svg {
   width: var(--sidebar-icon-size);
   height: var(--sidebar-icon-size);
 }
@@ -223,41 +214,15 @@
     transform: scale(0.72);
   }
 }
-/* Shell hover fills follow the shared buttons: only pointers that can really
-   hover get them, so a tap on a touch screen never leaves a stuck fill. */
 @media (hover: hover) {
-  :is(
-      .shell-sidebar-toggle,
-      .shell-search-trigger,
-      .shell-calculator-trigger
-    )[data-slot="button"]:hover {
-    background: var(--muted);
+  .shell-top-icon[data-slot="button"]:hover {
+    background: var(--sidebar-hover);
     color: var(--foreground);
   }
-  .shell-sidebar
-    :is(
-      .shell-sidebar-toggle,
-      .shell-search-trigger,
-      .shell-calculator-trigger
-    )[data-slot="button"]:hover {
-    background: var(--sidebar-hover);
-  }
 }
-:is(
-    .shell-sidebar-toggle,
-    .shell-search-trigger,
-    .shell-calculator-trigger
-  )[data-slot="button"]:active {
-  background: var(--secondary-hover);
-  color: var(--foreground);
-}
-.shell-sidebar
-  :is(
-    .shell-sidebar-toggle,
-    .shell-search-trigger,
-    .shell-calculator-trigger
-  )[data-slot="button"]:active {
+.shell-top-icon[data-slot="button"]:active {
   background: var(--sidebar-pressed);
+  color: var(--foreground);
 }
 .shell-navigation {
   display: flex;
@@ -291,11 +256,9 @@
 }
 .shell-nav-link {
   display: flex;
-  min-height: var(--row-h-menu);
   width: 100%;
   align-items: center;
   gap: var(--space-2-5);
-  padding: var(--space-1-5) var(--space-3);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -385,7 +348,7 @@
   flex-shrink: 0;
   flex-direction: column;
   gap: var(--space-0-5);
-  padding: var(--space-2-5) var(--space-3) 0;
+  padding: var(--space-2-5) 0 var(--space-3);
   border-top: var(--border-w) solid var(--sidebar-border);
 }
 @media (width >= 768px) {
@@ -656,9 +619,9 @@
     calc(
       var(--drawer-icon-center) - var(--drawer-mark-size) / 2 - var(--border-w)
     );
-  border: var(--border-w) solid var(--navigation-control-border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-control);
-  background: var(--navigation-control-surface);
+  background: var(--card);
   font-size: var(--text-section);
 }
 .company-switcher-drawer[data-slot="button"]:active {
@@ -809,30 +772,13 @@
   transition:
     opacity var(--duration-navigation) var(--ease-drawer),
     transform var(--duration-navigation) var(--ease-drawer);
+  transition-delay: calc(var(--stagger-item) * var(--settle-step, 0));
 }
-.shell-nav-drawer[data-open]:not(
-    [data-starting-style],
-    [data-ending-style],
-    [data-swipe-open="true"]
-  )
-  .shell-nav-section:nth-child(1) {
-  transition-delay: var(--stagger-item);
+.shell-nav-drawer .shell-nav-section:nth-child(1) {
+  --settle-step: 1;
 }
-.shell-nav-drawer[data-open]:not(
-    [data-starting-style],
-    [data-ending-style],
-    [data-swipe-open="true"]
-  )
-  .shell-nav-section:nth-child(2) {
-  transition-delay: calc(var(--stagger-item) * 2);
-}
-.shell-nav-drawer[data-open]:not(
-    [data-starting-style],
-    [data-ending-style],
-    [data-swipe-open="true"]
-  )
-  .shell-nav-section:nth-child(n + 3) {
-  transition-delay: calc(var(--stagger-item) * 3);
+.shell-nav-drawer .shell-nav-section:nth-child(2) {
+  --settle-step: 2;
 }
 /* One scroller between the pinned company pill and the pinned bottom bar. */
 .shell-drawer-scroll {
@@ -1169,25 +1115,21 @@
   flex: none;
   color: var(--muted-foreground);
 }
-.settings-dialog-separator {
-  flex: none;
-  color: var(--muted-foreground);
+.settings-dialog-separator,
+.settings-dialog-section-title {
   font-family: var(--font-heading);
   font-size: var(--text-title);
   font-weight: 600;
   line-height: var(--leading-heading);
 }
+.settings-dialog-separator {
+  flex: none;
+  color: var(--muted-foreground);
+}
 .settings-dialog-section-title {
   min-width: 0;
-  margin: 0;
   overflow: hidden;
-  color: var(--foreground);
-  font-family: var(--font-heading);
-  font-size: var(--text-title);
-  font-weight: 600;
-  /* A settings pane names its section, so it takes the section rung. */
   letter-spacing: var(--tracking-section);
-  line-height: var(--leading-heading);
   outline: none;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1225,30 +1167,13 @@
    and not the window. */
 .settings-dialog-pane {
   container: settings-pane / inline-size;
-  /* The right column stacks only the pane, so the pane takes its full height
-     and scrolls on its own under the fixed header bar. */
-  flex: 1 1 auto;
   /* The pane's own end padding keeps the last row clear of the dialog's edge at 768 by 1024, where the pane is shortest. */
   padding-bottom: calc(var(--overlay-padding) + var(--space-8));
 }
-/* The right column beside the rail: one flex column so the scrolling pane
-   fills everything under the header bar. */
-.settings-dialog-main {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-}
 .settings-dialog-navigation {
-  /* The rail spans the whole dialog, from the header's divider straight down
-     to the bottom edge, on every section and however short its pane is: a rail
-     sized to its own rows left a white void beside it on Updates. */
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  align-self: stretch;
-  block-size: auto;
-  min-block-size: 100%;
   padding: var(--space-4);
   border-inline-end: var(--border-w) solid var(--sidebar-border);
   background: var(--sidebar);
@@ -1358,7 +1283,6 @@
   margin-top: var(--space-3);
 }
 .settings-nav-category {
-  margin: 0;
   padding: 0 var(--space-3) var(--space-1);
   color: var(--muted-foreground);
   font-size: var(--text-xs);
@@ -1366,23 +1290,21 @@
   letter-spacing: var(--tracking-heading);
   line-height: 1.4;
 }
-/* Search hits carry the setting title with its section beneath, and borrow
-   the rail row's own fills so hover and press feel like the links above. */
-.settings-search-results {
+/* A section and a search hit are one row, with the sidebar row's fills. */
+.settings-nav-list {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: var(--space-unit);
 }
+.settings-nav-item,
 .settings-search-hit {
   display: flex;
   width: 100%;
   min-width: 0;
   min-height: 38px;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: var(--space-0-5);
+  align-items: center;
+  gap: var(--space-2-5);
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-control);
@@ -1391,21 +1313,52 @@
   font-size: var(--text-sm);
   font-weight: 500;
   text-align: left;
-  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.settings-search-hit {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-0-5);
 }
 @media (hover: hover) {
-  .settings-search-hit:hover {
+  :is(.settings-nav-item, .settings-search-hit):hover {
     background: var(--sidebar-hover);
     color: var(--foreground);
   }
 }
-.settings-search-hit:active {
+:is(.settings-nav-item, .settings-search-hit):active {
   background: var(--sidebar-pressed);
   color: var(--foreground);
 }
-.settings-search-hit:focus-visible {
+:is(.settings-nav-item, .settings-search-hit):focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: var(--focus-outline-offset);
+}
+.settings-nav-item > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+.settings-nav-item > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.settings-nav-item[aria-current="page"] {
+  background: var(--sidebar-active);
+  color: var(--sidebar-active-foreground);
+}
+.settings-nav-item[aria-current="page"] > svg {
+  color: var(--primary);
+}
+@media (forced-colors: active) {
+  .settings-nav-item[aria-current="page"] {
+    outline: var(--border-w) solid Highlight;
+    outline-offset: calc(-1 * var(--border-w));
+  }
 }
 .settings-search-hit-title {
   max-width: 100%;
@@ -1420,7 +1373,6 @@
   line-height: 1.4;
 }
 .settings-search-empty {
-  margin: 0;
   padding: var(--space-2) var(--space-3);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
@@ -1457,64 +1409,11 @@
     outline-offset: var(--focus-outline-offset);
   }
 }
-/* The wide rail is the main sidebar seen inside Settings, so it borrows the
-   sidebar row's own fills: the generic muted tone is too close to the sidebar
-   color to show hover or selection. */
-.settings-dialog-navigation .settings-nav-item {
-  min-height: 38px;
-  gap: var(--space-2-5);
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--secondary-foreground);
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
-@media (hover: hover) {
-  .settings-dialog-navigation .settings-nav-item:hover {
-    background: var(--sidebar-hover);
-    color: var(--foreground);
-  }
-}
-.settings-dialog-navigation .settings-nav-item:active {
-  background: var(--sidebar-pressed);
-  color: var(--foreground);
-}
-/* The current section matches an active sidebar row: the same fill and text
-   and a primary icon, keeping the same weight. */
-.settings-dialog-navigation .settings-nav-item[aria-current="page"] {
-  background: var(--sidebar-active);
-  color: var(--sidebar-active-foreground);
-}
-@media (hover: hover) {
-  .settings-dialog-navigation
-    .settings-nav-item:hover:not([aria-current="page"])
-    > svg:first-child {
-    color: var(--foreground);
-  }
-}
-/* Forced colors replaces every fill with a system one, so the current section
-   keeps a system highlight edge instead of its tint. */
-@media (forced-colors: active) {
-  .settings-dialog-navigation .settings-nav-item[aria-current="page"] {
-    outline: var(--border-w) solid Highlight;
-    outline-offset: calc(-1 * var(--border-w));
-  }
-}
-.settings-dialog-navigation .settings-nav-item > span {
-  min-width: 0;
-  overflow-wrap: break-word;
-  white-space: normal;
-}
 .settings-page-heading,
 .work-page-heading {
   display: flex;
   flex-direction: column;
   gap: var(--space-grid);
-}
-.settings-page-heading[hidden] {
-  display: none;
 }
 .settings-page .page-title {
   outline: none;
@@ -1524,49 +1423,6 @@
   min-width: 0;
   flex-direction: column;
   gap: var(--space-group);
-}
-.settings-page-navigation .settings-nav-list {
-  gap: var(--space-inline);
-}
-.settings-nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-unit);
-}
-.settings-nav-item {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: var(--surface-padding);
-  padding: var(--surface-padding) var(--space-grid);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--card);
-  color: var(--foreground);
-  font-size: var(--text-body);
-  font-weight: 500;
-  text-align: left;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
-}
-@media (hover: hover) {
-  .settings-nav-item:hover {
-    background: var(--surface-hover);
-    color: var(--foreground);
-  }
-}
-/* Row icons stay neutral like the sidebar; the accent marks only the
- * selected section. */
-.settings-nav-item > svg:first-child {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-}
-.settings-nav-item[aria-current="page"] > svg:first-child {
-  color: var(--primary);
 }
 /* Wide desktop shell: two flat sides. The sidebar is one full-height side in
    the sidebar tone, the tabs and the page are the other in the page tone, and
@@ -1596,7 +1452,6 @@
     );
     /* The top row shares the app bar's height. */
     --shell-brand-row-h: var(--app-bar-h);
-    --shell-company-row-h: var(--control-h-lg);
     /* Shared width of the attached calculator column on either side. */
     --calculator-dock-w: 288px;
   }
@@ -1612,13 +1467,6 @@
   .app-shell-root[data-sidebar="closed"] .shell-sidebar-panel {
     border-right-color: transparent;
     background: transparent;
-  }
-  .shell-sidebar-actions {
-    top: calc(
-      max(var(--tl-inset), var(--safe-area-inset-top)) +
-        (var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2
-    );
-    transition: inset-inline-end var(--duration-navigation) var(--ease-surface);
   }
   .app-shell-root[data-sidebar="closed"] .shell-sidebar-actions {
     inset-inline-end: var(--space-1-5);
@@ -1647,17 +1495,6 @@
   .shell-sidebar-content
     :is(.shell-company-row, .shell-navigation, .shell-sidebar-footer) {
     padding-inline: var(--sidebar-row-inset);
-  }
-  .shell-sidebar-content .shell-company-row {
-    min-height: calc(var(--sidebar-rail-btn) + var(--space-1-5));
-    padding-top: 0;
-    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 var(--border);
-  }
-  .shell-sidebar-content .shell-company-row > .shell-company-control {
-    min-height: calc(var(--sidebar-rail-btn) + var(--space-1-5));
-  }
-  .shell-sidebar-content .shell-sidebar-footer {
-    padding-bottom: var(--space-3);
   }
   .app-shell-col {
     height: 100%;
@@ -1773,7 +1610,7 @@
   .shell-nav-link,
   .company-switcher-sidebar[data-slot="button"],
   .company-switcher-rail[data-slot="button"],
-  .settings-dialog-navigation .settings-nav-item {
+  .settings-nav-item {
     min-height: var(--control-h-lg);
   }
 }
@@ -1830,16 +1667,16 @@
   .mobile-shell-circle[data-slot="button"][aria-expanded="true"] {
     width: var(--control-h);
     height: var(--control-h);
-    border: var(--border-w) solid var(--navigation-control-border);
+    border: var(--border-w) solid var(--control-border);
     border-radius: var(--radius-full);
-    background: var(--navigation-control-surface);
+    background: var(--card);
     background-clip: padding-box;
     color: var(--foreground);
   }
   @media (hover: hover) {
     .mobile-shell-circle[data-slot="button"]:hover {
       border-color: var(--control-border-hover);
-      background: var(--navigation-control-hover);
+      background: var(--surface-hover);
     }
   }
   .mobile-shell-circle[data-slot="button"]:active {
@@ -1947,86 +1784,43 @@
      radius across its top corners and a square bottom edge. */
   .shell-scroll {
     border-top: var(--border-w) solid var(--border);
-    border-radius: var(--radius-overlay) var(--radius-overlay)
-      var(--radius-none) var(--radius-none);
+    border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
     background: var(--background);
     scrollbar-gutter: auto;
     scroll-padding-top: var(--scroll-fade-y);
-    scroll-padding-bottom: calc(
-      max(var(--space-7), var(--safe-area-inset-bottom)) +
-        var(--keyboard-inset, 0px)
-    );
-  }
-  /* Raise scroll padding only when a floating bottom control is present on
-     this page, so pages with none keep their normal bottom room. */
-  .app-shell-root[data-filter-action="true"] .app-shell-col > .shell-scroll {
-    scroll-padding-bottom: var(--shell-float-clearance);
-  }
-  .app-shell-root:is([data-page-action="true"], [data-register="true"])
-    .app-shell-col
-    > .shell-scroll {
-    scroll-padding-bottom: var(--shell-fab-clearance);
+    scroll-padding-bottom: var(--page-end);
   }
   @media (forced-colors: active) {
     .shell-scroll {
       border-top-color: CanvasText;
     }
   }
+  .shell-main {
+    min-height: 0;
+    padding: var(--page-top-gap) var(--shell-header-padding-inline-end)
+      var(--page-end) var(--shell-header-padding-inline-start);
+  }
+  /* The room under the last row: more where a floating control stands over it.
+     A register reserves it before its action mounts, so the scroll extent never
+     jumps, and a work page's own bar takes it back. */
+  .app-shell-root {
+    --page-end: calc(
+      max(var(--space-7), var(--safe-area-inset-bottom)) +
+        var(--keyboard-inset, 0px)
+    );
+  }
+  .app-shell-root[data-filter-action="true"]:not([data-work-actions="true"]) {
+    --page-end: var(--shell-float-clearance);
+  }
+  .app-shell-root:is([data-page-action="true"], [data-register="true"]):not(
+      [data-work-actions="true"]
+    ) {
+    --page-end: var(--shell-fab-clearance);
+  }
   .app-shell-root[data-work-actions="true"] .app-shell-col > .shell-scroll {
     scroll-padding-bottom: calc(
       var(--control-h) * 2 + var(--surface-padding) * 2 + var(--space-grid) +
         var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
-    );
-  }
-  .shell-main {
-    min-height: 0;
-    /* Pages with no floating control keep only their normal bottom padding;
-       pages mounting Filter / Sort or a floating action raise it below. */
-    padding: var(--page-top-gap) var(--shell-header-padding-inline-end)
-      calc(
-        max(var(--space-7), var(--safe-area-inset-bottom)) +
-          var(--keyboard-inset, 0px)
-      )
-      var(--shell-header-padding-inline-start);
-  }
-  .app-shell-root[data-filter-action="true"]
-    .app-shell-col
-    > .shell-scroll
-    > .shell-main {
-    padding-bottom: var(--shell-float-clearance);
-  }
-  /* Keep the last row clear of the floating action. A register reserves it
-     before its action mounts, so the scroll extent never jumps. */
-  .app-shell-root[data-page-action="true"]
-    .app-shell-col
-    > .shell-scroll
-    > .shell-main,
-  .app-shell-root[data-register="true"]
-    .app-shell-col
-    > .shell-scroll
-    > .shell-main {
-    padding-bottom: var(--shell-fab-clearance);
-  }
-  /* A dedicated work page hides the background register's FAB, so cancel the
-     FAB clearance even while a background register remains mounted. */
-  .app-shell-root[data-work-actions="true"]
-    .app-shell-col
-    > .shell-scroll
-    > .shell-main {
-    padding-bottom: calc(
-      max(var(--space-7), var(--safe-area-inset-bottom)) +
-        var(--keyboard-inset, 0px)
-    );
-  }
-  /* A phone Settings sub-page keeps normal bottom padding that still clears
-     the safe area and the soft keyboard. */
-  :root[data-settings-detail="true"]
-    .app-shell-col
-    > .shell-scroll
-    > .shell-main {
-    padding-bottom: calc(
-      max(var(--space-7), var(--safe-area-inset-bottom)) +
-        var(--keyboard-inset, 0px)
     );
   }
   .page-header-action {
@@ -2140,94 +1934,68 @@
     text-overflow: clip;
     white-space: normal;
   }
-  /* Settings circle and Search capsule, round like the phone's other floating
-     buttons, share one surface, hairline and height
-     in the drawer's fixed bottom bar. */
-  .shell-nav-drawer .shell-drawer-search[data-slot="button"] {
+  /* The Settings circle and the Search capsule share one surface and height. */
+  .shell-nav-drawer :is(.shell-drawer-search, .mobile-drawer-settings) {
+    display: inline-flex;
     height: var(--control-h);
     min-height: var(--control-h);
+    align-items: center;
+    border: var(--border-w) solid var(--sidebar-border);
+    border-radius: var(--radius-full);
+    background: var(--card);
+    background-clip: padding-box;
+    color: var(--foreground);
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+  .shell-nav-drawer .mobile-drawer-settings {
+    width: var(--control-h);
+    flex: none;
+    justify-content: center;
+  }
+  .shell-nav-drawer .shell-drawer-search {
     min-width: 0;
     flex: 1 1 0;
     justify-content: flex-start;
     gap: var(--space-2-5);
-    padding-block: 0;
-    padding-inline: var(--surface-padding);
-    border: var(--border-w) solid var(--sidebar-border);
-    border-radius: var(--radius-full);
-    background: var(--card);
-    background-clip: padding-box;
-    color: var(--foreground);
+    padding: 0 var(--surface-padding);
     font-size: var(--text-body);
     font-weight: 500;
-    white-space: nowrap;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
   }
-  .shell-nav-drawer .shell-drawer-search[data-slot="button"] > span {
+  .shell-nav-drawer .shell-drawer-search > span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .shell-nav-drawer .mobile-drawer-settings {
-    display: inline-flex;
-    width: var(--control-h);
-    height: var(--control-h);
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: var(--border-w) solid var(--sidebar-border);
-    border-radius: var(--radius-full);
-    background: var(--card);
-    background-clip: padding-box;
-    color: var(--foreground);
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
-  }
-  .shell-nav-drawer .shell-drawer-search svg,
-  .shell-nav-drawer .mobile-drawer-settings svg {
+  .shell-nav-drawer :is(.shell-drawer-search, .mobile-drawer-settings) > svg {
     width: var(--icon-size);
     height: var(--icon-size);
   }
   @media (hover: hover) {
-    .shell-nav-drawer .shell-drawer-search[data-slot="button"]:hover,
-    .shell-nav-drawer .mobile-drawer-settings:hover {
+    .shell-nav-drawer :is(.shell-drawer-search, .mobile-drawer-settings):hover {
       border-color: var(--control-border-hover);
       background: var(--surface-hover);
     }
   }
-  .shell-nav-drawer .shell-drawer-search[data-slot="button"]:active,
-  .shell-nav-drawer .mobile-drawer-settings:active {
+  .shell-nav-drawer :is(.shell-drawer-search, .mobile-drawer-settings):active {
     border-color: var(--control-border-hover);
     background: var(--surface-active);
     color: var(--foreground);
   }
-  .shell-nav-drawer .shell-drawer-search[data-slot="button"]:focus-visible,
-  .shell-nav-drawer .mobile-drawer-settings:focus-visible {
+  .shell-nav-drawer
+    :is(.shell-drawer-search, .mobile-drawer-settings):focus-visible {
     outline: var(--focus-outline-w) solid var(--ring);
     outline-offset: var(--focus-outline-offset);
   }
   /* The current page marks the circle with an accent fill, ring and icon, the
      same way the wide sidebar's active row carries its fill and tint. */
   .shell-nav-drawer .mobile-drawer-settings-active,
-  .shell-nav-drawer .mobile-drawer-settings-active:active {
+  .shell-nav-drawer .mobile-drawer-settings-active:is(:hover, :active) {
     border-color: var(--primary);
     background: var(--sidebar-active);
     color: var(--primary);
-  }
-  .shell-nav-drawer .mobile-drawer-settings-active svg {
-    color: var(--primary);
-  }
-  @media (hover: hover) {
-    .shell-nav-drawer .mobile-drawer-settings-active:hover {
-      border-color: var(--primary);
-      background: var(--sidebar-active);
-      color: var(--primary);
-    }
   }
   @media (forced-colors: active) {
     .shell-nav-drawer .mobile-drawer-settings-active,
@@ -2237,76 +2005,6 @@
       color: HighlightText;
       forced-color-adjust: none;
     }
-    .shell-nav-drawer .mobile-drawer-settings-active svg {
-      color: HighlightText;
-    }
-  }
-  /* Phone Settings groups its rows into one rounded card per category, the
-     way iPhone Settings files each table under a quiet heading. The page nav's
-     own flex gap spaces the groups; the wide rail's sibling margin is zeroed
-     so the two never add up. */
-  .settings-page-navigation .settings-nav-group {
-    gap: var(--space-2);
-  }
-  .settings-page-navigation .settings-nav-group + .settings-nav-group {
-    margin-top: 0;
-  }
-  .settings-page-navigation .settings-nav-category {
-    padding: 0 var(--space-1);
-  }
-  .settings-page-navigation .settings-nav-list {
-    gap: 0;
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-surface);
-    background: var(--card);
-  }
-  /* Phone index rows are single-line: the leading icon, the section heading
-     and the trailing chevron center on one row, and the heading wraps as
-     text grows. */
-  .settings-page-navigation .settings-nav-item {
-    display: grid;
-    min-height: calc(var(--touch-min) + var(--space-3));
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: var(--space-3);
-    padding: var(--space-2) var(--space-grid);
-    border: 0;
-    border-radius: var(--radius-none);
-    background: transparent;
-  }
-  .settings-page-navigation .settings-nav-item > span {
-    min-width: 0;
-  }
-  /* The divider starts on the title, past the icon tile. */
-  .settings-page-navigation .settings-nav-item + .settings-nav-item {
-    background-image: linear-gradient(var(--border), var(--border));
-    background-position: right top;
-    background-repeat: no-repeat;
-    background-size: calc(
-        100% - var(--space-grid) - var(--space-3) - 32px * var(--text-scale)
-      )
-      var(--border-w);
-  }
-  .settings-page-navigation .settings-nav-item:first-child {
-    border-start-start-radius: calc(var(--radius-surface) - var(--border-w));
-    border-start-end-radius: calc(var(--radius-surface) - var(--border-w));
-  }
-  .settings-page-navigation .settings-nav-item:last-child {
-    border-end-start-radius: calc(var(--radius-surface) - var(--border-w));
-    border-end-end-radius: calc(var(--radius-surface) - var(--border-w));
-  }
-  /* Touch screens keep the press and focus steps without a hover fill. */
-  @media (hover: hover) {
-    .settings-page-navigation .settings-nav-item:hover {
-      background-color: var(--surface-hover);
-    }
-  }
-  .settings-page-navigation .settings-nav-item:active {
-    background-color: var(--surface-active);
-  }
-  .settings-page-navigation .settings-nav-item:focus-visible {
-    outline: var(--focus-outline-w) solid var(--ring);
-    outline-offset: var(--field-focus-offset);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2385,16 +2083,24 @@
         scale var(--duration-morph-open) var(--ease-morph);
     }
   }
-  /* The header circles step back while Search owns the screen; the title keeps
-     its own crossfade. */
-  .mobile-shell-header[data-search-open="true"] .mobile-header-controls > * {
-    opacity: 0;
-    transform: scale(0.96);
-    pointer-events: none;
+  .mobile-nav-trigger[data-slot="button"] {
+    pointer-events: auto;
+  }
+  .mobile-filter-action-host {
+    display: contents;
+  }
+  /* Filter / Sort stands on the left rail, level with the main button. */
+  .mobile-filter-circle[data-slot="button"] {
+    position: fixed;
+    left: max(var(--gutter), var(--safe-area-inset-left));
+    bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
+    z-index: var(--z-fab);
   }
   :is(
     .mobile-header-controls > .mobile-shell-circle,
-    .mobile-nav-trigger
+    .mobile-nav-trigger,
+    .mobile-filter-circle,
+    .phone-search-exit
   )[data-slot="button"] {
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -2403,27 +2109,30 @@
       opacity var(--duration-morph-open) var(--ease-surface),
       transform var(--duration-morph-open) var(--ease-surface);
   }
-  .mobile-nav-trigger[data-slot="button"] {
-    pointer-events: auto;
-  }
-  .mobile-nav-host[data-search-open="true"]
-    .mobile-nav-trigger[data-slot="button"] {
+  /* The circles step back while Search or the Calculator page owns the screen;
+     the title keeps its own crossfade. */
+  :is(
+      .mobile-shell-header[data-search-open="true"] .mobile-header-controls,
+      .mobile-nav-host[data-search-open="true"],
+      .mobile-filter-action-host[data-occluded="true"]
+    )
+    > * {
     opacity: 0;
     transform: scale(0.96);
     pointer-events: none;
   }
-  :is(.mobile-nav-host, .mobile-shell-header)[data-search-open="true"]
-    .mobile-shell-circle[data-slot="button"] {
+  :is(
+      .mobile-shell-header[data-search-open="true"] .mobile-header-controls,
+      .mobile-nav-host[data-search-open="true"],
+      .mobile-filter-action-host[data-occluded="true"]
+    )
+    > .mobile-shell-circle[data-slot="button"] {
+    pointer-events: none;
     transition:
       opacity var(--duration-morph-exit) var(--ease-exit),
       transform var(--duration-morph-exit) var(--ease-exit);
   }
-  .mobile-filter-action-host {
-    display: contents;
-  }
-  /* A work page's own save bar owns the bottom edge: while a visible bar is on
-     screen (`PhoneWorkActionsSync` sets `data-work-actions="true"`), Filter /
-     Sort steps out so Save and Cancel are never covered. */
+  /* A work page's own save bar owns the bottom edge. */
   .app-shell-root[data-work-actions="true"] .mobile-filter-action-host {
     display: none;
   }
@@ -2443,47 +2152,11 @@
       opacity var(--duration-morph-exit) var(--ease-exit),
       scale var(--duration-morph-exit) var(--ease-exit);
   }
-  /* The Filter / Sort circle sits at the bottom-left rail on the same baseline
-     as the primary action: the same `--control-h` box, gutter inset and
-     `--space-group` lift off the safe area. */
-  .mobile-filter-action-host > .mobile-filter-circle[data-slot="button"] {
-    position: fixed;
-    left: max(var(--gutter), var(--safe-area-inset-left));
-    bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
-    z-index: var(--z-fab);
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out),
-      opacity var(--duration-morph-open) var(--ease-surface),
-      transform var(--duration-morph-open) var(--ease-surface);
-  }
-  /* A pinned save bar owns the bottom edge under this circle too, so it steps
-     back on the same root flag. */
-  .app-shell-root[data-work-actions-pinned="true"]
-    .mobile-filter-action-host
-    > .mobile-filter-circle[data-slot="button"] {
-    opacity: 0;
-    transform: scale(0.96);
-    pointer-events: none;
-  }
-  /* The Search page and the Calculator page own the screen, so the circle
-     hands its slot over on the same exit curve. */
-  .mobile-filter-action-host[data-occluded="true"]
-    > .mobile-filter-circle[data-slot="button"] {
-    opacity: 0;
-    transform: scale(0.96);
-    pointer-events: none;
-    transition:
-      opacity var(--duration-morph-exit) var(--ease-exit),
-      transform var(--duration-morph-exit) var(--ease-exit);
-  }
   /* An active filter set never states itself by hue alone: the circle keeps a
      crisp `--primary` edge, a tinted fill and a count badge that states
      the number of active filters, so the state reads as a shape and a figure
      as well as a colour. */
-  .mobile-filter-action-host
-    > .mobile-filter-circle[data-slot="button"][data-active="true"] {
+  .mobile-shell-circle.mobile-filter-circle[data-active="true"] {
     border-color: var(--primary);
     color: var(--foreground);
     background: var(--accent);
@@ -2510,8 +2183,7 @@
     pointer-events: none;
   }
   @media (forced-colors: active) {
-    .mobile-filter-action-host
-      > .mobile-filter-circle[data-slot="button"][data-active="true"] {
+    .mobile-shell-circle.mobile-filter-circle[data-active="true"] {
       border-color: Highlight;
     }
     .mobile-filter-badge {
@@ -2554,9 +2226,9 @@
     gap: var(--space-2-5);
     height: var(--control-h);
     padding-inline: var(--surface-padding);
-    border: var(--border-w) solid var(--navigation-control-border);
+    border: var(--border-w) solid var(--control-border);
     border-radius: var(--radius-full);
-    background: var(--navigation-control-surface);
+    background: var(--card);
     background-clip: padding-box;
     overflow: hidden;
     transition:
@@ -2605,8 +2277,7 @@
     position: absolute;
     inset: var(--phone-search-top-inset) 0 0;
     border-top: var(--border-w) solid var(--border);
-    border-radius: var(--radius-overlay) var(--radius-overlay)
-      var(--radius-none) var(--radius-none);
+    border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
     background: var(--background);
     background-clip: padding-box;
     pointer-events: auto;
@@ -2636,8 +2307,7 @@
     padding: calc(var(--space-grid) + var(--space-4))
       max(var(--gutter), var(--safe-area-inset-right)) var(--space-grid)
       max(var(--gutter), var(--safe-area-inset-left));
-    border-radius: var(--radius-overlay) var(--radius-overlay)
-      var(--radius-none) var(--radius-none);
+    border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
     overflow-y: auto;
     overflow-x: clip;
     overscroll-behavior: contain;
@@ -2699,27 +2369,11 @@
     min-height: auto;
     overflow: visible;
   }
-  /* The Close circle sits at the row's end and keeps the `.mobile-shell-circle`
-     family's fast colour feedback while the row rides the morph curve. */
+  /* Every part of the page fades and rises from its own center, with transforms
+     and opacity only. */
   .phone-search-exit[data-slot="button"] {
     flex: none;
-    width: var(--control-h);
-    height: var(--control-h);
     pointer-events: auto;
-  }
-  /* Opening and closing ride `transform` and `opacity` only. An animated
-     `clip-path` re-rasterises the pill on every frame, which is the one thing a
-     mid-range Android phone cannot pay for; a composited translate and fade
-     costs the compositor nothing extra and the capsule keeps its true radius at
-     every frame. */
-  .phone-search-bar > .phone-search-exit {
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out),
-      box-shadow var(--duration-fast) var(--ease-out),
-      opacity var(--duration-morph-open) var(--ease-surface),
-      transform var(--duration-morph-open) var(--ease-surface);
   }
   .phone-search-surface,
   .phone-search-results {
@@ -2727,16 +2381,6 @@
       opacity var(--duration-morph-open) var(--ease-surface),
       transform var(--duration-morph-open) var(--ease-surface);
   }
-  /* Every part of the Search page emerges from and recedes to its own centre,
-     the same motion the Calculator page runs. */
-  .phone-search-surface,
-  .phone-search-results,
-  .phone-search-pill,
-  .phone-search-bar > .phone-search-exit {
-    transform-origin: center center;
-  }
-  /* Open and closed share one motion contract with the Calculator page: fade
-     and a small drop from the centre with no morph target. */
   [data-phase="open"]
     > :is(
       .phone-search-pill,
@@ -2775,12 +2419,5 @@
     ) {
     transition-duration: var(--duration-morph-exit);
     transition-timing-function: var(--ease-exit);
-  }
-  /* The closing row takes its controls with it: the circles behind are already
-     blooming back into that toolbar slot, so leaving the row on screen for the
-     length of the exit would paint both at once. */
-  [data-state="closing"] > :is(.phone-search-pill, .phone-search-exit) {
-    opacity: 0;
-    transform: translate3d(0, var(--space-3), 0) scale(0.96);
   }
 }

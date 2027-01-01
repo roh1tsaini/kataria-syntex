@@ -4,6 +4,7 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { OrderNumbering } from "@kataria-syntex/shared/orders";
 import { saveOrderNumbering, useOrderNumbering } from "@/lib/order-numbering";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
@@ -17,7 +18,7 @@ import {
 import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
 import { Button } from "./ui/button";
-import { todayIso } from "./ui/date-field";
+import { todayIso } from "@/ui/lib/date-iso";
 import { focusFirstInvalid } from "./ui/row-sheet";
 import { OrderSettingsSkeleton } from "./work-layer-skeleton";
 import { WorkPage } from "./work-page";
@@ -88,6 +89,7 @@ function OrderSettingsForm({
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   usePendingSaveGuard(saving);
+  useEnterToNext(formRef);
   const { requestBack, dialog } = useDiscardGuard(
     isSnapshotDirty([initial], [draft]),
     onBack,

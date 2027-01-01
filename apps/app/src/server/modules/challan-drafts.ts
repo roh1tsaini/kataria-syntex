@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import {
   challanDraftRecordSchema,
   operationRequestResultSchema,
@@ -103,102 +103,80 @@ export async function getChallanDraft(
   return draft;
 }
 
-/** Runs once for its save reference, so a repeat never leaves a second draft. */
-export function createChallanDraft(
+/**
+ * Saves a new draft, or the one named. Runs once for its save reference: a
+ * repeat after a lost answer leaves no second draft and is no conflict.
+ */
+export function saveChallanDraft(
   db: Database,
   auth: Actor,
+  id: string | null,
   input: ChallanDraftSave,
   queryCompany: string,
   operation: StockOperationReference,
 ): Promise<ChallanDraftRecord> {
+  const save = async (tx: Transaction, company: string) => {
+    await lockCompany(tx, company);
+    const now = new Date().toISOString();
+    let previous: ChallanDraftRecord | null = null;
+    if (id) {
+      const [row] = await tx
+        .select()
+        .from(challanDrafts)
+        .where(
+          and(eq(challanDrafts.id, id), eq(challanDrafts.companyId, company)),
+        )
+        .limit(1)
+        .for("update");
+      if (!row) throw new RegisterError("not_found", 404);
+      previous = decodeDraft(row);
+      assertDraftAccess(auth, previous, canEdit);
+      if ((input.revision ?? previous.revision) !== previous.revision)
+        throw new RegisterError("operation_revision_changed");
+    }
+    const record = buildDraftRecord(input.fields, {
+      companyId: company,
+      id: id ?? crypto.randomUUID(),
+      revision: (previous?.revision ?? 0) + 1,
+      createdAt: previous?.createdAt ?? now,
+      updatedAt: now,
+    });
+    // A draft may change type, which moves it to another area.
+    assertDraftAccess(auth, record, canEdit);
+    const values = {
+      challanType: record.challanType,
+      data: JSON.stringify(record),
+      revision: record.revision,
+      updatedAt: now,
+    };
+    if (previous)
+      await tx
+        .update(challanDrafts)
+        .set(values)
+        .where(eq(challanDrafts.id, record.id));
+    else
+      await tx.insert(challanDrafts).values({
+        ...values,
+        id: record.id,
+        companyId: company,
+        createdAt: now,
+      });
+    return { id: record.id };
+  };
   return businessTransaction(db, auth, async (tx) => {
     const company = resolveCompany(input, queryCompany);
-    const { id } = await executeStockOperation(
+    const saved = await executeStockOperation(
       tx,
       {
         ...operation,
         userId: auth.userId,
         scope: "challan.draft",
-        payload: { company, input },
+        payload: { company, id, input },
       },
       operationRequestResultSchema,
-      async () => {
-        await lockCompany(tx, company);
-        const now = new Date().toISOString();
-        const record = buildDraftRecord(input.fields, {
-          companyId: company,
-          id: crypto.randomUUID(),
-          revision: 1,
-          createdAt: now,
-          updatedAt: now,
-        });
-        assertDraftAccess(auth, record, canEdit);
-        await tx.insert(challanDrafts).values({
-          id: record.id,
-          companyId: company,
-          challanType: record.challanType,
-          data: JSON.stringify(record),
-          revision: record.revision,
-          createdAt: now,
-          updatedAt: now,
-        });
-        return { id: record.id };
-      },
+      () => save(tx, company),
     );
-    return getChallanDraft(tx, auth, company, id);
-  });
-}
-
-export function updateChallanDraft(
-  db: Database,
-  auth: Actor,
-  id: string,
-  input: ChallanDraftSave,
-  queryCompany: string,
-): Promise<ChallanDraftRecord> {
-  return businessTransaction(db, auth, async (tx) => {
-    const company = resolveCompany(input, queryCompany);
-    await lockCompany(tx, company);
-    const [row] = await tx
-      .select()
-      .from(challanDrafts)
-      .where(
-        and(eq(challanDrafts.id, id), eq(challanDrafts.companyId, company)),
-      )
-      .limit(1)
-      .for("update");
-    if (!row) throw new RegisterError("not_found", 404);
-    const previous = decodeDraft(row);
-    assertDraftAccess(auth, previous, canEdit);
-    if (
-      input.revision !== undefined &&
-      input.revision !== null &&
-      previous.revision !== input.revision
-    ) {
-      throw new RegisterError("operation_revision_changed");
-    }
-    const now = new Date().toISOString();
-    const record = buildDraftRecord(input.fields, {
-      companyId: company,
-      id,
-      revision: previous.revision + 1,
-      createdAt: previous.createdAt,
-      updatedAt: now,
-    });
-    // A draft may change type, which moves it to another area.
-    assertDraftAccess(auth, record, canEdit);
-    await tx
-      .update(challanDrafts)
-      .set({
-        challanType: record.challanType,
-        data: JSON.stringify(record),
-        revision: record.revision,
-        updatedAt: now,
-      })
-      .where(
-        and(eq(challanDrafts.id, id), eq(challanDrafts.companyId, company)),
-      );
-    return record;
+    return getChallanDraft(tx, auth, company, saved.id);
   });
 }
 

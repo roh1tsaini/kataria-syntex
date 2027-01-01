@@ -59,23 +59,12 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.job-batch {
-  display: grid;
-  gap: var(--surface-padding);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--card);
-  padding: var(--space-grid);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .job-section {
   display: grid;
   gap: var(--surface-padding);
   min-width: 0;
 }
-.job-section > [data-slot="button"],
-.job-batch > [data-slot="button"] {
+.job-section > [data-slot="button"] {
   justify-self: start;
 }
 .job-inline-actions {
@@ -244,8 +233,7 @@
  * sections (Rohit: on PC, repeating item sections everywhere read as a single
  * compact, rectangular table instead of stacked cards).
  *
- * Phone widths keep the stacked .job-batch cards above; every rule here
- * lives inside the wide media query.
+ * Phone widths use cards instead; every rule here lives inside the wide media query.
  *
  * The frame matches the .data-table registers: flat and shadow-free, one
  * hairline border, --card fill and --radius-surface corners. Every color is a

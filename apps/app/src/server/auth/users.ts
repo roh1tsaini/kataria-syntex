@@ -3,7 +3,7 @@
  * Telegram bot call the same functions, and each change writes its History
  * entry in the same transaction.
  */
-import { and, asc, desc, eq, inArray, isNull, max, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { enum as zEnum, strictObject, string, uuid } from "zod";
 import type { output as ZodOutput } from "zod";
 import {

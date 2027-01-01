@@ -437,7 +437,8 @@ test("failed refresh on focus keeps working download links on screen", async ({
     name: "Download for Android, APK",
     exact: true,
   });
-  await expect(link).toBeVisible();
+  // The loading frame shows the same button, switched off.
+  await expect(link).toBeEnabled();
 
   fail = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -480,9 +481,15 @@ test("loading keeps card layout with disabled buttons and no shift", async ({
         exact: true,
       }),
     ).toBeDisabled();
-    beforeHeight = await page
-      .locator(".download-cards")
-      .evaluate((el) => el.getBoundingClientRect().height);
+    // The page may take the place of its loading frame while this measures.
+    await expect
+      .poll(async () => {
+        beforeHeight = await page
+          .locator(".download-cards")
+          .evaluate((el) => el.getBoundingClientRect().height);
+        return beforeHeight;
+      })
+      .toBeGreaterThan(0);
   } finally {
     release();
   }

@@ -6,7 +6,6 @@ type MotionKind =
   | "exit"
   | "navigation"
   | "reorder"
-  | "theme"
   | "loading"
   | "sheet"
   | "keyboard"
@@ -28,7 +27,6 @@ const MOTION_TOKENS: Record<
   navigation: { duration: "--duration-navigation", easing: "--ease-drawer" },
   // A work tab gliding into its new slot.
   reorder: { duration: "--duration-tab-reorder", easing: "--ease-out" },
-  theme: { duration: "--duration-theme", easing: "--ease-theme" },
   loading: { duration: "--duration-loading", easing: "--ease-linear" },
   // A sheet leaves on its own longer step and the crisp exit curve, so a tall
   // island clears the screen before the portal unmounts.

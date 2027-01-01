@@ -27,7 +27,6 @@ import { saveUser } from "@/lib/users-queries";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { PhoneInput } from "@/ui/components/phone-field";
-import { Skeleton, TextBar } from "@/ui/components/motion";
 import { Button } from "@/ui/components/ui/button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";

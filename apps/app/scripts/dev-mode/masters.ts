@@ -39,16 +39,15 @@ class DevMasterError extends Error {
 function masterDescription(record: MasterRecord): string {
   switch (record.kind) {
     case "company":
-      return record.address.trim() || "No details filled in";
+      return record.address.trim();
     case "party":
       return (
         (record.mobile.trim() ? formatPhone(record.mobile) : "") ||
-        record.gstin.trim() ||
-        "No details filled in"
+        record.gstin.trim()
       );
     case "quality":
     case "color":
-      return "Master record";
+      return "";
     case "tare_item":
       return `${record.weightKg ?? 0} kg · ${TARE_APPLIES_TO_LABELS[record.appliesTo]}`;
   }

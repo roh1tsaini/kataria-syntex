@@ -1,92 +1,50 @@
 import { type ReactNode } from "react";
-import { FileQuestionMark } from "lucide-react";
-import { ApiError } from "@kataria-syntex/app-core/api";
-import { friendlyError } from "@kataria-syntex/app-core/errors";
-import type { OperationKind } from "@kataria-syntex/shared/challan-core";
-import type { OperationRecords } from "@kataria-syntex/shared/challan";
+import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import { useOperationRecord } from "@/lib/operation-queries";
-import { ScreenNotice } from "./screen-notice";
-import { Button } from "./ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "./ui/empty";
-import { WorkPage } from "./work-page";
+import { recordGone } from "@/lib/record-gone";
+import { useAccess } from "@/ui/hooks/use-access";
+import { RecordUnavailable } from "./record-unavailable";
 
-export function OperationRecordPage<K extends OperationKind>({
-  kind,
+/** Reads one challan for the page that shows or edits it. */
+export function ChallanRecordPage({
   company,
   id,
   seed,
+  editing = false,
   onBack,
   skeleton,
   children,
 }: {
-  kind: K;
   company: string;
   id: string;
-  /** Already-loaded full record from the register list, refreshed quietly. */
-  seed?: OperationRecords[K];
+  /** The record as the list holds it, refreshed quietly. */
+  seed?: ChallanRecord;
+  /** A form keeps what was typed, whatever a later read says. */
+  editing?: boolean;
   onBack: () => void;
   /** The opened page's own loading frame. */
   skeleton: ReactNode;
-  children: (record: OperationRecords[K]) => ReactNode;
+  children: (record: ChallanRecord) => ReactNode;
 }) {
-  const query = useOperationRecord(kind, company, id);
-  const record = query.data?.record ?? (!query.isError ? seed : undefined);
-  if (record) {
-    return children(record);
-  }
-  if (!query.isError) return skeleton;
-  // A missing entry never loads on a second try, so it gets a calm empty
-  // state instead of a retry that fails every time.
-  const missing =
-    query.error instanceof ApiError && query.error.code === "not_found";
-  const register = kind === "job_work" ? "job work" : "challans";
+  const { data, error, isFetching, refetch } = useOperationRecord(
+    "challan",
+    company,
+    id,
+  );
+  const { remove } = useAccess("challans");
+  // A failed refresh keeps the challan on screen, unless it was deleted.
+  const record = data?.record ?? (error ? undefined : seed);
+  if (record && (editing || !recordGone(error))) return children(record);
+  if (!error) return skeleton;
   return (
-    <WorkPage
-      id="operation-record"
-      width="compact"
-      title={missing ? "Entry" : "Entry unavailable"}
+    <RecordUnavailable
+      name="Challan"
+      register="challans"
+      restorable={remove}
+      error={error}
+      busy={isFetching}
+      onRetry={() => void refetch()}
       onBack={onBack}
-    >
-      {missing ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FileQuestionMark aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle>Entry not found</EmptyTitle>
-            <EmptyDescription>
-              It was deleted, or the link is old.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" onClick={onBack}>
-              Back to {register}
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <ScreenNotice
-          tone="error"
-          action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void query.refetch()}
-            >
-              Try again
-            </Button>
-          }
-        >
-          {friendlyError(query.error)}
-        </ScreenNotice>
-      )}
-    </WorkPage>
+    />
   );
 }

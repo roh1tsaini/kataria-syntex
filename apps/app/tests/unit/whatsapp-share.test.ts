@@ -35,9 +35,6 @@ import {
   safeFileStem,
 } from "@kataria-syntex/shared/file-name";
 import {
-  MEDIA_GESTURE_WINDOW_MS,
-  allowWhatsAppPermission,
-  checkWhatsAppPermission,
   WHATSAPP_PARTITION,
   fitOverlayBounds,
   fitTabBounds,

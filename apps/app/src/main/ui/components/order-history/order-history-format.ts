@@ -1,45 +1,24 @@
-/**
- * Pure formatting, totals and history-building helpers for orders.
- * Unknown counts stay "Not counted" (never zero or a warning).
- */
-import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+/** What happened to an order, as the rows of its History table. */
+import { fmtInt } from "@kataria-syntex/shared/format";
 import { roundKg } from "@kataria-syntex/shared/weight";
-import {
-  NO_CHALLAN_LABEL,
-  type OrderRowStage,
-} from "@kataria-syntex/shared/flow-core";
+import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import type { JobWorkLotStateRecord } from "@kataria-syntex/shared/job-work-flow";
-import type { OrderLinkedRecord } from "@kataria-syntex/shared/orders-core";
+import type {
+  OrderLinkedRecord,
+  OrderStatus,
+} from "@kataria-syntex/shared/orders-core";
 
-export const NOT_COUNTED_LABEL = "Not counted";
-
-export type OrderHistoryRow = {
+export type HistoryOrder = {
   id: string;
   date: string;
-  denier: string;
-  colorId: string | null;
-  colorName: string | null;
+  status: OrderStatus;
+  targetCones: number | null;
+  targetKg: number | null;
+  colorName?: string | null;
   jobWorkerName?: string | null;
-  orderedCones: number | null;
-  orderedKg: number | null;
-  sentCones: number;
-  sentKg: number;
-  goodCones: number;
-  goodKg: number;
-  rejectedOpenCones: number;
-  lostCones: number;
-  lostKg: number;
-  deliveredCones: number;
-  deliveredKg: number;
-  leftCones: number | null;
-  leftKg: number | null;
-  weightDiffKg: number | null;
-  counted: boolean;
-  hasReturn: boolean;
-  stage: OrderRowStage;
 };
 
-/** Remaining undelivered quantity for an order (null when finished, cancelled or untargeted). */
+/** What is still to deliver. Blank once closed, or without a target. */
 export function computeOrderRowLeft(
   status: string,
   targetCones: number | null,
@@ -60,13 +39,10 @@ export function computeOrderRowLeft(
   };
 }
 
-export type HistoryEventKind =
-  "order" | "send" | "return" | "reject" | "redye" | "lost" | "delivery";
-
 export type HistoryTableRow = {
   id: string;
-  kind: HistoryEventKind;
-  orderRank: number;
+  /** The order of things that happened on one day. */
+  rank: number;
   date: string;
   what: string;
   recordLabel: string;
@@ -85,275 +61,210 @@ export type HistoryDeliveryItem = {
   netKg: number;
 };
 
-function sameName(
-  a: string | null | undefined,
-  b: string | null | undefined,
-): boolean {
-  const left = a?.trim().toLowerCase() ?? "";
-  const right = b?.trim().toLowerCase() ?? "";
-  return Boolean(left && right && left === right);
-}
+const sameName = (a: string, b: string | null | undefined) =>
+  a.trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
-function lotText(lot: Pick<JobWorkLotStateRecord, "lotNo">): string {
-  return lot.lotNo.trim() ? `Lot ${lot.lotNo.trim()}` : "Lot";
-}
+const joinNote = (parts: readonly (string | null | false | undefined)[]) =>
+  parts.flatMap((part) => (part && part.trim()) || []).join(" · ");
 
-function jobWorkRecordRef(
-  lot: Pick<JobWorkLotStateRecord, "lotNo" | "makeChallan" | "challanNo">,
-): { label: string; extraLotNote: string | null } {
-  const lotLabel = lotText(lot);
-  if (lot.makeChallan && lot.challanNo?.trim()) {
-    return {
-      label: lot.challanNo.trim(),
-      extraLotNote: lot.lotNo.trim() ? lotLabel : null,
-    };
-  }
-  return {
-    label: lotLabel,
-    extraLotNote: null,
-  };
-}
+const lotText = (lotNo: string) =>
+  lotNo.trim() ? `Lot ${lotNo.trim()}` : "Lot";
 
-function shareNoteForLot(
-  orderId: string,
-  lot: Pick<JobWorkLotStateRecord, "allocations" | "sentCones">,
-): string | null {
+/** How much of a lot shared by several orders is for this one. */
+function shareNote(orderId: string, lot: JobWorkLotStateRecord): string | null {
   if (lot.allocations.length <= 1) return null;
-  const matching = lot.allocations.find((alloc) => alloc.orderId === orderId);
-  if (matching?.cones !== null && matching?.cones !== undefined) {
-    return lot.sentCones !== null
-      ? `${fmtInt(matching.cones)} of ${fmtInt(lot.sentCones)} cones`
-      : `${fmtInt(matching.cones)} ${matching.cones === 1 ? "cone" : "cones"}`;
-  }
-  return "Shared lot";
-}
-
-function workerNote(
-  eventWorker: string | null | undefined,
-  orderWorker: string | null | undefined,
-): string | null {
-  const name = eventWorker?.trim() ?? "";
-  if (!name || sameName(name, orderWorker)) return null;
-  return name;
-}
-
-function joinNote(
-  parts: readonly (string | null | undefined | false)[],
-): string {
-  return parts
-    .map((part) => (part ? part.trim() : ""))
-    .filter(Boolean)
-    .join(" · ");
+  const cones = lot.allocations.find((item) => item.orderId === orderId)?.cones;
+  if (cones === null || cones === undefined) return "Shared lot";
+  return lot.sentCones !== null
+    ? `${fmtInt(cones)} of ${fmtInt(lot.sentCones)} cones`
+    : `${fmtInt(cones)} ${cones === 1 ? "cone" : "cones"}`;
 }
 
 /**
- * Builds the chronological history table rows for an order, oldest first:
- * Ordered, Sent, Returned, Rejected, Sent for re-dyeing, Lost, Rejects
- * removed and Delivered. Every linked record is reachable from at least one row.
+ * The rows, oldest first. A linked record without a row of its own still gets
+ * one, so each can be opened from here.
  */
-export function buildOrderHistoryRows(params: {
-  row: OrderHistoryRow;
+export function buildOrderHistoryRows({
+  order,
+  lots,
+  deliveries,
+  linkedRecords,
+}: {
+  order: HistoryOrder;
+  /** The order's lots and the lots re-dyed from them. */
   lots: readonly JobWorkLotStateRecord[];
-  forwardRedyes: readonly JobWorkLotStateRecord[];
   deliveries: readonly HistoryDeliveryItem[];
-  linkedRecords?: readonly OrderLinkedRecord[];
+  linkedRecords: readonly OrderLinkedRecord[];
 }): HistoryTableRow[] {
-  const { row, lots, forwardRedyes, deliveries, linkedRecords = [] } = params;
-  const events: HistoryTableRow[] = [];
-  const linkedRecordIds = new Set<string>();
+  const cancelled = order.status === "cancelled";
+  const rows: HistoryTableRow[] = [
+    {
+      id: order.id,
+      rank: 0,
+      date: order.date,
+      what: "Ordered",
+      recordLabel: "",
+      href: null,
+      cones: cancelled ? null : order.targetCones,
+      weightKg: cancelled ? null : order.targetKg,
+      note: "",
+    },
+  ];
+  const shown = new Set<string>();
+  /** Named only when it is not the order's own job worker. */
+  const otherWorker = (name: string) =>
+    !sameName(name, order.jobWorkerName) && name;
+  const jobWorkHref = (id: string) =>
+    `/job-work?task=view:${encodeURIComponent(id)}`;
+  const challanHref = (id: string) =>
+    `/challans?task=view:${encodeURIComponent(id)}`;
 
-  events.push({
-    id: `order:${row.id}`,
-    kind: "order",
-    orderRank: 0,
-    date: row.date,
-    what: "Ordered",
-    recordLabel: "",
-    href: null,
-    cones: row.orderedCones,
-    weightKg: row.orderedKg && row.orderedKg > 0 ? row.orderedKg : null,
-    note: "",
-  });
-
-  const seenLotIds = new Set<string>();
-  const allLots: JobWorkLotStateRecord[] = [];
-  for (const lot of [...lots, ...forwardRedyes]) {
-    if (seenLotIds.has(lot.id)) continue;
-    seenLotIds.add(lot.id);
-    allLots.push(lot);
-  }
-
-  for (const lot of allLots) {
-    const ref = jobWorkRecordRef(lot);
-    const href = `/job-work?task=view:${encodeURIComponent(lot.recordId)}`;
-    linkedRecordIds.add(lot.recordId);
-    const diffWorker = workerNote(lot.jobWorkerName, row.jobWorkerName);
-    const shareNote = shareNoteForLot(row.id, lot);
-    const colorNote =
-      lot.colorId &&
-      lot.colorLabel.trim() &&
-      !sameName(lot.colorLabel, row.colorName)
-        ? lot.colorLabel.trim()
+  for (const lot of lots) {
+    shown.add(lot.recordId);
+    const challanNo = lot.makeChallan ? lot.challanNo?.trim() : "";
+    const lotNote = challanNo && lot.lotNo.trim() && lotText(lot.lotNo);
+    const worker = otherWorker(lot.jobWorkerName);
+    const color =
+      lot.colorId && !sameName(lot.colorLabel, order.colorName)
+        ? lot.colorLabel
         : null;
+    const add = (
+      row: Pick<HistoryTableRow, "rank" | "date" | "what" | "cones"> & {
+        weightKg?: number | null;
+        danger?: boolean;
+        id?: string;
+      },
+      ...notes: Parameters<typeof joinNote>[0]
+    ) =>
+      rows.push({
+        id: lot.id,
+        weightKg: null,
+        ...row,
+        recordLabel: challanNo || lotText(lot.lotNo),
+        href: jobWorkHref(lot.recordId),
+        note: joinNote(notes),
+      });
 
-    if (lot.isRedye) {
-      const fromText = lot.redyeOf.length
-        ? `From ${lot.redyeOf.map((item) => `Lot ${item.lotNo}`).join(", ")}`
-        : null;
-      events.push({
-        id: `redye:${lot.id}`,
-        kind: "redye",
-        orderRank: 3,
-        date: lot.date,
-        what: "Sent for re-dyeing",
-        recordLabel: ref.label,
-        href,
-        cones: lot.sentCones,
-        weightKg: lot.sentKg && lot.sentKg > 0 ? lot.sentKg : null,
-        note: joinNote([ref.extraLotNote, fromText, diffWorker, colorNote]),
-      });
-    } else {
-      events.push({
-        id: `send:${lot.id}`,
-        kind: "send",
-        orderRank: 1,
-        date: lot.date,
-        what: "Sent",
-        recordLabel: ref.label,
-        href,
-        cones: lot.sentCones,
-        weightKg: lot.sentKg && lot.sentKg > 0 ? lot.sentKg : null,
-        note: joinNote([ref.extraLotNote, diffWorker, shareNote, colorNote]),
-      });
-    }
+    const sent = {
+      date: lot.date,
+      cones: lot.sentCones,
+      weightKg: lot.sentKg,
+    };
+    if (lot.isRedye)
+      add(
+        { rank: 5, what: "Sent for re-dyeing", ...sent },
+        lotNote,
+        lot.redyeOf.length > 0 &&
+          `From ${lot.redyeOf.map((item) => `Lot ${item.lotNo}`).join(", ")}`,
+        worker,
+        color,
+      );
+    else
+      add(
+        { rank: 1, what: "Sent", ...sent },
+        lotNote,
+        worker,
+        shareNote(order.id, lot),
+        color,
+      );
 
     const returns = lot.returns ?? [];
-    for (const ret of returns) {
-      const uncounted = ret.cones === null && ret.kg === null;
-      const goodCones =
-        ret.cones !== null ? Math.max(0, ret.cones - ret.rejectedCones) : null;
-      const goodKg =
-        ret.kg !== null ? roundKg(Math.max(0, ret.kg - ret.rejectedKg)) : null;
+    for (const { id, date, cones, kg, note, ...rejected } of returns) {
+      add(
+        {
+          id,
+          rank: 2,
+          date,
+          what: "Returned",
+          cones:
+            cones === null ? null : Math.max(0, cones - rejected.rejectedCones),
+          weightKg:
+            kg === null ? null : roundKg(Math.max(0, kg - rejected.rejectedKg)),
+        },
+        cones === null && kg === null && "Not counted",
+        lotNote,
+        worker,
+        note,
+      );
+      if (rejected.rejectedCones > 0)
+        add(
+          {
+            id,
+            rank: 3,
+            date,
+            what: "Rejected",
+            cones: rejected.rejectedCones,
+            weightKg: rejected.rejectedKg,
+            danger: true,
+          },
+          lotNote,
+          worker,
+        );
+    }
 
-      events.push({
-        id: `return:${ret.id}`,
-        kind: "return",
-        orderRank: 2,
-        date: ret.date,
-        what: "Returned",
-        recordLabel: ref.label,
-        href,
-        cones: uncounted ? null : goodCones,
-        weightKg: uncounted ? null : goodKg && goodKg > 0 ? goodKg : null,
-        note: joinNote([
-          uncounted ? NOT_COUNTED_LABEL : null,
-          ref.extraLotNote,
-          diffWorker,
-          ret.note,
-        ]),
-      });
-
-      if (ret.rejectedCones > 0) {
-        events.push({
-          id: `reject:${ret.id}`,
-          kind: "reject",
-          orderRank: 2.2,
-          date: ret.date,
-          what: "Rejected",
-          recordLabel: ref.label,
-          href,
-          cones: ret.rejectedCones,
-          weightKg: ret.rejectedKg > 0 ? ret.rejectedKg : null,
-          note: joinNote([ref.extraLotNote, diffWorker]),
+    const closed = lot.closedAt?.slice(0, 10) ?? lot.date;
+    if (lot.lostCones > 0 || lot.lostKg > 0)
+      add(
+        {
+          rank: 4,
+          date: returns.at(-1)?.date ?? closed,
+          what: "Lost",
+          cones: lot.lostCones || null,
+          weightKg: lot.lostKg,
           danger: true,
-        });
-      }
-    }
-
-    if (lot.lostCones > 0 || lot.lostKg > 0) {
-      const lastDate =
-        returns.length > 0
-          ? (returns.at(-1)?.date ?? lot.date)
-          : (lot.closedAt?.slice(0, 10) ?? lot.date);
-      events.push({
-        id: `lost:${lot.id}`,
-        kind: "lost",
-        orderRank: 2.5,
-        date: lastDate,
-        what: "Lost",
-        recordLabel: ref.label,
-        href,
-        cones: lot.lostCones > 0 ? lot.lostCones : null,
-        weightKg: lot.lostKg > 0 ? lot.lostKg : null,
-        note: joinNote([ref.extraLotNote, diffWorker]),
-        danger: true,
-      });
-    }
-
-    if (lot.rejectsRemovedCones > 0) {
-      events.push({
-        id: `reject-removed:${lot.id}`,
-        kind: "reject",
-        orderRank: 4,
-        date: lot.closedAt?.slice(0, 10) ?? lot.date,
-        what: "Rejects removed",
-        recordLabel: ref.label,
-        href,
-        cones: lot.rejectsRemovedCones,
-        weightKg: null,
-        note: joinNote([
-          ref.extraLotNote,
-          "Removed from reject list",
-          diffWorker,
-        ]),
-      });
-    }
+        },
+        lotNote,
+        worker,
+      );
+    if (lot.rejectsRemovedCones > 0)
+      add(
+        {
+          rank: 6,
+          date: closed,
+          what: "Rejects removed",
+          cones: lot.rejectsRemovedCones,
+        },
+        lotNote,
+        worker,
+      );
   }
 
   for (const delivery of deliveries) {
-    linkedRecordIds.add(delivery.challanId);
-    events.push({
-      id: `delivery:${delivery.challanId}`,
-      kind: "delivery",
-      orderRank: 5,
+    shown.add(delivery.challanId);
+    rows.push({
+      id: delivery.challanId,
+      rank: 7,
       date: delivery.date,
       what: "Delivered",
       recordLabel: delivery.challanNo,
-      href: `/challans?task=view:${encodeURIComponent(delivery.challanId)}`,
+      href: challanHref(delivery.challanId),
       cones: delivery.cones,
-      weightKg: delivery.netKg > 0 ? delivery.netKg : null,
+      weightKg: delivery.netKg,
       note: "",
     });
   }
 
-  // Ensure every linked record stays reachable even when lot or challan detail
-  // was not returned (or the viewer lacks detail access on one side).
   for (const record of linkedRecords) {
-    if (linkedRecordIds.has(record.id)) continue;
-    linkedRecordIds.add(record.id);
-    const isJobWork = record.kind === "job_work";
-    events.push({
-      id: `linked:${record.kind}:${record.id}`,
-      kind: isJobWork ? "send" : "delivery",
-      orderRank: isJobWork ? 1 : 5,
+    if (shown.has(record.id)) continue;
+    const sent = record.kind === "job_work";
+    rows.push({
+      id: record.id,
+      rank: sent ? 1 : 7,
       date: record.date,
-      what: isJobWork ? "Sent" : "Delivered",
-      recordLabel: record.number || (isJobWork ? NO_CHALLAN_LABEL : "Challan"),
-      href: isJobWork
-        ? `/job-work?task=view:${encodeURIComponent(record.id)}`
-        : `/challans?task=view:${encodeURIComponent(record.id)}`,
-      cones: record.cones !== null && record.cones > 0 ? record.cones : null,
-      weightKg: record.netKg > 0 ? record.netKg : null,
-      note: isJobWork
-        ? (workerNote(record.partyName, row.jobWorkerName) ?? "")
-        : "",
+      what: sent ? "Sent" : "Delivered",
+      recordLabel: record.number || (sent ? NO_CHALLAN_LABEL : "Challan"),
+      href: sent ? jobWorkHref(record.id) : challanHref(record.id),
+      // Its totals may cover other orders too.
+      cones: null,
+      weightKg: null,
+      note: joinNote([sent && otherWorker(record.partyName)]),
     });
   }
 
-  return events.sort(
+  return rows.sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
-      a.orderRank - b.orderRank ||
+      a.rank - b.rank ||
       a.id.localeCompare(b.id),
   );
 }

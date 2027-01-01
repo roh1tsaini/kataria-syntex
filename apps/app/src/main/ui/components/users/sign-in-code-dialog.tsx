@@ -1,11 +1,8 @@
-import { useState } from "react";
-import { Check, Copy } from "lucide-react";
 import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
-import { toastError } from "@kataria-syntex/app-core/toast";
 import { formatLoginCode } from "@kataria-syntex/shared/auth-core";
 import type { IssuedCode } from "@kataria-syntex/shared/users";
-import { copyText } from "@/lib/platform";
 import { CodeText } from "@/ui/components/code-input";
+import { CopyButton } from "@/ui/components/copy-button";
 import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
@@ -29,16 +26,7 @@ export function SignInCodeDialog({
   issued: IssuedCode;
   onClose: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
   const code = formatLoginCode(issued.code);
-  const copy = async () => {
-    try {
-      await copyText(code);
-      setCopied(true);
-    } catch {
-      toastError("Could not copy the code");
-    }
-  };
   return (
     <Dialog
       open
@@ -59,10 +47,7 @@ export function SignInCodeDialog({
           Works once. Expires {fmtDateTime(issued.expiresAt)}.
         </p>
         <DialogFooter className="ui-responsive-footer">
-          <Button variant="outline" onClick={() => void copy()}>
-            {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-            {copied ? "Copied" : "Copy"}
-          </Button>
+          <CopyButton text={code} what="code" />
           <Button onClick={onClose}>Done</Button>
         </DialogFooter>
       </DialogContent>

@@ -29,6 +29,10 @@ export function QrApproveDialog({
   const [ready, setReady] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const formId = useId();
+  const chooseMethod = () => {
+    restart();
+    titleRef.current?.focus();
+  };
   const restart = () => {
     setSubStep(!scanSupported);
     setReady(false);
@@ -52,15 +56,12 @@ export function QrApproveDialog({
         {phone ? (
           <SheetTopBar
             titleRef={titleRef}
-            title="Sign in another device"
+            title="Sign in device"
             back={
               subStep
                 ? {
                     label: "Choose another method",
-                    onClick: () => {
-                      restart();
-                      titleRef.current?.focus();
-                    },
+                    onClick: chooseMethod,
                     disabled: busy,
                     chevron: true,
                   }
@@ -83,23 +84,18 @@ export function QrApproveDialog({
           />
         ) : (
           <DialogHeader className="device-approval-header">
-            {subStep && (
+            {subStep && scanSupported && (
               <BackButton
                 surface="overlay"
                 label="Choose another method"
                 className="device-approval-back"
                 disabled={busy}
-                onClick={() => {
-                  restart();
-                  titleRef.current?.focus();
-                }}
+                onClick={chooseMethod}
               />
             )}
-            <div>
-              <DialogTitle ref={titleRef} tabIndex={-1}>
-                Sign in another device
-              </DialogTitle>
-            </div>
+            <DialogTitle ref={titleRef} tabIndex={-1}>
+              Sign in device
+            </DialogTitle>
             <DialogIconButton
               className="device-approval-close"
               disabled={busy}

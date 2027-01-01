@@ -9,26 +9,16 @@ import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { CodeText } from "@/ui/components/code-input";
 import { StyledQrCode } from "@/ui/components/styled-qr";
 import { Button } from "@/ui/components/ui/button";
-import { Spinner } from "@/ui/components/ui/spinner";
+import { QrStarting } from "@/ui/components/public-skeletons";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 
-function QrStarting() {
-  return (
-    <div className="auth-loading" role="status">
-      <Spinner aria-hidden />
-      <p>Starting…</p>
-    </div>
-  );
-}
-
-type QrStatus = "idle" | "starting" | "pending" | "expired" | "not_found";
+type QrStatus = "idle" | "starting" | "pending" | "ended" | "failed";
 
 /**
  * QR sign-in for the wide split screen. In a plain browser the
  * unseen Turnstile check runs first and the request starts automatically once
  * it supplies a token; native, Electron and Dev mode shells start at once.
- * Each restart resets the widget so a fresh token is requested and tokens are
- * never reused. Polling pauses while the tab is hidden or offline and backs
+ * A failed start waits for a tap, and each restart asks for a fresh token. Polling pauses while the tab is hidden or offline and backs
  * off on failure. Copy stays neutral: no delivery-channel names.
  */
 export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
@@ -88,10 +78,10 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
       setStatus("pending");
       delay.current = 4000;
     } catch (err) {
-      setStatus("idle");
+      // Never back to "idle", which starts again by itself: a PC without a
+      // connection would ask without end.
+      setStatus("failed");
       notifyFormErrors(friendlyError(err, "Could not start QR sign-in."));
-      setToken(null);
-      setReset((value) => value + 1);
     } finally {
       startFlight.current = false;
     }
@@ -112,10 +102,6 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
-      if (Date.now() >= Date.parse(result.expiresAt)) {
-        setStatus("expired");
-        return;
-      }
       if (!inFlight.current) {
         inFlight.current = true;
         try {
@@ -133,7 +119,8 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
             navigate(safeNextPath(params.get("next")), { replace: true });
             return;
           } else {
-            setStatus(res.status);
+            // The server judges the end, because a PC's own clock may be wrong.
+            setStatus("ended");
             return;
           }
         } catch (err) {
@@ -163,7 +150,7 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
   }
 
   return (
-    <div ref={ref} className="flex flex-col gap-4">
+    <div ref={ref} className="auth-qr-panel">
       {needsChallenge && (
         <AuthChallenge
           siteKey={siteKey}
@@ -175,38 +162,34 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
 
       {status === "starting" && <QrStarting />}
 
-      {(status === "pending" ||
-        status === "expired" ||
-        status === "not_found") &&
-        result && (
-          <>
-            <div className="qr-code-frame bg-qr-canvas">
-              <StyledQrCode data={result.payload} />
-            </div>
-            <div className="qr-code-details">
-              <span>Login code</span>
-              <CodeText code={result.code} />
-            </div>
-            {status === "pending" && (
-              <p role="status" className="auth-waiting">
-                <span className="auth-waiting-dot" aria-hidden />
-                Waiting for approval. Keep this page open.
-              </p>
-            )}
-            {(status === "expired" || status === "not_found") && (
-              <div className="flex flex-col gap-3">
-                <p role="status">
-                  {status === "not_found"
-                    ? "Request no longer exists."
-                    : "Request expired. Start again."}
-                </p>
-                <Button type="button" variant="outline" onClick={restart}>
-                  Start a new sign-in
-                </Button>
-              </div>
-            )}
-          </>
-        )}
+      {status === "pending" && result && (
+        <div className="auth-qr">
+          <div className="qr-code-frame">
+            <StyledQrCode data={result.payload} />
+          </div>
+          <div className="qr-code-details">
+            <span>Login code</span>
+            <CodeText code={result.code} />
+          </div>
+          <p role="status" className="auth-waiting">
+            <span className="auth-waiting-dot" aria-hidden />
+            Waiting for approval. Keep this page open
+          </p>
+        </div>
+      )}
+
+      {(status === "ended" || status === "failed") && (
+        <div className="auth-qr">
+          <p role="status">
+            {status === "ended"
+              ? "This code has ended."
+              : "No code yet. Check your connection."}
+          </p>
+          <Button type="button" variant="outline" onClick={restart}>
+            {status === "ended" ? "Show a new code" : "Try again"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

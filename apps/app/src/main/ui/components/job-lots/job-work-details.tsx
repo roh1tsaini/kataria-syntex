@@ -22,23 +22,18 @@ import {
   listJobWorkLots,
   reopenJobWorkLot,
 } from "@kataria-syntex/app-core/job-work-flow";
+import { recordGone } from "@/lib/record-gone";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
-import {
-  NO_CHALLAN_LABEL,
-  UNCOUNTED_RETURN_LABEL,
-} from "@kataria-syntex/shared/flow-core";
-import {
-  financialYearDisplay,
-  financialYearLabel,
-} from "@kataria-syntex/shared/print-format";
+import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import type {
+  JobWorkAllocation,
   JobWorkLotStateRecord,
   JobWorkRecord,
   JobWorkReturnRecord,
 } from "@kataria-syntex/shared/job-work-flow";
-import { useChallanTypes } from "@/lib/challan-types";
+import { usePrintedYear } from "@/lib/challan-types";
 import {
   invalidateFlowQueries,
   jobWorkRecordDetailQuery,
@@ -53,21 +48,22 @@ import { ChallanPaperPage } from "@/ui/components/challan-paper-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { slashTitle } from "@/ui/components/heading-text";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
+import { RecordUnavailable } from "@/ui/components/record-unavailable";
 import {
   RecordFacts,
   RecordFigures,
   RecordSection,
   RecordTable,
   type RecordColumn,
-  type RecordFact,
-  type RecordFigure,
+  goodFigure,
+  quantityFigure,
+  weightFigures,
 } from "@/ui/components/record-view";
 import {
   SavedBoxTable,
   savedBoxColumnFlags,
   type SavedBoxGroup,
 } from "@/ui/components/saved-box-table";
-import { ScreenNotice } from "@/ui/components/screen-notice";
 import { TareWorking, tareItemText } from "@/ui/components/tare-controls";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
@@ -101,6 +97,38 @@ const boxTare = (metrics: BoxMetrics, boxNo: string) =>
     />
   );
 
+/** The lots these were re-dyed from, and the lots re-dyed from these. */
+async function readLotChain(
+  company: string,
+  lots: JobWorkRecord["lots"],
+  signal: AbortSignal,
+): Promise<JobWorkLotStateRecord[]> {
+  const read = (filter: "ids" | "redyeOf", ids: readonly string[]) => {
+    const unique = [...new Set(ids.filter(Boolean))];
+    const pages: string[][] = [];
+    for (let start = 0; start < unique.length; start += 200)
+      pages.push(unique.slice(start, start + 200));
+    return pages.map((page) =>
+      listJobWorkLots(
+        { company, [filter]: page, state: "all", unassigned: false },
+        undefined,
+        signal,
+      ),
+    );
+  };
+  const answers = await Promise.all([
+    ...read(
+      "ids",
+      lots.flatMap((lot) => lot.redyeOf.map((ref) => ref.lotId)),
+    ),
+    ...read(
+      "redyeOf",
+      lots.map((lot) => lot.id),
+    ),
+  ]);
+  return answers.flatMap((answer) => answer.lots);
+}
+
 function buildChainMaps(lots: readonly JobWorkLotStateRecord[]) {
   const recordByLotId = new Map<string, string>();
   const forwardBySourceLotId = new Map<
@@ -120,74 +148,6 @@ function buildChainMaps(lots: readonly JobWorkLotStateRecord[]) {
     }
   }
   return { recordByLotId, forwardBySourceLotId };
-}
-
-function qtyFigure(
-  label: string,
-  cones: number | null | undefined,
-  kg: number | null | undefined,
-  options?: { danger?: boolean; forceZero?: boolean },
-): RecordFigure {
-  if (cones !== null && cones !== undefined && cones > 0) {
-    return {
-      label,
-      value: fmtInt(cones),
-      sub:
-        kg !== null && kg !== undefined && kg > 0
-          ? `${fmtKg(kg)} kg`
-          : undefined,
-      tone: options?.danger ? "danger" : undefined,
-    };
-  }
-  if (kg !== null && kg !== undefined && kg > 0) {
-    return {
-      label,
-      value: fmtKg(kg),
-      unit: "kg",
-      tone: options?.danger ? "danger" : undefined,
-    };
-  }
-  if (options?.forceZero || cones === 0 || kg === 0) {
-    return { label, value: "0", tone: "muted" };
-  }
-  return { label, value: "-", tone: "muted" };
-}
-
-function goodLotFigure(state: JobWorkLotStateRecord): RecordFigure {
-  if (!state.hasReturn) {
-    return { label: "Good", value: "0", tone: "muted" };
-  }
-  if (
-    !state.counted &&
-    state.returnedCones === null &&
-    state.returnedKg === null
-  ) {
-    return { label: "Good", value: "Not counted", tone: "muted" };
-  }
-  const cones = state.goodCones ?? state.returnedCones;
-  const kg = state.goodKg ?? state.returnedKg;
-  if (!state.counted) {
-    if (cones !== null && cones > 0) {
-      return {
-        label: "Good",
-        value: fmtInt(cones),
-        sub:
-          kg !== null && kg > 0
-            ? `${fmtKg(kg)} kg · Not counted`
-            : "Not counted",
-      };
-    }
-    if (kg !== null && kg > 0) {
-      return {
-        label: "Good",
-        value: fmtKg(kg),
-        unit: "kg",
-        sub: "Not counted",
-      };
-    }
-    return { label: "Good", value: UNCOUNTED_RETURN_LABEL, tone: "muted" };
-  }
-  return qtyFigure("Good", cones, kg, { forceZero: true });
 }
 
 export function JobWorkDetails({
@@ -224,83 +184,22 @@ export function JobWorkDetails({
   });
 
   const recordForTypes = detailQuery.data?.record ?? known;
-  const typesQuery = useChallanTypes(
-    companyId,
-    recordForTypes?.date ?? "2026-01-01",
-  );
+  const year = usePrintedYear(companyId, recordForTypes);
 
-  const sourceIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const lot of detailQuery.data?.record.lots ?? []) {
-      for (const ref of lot.redyeOf) {
-        if (ref.lotId) ids.add(ref.lotId);
-      }
-    }
-    return [...ids].sort();
-  }, [detailQuery.data]);
-
-  const currentLotIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const lot of detailQuery.data?.record.lots ?? []) {
-      if (lot.id) ids.add(lot.id);
-    }
-    return [...ids].sort();
-  }, [detailQuery.data]);
-
-  const chainEnabled = Boolean(
-    account &&
-    companyId &&
-    detailQuery.data &&
-    (sourceIds.length > 0 || currentLotIds.length > 0),
-  );
-
-  const chainLotsQuery = useQuery({
+  const lots = detailQuery.data?.record.lots;
+  const chainQuery = useQuery({
     queryKey: [
       "job-work-flow",
       account,
       companyId,
       "lot-chain",
       recordId,
-      sourceIds.join(","),
-      currentLotIds.join(","),
+      // Only other lots or links change the chain, never a return.
+      lots?.map((lot) => [lot.id, lot.redyeOf.map((ref) => ref.lotId)]),
     ],
-    enabled: chainEnabled,
+    enabled: lots !== undefined,
     staleTime: 15_000,
-    queryFn: async ({ signal }) => {
-      const collected: JobWorkLotStateRecord[] = [];
-      const requests: Promise<void>[] = [];
-      for (let start = 0; start < sourceIds.length; start += 200) {
-        const chunk = sourceIds.slice(start, start + 200);
-        requests.push(
-          listJobWorkLots(
-            { company: companyId, ids: chunk, state: "all", unassigned: false },
-            undefined,
-            signal,
-          ).then((res) => {
-            collected.push(...res.lots);
-          }),
-        );
-      }
-      for (let start = 0; start < currentLotIds.length; start += 200) {
-        const chunk = currentLotIds.slice(start, start + 200);
-        requests.push(
-          listJobWorkLots(
-            {
-              company: companyId,
-              redyeOf: chunk,
-              state: "all",
-              unassigned: false,
-            },
-            undefined,
-            signal,
-          ).then((res) => {
-            collected.push(...res.lots);
-          }),
-        );
-      }
-      await Promise.all(requests);
-      return collected;
-    },
+    queryFn: ({ signal }) => readLotChain(companyId, lots ?? [], signal),
   });
 
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -316,8 +215,8 @@ export function JobWorkDetails({
   const [busy, setBusy] = useState(false);
 
   const chainMaps = useMemo(
-    () => buildChainMaps(chainLotsQuery.data ?? []),
-    [chainLotsQuery.data],
+    () => buildChainMaps(chainQuery.data ?? []),
+    [chainQuery.data],
   );
 
   // The same object for one record, so its paper is not made twice.
@@ -330,9 +229,7 @@ export function JobWorkDetails({
     [paperSource],
   );
 
-  const waitingForChain = chainEnabled && chainLotsQuery.isPending;
-
-  if (detailQuery.isPending || waitingForChain) {
+  if (detailQuery.isPending || (lots && chainQuery.isPending)) {
     const knownRecord = detailQuery.data?.record ?? known;
     const knownRef = knownRecord
       ? knownRecord.makeChallan && knownRecord.challanNo
@@ -368,28 +265,17 @@ export function JobWorkDetails({
     );
   }
 
-  if (detailQuery.isError || !detailQuery.data) {
+  if (!detailQuery.data || recordGone(detailQuery.error)) {
     return (
-      <WorkPage
-        id="job-work-detail"
-        width="compact"
-        title="Job work"
+      <RecordUnavailable
+        name="Job work"
+        register="job work"
+        restorable={access.remove}
+        error={detailQuery.error}
+        busy={detailQuery.isFetching}
+        onRetry={() => void detailQuery.refetch()}
         onBack={onBack}
-      >
-        <ScreenNotice
-          tone="error"
-          action={
-            <Button variant="outline" size="sm" onClick={onBack}>
-              Back to job work
-            </Button>
-          }
-        >
-          {friendlyError(
-            detailQuery.error,
-            "This job work record could not be loaded.",
-          )}
-        </ScreenNotice>
-      </WorkPage>
+      />
     );
   }
 
@@ -401,19 +287,28 @@ export function JobWorkDetails({
     headingRef ?? NO_CHALLAN_LABEL,
     record.jobWorkerName,
   );
-  const matchingType = record.typeId
-    ? typesQuery.data?.types.find((item) => item.id === record.typeId)
-    : undefined;
-  const financialYear = record.financialYear || financialYearLabel(record.date);
-  const showFinancialYear = Boolean(
-    record.makeChallan && matchingType?.resetOnFinancialYear && financialYear,
-  );
-
   const singleLot = record.lots.length === 1 ? record.lots[0] : null;
   const singleOrder =
     singleLot && singleLot.allocations.length === 1
       ? singleLot.allocations[0]
       : null;
+
+  const orderLink = (
+    { orderId, orderNo, partyName }: JobWorkAllocation,
+    cones?: number | null,
+  ) => {
+    const text = `${orderNo}${partyName ? ` · ${partyName}` : ""}${cones ? ` (${fmtInt(cones)})` : ""}`;
+    return canViewOrders ? (
+      <Link
+        to={`/orders?task=detail:${encodeURIComponent(orderId)}`}
+        className="record-link"
+      >
+        {text}
+      </Link>
+    ) : (
+      text
+    );
+  };
 
   const handlePrint = (triplicate = false) => {
     void printPaper(() =>
@@ -529,115 +424,33 @@ export function JobWorkDetails({
     ),
   );
   const weighed = weights.grossKg > 0 || record.totalGrossKg !== null;
-  const tareTotalKg = weights.packingTareKg + weights.itemsKg;
-  const tareSub =
-    weights.packingTareKg > 0 && weights.itemsKg > 0
-      ? `Packing ${fmtKg(weights.packingTareKg)} + items ${fmtKg(weights.itemsKg)}`
-      : undefined;
-
-  const figures: RecordFigure[] = weighed
-    ? [
-        {
-          label: "Net weight",
-          value: fmtKg(record.totalNetKg ?? 0),
-          unit: "kg",
-          tone: (record.totalNetKg ?? 0) === 0 ? "muted" : undefined,
-        },
-        {
-          label: "Gross",
-          value: fmtKg(weights.grossKg),
-          unit: "kg",
-          tone: weights.grossKg === 0 ? "muted" : undefined,
-        },
-        {
-          label: "Tare",
-          value: fmtKg(tareTotalKg),
-          unit: "kg",
-          sub: tareSub,
-          tone: tareTotalKg === 0 ? "muted" : undefined,
-        },
-        {
-          label: "Boxes",
-          value: fmtInt(record.totalBoxes),
-          tone: record.totalBoxes === 0 ? "muted" : undefined,
-        },
-        {
-          label: "Cones",
-          value: record.totalCones !== null ? fmtInt(record.totalCones) : "-",
-          tone:
-            record.totalCones === null || record.totalCones === 0
-              ? "muted"
-              : undefined,
-        },
-      ]
+  const figures = weighed
+    ? weightFigures({
+        ...weights,
+        netKg: record.totalNetKg ?? 0,
+        boxes: record.totalBoxes,
+        cones: record.totalCones,
+      })
     : [
         ...(record.totalLots > 1
-          ? [{ label: "Lots", value: fmtInt(record.totalLots) }]
+          ? [quantityFigure("Lots", record.totalLots, null)]
           : []),
-        {
-          label: "Boxes",
-          value: fmtInt(record.totalBoxes),
-          tone: record.totalBoxes === 0 ? "muted" : undefined,
-        },
-        {
-          label: "Cones",
-          value: record.totalCones !== null ? fmtInt(record.totalCones) : "-",
-          tone:
-            record.totalCones === null || record.totalCones === 0
-              ? "muted"
-              : undefined,
-        },
+        quantityFigure("Boxes", record.totalBoxes, null),
+        quantityFigure("Cones", record.totalCones, null),
       ];
 
-  const singleOrderText = singleOrder
-    ? `${singleOrder.orderNo}${singleOrder.partyName ? ` · ${singleOrder.partyName}` : ""}`
-    : "";
-
-  const facts: RecordFact[] = [
-    ...(record.makeChallan && record.typeName
-      ? [{ label: "Challan type", value: record.typeName }]
-      : []),
+  const facts = [
+    { label: "Challan type", value: record.makeChallan && record.typeName },
     { label: "Date", value: fmtDay(record.date) },
-    ...(showFinancialYear
-      ? [
-          {
-            label: "Financial year",
-            value: financialYearDisplay(financialYear),
-          },
-        ]
-      : []),
-    ...(singleOrder
-      ? [
-          {
-            label: "Order",
-            value: canViewOrders ? (
-              <Link
-                to={`/orders?task=detail:${encodeURIComponent(singleOrder.orderId)}`}
-                className="record-link"
-              >
-                {singleOrderText}
-              </Link>
-            ) : (
-              singleOrderText
-            ),
-          },
-        ]
-      : []),
-    ...(record.tareItems.length > 0
-      ? [
-          {
-            label: "Tare items",
-            value: record.tareItems.map(tareItemText).join(", "),
-            wide: true,
-          },
-        ]
-      : []),
-    ...(record.deliveryLocationLabel
-      ? [{ label: "Address", value: record.deliveryLocationLabel, wide: true }]
-      : []),
-    ...(record.remarks
-      ? [{ label: "Remarks", value: record.remarks, wide: true }]
-      : []),
+    { label: "Financial year", value: record.makeChallan && year },
+    { label: "Order", value: singleOrder && orderLink(singleOrder) },
+    {
+      label: "Tare items",
+      value: record.tareItems.map(tareItemText).join(", "),
+      wide: true,
+    },
+    { label: "Address", value: record.deliveryLocationLabel, wide: true },
+    { label: "Remarks", value: record.remarks, wide: true },
   ];
 
   const boxGroups: SavedBoxGroup[] = record.lots.map((lot) => ({
@@ -765,10 +578,8 @@ export function JobWorkDetails({
         const forwardTargets = chainMaps.forwardBySourceLotId.get(lot.id) ?? [];
         const group = boxGroups[index];
         const showOrderLinks = !singleOrder;
-        const hasDiff =
-          state?.weightDiffKg !== null &&
-          state?.weightDiffKg !== undefined &&
-          Math.abs(state.weightDiffKg) > 0.0005;
+        const weightDiffKg = state?.weightDiffKg ?? 0;
+        const hasDiff = Math.abs(weightDiffKg) > 0.0005;
         const hasMeta =
           lot.isRedye ||
           showOrderLinks ||
@@ -776,30 +587,29 @@ export function JobWorkDetails({
           forwardTargets.length > 0 ||
           hasDiff;
 
-        const lotFigures: RecordFigure[] = state
+        const lotFigures = state
           ? [
-              qtyFigure("Sent", state.sentCones, state.sentKg, {
-                forceZero: true,
+              quantityFigure("Sent", state.sentCones, state.sentKg),
+              goodFigure({
+                hasReturn: state.hasReturn,
+                counted: state.counted,
+                cones: state.goodCones ?? state.returnedCones,
+                kg: state.goodKg ?? state.returnedKg,
               }),
-              goodLotFigure(state),
-              qtyFigure(
+              quantityFigure(
                 "Rejected",
                 state.rejectedCones,
-                state.rejectedKg > 0 ? state.rejectedKg : null,
-                { danger: state.rejectedCones > 0, forceZero: true },
+                state.rejectedKg,
+                "danger",
               ),
-              qtyFigure(
-                "Lost",
-                state.lostCones > 0 ? state.lostCones : null,
-                state.lostKg > 0 ? state.lostKg : null,
-                {
-                  danger: state.lostCones > 0 || state.lostKg > 0,
-                  forceZero: true,
-                },
-              ),
+              quantityFigure("Lost", state.lostCones, state.lostKg, "danger"),
               state.state === "returned"
-                ? { label: "Still there", value: "0", tone: "muted" }
-                : qtyFigure("Still there", state.pendingCones, state.pendingKg),
+                ? quantityFigure("Still there", 0, null)
+                : quantityFigure(
+                    "Still there",
+                    state.pendingCones,
+                    state.pendingKg,
+                  ),
             ]
           : [];
 
@@ -823,30 +633,12 @@ export function JobWorkDetails({
                     {showOrderLinks && (
                       <span>
                         {lot.allocations.length > 0
-                          ? lot.allocations.map((alloc, allocIdx) => {
-                              const text = `${alloc.orderNo}${
-                                alloc.partyName ? ` · ${alloc.partyName}` : ""
-                              }${
-                                alloc.cones !== null
-                                  ? ` (${fmtInt(alloc.cones)})`
-                                  : ""
-                              }`;
-                              return (
-                                <Fragment key={alloc.orderId}>
-                                  {allocIdx > 0 && ", "}
-                                  {canViewOrders ? (
-                                    <Link
-                                      to={`/orders?task=detail:${encodeURIComponent(alloc.orderId)}`}
-                                      className="record-link"
-                                    >
-                                      {text}
-                                    </Link>
-                                  ) : (
-                                    text
-                                  )}
-                                </Fragment>
-                              );
-                            })
+                          ? lot.allocations.map((alloc, position) => (
+                              <Fragment key={alloc.orderId}>
+                                {position > 0 && ", "}
+                                {orderLink(alloc, alloc.cones)}
+                              </Fragment>
+                            ))
                           : "No order"}
                       </span>
                     )}
@@ -898,13 +690,11 @@ export function JobWorkDetails({
                         ))}
                       </span>
                     )}
-                    {hasDiff &&
-                      state?.weightDiffKg !== null &&
-                      state?.weightDiffKg !== undefined && (
-                        <span className="tabular-nums">
-                          Weight difference {fmtKg(state.weightDiffKg)} kg
-                        </span>
-                      )}
+                    {hasDiff && (
+                      <span className="tabular-nums">
+                        Weight difference {fmtKg(weightDiffKg)} kg
+                      </span>
+                    )}
                   </div>
                 )}
                 {state && access.edit && (
@@ -976,7 +766,7 @@ export function JobWorkDetails({
               />
             )}
 
-            {state && state.returns && state.returns.length > 0 && (
+            {state?.returns && state.returns.length > 0 && (
               <div className="grid gap-(--space-2)">
                 <h3 className="sub-title">Returns</h3>
                 <RecordTable

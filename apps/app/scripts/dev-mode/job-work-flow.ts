@@ -3,7 +3,7 @@
  * apps/app/src/server/modules/job-work-flow.ts.
  */
 import { Hono, type Context } from "hono";
-import { iso, object } from "zod";
+import { object } from "zod";
 import {
   DC_BOX_COUNTER,
   JW_BOX_COUNTER,
@@ -52,7 +52,6 @@ import type { SearchHit } from "@kataria-syntex/shared/search-core";
 import { canView } from "@kataria-syntex/shared/access";
 import { fmtDay } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
-import { roundKg } from "@kataria-syntex/shared/weight";
 import {
   REGISTER_BATCH,
   readScopedCursor,
@@ -758,7 +757,6 @@ export function createDevJobWorkFlow(
         subtitle: [record.jobWorkerName, fmtDay(record.date)]
           .filter(Boolean)
           .join(" \u00b7 "),
-        badge: noChallan ? NO_CHALLAN_LABEL : "Job work",
         href: `/job-work?task=view:${record.id}`,
       });
     }
@@ -958,14 +956,16 @@ export function createDevJobWorkFlow(
     if (!company) return c.json({ error: "invalid_request" }, 400);
     const uniqueIds = [...new Set(body.data.lotIds)];
     for (const lotId of uniqueIds) ownLot(company, lotId);
-    const updated = uniqueIds.map((lotId) => {
+    const returnIds: string[] = [];
+    const lots = uniqueIds.map((lotId) => {
       const lot = ownLot(company, lotId);
       // A lot already closed gets no second return.
-      return lot.closedAt
-        ? hydrateLot(lot, true)
-        : recordReturn(company, lotId, { date: body.data.date }).lot;
+      if (lot.closedAt) return hydrateLot(lot, true);
+      const made = recordReturn(company, lotId, { date: body.data.date });
+      returnIds.push(made.return.id);
+      return made.lot;
     });
-    return c.json({ lots: updated }, 201);
+    return c.json({ lots, returnIds }, 201);
   });
 
   jobWorkApp.put("/returns/:id", async (c) => {

@@ -1,13 +1,5 @@
-import { slashTitle } from "@/ui/components/heading-text";
 import { useCallback } from "react";
-import {
-  Ban,
-  Ellipsis,
-  KeyRound,
-  LockOpen,
-  LogOut,
-  PencilLine,
-} from "lucide-react";
+import { Ban, KeyRound, LockOpen, LogOut, PencilLine } from "lucide-react";
 import {
   ACCESS_AREAS,
   ACCESS_AREA_LABELS,
@@ -17,9 +9,6 @@ import {
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { ManagedUser } from "@kataria-syntex/shared/users";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
-import { TextBar } from "@/ui/components/motion";
-import { LoadingBadge } from "@/ui/components/register-loading";
-import { DeviceRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {

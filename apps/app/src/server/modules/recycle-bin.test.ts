@@ -399,7 +399,7 @@ describe("color recipe recycle items", () => {
         entity: "color_recipe",
         id: "rec-1",
         title: "150/48 · Maroon",
-        description: "No note",
+        description: "",
         companyName: null,
         deletedAt: "2026-11-25T10:00:00.000Z",
         purgeAt: "2026-12-25T10:00:00.000Z",
@@ -623,7 +623,7 @@ describe("master recycle items", () => {
         {
           id: "quality-1",
           title: "150/48",
-          text: "Master record",
+          text: "",
           deletedAt: "2026-11-25T08:00:00.000Z",
         },
       ],
@@ -631,7 +631,7 @@ describe("master recycle items", () => {
         {
           id: "color-1",
           title: "Maroon",
-          text: "Master record",
+          text: "",
           deletedAt: "2026-11-25T07:00:00.000Z",
         },
       ],

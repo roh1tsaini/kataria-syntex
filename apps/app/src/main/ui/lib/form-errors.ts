@@ -1,7 +1,7 @@
 import { toast } from "@/ui/components/toast";
 
 /** One notification slot for form validation, so repeated attempts update the
- *  same notice instead of stacking copies. */
+ *  same notice instead of stacking copies, and a good one takes it away. */
 const FORM_ERROR_TOAST_ID = "form-validation";
 
 type FormErrorSource =
@@ -29,7 +29,11 @@ export function notifyFormErrors(source: FormErrorSource): boolean {
         .filter(Boolean),
     ),
   ];
-  if (messages.length === 0) return false;
+  if (messages.length === 0) {
+    // What the last attempt found is fixed.
+    toast.dismiss(FORM_ERROR_TOAST_ID);
+    return false;
+  }
   const [first, ...rest] = messages;
   toast.error(first, {
     id: FORM_ERROR_TOAST_ID,

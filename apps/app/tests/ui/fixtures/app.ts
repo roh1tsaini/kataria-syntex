@@ -8,7 +8,6 @@ import {
   createSampleInstance,
   type SampleStaff,
 } from "../../fixtures/sample-api";
-import { openRowSheet, saveRowSheet } from "./row-sheet";
 
 /**
  * A popup takes the keyboard a moment after it is painted, and a test is faster
@@ -60,6 +59,11 @@ export const test = base.extend<{
       if (!baseURL) throw new Error("The Dev mode fixture needs a base URL.");
       const testOrigin = new URL(baseURL).origin;
       page.on("pageerror", (error) => errors.push(error.message));
+      // An error boundary hides a broken component from the page, not from here.
+      page.on("console", (message) => {
+        if (message.type() === "error" && /^\w*Error: /.test(message.text()))
+          errors.push(message.text());
+      });
       // A missed mock must never send stock writes, OTPs or telemetry off-machine.
       await context.route(
         (url) => url.origin !== testOrigin,

@@ -136,7 +136,8 @@ export function createBulkJobWorkReturn(
   company: string,
   input: Omit<JobWorkBulkReturn, "company">,
 ) {
-  return api<{ lots: JobWorkLotStateRecord[] }>(
+  /** `returnIds` names the returns this made; a lot already back gets none. */
+  return api<{ lots: JobWorkLotStateRecord[]; returnIds: string[] }>(
     `/job-work/returns?${companyScope(company).toString()}`,
     { method: "POST", body: input },
   );

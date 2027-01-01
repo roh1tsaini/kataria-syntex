@@ -41,7 +41,7 @@ function requestPath(url: string): string {
  * never evaluates them.
  */
 export default {
-  scheduled: (controller, env, ctx) => {
+  scheduled: (_controller, env, ctx) => {
     ctx.waitUntil(
       import("./lib/maintenance").then(({ runScheduledMaintenance }) =>
         runScheduledMaintenance(env),

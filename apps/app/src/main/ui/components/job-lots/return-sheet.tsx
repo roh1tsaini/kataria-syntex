@@ -7,7 +7,14 @@
  * count. Choosing "Add count" edits that exact created return instead of adding
  * a second one.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import {
   createBulkJobWorkReturn,
@@ -29,13 +36,16 @@ import { roundKg } from "@kataria-syntex/shared/weight";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { registerAccountKey } from "@/lib/query";
 import { useAccess } from "@/ui/hooks/use-access";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
 import { Radio } from "@/ui/components/ui/checkbox";
-import { DateField, todayIso } from "@/ui/components/ui/date-field";
+import { DateField } from "@/ui/components/ui/date-field";
 import {
   Dialog,
   DialogContent,
@@ -46,7 +56,10 @@ import {
 } from "@/ui/components/ui/dialog";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { ReturnSheetBodySkeleton } from "@/ui/components/work-layer-skeleton";
+import { todayIso } from "@/ui/lib/date-iso";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import {
   formatSentQty,
@@ -112,19 +125,6 @@ function undoReturns(
   };
 }
 
-/** The returns in `after` that `before` did not have. */
-function newReturnIds(
-  before: readonly JobWorkLotStateRecord[],
-  after: readonly JobWorkLotStateRecord[],
-): string[] {
-  const known = new Set(
-    before.flatMap((lot) => (lot.returns ?? []).map((ret) => ret.id)),
-  );
-  return after
-    .flatMap((lot) => (lot.returns ?? []).map((ret) => ret.id))
-    .filter((id) => !known.has(id));
-}
-
 /**
  * Shared one-tap return hook for Job Work and Orders.
  * Marks lots returned immediately as not counted, shows a toast with Undo and
@@ -148,14 +148,13 @@ export function useMarkReturned(companyId: string) {
       if (!companyId || !uniqueIds.length || isPending) return false;
       setIsPending(true);
       try {
-        const beforeLots = await fetchLotsByIds(companyId, uniqueIds);
         const result = await createBulkJobWorkReturn(companyId, {
           lotIds: uniqueIds,
           date: todayIso(),
         });
         void invalidateFlowQueries(companyId);
 
-        const created = newReturnIds(beforeLots, result.lots);
+        const created = result.returnIds;
         const single = uniqueIds.length === 1;
         const firstLot = result.lots[0];
         const toastTitle = options?.label
@@ -243,6 +242,70 @@ function returnDraft(
   };
 }
 
+type CountField = "cones" | "rejectedCones" | "kg" | "rejectedKg";
+type ReturnErrors = Partial<Record<CountField | "date", string>>;
+
+const isDay = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date);
+
+/** What stops a count from saving, on its own field. */
+function returnErrors(draft: ReturnDraft): ReturnErrors {
+  const errors: ReturnErrors = {};
+  const cones = parseOptionalWhole(draft.cones);
+  const rejected = parseOptionalWhole(draft.rejectedCones);
+  if (Number.isNaN(cones)) errors.cones = "Enter a whole number of cones.";
+  if (Number.isNaN(rejected))
+    errors.rejectedCones = "Enter a whole number of rejected cones.";
+  else if (cones !== null && rejected !== null && rejected > cones)
+    errors.rejectedCones = "Rejected cones cannot exceed total cones back.";
+  if (Number.isNaN(parseOptionalKg(draft.kg)))
+    errors.kg = "Enter a valid weight in kg (up to 3 decimals).";
+  if (Number.isNaN(parseOptionalKg(draft.rejectedKg)))
+    errors.rejectedKg = "Enter a valid rejected weight in kg.";
+  if (!isDay(draft.date)) errors.date = "Choose a valid return date.";
+  return errors;
+}
+
+/**
+ * How a lot stands against what was sent once this return is counted: what is
+ * missing, or what came back on top. Cones decide where both are known. A loss
+ * written down earlier is worked out again, so it counts as missing here.
+ */
+function countAgainstSent(
+  lot: JobWorkLotStateRecord,
+  editingId: string | null,
+  draft: Pick<ReturnDraft, "cones" | "kg">,
+): { missing: string | null; extra: string | null } {
+  const others = (lot.returns ?? []).filter((ret) => ret.id !== editingId);
+  const left = (sent: number | null, key: "cones" | "kg") => {
+    const typed =
+      key === "cones"
+        ? parseOptionalWhole(draft.cones)
+        : parseOptionalKg(draft.kg);
+    return sent === null || typed === null || Number.isNaN(typed)
+      ? null
+      : roundKg(
+          others.reduce((rest, ret) => rest - (ret[key] ?? 0), sent - typed),
+        );
+  };
+  const cones = left(lot.sentCones, "cones");
+  const kg = left(lot.sentKg, "kg");
+  const conesText = (count: number) =>
+    `${fmtInt(count)} ${count === 1 ? "cone" : "cones"}`;
+  if (cones !== null)
+    return {
+      missing: cones > 0 ? fmtInt(cones) : null,
+      extra: cones < 0 ? conesText(-cones) : null,
+    };
+  return {
+    // A lot sent by the cone is never short by its weight alone.
+    missing:
+      lot.sentCones === null && kg !== null && kg > 0
+        ? `${fmtKg(kg)} kg`
+        : null,
+    extra: kg !== null && kg < 0 ? `${fmtKg(-kg)} kg` : null,
+  };
+}
+
 const savedReturn = (
   lot: JobWorkLotStateRecord | null | undefined,
   id: string | null,
@@ -282,10 +345,30 @@ export function ReturnSheet(props: {
   const [draft, setDraft] = useState(() =>
     returnDraft(seedSingle, savedReturn(seedSingle, editReturnId)),
   );
-  const edit = (change: Partial<ReturnDraft>) =>
+  const [untouched, setUntouched] = useState(draft);
+  const [errors, setErrors] = useState<ReturnErrors>({});
+  const edit = (change: Partial<ReturnDraft>) => {
     setDraft((current) => ({ ...current, ...change }));
+    setErrors({});
+  };
+  /** Shows a count from its start, with nothing typed yet. */
+  const startDraft = (next: ReturnDraft) => {
+    setDraft(next);
+    setUntouched(next);
+    setErrors({});
+  };
   const [saving, setSaving] = useState(false);
-  const [saveOnce] = useState(createSaveOnce);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEnterToNext(formRef);
+  usePendingSaveGuard(saving);
+  const { requestBack, confirmLeave, dialog } = useDiscardGuard(
+    !saving && isSnapshotDirty(untouched, draft),
+    onClose,
+  );
+  /** Each lot's own, so one lost answer never speaks for another lot. */
+  const [savesOnce] = useState(
+    () => new Map<string, ReturnType<typeof createSaveOnce>>(),
+  );
 
   const fieldId = useId();
 
@@ -308,7 +391,7 @@ export function ReturnSheet(props: {
           const single = loaded[0];
           setActiveLotId(single.id);
           const saved = savedReturn(single, editReturnId);
-          if (saved) setDraft(returnDraft(single, saved));
+          if (saved) startDraft(returnDraft(single, saved));
         }
       })
       .catch((error: unknown) => {
@@ -329,33 +412,13 @@ export function ReturnSheet(props: {
     [lots],
   );
 
-  // What is missing once this return is counted. A loss written down earlier is
-  // worked out again from the count, so it is part of the missing cones here.
-  const shortage = useMemo(() => {
-    if (!activeLot) return null;
-    const others = (activeLot.returns ?? []).filter((r) => r.id !== editingId);
-    const missing = (
-      sent: number,
-      typed: number | null,
-      back: (ret: JobWorkReturnRecord) => number | null,
-    ) =>
-      typed === null || Number.isNaN(typed)
-        ? 0
-        : others.reduce((left, ret) => left - (back(ret) ?? 0), sent - typed);
-    if (activeLot.sentCones !== null) {
-      const cones = missing(
-        activeLot.sentCones,
-        parseOptionalWhole(draft.cones),
-        (ret) => ret.cones,
-      );
-      return cones > 0 ? fmtInt(cones) : null;
-    }
-    if (activeLot.sentKg === null) return null;
-    const kg = roundKg(
-      missing(activeLot.sentKg, parseOptionalKg(draft.kg), (ret) => ret.kg),
-    );
-    return kg > 0 ? `${fmtKg(kg)} kg` : null;
-  }, [activeLot, editingId, draft.cones, draft.kg]);
+  const { missing: shortage, extra } = useMemo(
+    () =>
+      activeLot
+        ? countAgainstSent(activeLot, editingId, draft)
+        : { missing: null, extra: null },
+    [activeLot, editingId, draft],
+  );
   const restLabels = {
     pending: `${shortage ?? ""} still with job worker`,
     lost: `${shortage ?? ""} lost`,
@@ -363,34 +426,14 @@ export function ReturnSheet(props: {
 
   const handleSaveSingle = async () => {
     if (!activeLot || saving) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) {
-      notifyFormErrors("Choose a valid return date.");
+    const issues = returnErrors(draft);
+    setErrors(issues);
+    if (notifyFormErrors(issues)) {
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
     const cones = parseOptionalWhole(draft.cones);
-    if (cones !== null && (Number.isNaN(cones) || cones < 0)) {
-      notifyFormErrors("Enter a whole number of cones.");
-      return;
-    }
     const kg = parseOptionalKg(draft.kg);
-    if (kg !== null && (Number.isNaN(kg) || kg < 0)) {
-      notifyFormErrors("Enter a valid weight in kg (up to 3 decimals).");
-      return;
-    }
-    const rejectedCones = parseOptionalWhole(draft.rejectedCones) ?? 0;
-    if (Number.isNaN(rejectedCones) || rejectedCones < 0) {
-      notifyFormErrors("Enter a whole number of rejected cones.");
-      return;
-    }
-    const rejectedKg = parseOptionalKg(draft.rejectedKg) ?? 0;
-    if (Number.isNaN(rejectedKg) || rejectedKg < 0) {
-      notifyFormErrors("Enter a valid rejected weight in kg.");
-      return;
-    }
-    if (cones !== null && rejectedCones > cones) {
-      notifyFormErrors("Rejected cones cannot exceed total cones back.");
-      return;
-    }
 
     setSaving(true);
     try {
@@ -399,8 +442,8 @@ export function ReturnSheet(props: {
         date: draft.date,
         cones,
         kg,
-        rejectedCones,
-        rejectedKg,
+        rejectedCones: parseOptionalWhole(draft.rejectedCones) ?? 0,
+        rejectedKg: parseOptionalKg(draft.rejectedKg) ?? 0,
         note: draft.note.trim(),
         rest: shortage ? draft.rest : ("pending" as const),
       };
@@ -408,6 +451,8 @@ export function ReturnSheet(props: {
         await updateJobWorkReturn(companyId, editingId, values);
         toast.success(`${lotText} count saved`);
       } else {
+        const saveOnce = savesOnce.get(activeLot.id) ?? createSaveOnce();
+        savesOnce.set(activeLot.id, saveOnce);
         const result = await saveOnce((reference) =>
           createJobWorkReturn(companyId, activeLot.id, values, reference),
         );
@@ -445,10 +490,6 @@ export function ReturnSheet(props: {
 
   const handleSaveBulk = async () => {
     if (!openLots.length || saving) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) {
-      notifyFormErrors("Choose a valid return date.");
-      return;
-    }
     const targetIds = openLots.map((lot) => lot.id);
     setSaving(true);
     try {
@@ -457,7 +498,7 @@ export function ReturnSheet(props: {
         date: draft.date,
       });
       void invalidateFlowQueries(companyId);
-      const created = newReturnIds(openLots, result.lots);
+      const created = result.returnIds;
       const count = targetIds.length;
       toast.success(
         count === 1 ? "Lot returned" : `${fmtInt(count)} lots returned`,
@@ -471,6 +512,7 @@ export function ReturnSheet(props: {
       onReturned?.();
       onClose();
     } catch (error) {
+      void invalidateFlowQueries(companyId);
       toast.error("Could not mark the lots returned", {
         description: friendlyError(error),
       });
@@ -498,11 +540,11 @@ export function ReturnSheet(props: {
     draft.rejectedKg.trim() || draft.note.trim() || draft.date !== todayIso(),
   );
   const field = (
-    key: "cones" | "rejectedCones" | "kg" | "rejectedKg" | "note",
+    key: CountField | "note",
     label: string,
     placeholder?: string,
   ) => (
-    <Field>
+    <Field data-invalid={(key !== "note" && Boolean(errors[key])) || undefined}>
       <FieldLabel htmlFor={`${fieldId}-${key}`}>{label}</FieldLabel>
       <Input
         id={`${fieldId}-${key}`}
@@ -514,6 +556,8 @@ export function ReturnSheet(props: {
               ? "numeric"
               : "decimal"
         }
+        enterKeyHint="next"
+        aria-invalid={(key !== "note" && Boolean(errors[key])) || undefined}
         maxLength={key === "note" ? 1000 : undefined}
         placeholder={placeholder}
         value={draft[key]}
@@ -529,16 +573,28 @@ export function ReturnSheet(props: {
       handoff="window"
       open
       onOpenChange={(open) => {
-        if (!open && !saving) onClose();
+        if (!open && !saving) requestBack();
       }}
     >
+      {dialog}
       <DialogContent presentation="form" className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
 
-        <div className="jw-return-body min-h-0 flex-1 overflow-y-auto">
+        <form
+          ref={formRef}
+          id={`${fieldId}-form`}
+          noValidate
+          className="jw-return-body min-h-0 flex-1 overflow-y-auto"
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (isMultiList) void handleSaveBulk();
+            else void handleSaveSingle();
+          }}
+        >
           {loadError ? (
             <ScreenNotice
               tone="error"
@@ -591,7 +647,7 @@ export function ReturnSheet(props: {
                         size="sm"
                         disabled={saving}
                         onClick={() => {
-                          setDraft(returnDraft(lot, uncountedReturn));
+                          startDraft(returnDraft(lot, uncountedReturn));
                           setEditingId(uncountedReturn?.id ?? null);
                           setActiveLotId(lot.id);
                         }}
@@ -612,11 +668,13 @@ export function ReturnSheet(props: {
                     variant="ghost"
                     size="sm"
                     disabled={saving}
-                    onClick={() => {
-                      setDraft(returnDraft());
-                      setEditingId(null);
-                      setActiveLotId(null);
-                    }}
+                    onClick={() =>
+                      confirmLeave(() => {
+                        startDraft(returnDraft());
+                        setEditingId(null);
+                        setActiveLotId(null);
+                      })
+                    }
                   >
                     <ArrowLeft aria-hidden />
                     All selected lots
@@ -629,6 +687,12 @@ export function ReturnSheet(props: {
                 {field("rejectedCones", "Rejected", "0")}
                 {field("kg", "Weight (kg)")}
               </div>
+
+              {extra && (
+                <ScreenNotice tone="warning">
+                  {extra} more than sent. You can still save.
+                </ScreenNotice>
+              )}
 
               {shortage && (
                 <fieldset className="jw-rest-choices">
@@ -657,6 +721,7 @@ export function ReturnSheet(props: {
                   <DateField
                     label="Return date"
                     value={draft.date}
+                    error={errors.date}
                     onChange={(date) => edit({ date })}
                   />
                   {field("rejectedKg", "Rejected weight (kg)", "0")}
@@ -665,23 +730,23 @@ export function ReturnSheet(props: {
               </DisclosureRow>
             </>
           ) : null}
-        </div>
+        </form>
 
         <DialogFooter>
           <Button
             type="button"
             variant="outline"
             disabled={saving}
-            onClick={onClose}
+            onClick={requestBack}
           >
             Cancel
           </Button>
           {isMultiList ? (
             <LoadingButton
-              type="button"
+              type="submit"
+              form={`${fieldId}-form`}
               loading={saving}
               disabled={!openLots.length}
-              onClick={() => void handleSaveBulk()}
             >
               <Check aria-hidden />
               {openLots.length === 1
@@ -690,10 +755,10 @@ export function ReturnSheet(props: {
             </LoadingButton>
           ) : (
             <LoadingButton
-              type="button"
+              type="submit"
+              form={`${fieldId}-form`}
               loading={saving}
               disabled={!activeLot || Boolean(loadError)}
-              onClick={() => void handleSaveSingle()}
             >
               <Check aria-hidden />
               {editingId ||

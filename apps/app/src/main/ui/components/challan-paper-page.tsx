@@ -136,9 +136,10 @@ export function ChallanPaperPage({
               id: "print-triplicate",
               label: "Print 3 copies",
               icon: Printer,
+              disabled: busy !== null,
               onSelect: () =>
-                void printPaper(() =>
-                  challanPaper(record, { triplicate: true }),
+                void during("print", () =>
+                  printPaper(() => challanPaper(record, { triplicate: true })),
                 ),
             },
           ]}

@@ -129,7 +129,7 @@ export function ShellBootSkeleton() {
                         variant="ghost"
                         size="icon"
                         shape="control"
-                        className="shell-search-trigger"
+                        className="shell-top-icon shell-search-trigger"
                         aria-label="Search"
                         disabled
                       >
@@ -140,7 +140,7 @@ export function ShellBootSkeleton() {
                         variant="ghost"
                         size="icon"
                         shape="control"
-                        className="shell-calculator-trigger"
+                        className="shell-top-icon shell-calculator-trigger"
                         aria-label="Calculator"
                         disabled
                       >
@@ -150,7 +150,7 @@ export function ShellBootSkeleton() {
                         variant="ghost"
                         size="icon"
                         shape="control"
-                        className="shell-sidebar-toggle"
+                        className="shell-top-icon shell-sidebar-toggle"
                         aria-label={
                           sidebarOpen ? "Close sidebar" : "Open sidebar"
                         }

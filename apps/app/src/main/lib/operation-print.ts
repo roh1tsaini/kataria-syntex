@@ -7,7 +7,7 @@ import { printPdf } from "@kataria-syntex/app-core/adapter";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
-import type { ChallanRecord } from "@kataria-syntex/shared/challan";
+import type { ChallanRegisterRecord } from "@kataria-syntex/shared/challan";
 import { useMasters } from "@/store/masters";
 import type { DeliveryChallanView } from "@kataria-syntex/shared/challan-paper";
 import { safeFileStem } from "@kataria-syntex/shared/file-name";
@@ -28,13 +28,6 @@ async function masters(kind: MasterKind): Promise<MasterRecord[]> {
     masterListQuery(account, kind),
   );
   return result.records;
-}
-
-function companyName(companyId: string) {
-  return (
-    useMasters.getState().companies.find((row) => row.id === companyId)?.name ??
-    ""
-  );
 }
 
 /**
@@ -58,30 +51,6 @@ async function typeTerms(
   }
 }
 
-/** A saved party snapshot for reprinting records after the master is deleted. */
-function savedPartyMaster(
-  id: string,
-  name: string,
-  delivery?: { id: string; label: string } | null,
-): MasterRecord {
-  return {
-    kind: "party",
-    id,
-    name,
-    gstin: "",
-    mobile: "",
-    locations:
-      delivery?.id && delivery.label
-        ? [
-            {
-              id: delivery.id,
-              address: delivery.label,
-            },
-          ]
-        : [],
-  };
-}
-
 /** The drawing code and its PDF library load with the first challan. */
 async function challanFile(view: DeliveryChallanView): Promise<PdfFile> {
   const { challanPdf } = await import("./pdf/challan-pdf");
@@ -94,85 +63,46 @@ async function challanFile(view: DeliveryChallanView): Promise<PdfFile> {
   };
 }
 
-export async function challanRecordPdf(
-  record: ChallanRecord,
-  options: { triplicate?: boolean } = {},
-): Promise<PdfFile> {
-  const [companies, parties, colors, terms] = await Promise.all([
-    masters("company"),
-    masters("party"),
-    masters("color"),
-    typeTerms(record.companyId, record.typeId, record.date),
-  ]);
-  const partyById = new Map(parties.map((row) => [row.id, row]));
-  const party =
-    partyById.get(record.partyId) ??
-    savedPartyMaster(record.partyId, record.partyName, {
-      id: record.deliveryLocationId ?? "",
-      label: record.deliveryLocationLabel,
-    });
-  const view = deliveryChallanView(
-    record,
-    {
-      company: companies.find((row) => row.id === record.companyId),
-      companyName: companyName(record.companyId),
-      party,
-      colors: colorMap(colors),
-      typeTerms: terms || null,
-    },
-    { triplicate: options.triplicate },
-  );
-  return challanFile(view);
-}
-
 /**
- * A `job_work` record in the shared A5 two-up challan layout, grouped by lot.
- * Refuses "No challan" records.
+ * Any saved challan on the shared A5 paper. Names and addresses are the saved
+ * ones, so a record prints the same after its master is deleted. A job work
+ * without a challan has nothing to print.
  */
-export async function jobWorkRecordPdf(
-  record: JobWorkRecord,
+export async function recordPdf(
+  record: ChallanRegisterRecord,
   options: { triplicate?: boolean } = {},
 ): Promise<PdfFile> {
-  if (!record.makeChallan || !record.challanNo) {
-    throw new Error("no_challan");
-  }
+  const { companyId, typeId, date } = record;
   const [companies, parties, colors, terms] = await Promise.all([
     masters("company"),
     masters("party"),
     masters("color"),
-    typeTerms(record.companyId, record.typeId, record.date),
+    typeTerms(companyId, typeId, date),
   ]);
-  const partyById = new Map(parties.map((row) => [row.id, row]));
-  const jobWorker =
-    partyById.get(record.jobWorkerId) ??
-    savedPartyMaster(record.jobWorkerId, record.jobWorkerName, {
-      id: record.deliveryLocationId ?? "",
-      label: record.deliveryLocationLabel,
-    });
-  const view = jobWorkView(
-    record,
-    {
-      company: companies.find((row) => row.id === record.companyId),
-      companyName: companyName(record.companyId),
-      jobWorker,
-      colors: colorMap(colors),
-      typeTerms: terms || null,
-    },
-    { triplicate: options.triplicate },
+  const sources = {
+    company: companies.find((row) => row.id === companyId),
+    companyName:
+      useMasters.getState().companies.find((row) => row.id === companyId)
+        ?.name ?? "",
+    colors: colorMap(colors),
+    typeTerms: terms,
+  };
+  const partyOf = (id: string) => parties.find((row) => row.id === id);
+  return challanFile(
+    record.kind === "job_work"
+      ? jobWorkView(
+          record,
+          { ...sources, jobWorker: partyOf(record.jobWorkerId) },
+          options,
+        )
+      : deliveryChallanView(
+          record,
+          { ...sources, party: partyOf(record.partyId) },
+          options,
+        ),
   );
-  return challanFile(view);
 }
 
-export async function printChallanRecord(
-  record: ChallanRecord,
-  options: { triplicate?: boolean } = {},
-): Promise<void> {
-  await printPdf(await challanRecordPdf(record, options));
-}
-
-export async function printJobWorkRecord(
-  record: JobWorkRecord,
-  options: { triplicate?: boolean } = {},
-): Promise<void> {
-  await printPdf(await jobWorkRecordPdf(record, options));
+export async function printJobWorkRecord(record: JobWorkRecord): Promise<void> {
+  await printPdf(await recordPdf({ kind: "job_work", ...record }));
 }

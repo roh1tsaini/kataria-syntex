@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { ChevronRight } from "lucide-react";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { cn } from "@/ui/lib/cn";
@@ -79,6 +79,7 @@ export function SettingsRow({
 
 /** The whole row is one button, for the action a group exists to offer. */
 export function SettingsActionRow({
+  ref,
   id,
   icon,
   label,
@@ -89,6 +90,7 @@ export function SettingsActionRow({
   onPointerEnter,
   onFocus,
 }: {
+  ref?: Ref<HTMLButtonElement>;
   id?: string;
   icon: ReactNode;
   label: string;
@@ -101,6 +103,7 @@ export function SettingsActionRow({
 }) {
   return (
     <button
+      ref={ref}
       id={id}
       type="button"
       className="settings-row settings-action-row"

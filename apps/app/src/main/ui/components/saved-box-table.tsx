@@ -20,7 +20,8 @@ export type SavedBoxColumnFlags = {
   net: boolean;
 };
 
-const DEFAULT_SAVED_COLUMNS: SavedBoxColumnFlags = {
+/** The columns of a saved challan before its boxes are known. */
+const USUAL_COLUMNS: SavedBoxColumnFlags = {
   box: true,
   bags: false,
   cones: true,
@@ -29,9 +30,7 @@ const DEFAULT_SAVED_COLUMNS: SavedBoxColumnFlags = {
   net: true,
 };
 
-export function savedBoxColumns(
-  flags: SavedBoxColumnFlags = DEFAULT_SAVED_COLUMNS,
-): BoxColumn[] {
+export function savedBoxColumns(flags = USUAL_COLUMNS): BoxColumn[] {
   const columns: BoxColumn[] = [];
   if (flags.box) columns.push({ label: "Box" });
   if (flags.bags) columns.push({ label: "Bags", numeric: true });
@@ -88,7 +87,7 @@ function lotHeaderCells(
   columnCount: number,
   showOrder: boolean,
 ): { cells: LotCell[]; note?: ReactNode } {
-  const base: { key: string; content: ReactNode }[] = [
+  const items = [
     {
       key: "lot",
       content: <LotFact label="Lot">{orDash(group.lotNo)}</LotFact>,
@@ -102,24 +101,18 @@ function lotHeaderCells(
       content: <LotFact label="Color">{orDash(group.color)}</LotFact>,
     },
   ];
-  const withOrder =
-    showOrder && group.order
-      ? [
-          ...base,
-          {
-            key: "order",
-            content: <LotFact label="Order">{group.order}</LotFact>,
-          },
-        ]
-      : base;
+  // The order stands beside them when there is a column for it, else below.
+  const order = showOrder ? group.order : undefined;
+  const inline = Boolean(order) && columnCount > items.length;
+  if (inline)
+    items.push({
+      key: "order",
+      content: <LotFact label="Order">{order}</LotFact>,
+    });
+  const note = inline ? undefined : order;
 
-  const canFitOrderInline =
-    showOrder && group.order && columnCount >= withOrder.length;
-  const items = canFitOrderInline ? withOrder : base;
-  const note =
-    showOrder && group.order && !canFitOrderInline ? group.order : undefined;
-
-  if (columnCount < items.length) {
+  const spare = columnCount - items.length;
+  if (spare < 0)
     return {
       cells: [
         {
@@ -136,35 +129,28 @@ function lotHeaderCells(
       ],
       note,
     };
-  }
 
-  const spare = columnCount - items.length;
-  const spans = items.map(() => 1);
-  if (spare > 0) {
-    if (items.length === 3) {
-      spans[1] += Math.min(1, spare);
-      spans[2] += Math.max(0, spare - 1);
-    } else if (items.length === 4) {
-      spans[3] += Math.min(1, spare);
-      if (spare > 1) spans[1] += spare - 1;
-    }
-  }
+  const denierSpan = inline ? Math.max(1, spare) : Math.min(2, 1 + spare);
   return {
-    cells: items.map((item, idx) => ({
-      key: item.key,
-      span: idx === items.length - 1 ? undefined : spans[idx],
-      content: item.content,
+    cells: items.map((item, index) => ({
+      ...item,
+      // The last detail takes the columns that are left.
+      span:
+        index === items.length - 1
+          ? undefined
+          : item.key === "denier"
+            ? denierSpan
+            : 1,
     })),
     note,
   };
 }
 
 function phoneLotTitle(group: SavedBoxGroup): string {
-  const parts: string[] = [];
-  if (group.lotNo.trim()) parts.push(`Lot ${group.lotNo.trim()}`);
-  if (group.denier.trim()) parts.push(group.denier.trim());
-  if (group.color.trim()) parts.push(group.color.trim());
-  return parts.join(" · ");
+  const { lotNo, denier, color } = group;
+  return [lotNo.trim() && `Lot ${lotNo.trim()}`, denier.trim(), color.trim()]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -189,8 +175,7 @@ export function SavedBoxTable({
   const phone = useFormFactor();
   const flags = columnFlags ?? savedBoxColumnFlags(groups);
   const columns = savedBoxColumns(flags);
-  const fallbackBox = !columns.some((col) => col.label !== "Box");
-  const showBoxCol = flags.box || fallbackBox;
+  const showBoxCol = columns[0]?.label === "Box";
 
   const headRow = (
     <tr>

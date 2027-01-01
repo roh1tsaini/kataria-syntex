@@ -91,23 +91,11 @@
 }
 
 .device-popup-fact {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-3);
-  row-gap: var(--space-0-5);
   padding: var(--space-3) var(--space-4);
 }
 
 .device-popup-fact + .device-popup-fact {
   border-top: var(--border-w) solid var(--border);
-}
-
-.device-popup-fact-icon {
-  grid-row: 1 / span 2;
-  width: var(--icon-size);
-  height: var(--icon-size);
-  margin-top: var(--space-0-5);
-  color: var(--muted-foreground);
 }
 
 .device-popup-fact dt {
@@ -147,35 +135,13 @@
   line-height: var(--leading-body);
 }
 
-.device-popup-note {
-  display: flex;
-  flex-shrink: 0;
-  align-items: flex-start;
-  gap: var(--space-inline);
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  line-height: var(--leading-body);
-}
-
-.device-popup-note svg {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  flex-shrink: 0;
-  color: var(--success);
-}
-
-/* Shared dialog footer recipe: no fill or divider, `--space-2` gaps and
-   `--space-1` top padding (set by `DialogFooter`). */
 .device-popup-footer {
   flex: 0 0 auto;
   padding-inline: var(--overlay-padding);
   padding-bottom: var(--overlay-padding);
 }
 
-/* Phone stacking follows the shared .ui-responsive-footer (primitives.css):
-   Done is last, so it sits right and stacks above Revoke. Narrow enlarged
-   text drops the decorative tile so the heading keeps its room. */
+/* Narrow enlarged text drops the tile, so the heading keeps its room. */
 @media (width <= 360px) {
   :root[data-text-large] .device-popup-tile {
     display: none;

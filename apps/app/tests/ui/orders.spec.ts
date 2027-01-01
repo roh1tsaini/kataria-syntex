@@ -324,7 +324,7 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
     .getByRole("button", { name: "Delete order", exact: true })
     .click();
   await page.goto(`/orders?task=detail:${order.id}`);
-  const missing = page.locator('[data-work-page="order-not-available"]');
+  const missing = page.locator('[data-work-page="record-unavailable"]');
   await expect(missing).toContainText("Order not found");
   await expect(missing.getByRole("button", { name: "Try again" })).toHaveCount(
     0,

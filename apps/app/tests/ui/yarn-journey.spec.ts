@@ -253,7 +253,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
 
   const jwForm = page.locator('[data-work-page="job-work-form"]');
   await expect(jwForm).toBeVisible();
-  await expect(jwForm.locator("[data-jw-lot]")).toHaveCount(1);
+  await expect(jwForm.locator(".dc-group-card")).toHaveCount(1);
   await expect(jwForm).toContainText("100 of 100 cones");
 
   if (isMobile) {

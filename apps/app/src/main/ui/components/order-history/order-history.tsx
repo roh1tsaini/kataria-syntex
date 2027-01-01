@@ -1,295 +1,155 @@
-/**
- * History table for Order details: one chronological table of Ordered, Sent,
- * Returned, Rejected, Sent for re-dyeing, Lost and Delivered rows.
- */
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api } from "@kataria-syntex/app-core/api";
 import {
   listJobWorkLots,
   readJobWorkRecord,
 } from "@kataria-syntex/app-core/job-work-flow";
 import { readOperationRecord } from "@kataria-syntex/app-core/operation-registers";
-import { useAccess } from "@/ui/hooks/use-access";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
-import { roundKg } from "@kataria-syntex/shared/weight";
+import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import type { OrderRowProgress } from "@kataria-syntex/shared/flow-core";
 import type { JobWorkLotStateRecord } from "@kataria-syntex/shared/job-work-flow";
-import {
-  orderEnvelopeSchema,
-  type OrderLinkedRecord,
-} from "@kataria-syntex/shared/orders";
-import { registerAccountKey } from "@/lib/query";
-import { canOpenHref } from "@/ui/lib/route-access";
-import { TextBar } from "@/ui/components/motion";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import { roundKg } from "@kataria-syntex/shared/weight";
+import { orderEnvelopeQuery } from "@/lib/orders-queries";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { OrderHistoryLoading } from "@/ui/components/record-loading";
 import { RecordTable, type RecordColumn } from "@/ui/components/record-view";
-import { ScreenNotice } from "@/ui/components/screen-notice";
-import { Button } from "@/ui/components/ui/button";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
+import { useAccess } from "@/ui/hooks/use-access";
+import { canOpenHref } from "@/ui/lib/route-access";
 import {
   buildOrderHistoryRows,
   type HistoryDeliveryItem,
   type HistoryTableRow,
-  type OrderHistoryRow,
 } from "./order-history-format";
 
-function estimateHistoryRowCount(row: OrderHistoryRow): number {
-  let count = 1;
-  if (row.sentCones > 0 || row.sentKg > 0) count += 1;
-  if (
-    !row.counted ||
-    row.goodCones > 0 ||
-    row.goodKg > 0 ||
-    row.rejectedOpenCones > 0
-  ) {
-    count += 1;
-  }
-  if (row.deliveredCones > 0 || row.deliveredKg > 0) count += 1;
-  return count;
+/** How many rows to wait with, so the table does not grow when they come. */
+function expectedRows(progress: OrderRowProgress): number {
+  return [
+    true,
+    progress.sentCones > 0 || progress.sentKg > 0,
+    !progress.counted ||
+      progress.goodCones > 0 ||
+      progress.goodKg > 0 ||
+      progress.rejectedOpenCones > 0,
+    progress.deliveredCones > 0 || progress.deliveredKg > 0,
+  ].filter(Boolean).length;
 }
 
-const HISTORY_SKELETON_COLUMNS: readonly RecordColumn<number>[] = [
-  {
-    key: "date",
-    label: "Date",
-    phone: "meta",
-    cell: () => <TextBar className="w-20" />,
-  },
-  {
-    key: "what",
-    label: "What happened",
-    phone: "lead",
-    className: "whitespace-nowrap",
-    cell: () => <TextBar className="w-24" />,
-  },
-  {
-    key: "record",
-    label: "Record",
-    phone: "meta",
-    cell: () => <TextBar className="w-16" />,
-  },
-  {
-    key: "cones",
-    label: "Cones",
-    numeric: true,
-    phone: "tail",
-    phoneUnit: "cones",
-    cell: () => <TextBar className="w-10" />,
-  },
-  {
-    key: "weight",
-    label: "Weight (kg)",
-    numeric: true,
-    phone: "meta",
-    phoneUnit: "kg",
-    cell: () => <TextBar className="w-14" />,
-  },
-  {
-    key: "note",
-    label: "Note",
-    phone: "meta",
-    cell: () => <TextBar className="w-28" />,
-  },
-];
-
-export function OrderHistoryTableSkeleton({ rows = 3 }: { rows?: number }) {
-  const items = Array.from({ length: Math.max(1, rows) }, (_, index) => index);
-  return (
-    <div role="status" aria-label="Loading history…">
-      <div aria-hidden>
-        <RecordTable
-          label="Order history"
-          columns={HISTORY_SKELETON_COLUMNS}
-          rows={items}
-          rowKey={(item) => item}
-        />
-      </div>
-    </div>
-  );
-}
-
-async function fetchOrderHistoryData(
+/** What one challan delivered for the order, or null when it cannot be read. */
+async function readDelivery(
   companyId: string,
-  row: OrderHistoryRow,
+  orderId: string,
+  challanId: string,
+  signal: AbortSignal,
+): Promise<HistoryDeliveryItem | null> {
+  const read = await readOperationRecord(
+    "challan",
+    companyId,
+    challanId,
+    signal,
+  ).catch(() => null);
+  if (!read) return null;
+  const { challanNo, date, tareItems } = read.record;
+  const rows = read.record.rows.filter((row) => row.orderId === orderId);
+  if (!rows.length) return null;
+  const sum = (amount: (row: (typeof rows)[number]) => number) =>
+    rows.reduce((total, row) => total + Math.max(0, amount(row)), 0);
+  return {
+    challanId,
+    challanNo,
+    date,
+    cones: sum((row) => Math.round(Number(row.cones) || 0)) || null,
+    netKg: roundKg(sum((row) => challanRowWeights(row, tareItems).netKg)),
+  };
+}
+
+async function readHistory(
+  account: string | null,
+  { companyId, id, revision }: OrderRecord,
   /** Which full records this person may open; the rest is never asked for. */
   may: { jobWork: boolean; challans: boolean },
-  knownLinkedRecords?: readonly OrderLinkedRecord[],
-  signal?: AbortSignal,
-): Promise<{
-  lots: JobWorkLotStateRecord[];
-  forwardRedyes: JobWorkLotStateRecord[];
-  deliveries: HistoryDeliveryItem[];
-}> {
-  const page = await listJobWorkLots(
-    {
-      company: companyId,
-      order: row.id,
-      state: "all",
-      unassigned: false,
-    },
-    undefined,
-    signal,
-  );
-  const baseLots = page.lots;
-
-  // Hydrate full returns[] history from each job work record.
-  const recordIds = may.jobWork
-    ? [...new Set(baseLots.map((lot) => lot.recordId))]
-    : [];
-  const details = await Promise.all(
-    recordIds.map((id) =>
-      readJobWorkRecord(companyId, id, signal).catch(() => null),
-    ),
-  );
-  const fullStateByLotId = new Map<string, JobWorkLotStateRecord>();
-  for (const detail of details) {
-    if (!detail) continue;
-    for (const lotState of detail.lotStates) {
-      fullStateByLotId.set(lotState.id, lotState);
-    }
-  }
-  const lots = baseLots.map((lot) => fullStateByLotId.get(lot.id) ?? lot);
-
-  // Load forward re-dye lots referencing any of this order's lots.
-  const sourceIds = new Set(lots.map((lot) => lot.id));
-  const hasRedye = lots.some((lot) => lot.redyedFromCones > 0);
-  let forwardRedyes: JobWorkLotStateRecord[] = [];
-  if (hasRedye && sourceIds.size > 0) {
-    const allLotsPage = await listJobWorkLots(
-      {
-        company: companyId,
-        redyeOf: [...sourceIds],
-        state: "all",
-        unassigned: false,
-      },
+  signal: AbortSignal,
+) {
+  /** A lot in a list comes without its returns; its own record has them. */
+  const readLots = async (
+    filter: { order: string } | { redyeOf: string[] },
+  ) => {
+    const { lots } = await listJobWorkLots(
+      { company: companyId, ...filter, state: "all", unassigned: false },
       undefined,
       signal,
-    ).catch(() => null);
-    if (allLotsPage) {
-      const candidates = allLotsPage.lots.filter(
-        (lot) => !sourceIds.has(lot.id),
-      );
-      const forwardRecordIds = may.jobWork
-        ? [...new Set(candidates.map((lot) => lot.recordId))]
-        : [];
-      const forwardDetails = await Promise.all(
-        forwardRecordIds.map((id) =>
-          readJobWorkRecord(companyId, id, signal).catch(() => null),
-        ),
-      );
-      const forwardMap = new Map<string, JobWorkLotStateRecord>();
-      for (const detail of forwardDetails) {
-        if (!detail) continue;
-        for (const lotState of detail.lotStates) {
-          forwardMap.set(lotState.id, lotState);
-        }
-      }
-      forwardRedyes = candidates.map((lot) => forwardMap.get(lot.id) ?? lot);
-    }
-  }
-
-  // Load deliveries matching this order.
-  const deliveries: HistoryDeliveryItem[] = [];
-  let challanLinks: readonly OrderLinkedRecord[];
-  if (!may.challans) {
-    challanLinks = [];
-  } else if (knownLinkedRecords) {
-    challanLinks = knownLinkedRecords.filter((rec) => rec.kind === "challan");
-  } else {
-    const envelopeRaw = await api<unknown>(
-      `/orders/${encodeURIComponent(row.id)}?company=${encodeURIComponent(companyId)}`,
-      { signal },
-    ).catch(() => null);
-    const parsed = envelopeRaw
-      ? orderEnvelopeSchema.safeParse(envelopeRaw)
-      : null;
-    challanLinks = parsed?.success
-      ? (parsed.data.linkedRecords ?? []).filter(
-          (rec) => rec.kind === "challan",
-        )
-      : [];
-  }
-
-  const challanDetails = await Promise.all(
-    challanLinks.map((rec) =>
-      readOperationRecord("challan", companyId, rec.id, signal).catch(
-        () => null,
-      ),
-    ),
-  );
-  for (let i = 0; i < challanLinks.length; i++) {
-    const link = challanLinks[i];
-    const detail = challanDetails[i];
-    if (!link || !detail) continue;
-    const matchingRows = detail.record.rows.filter(
-      (item) => item.orderId === row.id,
     );
-    if (matchingRows.length === 0) continue;
-    let cones = 0;
-    let hasCones = false;
-    let netKg = 0;
-    for (const item of matchingRows) {
-      const rowCones = Number(item.cones);
-      if (item.cones && Number.isFinite(rowCones) && rowCones > 0) {
-        hasCones = true;
-        cones += Math.round(rowCones);
-      }
-      netKg += Math.max(
-        0,
-        challanRowWeights(item, detail.record.tareItems).netKg,
-      );
-    }
-    deliveries.push({
-      challanId: link.id,
-      challanNo: detail.record.challanNo || link.number,
-      date: detail.record.date,
-      cones: hasCones ? cones : null,
-      netKg: roundKg(netKg),
-    });
-  }
-
-  return { lots, forwardRedyes, deliveries };
+    if (!may.jobWork) return lots;
+    const records = await Promise.all(
+      [...new Set(lots.map((lot) => lot.recordId))].map((recordId) =>
+        readJobWorkRecord(companyId, recordId, signal).catch(() => null),
+      ),
+    );
+    const full = new Map(
+      records.flatMap((record) =>
+        (record?.lotStates ?? []).map((lot) => [lot.id, lot] as const),
+      ),
+    );
+    return lots.map((lot) => full.get(lot.id) ?? lot);
+  };
+  const readAllLots = async (): Promise<JobWorkLotStateRecord[]> => {
+    const lots = await readLots({ order: id });
+    if (!lots.some((lot) => lot.redyedFromCones > 0)) return lots;
+    const known = new Set(lots.map((lot) => lot.id));
+    const redyed = await readLots({ redyeOf: [...known] });
+    return [...lots, ...redyed.filter((lot) => !known.has(lot.id))];
+  };
+  const readLinked = async () => {
+    const { linkedRecords = [] } = await appQueryClient.fetchQuery(
+      orderEnvelopeQuery(account, companyId, id, revision),
+    );
+    const challans = may.challans
+      ? linkedRecords.filter((record) => record.kind === "challan")
+      : [];
+    const deliveries = await Promise.all(
+      challans.map((challan) =>
+        readDelivery(companyId, id, challan.id, signal),
+      ),
+    );
+    return {
+      linkedRecords,
+      deliveries: deliveries.filter((delivery) => delivery !== null),
+    };
+  };
+  const [lots, linked] = await Promise.all([readAllLots(), readLinked()]);
+  return { lots, ...linked };
 }
 
+/** Everything that happened to an order, oldest first, with its records. */
 export function OrderHistoryTable({
-  companyId,
-  revision,
-  row,
-  linkedRecords,
-  linkedLoading = false,
+  order,
+  progress,
 }: {
-  companyId: string;
-  revision: number;
-  row: OrderHistoryRow;
-  linkedRecords?: readonly OrderLinkedRecord[];
-  linkedLoading?: boolean;
+  order: OrderRecord;
+  progress: OrderRowProgress;
 }) {
-  const account = useAuth((state) => registerAccountKey(state.user));
   const user = useAuth((state) => state.user);
+  const account = registerAccountKey(user);
   const { view: jobWork } = useAccess("job_work");
   const { view: challans } = useAccess("challans");
-  const historyQuery = useQuery({
+  const history = useQuery({
     queryKey: [
       "orders",
       account,
-      companyId,
+      order.companyId,
       "history",
-      row.id,
-      revision,
+      order.id,
+      order.revision,
       jobWork,
       challans,
-      linkedRecords ? linkedRecords.map((rec) => rec.id).join(",") : "pending",
     ],
-    enabled: Boolean(account && companyId && !linkedLoading),
+    enabled: account !== null,
     queryFn: ({ signal }) =>
-      fetchOrderHistoryData(
-        companyId,
-        row,
-        { jobWork, challans },
-        linkedRecords,
-        signal,
-      ),
+      readHistory(account, order, { jobWork, challans }, signal),
   });
 
   const columns = useMemo<readonly RecordColumn<HistoryTableRow>[]>(
@@ -313,17 +173,14 @@ export function OrderHistoryTable({
         label: "Record",
         phone: "meta",
         className: "whitespace-nowrap tabular-nums",
-        cell: (item) => {
-          if (!item.recordLabel) return "";
-          if (item.href && canOpenHref(user, item.href)) {
-            return (
-              <Link className="record-link" to={item.href}>
-                {item.recordLabel}
-              </Link>
-            );
-          }
-          return item.recordLabel;
-        },
+        cell: (item) =>
+          item.href && canOpenHref(user, item.href) ? (
+            <Link className="record-link" to={item.href}>
+              {item.recordLabel}
+            </Link>
+          ) : (
+            item.recordLabel
+          ),
       },
       {
         key: "cones",
@@ -331,14 +188,12 @@ export function OrderHistoryTable({
         numeric: true,
         phone: "tail",
         phoneUnit: "cones",
-        cell: (item) => {
-          if (item.cones === null) return "";
-          return item.danger ? (
-            <span className="record-cell-danger">{fmtInt(item.cones)}</span>
-          ) : (
-            fmtInt(item.cones)
-          );
-        },
+        cell: (item) =>
+          item.cones !== null && (
+            <span className={item.danger ? "record-cell-danger" : undefined}>
+              {fmtInt(item.cones)}
+            </span>
+          ),
       },
       {
         key: "weight",
@@ -346,10 +201,7 @@ export function OrderHistoryTable({
         numeric: true,
         phone: "meta",
         phoneUnit: "kg",
-        cell: (item) =>
-          item.weightKg !== null && item.weightKg > 0
-            ? fmtKg(item.weightKg)
-            : "",
+        cell: (item) => item.weightKg && fmtKg(item.weightKg),
       },
       {
         key: "note",
@@ -361,46 +213,22 @@ export function OrderHistoryTable({
     [user],
   );
 
-  if (linkedLoading || historyQuery.isLoading) {
-    return <OrderHistoryTableSkeleton rows={estimateHistoryRowCount(row)} />;
-  }
-
-  if (historyQuery.isError) {
+  if (history.data)
     return (
-      <ScreenNotice
-        tone="error"
-        action={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void historyQuery.refetch()}
-          >
-            Try again
-          </Button>
-        }
-      >
-        Could not load the history for this order.
-      </ScreenNotice>
+      <RecordTable
+        label="Order history"
+        columns={columns}
+        rows={buildOrderHistoryRows({ order, ...history.data })}
+        rowKey={(item) => `${item.rank}:${item.id}`}
+      />
     );
-  }
-
-  const events = historyQuery.data
-    ? buildOrderHistoryRows({
-        row,
-        lots: historyQuery.data.lots,
-        forwardRedyes: historyQuery.data.forwardRedyes,
-        deliveries: historyQuery.data.deliveries,
-        linkedRecords,
-      })
-    : [];
-
-  return (
-    <RecordTable
-      label="Order history"
-      columns={columns}
-      rows={events}
-      rowKey={(item) => item.id}
-    />
-  );
+  if (history.isError)
+    return (
+      <LoadErrorNotice
+        message="Could not load the history for this order."
+        busy={history.isFetching}
+        onRetry={() => void history.refetch()}
+      />
+    );
+  return <OrderHistoryLoading rows={expectedRows(progress)} />;
 }

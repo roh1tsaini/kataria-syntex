@@ -7,7 +7,13 @@ import { NotFoundPage } from "@/ui/pages/not-found";
 import { lazyRoute } from "@/lib/lazy-route";
 import { likelyDownloadTarget } from "@/lib/likely-download-target";
 import { warmLater } from "@/lib/warm-code";
-import { Suspense, useContext, useRef } from "react";
+import {
+  Suspense,
+  useContext,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { Info, Plus, Search, Settings } from "lucide-react";
@@ -15,6 +21,8 @@ import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import type { DateRange } from "@kataria-syntex/app-core/date-range";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { SectionChips } from "@/ui/components/register-sections";
+import { DownloadCards } from "@/ui/components/download-cards";
+import { cn } from "@/ui/lib/cn";
 import { PageLayout } from "@/ui/components/page-layout";
 import { keptView } from "@/lib/restart-views";
 import { WorkTabIdContext } from "@/ui/lib/tab-work-state";
@@ -25,7 +33,7 @@ import {
   PagePrimaryAction,
   PhonePrimaryActionHostContext,
 } from "@/ui/components/page-primary-action";
-import { BackButton, CloseButton } from "@/ui/components/icon-button";
+import { CloseButton } from "@/ui/components/icon-button";
 import { Skeleton } from "@/ui/components/motion";
 import {
   HistoryRowsSkeleton,
@@ -69,28 +77,14 @@ import {
 } from "@/ui/components/settings-rows-skeleton";
 import { Kbd } from "@/ui/components/ui/kbd";
 import { Button } from "@/ui/components/ui/button";
-import { Card } from "@/ui/components/ui/card";
-import {
-  AndroidGlyph,
-  AppleGlyph,
-  LinuxGlyph,
-  WindowsGlyph,
-} from "@/ui/components/brand-icons";
-import { Download } from "lucide-react";
+import {} from "@/ui/components/ui/card";
+import {} from "lucide-react";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
 import "@/ui/styles/download.css";
-
-// The skeleton's classes live in the shell's own stylesheets, which load
-// with the lazy app-shell and page chunks. Self-importing them keeps the
-// boot skeleton styled from its first paint instead of flashing unstyled.
-export {
-  ConnectAiSkeleton,
-  ScanApproveSkeleton,
-} from "@/ui/components/public-skeletons";
 
 /**
  * Route-level loading skeletons. One skeleton per screen, mirroring that
@@ -135,17 +129,16 @@ function StaticPageActions({
   action,
 }: {
   settings?: string;
-  action?: { icon: React.ComponentType<{ className?: string }>; label: string };
+  action?: string;
 }) {
   const phone = useFormFactor();
   const host = useContext(PhonePrimaryActionHostContext);
-  const Icon = action?.icon;
-  const capsule = action && Icon && (
+  const capsule = action && (
     <PagePrimaryAction
       type="button"
       disabled
-      icon={<Icon aria-hidden />}
-      label={action.label}
+      icon={<Plus aria-hidden />}
+      label={action}
     />
   );
   const gear = settings && <BootSettingsButton label={settings} />;
@@ -165,28 +158,54 @@ function StaticPageActions({
   );
 }
 
-function StaticPageHeader({
+/**
+ * A register page while it loads. Its buttons stand where the page's own do
+ * from the first paint: in the controls on a PC, and in the heading on a phone,
+ * which floats the main one.
+ */
+function RegisterPageSkeleton({
   title,
+  label,
+  width,
+  className,
   settings,
   action,
+  toolbar,
+  children,
 }: {
   title: string;
-  /** The label of the gear the loaded page has, disabled. */
+  /** What is loading, for a screen reader. */
+  label: string;
+  width?: "wide";
+  className?: string;
+  /** The label of the gear the loaded page has. */
   settings?: string;
-  /** The loaded page's primary action: its real icon and label, disabled. */
-  action?: { icon: React.ComponentType<{ className?: string }>; label: string };
+  /** The main button's label. */
+  action?: string;
+  toolbar: Omit<ComponentProps<typeof PendingRegisterToolbar>, "actions">;
+  children: ReactNode;
 }) {
-  // The skeleton holds the action through the same component the page uses: on
-  // a phone that means the floating capsule is in its final place, label and
-  // size from the first paint, waiting in the shell's host for the rows. A bare
-  // header capsule left the host empty until the page mounted, so the action
-  // jumped in after the register had already painted.
-  return (
-    <PageHeader
-      title={title}
-      action={<StaticPageActions settings={settings} action={action} />}
-    />
+  const wide = useWideLayout();
+  const actions = (action || settings) && (
+    <StaticPageActions settings={settings} action={action} />
   );
+  return (
+    <PageLayout width={width} role="status" aria-label={label}>
+      <PageHeader title={title} action={wide ? undefined : actions} />
+      <section className={cn("register-section", className)} aria-hidden>
+        <PendingRegisterToolbar
+          {...toolbar}
+          actions={wide && actions ? actions : undefined}
+        />
+        {children}
+      </section>
+    </PageLayout>
+  );
+}
+
+/** What this tab was left on, so the frame never draws the default first. */
+function useKeptView<T>(name: string, fallback: T): T {
+  return keptView<T>(useContext(WorkTabIdContext), name, fallback);
 }
 
 /** Masters' per-list search copy, mirroring the loaded page's own map. */
@@ -204,7 +223,6 @@ function HomeSkeleton() {
   // Without Orders, Home holds no board to wait for.
   const phone = useFormFactor();
   const threeColumns = useBoardThreeColumns();
-  const tabId = useContext(WorkTabIdContext);
   const [params] = useSearchParams();
   const orders = useAccess("orders").view;
   const send = useAccess("job_work").edit;
@@ -219,11 +237,7 @@ function HomeSkeleton() {
     laneParam === "ready"
       ? laneParam
       : null;
-  const activeLane = keptView<HomeLaneId>(
-    tabId,
-    "/:lane",
-    urlLane ?? "to_send",
-  );
+  const activeLane = useKeptView<HomeLaneId>("/:lane", urlLane ?? "to_send");
   return (
     <div className="work-page-host">
       <PageLayout
@@ -232,7 +246,7 @@ function HomeSkeleton() {
         role="status"
         aria-label="Loading Home…"
       >
-        <StaticPageHeader title="Home" />
+        <PageHeader title="Home" />
         <HomeGreeting />
         {orders ? (
           <>
@@ -361,14 +375,12 @@ function SettingsWindowSkeleton({
               )}
             />
           </nav>
-          <div className="settings-dialog-main">
-            <section
-              className="settings-dialog-pane"
-              aria-labelledby="settings-section-title"
-            >
-              <SettingsPaneSkeleton pane={selected} />
-            </section>
-          </div>
+          <section
+            className="settings-dialog-pane"
+            aria-labelledby="settings-section-title"
+          >
+            <SettingsPaneSkeleton pane={selected} />
+          </section>
         </div>
       </div>
     </>
@@ -376,9 +388,7 @@ function SettingsWindowSkeleton({
 }
 
 /**
- * A phone Settings section page (`?section=`): the heading with its Back
- * topline, hidden on phone exactly as the loaded page hides it, above
- * the section's list rows.
+ * A phone Settings section page (`?section=`): its heading above its rows.
  */
 function SettingsSectionPageSkeleton({
   section,
@@ -399,19 +409,11 @@ function SettingsSectionPageSkeleton({
       aria-label="Loading Settings section…"
     >
       <div className="settings-page-heading" aria-hidden>
-        <nav
-          className="work-page-topline settings-back-wide"
-          aria-label="Settings location"
-        >
-          <BackButton
-            label="Back to Settings"
-            className="work-page-back"
-            disabled
-          />
-        </nav>
         <PageHeader title={settingsSectionLabel(section)} path="Settings" />
       </div>
-      <SettingsPaneSkeleton pane={section} />
+      <div className="settings-pane">
+        <SettingsPaneSkeleton pane={section} />
+      </div>
     </PageLayout>
   );
 }
@@ -449,7 +451,7 @@ function SettingsSkeleton() {
           phone
           sections={sections}
           row={(id, content) => (
-            <div key={id} className="settings-nav-item">
+            <div key={id} className="settings-row settings-action-row">
               {content}
             </div>
           )}
@@ -460,100 +462,89 @@ function SettingsSkeleton() {
 }
 
 function RecycleBinSkeleton() {
-  const tabId = useContext(WorkTabIdContext);
-  const range = keptView<DateRange>(tabId, "/recycle-bin:range", "all");
   return (
-    <PageLayout role="status" aria-label="Loading recycle bin…">
-      <StaticPageHeader title="Recycle bin" />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          title="Deleted records"
-          searchLabel="Search deleted records"
-          placeholder="Search deleted records"
-          range={{ label: "Deleted date", value: range }}
-          sortChars={"Listed until: furthest first".length}
-          // The retention note is constant policy copy, so it rides the
-          // loading state as real text and the card keeps its place.
-          figures={
-            <div className="register-note">
-              <Info aria-hidden />
-              <p>Restore a deleted record within 30 days.</p>
-            </div>
-          }
+    <RegisterPageSkeleton
+      title="Recycle bin"
+      label="Loading recycle bin…"
+      toolbar={{
+        title: "Deleted records",
+        searchLabel: "Search deleted records",
+        placeholder: "Search deleted records",
+        range: {
+          label: "Deleted date",
+          value: useKeptView<DateRange>("/recycle-bin:range", "all"),
+        },
+        sortChars: "Listed until: furthest first".length,
+        figures: (
+          <div className="register-note">
+            <Info aria-hidden />
+            <p>Restore a deleted record within 30 days.</p>
+          </div>
+        ),
+      }}
+    >
+      <RegisterCard>
+        <RegisterRowsSkeleton
+          kind="recycle"
+          list="Deleted records"
+          label="Loading deleted records…"
         />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="recycle"
-            list="Deleted records"
-            label="Loading deleted records…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
+      </RegisterCard>
+    </RegisterPageSkeleton>
   );
 }
 
 function HistorySkeleton() {
-  const tabId = useContext(WorkTabIdContext);
-  const range = keptView<DateRange>(tabId, "/logs:range", "all");
   return (
-    <PageLayout role="status" aria-label="Loading logs…">
-      <StaticPageHeader title="Logs" />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          showSort={false}
-          title="Logs"
-          searchLabel="Search logs"
-          placeholder="Search what changed or who"
-          range={{ label: "Date", value: range }}
-        />
-        <RegisterCard>
-          <HistoryRowsSkeleton />
-        </RegisterCard>
-      </section>
-    </PageLayout>
+    <RegisterPageSkeleton
+      title="Logs"
+      label="Loading logs…"
+      toolbar={{
+        showSort: false,
+        title: "Logs",
+        searchLabel: "Search logs",
+        placeholder: "Search what changed or who",
+        range: {
+          label: "Date",
+          value: useKeptView<DateRange>("/logs:range", "all"),
+        },
+      }}
+    >
+      <RegisterCard>
+        <HistoryRowsSkeleton />
+      </RegisterCard>
+    </RegisterPageSkeleton>
   );
 }
 
 function UsersSkeleton() {
-  const wide = useWideLayout();
-  const add = { icon: Plus, label: "Add user" };
   return (
-    <PageLayout role="status" aria-label="Loading users…">
-      <StaticPageHeader title="Users" action={wide ? undefined : add} />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          showFilters={false}
-          title="Users"
-          searchLabel="Search users"
-          placeholder="Search name, phone or email"
-          sortLabel="Name: A to Z"
-          actions={wide ? <StaticPageActions action={add} /> : undefined}
+    <RegisterPageSkeleton
+      title="Users"
+      label="Loading users…"
+      action="Add user"
+      toolbar={{
+        showFilters: false,
+        title: "Users",
+        searchLabel: "Search users",
+        placeholder: "Search name, phone or email",
+        sortLabel: "Name: A to Z",
+      }}
+    >
+      <RegisterCard>
+        <RegisterRowsSkeleton
+          kind="users"
+          list="Users"
+          label="Loading users…"
         />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="users"
-            list="Users"
-            label="Loading users…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
+      </RegisterCard>
+    </RegisterPageSkeleton>
   );
 }
 
-/* Route mapping ------------------------------------------------------------ */
-
 /**
- * Signed-in boot: mirror the shell chrome while auth resolves so the sidebar,
- * header and page surface do not appear only after a standalone splash.
- */
-/**
- * The shell's screens: the one route set App.tsx's router and the skeleton
- * map below are typed against. A new route fails typecheck until
- * `SHELL_SKELETONS` has its skeleton, so no shell screen can ship without one.
- * Both the route set and the skeleton map stay exported for the route/skeleton
- * contract test: every shell route needs one unique, matching skeleton.
+ * The shell's screens: the one route set App.tsx's router and the skeleton map
+ * below are typed against, so a new route fails typecheck without a skeleton.
  */
 export const SHELL_ROUTES = [
   "/",
@@ -585,255 +576,180 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/masters": <MastersSkeleton />,
 };
 
-function OrdersSkeleton() {
-  const wide = useWideLayout();
-  const tabId = useContext(WorkTabIdContext);
-  const orders = useAccess("orders").edit;
-  const settings = orders ? "Order settings" : undefined;
-  const newOrder = orders ? { icon: Plus, label: "New order" } : undefined;
-  const rawStatus = keptView<string>(tabId, "/orders:status", "open");
-  const activeStatus =
-    rawStatus === "open" ||
-    rawStatus === "completed" ||
-    rawStatus === "cancelled"
-      ? rawStatus
-      : "open";
-  const range = keptView<DateRange>(tabId, "/orders:range", "all");
-  const actions =
-    wide && newOrder ? (
-      <StaticPageActions settings={settings} action={newOrder} />
-    ) : undefined;
-  return (
-    <PageLayout role="status" aria-label="Loading orders…">
-      <StaticPageHeader
-        title="Orders"
-        settings={wide ? undefined : settings}
-        action={wide ? undefined : newOrder}
-      />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          actions={actions}
-          title="Orders"
-          searchLabel="Search orders"
-          placeholder="Search orders"
-          range={{ label: "Order date", value: range }}
-          sortChars={"Order number: Z to A".length}
-          lead={
-            <SectionChips
-              label="Order sections"
-              value={activeStatus}
-              chips={[
-                { id: "open", label: "Open" },
-                { id: "completed", label: "Completed" },
-                { id: "cancelled", label: "Cancelled" },
-              ]}
-            />
-          }
-        />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind={orders ? "orders" : "ordersReadOnly"}
-            list="Orders"
-            label="Loading orders…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
-  );
-}
+const ORDER_CHIPS = [
+  { id: "open", label: "Open" },
+  { id: "completed", label: "Completed" },
+  { id: "cancelled", label: "Cancelled" },
+];
 
-function keptJobWorkTab(tabId: string | null): JobWorkTab {
-  const saved = keptView<string>(tabId, "/job-work:filter", "workers");
-  return saved === "workers" || saved === "returned" || saved === "rejected"
-    ? saved
-    : "workers";
+function OrdersSkeleton() {
+  const edit = useAccess("orders").edit;
+  const status = useKeptView<string>("/orders:status", "open");
+  return (
+    <RegisterPageSkeleton
+      title="Orders"
+      label="Loading orders…"
+      settings={edit ? "Order settings" : undefined}
+      action={edit ? "New order" : undefined}
+      toolbar={{
+        title: "Orders",
+        searchLabel: "Search orders",
+        placeholder: "Search orders",
+        range: {
+          label: "Order date",
+          value: useKeptView<DateRange>("/orders:range", "all"),
+        },
+        sortChars: "Order number: Z to A".length,
+        lead: (
+          <SectionChips
+            label="Order sections"
+            value={
+              ORDER_CHIPS.some(({ id }) => id === status) ? status : "open"
+            }
+            chips={ORDER_CHIPS}
+          />
+        ),
+      }}
+    >
+      <RegisterCard>
+        <RegisterRowsSkeleton
+          kind={edit ? "orders" : "ordersReadOnly"}
+          list="Orders"
+          label="Loading orders…"
+        />
+      </RegisterCard>
+    </RegisterPageSkeleton>
+  );
 }
 
 function JobWorkSkeleton() {
   const phone = useFormFactor();
-  const wide = useWideLayout();
   const canEdit = useAccess("job_work").edit;
-  const tabId = useContext(WorkTabIdContext);
   const [params] = useSearchParams();
   const hasWorker = Boolean(params.get("worker")?.trim());
-  const tab = keptJobWorkTab(tabId);
-  const effectiveTab: JobWorkTab = hasWorker ? "workers" : tab;
-  const showFilters = hasWorker || effectiveTab === "returned";
-  const range = keptView<DateRange>(tabId, "/job-work:range", "all");
-  const newChallan = canEdit ? { icon: Plus, label: "New challan" } : undefined;
+  const saved = useKeptView<string>("/job-work:filter", "workers");
+  const tab: JobWorkTab =
+    !hasWorker && (saved === "returned" || saved === "rejected")
+      ? saved
+      : "workers";
+  const range = useKeptView<DateRange>("/job-work:range", "all");
+  const showFilters = hasWorker || tab === "returned";
+  // Lots of one worker, or the lots that came back.
+  const lots = hasWorker ? "out" : tab === "returned" ? "returned" : null;
   return (
-    <PageLayout width="wide" role="status" aria-label="Loading job work…">
-      <StaticPageHeader
-        title="Job work"
-        action={wide ? undefined : newChallan}
-      />
-      <section className="register-section jw-page" aria-hidden>
-        <PendingRegisterToolbar
-          title="Job work"
-          showFilters={showFilters}
-          range={showFilters ? { label: "Sent date", value: range } : undefined}
-          showSort={false}
-          searchLabel="Search lots"
-          placeholder="Search lot, denier, color or worker"
-          actions={
-            wide && newChallan ? (
-              <StaticPageActions action={newChallan} />
-            ) : undefined
-          }
-          lead={<JobWorkChips value={effectiveTab} />}
-          figures={phone ? <JobWorkPhoneSearchSkeleton /> : undefined}
-        />
-        {hasWorker ? (
-          <RegisterCard>
-            <RegisterRowsSkeleton
-              kind={jobWorkSkeletonKind("out", canEdit)}
-              list={jobWorkListKey("out")}
-              label="Loading job work lots…"
-            />
-          </RegisterCard>
-        ) : effectiveTab === "rejected" ? (
-          <RejectRowsSkeleton canEdit={canEdit} />
-        ) : effectiveTab === "workers" ? (
-          <RegisterCard>
-            <RegisterRowsSkeleton
-              kind="workers"
-              list={JOB_WORKERS_LIST}
-              label="Loading job workers…"
-            />
-          </RegisterCard>
-        ) : (
-          <RegisterCard>
-            <RegisterRowsSkeleton
-              kind={jobWorkSkeletonKind("returned", canEdit)}
-              list={jobWorkListKey("returned")}
-              label="Loading job work lots…"
-            />
-          </RegisterCard>
-        )}
-      </section>
-    </PageLayout>
+    <RegisterPageSkeleton
+      title="Job work"
+      label="Loading job work…"
+      width="wide"
+      className="jw-page"
+      action={canEdit ? "New challan" : undefined}
+      toolbar={{
+        title: "Job work",
+        showFilters,
+        range: showFilters ? { label: "Sent date", value: range } : undefined,
+        showSort: false,
+        searchLabel: "Search lots",
+        placeholder: "Search lot, denier, color or worker",
+        lead: <JobWorkChips value={tab} />,
+        figures: phone ? <JobWorkPhoneSearchSkeleton /> : undefined,
+      }}
+    >
+      {tab === "rejected" ? (
+        <RejectRowsSkeleton canEdit={canEdit} />
+      ) : (
+        <RegisterCard>
+          <RegisterRowsSkeleton
+            kind={lots ? jobWorkSkeletonKind(lots, canEdit) : "workers"}
+            list={lots ? jobWorkListKey(lots) : JOB_WORKERS_LIST}
+            label={lots ? "Loading job work lots…" : "Loading job workers…"}
+          />
+        </RegisterCard>
+      )}
+    </RegisterPageSkeleton>
   );
 }
 
 function ChallansSkeleton() {
-  const wide = useWideLayout();
-  const challans = useAccess("challans");
-  const dispatch = challans.edit;
+  const dispatch = useAccess("challans").edit;
   const jobWork = useAccess("job_work").edit;
   const canEdit = dispatch || jobWork;
-  const settings = dispatch ? "Challan settings" : undefined;
-  const newChallan = canEdit ? { icon: Plus, label: "New challan" } : undefined;
-  const tabId = useContext(WorkTabIdContext);
-  const range = keptView<DateRange>(tabId, "/challans:range", "all");
-  const rawList = keptView<string>(
-    tabId,
+  const saved = useKeptView<string>(
     "/challans:list",
     loadedLabels(CHALLAN_CHIP_IN_USE)[0]?.id ?? "",
   );
-  const series = loadedLabels(CHALLAN_CHIPS_LIST);
-  const activeList =
-    rawList === "drafts" && canEdit
-      ? "drafts"
-      : rawList &&
-          rawList !== "all" &&
-          series.some((item) => item.id === rawList)
-        ? rawList
-        : (series[0]?.id ?? "");
-  const isDrafts = activeList === "drafts";
-  const hasChips = canEdit || series.length > 0;
+  const chips = [
+    ...(canEdit ? [{ id: "drafts", label: "Drafts" }] : []),
+    ...loadedLabels(CHALLAN_CHIPS_LIST),
+  ];
+  const active = chips.some(({ id }) => id === saved)
+    ? saved
+    : (chips.find(({ id }) => id !== "drafts")?.id ?? "");
+  const drafts = active === "drafts";
+  const sortLabel = drafts ? "Last saved: newest first" : "Date: newest first";
   return (
-    <PageLayout role="status" aria-label="Loading challans…">
-      <StaticPageHeader
-        title="Challans"
-        settings={wide ? undefined : settings}
-        action={wide ? undefined : newChallan}
-      />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          title="Challans"
-          showFilters={false}
-          range={{ label: "Challan date", value: range }}
-          searchLabel={isDrafts ? "Search drafts" : "Search challan entries"}
-          placeholder={
-            isDrafts
-              ? "Search party, type, lot or color"
-              : "Search challan no, party or lot"
-          }
-          sortLabel={
-            isDrafts ? "Last saved: newest first" : "Date: newest first"
-          }
-          sortChars={
-            isDrafts
-              ? "Last saved: newest first".length
-              : "Net kg: high to low".length
-          }
-          actions={
-            wide ? (
-              <StaticPageActions settings={settings} action={newChallan} />
-            ) : undefined
-          }
-          lead={
-            hasChips ? (
-              <SectionChips
-                label="Challan lists"
-                value={activeList}
-                chips={[
-                  ...(canEdit ? [{ id: "drafts", label: "Drafts" }] : []),
-                  ...series,
-                ]}
-              />
-            ) : undefined
-          }
+    <RegisterPageSkeleton
+      title="Challans"
+      label="Loading challans…"
+      settings={dispatch ? "Challan settings" : undefined}
+      action={canEdit ? "New challan" : undefined}
+      toolbar={{
+        title: "Challans",
+        showFilters: false,
+        range: {
+          label: "Challan date",
+          value: useKeptView<DateRange>("/challans:range", "all"),
+        },
+        searchLabel: drafts ? "Search drafts" : "Search challan entries",
+        placeholder: drafts
+          ? "Search party, type, lot or color"
+          : "Search challan no, party or lot",
+        sortLabel,
+        sortChars: (drafts ? sortLabel : "Net kg: high to low").length,
+        lead: chips.length ? (
+          <SectionChips label="Challan lists" value={active} chips={chips} />
+        ) : undefined,
+      }}
+    >
+      <RegisterCard>
+        <RegisterRowsSkeleton
+          kind={drafts ? "challanDraft" : "challan"}
+          list={challanListKey(active)}
+          label="Loading challan rows…"
         />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind={isDrafts ? "challanDraft" : "challan"}
-            list={challanListKey(activeList)}
-            label="Loading challan rows…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
+      </RegisterCard>
+    </RegisterPageSkeleton>
   );
 }
 
 function ColorRecipesSkeleton() {
   const phone = useFormFactor();
-  const wide = useWideLayout();
-  const tabId = useContext(WorkTabIdContext);
-  const { edit: canEdit, remove: canRemove } = useAccess("color_recipes");
-  const view: "list" | "grid" =
-    keptView<string>(tabId, "/color-recipes:view", "list") === "grid"
+  const { edit, remove } = useAccess("color_recipes");
+  const view =
+    useKeptView<string>("/color-recipes:view", "list") === "grid"
       ? "grid"
       : "list";
   const viewControl = <ColorRecipeViewControl value={view} disabled />;
-  const add = canEdit ? { icon: Plus, label: "Add recipe" } : undefined;
   return (
-    <PageLayout role="status" aria-label="Loading color recipes…">
-      <StaticPageHeader title="Color recipes" action={wide ? undefined : add} />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          showFilters={false}
-          title="Color recipes"
-          searchLabel="Search color recipes"
-          placeholder="Search denier, color or note"
-          sortLabel="Denier: A to Z"
-          viewControl={viewControl}
-          actions={wide && add ? <StaticPageActions action={add} /> : undefined}
-          figures={
-            phone ? (
-              <div className="color-recipe-view-bar">{viewControl}</div>
-            ) : undefined
-          }
-        />
-        <RegisterCard>
-          <ColorRecipeGridSkeleton
-            view={view}
-            showActions={canEdit || canRemove}
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
+    <RegisterPageSkeleton
+      title="Color recipes"
+      label="Loading color recipes…"
+      action={edit ? "Add recipe" : undefined}
+      toolbar={{
+        showFilters: false,
+        title: "Color recipes",
+        searchLabel: "Search color recipes",
+        placeholder: "Search denier, color or note",
+        sortLabel: "Denier: A to Z",
+        viewControl,
+        figures: phone ? (
+          <div className="color-recipe-view-bar">{viewControl}</div>
+        ) : undefined,
+      }}
+    >
+      <RegisterCard>
+        <ColorRecipeGridSkeleton view={view} showActions={edit || remove} />
+      </RegisterCard>
+    </RegisterPageSkeleton>
   );
 }
 
@@ -846,16 +762,11 @@ function MastersSkeleton() {
     MASTER_LISTS[0];
   // The route skeleton wears the row shape the addressed list paints, so the
   // handoff to the loaded page never changes the columns or the card layout.
-  const wide = useWideLayout();
   const manager = useIsManager();
   const mastersAccess = useAccess("masters");
   const canEdit = list.kind === "company" ? manager : mastersAccess.edit;
   const canDelete = list.kind === "company" ? manager : mastersAccess.remove;
   const rowLayout = masterListRowLayout(list.kind, canEdit || canDelete);
-  const add = canEdit
-    ? { icon: Plus, label: `Add ${list.singular}` }
-    : undefined;
-  const actions = add && <StaticPageActions action={add} />;
   // The chosen list is in view from the first frame, as on the loaded page.
   const navRef = useSectionChipsScroll(list.kind);
   const masterNav = (
@@ -877,114 +788,31 @@ function MastersSkeleton() {
     </nav>
   );
   return (
-    <PageLayout role="status" aria-label="Loading Masters…">
-      <StaticPageHeader title="Masters" action={wide ? undefined : add} />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          showFilters={false}
-          title={list.label}
-          searchLabel={MASTER_SEARCH[list.kind]}
-          placeholder={MASTER_SEARCH[list.kind]}
-          sortLabel="Name: A to Z"
-          actions={wide ? actions : undefined}
-          lead={masterNav}
+    <RegisterPageSkeleton
+      title="Masters"
+      label="Loading Masters…"
+      action={canEdit ? `Add ${list.singular}` : undefined}
+      toolbar={{
+        showFilters: false,
+        title: list.label,
+        searchLabel: MASTER_SEARCH[list.kind],
+        placeholder: MASTER_SEARCH[list.kind],
+        sortLabel: "Name: A to Z",
+        lead: masterNav,
+      }}
+    >
+      <RegisterCard className="master-register">
+        <RegisterRowsSkeleton
+          kind={rowLayout.skeletonKind}
+          list={list.label}
+          label={`Loading ${list.label.toLowerCase()}…`}
         />
-        <RegisterCard className="master-register">
-          <RegisterRowsSkeleton
-            kind={rowLayout.skeletonKind}
-            list={list.label}
-            label={`Loading ${list.label.toLowerCase()}…`}
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
+      </RegisterCard>
+    </RegisterPageSkeleton>
   );
 }
 
-const DOWNLOAD_SKELETON_ROWS = [
-  {
-    key: "windows",
-    name: "Windows",
-    icon: WindowsGlyph,
-    buttons: [
-      {
-        key: "win-x64",
-        label: "64-bit",
-        detail: "64-bit",
-        ariaLabel: "Download for Windows, 64-bit",
-      },
-      {
-        key: "win-arm64",
-        label: "ARM",
-        detail: "ARM",
-        ariaLabel: "Download for Windows, ARM",
-      },
-    ],
-  },
-  {
-    key: "mac",
-    name: "macOS",
-    icon: AppleGlyph,
-    detail: "Apple Silicon",
-    buttons: [
-      {
-        key: "mac-arm64",
-        label: "Download",
-        detail: "Apple Silicon",
-        ariaLabel: "Download for macOS, Apple Silicon",
-      },
-    ],
-  },
-  {
-    key: "linux",
-    name: "Linux",
-    icon: LinuxGlyph,
-    buttons: [
-      {
-        key: "linux-x64",
-        label: "64-bit",
-        detail: "64-bit",
-        ariaLabel: "Download for Linux, 64-bit",
-      },
-      {
-        key: "linux-arm64",
-        label: "ARM",
-        detail: "ARM",
-        ariaLabel: "Download for Linux, ARM",
-      },
-    ],
-  },
-  {
-    key: "android",
-    name: "Android",
-    icon: AndroidGlyph,
-    detail: "APK",
-    buttons: [
-      {
-        key: "android",
-        label: "Download",
-        detail: "APK",
-        ariaLabel: "Download for Android, APK",
-      },
-    ],
-  },
-] as const;
-
 function DownloadsSkeleton() {
-  const primaryKey = likelyDownloadTarget().target;
-  const primaryRow = primaryKey
-    ? (DOWNLOAD_SKELETON_ROWS.find((row) =>
-        row.buttons.some((button) => button.key === primaryKey),
-      ) ?? null)
-    : null;
-  const primaryButton = primaryRow?.buttons.find(
-    (button) => button.key === primaryKey,
-  );
-  const PrimaryIcon = primaryRow?.icon;
-  const listRows = DOWNLOAD_SKELETON_ROWS.flatMap((row) => {
-    const buttons = row.buttons.filter((button) => button.key !== primaryKey);
-    return buttons.length > 0 ? [{ row, buttons }] : [];
-  });
   return (
     <PageLayout width="download" role="status" aria-label="Loading downloads…">
       <div className="download-head" data-has-version="true">
@@ -993,72 +821,7 @@ function DownloadsSkeleton() {
           <Skeleton className="h-4 w-24" />
         </div>
       </div>
-      <div className="download-cards" aria-hidden>
-        {primaryRow && primaryButton && PrimaryIcon && (
-          <Card className="download-primary">
-            <div className="download-primary-main">
-              <span className="download-icon-tile" aria-hidden="true">
-                <PrimaryIcon />
-              </span>
-              <div className="download-primary-copy">
-                <h2 className="section-title">{primaryRow.name}</h2>
-                <p className="download-meta">{primaryButton.detail}</p>
-              </div>
-            </div>
-            <Button
-              size="default"
-              disabled
-              aria-label={primaryButton.ariaLabel}
-              className="download-primary-action"
-            >
-              <Download aria-hidden />
-              Download
-            </Button>
-          </Card>
-        )}
-        <Card className="download-list-card">
-          <div className="download-list-head">
-            <h2 className="section-title">
-              {primaryKey ? "Other devices" : "All devices"}
-            </h2>
-          </div>
-          <ul className="download-rows">
-            {listRows.map(({ row, buttons }) => {
-              const Icon = row.icon;
-              const single = buttons.length === 1 ? buttons[0] : null;
-              return (
-                <li key={row.key} className="download-row">
-                  <div className="download-row-main">
-                    <span className="download-row-icon" aria-hidden="true">
-                      <Icon />
-                    </span>
-                    <div className="download-row-copy">
-                      <span className="download-row-name">{row.name}</span>
-                      {single && (
-                        <span className="download-meta">{single.detail}</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="download-row-actions">
-                    {buttons.map((button) => (
-                      <Button
-                        key={button.ariaLabel}
-                        variant="outline"
-                        size="sm"
-                        disabled
-                        aria-label={button.ariaLabel}
-                      >
-                        <Download aria-hidden />
-                        {single ? "Download" : button.label}
-                      </Button>
-                    ))}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      </div>
+      <DownloadCards primaryKey={likelyDownloadTarget().target} />
     </PageLayout>
   );
 }

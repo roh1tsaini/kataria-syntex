@@ -75,10 +75,7 @@ async function expectFits(page: Page) {
         ".device-popup-fact dt",
         ".device-popup-fact dd",
         ".device-popup-agent",
-        ".device-popup-note",
         ".device-popup-footer",
-        ".device-popup-revoke",
-        ".device-popup-done",
       ].join(", "),
     )
     .evaluateAll((elements) =>
@@ -155,36 +152,6 @@ async function expectPopupGeometry(page: Page) {
     .toBe("placed");
 }
 
-/**
- * Outline Done is the last footer action: right of the destructive-outline
- * Revoke on a row (equal halves on phone), and above it once stacked.
- */
-async function expectFooterOrder(page: Page) {
-  const dialog = popup(page);
-  const revoke = dialog.locator(".device-popup-revoke");
-  const done = dialog.getByRole("button", { name: "Done", exact: true });
-  await expect(done).toHaveAttribute("data-variant", "outline");
-  await expect(revoke).toHaveAttribute("data-variant", "destructive-outline");
-  const r = await revoke.boundingBox();
-  const d = await done.boundingBox();
-  if (!r || !d) throw new Error("Missing footer buttons");
-  const width = page.viewportSize()?.width ?? 1440;
-  const stacked = await page.evaluate(
-    (narrow) =>
-      narrow ||
-      (window.innerWidth < 768 &&
-        document.documentElement.hasAttribute("data-text-large")),
-    width <= 360,
-  );
-  if (stacked) {
-    expect(d.y + d.height).toBeLessThanOrEqual(r.y + 0.5);
-  } else {
-    expect(Math.abs(d.y - r.y)).toBeLessThanOrEqual(0.5);
-    expect(d.x).toBeGreaterThan(r.x);
-    if (isPhone(page)) expect(Math.abs(d.width - r.width)).toBeLessThan(1);
-  }
-}
-
 test.beforeEach(async ({ page }) => {
   await serveSampleApi(page, createSampleApi());
 });
@@ -222,7 +189,6 @@ test("sessions stay simple and open device details from the row menu", async ({
   ).toBeFocused();
   await expectPopupGeometry(page);
   await expect(dialog).toContainText("Desktop app");
-  await expect(dialog).toContainText("Signed in");
   await expect(dialog).toContainText("Last active");
   // The page behind the modal is inert, so find the row by its data hook.
   await expect(page.locator('[data-device-open="test-desktop"]')).toBeVisible();
@@ -239,17 +205,9 @@ test("sessions stay simple and open device details from the row menu", async ({
     dialog.getByRole("button", { name: "Revoke Factory computer" }),
   ).toBeVisible();
   await expectFits(page);
-  await expectFooterOrder(page);
 
   // Escape closes and returns focus to the row's menu button.
   await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(menuButton).toBeFocused();
-
-  // Footer Done button.
-  await openDetails(page, "Factory computer");
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(menuButton).toBeFocused();
 
@@ -276,7 +234,6 @@ test("sessions stay simple and open device details from the row menu", async ({
   await expect(currentDialog).toContainText("Web browser");
   await expect(currentDialog).toContainText("Active now");
   await expect(currentDialog).toContainText("Local UI test browser");
-  await expect(currentDialog).toContainText("You are using this device now");
   await expect(
     currentDialog.getByRole("button", { name: /^Revoke / }),
   ).toHaveCount(0);
@@ -388,7 +345,6 @@ test("a slow revoke keeps the popup open and a failed one re-enables it", async 
     name: "Revoke Factory computer",
     exact: true,
   });
-  const done = dialog.getByRole("button", { name: "Done", exact: true });
   const close = dialog.getByRole("button", { name: "Close", exact: true });
   await revoke.click();
   await page
@@ -399,7 +355,6 @@ test("a slow revoke keeps the popup open and a failed one re-enables it", async 
 
   // While the request runs nothing dismisses the popup.
   await expect(revoke).toBeDisabled();
-  await expect(done).toBeDisabled();
   await expect(close).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.mouse.click(4, 60);
@@ -419,12 +374,11 @@ test("a slow revoke keeps the popup open and a failed one re-enables it", async 
   // A failed request keeps the popup and its actions usable.
   release(500);
   await expect(revoke).toBeEnabled();
-  await expect(done).toBeEnabled();
   await expect(close).toBeEnabled();
   await expect(dialog).toBeVisible();
   await expect(rows(page)).toHaveCount(3);
   expect(deletes).toBe(1);
-  await done.click();
+  await close.click();
   await expect(dialog).toHaveCount(0);
   await expect(rowMenuButton(page, "Factory computer")).toBeFocused();
 });

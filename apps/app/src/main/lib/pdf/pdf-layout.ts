@@ -9,7 +9,7 @@ import type { PdfRegion } from "./pdf-file";
 export type PdfSize = { width: number; height: number };
 
 /** The space kept around and between the pages. It does not grow with zoom. */
-export type PdfRoom = {
+type PdfRoom = {
   side: number;
   top: number;
   /** Clears the floating zoom controls under the last line. */
@@ -26,8 +26,8 @@ export type PdfScroll = { left: number; top: number };
 /** A place on the paper: a page, and shares of its width and height. */
 export type PdfPoint = { page: number; x: number; y: number };
 
-export const MIN_ZOOM = 0.5;
-export const MAX_ZOOM = 4;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 4;
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 /** Two zooms closer than this show the same percent. */
 const SAME_ZOOM = 0.004;

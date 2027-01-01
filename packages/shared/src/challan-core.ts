@@ -26,6 +26,10 @@ export const CHALLAN_TYPE_LABELS: Readonly<Record<ChallanType, string>> = {
 };
 
 export const MAX_CHALLAN_TYPE_NAME_LENGTH = 80;
+/** The most boxes one challan, or one job work lot, can hold. */
+export const MAX_CHALLAN_BOXES = 100;
+export const MAX_JOB_WORK_LOTS = 50;
+
 /** Highest number someone may type, leaving room to count on. */
 export const MAX_CHALLAN_START_NUMBER = 999_999_999;
 

@@ -1,18 +1,12 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { tareBreakdown } from "@kataria-syntex/shared/challan-core";
-import type { OrderRecord } from "@kataria-syntex/shared/orders";
-import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
-import {
-  financialYearDisplay,
-  financialYearLabel,
-} from "@kataria-syntex/shared/print-format";
-import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { PaperRecord } from "@/lib/challan-paper";
-import { useChallanTypes } from "@/lib/challan-types";
+import { usePrintedYear } from "@/lib/challan-types";
 import { orderDetailQuery } from "@/lib/orders-queries";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { useAccess } from "@/ui/hooks/use-access";
@@ -28,11 +22,12 @@ import {
   RecordFacts,
   RecordFigures,
   RecordSection,
-  type RecordFact,
-  type RecordFigure,
+  weightFigures,
 } from "./record-view";
 import { SavedBoxTable } from "./saved-box-table";
 import { TareWorking, tareItemText } from "./tare-controls";
+
+type KnownOrder = { id: string; orderNo: string };
 
 type ChallanDetailsPageProps = {
   record: ChallanRecord;
@@ -55,20 +50,9 @@ export function ChallanDetailsPage({
   const account = registerAccountKey(user);
   const access = useAccess("challans");
   const ordersView = useAccess("orders").view;
-  const typesQuery = useChallanTypes(record.companyId, record.date);
-  const matchingType = typesQuery.data?.types.find(
-    (item) => item.id === record.typeId,
-  );
-  const financialYear = record.financialYear || financialYearLabel(record.date);
-  const showFinancialYear = Boolean(
-    matchingType?.resetOnFinancialYear && financialYear,
-  );
+  const year = usePrintedYear(record.companyId, record);
 
   const groups = useMemo(() => groupChallanRows(record.rows), [record.rows]);
-  const finishedOrderSet = useMemo(
-    () => new Set(record.finishOrderIds ?? []),
-    [record.finishOrderIds],
-  );
   const orderIds = useMemo(
     () => [
       ...new Set(
@@ -77,90 +61,46 @@ export function ChallanDetailsPage({
     ],
     [record.rows],
   );
+  const showOrders =
+    ordersView && record.challanType !== "custom" && orderIds.length > 0;
   const singleOrderId =
-    ordersView &&
-    record.challanType !== "custom" &&
-    orderIds.length === 1 &&
-    groups.every((group) => group.orderId === orderIds[0])
+    showOrders && groups.every((group) => group.orderId === orderIds[0])
       ? orderIds[0]
       : null;
-  const showOrderInTables =
-    ordersView &&
-    record.challanType !== "custom" &&
-    orderIds.length > 0 &&
-    !singleOrderId;
+  const showOrderInTables = showOrders && !singleOrderId;
 
-  const cachedOrderNumbers = useMemo(() => {
-    const map = new Map<string, string>();
-    if (!ordersView || !account || !record.companyId) return map;
-    for (const orderId of orderIds) {
-      const detail = appQueryClient.getQueryData<OrderRecord>([
-        "orders",
-        account,
-        record.companyId,
-        "detail",
-        orderId,
-      ]);
-      if (detail) map.set(orderId, detail.orderNo);
-    }
-    const listEntries = appQueryClient.getQueriesData<{
-      pages?: { orders: OrderRecord[] }[];
-    }>({ queryKey: ["orders", account, record.companyId, "list"] });
-    for (const [, data] of listEntries) {
-      for (const page of data?.pages ?? []) {
-        for (const order of page.orders) {
-          if (orderIds.includes(order.id) && !map.has(order.id)) {
-            map.set(order.id, order.orderNo);
-          }
-        }
-      }
-    }
-    const rowEntries = appQueryClient.getQueriesData<{
-      pages?: { rows: OrderRowItem[] }[];
-    }>({ queryKey: ["orders", account, record.companyId, "rows"] });
-    for (const [, data] of rowEntries) {
-      for (const page of data?.pages ?? []) {
-        for (const row of page.rows) {
-          if (orderIds.includes(row.id) && !map.has(row.id)) {
-            map.set(row.id, row.orderNo);
-          }
-        }
-      }
-    }
-    return map;
-  }, [account, orderIds, ordersView, record.companyId]);
-
-  const ordersQueryEnabled = Boolean(ordersView && account && record.companyId);
+  /** Order numbers the order lists already hold. */
+  const knownNumbers = useMemo(() => {
+    const lists = appQueryClient.getQueriesData<{
+      pages?: { orders?: KnownOrder[]; rows?: KnownOrder[] }[];
+    }>({ queryKey: ["orders", account, record.companyId] });
+    return new Map(
+      lists
+        .flatMap(([, data]) => data?.pages ?? [])
+        .flatMap((page) => page.orders ?? page.rows ?? [])
+        .map((order) => [order.id, order.orderNo]),
+    );
+  }, [account, record.companyId]);
   const orderQueries = useQueries({
     queries: orderIds.map((orderId) => ({
       ...orderDetailQuery(account, record.companyId, orderId),
-      enabled: ordersQueryEnabled && Boolean(orderId),
-      staleTime: 60_000,
+      enabled: showOrders && account !== null,
     })),
   });
-  const orderLinkLabel = (orderId: string, fallback: string): ReactNode => {
-    const idx = orderIds.indexOf(orderId);
-    const loaded = idx >= 0 ? orderQueries[idx]?.data : undefined;
-    if (loaded) return loaded.orderNo;
-    const cached = cachedOrderNumbers.get(orderId);
-    if (cached) return cached;
-    if (ordersQueryEnabled && idx >= 0 && orderQueries[idx]?.isPending) {
-      return <TextBar className="w-16" />;
-    }
-    return fallback;
-  };
 
   const renderOrderBadge = (orderId: string) => {
-    const isFinished = finishedOrderSet.has(orderId);
+    const query = orderQueries[orderIds.indexOf(orderId)];
+    const number = query?.data?.orderNo ?? knownNumbers.get(orderId);
     return (
       <span className="inline-flex flex-wrap items-center gap-(--space-2)">
         <Link
           className="record-link"
           to={`/orders?task=detail:${encodeURIComponent(orderId)}`}
         >
-          {orderLinkLabel(orderId, "Order")}
+          {number ??
+            (query?.isPending ? <TextBar className="w-16" /> : "Order")}
         </Link>
-        {isFinished && badgeForFinishedByChallan()}
+        {record.finishOrderIds.includes(orderId) && badgeForFinishedByChallan()}
       </span>
     );
   };
@@ -172,73 +112,18 @@ export function ChallanDetailsPage({
       ),
     [record],
   );
-  const tareTotalKg = weightTotals.packingTareKg + weightTotals.itemsKg;
-  const tareSub =
-    weightTotals.packingTareKg > 0 && weightTotals.itemsKg > 0
-      ? `Packing ${fmtKg(weightTotals.packingTareKg)} + items ${fmtKg(weightTotals.itemsKg)}`
-      : undefined;
-
-  const figures: RecordFigure[] = [
-    {
-      label: "Net weight",
-      value: fmtKg(record.totalNetKg),
-      unit: "kg",
-      tone: record.totalNetKg === 0 ? "muted" : undefined,
-    },
-    {
-      label: "Gross",
-      value: fmtKg(record.totalGrossKg),
-      unit: "kg",
-      tone: record.totalGrossKg === 0 ? "muted" : undefined,
-    },
-    {
-      label: "Tare",
-      value: fmtKg(tareTotalKg),
-      unit: "kg",
-      sub: tareSub,
-      tone: tareTotalKg === 0 ? "muted" : undefined,
-    },
-    {
-      label: "Boxes",
-      value: fmtInt(record.totalRows),
-      tone: record.totalRows === 0 ? "muted" : undefined,
-    },
-    {
-      label: "Cones",
-      value: fmtInt(record.totalCones),
-      tone: record.totalCones === 0 ? "muted" : undefined,
-    },
-  ];
-
-  const facts: RecordFact[] = [
+  const facts = [
     { label: "Challan type", value: record.typeName },
     { label: "Date", value: fmtDay(record.date) },
-    ...(showFinancialYear
-      ? [
-          {
-            label: "Financial year",
-            value: financialYearDisplay(financialYear),
-          },
-        ]
-      : []),
-    ...(singleOrderId
-      ? [{ label: "Order", value: renderOrderBadge(singleOrderId) }]
-      : []),
-    ...(record.tareItems.length > 0
-      ? [
-          {
-            label: "Tare items",
-            value: record.tareItems.map(tareItemText).join(", "),
-            wide: true,
-          },
-        ]
-      : []),
-    ...(record.deliveryLocationLabel
-      ? [{ label: "Address", value: record.deliveryLocationLabel, wide: true }]
-      : []),
-    ...(record.remarks
-      ? [{ label: "Remarks", value: record.remarks, wide: true }]
-      : []),
+    { label: "Financial year", value: year },
+    { label: "Order", value: singleOrderId && renderOrderBadge(singleOrderId) },
+    {
+      label: "Tare items",
+      value: record.tareItems.map(tareItemText).join(", "),
+      wide: true,
+    },
+    { label: "Address", value: record.deliveryLocationLabel, wide: true },
+    { label: "Remarks", value: record.remarks, wide: true },
   ];
 
   const tableLabel = record.challanType === "custom" ? "Items" : "Yarn";
@@ -299,7 +184,16 @@ export function ChallanDetailsPage({
       }
       details={
         <>
-          <RecordFigures label="Challan figures" figures={figures} />
+          <RecordFigures
+            label="Challan figures"
+            figures={weightFigures({
+              ...weightTotals,
+              netKg: record.totalNetKg,
+              grossKg: record.totalGrossKg,
+              boxes: record.totalRows,
+              cones: record.totalCones,
+            })}
+          />
           <RecordFacts facts={facts} />
           {record.challanType === "custom" ? (
             <RecordSection title="Items">{boxTables}</RecordSection>

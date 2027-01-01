@@ -104,7 +104,7 @@ function FallbackReturnDialog({
  * Finds all currently open (not yet returned) lots linked to the given order
  * IDs, keeping the full lot records so the return sheet skips a refetch.
  */
-export async function findOpenLotsForOrders(
+async function findOpenLotsForOrders(
   companyId: string,
   orderIds: readonly string[],
   signal?: AbortSignal,

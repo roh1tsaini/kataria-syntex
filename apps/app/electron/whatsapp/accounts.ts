@@ -20,7 +20,7 @@ export const ACCOUNTS_FILE = "whatsapp-accounts.json";
 export const MAX_ACCOUNTS = 8;
 const ACCOUNT_LABEL_MAX = 40;
 
-export type WhatsAppAccount = {
+type WhatsAppAccount = {
   id: string;
   label: string;
   /** A removal started but its final registry update has yet to commit. */

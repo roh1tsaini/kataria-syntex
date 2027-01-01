@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { coerce, iso, object } from "zod";
 import {
   challanDraftSaveSchema,
@@ -44,11 +44,10 @@ import {
   saveChallan,
 } from "../modules/operation-records";
 import {
-  createChallanDraft,
   deleteChallanDraft,
   getChallanDraft,
   listChallanDrafts,
-  updateChallanDraft,
+  saveChallanDraft,
 } from "../modules/challan-drafts";
 import {
   deleteChallanType,
@@ -264,35 +263,27 @@ export function operationRegisterRoute() {
       ),
     });
   });
-  route.post("/drafts", draftEditor, async (c) => {
+  const saveDraft = async (c: Context<AuthEnv>) => {
     const reference = readStockOperationReference(c.req.raw.headers);
-    const query = companyQuery.safeParse(c.req.query());
-    const body = await readJson(c.req, challanDraftSaveSchema);
-    if (!query.success || !body) return apiError(c, "invalid_request", 400);
-    const draft = await createChallanDraft(
-      getDb(c.env),
-      c.get("auth"),
-      body,
-      query.data.company,
-      reference,
-    );
-    return c.json({ id: draft.id, draft }, 201);
-  });
-  route.put("/drafts/:id", draftEditor, async (c) => {
-    const id = operationIdSchema.safeParse(c.req.param("id"));
+    const id = operationIdSchema
+      .nullable()
+      .safeParse(c.req.param("id") ?? null);
     const query = companyQuery.safeParse(c.req.query());
     const body = await readJson(c.req, challanDraftSaveSchema);
     if (!id.success || !query.success || !body)
       return apiError(c, "invalid_request", 400);
-    const draft = await updateChallanDraft(
+    const draft = await saveChallanDraft(
       getDb(c.env),
       c.get("auth"),
       id.data,
       body,
       query.data.company,
+      reference,
     );
-    return c.json({ id: draft.id, draft });
-  });
+    return c.json({ id: draft.id, draft }, id.data ? 200 : 201);
+  };
+  route.post("/drafts", draftEditor, saveDraft);
+  route.put("/drafts/:id", draftEditor, saveDraft);
   // A draft is unfinished work, not a saved record: Edit is enough to discard it.
   route.delete("/drafts/:id", draftEditor, async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));

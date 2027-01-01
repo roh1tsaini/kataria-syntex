@@ -11,7 +11,7 @@ export const RETRY_MS = 2 * 60_000;
 /** Offline costs only a local question, so it is asked often. */
 export const OFFLINE_RETRY_MS = 60_000;
 
-export type ScheduleHost = {
+type ScheduleHost = {
   online: () => boolean;
   /** A download is already running, so there is nothing to ask. */
   downloading: () => boolean;

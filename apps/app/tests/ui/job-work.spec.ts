@@ -681,7 +681,7 @@ test("rows= handoff groups same denier/color/worker into one lot, uses remaining
   await expect(page.locator('[data-work-page="job-work-form"]')).toBeVisible();
   await expect(page.getByText("1 of 2")).toBeVisible();
   // First two rows merged into ONE lot of 100 cones
-  await expect(page.locator("[data-jw-lot]")).toHaveCount(1);
+  await expect(page.locator(".dc-group-card")).toHaveCount(1);
   await expect(page.getByText("100 of 100 cones")).toBeVisible();
 
   // Save first challan -> advances to 2 of 2 (workerB, 30 cones)

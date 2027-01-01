@@ -1,55 +1,23 @@
 import { describe, expect, test } from "bun:test";
-import {
-  DEFAULT_YARN_ROW_HEIGHT,
-  yarnSwatchStyle,
-} from "../../src/main/lib/yarn-swatch-style";
+import { yarnSwatchStyle } from "../../src/main/lib/yarn-swatch-style";
 
-function styleRecord(style: ReturnType<typeof yarnSwatchStyle>) {
-  return style as Record<string, string>;
-}
+const strands = (hex: string, rowHeight?: number) =>
+  Reflect.get(yarnSwatchStyle(hex, rowHeight), "--yarn-strands") as string;
 
 describe("yarn swatch style", () => {
-  test("builds the woven cylinder gradient stops for one strip", () => {
-    const style = styleRecord(yarnSwatchStyle("#c67736", 8));
-    expect(style.backgroundColor).toBe("#c67736");
-    // Sizing belongs to the caller's layout, matching the public shade card.
-    expect(style.height).toBeUndefined();
-    const strands = style["--yarn-strands"];
-    expect(strands).toBeDefined();
-    expect(strands.startsWith("repeating-linear-gradient(180deg, ")).toBe(true);
-    expect(strands.match(/rgb\(/g)?.length).toBe(48);
-    expect(strands.startsWith("repeating-linear-gradient(180deg, rgb(")).toBe(
-      true,
+  test("draws eight shaded strands in the color, like the shade card", () => {
+    expect(yarnSwatchStyle("#c67736", 8).backgroundColor).toBe("#c67736");
+    expect(strands("#c67736", 8).match(/rgb\(/g)).toHaveLength(48);
+    expect(strands("#c67736", 8).endsWith(" 64px)")).toBe(true);
+    expect(strands("#c67736").endsWith(" 40px)")).toBe(true);
+    // The first crown: #8e3031 lightened by 0.3 and the row's own 0.05.
+    expect(strands("#8e3031")).toStartWith(
+      "repeating-linear-gradient(180deg, rgb(182 120 121) 0px,",
     );
-    expect(strands).toContain(" 0,");
-    expect(strands.endsWith(" 64px)")).toBe(true);
   });
 
-  test("uses the shade-card default strand height and normalizes hex", () => {
-    expect(DEFAULT_YARN_ROW_HEIGHT).toBe(5);
-    const defaultStyle = styleRecord(yarnSwatchStyle("#C67736"));
-    expect(defaultStyle.backgroundColor).toBe("#c67736");
-    expect(defaultStyle["--yarn-strands"]?.endsWith(" 40px)")).toBe(true);
-    expect(styleRecord(yarnSwatchStyle("#abc", 5)).backgroundColor).toBe(
-      "#aabbcc",
-    );
-    expect(styleRecord(yarnSwatchStyle("nope", 5)).backgroundColor).toBe(
-      "#808080",
-    );
-    const fallback = styleRecord(yarnSwatchStyle("#c67736", 0));
-    expect(fallback["--yarn-strands"]?.endsWith(" 40px)")).toBe(true);
-  });
-
-  test("keeps the fixed shade-card jitter order and caches per color and row height", () => {
-    const a = yarnSwatchStyle("#8e3031", 8);
-    const b = yarnSwatchStyle("#8e3031", 8);
-    expect(b).toBe(a);
-    const five = styleRecord(yarnSwatchStyle("#8e3031", 5));
-    const eight = styleRecord(yarnSwatchStyle("#8e3031", 8));
-    expect(five["--yarn-strands"]).not.toBe(eight["--yarn-strands"]);
-    // First crown stop: #8e3031 lightened by PROFILE 0.3 plus ROW_JITTER 0.05.
-    expect(five["--yarn-strands"]).toMatch(
-      /^repeating-linear-gradient\(180deg, rgb\(182 120 121\) 0,/,
-    );
+  test("makes each color and strand height once", () => {
+    expect(yarnSwatchStyle("#8e3031", 8)).toBe(yarnSwatchStyle("#8e3031", 8));
+    expect(strands("#8e3031", 5)).not.toBe(strands("#8e3031", 8));
   });
 });

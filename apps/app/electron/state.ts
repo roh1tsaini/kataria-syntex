@@ -21,7 +21,7 @@ export type DesktopState = {
 };
 
 const RESUME_MODES = ["hidden", "minimized", "inactive"] as const;
-export type WindowResume = {
+type WindowResume = {
   mode: (typeof RESUME_MODES)[number];
   at: number;
 };

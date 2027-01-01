@@ -7,9 +7,8 @@ import type { ChallanRecord, MasterRecord } from "@kataria-syntex/shared";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { masterListQuery } from "../../src/main/lib/masters-api";
 import {
-  challanRecordPdf,
-  jobWorkRecordPdf,
-  printChallanRecord,
+  printJobWorkRecord,
+  recordPdf,
 } from "../../src/main/lib/operation-print";
 import { appQueryClient, registerAccountKey } from "../../src/main/lib/query";
 import { testAdapter } from "./adapter";
@@ -308,7 +307,11 @@ describe("challan files", () => {
     useAuth.setState({ status: "loading", user: null });
   });
 
-  const deleted = challan({
+  const paper = (overrides?: Partial<ChallanRecord>) => ({
+    kind: "challan" as const,
+    ...challan(overrides),
+  });
+  const deleted = paper({
     partyId: "deleted-party",
     partyName: "SAVED CHALLAN PARTY",
     deliveryLocationId: "deleted-location",
@@ -316,8 +319,8 @@ describe("challan files", () => {
   });
 
   test("names the file after the challan, safe on every file system", async () => {
-    const file = await challanRecordPdf(
-      challan({ challanNo: "DC/1:267", typeName: "Delivery Challan" }),
+    const file = await recordPdf(
+      paper({ challanNo: "DC/1:267", typeName: "Delivery Challan" }),
     );
     expect(file).toMatchObject({
       title: "Delivery Challan DC/1:267",
@@ -328,7 +331,7 @@ describe("challan files", () => {
   });
 
   test("a deleted party keeps its saved name and address", async () => {
-    const { bytes } = await challanRecordPdf(deleted);
+    const { bytes } = await recordPdf(deleted);
     const text = copyText((await readPdf(bytes)).pages[0]);
     expect(text).toContain("SAVED CHALLAN PARTY Saved delivery address");
     expect(text).toContain("KATARIA SYNTEX");
@@ -336,29 +339,16 @@ describe("challan files", () => {
 
   test("the Triplicate is a second sheet when asked for", async () => {
     const pages = async (triplicate: boolean) =>
-      (await readPdf((await challanRecordPdf(deleted, { triplicate })).bytes))
-        .pages.length;
+      (await readPdf((await recordPdf(deleted, { triplicate })).bytes)).pages
+        .length;
     expect(await pages(false)).toBe(1);
     expect(await pages(true)).toBe(2);
   });
 
-  test("Print hands the host the same file the viewer shows", async () => {
-    await printChallanRecord(deleted);
-    const shown = await challanRecordPdf(deleted);
-    expect(printed).toHaveLength(1);
-    expect(printed[0]).toMatchObject({
-      title: shown.title,
-      fileName: shown.fileName,
-      paper: shown.paper,
-    });
-    const text = async (bytes: Uint8Array | undefined) =>
-      copyText((await readPdf(bytes ?? new Uint8Array())).pages[0]);
-    expect(await text(printed[0]?.bytes)).toBe(await text(shown.bytes));
-  });
-
   test("a Job Work record without a challan has nothing to print", async () => {
     const record = { makeChallan: false, challanNo: null };
-    const refused = jobWorkRecordPdf(record as unknown as JobWorkRecord);
+    const refused = printJobWorkRecord(record as unknown as JobWorkRecord);
     await expect(refused).rejects.toThrow("no_challan");
+    expect(printed).toHaveLength(0);
   });
 });

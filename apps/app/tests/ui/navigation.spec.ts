@@ -8,7 +8,6 @@ import {
 import { createSampleApi } from "../fixtures/sample-api";
 import { serveSampleApi } from "./fixtures/serve-api";
 import { skipWarmWorkspace } from "./fixtures/hold";
-import { openTab } from "./fixtures/work-tab";
 
 test.use({ reducedMotion: "no-preference" });
 
@@ -61,6 +60,25 @@ async function touch(
   await cdp.send("Input.dispatchTouchEvent", {
     type,
     touchPoints: type === "touchEnd" ? [] : [{ x, y: 350 }],
+  });
+}
+
+/** One finger along these points, released at the end. */
+async function dragAlong(
+  page: Page,
+  cdp: CDPSession,
+  points: readonly { x: number; y: number }[],
+) {
+  for (const [index, point] of points.entries()) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: index === 0 ? "touchStart" : "touchMove",
+      touchPoints: [point],
+    });
+    if (index > 0) await nextFrames(page);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
   });
 }
 
@@ -1054,55 +1072,6 @@ test("phone menu scrolls cleanly on a 320px phone at 20px text", async ({
   await expect(lastLink).toBeInViewport();
 });
 
-test("top and bottom parts stay put while the middle scrolls at 390x640", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(!isMobile, "Phone navigation");
-  await page.setViewportSize({ width: 390, height: 640 });
-  await page.goto("/orders");
-  await page.getByRole("button", menuName).filter({ visible: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Main navigation" });
-  await expect(drawer).toBeVisible();
-  const width = await drawer.evaluate(
-    (element) => element.getBoundingClientRect().width,
-  );
-  await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
-
-  const readPinned = () =>
-    drawer.evaluate(() => {
-      const box = (selector: string) => {
-        const rect = document.querySelector(selector)?.getBoundingClientRect();
-        return rect ? { top: rect.top, bottom: rect.bottom } : null;
-      };
-      return {
-        header: box(".shell-drawer-header"),
-        company: box(".shell-drawer-company"),
-        bottom: box(".shell-drawer-bottom"),
-      };
-    });
-
-  const before = await readPinned();
-  const scroller = drawer.locator(".shell-drawer-scroll");
-  expect(
-    await scroller.evaluate((el) => el.scrollHeight - el.clientHeight),
-  ).toBeGreaterThan(0);
-
-  await scroller.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-  });
-  await nextFrames(page);
-  expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  expect(await readPinned()).toEqual(before);
-  expect(before.bottom!.bottom).toBeLessThanOrEqual(640);
-  await expect(
-    drawer.locator(".shell-navigation").getByRole("link", {
-      name: "Users",
-      exact: true,
-    }),
-  ).toBeInViewport();
-});
-
 test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 and still closes on left swipe", async ({
   page,
   isMobile,
@@ -1119,13 +1088,24 @@ test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 
   await expect.poll(() => drawerRight(page)).toBeCloseTo(width, 0);
 
   const scroller = drawer.locator(".shell-drawer-scroll");
-  const navOverflow = await scroller.evaluate(
-    (el) => el.scrollHeight - el.clientHeight,
-  );
   expect(
-    navOverflow,
+    await scroller.evaluate((el) => el.scrollHeight - el.clientHeight),
     "the menu overflows vertically at 360x640",
   ).toBeGreaterThan(0);
+  const readPinned = () =>
+    drawer.evaluate(() => {
+      const box = (selector: string) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        return rect ? { top: rect.top, bottom: rect.bottom } : null;
+      };
+      return {
+        header: box(".shell-drawer-header"),
+        company: box(".shell-drawer-company"),
+        bottom: box(".shell-drawer-bottom"),
+      };
+    });
+
+  const pinned = await readPinned();
 
   const cdp = await page.context().newCDPSession(page);
   const dragUpFromRow = async (rowName: string) => {
@@ -1137,21 +1117,13 @@ test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 
     const x = box.x + box.width / 2;
     const startY = Math.min(box.y + box.height / 2, 580);
     const endY = 60;
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x, y: startY }],
-    });
-    for (let y = startY - 16; y >= endY; y -= 16) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ x, y }],
-      });
-      await nextFrames(page);
-    }
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
+    const ys: number[] = [];
+    for (let y = startY; y >= endY; y -= 16) ys.push(y);
+    await dragAlong(
+      page,
+      cdp,
+      ys.map((y) => ({ x, y })),
+    );
     await nextFrames(page);
   };
 
@@ -1170,6 +1142,9 @@ test("phone menu scrolls to Users via a real touch drag on a nav row at 360x640 
     remaining,
     "the menu scroller reached its bottom end",
   ).toBeLessThanOrEqual(1);
+  expect(await readPinned(), "the top and bottom parts stay put").toEqual(
+    pinned,
+  );
 
   const usersRow = drawer
     .locator(".shell-navigation")
@@ -1204,23 +1179,12 @@ test("phone swipe opens from anywhere on the page, preserves scroll/strip drags 
   test.skip(!isMobile, "Touch navigation");
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   const cdp = await page.context().newCDPSession(page);
-  const swipeRight = async (startX: number, y = 420) => {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x: startX, y }],
-    });
-    for (const dx of [24, 56, 96, 144, 196, 250]) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ x: startX + dx, y }],
-      });
-      await nextFrames(page);
-    }
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-  };
+  const swipeRight = (startX: number, y = 420) =>
+    dragAlong(
+      page,
+      cdp,
+      [0, 24, 56, 96, 144, 196, 250].map((dx) => ({ x: startX + dx, y })),
+    );
 
   // A right swipe opens the menu wherever it starts, the middle included.
   for (const startX of [6, 40, 130, 200]) {
@@ -1236,39 +1200,22 @@ test("phone swipe opens from anywhere on the page, preserves scroll/strip drags 
   }
 
   // A slanted drag is a scroll, not a swipe.
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: 150, y: 520 }],
-  });
-  for (const step of [20, 60, 110, 170]) {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: 150 + step * 0.8, y: 520 - step }],
-    });
-    await nextFrames(page);
-  }
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
+  await dragAlong(
+    page,
+    cdp,
+    [0, 20, 60, 110, 170].map((step) => ({
+      x: 150 + step * 0.8,
+      y: 520 - step,
+    })),
+  );
   await expect(drawer).toBeHidden();
 
   // Vertical drag near the edge scrolls instead of opening the menu.
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: 20, y: 420 }],
-  });
-  for (const y of [360, 300, 220, 140]) {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: 20, y }],
-    });
-    await nextFrames(page);
-  }
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
+  await dragAlong(
+    page,
+    cdp,
+    [420, 360, 300, 220, 140].map((y) => ({ x: 20, y })),
+  );
   await expect(drawer).toBeHidden();
   expect(await drawerRight(page)).toBeLessThanOrEqual(0);
 

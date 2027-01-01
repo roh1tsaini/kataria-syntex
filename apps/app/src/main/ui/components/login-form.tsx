@@ -97,7 +97,7 @@ export function LoginForm({
   const ready = isPhone ? phoneValue !== null : Boolean(email.trim());
 
   useEffect(() => {
-    if (!focusPending.current || challenge) return;
+    if (!focusPending.current || challenge || busy) return;
     focusPending.current = false;
     const input = isPhone ? phoneRef.current : emailRef.current;
     if (!input) return;
@@ -110,7 +110,7 @@ export function LoginForm({
         // Ignore selection errors on unsupported input types.
       }
     }
-  }, [isPhone, challenge]);
+  }, [isPhone, challenge, busy]);
 
   function switchMode(next: LoginMode) {
     if (next === mode || busy) return;
@@ -147,6 +147,8 @@ export function LoginForm({
       setError(message);
       notifyFormErrors(message);
       if (!challenge) {
+        // The field was off while it was sent, and takes the keyboard back.
+        focusPending.current = true;
         // A failed start invalidates the Turnstile token, so the widget
         // re-renders before the next attempt.
         setToken(null);
@@ -171,7 +173,7 @@ export function LoginForm({
   if (challenge) {
     return (
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
-        <Field data-invalid={Boolean(error)} data-disabled={busy}>
+        <Field data-invalid={Boolean(error)}>
           <FieldLabel htmlFor="login-code">Code</FieldLabel>
           <CodeInput
             id="login-code"
@@ -180,7 +182,7 @@ export function LoginForm({
               setCode(next);
               if (error) setError(null);
             }}
-            disabled={busy}
+            readOnly={busy}
             enterKeyHint="go"
             aria-invalid={Boolean(error)}
             required

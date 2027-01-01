@@ -13,7 +13,6 @@ import {
 import {
   orderRowCursorSchema,
   orderRowRegisterQuerySchema,
-  type OrderRowPage,
 } from "@kataria-syntex/shared/job-work-flow";
 import { canView } from "@kataria-syntex/shared/access";
 import { requireDelete, requireEdit, requireView } from "../auth/access";

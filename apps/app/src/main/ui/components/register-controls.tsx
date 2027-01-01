@@ -237,7 +237,7 @@ export type RegisterNoun = { one: string; many: string };
  * page's own words, then every active filter. It keeps to a single line and
  * scrolls sideways when the filters outgrow it.
  */
-export function RegisterStatusLine({
+function RegisterStatusLine({
   count,
   total,
   noun,

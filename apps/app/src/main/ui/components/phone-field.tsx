@@ -82,7 +82,7 @@ function caretAfter(text: string, digits: number): number {
   return at;
 }
 
-export type PhoneInputProps = Omit<
+type PhoneInputProps = Omit<
   ComponentProps<typeof Input>,
   "type" | "inputMode" | "value" | "onChange" | "ref"
 > & {

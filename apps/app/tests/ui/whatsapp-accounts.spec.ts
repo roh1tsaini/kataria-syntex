@@ -1,9 +1,5 @@
-import { mkdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
-
-const SHOT_DIR =
-  "/tmp/claude-1000/-data-workspace-kataria-syntex-kataria-syntex/a01d5594-a3e4-467a-b4e8-0964a5b404d5/scratchpad/whatsapp";
 
 type Account = { id: string; label: string };
 type WaState = {
@@ -30,10 +26,6 @@ type Bridge = {
   renameResult: { ok: true } | { ok: false; error: "invalid" | "failed" };
 };
 type DesktopWindow = Window & { __wa: Bridge };
-
-const LONG_NAME_A = "Primary Sales Desk Kataria Syntex Office"; // 40 chars
-const LONG_NAME_B = "Dyeing Floor Dispatch Account Number Two"; // 40 chars
-const LONG_NAME_C = "Third Branch Yarn Godown WhatsApp Mobile"; // 40 chars
 
 async function installDesktopBridge(page: Page, initial: WaState) {
   await page.addInitScript((startState: WaState) => {
@@ -748,115 +740,4 @@ test("docked notice does not change toolbar height and stays centered", async ({
   );
   expect(alignment.titleHeight).toBeGreaterThanOrEqual(16);
   expect(alignment.descHeight).toBeGreaterThanOrEqual(14);
-});
-
-test("captures screenshots across viewports and themes", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Desktop WhatsApp tab");
-  test.setTimeout(120_000);
-  mkdirSync(SHOT_DIR, { recursive: true });
-  await installDesktopBridge(page, singleAccountState);
-  await openWhatsAppTab(page);
-
-  for (const vp of [
-    { width: 1440, height: 900, tag: "1440x900" },
-    { width: 1000, height: 700, tag: "1000x700" },
-  ]) {
-    await page.setViewportSize({ width: vp.width, height: vp.height });
-    for (const theme of ["light", "dark"] as const) {
-      await page.evaluate((mode) => {
-        document.documentElement.classList.toggle("dark", mode === "dark");
-        document.documentElement.dataset.theme = mode;
-      }, theme);
-      const prefix = `${SHOT_DIR}/${vp.tag}-${theme}`;
-
-      // 1. Bar with one account.
-      await pushWaState(page, singleAccountState);
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: `${prefix}-01-bar-one.png` });
-
-      // 2. Waiting chip.
-      await pushWaState(page, threeAccountState);
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: `${prefix}-02-waiting-chip.png` });
-
-      // 3. Docked notice (via failed rename, then close dialog).
-      await page.evaluate(() => {
-        (window as unknown as DesktopWindow).__wa.renameResult = {
-          ok: false,
-          error: "failed",
-        };
-      });
-      await page
-        .getByRole("button", { name: /WhatsApp account: Sales Desk/ })
-        .click();
-      const dialog = page.getByRole("dialog", { name: "WhatsApp accounts" });
-      await expect(dialog).toBeVisible();
-      await dialog.getByRole("button", { name: "Rename Sales Desk" }).click();
-      const input = dialog.getByLabel("Account name", { exact: true });
-      await input.fill("Rename Fail Test");
-      await input.press("Enter");
-      await expect(
-        page.locator(".toast-region[data-docked] .toast-card"),
-      ).toBeVisible();
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
-      await expect(dialog).toHaveCount(0);
-      await page.waitForTimeout(200);
-      await page.screenshot({ path: `${prefix}-03-docked-notice.png` });
-
-      // Dismiss notice before popup shots.
-      const closeToast = page.locator(
-        ".toast-region[data-docked] .toast-close",
-      );
-      if (await closeToast.isVisible()) await closeToast.click();
-      await page.waitForTimeout(150);
-
-      // 4. Popup with one account.
-      await pushWaState(page, singleAccountState);
-      await page
-        .getByRole("button", { name: /WhatsApp account: Account 1/ })
-        .click();
-      await expect(dialog).toBeVisible();
-      await page.waitForTimeout(200);
-      await page.screenshot({ path: `${prefix}-04-popup-one.png` });
-
-      // 5. Popup with three accounts (and waiting text).
-      await pushWaState(page, threeAccountState);
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: `${prefix}-05-popup-three.png` });
-
-      // 6. Rename open.
-      await dialog.getByRole("button", { name: "Rename Sales Desk" }).click();
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: `${prefix}-06-rename-open.png` });
-      await page.keyboard.press("Escape");
-
-      // 7. Limit reached.
-      await pushWaState(page, limitAccountState);
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: `${prefix}-07-limit-reached.png` });
-
-      // 8. Long names (40 chars).
-      await pushWaState(page, {
-        accounts: [
-          { id: "default", label: LONG_NAME_A },
-          { id: "acc-2", label: LONG_NAME_B },
-          { id: "acc-3", label: LONG_NAME_C },
-        ],
-        activeAccountId: "acc-2",
-        maxAccounts: 8,
-        paneState: "ready",
-        busy: null,
-        waiting: { accountId: "acc-3", count: 3 },
-      });
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: `${prefix}-08-long-names.png` });
-
-      await page.keyboard.press("Escape");
-      await expect(dialog).toHaveCount(0);
-    }
-  }
 });

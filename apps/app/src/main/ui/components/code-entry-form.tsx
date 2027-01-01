@@ -1,22 +1,9 @@
 import { Suspense, useEffect, useId, useRef, useState } from "react";
-import {
-  ArrowRight,
-  Check,
-  CircleCheck,
-  Keyboard,
-  MonitorSmartphone,
-  RotateCw,
-  ScanQrCode,
-  ShieldCheck,
-} from "lucide-react";
+import { CircleCheck, Keyboard, ScanQrCode } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { QrApproveOutcome } from "@kataria-syntex/shared/auth";
-import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
-import {
-  devicePlatformLabel,
-  type QrLoginInfo,
-} from "@kataria-syntex/shared/devices";
+import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { lazyRoute } from "@/lib/lazy-route";
 import { warmLater } from "@/lib/warm-code";
@@ -33,10 +20,12 @@ warmLater(QrScannerDialog.preload);
 const prefetchQrScannerDialog = () => {
   void QrScannerDialog.preload().catch(() => {});
 };
-import { TextBar } from "@/ui/components/motion";
+import { DeviceRequest } from "@/ui/components/approval-facts";
+import { SettingsActionRow } from "@/ui/components/settings-group";
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { CodeInput, dashedCode } from "@/ui/components/code-input";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
@@ -63,7 +52,6 @@ export function CodeEntryForm({
   onSubStepChange: (subStep: boolean) => void;
   onDone: () => void;
 }) {
-  const user = useAuth((s) => s.user);
   const getQrLoginInfo = useAuth((s) => s.getQrLoginInfo);
   const approveQrLogin = useAuth((s) => s.approveQrLogin);
   const scanSupported = useCameraScanSupported();
@@ -196,6 +184,7 @@ export function CodeEntryForm({
 
   const scanned = method === "scanned";
   const requestReady = info?.status === "pending";
+  const refused = info !== null && !requestReady;
   const canSubmit =
     requestReady &&
     (scanned ? suffix.length === 4 : code.length === CODE_LENGTH);
@@ -203,16 +192,6 @@ export function CodeEntryForm({
   useEffect(() => {
     onCanSubmitChange?.(canSubmit);
   }, [canSubmit, onCanSubmitChange]);
-
-  const deviceName = info
-    ? [
-        info.deviceLabel || "Unknown device",
-        info.platform ? devicePlatformLabel(info.platform) : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
-  const accountName = info?.accountName ?? user?.name ?? "your account";
 
   if (approved) {
     return (
@@ -241,40 +220,23 @@ export function CodeEntryForm({
     <>
       {method === "choose" ? (
         <div className="device-approval-choices">
-          {scanSupported && (
-            <LoadingButton
+          <div className="settings-list">
+            <SettingsActionRow
               ref={scanButtonRef}
-              variant="outline"
-              className="device-approval-choice"
-              loading={scannerPending}
+              icon={<ScanQrCode />}
+              label="Scan QR code"
+              busy={scannerPending}
               onClick={startScan}
               onPointerEnter={prefetchQrScannerDialog}
               onFocus={prefetchQrScannerDialog}
-            >
-              <span className="device-approval-choice-icon">
-                <ScanQrCode aria-hidden />
-              </span>
-              <span>
-                <strong>Scan QR code</strong>
-              </span>
-              <ArrowRight aria-hidden />
-            </LoadingButton>
-          )}
-          <Button
-            variant="outline"
-            className="device-approval-choice"
-            onClick={chooseCode}
-          >
-            <span className="device-approval-choice-icon">
-              <Keyboard aria-hidden />
-            </span>
-            <span>
-              <strong>Enter login code</strong>
-            </span>
-            <ArrowRight aria-hidden />
-          </Button>
+            />
+            <SettingsActionRow
+              icon={<Keyboard />}
+              label="Enter code"
+              onClick={chooseCode}
+            />
+          </div>
           <p className="device-approval-note">
-            <ShieldCheck aria-hidden />
             Only approve a device you’re signing in to.
           </p>
         </div>
@@ -287,124 +249,14 @@ export function CodeEntryForm({
             if (canSubmit && !busyRef.current) void submit();
           }}
         >
-          {scanned ? (
-            <>
-              <div className="device-approval-scanned">
-                <Check aria-hidden />
-                QR code scanned
-              </div>
-              <div className="device-approval-request-slot">
-                {infoError ? (
-                  <div className="device-approval-request-error" role="alert">
-                    <p>{infoError}</p>
-                    <Button
-                      variant="outline"
-                      onClick={() => setInfoAttempt((value) => value + 1)}
-                    >
-                      <RotateCw aria-hidden />
-                      Try again
-                    </Button>
-                  </div>
-                ) : info === null ? (
-                  <dl
-                    className="device-approval-request"
-                    role="status"
-                    aria-label="Checking the device…"
-                  >
-                    <div>
-                      <dt>
-                        <MonitorSmartphone aria-hidden />
-                        Device
-                      </dt>
-                      <dd>
-                        <TextBar className="w-32" />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Signs in as</dt>
-                      <dd>
-                        <TextBar className="w-24" />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Expires</dt>
-                      <dd>
-                        <TextBar className="w-28" />
-                      </dd>
-                    </div>
-                  </dl>
-                ) : info.status !== "pending" ? (
-                  <div className="device-approval-request-error" role="status">
-                    <h2>
-                      {info.status === "approved"
-                        ? "Already approved"
-                        : "Code no longer valid"}
-                    </h2>
-                    <p>
-                      Show a fresh QR code on the other device and scan it
-                      again.
-                    </p>
-                    {scanSupported && (
-                      <LoadingButton
-                        variant="outline"
-                        loading={scannerPending}
-                        onClick={startScan}
-                        onPointerEnter={prefetchQrScannerDialog}
-                        onFocus={prefetchQrScannerDialog}
-                      >
-                        <ScanQrCode aria-hidden />
-                        Scan again
-                      </LoadingButton>
-                    )}
-                  </div>
-                ) : (
-                  <dl className="device-approval-request">
-                    <div>
-                      <dt>
-                        <MonitorSmartphone aria-hidden />
-                        Device
-                      </dt>
-                      <dd>{deviceName}</dd>
-                    </div>
-                    <div>
-                      <dt>Signs in as</dt>
-                      <dd>{accountName}</dd>
-                    </div>
-                    {info.expiresAt && (
-                      <div>
-                        <dt>Expires</dt>
-                        <dd>{fmtDateTime(info.expiresAt)}</dd>
-                      </div>
-                    )}
-                  </dl>
-                )}
-              </div>
-              {(info === null || requestReady) && (
-                <Field>
-                  <FieldLabel htmlFor={`${id}-suffix`}>
-                    Last 4 characters
-                  </FieldLabel>
-                  <SuffixInput
-                    id={`${id}-suffix`}
-                    disabled={busy || !requestReady}
-                    value={suffix}
-                    onChange={(value) => {
-                      setSuffix(value);
-                      setError(null);
-                    }}
-                    error={error}
-                  />
-                </Field>
-              )}
-            </>
-          ) : (
-            <Field>
+          {!scanned && (
+            <Field data-invalid={Boolean(error)}>
               <FieldLabel htmlFor={`${id}-code`}>Login code</FieldLabel>
               <CodeInput
                 ref={codeRef}
                 id={`${id}-code`}
                 length={CODE_LENGTH}
-                disabled={busy}
+                readOnly={busy}
                 value={code}
                 onCode={(next) => {
                   if (next !== code) {
@@ -420,69 +272,44 @@ export function CodeEntryForm({
               />
             </Field>
           )}
-          {!scanned && (
-            <div className="device-approval-request-slot">
-              {code.length === CODE_LENGTH ? (
-                infoError ? (
-                  <div className="device-approval-request-error" role="alert">
-                    <p>{infoError}</p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setInfoAttempt((value) => value + 1)}
-                    >
-                      Try again
-                    </Button>
-                  </div>
-                ) : !info ? (
-                  <dl
-                    className="device-approval-request"
-                    role="status"
-                    aria-label="Checking the device…"
-                  >
-                    <div>
-                      <dt>Device</dt>
-                      <dd>
-                        <TextBar className="w-32" />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Signs in as</dt>
-                      <dd>
-                        <TextBar className="w-24" />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Expires</dt>
-                      <dd>
-                        <TextBar className="w-28" />
-                      </dd>
-                    </div>
-                  </dl>
-                ) : info.status !== "pending" ? (
-                  <p role="status">
-                    This code is no longer valid. Ask for a new code.
-                  </p>
-                ) : (
-                  <dl className="device-approval-request">
-                    <div>
-                      <dt>Device</dt>
-                      <dd>{deviceName}</dd>
-                    </div>
-                    <div>
-                      <dt>Signs in as</dt>
-                      <dd>{accountName}</dd>
-                    </div>
-                    {info.expiresAt && (
-                      <div>
-                        <dt>Expires</dt>
-                        <dd>{fmtDateTime(info.expiresAt)}</dd>
-                      </div>
-                    )}
-                  </dl>
-                )
-              ) : null}
-            </div>
+          <div className="device-approval-request-slot">
+            {!scanned && code.length < CODE_LENGTH ? null : infoError ? (
+              <LoadErrorNotice
+                message={infoError}
+                busy={false}
+                onRetry={() => setInfoAttempt((value) => value + 1)}
+              />
+            ) : info === null || requestReady ? (
+              <div role="status">
+                <DeviceRequest info={info} />
+              </div>
+            ) : (
+              <div className="device-approval-refused" role="status">
+                <h2>
+                  {info.status === "approved"
+                    ? "Already approved"
+                    : "Code no longer valid"}
+                </h2>
+                <p>Ask the other device to show a fresh QR code.</p>
+              </div>
+            )}
+          </div>
+          {scanned && (info === null || requestReady) && !infoError && (
+            <Field data-invalid={Boolean(error)}>
+              <FieldLabel htmlFor={`${id}-suffix`}>
+                Last 4 characters
+              </FieldLabel>
+              <SuffixInput
+                id={`${id}-suffix`}
+                readOnly={busy}
+                value={suffix}
+                onChange={(value) => {
+                  setSuffix(value);
+                  setError(null);
+                }}
+                error={error}
+              />
+            </Field>
           )}
           {!approveInBar && (!scanned || info === null || requestReady) && (
             <LoadingButton
@@ -491,26 +318,24 @@ export function CodeEntryForm({
               disabled={!canSubmit}
               loading={busy}
             >
-              <ShieldCheck aria-hidden />
               Approve device
             </LoadingButton>
           )}
-          {!scanned ? (
-            scanSupported && (
-              <LoadingButton
-                variant="ghost"
-                size="lg"
-                disabled={busy}
-                loading={scannerPending}
-                onClick={startScan}
-                onPointerEnter={prefetchQrScannerDialog}
-                onFocus={prefetchQrScannerDialog}
-              >
-                <ScanQrCode aria-hidden />
-                Scan QR code instead
-              </LoadingButton>
-            )
-          ) : (
+          {scanSupported && (!scanned || refused) && (
+            <LoadingButton
+              variant={scanned ? "outline" : "ghost"}
+              size="lg"
+              disabled={busy}
+              loading={scannerPending}
+              onClick={startScan}
+              onPointerEnter={prefetchQrScannerDialog}
+              onFocus={prefetchQrScannerDialog}
+            >
+              <ScanQrCode aria-hidden />
+              {scanned ? "Scan again" : "Scan QR code instead"}
+            </LoadingButton>
+          )}
+          {scanned && (
             <Button
               variant="ghost"
               size="lg"
@@ -518,7 +343,7 @@ export function CodeEntryForm({
               onClick={chooseCode}
             >
               <Keyboard aria-hidden />
-              Enter full code instead
+              Enter code instead
             </Button>
           )}
         </form>
@@ -527,25 +352,11 @@ export function CodeEntryForm({
         <LazyLoadBoundary
           resetKey={scannerRetry}
           fallback={
-            <div className="screen-notice screen-notice-error" role="alert">
-              <div className="min-w-0 flex-1">
-                Could not open the scanner. Check your connection and try again.
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setScannerRetry((value) => value + 1)}
-              >
-                Try again
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setScannerOpen(false)}
-              >
-                Close
-              </Button>
-            </div>
+            <LoadErrorNotice
+              message="Could not open the scanner. Check your connection and try again."
+              busy={false}
+              onRetry={() => setScannerRetry((value) => value + 1)}
+            />
           }
         >
           <Suspense fallback={null}>

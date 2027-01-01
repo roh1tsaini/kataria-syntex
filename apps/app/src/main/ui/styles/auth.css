@@ -106,16 +106,11 @@
   text-align: center;
 }
 
-.auth-loading {
+.auth-qr-panel,
+.auth-qr {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  padding-block: var(--space-6);
-  color: var(--muted-foreground);
-  font-size: var(--text-body);
-  text-align: center;
+  gap: var(--space-4);
 }
 
 /* Wide unified sign-in card: the identifier form and QR companion share one
@@ -196,6 +191,25 @@
 .auth-card {
   --card-spacing: var(--space-4);
   border-radius: var(--radius-surface);
+}
+
+/* The approval pages: facts, the code, then the actions. */
+.approval-page .auth-card {
+  --card-spacing: var(--space-6);
+  width: 100%;
+  max-width: var(--content-max-auth);
+}
+
+.approval-page .auth-card form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.auth-hint {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
 }
 
 /* The primary sign-in action states its disabled state with the quiet muted
@@ -307,6 +321,11 @@
   background: var(--qr-canvas);
 }
 
+/* No code yet: the square keeps its place on the pane's own tone. */
+.qr-code-frame[data-waiting] {
+  background: none;
+}
+
 .qr-code-details {
   display: flex;
   width: 100%;
@@ -316,53 +335,12 @@
   gap: var(--space-inline);
 }
 
-.approval-frame {
-  width: 100%;
-  max-width: var(--content-max-auth);
-}
-
-/* Request facts: one facts-list recipe, mirrored value for value by
-   `.device-approval-request` in device-approval.css, so the same facts read
-   identically on this page and in the approval dialog. Rows keep
-   the label left and the value right, and 62% is the width a long device name
-   may take before it wraps. */
-.approval-details {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding-block: var(--space-3);
-  border-block: var(--border-w) solid var(--border);
-  font-size: var(--text-body);
-}
-
-.approval-details > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.approval-details dt {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-}
-
-.approval-details dd {
-  min-width: 0;
-  max-width: 62%;
-  overflow-wrap: anywhere;
-  font-weight: 500;
-  text-align: right;
-}
-
 @media (width < 768px) {
   .auth-body {
     padding: var(--space-8) 0 0;
   }
 
   /* The approval page takes the same shape: no card, actions at the bottom. */
-  .approval-frame,
   .approval-page .auth-card,
   .approval-page .auth-card > [data-slot="card-content"],
   .approval-page .auth-card form {
@@ -371,11 +349,8 @@
     flex-direction: column;
   }
 
-  .approval-frame {
-    align-self: stretch;
-  }
-
   .approval-page .auth-card {
+    align-self: stretch;
     --card-spacing: 0px;
     gap: var(--space-5);
     overflow: visible;
@@ -384,12 +359,7 @@
     background: transparent;
   }
 
-  .approval-page .auth-card > [data-slot="card-content"] > :last-child:not(dl),
   .approval-page .auth-card form > :last-child {
     margin-top: auto;
-  }
-
-  .approval-page .auth-card form {
-    margin-top: 0;
   }
 }

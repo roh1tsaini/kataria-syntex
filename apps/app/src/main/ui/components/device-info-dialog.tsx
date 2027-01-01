@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Clock, Info, ShieldCheck } from "lucide-react";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Badge } from "@/ui/components/ui/badge";
-import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -108,13 +105,9 @@ export function DeviceInfoDialog({
                 </DialogTitle>
                 <DialogDescription className="device-popup-subtitle">
                   <span>{devicePlatformLabel(device.platform)}</span>
-                  {device.isCurrent ? (
+                  {device.isCurrent && (
                     <Badge variant="secondary" className="status-badge">
                       This device
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="status-badge">
-                      Signed in
                     </Badge>
                   )}
                 </DialogDescription>
@@ -127,7 +120,6 @@ export function DeviceInfoDialog({
             <div className="device-popup-body">
               <dl className="device-popup-facts">
                 <div className="device-popup-fact">
-                  <Clock className="device-popup-fact-icon" aria-hidden />
                   <dt>Last active</dt>
                   <dd>
                     <time
@@ -143,7 +135,6 @@ export function DeviceInfoDialog({
                 </div>
                 {device.userAgent && (
                   <div className="device-popup-fact">
-                    <Info className="device-popup-fact-icon" aria-hidden />
                     <dt>Device details</dt>
                     <dd>
                       <span className="device-popup-agent">
@@ -153,38 +144,20 @@ export function DeviceInfoDialog({
                   </div>
                 )}
               </dl>
-              {device.isCurrent && (
-                <p className="device-popup-note">
-                  <ShieldCheck aria-hidden />
-                  <span>
-                    You are using this device now, so its session can&apos;t be
-                    revoked here.
-                  </span>
-                </p>
-              )}
             </div>
-            <DialogFooter className="ui-responsive-footer device-popup-footer">
-              {!device.isCurrent && (
+            {!device.isCurrent && (
+              <DialogFooter className="device-popup-footer">
                 <LoadingButton
                   variant="destructive-outline"
                   loading={revokingId === device.id}
                   disabled={revoking}
-                  className="device-popup-revoke"
                   aria-label={`Revoke ${device.label}`}
                   onClick={() => void onRevoke()}
                 >
-                  <span>Revoke</span>
+                  Revoke
                 </LoadingButton>
-              )}
-              <DialogClose
-                disabled={revoking}
-                render={
-                  <Button variant="outline" className="device-popup-done" />
-                }
-              >
-                Done
-              </DialogClose>
-            </DialogFooter>
+              </DialogFooter>
+            )}
           </>
         )}
         {/* The confirmation stacks inside the popup while it is open. */}

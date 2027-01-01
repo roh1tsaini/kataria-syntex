@@ -38,7 +38,7 @@ export type SavedChallanRow = ChallanRowBase & {
   record: ChallanRegisterRecord;
 };
 
-export type DraftChallanRow = ChallanRowBase & {
+type DraftChallanRow = ChallanRowBase & {
   kind: "draft";
   draft: ChallanDraftRecord;
   searchText: string;
@@ -46,7 +46,7 @@ export type DraftChallanRow = ChallanRowBase & {
 
 export type ChallanRow = SavedChallanRow | DraftChallanRow;
 
-export function draftTypeLabel(draft: ChallanDraftRecord): string {
+function draftTypeLabel(draft: ChallanDraftRecord): string {
   return draft.typeName || CHALLAN_TYPE_LABELS[draft.challanType];
 }
 

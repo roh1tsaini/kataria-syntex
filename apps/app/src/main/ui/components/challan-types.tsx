@@ -18,6 +18,7 @@ import { useChallanTypes } from "@/lib/challan-types";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { useAccess } from "@/ui/hooks/use-access";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
@@ -42,7 +43,7 @@ import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
 import { Button } from "./ui/button";
 import { Radio } from "./ui/checkbox";
-import { todayIso } from "./ui/date-field";
+import { todayIso } from "@/ui/lib/date-iso";
 import {
   Empty,
   EmptyDescription,
@@ -449,6 +450,7 @@ export function ChallanTypeForm({
   }>({});
   const [saving, setSaving] = useState(false);
   usePendingSaveGuard(saving);
+  useEnterToNext(formRef);
   const set = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setErrors((current) => ({

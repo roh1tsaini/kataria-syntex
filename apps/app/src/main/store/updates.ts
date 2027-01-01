@@ -305,8 +305,7 @@ let deferredCheck = false;
 
 function drainDeferredCheck(): void {
   if (!deferredCheck || checkInFlight) return;
-  const status = useUpdates.getState().status;
-  if (status === "downloading" || status === "installing") return;
+  if (busy()) return;
   deferredCheck = false;
   queueMicrotask(() => void useUpdates.getState().checkNow());
 }
@@ -328,6 +327,53 @@ function ready(
   });
 }
 
+/** The bytes are on their way. */
+function downloading(
+  patch?: Partial<Pick<UpdateState, "latestVersion" | "androidKind">>,
+  totalBytes = 0,
+): void {
+  useUpdates.setState({
+    status: "downloading",
+    progress: { percent: 0, totalBytes },
+    failure: null,
+    ...patch,
+  });
+}
+
+function showBytes({ bytes, total }: { bytes: number; total: number }): void {
+  useUpdates.setState({
+    progress: {
+      percent: total > 0 ? Math.min(100, (bytes / total) * 100) : 0,
+      totalBytes: total,
+    },
+  });
+}
+
+/** An update is being fetched or installed, so a second one waits. */
+function busy(): boolean {
+  const { status } = useUpdates.getState();
+  return status === "downloading" || status === "installing";
+}
+
+/** Fetches a verified web bundle, showing how far it is. */
+function stageWebBundle({ release, url }: VerifiedAndroidWebUpdate) {
+  downloading(
+    { latestVersion: release.version, androidKind: "web" },
+    release.size,
+  );
+  return stageAndroidWebBundle(release, url, (percent) =>
+    useUpdates.setState({ progress: { percent, totalBytes: release.size } }),
+  );
+}
+
+/** This exact bundle already waits for the next start. */
+async function webBundleWaits({ release }: VerifiedAndroidWebUpdate) {
+  const pending = await pendingAndroidWebBundle();
+  return (
+    pending?.version === release.version && pending.checksum === release.sha256
+  );
+}
+
 /** Verified candidate retained for the explicit restart action. It is never
  * trusted from unsigned manifest fields or from localStorage. */
 let androidWebCandidate: VerifiedAndroidWebUpdate | null = null;
@@ -337,31 +383,21 @@ let androidWebCandidate: VerifiedAndroidWebUpdate | null = null;
 async function stageAndroidInBackground(
   manifest: ReleaseManifest,
 ): Promise<void> {
-  const s = useUpdates.getState();
   const version = androidApkVersion(manifest);
-  if (s.status === "downloading" || s.status === "installing") return;
-  if (s.status === "ready" && readStagedApkVersion() === version) return;
-  useUpdates.setState({
-    latestVersion: version,
-    androidKind: "apk",
-    status: "downloading",
-    progress: { percent: 0, totalBytes: 0 },
-  });
+  if (busy()) return;
+  if (
+    useUpdates.getState().status === "ready" &&
+    readStagedApkVersion() === version
+  )
+    return;
+  downloading({ latestVersion: version, androidKind: "apk" });
   try {
-    await ensureAndroidStaging(apiOrigin(), manifest, ({ bytes, total }) => {
-      useUpdates.setState({
-        progress: {
-          percent: total > 0 ? Math.min(100, (bytes / total) * 100) : 0,
-          totalBytes: total,
-        },
-      });
-    });
+    await ensureAndroidStaging(apiOrigin(), manifest, showBytes);
     ready();
-    drainDeferredCheck();
   } catch (error) {
     fail(androidFailure(error));
-    drainDeferredCheck();
   }
+  drainDeferredCheck();
 }
 
 /** Downloaded web bytes queue for backgrounding or restart, never an active
@@ -369,28 +405,14 @@ async function stageAndroidInBackground(
 async function stageAndroidWebInBackground(
   candidate: VerifiedAndroidWebUpdate,
 ): Promise<void> {
-  const s = useUpdates.getState();
-  const { release, url } = candidate;
-  if (s.status === "downloading" || s.status === "installing") return;
-  useUpdates.setState({
-    latestVersion: release.version,
-    androidKind: "web",
-    status: "downloading",
-    progress: { percent: 0, totalBytes: release.size },
-    failure: null,
-  });
+  if (busy()) return;
   try {
-    await stageAndroidWebBundle(release, url, (percent) => {
-      useUpdates.setState({
-        progress: { percent, totalBytes: release.size },
-      });
-    });
-    ready({ latestVersion: release.version, androidKind: "web" });
-    drainDeferredCheck();
+    await stageWebBundle(candidate);
+    ready();
   } catch (error) {
     fail(androidFailure(error));
-    drainDeferredCheck();
   }
+  drainDeferredCheck();
 }
 
 /** Native reject codes → the failure vocabulary the dialog renders. The
@@ -434,17 +456,12 @@ const ANDROID_FAILURES = {
   stalled: "stalled",
 } as const satisfies Record<string, UpdateFailure>;
 
-type AndroidFailureCode = keyof typeof ANDROID_FAILURES;
-
-function isAndroidFailureCode(code: string): code is AndroidFailureCode {
-  // hasOwn, not `in`: a prototype key must never resolve to a function.
-  return Object.hasOwn(ANDROID_FAILURES, code);
-}
-
 function androidFailure(error: unknown): UpdateFailure {
-  const code = pluginErrorCode(error);
-  if (code && isAndroidFailureCode(code)) return ANDROID_FAILURES[code];
-  return "download_failed";
+  const code = pluginErrorCode(error) ?? "";
+  // hasOwn, not `in`: a prototype key must never resolve to a function.
+  return Object.hasOwn(ANDROID_FAILURES, code)
+    ? ANDROID_FAILURES[code as keyof typeof ANDROID_FAILURES]
+    : "download_failed";
 }
 
 /** Restore an already verified next() bundle before any network check. This
@@ -501,15 +518,8 @@ async function checkAndroidManifest(
       downloadUrl: null,
       failure: null,
     });
-    const pending = await pendingAndroidWebBundle();
-    if (
-      pending?.version === candidate.release.version &&
-      pending.checksum === candidate.release.sha256
-    ) {
-      ready();
-    } else {
-      void stageAndroidWebInBackground(candidate);
-    }
+    if (await webBundleWaits(candidate)) ready();
+    else void stageAndroidWebInBackground(candidate);
     return "available";
   }
 
@@ -609,7 +619,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
       if (queueIfInFlight) deferredCheck = true;
       return checkInFlight;
     }
-    if (get().status === "downloading" || get().status === "installing") {
+    if (busy()) {
       deferredCheck = true;
       return Promise.resolve("available");
     }
@@ -621,12 +631,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         if (desktop && !usesManifestUpdateFlow()) {
           const res = await desktop.checkForUpdate();
           if (res.kind === "available") {
-            set({
-              latestVersion: res.version,
-              status: "downloading",
-              progress: { percent: 0, totalBytes: 0 },
-              failure: null,
-            });
+            downloading({ latestVersion: res.version });
             return "available";
           }
           if (res.kind === "ready") {
@@ -732,9 +737,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         if (outcome === "error") return;
       }
       if (get().androidKind === "web") {
-        if (get().status === "downloading" || get().status === "installing") {
-          return;
-        }
+        if (busy()) return;
         if (get().status === "ready" && !androidWebCandidate) {
           try {
             const pending = await pendingAndroidWebBundle();
@@ -800,9 +803,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
       // staged for the known release. A second tap while bytes stream is a
       // no-op, and the native side single-flights too. Only this path can
       // open the install-permission settings, never the background poll.
-      if (get().status === "downloading" || get().status === "installing") {
-        return;
-      }
+      if (busy()) return;
       const currentLatest = get().latestVersion;
       const needsStage =
         !currentLatest || readStagedApkVersion() !== currentLatest;
@@ -811,20 +812,6 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         progress: needsStage ? { percent: 0, totalBytes: 0 } : null,
         failure: null,
       });
-      const onProgress = ({
-        bytes,
-        total,
-      }: {
-        bytes: number;
-        total: number;
-      }) => {
-        set({
-          progress: {
-            percent: total > 0 ? Math.min(100, (bytes / total) * 100) : 0,
-            totalBytes: total,
-          },
-        });
-      };
       try {
         const latest = get().latestVersion;
         if (!latest || readStagedApkVersion() !== latest) {
@@ -854,7 +841,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             return;
           }
           set({ latestVersion: apkVersion, androidKind: "apk" });
-          await ensureAndroidStaging(apiOrigin(), manifest, onProgress);
+          await ensureAndroidStaging(apiOrigin(), manifest, showBytes);
         }
         const expected = get().latestVersion ?? readStagedApkVersion();
         if (!expected) {
@@ -890,7 +877,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             status: "downloading",
             progress: { percent: 0, totalBytes: 0 },
           });
-          await ensureAndroidStaging(apiOrigin(), manifest, onProgress);
+          await ensureAndroidStaging(apiOrigin(), manifest, showBytes);
           set({ status: "installing", progress: null });
           await handOffAndroidInstall(apkVersion);
         }
@@ -945,11 +932,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         return;
       }
       if (get().status === "downloading") return;
-      set({
-        status: "downloading",
-        progress: { percent: 0, totalBytes: 0 },
-        failure: null,
-      });
+      downloading();
       try {
         const res = await desktop.checkForUpdate();
         if (res.kind === "ready") {
@@ -1088,12 +1071,7 @@ export function initUpdateChecks(): void {
   if (desktop) {
     desktop.onUpdateStatus((s) => {
       if (s.kind === "available") {
-        useUpdates.setState({
-          latestVersion: s.version,
-          status: "downloading",
-          progress: { percent: 0, totalBytes: 0 },
-          failure: null,
-        });
+        downloading({ latestVersion: s.version });
       } else if (s.kind === "ready") {
         ready({ latestVersion: s.version });
         drainDeferredCheck();

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { useShell } from "@/store/shell";
 import { hasPendingSave, subscribePendingSave } from "@/ui/lib/save-guard";
 import {
@@ -63,9 +63,14 @@ function subscribePhone(onChange: () => void) {
  * already re-anchored. Motion reads this instead.
  */
 export function useWideLayout() {
+  return useMediaQuery(WIDE_QUERY);
+}
+
+/** Whether a media query holds now. */
+export function useMediaQuery(query: string) {
   return useSyncExternalStore(
-    subscribeWide,
-    () => mediaList(WIDE_QUERY).matches,
+    useCallback((onChange: () => void) => subscribe(query, onChange), [query]),
+    () => mediaList(query).matches,
     () => true,
   );
 }
@@ -81,10 +86,6 @@ export function wideLayoutNow() {
 /** True when the current viewport is the phone layout, read outside a render. */
 export function phoneLayoutNow() {
   return typeof window !== "undefined" && !mediaList(WIDE_QUERY).matches;
-}
-
-function subscribeWide(onChange: () => void) {
-  return subscribe(WIDE_QUERY, onChange);
 }
 
 // Without a saved choice the wide sidebar follows the two width bands: open

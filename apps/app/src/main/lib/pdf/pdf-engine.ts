@@ -81,7 +81,7 @@ async function drawNext() {
 }
 
 /** Work that can be called off. A cancelled one ends with null, never throws. */
-export type PdfWork<T> = { done: Promise<T | null>; cancel: () => void };
+type PdfWork<T> = { done: Promise<T | null>; cancel: () => void };
 
 export type OpenPdf = {
   pageCount: number;

@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import {
   Ban,
   Check,
-  FileQuestionMark,
   PencilLine,
   ReceiptText,
   RotateCcw,
@@ -15,7 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
@@ -53,30 +52,18 @@ import {
 } from "./order-board/order-row-helpers";
 import { primaryAllowed } from "./order-board/order-row-menu";
 import { OrderHistoryTable } from "./order-history/order-history";
-import {
-  NOT_COUNTED_LABEL,
-  computeOrderRowLeft,
-  type OrderHistoryRow,
-} from "./order-history/order-history-format";
+import { computeOrderRowLeft } from "./order-history/order-history-format";
 import {
   RecordFacts,
   RecordFigures,
   RecordSection,
-  type RecordFact,
-  type RecordFigure,
+  goodFigure,
+  quantityFigure,
 } from "./record-view";
 import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "./ui/empty";
 import { Field, FieldLabel } from "./ui/field";
 import { Textarea } from "./ui/textarea";
 import { WorkPage } from "./work-page";
@@ -95,85 +82,6 @@ type OrderDetailsPageProps = {
   addingReason: boolean;
   onReasonOpened: () => void;
 };
-
-/** Deleted or missing order: say what happened and offer the way back. */
-export function OrderNotAvailablePage({ onBack }: { onBack: () => void }) {
-  return (
-    <WorkPage
-      id="order-not-available"
-      width="compact"
-      title="Order"
-      onBack={onBack}
-    >
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <FileQuestionMark aria-hidden />
-          </EmptyMedia>
-          <EmptyTitle>Order not found</EmptyTitle>
-          <EmptyDescription>
-            It was deleted, or the link is old.
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button variant="outline" onClick={onBack}>
-            Back to orders
-          </Button>
-        </EmptyContent>
-      </Empty>
-    </WorkPage>
-  );
-}
-
-function buildOrderFigure(
-  label: string,
-  cones: number | null,
-  kg: number | null,
-  options?: { danger?: boolean },
-): RecordFigure {
-  if (cones !== null && cones > 0) {
-    return {
-      label,
-      value: fmtInt(cones),
-      sub: kg !== null && kg > 0 ? `${fmtKg(kg)} kg` : undefined,
-      tone: options?.danger ? "danger" : undefined,
-    };
-  }
-  if (kg !== null && kg > 0) {
-    return {
-      label,
-      value: fmtKg(kg),
-      unit: "kg",
-      tone: options?.danger ? "danger" : undefined,
-    };
-  }
-  if (cones === null) {
-    return { label, value: "-", tone: "muted" };
-  }
-  return { label, value: "0", tone: "muted" };
-}
-
-function buildGoodFigure(progress: OrderRowProgress): RecordFigure {
-  if (!progress.counted) {
-    if (progress.goodCones === 0 && progress.goodKg === 0) {
-      return { label: "Good", value: NOT_COUNTED_LABEL, tone: "muted" };
-    }
-    if (progress.goodCones > 0) {
-      return {
-        label: "Good",
-        value: fmtInt(progress.goodCones),
-        sub: NOT_COUNTED_LABEL,
-      };
-    }
-    return {
-      label: "Good",
-      value: fmtKg(progress.goodKg),
-      unit: "kg",
-      sub: NOT_COUNTED_LABEL,
-    };
-  }
-  return buildOrderFigure("Good", progress.goodCones, progress.goodKg);
-}
 
 export function OrderDetailsPage({
   order,
@@ -205,8 +113,8 @@ export function OrderDetailsPage({
   const jobWork = useAccess("job_work");
   const challans = useAccess("challans");
 
-  // Linked records and fresh progress refresh with the order's revision.
-  const linkedQuery = useQuery(
+  // Fresh progress comes with the order's revision.
+  const freshQuery = useQuery(
     orderEnvelopeQuery(
       registerAccountKey(user),
       order.companyId,
@@ -214,7 +122,7 @@ export function OrderDetailsPage({
       order.revision,
     ),
   );
-  const freshOrder = linkedQuery.data?.order ?? order;
+  const freshOrder = freshQuery.data?.order ?? order;
   const progress: OrderRowProgress =
     freshOrder.progress ??
     emptyOrderRowProgress(freshOrder.targetCones, freshOrder.targetKg);
@@ -336,7 +244,6 @@ export function OrderDetailsPage({
 
   const reasonTitle = `Add ${order.status === "cancelled" ? "cancellation" : "completion"} reason`;
   const disabled = busy || conflict;
-  const linkedRecords = linkedQuery.data?.linkedRecords ?? [];
   const isOpen = freshOrder.status === "open";
   const isCancelled = freshOrder.status === "cancelled";
 
@@ -498,105 +405,59 @@ export function OrderDetailsPage({
     progress.deliveredKg,
   );
 
-  const figures: RecordFigure[] = [
-    buildOrderFigure("Ordered", freshOrder.targetCones, freshOrder.targetKg),
-    buildOrderFigure("Sent", progress.sentCones, progress.sentKg),
-    buildGoodFigure(progress),
-    buildOrderFigure("Rejected", progress.rejectedOpenCones, null, {
-      danger: progress.rejectedOpenCones > 0,
+  const figures = [
+    quantityFigure("Ordered", freshOrder.targetCones, freshOrder.targetKg),
+    quantityFigure("Sent", progress.sentCones, progress.sentKg),
+    goodFigure({
+      hasReturn: progress.hasReturn,
+      counted: progress.counted,
+      cones: progress.goodCones,
+      kg: progress.goodKg,
     }),
-    buildOrderFigure("Lost", progress.lostCones, progress.lostKg, {
-      danger: progress.lostCones > 0 || progress.lostKg > 0,
-    }),
-    buildOrderFigure(
-      "Delivered",
-      progress.deliveredCones,
-      progress.deliveredKg,
-    ),
-    buildOrderFigure("Left", left.leftCones, left.leftKg),
+    quantityFigure("Rejected", progress.rejectedOpenCones, null, "danger"),
+    quantityFigure("Lost", progress.lostCones, progress.lostKg, "danger"),
+    quantityFigure("Delivered", progress.deliveredCones, progress.deliveredKg),
+    quantityFigure("Left", left.leftCones, left.leftKg),
   ];
 
-  const facts: RecordFact[] = [
+  const facts = [
     {
       label: "Status",
-      value: isOpen ? (
+      value: (
         <Badge
-          variant={orderRowStageTone(stage)}
+          variant={
+            isOpen
+              ? orderRowStageTone(stage)
+              : orderStatusBadgeVariant(freshOrder.status)
+          }
           data-status={freshOrder.status}
-          data-stage={stage}
+          data-stage={isOpen ? stage : undefined}
         >
-          {orderRowStageLabel(stage)}
-        </Badge>
-      ) : (
-        <Badge
-          variant={orderStatusBadgeVariant(freshOrder.status)}
-          data-status={freshOrder.status}
-        >
-          {orderStatusLabel(freshOrder.status)}
+          {isOpen
+            ? orderRowStageLabel(stage)
+            : orderStatusLabel(freshOrder.status)}
         </Badge>
       ),
     },
     { label: "Order date", value: fmtDay(freshOrder.date) },
-    ...(freshOrder.denier
-      ? [{ label: "Denier", value: freshOrder.denier }]
-      : []),
-    ...(freshOrder.colorId && freshOrder.colorName
-      ? [{ label: "Color", value: freshOrder.colorName }]
-      : []),
-    ...(freshOrder.jobWorkerName
-      ? [{ label: "Job worker", value: freshOrder.jobWorkerName }]
-      : []),
-    ...(weightDiffKg !== null && Math.abs(weightDiffKg) > 0.0005
-      ? [{ label: "Weight difference", value: `${fmtKg(weightDiffKg)} kg` }]
-      : []),
-    ...(freshOrder.statusReason
-      ? [
-          {
-            label: isCancelled ? "Cancellation reason" : "Completion reason",
-            value: freshOrder.statusReason,
-            wide: true,
-          },
-        ]
-      : []),
-    ...(freshOrder.deliveryLocationAddress
-      ? [
-          {
-            label: "Address",
-            value: freshOrder.deliveryLocationAddress,
-            wide: true,
-          },
-        ]
-      : []),
-    ...(freshOrder.notes
-      ? [{ label: "Note", value: freshOrder.notes, wide: true }]
-      : []),
+    { label: "Denier", value: freshOrder.denier },
+    { label: "Color", value: freshOrder.colorId && freshOrder.colorName },
+    { label: "Job worker", value: freshOrder.jobWorkerName },
+    {
+      label: "Weight difference",
+      value:
+        weightDiffKg !== null &&
+        Math.abs(weightDiffKg) > 0.0005 &&
+        `${fmtKg(weightDiffKg)} kg`,
+    },
+    {
+      label: isCancelled ? "Cancellation reason" : "Completion reason",
+      value: freshOrder.statusReason,
+      wide: true,
+    },
+    { label: "Address", value: freshOrder.deliveryLocationAddress, wide: true },
+    { label: "Note", value: freshOrder.notes, wide: true },
   ];
-
-  const historyRow: OrderHistoryRow = {
-    id: freshOrder.id,
-    date: freshOrder.date,
-    denier: freshOrder.denier,
-    colorId: freshOrder.colorId,
-    colorName: freshOrder.colorName,
-    jobWorkerName: freshOrder.jobWorkerName,
-    orderedCones: isCancelled ? null : freshOrder.targetCones,
-    orderedKg: isCancelled ? null : freshOrder.targetKg,
-    sentCones: progress.sentCones,
-    sentKg: progress.sentKg,
-    goodCones: progress.goodCones,
-    goodKg: progress.goodKg,
-    rejectedOpenCones: progress.rejectedOpenCones,
-    lostCones: progress.lostCones,
-    lostKg: progress.lostKg,
-    deliveredCones: progress.deliveredCones,
-    deliveredKg: progress.deliveredKg,
-    leftCones: left.leftCones,
-    leftKg: left.leftKg,
-    weightDiffKg,
-    counted: progress.counted,
-    hasReturn: progress.hasReturn,
-    stage,
-  };
 
   return (
     <WorkPage
@@ -684,13 +545,7 @@ export function OrderDetailsPage({
       )}
 
       <RecordSection title="History">
-        <OrderHistoryTable
-          companyId={freshOrder.companyId}
-          revision={freshOrder.revision}
-          row={historyRow}
-          linkedRecords={linkedQuery.data ? linkedRecords : undefined}
-          linkedLoading={linkedQuery.isPending}
-        />
+        <OrderHistoryTable order={freshOrder} progress={progress} />
       </RecordSection>
 
       {quickReturn.sheet}

@@ -1,15 +1,8 @@
 /**
- * Job Work send form: create, edit, convert drafts, send from ticked order
- * rows (`rows=`, grouped by job worker into "1 of 2" challans), and send
- * rejects for re-dyeing (`redye=`).
- *
- * Keyboard-first while weighing: Enter advances to the next field, pressing
- * Enter on the last field of a lot's last box adds a box copying its cones
- * and focuses gross weight.
+ * Job work challan form: new, saved or a draft, from ticked orders (one challan
+ * for each job worker, "1 of 2"), and rejects sent for re-dyeing.
  */
-import { slashTitle } from "@/ui/components/heading-text";
 import {
-  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -18,369 +11,88 @@ import {
   useState,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Printer, Save, Trash } from "lucide-react";
-import {
-  computeLotTotals,
-  lotsFromOrderRows,
-} from "@kataria-syntex/shared/flow-core";
+import { Plus } from "lucide-react";
 import {
   jobWorkFieldsSchema,
-  type JobWorkAllocation,
-  type JobWorkBox,
-  type JobWorkFields,
-  type JobWorkLotInput,
   type JobWorkLotStateRecord,
   type JobWorkRecord,
-  type JobWorkRedyeRef,
-  type OrderRowItem,
 } from "@kataria-syntex/shared/job-work-flow";
-import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
-import {
-  challanDraftFieldsSchema,
-  type ChallanDraftRecord,
-} from "@kataria-syntex/shared/challan";
-import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import type { ChallanDraftRecord } from "@kataria-syntex/shared/challan";
+import { MAX_JOB_WORK_LOTS } from "@kataria-syntex/shared/challan-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
-import { randomId } from "@kataria-syntex/app-core/id";
 import {
   listJobWorkRejects,
+  readJobWorkRecord,
   saveJobWorkRecord,
 } from "@kataria-syntex/app-core/job-work-flow";
-import { saveChallanDraft } from "@kataria-syntex/app-core/operation-registers";
-import { createSaveOnce } from "@kataria-syntex/app-core/save-once";
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   invalidateFlowQueries,
-  nextJobWorkNumbersQuery,
-  pastConesQuery,
   loadOrderRowsByIds,
+  nextJobWorkNumbersQuery,
 } from "@/lib/job-work-flow-queries";
-import { storeChallanDraft } from "@/lib/operation-queries";
-import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { printJobWorkRecord } from "@/lib/operation-print";
 import {
   rememberChallanType,
   useChallanTypeChoices,
 } from "@/lib/challan-types";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { useTareOptions } from "@/lib/tare-options";
+import { LotCards } from "@/ui/components/box-table-parts";
 import {
-  computeBoxMetrics,
-  patchTareSkips,
-  sumBoxMetrics,
-} from "@/ui/lib/weight-field";
+  ChallanFormActions,
+  ChallanHead,
+  UnconfirmedSave,
+  headErrors,
+  type HeadErrors,
+} from "@/ui/components/challan-form-parts";
 import { ChallanFoot } from "@/ui/components/challan-summary";
-import { TareBar, boxLabel } from "@/ui/components/tare-controls";
-import { masterListQuery } from "@/lib/masters-api";
-import { useMasters } from "@/store/masters";
-import {
-  BoxRows,
-  type BoxRowConesRenderProps,
-  type BoxRowsHandle,
-} from "@/ui/components/box-rows";
-import { LotCards, TYPED_LOT_SPANS } from "@/ui/components/box-table-parts";
-import {
-  DeliveryAddressField,
-  type AddressOption,
-} from "@/ui/components/delivery-address-field";
-import {
-  ChallanTypeField,
-  NO_CHALLAN,
-} from "@/ui/components/challan-type-field";
-import { LoadingButton } from "@/ui/components/loading-button";
-import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
+import { NO_CHALLAN } from "@/ui/components/challan-type-field";
+import { slashTitle } from "@/ui/components/heading-text";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { TareBar, boxLabel } from "@/ui/components/tare-controls";
 import { toast } from "@/ui/components/toast";
-import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
-import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
-import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { Textarea } from "@/ui/components/ui/textarea";
-import { WorkPage } from "@/ui/components/work-page";
 import { FormLayerSkeleton } from "@/ui/components/work-layer-skeleton";
-import type { RedyeSelection } from "@/ui/lib/challan-handoff";
+import { WorkPage } from "@/ui/components/work-page";
+import {
+  boxNumbers,
+  groupNumbers,
+  useBoxGroups,
+} from "@/ui/hooks/use-box-groups";
 import { useChallanNumber } from "@/ui/hooks/use-challan-number";
 import { useCleanLeave } from "@/ui/hooks/use-clean-leave";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useDraftSave } from "@/ui/hooks/use-draft-save";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
+import { colorNameOf, useEntryMasters } from "@/ui/hooks/use-entry-masters";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
-import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { usePartyAddress } from "@/ui/hooks/use-party-address";
+import type { RedyeSelection } from "@/ui/lib/challan-handoff";
+import { challanIssueTexts } from "@/ui/lib/challan-issues";
+import { todayIso } from "@/ui/lib/date-iso";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
+import {
+  computeBoxMetrics,
+  sumBoxMetrics,
+  weightToSave,
+} from "@/ui/lib/weight-field";
+import {
+  JobWorkLotCard,
+  blankLot,
+  lotsByWorker,
+  lotsOfRejects,
+  savedLot,
+  type WorkerLots,
+} from "./job-work-lots";
 import "@/ui/styles/job-work.css";
-import "@/ui/styles/draft-forms.css";
 import "./job-lots.css";
 
-type LotDraft = {
-  key: string;
-  id?: string;
-  lotNo: string;
-  denier: string;
-  colorId: string | null;
-  colorLabel: string;
-  allocations: JobWorkAllocation[];
-  redyeOf: JobWorkRedyeRef[];
-  boxes: JobWorkBox[];
-  targetCones: number | null;
-  locked: boolean;
-};
-
-type WorkerChallanQueueItem = {
-  jobWorkerId: string | null;
-  jobWorkerName: string;
-  lots: LotDraft[];
-};
-
-function makeEmptyBox(cones = ""): JobWorkBox {
-  return {
-    key: randomId(),
-    boxNo: "",
-    cones,
-    grossKg: "",
-    packingTareKg: "",
-    skipTareIds: [],
-    packType: "box",
-  };
-}
-
-function makeEmptyLot(denier = ""): LotDraft {
-  return {
-    key: randomId(),
-    lotNo: "",
-    denier,
-    colorId: null,
-    colorLabel: "",
-    allocations: [],
-    redyeOf: [],
-    boxes: [makeEmptyBox()],
-    targetCones: null,
-    locked: false,
-  };
-}
-
-function lotTargetCones(
-  lot: Pick<LotDraft, "allocations" | "redyeOf">,
-): number | null {
-  if (lot.redyeOf.length) {
-    return lot.redyeOf.reduce((sum, ref) => sum + ref.cones, 0);
-  }
-  const hasAny = lot.allocations.some((alloc) => alloc.cones !== null);
-  if (!hasAny) return null;
-  return lot.allocations.reduce((sum, alloc) => sum + (alloc.cones ?? 0), 0);
-}
-
-function lotDraftFromRecord(
-  lot: JobWorkRecord["lots"][number],
-  state?: JobWorkLotStateRecord,
-): LotDraft {
-  return {
-    key: lot.key || randomId(),
-    id: lot.id,
-    lotNo: lot.lotNo,
-    denier: lot.denier,
-    colorId: lot.colorId,
-    colorLabel: lot.colorLabel,
-    allocations: lot.allocations,
-    redyeOf: lot.redyeOf,
-    boxes: lot.boxes.length
-      ? lot.boxes.map((box) => ({ ...box, key: box.key || randomId() }))
-      : [makeEmptyBox()],
-    targetCones: lotTargetCones(lot),
-    locked: Boolean(state && (state.hasReturn || state.redyedFromCones > 0)),
-  };
-}
-
-function lotDraftFromInput(lot: JobWorkLotInput): LotDraft {
-  return {
-    key: lot.key || randomId(),
-    id: lot.id,
-    lotNo: lot.lotNo,
-    denier: lot.denier,
-    colorId: lot.colorId,
-    colorLabel: lot.colorLabel,
-    allocations: lot.allocations,
-    redyeOf: lot.redyeOf,
-    boxes: lot.boxes.length
-      ? lot.boxes.map((box) => ({ ...box, key: box.key || randomId() }))
-      : [makeEmptyBox()],
-    targetCones: lotTargetCones(lot),
-    locked: false,
-  };
-}
-
-function remainingCones(progress: OrderRowItem["progress"]): number | null {
-  return progress.toSendCones;
-}
-
-function remainingKg(progress: OrderRowItem["progress"]): number | null {
-  return progress.toSendKg;
-}
-
-function buildQueueFromOrderRows(
-  rows: readonly OrderRowItem[],
-): WorkerChallanQueueItem[] {
-  const byWorker = new Map<
-    string,
-    { jobWorkerId: string | null; jobWorkerName: string; rows: OrderRowItem[] }
-  >();
-  for (const row of rows) {
-    const key = row.jobWorkerId ?? "__none__";
-    const group = byWorker.get(key) ?? {
-      jobWorkerId: row.jobWorkerId,
-      jobWorkerName: row.jobWorkerName ?? "",
-      rows: [],
-    };
-    group.rows.push(row);
-    byWorker.set(key, group);
-  }
-  return [...byWorker.values()].map((group) => {
-    const suggestedLots = lotsFromOrderRows(
-      group.rows.map((row) => ({
-        orderId: row.id,
-        orderNo: row.orderNo,
-        partyName: row.partyName,
-        denier: row.denier,
-        colorId: row.colorId,
-        colorLabel: row.colorName ?? "",
-        jobWorkerId: group.jobWorkerId,
-        targetCones: remainingCones(row.progress),
-        targetKg: remainingKg(row.progress),
-      })),
-    );
-    return {
-      jobWorkerId: group.jobWorkerId,
-      jobWorkerName: group.jobWorkerName,
-      lots: suggestedLots.map((suggested) => ({
-        key: randomId(),
-        lotNo: "",
-        denier: suggested.denier,
-        colorId: suggested.colorId,
-        colorLabel: suggested.colorLabel,
-        allocations: suggested.allocations,
-        redyeOf: [],
-        boxes: [
-          makeEmptyBox(
-            suggested.totalCones !== null && suggested.totalCones > 0
-              ? String(suggested.totalCones)
-              : "",
-          ),
-        ],
-        targetCones: suggested.totalCones,
-        locked: false,
-      })),
-    };
-  });
-}
-
-function buildLotCardsFromRedye(
-  selections: readonly RedyeSelection[],
-  rejects: Awaited<ReturnType<typeof listJobWorkRejects>>["rejects"],
-): {
-  jobWorkerId: string | null;
-  lots: LotDraft[];
-} {
-  const byLotId = new Map(
-    rejects.map((item) => [item.lotId.toLowerCase(), item]),
-  );
-  const picked = selections
-    .map((sel) => {
-      const item = byLotId.get(sel.lotId.toLowerCase());
-      if (!item) return null;
-      return {
-        item,
-        cones: Math.max(1, Math.min(sel.cones, item.availableCones)),
-      };
-    })
-    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
-  if (!picked.length) return { jobWorkerId: null, lots: [makeEmptyLot()] };
-
-  // Group rejects with the same denier and color into one combined lot.
-  const grouped = new Map<string, typeof picked>();
-  for (const entry of picked) {
-    const key = `${entry.item.denier.trim().toLowerCase()}|${entry.item.colorId ?? ""}`;
-    const list = grouped.get(key) ?? [];
-    list.push(entry);
-    grouped.set(key, list);
-  }
-  const firstWorker = picked[0].item.jobWorkerId;
-  const lots: LotDraft[] = [...grouped.values()].map((entries) => {
-    const first = entries[0].item;
-    const totalCones = entries.reduce((sum, entry) => sum + entry.cones, 0);
-    return {
-      key: randomId(),
-      lotNo: "",
-      denier: first.denier,
-      colorId: first.colorId,
-      colorLabel: first.colorLabel,
-      allocations: [],
-      redyeOf: entries.map((entry) => ({
-        lotId: entry.item.lotId,
-        lotNo: entry.item.lotNo,
-        cones: entry.cones,
-      })),
-      boxes: [makeEmptyBox(String(totalCones))],
-      targetCones: totalCones,
-      locked: false,
-    };
-  });
-  return { jobWorkerId: firstWorker, lots };
-}
-
-function ConesInputWithSuggestions({
-  value,
-  companyId,
-  denier,
-  workerId,
-  disabled,
-  ariaLabel,
-  ariaInvalid,
-  enterKeyHint,
-  onChange,
-  onKeyDown,
-  inputRef,
-}: BoxRowConesRenderProps & {
-  companyId: string;
-  denier: string;
-  workerId: string | null;
-}) {
-  const account = useAuth((state) => registerAccountKey(state.user));
-  const listId = useId();
-  const query = useQuery({
-    ...pastConesQuery(account, companyId, {
-      denier: denier.trim() || undefined,
-      worker: workerId ?? undefined,
-    }),
-    enabled: Boolean(account && companyId),
-  });
-  const suggestions = query.data?.cones ?? [];
-  return (
-    <>
-      <Input
-        ref={inputRef}
-        list={suggestions.length ? listId : undefined}
-        type="text"
-        inputMode="numeric"
-        enterKeyHint={enterKeyHint}
-        value={value}
-        disabled={disabled}
-        aria-label={ariaLabel}
-        aria-invalid={ariaInvalid || undefined}
-        className="br-input-num"
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      {suggestions.length > 0 && (
-        <datalist id={listId}>
-          {suggestions.map((count) => (
-            <option key={count} value={String(count)} />
-          ))}
-        </datalist>
-      )}
-    </>
-  );
-}
+const FORM_ID = "job-work-form-fields";
 
 export function JobWorkForm({
   companyId,
@@ -396,8 +108,10 @@ export function JobWorkForm({
   onSwitchType,
 }: {
   companyId: string;
+  /** The saved record being edited. */
   initialRecord?: JobWorkRecord | null;
   lotStates?: readonly JobWorkLotStateRecord[];
+  /** The draft being continued. */
   draft?: ChallanDraftRecord | null;
   orderRowIds?: readonly string[];
   redyeSelections?: readonly RedyeSelection[];
@@ -410,60 +124,64 @@ export function JobWorkForm({
   onSwitchType?: (typeId: string) => void;
 }) {
   const phone = useFormFactor();
-  const account = useAuth((state) => registerAccountKey(state.user));
-  const parties = useMasters((state) => state.parties);
-  const qualities = useMasters((state) => state.qualities);
-  const operationSave = useOperationSave("job_work");
-  const { save, locked, recovery } = operationSave;
-  const [draftSaving, setDraftSaving] = useState(false);
-  const [saveDraftOnce] = useState(createSaveOnce);
-  usePendingSaveGuard(draftSaving);
+  const formRef = useRef<HTMLFormElement>(null);
+  const operation = useOperationSave("job_work");
+  const { save, locked, recovery } = operation;
+  const drafting = useDraftSave(companyId, draft);
+  const busy = locked || drafting.saving;
 
-  const colorsQuery = useQuery({
-    ...masterListQuery(account, "color"),
-    enabled: Boolean(account),
+  const saved = draft ?? initialRecord;
+  const [date, setDate] = useState(saved?.date || todayIso());
+  const [invalidDate, setInvalidDate] = useState(false);
+  const [remarks, setRemarks] = useState(saved?.remarks ?? "");
+  const [reason, setReason] = useState("");
+  const [makeChallan, setMakeChallan] = useState(saved?.makeChallan ?? true);
+  const [typeId, setTypeId] = useState(saved ? saved.typeId : startTypeId);
+  const [errors, setErrors] = useState<HeadErrors>({});
+
+  const yarn = useBoxGroups(
+    formRef,
+    () =>
+      saved?.lots.length
+        ? saved.lots.map((lot) => {
+            const state = lotStates.find((entry) => entry.id === lot.id);
+            return savedLot(
+              lot,
+              Boolean(state?.hasReturn || state?.redyedFromCones),
+            );
+          })
+        : [blankLot()],
+    blankLot,
+    saved?.tareItems ?? [],
+  );
+  const { groups: lots, setGroups: setLots, tareItems, edits } = yarn;
+
+  const masters = useEntryMasters({
+    parties: saved?.jobWorkerId
+      ? [{ id: saved.jobWorkerId, name: saved.jobWorkerName || "Job worker" }]
+      : [],
+    colors: lots.flatMap(({ colorId, colorLabel }) =>
+      colorId ? [{ id: colorId, name: colorLabel }] : [],
+    ),
   });
-  const partyMastersQuery = useQuery({
-    ...masterListQuery(account, "party"),
-    enabled: Boolean(account),
-  });
+  const { account } = masters;
+  const [savedAddress] = useState(
+    () =>
+      saved && {
+        partyId: saved.jobWorkerId,
+        addressId: saved.deliveryLocationId,
+        address: saved.deliveryLocationLabel,
+      },
+  );
+  const address = usePartyAddress(
+    masters.partyRecords,
+    masters.partiesReady,
+    savedAddress,
+  );
+  const { partyId: jobWorkerId } = address;
+  const tareOptions = useTareOptions();
 
-  const isEditing = Boolean(initialRecord);
-  const isDraft = Boolean(draft && !initialRecord);
-  const hasOrderRowsPrefill = !isEditing && !isDraft && orderRowIds.length > 0;
-  const hasRedyePrefill =
-    !isEditing &&
-    !isDraft &&
-    !hasOrderRowsPrefill &&
-    redyeSelections.length > 0;
-
-  const [prefillLoading, setPrefillLoading] = useState(
-    hasOrderRowsPrefill || hasRedyePrefill,
-  );
-  const [prefillError, setPrefillError] = useState<string | null>(null);
-  const [queue, setQueue] = useState<WorkerChallanQueueItem[]>([]);
-  const [queueIndex, setQueueIndex] = useState(0);
-
-  const [date, setDate] = useState(
-    draft?.date || initialRecord?.date || todayIso(),
-  );
-  const [jobWorkerId, setJobWorkerId] = useState<string | null>(
-    draft?.jobWorkerId ?? initialRecord?.jobWorkerId ?? null,
-  );
-  const [deliveryLocationId, setDeliveryLocationId] = useState<string | null>(
-    draft?.deliveryLocationId ?? initialRecord?.deliveryLocationId ?? null,
-  );
-  const [remarks, setRemarks] = useState(
-    draft?.remarks ?? initialRecord?.remarks ?? "",
-  );
-  const [makeChallan, setMakeChallan] = useState<boolean>(
-    draft?.makeChallan ?? initialRecord?.makeChallan ?? true,
-  );
-  const [typeId, setTypeId] = useState<string | null>(
-    draft ? draft.typeId : (initialRecord?.typeId ?? startTypeId),
-  );
-  const [typeError, setTypeError] = useState<string>();
-  const { query: typeChoicesQuery, types: allTypes } = useChallanTypeChoices(
+  const { query: typeChoices, types: allTypes } = useChallanTypeChoices(
     companyId,
     date,
   );
@@ -475,678 +193,236 @@ export function JobWorkForm({
     [allTypes, onSwitchType],
   );
   const chosenType = types.find((type) => type.id === typeId) ?? null;
-  const [reason, setReason] = useState("");
-  const [lots, setLots] = useState<LotDraft[]>(() => {
-    if (initialRecord) {
-      const stateById = new Map(lotStates.map((s) => [s.id, s]));
-      return initialRecord.lots.map((lot) =>
-        lotDraftFromRecord(lot, stateById.get(lot.id)),
-      );
-    }
-    if (draft?.lots.length) {
-      return draft.lots.map(lotDraftFromInput);
-    }
-    return [makeEmptyLot()];
-  });
-
-  const tareOptions = useTareOptions();
-  const [tareItems, setTareItems] = useState<TareItemSnapshot[]>(
-    () => draft?.tareItems ?? initialRecord?.tareItems ?? [],
-  );
-  const patchSkips = useCallback(
-    (change: Parameters<typeof patchTareSkips>[1]) =>
-      setLots((current) =>
-        current.map((lot) => ({
-          ...lot,
-          boxes: patchTareSkips(lot.boxes, change),
-        })),
-      ),
-    [],
-  );
-
-  const nextNumbersQuery = useQuery({
+  const nextNumbers = useQuery({
     ...nextJobWorkNumbersQuery(account, companyId),
     enabled: Boolean(account && companyId),
-  });
+  }).data;
 
-  const nextLotNum = nextNumbersQuery.data?.lot;
-  const nextBoxNum = nextNumbersQuery.data?.jobBox;
+  // What the form was opened with: ticked orders, or rejects to send again.
+  const fromOrders = !saved && orderRowIds.length > 0;
+  const fromRejects = !saved && !fromOrders && redyeSelections.length > 0;
+  const [loading, setLoading] = useState(fromOrders || fromRejects);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [queue, setQueue] = useState<WorkerLots[]>([]);
+  const [queueIndex, setQueueIndex] = useState(0);
+  const [baseline, setBaseline] = useState<unknown[] | null>(null);
 
-  // Compute automatic lot and box number previews once server numbers arrive.
-  const autoNumbers = useMemo(() => {
-    const lotPreviews = new Map<string, string>();
-    const boxPreviews = new Map<string, string>();
-    let lotCursor = nextLotNum;
-    let boxCursor = nextBoxNum;
-    for (const lot of lots) {
-      if (lot.lotNo.trim()) {
-        lotPreviews.set(lot.key, lot.lotNo.trim());
-      } else if (lotCursor !== undefined) {
-        lotPreviews.set(lot.key, String(lotCursor));
-        lotCursor += 1;
-      }
-      for (const box of lot.boxes) {
-        if (box.boxNo.trim()) {
-          boxPreviews.set(box.key, box.boxNo.trim());
-        } else if (boxCursor !== undefined) {
-          boxPreviews.set(box.key, String(boxCursor));
-          boxCursor += 1;
-        }
-      }
-    }
-    return { lotPreviews, boxPreviews };
-  }, [lots, nextLotNum, nextBoxNum]);
-
-  const printAfterSaveRef = useRef(false);
-  const pendingDefaultWorkerRef = useRef<string | null>(null);
-  const boxRowsRefs = useRef(new Map<string, BoxRowsHandle>());
-  const pendingFocusBoxRef = useRef<{ lotKey: string; boxKey: string } | null>(
-    null,
-  );
-  const prefillBaselineRef = useRef(false);
-
-  const selectedWorkerRecord = useMemo(
-    () =>
-      (partyMastersQuery.data?.records ?? []).find(
-        (record) => record.kind === "party" && record.id === jobWorkerId,
-      ),
-    [partyMastersQuery.data, jobWorkerId],
-  );
-
+  /** Starts the challan of one job worker. */
+  const openWorker = (worker: WorkerLots) => {
+    address.choose(worker.jobWorkerId);
+    yarn.changeTareItems([]);
+    setLots(worker.lots);
+    setRemarks("");
+    setErrors({});
+    setBaseline(null);
+  };
   useEffect(() => {
-    const waiting = pendingDefaultWorkerRef.current;
-    if (!waiting || waiting !== jobWorkerId) return;
-    if (selectedWorkerRecord?.kind !== "party") return;
-    pendingDefaultWorkerRef.current = null;
-    setDeliveryLocationId(selectedWorkerRecord.locations[0]?.id ?? null);
-  }, [jobWorkerId, selectedWorkerRecord]);
-
-  // Focus newly added box's gross weight field automatically.
-  useEffect(() => {
-    const pending = pendingFocusBoxRef.current;
-    if (!pending) return;
-    const handle = boxRowsRefs.current.get(pending.lotKey);
-    if (!handle) return;
-    pendingFocusBoxRef.current = null;
-    handle.focusField(pending.boxKey, "grossKg");
-  }, [lots]);
-
-  // Load `rows=` or `redye=` prefill once on mount.
-  const rowIdsKey = orderRowIds.join(",");
-  const redyeKey = redyeSelections
-    .map((s) => `${s.lotId}:${s.cones}`)
-    .join(",");
-
-  useEffect(() => {
-    if (!hasOrderRowsPrefill && !hasRedyePrefill) return;
-    if (!account || !companyId) return;
+    if (!loading) return;
     const controller = new AbortController();
-    setPrefillLoading(true);
-    setPrefillError(null);
-
-    if (hasOrderRowsPrefill) {
-      void Promise.all([
-        loadOrderRowsByIds(companyId, orderRowIds, controller.signal),
-        appQueryClient
-          .ensureQueryData(masterListQuery(account, "party"))
-          .catch(() => undefined),
-        appQueryClient
-          .ensureQueryData(nextJobWorkNumbersQuery(account, companyId))
-          .catch(() => undefined),
-      ])
-        .then(([rows, partyData]) => {
-          if (controller.signal.aborted) return;
-          if (!rows.length) {
-            setPrefillError("No matching orders were found.");
-            setPrefillLoading(false);
-            return;
-          }
-          const builtQueue = buildQueueFromOrderRows(rows);
-          setQueue(builtQueue);
-          setQueueIndex(0);
-          const first = builtQueue[0];
-          if (first) {
-            setJobWorkerId(first.jobWorkerId);
-            const workerRecord = first.jobWorkerId
-              ? partyData?.records.find(
-                  (rec) => rec.kind === "party" && rec.id === first.jobWorkerId,
-                )
-              : undefined;
-            if (workerRecord?.kind === "party") {
-              pendingDefaultWorkerRef.current = null;
-              setDeliveryLocationId(workerRecord.locations[0]?.id ?? null);
-            } else if (first.jobWorkerId) {
-              pendingDefaultWorkerRef.current = first.jobWorkerId;
-            }
-            setLots(first.lots);
-          }
-          prefillBaselineRef.current = true;
-          setPrefillLoading(false);
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          setPrefillError(friendlyError(error, "Could not load orders."));
-          setPrefillLoading(false);
-        });
-    } else if (hasRedyePrefill) {
-      void Promise.all([
-        listJobWorkRejects(companyId, controller.signal),
-        appQueryClient
-          .ensureQueryData(masterListQuery(account, "party"))
-          .catch(() => undefined),
-        appQueryClient
-          .ensureQueryData(nextJobWorkNumbersQuery(account, companyId))
-          .catch(() => undefined),
-      ])
-        .then(([res, partyData]) => {
-          if (controller.signal.aborted) return;
-          const built = buildLotCardsFromRedye(redyeSelections, res.rejects);
-          setJobWorkerId(built.jobWorkerId);
-          const workerRecord = built.jobWorkerId
-            ? partyData?.records.find(
-                (rec) => rec.kind === "party" && rec.id === built.jobWorkerId,
-              )
-            : undefined;
-          if (workerRecord?.kind === "party") {
-            pendingDefaultWorkerRef.current = null;
-            setDeliveryLocationId(workerRecord.locations[0]?.id ?? null);
-          } else if (built.jobWorkerId) {
-            pendingDefaultWorkerRef.current = built.jobWorkerId;
-          }
-          setLots(built.lots);
-          prefillBaselineRef.current = true;
-          setPrefillLoading(false);
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          setPrefillError(
-            friendlyError(error, "Could not load rejected cones."),
+    const { signal } = controller;
+    void (
+      fromOrders
+        ? loadOrderRowsByIds(companyId, orderRowIds, signal).then(lotsByWorker)
+        : listJobWorkRejects(companyId, signal).then(({ rejects }) =>
+            lotsOfRejects(redyeSelections, rejects),
+          )
+    )
+      .then((workers) => {
+        if (signal.aborted) return;
+        const [first] = workers;
+        if (!first) {
+          setLoadError(
+            fromOrders
+              ? "No matching orders were found."
+              : "These rejected cones are no longer available.",
           );
-          setPrefillLoading(false);
-        });
-    }
-
+          return;
+        }
+        setQueue(workers);
+        openWorker(first);
+      })
+      .catch((error: unknown) => {
+        if (!signal.aborted)
+          setLoadError(friendlyError(error, "Could not load the yarn."));
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
     return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by serialized ids
-  }, [
-    account,
-    companyId,
-    hasOrderRowsPrefill,
-    hasRedyePrefill,
-    rowIdsKey,
-    redyeKey,
-  ]);
-
-  const jobWorkerOptions = useMemo<PickerOption[]>(() => {
-    const opts = [...parties]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((party) => ({ id: party.id, name: party.name }));
-    const savedId = draft?.jobWorkerId ?? initialRecord?.jobWorkerId;
-    const savedName = draft?.jobWorkerName ?? initialRecord?.jobWorkerName;
-    if (savedId && !opts.some((opt) => opt.id === savedId)) {
-      opts.unshift({ id: savedId, name: savedName || "Job worker" });
-    }
-    return opts;
-  }, [parties, draft?.jobWorkerId, draft?.jobWorkerName, initialRecord]);
-
-  const qualityOptions = useMemo<PickerOption[]>(
-    () => qualityPickerOptions(qualities),
-    [qualities],
-  );
-
-  const colorOptions = useMemo<PickerOption[]>(() => {
-    const opts = colorPickerOptions(colorsQuery.data?.records);
-    for (const lot of lots) {
-      if (
-        lot.colorId &&
-        lot.colorLabel &&
-        !opts.some((opt) => opt.id === lot.colorId)
-      ) {
-        opts.unshift({ id: lot.colorId, name: lot.colorLabel });
-      }
-    }
-    return opts;
-  }, [colorsQuery.data, lots]);
-
-  const colorNameById = useMemo(
-    () => new Map(colorOptions.map((opt) => [opt.id, opt.name])),
-    [colorOptions],
-  );
-
-  const workerLocations = useMemo<AddressOption[]>(() => {
-    const opts: AddressOption[] =
-      selectedWorkerRecord?.kind === "party"
-        ? [...selectedWorkerRecord.locations]
-        : [];
-    const savedLocId =
-      draft?.deliveryLocationId ?? initialRecord?.deliveryLocationId;
-    const savedLocLabel =
-      draft?.deliveryLocationLabel ?? initialRecord?.deliveryLocationLabel;
-    const savedWorkerId = draft?.jobWorkerId ?? initialRecord?.jobWorkerId;
-    if (
-      savedLocId &&
-      jobWorkerId === savedWorkerId &&
-      savedLocLabel &&
-      !opts.some((loc) => loc.id === savedLocId)
-    ) {
-      opts.unshift({ id: savedLocId, address: savedLocLabel });
-    }
-    return opts;
-  }, [
-    selectedWorkerRecord,
-    draft?.deliveryLocationId,
-    draft?.deliveryLocationLabel,
-    draft?.jobWorkerId,
-    initialRecord,
-    jobWorkerId,
-  ]);
-
-  const activeLocationId =
-    !partyMastersQuery.isSuccess ||
-    (deliveryLocationId !== null &&
-      workerLocations.some((loc) => loc.id === deliveryLocationId))
-      ? deliveryLocationId
-      : null;
-
-  const locationLabel =
-    workerLocations.find((loc) => loc.id === activeLocationId)?.address ??
-    (activeLocationId !== null &&
-    activeLocationId ===
-      (draft?.deliveryLocationId ?? initialRecord?.deliveryLocationId)
-      ? (draft?.deliveryLocationLabel ??
-        initialRecord?.deliveryLocationLabel ??
-        "")
-      : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each try
+  }, [attempt]);
 
   const savedNo = initialRecord?.challanNo ?? null;
-  const titleLead = savedNo
-    ? undefined
-    : isEditing
-      ? "Edit job work"
-      : hasRedyePrefill
-        ? "Send for re-dyeing"
-        : "New challan";
   const saveLatest = useRef<(print: boolean) => void>(() => {});
   const number = useChallanNumber({
     companyId,
     // A draft has no number until it is saved as a challan.
-    type: isDraft || !makeChallan ? null : chosenType,
+    type: draft || !makeChallan ? null : chosenType,
     typeKey: makeChallan ? typeId : NO_CHALLAN,
     date,
     saved: initialRecord,
     part: savedNo ? "head" : "which",
-    disabled: locked || draftSaving,
+    disabled: busy,
     onResume: (print) => saveLatest.current(print),
   });
 
-  const snapshot = useMemo(
-    () => [
-      date,
-      jobWorkerId,
-      activeLocationId,
-      remarks,
-      makeChallan,
-      typeId,
-      lots,
-      tareItems,
-      reason,
-      number.typed,
-    ],
-    [
-      date,
-      jobWorkerId,
-      activeLocationId,
-      remarks,
-      makeChallan,
-      typeId,
-      lots,
-      tareItems,
-      reason,
-      number.typed,
-    ],
+  const snapshot = [
+    date,
+    address.chosen,
+    remarks,
+    makeChallan,
+    typeId,
+    lots,
+    tareItems,
+    reason,
+    number.typed,
+  ];
+  if (baseline === null && !loading) setBaseline(snapshot);
+  const dirty = baseline !== null && isSnapshotDirty(baseline, snapshot);
+  const leave = useCleanLeave(dirty || busy, () => setBaseline(snapshot));
+  const { requestBack, confirmLeave, dialog } = useDiscardGuard(dirty, () =>
+    leave(onBack),
   );
-  const [baseline, setBaseline] = useState(snapshot);
-  useEffect(() => {
-    if (!prefillBaselineRef.current) return;
-    prefillBaselineRef.current = false;
-    setBaseline(snapshot);
-  }, [snapshot]);
-
-  const dirty = !prefillLoading && isSnapshotDirty(baseline, snapshot);
-  const leave = useCleanLeave(
-    dirty || draftSaving || locked,
-    useCallback(() => setBaseline(snapshot), [snapshot]),
-  );
-  const {
-    requestBack,
-    confirmLeave,
-    dialog: discardDialog,
-  } = useDiscardGuard(dirty, () => leave(onBack));
 
   const chooseType = (next: string) => {
-    if (next === NO_CHALLAN) {
-      setMakeChallan(false);
-      setTypeError(undefined);
-      return;
-    }
     const picked = types.find((type) => type.id === next);
     if (picked && picked.challanType !== "job_work") {
       confirmLeave(() => leave(() => onSwitchType?.(next)));
       return;
     }
-    setMakeChallan(true);
-    setTypeId(next);
-    setTypeError(undefined);
+    setMakeChallan(next !== NO_CHALLAN);
+    if (next !== NO_CHALLAN) setTypeId(next);
+    setErrors((current) => ({ ...current, type: undefined }));
   };
 
-  const updateLot = useCallback((lotKey: string, patch: Partial<LotDraft>) => {
-    setLots((current) =>
-      current.map((lot) => (lot.key === lotKey ? { ...lot, ...patch } : lot)),
+  /** Goes on to the next job worker of the orders; false after the last. */
+  const openNextWorker = (done: string): boolean => {
+    const next = queue[queueIndex + 1];
+    if (!next) return false;
+    toast.success(`${done} ${queueIndex + 1} of ${queue.length}`, {
+      description: "Now the next job worker.",
+    });
+    setQueueIndex(queueIndex + 1);
+    openWorker(next);
+    number.reset();
+    return true;
+  };
+
+  /** The record as it is sent, as a draft or to be saved. */
+  const fields = () => ({
+    companyId,
+    date,
+    jobWorkerId,
+    jobWorkerName: masters.partyName(jobWorkerId),
+    deliveryLocationId: address.addressId,
+    deliveryLocationLabel: address.address,
+    remarks: remarks.trim(),
+    makeChallan,
+    typeId: makeChallan ? typeId : null,
+    tareItems,
+    lots: lots.map(({ locked: _form, ...lot }) => ({
+      ...lot,
+      colorLabel:
+        colorNameOf(masters.yarn.colorOptions, lot.colorId) ||
+        (lot.colorId ? lot.colorLabel : ""),
+    })),
+  });
+
+  const saveDraft = () =>
+    drafting.save(
+      {
+        ...fields(),
+        challanType: "job_work",
+        typeName: makeChallan ? (chosenType?.name ?? "") : "",
+        rows: [],
+      },
+      (made) => {
+        if (!openNextWorker("Draft saved for")) leave(() => onSaved(made.id));
+      },
     );
-  }, []);
 
-  const removeLot = useCallback((lotKey: string) => {
-    setLots((current) => current.filter((lot) => lot.key !== lotKey));
-  }, []);
-
-  const addBox = useCallback(
-    (lotKey: string, copyFrom?: Pick<JobWorkBox, "cones" | "packType">) => {
-      const newBoxKey = randomId();
-      pendingFocusBoxRef.current = { lotKey, boxKey: newBoxKey };
-      setLots((current) =>
-        current.map((lot) => {
-          if (lot.key !== lotKey) return lot;
-          const last = copyFrom ?? lot.boxes.at(-1);
-          return {
-            ...lot,
-            boxes: [
-              ...lot.boxes,
-              {
-                key: newBoxKey,
-                boxNo: "",
-                cones: last?.cones ?? "",
-                grossKg: "",
-                packingTareKg: "",
-                skipTareIds: [],
-                packType: last?.packType ?? "box",
-              },
-            ],
-          };
-        }),
-      );
-    },
-    [],
-  );
-
-  const updateBox = useCallback(
-    (lotKey: string, boxKey: string, patch: Partial<JobWorkBox>) => {
-      setLots((current) =>
-        current.map((lot) => {
-          if (lot.key !== lotKey) return lot;
-          return {
-            ...lot,
-            boxes: lot.boxes.map((box) =>
-              box.key === boxKey ? { ...box, ...patch } : box,
-            ),
-          };
-        }),
-      );
-    },
-    [],
-  );
-
-  const removeBox = useCallback((lotKey: string, boxKey: string) => {
-    setLots((current) =>
-      current.map((lot) => {
-        if (lot.key !== lotKey) return lot;
-        if (lot.boxes.length <= 1) return lot;
-        return { ...lot, boxes: lot.boxes.filter((box) => box.key !== boxKey) };
-      }),
-    );
-  }, []);
-
-  const buildFields = useCallback((): JobWorkFields | null => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      notifyFormErrors("Choose a valid date.");
-      return null;
-    }
-    if (makeChallan && !initialRecord?.challanNo && !chosenType) {
-      setTypeError("Choose a challan type.");
-      notifyFormErrors("Choose a challan type.");
-      return null;
-    }
-    if (!jobWorkerId) {
-      notifyFormErrors("Choose a job worker.");
-      return null;
-    }
-    const jobWorkerName =
-      parties.find((p) => p.id === jobWorkerId)?.name ??
-      draft?.jobWorkerName ??
-      initialRecord?.jobWorkerName ??
-      "";
-    const parsed = jobWorkFieldsSchema.safeParse({
-      companyId,
+  const handleSubmit = (wantsPrint: boolean) => {
+    if (busy || number.holdSave(wantsPrint)) return;
+    const print = wantsPrint && makeChallan;
+    const head = headErrors({
+      needsType: makeChallan && !savedNo && !chosenType,
       date,
-      jobWorkerId,
-      jobWorkerName,
-      deliveryLocationId: activeLocationId,
-      deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
-      remarks: remarks.trim(),
-      makeChallan,
-      typeId: makeChallan ? typeId : null,
-      tareItems,
-      lots: lots.map((lot) => ({
-        key: lot.key,
-        ...(lot.id ? { id: lot.id } : {}),
-        lotNo: lot.lotNo.trim(),
-        denier: lot.denier.trim(),
-        colorId: lot.colorId,
-        colorLabel: lot.colorId
-          ? (colorNameById.get(lot.colorId) ?? lot.colorLabel)
-          : "",
-        allocations: lot.allocations,
-        redyeOf: lot.redyeOf,
+      invalidDate,
+      partyId: jobWorkerId,
+      party: "Job worker",
+    });
+    setErrors(head);
+    if (
+      notifyFormErrors([
+        ...Object.values(head),
+        ...yarn.check(lots, "optional"),
+      ])
+    ) {
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
+    const sent = fields();
+    const parsed = jobWorkFieldsSchema.safeParse({
+      ...sent,
+      lots: sent.lots.map((lot) => ({
+        ...lot,
         boxes: lot.boxes.map((box) => ({
-          key: box.key,
-          boxNo: box.boxNo.trim(),
-          cones: box.cones.trim(),
-          grossKg: box.grossKg.trim(),
-          packingTareKg: box.packingTareKg.trim(),
-          skipTareIds: box.skipTareIds,
-          packType: box.packType,
+          ...box,
+          grossKg: weightToSave(box.grossKg),
+          packingTareKg: weightToSave(box.packingTareKg),
         })),
       })),
     });
     if (!parsed.success) {
-      notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
-      return null;
-    }
-    return parsed.data;
-  }, [
-    date,
-    jobWorkerId,
-    parties,
-    draft?.jobWorkerName,
-    initialRecord?.jobWorkerName,
-    companyId,
-    activeLocationId,
-    locationLabel,
-    remarks,
-    makeChallan,
-    typeId,
-    chosenType,
-    initialRecord?.challanNo,
-    lots,
-    tareItems,
-    colorNameById,
-  ]);
-
-  const handleSaveDraft = () => {
-    if (locked || draftSaving) return;
-    const jobWorkerName =
-      parties.find((p) => p.id === jobWorkerId)?.name ??
-      draft?.jobWorkerName ??
-      initialRecord?.jobWorkerName ??
-      "";
-    const parsed = challanDraftFieldsSchema.safeParse({
-      companyId,
-      challanType: "job_work",
-      date,
-      jobWorkerId,
-      jobWorkerName,
-      deliveryLocationId: activeLocationId,
-      deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
-      remarks: remarks.trim(),
-      makeChallan,
-      typeId: makeChallan ? typeId : null,
-      typeName: makeChallan ? (chosenType?.name ?? "") : "",
-      tareItems,
-      lots: lots.map((lot) => ({
-        key: lot.key,
-        lotNo: lot.lotNo.trim(),
-        denier: lot.denier.trim(),
-        colorId: lot.colorId,
-        colorLabel: lot.colorId
-          ? (colorNameById.get(lot.colorId) ?? lot.colorLabel)
-          : "",
-        allocations: lot.allocations,
-        redyeOf: lot.redyeOf,
-        boxes: lot.boxes,
-      })),
-      rows: [],
-    });
-    if (!parsed.success) {
-      notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
+      notifyFormErrors(challanIssueTexts(parsed.error.issues));
       return;
     }
-    setDraftSaving(true);
-    void saveDraftOnce((reference) =>
-      saveChallanDraft(
-        companyId,
-        { fields: parsed.data, revision: draft?.revision ?? null },
-        draft?.id ?? null,
-        reference,
-      ),
-    )
-      .then((saved) => {
-        storeChallanDraft(companyId, saved.draft);
-        toast.success("Draft saved", {
-          description: "Find it in Challans, under Drafts.",
-        });
-        void invalidateFlowQueries(companyId);
-        leave(() => onSaved(saved.draft.id));
-      })
-      .catch((error: unknown) => {
-        toast.error("Could not save the draft", {
-          description: friendlyError(error),
-        });
-      })
-      .finally(() => setDraftSaving(false));
-  };
-
-  const handleSubmit = (shouldPrint: boolean) => {
-    if (locked || draftSaving) return;
-    if (number.holdSave(shouldPrint)) return;
-    printAfterSaveRef.current = shouldPrint && makeChallan;
-    const fields = buildFields();
-    if (!fields) {
-      printAfterSaveRef.current = false;
-      return;
-    }
-
-    const doPrint = printAfterSaveRef.current;
-    printAfterSaveRef.current = false;
-    const savedIdRef = { current: "" };
-    const payload = {
-      revision: initialRecord?.revision ?? null,
-      reason: reason.trim(),
-      ...(number.typed ? { typedNumber: number.typed } : {}),
-      ...(draft?.id ? { draftId: draft.id } : {}),
-      fields,
-    };
-
+    let savedId = "";
     save(
-      payload,
+      {
+        revision: initialRecord?.revision ?? null,
+        reason: reason.trim(),
+        ...(number.typed ? { typedNumber: number.typed } : {}),
+        ...(draft ? { draftId: draft.id } : {}),
+        fields: parsed.data,
+      },
       async (body, reference) => {
-        const res = await saveJobWorkRecord(
+        const written = await saveJobWorkRecord(
           body,
           initialRecord?.id ?? null,
           reference,
         );
-        savedIdRef.current = res.id;
-        return res;
+        savedId = written.id;
+        return written;
       },
       () => {
-        const savedId = savedIdRef.current;
         void invalidateFlowQueries(companyId);
-        // The Challans list and the next number both changed.
         if (makeChallan && chosenType)
           rememberChallanType(companyId, chosenType);
-
-        if (doPrint && savedId) {
-          if (onPrintSaved) {
-            onPrintSaved(savedId);
-          } else {
-            void import("@kataria-syntex/app-core/job-work-flow")
-              .then(({ readJobWorkRecord }) =>
-                readJobWorkRecord(companyId, savedId),
-              )
-              .then((detail) => printJobWorkRecord(detail.record))
-              .catch((error: unknown) => {
-                toast.error("Saved, but not printed", {
-                  description: friendlyError(error),
-                });
+        if (print && onPrintSaved) onPrintSaved(savedId);
+        else if (print)
+          void readJobWorkRecord(companyId, savedId)
+            .then((detail) => printJobWorkRecord(detail.record))
+            .catch((error: unknown) => {
+              toast.error("Saved, but not printed", {
+                description: friendlyError(error),
               });
-          }
-        }
-
-        // Advance queue when sending rows across multiple job workers.
-        if (queue.length > 1 && queueIndex < queue.length - 1) {
-          const nextIndex = queueIndex + 1;
-          const nextItem = queue[nextIndex];
-          toast.success(`Saved ${queueIndex + 1} of ${queue.length}`, {
-            description: "Now the next job worker.",
-          });
-          setQueueIndex(nextIndex);
-          setJobWorkerId(nextItem.jobWorkerId);
-          const nextWorkerRecord = nextItem.jobWorkerId
-            ? partyMastersQuery.data?.records.find(
-                (rec) =>
-                  rec.kind === "party" && rec.id === nextItem.jobWorkerId,
-              )
-            : undefined;
-          if (nextWorkerRecord?.kind === "party") {
-            pendingDefaultWorkerRef.current = null;
-            setDeliveryLocationId(nextWorkerRecord.locations[0]?.id ?? null);
-          } else if (nextItem.jobWorkerId) {
-            pendingDefaultWorkerRef.current = nextItem.jobWorkerId;
-          } else {
-            setDeliveryLocationId(null);
-          }
-          setLots(nextItem.lots);
-          setTareItems([]);
-          setRemarks("");
-          number.reset();
-          prefillBaselineRef.current = true;
-          return;
-        }
-
+            });
+        if (openNextWorker("Saved")) return;
         toast.success(
-          isEditing
+          initialRecord
             ? "Job work updated"
             : makeChallan
               ? "Challan saved"
               : "Job work saved",
-          {
-            ...(isEditing || makeChallan
-              ? {}
-              : { description: "No challan was made." }),
-          },
+          initialRecord || makeChallan
+            ? {}
+            : { description: "No challan was made." },
         );
-        const savedTypeId = makeChallan
-          ? (chosenType?.id ?? initialRecord?.typeId ?? undefined)
-          : undefined;
-        leave(() => onSaved(savedId, savedTypeId));
+        leave(() =>
+          onSaved(savedId, makeChallan ? (typeId ?? undefined) : undefined),
+        );
       },
       number.refused,
     );
@@ -1154,35 +430,27 @@ export function JobWorkForm({
   useLayoutEffect(() => {
     saveLatest.current = handleSubmit;
   });
-
-  const weights = sumBoxMetrics(
-    lots.flatMap((lot) =>
-      lot.boxes.map((box) => computeBoxMetrics(box, tareItems)),
-    ),
-  );
-
-  const title = isDraft
-    ? "Edit job work draft"
-    : titleLead === undefined
-      ? slashTitle(number.shown ?? savedNo ?? "", "Edit")
-      : titleLead === "New challan"
-        ? slashTitle(
-            titleLead,
-            makeChallan ? (number.shown ?? "…") : "No number",
-          )
-        : slashTitle(titleLead, makeChallan ? number.shown : null);
+  useEnterToNext(formRef);
 
   const remarksId = useId();
   const reasonId = useId();
+  const title = draft
+    ? "Edit job work draft"
+    : savedNo
+      ? slashTitle(number.shown ?? savedNo, "Edit")
+      : initialRecord
+        ? slashTitle("Edit job work", makeChallan ? number.shown : null)
+        : fromRejects
+          ? slashTitle("Send for re-dyeing", makeChallan ? number.shown : null)
+          : slashTitle(
+              "New challan",
+              makeChallan ? (number.shown ?? "…") : "No number",
+            );
 
-  const waitingForDraftType = Boolean(
-    isDraft &&
-    makeChallan &&
-    typeId &&
-    !chosenType &&
-    typeChoicesQuery.isPending,
+  const waitingForType = Boolean(
+    draft && makeChallan && typeId && !chosenType && typeChoices.isPending,
   );
-  if ((prefillLoading && !prefillError) || waitingForDraftType) {
+  if (loading || waitingForType)
     return (
       <FormLayerSkeleton
         form="jobWork"
@@ -1192,43 +460,51 @@ export function JobWorkForm({
         onBack={requestBack}
       />
     );
-  }
-
-  const actions = (
-    <>
-      {!isEditing && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={locked || draftSaving || prefillLoading}
-          onClick={handleSaveDraft}
+  if (loadError)
+    return (
+      <WorkPage id="job-work-form" width="wide" title={title} onBack={onBack}>
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoadError(null);
+                setLoading(true);
+                setAttempt((current) => current + 1);
+              }}
+            >
+              Try again
+            </Button>
+          }
         >
-          Save draft
-        </Button>
-      )}
-      {makeChallan && (
-        <LoadingButton
-          type="button"
-          variant="outline"
-          loading={locked}
-          disabled={draftSaving || prefillLoading}
-          onClick={() => void handleSubmit(true)}
-        >
-          <Printer aria-hidden />
-          Save &amp; print
-        </LoadingButton>
-      )}
-      <LoadingButton
-        type="button"
-        loading={locked}
-        disabled={draftSaving || prefillLoading}
-        onClick={() => void handleSubmit(false)}
-      >
-        {isEditing ? "Save changes" : makeChallan ? "Save challan" : "Save"}
-      </LoadingButton>
-    </>
-  );
+          {loadError}
+        </ScreenNotice>
+      </WorkPage>
+    );
 
+  const numbers = groupNumbers(lots, nextNumbers?.lot, nextNumbers?.jobBox);
+  const cards = lots.map((lot, index) => (
+    <JobWorkLotCard
+      key={lot.key}
+      account={account}
+      companyId={companyId}
+      workerId={jobWorkerId}
+      group={lot}
+      index={index}
+      removable={lots.length > 1}
+      phone={phone}
+      disabled={busy}
+      options={masters.yarn}
+      tareItems={tareItems}
+      errors={yarn.errors}
+      autoLot={numbers[index].lot}
+      firstBox={numbers[index].box}
+      edits={edits}
+    />
+  ));
   return (
     <WorkPage
       id="job-work-form"
@@ -1236,388 +512,147 @@ export function JobWorkForm({
       title={title}
       titleNumber={number.titleNumber}
       onBack={requestBack}
-      actions={actions}
+      backDisabled={busy}
       actionsClassName="form-page-actions"
+      actions={
+        <ChallanFormActions
+          formId={FORM_ID}
+          operation={operation}
+          draftSaving={drafting.saving}
+          saveLabel={
+            initialRecord
+              ? "Save changes"
+              : makeChallan
+                ? "Save challan"
+                : "Save"
+          }
+          onDraft={initialRecord ? undefined : saveDraft}
+          onPrint={makeChallan ? () => handleSubmit(true) : undefined}
+        />
+      }
     >
-      {recovery && (
-        <div className="flex flex-wrap gap-(--space-2) mb-(--space-3)">
-          <OperationSaveRecovery {...operationSave} />
-        </div>
-      )}
-
+      {number.dialog}
+      {dialog}
+      {recovery && <UnconfirmedSave message={recovery.message} />}
       {queue.length > 1 && (
         <div className="jw-queue-banner" role="status">
           <span>
             <strong>
               {queueIndex + 1} of {queue.length}
             </strong>{" "}
-            {queue[queueIndex]?.jobWorkerName
-              ? `· ${queue[queueIndex].jobWorkerName}`
-              : "· Choose job worker"}
+            · {queue[queueIndex]?.jobWorkerName || "Choose job worker"}
           </span>
           <span className="text-muted-foreground">
             One challan per job worker
           </span>
         </div>
       )}
-
-      {prefillError ? (
-        <ScreenNotice tone="error">{prefillError}</ScreenNotice>
-      ) : (
-        <div className="grid gap-(--space-4)">
-          <section className="jw-send-top">
-            <div className="jw-send-header">
-              <ChallanTypeField
-                types={types}
-                value={makeChallan ? typeId : NO_CHALLAN}
-                saved={
-                  initialRecord?.challanNo && initialRecord.typeId
-                    ? { id: initialRecord.typeId, name: initialRecord.typeName }
-                    : null
-                }
-                allowNone
-                error={typeError}
-                disabled={locked}
-                onChange={chooseType}
-              />
-              <DateField
-                label="Challan date"
-                value={date}
-                onChange={setDate}
-                required
-              />
-              <PickerField
-                label="Job worker"
-                value={jobWorkerId}
-                options={jobWorkerOptions}
-                placeholder="Choose job worker"
-                required
-                onChange={(nextId) => {
-                  setJobWorkerId(nextId);
-                  if (!nextId) {
-                    setDeliveryLocationId(null);
-                    pendingDefaultWorkerRef.current = null;
-                  } else {
-                    pendingDefaultWorkerRef.current = nextId;
-                  }
-                }}
-              />
-              <DeliveryAddressField
-                partyId={jobWorkerId}
-                locations={workerLocations}
-                value={activeLocationId}
-                placeholder="Choose job worker first"
-                onChange={setDeliveryLocationId}
-              />
-            </div>
-
-            {isEditing && (
-              <Field>
-                <FieldLabel htmlFor={reasonId}>Edit note</FieldLabel>
-                <Input
-                  id={reasonId}
-                  maxLength={1000}
-                  value={reason}
-                  disabled={locked}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              </Field>
-            )}
-          </section>
-
-          <section className="grid gap-(--space-3)" aria-label="Lots">
-            <TareBar
-              options={tareOptions}
-              items={tareItems}
-              rows={lots.flatMap((lot) =>
-                lot.boxes.map((box) => ({
-                  key: box.key,
-                  label: boxLabel(
-                    box.boxNo,
-                    autoNumbers.boxPreviews.get(box.key),
-                    lot.denier,
-                  ),
-                  skipTareIds: box.skipTareIds,
-                })),
-              )}
-              disabled={locked}
-              onChangeItems={(next) => {
-                setTareItems(next);
-                patchSkips({ keep: next });
-              }}
-              onSkip={(itemId, rowKeys, skip) =>
-                patchSkips({ itemId, rowKeys, skip })
-              }
+      <form
+        ref={formRef}
+        id={FORM_ID}
+        className="work-page-form"
+        noValidate
+        inert={busy}
+        onSubmit={(event) => {
+          if (event.target !== event.currentTarget) return;
+          event.preventDefault();
+          handleSubmit(false);
+        }}
+      >
+        <ChallanHead
+          type={{
+            types,
+            value: makeChallan ? typeId : NO_CHALLAN,
+            saved:
+              savedNo && initialRecord?.typeId
+                ? { id: initialRecord.typeId, name: initialRecord.typeName }
+                : null,
+            allowNone: true,
+            onChange: chooseType,
+          }}
+          date={date}
+          onDate={(next) => {
+            setDate(next);
+            setErrors((current) => ({ ...current, date: undefined }));
+          }}
+          onInvalidDate={setInvalidDate}
+          party="Job worker"
+          partyOptions={masters.partyOptions}
+          partiesPending={masters.partiesPending}
+          address={address}
+          onParty={(next) => {
+            if (next === jobWorkerId) return;
+            address.choose(next);
+            setErrors((current) => ({ ...current, party: undefined }));
+          }}
+          errors={errors}
+        />
+        <section className="job-section" aria-label="Lots">
+          <h2 className="section-title">Yarn</h2>
+          <TareBar
+            options={tareOptions}
+            items={tareItems}
+            rows={lots.flatMap((lot, index) => {
+              const auto = boxNumbers(lot.boxes, numbers[index].box);
+              return lot.boxes.map((box, at) => ({
+                key: box.key,
+                label: boxLabel(box.boxNo, auto[at], lot.denier),
+                skipTareIds: box.skipTareIds,
+              }));
+            })}
+            disabled={busy}
+            onChangeItems={yarn.changeTareItems}
+            onSkip={edits.skipTare}
+          />
+          {phone ? (
+            <div className="dc-groups">{cards}</div>
+          ) : (
+            <LotCards label="Lots and boxes">{cards}</LotCards>
+          )}
+          <div className="dc-groups-toolbar">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy || lots.length >= MAX_JOB_WORK_LOTS}
+              onClick={() => yarn.addGroup()}
+            >
+              <Plus aria-hidden />
+              Add lot
+            </Button>
+          </div>
+        </section>
+        <ChallanFoot
+          totals={sumBoxMetrics(
+            lots.flatMap((lot) =>
+              lot.boxes.map((box) => computeBoxMetrics(box, tareItems)),
+            ),
+          )}
+        >
+          <Field>
+            <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
+            <Textarea
+              id={remarksId}
+              rows={3}
+              maxLength={1000}
+              value={remarks}
+              onChange={(event) => setRemarks(event.target.value)}
             />
-            {(() => {
-              const lotNodes = lots.map((lot, lotIndex) => {
-                const totals = computeLotTotals(lot.boxes, tareItems);
-                const autoLot = autoNumbers.lotPreviews.get(lot.key) ?? "";
-                const target = lot.targetCones;
-                const filledCones = totals.sentCones ?? 0;
-                const matched =
-                  target !== null && filledCones === target && target > 0;
-                const progressText =
-                  target !== null
-                    ? `${fmtInt(filledCones)} of ${fmtInt(target)} cones`
-                    : totals.sentCones !== null
-                      ? `${fmtInt(totals.sentCones)} cones`
-                      : "";
-
-                const denierField = (
-                  <PickerField
-                    label="Denier"
-                    accessibleLabel={`Denier, lot ${lotIndex + 1}`}
-                    value={lot.denier || null}
-                    options={qualityOptions}
-                    placeholder="Choose denier"
-                    required
-                    onChange={(denier) =>
-                      updateLot(lot.key, { denier: denier ?? "" })
-                    }
-                  />
-                );
-                const colorField = (
-                  <PickerField
-                    label="Color"
-                    accessibleLabel={`Color, lot ${lotIndex + 1}`}
-                    value={lot.colorId}
-                    options={colorOptions}
-                    placeholder="Choose color"
-                    optional
-                    clearLabel="Blank"
-                    onChange={(colorId) =>
-                      updateLot(lot.key, {
-                        colorId,
-                        colorLabel: colorId
-                          ? (colorNameById.get(colorId) ?? "")
-                          : "",
-                      })
-                    }
-                  />
-                );
-                const lotInput = (
-                  <Input
-                    id={`${lot.key}-lot`}
-                    type="text"
-                    maxLength={60}
-                    placeholder={autoLot}
-                    value={lot.lotNo}
-                    disabled={locked}
-                    aria-label={`Lot number, lot ${lotIndex + 1}`}
-                    className="tabular-nums br-input-auto"
-                    onChange={(event) =>
-                      updateLot(lot.key, { lotNo: event.target.value })
-                    }
-                  />
-                );
-                const badges = (lot.redyeOf.length > 0 || lot.locked) && (
-                  <>
-                    {lot.redyeOf.length > 0 && (
-                      <Badge variant="warning">Re-dye</Badge>
-                    )}
-                    {lot.locked && (
-                      <Badge variant="info">Has returns or re-dye</Badge>
-                    )}
-                  </>
-                );
-                const chips = (lot.allocations.length > 0 ||
-                  lot.redyeOf.length > 0) && (
-                  <div className="jw-lot-meta-list">
-                    {lot.allocations.map((alloc) => (
-                      <span key={alloc.orderId} className="jw-lot-meta-chip">
-                        {alloc.partyName || "Order"} {alloc.orderNo}
-                        {alloc.cones !== null
-                          ? ` · ${fmtInt(alloc.cones)} cones`
-                          : ""}
-                      </span>
-                    ))}
-                    {lot.redyeOf.map((ref) => (
-                      <span key={ref.lotId} className="jw-lot-meta-chip">
-                        Re-dye from Lot {ref.lotNo} · {fmtInt(ref.cones)} cones
-                      </span>
-                    ))}
-                  </div>
-                );
-                const lotField = (
-                  <Field>
-                    <FieldLabel htmlFor={`${lot.key}-lot`}>Lot</FieldLabel>
-                    {lotInput}
-                  </Field>
-                );
-                const progress = (
-                  <div className="flex flex-wrap items-baseline gap-(--space-2)">
-                    {progressText && (
-                      <span
-                        className={`jw-lot-progress${matched ? " jw-ok-ink" : ""}`}
-                        role="status"
-                      >
-                        {progressText}
-                      </span>
-                    )}
-                    {totals.sentKg !== null && (
-                      <span className="jw-lot-progress-sub">
-                        {progressText ? "· " : ""}
-                        {fmtKg(totals.sentKg)} kg
-                      </span>
-                    )}
-                  </div>
-                );
-                const removable = lots.length > 1 && !lot.locked;
-                // A lone box already shows its own cones and weight in the row.
-                const showsTotals = target !== null || lot.boxes.length > 1;
-                const boxRows = (
-                  <BoxRows
-                    key={lot.key}
-                    ref={(handle) => {
-                      if (handle) boxRowsRefs.current.set(lot.key, handle);
-                      else boxRowsRefs.current.delete(lot.key);
-                    }}
-                    groupId={lot.key}
-                    groupLabel={`lot ${lotIndex + 1}`}
-                    rows={lot.boxes.map((box) => {
-                      const { tare, netKg } = computeBoxMetrics(box, tareItems);
-                      return {
-                        ...box,
-                        tare,
-                        netKg,
-                        renderCones: (props) => (
-                          <ConesInputWithSuggestions
-                            {...props}
-                            companyId={companyId}
-                            denier={lot.denier}
-                            workerId={jobWorkerId}
-                          />
-                        ),
-                      };
-                    })}
-                    hasTareItems={tareItems.length > 0}
-                    onSkipTare={(boxKey, itemId, skip) =>
-                      patchSkips({ itemId, rowKeys: [boxKey], skip })
-                    }
-                    boxPreviews={lot.boxes.map(
-                      (box) => autoNumbers.boxPreviews.get(box.key) ?? "",
-                    )}
-                    phone={phone}
-                    disabled={locked}
-                    onChange={(boxKey, change) =>
-                      updateBox(lot.key, boxKey, change)
-                    }
-                    onAdd={(copyFrom) => addBox(lot.key, copyFrom)}
-                    onRemove={(boxKey) => removeBox(lot.key, boxKey)}
-                    lotCells={[
-                      {
-                        key: "lot",
-                        span: TYPED_LOT_SPANS.lot,
-                        content: lotField,
-                      },
-                      {
-                        key: "denier",
-                        span: TYPED_LOT_SPANS.denier,
-                        content: denierField,
-                      },
-                      {
-                        key: "color",
-                        content: colorField,
-                      },
-                    ]}
-                    lotNote={
-                      badges || chips ? (
-                        <>
-                          {badges}
-                          {chips}
-                        </>
-                      ) : undefined
-                    }
-                    groupProps={{
-                      className: "jw-lot-rows",
-                      "data-jw-lot": lot.key,
-                    }}
-                    onRemoveGroup={
-                      removable ? () => removeLot(lot.key) : undefined
-                    }
-                    footerStart={
-                      phone ? progress : showsTotals ? progress : undefined
-                    }
-                  />
-                );
-                if (!phone) return boxRows;
-                return (
-                  <article
-                    key={lot.key}
-                    data-jw-lot={lot.key}
-                    className="jw-lot-card"
-                  >
-                    {(badges || removable) && (
-                      <div className="jw-lot-card-head">
-                        <div className="flex flex-wrap items-center gap-(--space-2)">
-                          {badges}
-                        </div>
-                        {removable && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            shape="circle"
-                            aria-label={`Remove lot ${lotIndex + 1}`}
-                            onClick={() => removeLot(lot.key)}
-                          >
-                            <Trash aria-hidden />
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                    <div className="dc-group-fields">
-                      {lotField}
-                      {denierField}
-                      {colorField}
-                    </div>
-                    {chips}
-                    {boxRows}
-                  </article>
-                );
-              });
-              return phone ? (
-                lotNodes
-              ) : (
-                <LotCards label="Lots and boxes">{lotNodes}</LotCards>
-              );
-            })()}
-
-            <div className="dc-groups-toolbar">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={locked}
-                onClick={() =>
-                  setLots((current) => [...current, makeEmptyLot()])
-                }
-              >
-                <Plus aria-hidden />
-                Add lot
-              </Button>
-            </div>
-          </section>
-
-          <ChallanFoot totals={weights}>
+          </Field>
+          {initialRecord && (
             <Field>
-              <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
-              <Textarea
-                id={remarksId}
-                rows={3}
+              <FieldLabel htmlFor={reasonId}>Edit note</FieldLabel>
+              <Input
+                id={reasonId}
+                value={reason}
+                enterKeyHint="done"
                 maxLength={1000}
-                value={remarks}
-                disabled={locked}
-                onChange={(event) => setRemarks(event.target.value)}
+                onChange={(event) => setReason(event.target.value)}
               />
             </Field>
-          </ChallanFoot>
-        </div>
-      )}
-
-      {number.dialog}
-      {discardDialog}
+          )}
+        </ChallanFoot>
+      </form>
     </WorkPage>
   );
 }

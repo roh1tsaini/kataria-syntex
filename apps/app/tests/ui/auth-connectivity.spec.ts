@@ -1,5 +1,4 @@
 import { test, expect } from "./fixtures/app";
-import { DEV_CODE } from "../../scripts/dev-mode/records";
 
 /** Opens a new challan and fills a party plus one valid item. */
 async function newChallan(
@@ -15,7 +14,7 @@ async function newChallan(
     .getByRole("button", { name: "Add yarn without an order", exact: true })
     .click();
   const yarn = form.locator(".dc-group-card");
-  await yarn.locator('input[aria-label^="Lot, "]').fill(lotNo);
+  await yarn.locator('input[aria-label^="Lot number, "]').fill(lotNo);
   await yarn.getByRole("combobox", { name: /^Denier, / }).click();
   await page.getByRole("option", { name: "150/48", exact: true }).click();
   await yarn.locator('input[data-dc-field="cones"]').fill("10");
@@ -29,36 +28,13 @@ async function expectDraftKept(
   lotNo: string,
 ) {
   const yarn = form.locator(".dc-group-card");
-  await expect(yarn.locator('input[aria-label^="Lot, "]')).toHaveValue(lotNo);
+  await expect(yarn.locator('input[aria-label^="Lot number, "]')).toHaveValue(
+    lotNo,
+  );
   await expect(yarn.locator('input[data-dc-field="cones"]')).toHaveValue("10");
   await expect(yarn.locator('input[data-dc-field="grossKg"]')).toHaveValue(
     "12.345",
   );
-}
-
-async function guest(page: import("@playwright/test").Page) {
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({ status: 401, json: { error: "unauthorized" } }),
-  );
-  await page.route("**/api/auth/config", (route) =>
-    route.fulfill({
-      json: { turnstileSiteKey: "test-key" },
-    }),
-  );
-  await page.addInitScript(() => {
-    Object.assign(window, {
-      turnstile: {
-        render: (
-          _element: HTMLElement,
-          options: { callback: (token: string) => void },
-        ) => {
-          options.callback("test-token");
-          return "widget";
-        },
-        remove: () => {},
-      },
-    });
-  });
 }
 
 test("connection loss blocks work, retains the draft and recovery requires an explicit retry", async ({

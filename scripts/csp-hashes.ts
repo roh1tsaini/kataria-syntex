@@ -121,7 +121,7 @@ export async function exportScriptHashes(outDirectory: string) {
   return [...hashes].sort();
 }
 
-export type PinOptions = {
+type PinOptions = {
   /** Export directory holding `_headers` and the generated pages. */
   out: string;
   /** Fail when the export holds no inline script instead of pinning none. */
@@ -129,7 +129,7 @@ export type PinOptions = {
 };
 
 /** Pins the export's inline scripts in its `_headers` and returns the hashes. */
-export async function pinScriptHashes(options: PinOptions): Promise<string[]> {
+async function pinScriptHashes(options: PinOptions): Promise<string[]> {
   const headersPath = join(options.out, "_headers");
   const hashes = await exportScriptHashes(options.out);
   if (options.requireHashes === true && hashes.length === 0)

@@ -1,14 +1,12 @@
 import { useId, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
-import { toastError } from "@kataria-syntex/app-core/toast";
 import {
   aiConnectionNameSchema,
   type AiCode,
 } from "@kataria-syntex/shared/ai-connections";
 import { createAiConnection } from "@/lib/ai-connections-queries";
-import { copyText } from "@/lib/platform";
+import { CopyButton } from "@/ui/components/copy-button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -69,7 +67,11 @@ export function NewAiConnectionDialog({
         if (!open && !saving) onClose();
       }}
     >
-      <DialogContent presentation="form" showCloseButton={false}>
+      <DialogContent
+        presentation="form"
+        showCloseButton={false}
+        initialFocus={inputRef}
+      >
         <DialogHeader>
           <DialogTitle>New AI connection</DialogTitle>
           <DialogDescription>
@@ -96,7 +98,7 @@ export function NewAiConnectionDialog({
               value={name}
               maxLength={60}
               autoComplete="off"
-              placeholder="Rohit's Claude"
+              placeholder="e.g. Office Claude"
               required
               disabled={saving}
               aria-invalid={invalid}
@@ -121,28 +123,11 @@ export function NewAiConnectionDialog({
 }
 
 function CopyRow({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await copyText(value);
-      setCopied(true);
-    } catch {
-      toastError(`Could not copy the ${label.toLowerCase()}`);
-    }
-  };
   return (
     <div className="ai-copy-row">
       <dt>{label}</dt>
       <dd>{value}</dd>
-      <Button
-        size="sm"
-        variant="outline"
-        aria-label={`Copy ${label.toLowerCase()}`}
-        onClick={() => void copy()}
-      >
-        {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-        {copied ? "Copied" : "Copy"}
-      </Button>
+      <CopyButton size="sm" text={value} what={label.toLowerCase()} />
     </div>
   );
 }

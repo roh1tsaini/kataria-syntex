@@ -172,9 +172,11 @@
 }
 
 /* Swapping sides is one clean cut with no slide or page bounce. */
-.app-shell-root[data-calculator-swap="true"]
+:root[data-calculator-swap="true"]
+  .app-shell-root
   :is(.calculator-dock, .calculator-dock[inert]),
-.app-shell-root[data-calculator-swap="true"]
+:root[data-calculator-swap="true"]
+  .app-shell-root
   .app-shell-col
   > :is(.shell-workspace, .shell-scroll) {
   transition: none;
@@ -184,17 +186,18 @@
    side swap. After the closed-sidebar rule and as specific, or that rule's
    place would win. */
 @starting-style {
-  .app-shell-root:not([data-calculator-swap="true"])
+  :root:not([data-calculator-swap="true"])
+    .app-shell-root
     .calculator-dock[data-side="left"],
-  .app-shell-root[data-sidebar="closed"][data-calculator-docked="true"][data-calculator-side="left"]:not(
-      [data-calculator-swap="true"]
-    )
+  :root:not([data-calculator-swap="true"])
+    .app-shell-root[data-sidebar="closed"][data-calculator-docked="true"][data-calculator-side="left"]
     .calculator-dock[data-side="left"] {
     width: 0;
     margin-left: 0;
   }
 
-  .app-shell-root:not([data-calculator-swap="true"])
+  :root:not([data-calculator-swap="true"])
+    .app-shell-root
     .calculator-dock[data-side="right"] {
     width: 0;
   }

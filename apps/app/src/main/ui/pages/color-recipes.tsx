@@ -5,7 +5,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -54,17 +53,20 @@ import {
   RegisterError,
   RegisterEmpty,
 } from "@/ui/components/register-controls";
+import { RecordUnavailable } from "@/ui/components/record-unavailable";
 import { ColorRecipeGridSkeleton } from "@/ui/components/register-loading";
-import { Button } from "@/ui/components/ui/button";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
-import { WorkPage } from "@/ui/components/work-page";
 import {
   ColorRecipeDetailsSkeleton,
   ColorRecipeFormSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { YarnSwatch } from "@/ui/components/yarn-swatch";
 import { useAccess } from "@/ui/hooks/use-access";
-import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
+import {
+  useFormFactor,
+  useMediaQuery,
+  useWideLayout,
+} from "@/ui/hooks/use-form-factor";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { RECIPE_NOUN } from "@/ui/lib/register-nouns";
@@ -74,7 +76,6 @@ import {
   useWorkLayers,
   WORK_LAYER_PARAM,
 } from "@/ui/lib/work-layers";
-import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import "@/ui/styles/color-recipes.css";
 
 type RecipeLayer = { kind: "new" } | { kind: "view" | "edit"; id: string };
@@ -95,45 +96,6 @@ const SORTS: RegisterSortOption<"name">[] = [
 ];
 
 const DEFAULT_SORT: RegisterSort<"name"> = SORTS[0].sort;
-
-const GRID_COLUMNS_QUERIES = [
-  "(min-width: 768px)",
-  "(min-width: 1280px)",
-] as const;
-
-let gridColumnsMedia: readonly [MediaQueryList, MediaQueryList] | null = null;
-
-function gridColumnsLists() {
-  gridColumnsMedia ??= [
-    window.matchMedia(GRID_COLUMNS_QUERIES[0]),
-    window.matchMedia(GRID_COLUMNS_QUERIES[1]),
-  ];
-  return gridColumnsMedia;
-}
-
-function subscribeGridColumns(onChange: () => void) {
-  const [wide, extraWide] = gridColumnsLists();
-  wide.addEventListener("change", onChange);
-  extraWide.addEventListener("change", onChange);
-  return () => {
-    wide.removeEventListener("change", onChange);
-    extraWide.removeEventListener("change", onChange);
-  };
-}
-
-function gridColumnsSnapshot() {
-  if (typeof window === "undefined") return 2;
-  const [wide, extraWide] = gridColumnsLists();
-  return extraWide.matches ? 5 : wide.matches ? 4 : 2;
-}
-
-function useColorRecipeColumns() {
-  return useSyncExternalStore(
-    subscribeGridColumns,
-    gridColumnsSnapshot,
-    () => 2,
-  );
-}
 
 type ColorRecipeGridRow = {
   id: string;
@@ -292,7 +254,8 @@ export function ColorRecipesPage() {
   const user = useAuth((state) => state.user);
   const access = useAccess("color_recipes");
   const account = registerAccountKey(user);
-  const columns = useColorRecipeColumns();
+  const wide = useWideLayout();
+  const columns = useMediaQuery("(min-width: 1280px)") ? 5 : wide ? 4 : 2;
   const phone = useFormFactor();
   const [view, setView] = useRestartState<ColorRecipeView>(
     "/color-recipes:view",
@@ -338,7 +301,6 @@ export function ColorRecipesPage() {
       .split(/\s+/)
       .filter(Boolean);
     const list = items.filter((record) => {
-      if (!words.length) return true;
       const haystack = haystacks.get(record.id) ?? "";
       return words.every((word) => haystack.includes(word));
     });
@@ -451,7 +413,6 @@ export function ColorRecipesPage() {
 
   const loading = recipesQuery.isPending;
   const failed = recipesQuery.isError;
-  const wide = useWideLayout();
   const addAction = access.edit ? (
     <PagePrimaryAction
       onClick={() => appendLayer({ kind: "new" })}
@@ -489,30 +450,15 @@ export function ColorRecipesPage() {
                     <ColorRecipeDetailsSkeleton onBack={back} />
                   )
                 ) : (
-                  <WorkPage
-                    id="color-recipe-missing"
-                    width="compact"
-                    title="Color recipe"
+                  <RecordUnavailable
+                    name="Color recipe"
+                    register="color recipes"
+                    restorable={access.remove}
+                    error={recipesQuery.error}
+                    busy={recipesQuery.isFetching}
+                    onRetry={() => void recipesQuery.refetch()}
                     onBack={back}
-                  >
-                    {recipesQuery.isError ? (
-                      <LoadErrorNotice
-                        message="Could not load this color recipe."
-                        busy={recipesQuery.isFetching}
-                        onRetry={() => void recipesQuery.refetch()}
-                      />
-                    ) : (
-                      <RegisterEmpty
-                        icon={Palette}
-                        title="Color recipe not found"
-                        description="It was deleted, or the link is old."
-                      >
-                        <Button variant="outline" onClick={back}>
-                          Back to color recipes
-                        </Button>
-                      </RegisterEmpty>
-                    )}
-                  </WorkPage>
+                  />
                 )
               ) : layer.kind === "view" ? (
                 <ColorRecipeDetailsPage

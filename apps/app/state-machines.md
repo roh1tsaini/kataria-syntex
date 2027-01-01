@@ -19,7 +19,7 @@ What can be in which state in `apps/app`, what moves it, and which lock keeps tw
 
 ### Save receipts
 
-A new order, a new or edited challan or Job Work Challan, a return, a reject removal and the first save of a draft carry a reference made by the client. `executeStockOperation` in [stock-operation.ts](src/server/lib/stock-operation.ts) stores the result in `stock_operations`, in the same transaction as the work, so a reference is absent or committed.
+A new order, a new or edited challan or Job Work Challan, a return, a reject removal and every save of a draft carry a reference made by the client. `executeStockOperation` in [stock-operation.ts](src/server/lib/stock-operation.ts) stores the result in `stock_operations`, in the same transaction as the work, so a reference is absent or committed.
 
 | Sent again with                | Answer                                                               |
 | ------------------------------ | -------------------------------------------------------------------- |
@@ -170,6 +170,7 @@ stateDiagram-v2
 ```
 
 - One save at a time: a second tap while one is open does nothing. After a conflict or an expired receipt the same save cannot be tried again.
+- A draft needs no such question. When its answer was lost, **Save draft** sends the first save again as it was, then what was typed since on top of it ([use-draft-save.ts](src/main/ui/hooks/use-draft-save.ts)).
 - The save belongs to a person and a firm. Changing either drops it with its message. Leaving the page keeps an unsettled one, and coming back shows it again.
 - [use-pending-save-guard.ts](src/main/ui/hooks/use-pending-save-guard.ts) blocks leaving while a save is unsettled, [use-discard-guard.tsx](src/main/ui/hooks/use-discard-guard.tsx) asks before unsaved work is lost.
 

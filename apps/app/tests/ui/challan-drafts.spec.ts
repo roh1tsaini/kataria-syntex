@@ -7,7 +7,6 @@ import {
   test,
   showDetails,
 } from "./fixtures/app";
-import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 async function pickOption(
   page: Page,
@@ -72,7 +71,7 @@ async function fillDraft(
     new RegExp(`^${input.denier ?? "150/48"}$`),
     isMobile,
   );
-  await group.getByRole("textbox", { name: /^Lot, / }).fill(input.lotNo);
+  await group.getByRole("textbox", { name: /^Lot number, / }).fill(input.lotNo);
   await group.locator('input[data-dc-field="cones"]').first().fill(input.cones);
   await group
     .locator('input[data-dc-field="grossKg"]')
@@ -91,7 +90,7 @@ async function openDraftsChip(page: Page) {
   return chip;
 }
 
-async function openRowMenu(page: Page, row: Locator, record: string) {
+async function openRowMenu(row: Locator, record: string) {
   await row.getByRole("button", { name: `More actions for ${record}` }).click();
 }
 
@@ -153,7 +152,7 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
   const reopenedLot = reopened
     .locator(".dc-group-card")
     .first()
-    .getByRole("textbox", { name: /^Lot, / });
+    .getByRole("textbox", { name: /^Lot number, / });
   await expect(reopenedLot).toHaveValue("DRAFT-UI-1");
   await reopenedLot.fill("DRAFT-UI-2");
   await reopened
@@ -169,7 +168,7 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
     .click();
   const beforeRows = await registerRows(page).count();
   await openDraftsChip(page);
-  await openRowMenu(page, draftCard, "Shah Textiles");
+  await openRowMenu(draftCard, "Shah Textiles");
   await chooseMenuAction(page, "Open");
   const convertForm = page.locator('[data-work-page="challan-form"]');
   await expect(convertForm).toBeVisible();
@@ -223,7 +222,7 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
     .filter({ hasText: "Unnamed draft" })
     .first();
   await expect(deleteCard).toBeVisible();
-  await openRowMenu(page, deleteCard, "Unnamed draft");
+  await openRowMenu(deleteCard, "Unnamed draft");
   await chooseMenuAction(page, "Delete");
   await page
     .getByRole("alertdialog", { name: "Delete this draft?" })

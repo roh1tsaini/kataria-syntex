@@ -157,15 +157,15 @@ const MASTER_SOURCES = [
   {
     entity: "company",
     table: companies,
-    text: sql`coalesce(nullif(trim(${companies.address}), ''), 'No details filled in')`,
+    text: sql`coalesce(nullif(trim(${companies.address}), ''), '')`,
   },
   {
     entity: "party",
     table: parties,
-    text: sql`coalesce(nullif(trim(${parties.mobile}), ''), nullif(trim(${parties.gstin}), ''), 'No details filled in')`,
+    text: sql`coalesce(nullif(trim(${parties.mobile}), ''), nullif(trim(${parties.gstin}), ''), '')`,
   },
-  { entity: "quality", table: qualities, text: sql`'Master record'` },
-  { entity: "color", table: colors, text: sql`'Master record'` },
+  { entity: "quality", table: qualities, text: sql`''` },
+  { entity: "color", table: colors, text: sql`''` },
   {
     entity: "tare_item",
     table: tareItems,
@@ -230,10 +230,10 @@ function binSources(
         [colors, eq(colors.id, colorRecipes.colorId)],
       ],
       title: sql`concat(coalesce(${qualities.name}, ''), ' · ', coalesce(${colors.name}, ''))`,
-      searched: sql`coalesce(nullif(${colorRecipes.note}, ''), 'No note')`,
+      searched: sql`coalesce(${colorRecipes.note}, '')`,
       show: { text: colorRecipes.note, swatchHex: colorRecipes.swatchHex },
       item: (row) => ({
-        ...binItem("color_recipe", row, row.title ?? "", row.text || "No note"),
+        ...binItem("color_recipe", row, row.title ?? "", row.text ?? ""),
         swatchHex: row.swatchHex,
       }),
     });

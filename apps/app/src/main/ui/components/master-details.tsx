@@ -19,7 +19,7 @@ import { formatPhone } from "@kataria-syntex/shared/phone";
 import { colorRecipesQueryOptions } from "@/lib/color-recipes-api";
 import { registerAccountKey } from "@/lib/query";
 import { useAccess } from "@/ui/hooks/use-access";
-import { TextBar } from "./motion";
+import { MasterRecipesLoading } from "./record-loading";
 import {
   RecordFacts,
   RecordSection,
@@ -27,8 +27,8 @@ import {
   type RecordColumn,
   type RecordFact,
 } from "./record-view";
-import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
+import { LoadErrorNotice } from "./ui/load-error-notice";
 import { WorkPage } from "./work-page";
 import { YarnSwatch } from "./yarn-swatch";
 import "@/ui/styles/masters.css";
@@ -89,63 +89,10 @@ function recipeColumns(
   ];
 }
 
-const COLOR_RECIPE_COLUMNS = recipeColumns("color");
-const QUALITY_RECIPE_COLUMNS = recipeColumns("quality");
-
-const SKELETON_ROWS = [{ id: "row-1" }, { id: "row-2" }] as const;
-
-function recipeSkeletonColumns(
-  kind: "color" | "quality",
-): readonly RecordColumn<{ id: string }>[] {
-  return [
-    {
-      key: "name",
-      label: kind === "color" ? "Denier" : "Color",
-      phone: "lead",
-      cell: () => <TextBar className="w-20" />,
-    },
-    {
-      key: "shade",
-      label: "Shade",
-      phone: "tail",
-      className: "master-recipe-shade-col",
-      cell: () => <span className="master-recipe-swatch-bar" />,
-    },
-    {
-      key: "note",
-      label: "Note",
-      phone: "meta",
-      cell: () => <TextBar className="w-40" />,
-    },
-  ];
-}
-
-const COLOR_RECIPE_SKELETON_COLUMNS = recipeSkeletonColumns("color");
-const QUALITY_RECIPE_SKELETON_COLUMNS = recipeSkeletonColumns("quality");
-
-/** Loading table matching the Color / Denier recipes columns. */
-export function MasterRecipesSkeletonTable({
-  kind,
-}: {
-  kind: "color" | "quality";
-}) {
-  return (
-    <div role="status" aria-label="Loading color recipes…">
-      <div aria-hidden>
-        <RecordTable
-          label="Color recipes"
-          columns={
-            kind === "color"
-              ? COLOR_RECIPE_SKELETON_COLUMNS
-              : QUALITY_RECIPE_SKELETON_COLUMNS
-          }
-          rows={SKELETON_ROWS}
-          rowKey={(row) => row.id}
-        />
-      </div>
-    </div>
-  );
-}
+const RECIPE_COLUMNS = {
+  color: recipeColumns("color"),
+  quality: recipeColumns("quality"),
+};
 
 function MasterRecipesSection({
   kind,
@@ -167,32 +114,20 @@ function MasterRecipesSection({
     );
     return sortColorRecipes(matched, "asc");
   }, [kind, masterId, query.data]);
-  const columns =
-    kind === "color" ? COLOR_RECIPE_COLUMNS : QUALITY_RECIPE_COLUMNS;
-
   return (
     <RecordSection title="Color recipes">
       {query.isError && !query.data ? (
-        <ScreenNotice
-          tone="error"
-          action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void query.refetch()}
-            >
-              Try again
-            </Button>
-          }
-        >
-          {friendlyError(query.error, "Could not load color recipes.")}
-        </ScreenNotice>
+        <LoadErrorNotice
+          message={friendlyError(query.error, "Could not load color recipes.")}
+          busy={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
       ) : !query.data ? (
-        <MasterRecipesSkeletonTable kind={kind} />
+        <MasterRecipesLoading kind={kind} />
       ) : (
         <RecordTable
           label="Color recipes"
-          columns={columns}
+          columns={RECIPE_COLUMNS[kind]}
           rows={recipes}
           rowKey={(row) => row.id}
           empty="No color recipes yet."
@@ -207,55 +142,38 @@ function activityFacts({ activity }: MasterRecord): RecordFact[] {
   if (!activity) return [];
   const { createdBy, createdAt, updatedBy, updatedAt } = activity;
   return [
-    ...(createdBy
-      ? [
-          {
-            label: "Added by",
-            value: `${createdBy}\n${fmtDateTime(createdAt)}`,
-          },
-        ]
-      : []),
-    ...(updatedBy && updatedAt !== createdAt
-      ? [
-          {
-            label: "Last changed by",
-            value: `${updatedBy}\n${fmtDateTime(updatedAt)}`,
-          },
-        ]
-      : []),
-  ];
+    {
+      label: "Added by",
+      value: createdBy && `${createdBy}\n${fmtDateTime(createdAt)}`,
+    },
+    {
+      label: "Last changed by",
+      value:
+        updatedBy &&
+        updatedAt !== createdAt &&
+        `${updatedBy}\n${fmtDateTime(updatedAt)}`,
+    },
+  ].filter((fact) => fact.value);
 }
 
 function masterFacts(record: MasterRecord): RecordFact[] {
   switch (record.kind) {
     case "company":
       return [
-        ...(record.phones.length > 0
-          ? [
-              {
-                label: "Phone",
-                value: record.phones.map(formatPhone).join("\n"),
-              },
-            ]
-          : []),
-        ...(record.email
-          ? [{ label: "Email", value: record.email, long: true }]
-          : []),
-        ...(record.website
-          ? [{ label: "Website", value: record.website, long: true }]
-          : []),
-        ...(record.gstin ? [{ label: "GST number", value: record.gstin }] : []),
-        ...(record.pan ? [{ label: "PAN number", value: record.pan }] : []),
-        ...(record.address
-          ? [{ label: "Address", value: record.address, wide: true }]
-          : []),
+        { label: "Phone", value: record.phones.map(formatPhone).join("\n") },
+        { label: "Email", value: record.email, long: true },
+        { label: "Website", value: record.website, long: true },
+        { label: "GST number", value: record.gstin },
+        { label: "PAN number", value: record.pan },
+        { label: "Address", value: record.address, wide: true },
       ];
     case "party":
       return [
-        ...(record.mobile
-          ? [{ label: "Phone", value: formatPhone(record.mobile) }]
-          : []),
-        ...(record.gstin ? [{ label: "GST number", value: record.gstin }] : []),
+        {
+          label: "Phone",
+          value: record.mobile && formatPhone(record.mobile),
+        },
+        { label: "GST number", value: record.gstin },
       ];
     case "tare_item":
       return [
@@ -287,7 +205,7 @@ export function MasterDetailsPage({
   onDelete: () => void;
 }) {
   const canViewRecipes = useAccess("color_recipes").view;
-  const facts = masterFacts(record);
+  const facts = masterFacts(record).filter((fact) => fact.value);
   const activity = activityFacts(record);
   const showAddresses = record.kind === "party" && record.locations.length > 0;
   const showRecipes =

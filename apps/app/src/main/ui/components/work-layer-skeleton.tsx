@@ -8,7 +8,6 @@ import {
   type TitleNumber,
 } from "@/ui/components/heading-text";
 import { PhoneInputSkeleton } from "@/ui/components/phone-field";
-import { Badge } from "@/ui/components/ui/badge";
 import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
 import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
@@ -85,6 +84,10 @@ import {
   savedBoxColumns,
   type SavedBoxColumnFlags,
 } from "@/ui/components/saved-box-table";
+import {
+  MasterRecipesLoading,
+  OrderHistoryLoading,
+} from "@/ui/components/record-loading";
 import { RecordFigures } from "@/ui/components/record-view";
 import { WorkPageActions } from "@/ui/components/work-page-actions";
 import type { WorkFrame } from "@/ui/components/work-page";
@@ -432,48 +435,6 @@ function DisabledMoreButton({ label }: { label: string }) {
   );
 }
 
-const ORDER_HISTORY_SKELETON_COLUMNS: readonly RecordColumn<number>[] = [
-  {
-    key: "date",
-    label: "Date",
-    phone: "meta",
-    cell: () => <TextBar className="w-20" />,
-  },
-  {
-    key: "what",
-    label: "What happened",
-    phone: "lead",
-    className: "whitespace-nowrap",
-    cell: () => <TextBar className="w-24" />,
-  },
-  {
-    key: "record",
-    label: "Record",
-    phone: "meta",
-    cell: () => <TextBar className="w-16" />,
-  },
-  {
-    key: "cones",
-    label: "Cones",
-    numeric: true,
-    phone: "tail",
-    cell: () => <TextBar className="w-10" />,
-  },
-  {
-    key: "weight",
-    label: "Weight (kg)",
-    numeric: true,
-    phone: "meta",
-    cell: () => <TextBar className="w-14" />,
-  },
-  {
-    key: "note",
-    label: "Note",
-    phone: "meta",
-    cell: () => <TextBar className="w-28" />,
-  },
-];
-
 function OrderDetailsBodySkeleton() {
   return (
     <>
@@ -500,12 +461,7 @@ function OrderDetailsBodySkeleton() {
         ]}
       />
       <RecordSection title="History">
-        <RecordTable
-          label="Order history"
-          columns={ORDER_HISTORY_SKELETON_COLUMNS}
-          rows={[0, 1, 2]}
-          rowKey={(row) => row}
-        />
+        <OrderHistoryLoading />
       </RecordSection>
     </>
   );
@@ -546,10 +502,6 @@ export function OrderDetailsSkeleton({
     </WorkLayerFrame>
   );
 }
-
-/** Until orders.tsx names the one skeleton. */
-export const OrderDetailsWindowSkeleton = OrderDetailsSkeleton;
-export const OrderDetailsPhoneSkeleton = OrderDetailsSkeleton;
 
 /** One lot of a saved record, as far as it is known. */
 type KnownLot = {
@@ -972,27 +924,6 @@ export function MasterDetailsSkeleton({
   const canViewRecipes = useAccess("color_recipes").view;
   const canEdit = kind === "company" ? manager : access.edit;
   const canDelete = kind === "company" ? manager : access.remove;
-  const recipeColumns: readonly RecordColumn<{ id: string }>[] = [
-    {
-      key: "name",
-      label: kind === "color" ? "Denier" : "Color",
-      phone: "lead",
-      cell: () => <TextBar className="w-20" />,
-    },
-    {
-      key: "shade",
-      label: "Shade",
-      phone: "tail",
-      className: "master-recipe-shade-col",
-      cell: () => <span className="master-recipe-swatch-bar" />,
-    },
-    {
-      key: "note",
-      label: "Note",
-      phone: "meta",
-      cell: () => <TextBar className="w-40" />,
-    },
-  ];
   return (
     <WorkLayerFrame
       view
@@ -1026,12 +957,7 @@ export function MasterDetailsSkeleton({
       )}
       {(kind === "color" || kind === "quality") && canViewRecipes && (
         <RecordSection title="Color recipes">
-          <RecordTable
-            label="Color recipes"
-            columns={recipeColumns}
-            rows={[{ id: "row-1" }, { id: "row-2" }]}
-            rowKey={(row) => row.id}
-          />
+          <MasterRecipesLoading kind={kind} />
         </RecordSection>
       )}
     </WorkLayerFrame>
@@ -1127,21 +1053,40 @@ export function UserFormSkeleton({
             Give a phone number, an email or both. They sign in with it.
           </p>
         </div>
-        <section className="job-section">
-          <h2 className="section-title">Access</h2>
+        <FieldSkeleton label="Role" />
+        <section className="user-access">
+          <div className="user-access-head">
+            <h2 className="sub-title">Access</h2>
+            {!editing && (
+              <div className="user-access-presets">
+                <Button variant="outline" size="sm" disabled>
+                  View everything
+                </Button>
+                <Button variant="outline" size="sm" disabled>
+                  Edit everything
+                </Button>
+              </div>
+            )}
+          </div>
           <div className="settings-list">
             {ACCESS_AREAS.map((area) => (
               <div key={area} className="settings-list-row">
-                <p className="settings-list-title">
+                <p className="settings-list-title settings-list-main">
                   {ACCESS_AREA_LABELS[area]}
                 </p>
-                <Skeleton shape="control" className="h-(--control-h-sm) w-28" />
+                <Skeleton
+                  shape="control"
+                  className="user-choice h-[max(var(--control-h),var(--touch-min))]"
+                />
               </div>
             ))}
             <div className="settings-list-row">
-              <p className="settings-list-title settings-list-main">
-                Can delete and restore
-              </p>
+              <div className="settings-list-main">
+                <p className="settings-list-title">Can delete and restore</p>
+                <p className="settings-list-meta">
+                  Works in areas set to Edit.
+                </p>
+              </div>
               <Switch
                 checked={false}
                 disabled
@@ -1715,7 +1660,7 @@ function AddButton({ label }: { label: string }) {
   );
 }
 
-export type WorkForm = "order" | "challan" | "custom" | "jobWork";
+type WorkForm = "order" | "challan" | "custom" | "jobWork";
 
 /**
  * An order, challan (delivery or print-only) or job work form while it loads:
@@ -1840,119 +1785,92 @@ export function FormLayerSkeleton({
         </>
       }
     >
-      <div className={jobWork ? "grid gap-(--space-4)" : "work-page-form"}>
-        {jobWork ? (
-          <>
-            <section className="jw-send-top">
-              <div className="jw-send-header">
-                {head}
-                <FieldSkeleton label="Job worker" />
-                <FieldSkeleton label="Address" />
+      <div className="work-page-form">
+        <div className="receipt-details-grid challan-header-grid">
+          {head}
+          <div className="party-address-pair">
+            <FieldSkeleton label={jobWork ? "Job worker" : "Party"} />
+            <FieldSkeleton label="Address" />
+          </div>
+        </div>
+        <div className="job-section">
+          <h2 className="section-title">
+            {form === "custom" ? "Challan items" : "Yarn"}
+          </h2>
+          {tareBar}
+          {form === "custom" ? (
+            <>
+              {!phone ? (
+                <EntryTableSkeleton />
+              ) : (
+                editing && (
+                  <div className="dc-group-card">
+                    <p className="dc-group-title">
+                      <TextBar className="w-20" />
+                    </p>
+                    <p className="dc-group-sub">
+                      <TextBar className="w-44" />
+                    </p>
+                  </div>
+                )
+              )}
+              <div className="entry-table-toolbar">
+                <AddButton label="Add item" />
               </div>
-              {editing && <FieldSkeleton label="Edit note" />}
-            </section>
-            <section className="grid gap-(--space-3)">
-              {tareBar}
+            </>
+          ) : (
+            <>
               {phone ? (
-                <div className="jw-lot-card">
-                  {typedLot}
-                  <PhoneBoxCardSkeleton groupLabel="lot 1" />
+                <div className="dc-groups">
+                  {lots.map((lot, index) => (
+                    <section key={lot?.key ?? index} className="dc-group-card">
+                      {lot?.orderId ? (
+                        <div className="dc-group-head">
+                          <div className="dc-group-identity">
+                            <h3 className="dc-group-title">
+                              {[lot.denier, lot.colorLabel]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </h3>
+                            <p className="dc-group-sub">
+                              Lot {lot.lotNo || "auto"}
+                            </p>
+                            <p className="dc-group-sub">
+                              <TextBar className="w-40" />
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        typedLot
+                      )}
+                      <PhoneBoxCardSkeleton
+                        groupLabel={`${jobWork ? "lot" : "yarn"} ${index + 1}`}
+                      />
+                    </section>
+                  ))}
                 </div>
               ) : (
-                <BoxTableSkeleton />
+                <div className="br-lots">
+                  {lots.map((lot, index) => (
+                    <BoxTableSkeleton key={lot?.key ?? index} lot={lot} />
+                  ))}
+                </div>
               )}
-              <div>
-                <AddButton label="Add lot" />
+              <div className="dc-groups-toolbar">
+                <AddButton
+                  label={jobWork ? "Add lot" : "Add yarn without an order"}
+                />
               </div>
-            </section>
-          </>
-        ) : (
-          <>
-            <div className="receipt-details-grid challan-header-grid">
-              {head}
-              <div className="party-address-pair">
-                <FieldSkeleton label="Party" />
-                <FieldSkeleton label="Address" />
-              </div>
-            </div>
-            <div className="job-section">
-              <h2 className="section-title">
-                {form === "custom" ? "Challan items" : "Yarn"}
-              </h2>
-              {tareBar}
-              {form === "custom" ? (
-                <>
-                  {!phone ? (
-                    <EntryTableSkeleton />
-                  ) : (
-                    editing && (
-                      <div className="dc-group-card">
-                        <p className="dc-group-title">
-                          <TextBar className="w-20" />
-                        </p>
-                        <p className="dc-group-sub">
-                          <TextBar className="w-44" />
-                        </p>
-                      </div>
-                    )
-                  )}
-                  <div className="entry-table-toolbar">
-                    <AddButton label="Add item" />
-                  </div>
-                </>
-              ) : (
-                <>
-                  {phone ? (
-                    <div className="dc-groups">
-                      {lots.map((lot, index) => (
-                        <section
-                          key={lot?.key ?? index}
-                          className="dc-group-card"
-                        >
-                          {lot?.orderId ? (
-                            <div className="dc-group-head">
-                              <div className="dc-group-identity">
-                                <h3 className="dc-group-title">
-                                  {[lot.denier, lot.colorLabel]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </h3>
-                                <p className="dc-group-sub">
-                                  <TextBar className="w-40" />
-                                  &nbsp;
-                                </p>
-                              </div>
-                              <div className="dc-group-head-end">
-                                <span className="dc-lot-pill">
-                                  {lot.lotNo ? `Lot ${lot.lotNo}` : "Auto"}
-                                </span>
-                              </div>
-                            </div>
-                          ) : (
-                            typedLot
-                          )}
-                          <PhoneBoxCardSkeleton
-                            groupLabel={`yarn ${index + 1}`}
-                          />
-                        </section>
-                      ))}
-                    </div>
-                  ) : (
-                    lots.map((lot, index) => (
-                      <BoxTableSkeleton key={lot?.key ?? index} lot={lot} />
-                    ))
-                  )}
-                  <div className="dc-groups-toolbar">
-                    <AddButton label="Add yarn without an order" />
-                  </div>
-                </>
-              )}
-            </div>
-          </>
-        )}
+            </>
+          )}
+        </div>
         <ChallanFoot totals={EMPTY_CHALLAN_TOTALS}>
           <FieldSkeleton label="Remarks" area={3} />
-          {editing && !jobWork && <FieldSkeleton label="Reason for changes" />}
+          {editing && (
+            <FieldSkeleton
+              label={jobWork ? "Edit note" : "Reason for changes"}
+            />
+          )}
         </ChallanFoot>
       </div>
     </WorkLayerFrame>

@@ -26,10 +26,10 @@ import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastSuccess } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
-import { orderLoadFailure } from "@/lib/order-details-helpers";
 import { appQueryClient, keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
+import { recordGone } from "@/lib/record-gone";
 import { useMasters } from "@/store/masters";
 import { cn } from "@/ui/lib/cn";
 import { ORDER_NOUN } from "@/ui/lib/register-nouns";
@@ -48,6 +48,7 @@ import { useOrderStatus } from "@/ui/hooks/use-order-status";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { slashTitle } from "@/ui/components/heading-text";
+import { RecordUnavailable } from "@/ui/components/record-unavailable";
 import { LazyWorkLayer, WorkLayerError } from "@/ui/components/lazy-work-layer";
 import {
   orderYarnLabel,
@@ -86,8 +87,7 @@ import {
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import {
   FormLayerSkeleton,
-  OrderDetailsPhoneSkeleton,
-  OrderDetailsWindowSkeleton,
+  OrderDetailsSkeleton,
   OrderSettingsSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
@@ -103,11 +103,6 @@ const preloadOrderForm = () => {
 const loadOrderDetails = () => import("@/ui/components/order-details");
 const OrderDetailsPage = lazyRoute(() =>
   loadOrderDetails().then((module) => ({ default: module.OrderDetailsPage })),
-);
-const OrderNotAvailablePage = lazyRoute(() =>
-  loadOrderDetails().then((module) => ({
-    default: module.OrderNotAvailablePage,
-  })),
 );
 const OrderSettingsPage = lazyRoute(() =>
   import("@/ui/components/order-settings").then((module) => ({
@@ -228,7 +223,7 @@ export function OrdersPage() {
     setParams,
   );
   useIdlePreload(ORDER_LAYERS);
-  const canEdit = useAccess("orders").edit;
+  const { edit: canEdit, remove: canDelete } = useAccess("orders");
   const phone = useFormFactor();
   const wide = useWideLayout();
   const [search, setSearch] = useRestartState("/orders:search", "");
@@ -708,12 +703,9 @@ export function OrdersPage() {
       boardOrder(accountId, companyId, layer.id);
     const viewTitle = named && slashTitle(named.orderNo, named.partyName);
     const editTitle = named && slashTitle(named.orderNo, "Edit");
-    const DetailsSkeleton = wide
-      ? OrderDetailsWindowSkeleton
-      : OrderDetailsPhoneSkeleton;
     const skeleton =
       layer.kind === "detail" ? (
-        <DetailsSkeleton title={viewTitle} onBack={back} />
+        <OrderDetailsSkeleton title={viewTitle} onBack={back} />
       ) : (
         <FormLayerSkeleton
           form="order"
@@ -722,17 +714,23 @@ export function OrdersPage() {
           onBack={back}
         />
       );
-    const failure = detail?.error ? orderLoadFailure(detail.error) : null;
-    if (failure?.kind === "error")
+    // A failed refresh never takes an open order or a half-typed form away.
+    if (
+      detail?.error &&
+      (!record || (layer.kind === "detail" && recordGone(detail.error)))
+    )
       return (
-        <WorkLayerError
-          title={viewTitle ?? "Order"}
-          message={failure.message}
+        <RecordUnavailable
+          name="Order"
+          register="orders"
+          restorable={canDelete}
+          error={detail.error}
+          busy={detail.isFetching}
+          onRetry={() => void detail.refetch()}
           onBack={back}
-          onRetry={() => void detail?.refetch()}
         />
       );
-    if (!failure && (!record || !companyId)) return skeleton;
+    if (!record || !companyId) return skeleton;
     return (
       <LazyWorkLayer
         title={(layer.kind === "detail" ? viewTitle : editTitle) ?? "Order"}
@@ -740,9 +738,7 @@ export function OrdersPage() {
         skeleton={skeleton}
         onBack={back}
       >
-        {failure || !record || !companyId ? (
-          <OrderNotAvailablePage onBack={back} />
-        ) : layer.kind === "detail" ? (
+        {layer.kind === "detail" ? (
           <OrderDetailsPage
             order={record}
             onBack={back}
@@ -756,6 +752,7 @@ export function OrdersPage() {
             addingReason={reasonId === record.id}
             onReasonOpened={reasonOpened}
             onDeleted={() => {
+              toastSuccess("Moved to Recycle bin");
               recoverRowFocus(layer.id);
               appQueryClient.removeQueries({
                 queryKey: orderDetailQuery(accountId, companyId, layer.id)

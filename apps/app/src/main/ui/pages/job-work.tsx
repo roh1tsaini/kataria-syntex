@@ -794,9 +794,7 @@ export function JobWorkPage() {
             className="record-link"
             onClick={() => openRecord(lot.recordId)}
           >
-            <span className="record-id">
-              {lotTitleText(lot.lotNo, lot.colorLabel)}
-            </span>
+            {lotTitleText(lot.lotNo, lot.colorLabel)}
           </button>
           <div className="table-secondary">
             {[lot.denier, challanLabel(lot), lot.isRedye && "Re-dye"]
@@ -861,9 +859,7 @@ export function JobWorkPage() {
                 className="receipt-title min-w-0 flex-1 text-left"
                 onClick={() => openRecord(lot.recordId)}
               >
-                <span className="record-id">
-                  {lotTitleText(lot.lotNo, lot.colorLabel, lot.denier)}
-                </span>
+                {lotTitleText(lot.lotNo, lot.colorLabel, lot.denier)}
               </button>
             </div>
           </RegisterCardHeader>
@@ -990,9 +986,12 @@ export function JobWorkPage() {
               `Sent ${workerFigure(worker.sentCones, worker.sentKg).main}`,
               `Good ${workerFigure(worker.goodCones, worker.goodKg).main}`,
               workerUncountedText(worker),
-              worker.rejectedCones > 0 &&
-                `Rejected ${fmtInt(worker.rejectedCones)}`,
-              worker.lostCones > 0 && `Lost ${fmtInt(worker.lostCones)}`,
+              worker.rejectedCones > 0 && {
+                bad: `Rejected ${fmtInt(worker.rejectedCones)}`,
+              },
+              worker.lostCones > 0 && {
+                bad: `Lost ${fmtInt(worker.lostCones)}`,
+              },
               inAdvance(worker),
             ]}
           />

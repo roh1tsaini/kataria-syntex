@@ -150,7 +150,7 @@ One route tree and one set of components. CSS and one media query choose the lay
 
 - The header sits on `--sidebar`, above a full-width `--background` sheet with `--radius-overlay` top corners and a `--border` top line (`CanvasText` under forced colors). The header is in the column, never over the content.
 - The title is centered between the two corner circles with a 10px gap: `--text-section`, weight 600, `--tracking-page`, one line, no pill.
-- **One box for every floating control:** `--control-h`, which follows text size, for Menu, Back, Calculator, Filter / Sort, More, Search, Settings and the main button. Fill `--navigation-control-surface`, hairline `--navigation-control-border`. The glyph keeps its share of the box.
+- **One box for every floating control:** `--control-h`, which follows text size, for Menu, Back, Calculator, Filter / Sort, More, Search, Settings and the main button. Fill `--card`, hairline `--control-border`. The glyph keeps its share of the box.
 - **Places.** Menu at 18, 12 from the corner, plus the safe area. At the bottom: Filter / Sort on the left rail, the main button on the right, More one `--space-inline` (8px) to the left of the main button. All sit at `--space-group` plus the safe area. They are the last children of the page column, in that tab order, and travel with it. A page without them reserves no room for them.
 - **The main button folds** to a circle after more than 24px of scrolling down on a page that overflows by more than 72px and stands past 48px. It opens again after more than 16px up, near the top (24px), when the page or company changes, and on keyboard focus. A label that does not fit beside the circles folds too. Width moves on `--duration-morph-open` with `--ease-morph`.
 - They step aside for a page's own action bar, for Search and for the calculator.
@@ -264,7 +264,7 @@ Every surface at the bottom sits on the keyboard's top edge. Android reports its
 - **Text size** is one stepper from 12 to 20 px, 16 by default. Pixels divided by 16 scale type and heights together; the layout reflows and is never zoomed.
 - **Figures** use tabular numerals, so columns line up. A line that mixes a code with a date (`ORD-2`, `SY-267`) keeps proportional ones, because tabular figures pull its hyphen apart (`.data-table .table-secondary`, `.receipt-details`).
 - **Dates** read `24 Nov 2026`, with a two-digit day, through `fmtDay`; a time adds `, 6:58 pm`. Only a date being typed is `24/11/2026`. Paper keeps the pad's `24-11-2026`. Stored values stay `YYYY-MM-DD`.
-- **Headings are a path.** What a page opens shows where it sits and its real name: `Masters / Companies / Kataria Syntex`, `Orders / ORD-2 / Shah Textiles`, `Orders / New order`. A form over a saved record adds `/ Edit`. The name is weight 600, the rest 400 and muted at the same size. A PC keeps it on one line and shortens the levels first; a phone puts the levels small (`--text-xs`) over the name; the tab shows the name alone. A name on its way reads `…` or a bar ([heading-path.ts](src/main/ui/lib/heading-path.ts), [heading-text.tsx](src/main/ui/components/heading-text.tsx)).
+- **Headings are a path.** What a page opens shows where it sits and its real name: `Masters / Companies / Kataria Syntex`, `Orders / ORD-2 / Shah Textiles`, `Orders / New order`. A form over a saved record adds `/ Edit`. The name is weight 600, the rest 400 and muted at the same size. A PC keeps it on one line: the levels stay whole up to 40 percent of it, and a longer name is cut; a phone puts the levels small (`--text-xs`) over the name; the tab shows the name alone. A name on its way reads `…` or a bar ([heading-path.ts](src/main/ui/lib/heading-path.ts), [heading-text.tsx](src/main/ui/components/heading-text.tsx)).
 - **Copy:** an empty state is one title, with a sentence only when it adds something. A confirmation names the action in its title and the consequence below.
 - A hover, press or selected fill lies behind the words, never over them.
 - A dropdown grows past its field to fit the longest option, up to the page gutter.
@@ -455,7 +455,7 @@ A scroller softens only the edges that hide more content, in CSS alone ([scroll-
 - **A repeat** is another card in front. Only the form-check notice and a running job change in place.
 - **Movement:** the first slides in from the right, later ones settle from just above. Only transforms and clipping move.
 - **Words** go through [notice-words.ts](src/main/ui/lib/notice-words.ts), which its test holds to these rules. The heading names the thing and what happened in at most 44 characters, without a full stop: **Lot 501 returned**. The detail is one sentence with a reason or next step, or nothing. A failure starts with **Could not**, an undo says **undone**, and deleting says **Moved to Recycle bin**.
-- **A form problem** is one error: the first problem, then how many are left (**2 more to fix.**).
+- **A form problem** is one error: the first problem, then how many are left (**2 more to fix.**). It goes as soon as an attempt finds nothing wrong.
 - Screen readers hear an error at once and the rest in turn.
 
 ## 4. Screen recipes
@@ -630,7 +630,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The screen hides what a person
 - **A lot** has **Mark returned**, or **Assign to order** when it has none, beside its dots.
 - **Rejected** ticks cones for **Send for re-dyeing**, or **Remove** with Undo.
 - **The send form** is the challan form with lots and boxes, suggesting past cone counts. **No challan** saves without a number or paper. Orders with the same denier, color and job worker become one lot; several job workers follow one another (`1 of 2`).
-- **Return with count:** **Cones back**, **Rejected** and **Weight (kg)**; **Return date**, **Rejected weight (kg)** and **Note** under **More**. When fewer come back, it asks whether the rest stays with the job worker, the default, or is lost.
+- **Return with count:** **Cones back**, **Rejected** and **Weight (kg)**; **Return date**, **Rejected weight (kg)** and **Note** under **More**. When fewer come back, it asks whether the rest stays with the job worker, the default, or is lost. When more come back, a warning says how many (**3 cones more than sent. You can still save.**).
 - **The record** is the challan's, and each lot adds its status, its actions, **Sent**, **Good**, **Rejected**, **Lost** and **Still there**, and its **Returns** table with **Edit** and **Undo**.
 
 ### Devices and approval
@@ -665,7 +665,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The screen hides what a person
 - The `threads.` wordmark alone, one appearance control, and no business name.
 - **One screen for everyone:** a switch between **Phone number** and **Email**, which opens on the last one used and moves nothing, then the code step. **Sign in** works once 8 characters are in. A quiet line says a trusted person can give a code. No text names Telegram.
 - **Phone:** the form stands on the page, with its buttons at the bottom of the screen and above the keyboard. No QR code; a signed-in phone scans from Settings or opens the camera link.
-- **PC:** one card, the form at the left and **Sign in with QR code** on `--sidebar` at the right, buttons level with the end of the QR side. The QR starts by itself, with **Starting…** until then, dark on white in every theme, with its code below and **Waiting for approval. Keep this page open**. Both approval screens say **Approve device**.
+- **PC:** one card, the form at the left and **Sign in with QR code** on `--sidebar` at the right, buttons level with the end of the QR side. The QR starts by itself, with **Starting…** in the same square until then, and **Try again** when it cannot start, dark on white in every theme, with its code below and **Waiting for approval. Keep this page open**. Both approval screens say **Approve device**.
 - The browser check is unseen and shows its box only when a person must act.
 - Switched off, the main button is `--muted` with a `--border`; while it works it keeps its fill with a spinner. A refused code stays to be corrected.
 - **Notices:** **Your session ended. Sign in again. Anything you had not saved was not kept.** An unknown page says **Page not found** with **Go home**. A crash says **This page could not open**, that saved records are safe, **Try again** and **Go home**.

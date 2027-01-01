@@ -24,7 +24,7 @@ export const env = {
   TOTP_ENCRYPTION_KEY: string;
 };
 
-export const GROUP_MEMBER_ID = 777;
+const GROUP_MEMBER_ID = 777;
 
 export type Person = "developer" | "admin" | "admin2" | "staff" | "staff2";
 
@@ -69,8 +69,7 @@ export const PEOPLE: Record<
 
 export const deviceOf = (person: Person) =>
   uuid(`de${PEOPLE[person].id.slice(-2)}`);
-export const sessionOf = (person: Person) =>
-  uuid(`5e${PEOPLE[person].id.slice(-2)}`);
+const sessionOf = (person: Person) => uuid(`5e${PEOPLE[person].id.slice(-2)}`);
 
 const at = "2026-01-01T00:00:00.000Z";
 
@@ -135,7 +134,7 @@ export const appManager = (person: Person): Manager => ({
 
 let updates = 1000;
 
-export function telegramActor(
+function telegramActor(
   trust: "developer" | "group",
   firstName = trust === "developer" ? "Rohit" : "Meena",
 ) {

@@ -24,9 +24,11 @@ export function ScreenNotice({
       data-tone={tone}
       className={cn("screen-notice", tone === "error" && "screen-notice-error")}
     >
-      <Icon className="size-(--icon-size) shrink-0" aria-hidden />
-      {/* Under 10em the button goes below, not the words into a thin column. */}
-      <div className="min-w-0 flex-[1_1_10em]">{children}</div>
+      {/* The button goes below before the words become a thin column. */}
+      <div className="screen-notice-text">
+        <Icon aria-hidden />
+        <div>{children}</div>
+      </div>
       {action}
     </div>
   );

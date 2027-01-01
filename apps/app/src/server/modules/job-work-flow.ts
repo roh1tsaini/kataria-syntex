@@ -115,12 +115,7 @@ import {
   usualCones,
 } from "./job-work-rules";
 import { RegisterError } from "./operation-register-rules";
-import {
-  groupBy,
-  recalculateOrderProgress,
-  recalculateOrdersOfLots,
-  redyedFrom,
-} from "./order-progress";
+import { groupBy, recalculateOrdersOfLots, redyedFrom } from "./order-progress";
 
 type LotRow = typeof jobWorkLots.$inferSelect;
 type ReturnRow = typeof jobWorkReturns.$inferSelect;
@@ -1360,7 +1355,7 @@ export async function createBulkJobWorkReturns(
   auth: Actor,
   companyId: string,
   input: Omit<JobWorkBulkReturn, "company">,
-): Promise<{ lots: JobWorkLotStateRecord[] }> {
+): Promise<{ lots: JobWorkLotStateRecord[]; returnIds: string[] }> {
   return businessTransaction(db, auth, async (tx) => {
     await lockCompany(tx, companyId);
     const lotIds = [...new Set(input.lotIds)];
@@ -1417,7 +1412,7 @@ export async function createBulkJobWorkReturns(
           : [];
       }),
     );
-    return { lots: presented };
+    return { lots: presented, returnIds: [...returns.values()] };
   });
 }
 

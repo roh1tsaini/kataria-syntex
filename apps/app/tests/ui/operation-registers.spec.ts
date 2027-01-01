@@ -111,7 +111,7 @@ async function fillYarn(
     /^150\/48$/,
     isMobile,
   );
-  await yarn.getByRole("textbox", { name: /^Lot, / }).fill(input.lotNo);
+  await yarn.getByRole("textbox", { name: /^Lot number, / }).fill(input.lotNo);
   await yarn.locator('input[data-dc-field="cones"]').fill(input.cones);
   await yarn.locator('input[data-dc-field="grossKg"]').fill(input.gross);
   return yarn;

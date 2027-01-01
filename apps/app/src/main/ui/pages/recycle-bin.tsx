@@ -40,7 +40,6 @@ import {
 import { DELETED_NOUN } from "@/ui/lib/register-nouns";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
-import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
   RegisterActions,
   RegisterCard,
@@ -70,7 +69,7 @@ import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
-import { LoadingButton } from "@/ui/components/loading-button";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import {
   Empty,
   EmptyHeader,
@@ -115,30 +114,18 @@ function mayRestore(
   const area = ENTITY_AREA[entity];
   return area === "firms" ? isManager(user) : canDelete(user, area);
 }
+const isMaster = (entity: RecycleItem["entity"]) =>
+  ENTITY_AREA[entity] === "masters" || ENTITY_AREA[entity] === "firms";
 /** Masters and color recipes are shared across firms, so they carry no firm. */
-const SHARED_ENTITIES: ReadonlySet<RecycleItem["entity"]> = new Set([
-  "color_recipe",
-  "company",
-  "party",
-  "quality",
-  "color",
-  "tare_item",
-]);
-const MASTER_ENTITIES: ReadonlySet<RecycleItem["entity"]> = new Set([
-  "company",
-  "party",
-  "quality",
-  "color",
-  "tare_item",
-]);
+const isShared = (entity: RecycleItem["entity"]) =>
+  isMaster(entity) || entity === "color_recipe";
 function firmName(item: RecycleItem) {
-  return SHARED_ENTITIES.has(item.entity) ? null : item.companyName;
+  return isShared(item.entity) ? null : item.companyName;
 }
 function rowMeta(item: RecycleItem) {
-  const firm = firmName(item);
-  return firm
-    ? `${entityLabels[item.entity]} · ${firm} · ${item.description}`
-    : `${entityLabels[item.entity]} · ${item.description}`;
+  return [entityLabels[item.entity], firmName(item), item.description]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -482,7 +469,7 @@ export function RecycleBinPage() {
 
   const onRestore = useCallback(
     async (item: RecycleItem) => {
-      const shared = SHARED_ENTITIES.has(item.entity);
+      const shared = isShared(item.entity);
       if (!shared && !companyId) return;
       setRestoringId(item.id);
       try {
@@ -492,42 +479,30 @@ export function RecycleBinPage() {
           shared ? undefined : companyId,
         );
         recoverRowFocus(item.id);
-        await Promise.all([
-          appQueryClient.invalidateQueries({ queryKey: recycleBinKeys.all }),
-          ...(item.entity === "color_recipe"
+        const stale = [
+          recycleBinKeys.all,
+          ...(item.entity === "color_recipe" ? [["color-recipes"]] : []),
+          ...(item.entity === "order" ? [["orders"], ["job-work-flow"]] : []),
+          ...(isMaster(item.entity)
             ? [
-                appQueryClient.invalidateQueries({
-                  queryKey: ["color-recipes"],
-                }),
+                ["master-list", account],
+                ["master-register", account],
               ]
             : []),
-          ...(MASTER_ENTITIES.has(item.entity)
-            ? [
-                appQueryClient.invalidateQueries({
-                  queryKey: ["master-list", account],
-                }),
-                appQueryClient.invalidateQueries({
-                  queryKey: ["master-register", account],
-                }),
-              ]
-            : []),
-        ]);
-        if (MASTER_ENTITIES.has(item.entity)) {
+        ];
+        await Promise.all(
+          stale.map((queryKey) =>
+            appQueryClient.invalidateQueries({ queryKey }),
+          ),
+        );
+        if (isMaster(item.entity))
           void useMasters
             .getState()
             .load(true)
             .catch(() => undefined);
-        }
-        if (item.entity === "challan" || item.entity === "job_work") {
+        if (item.entity === "challan" || item.entity === "job_work")
           void invalidateFlowQueries();
-        }
-        if (item.entity === "order") {
-          void Promise.all([
-            appQueryClient.invalidateQueries({ queryKey: ["orders"] }),
-            appQueryClient.invalidateQueries({ queryKey: ["job-work-flow"] }),
-          ]).catch(() => undefined);
-        }
-        toastSuccess("Restored");
+        toastSuccess(`${entityLabels[item.entity]} restored`, item.title);
       } catch (err) {
         toastError("Could not restore", friendlyError(err));
       } finally {
@@ -543,7 +518,6 @@ export function RecycleBinPage() {
     [companyId, deferredSearch, range, filters, sort],
   );
   const phone = useFormFactor();
-  const presentation = phone ? "cards" : "table";
   const listVisible = Boolean(query.data && rows.length > 0);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const revealStart = (
@@ -583,6 +557,14 @@ export function RecycleBinPage() {
     setFilters(EMPTY_FILTERS);
   };
 
+  const errorNotice = loadError && (
+    <LoadErrorNotice
+      message={loadError}
+      busy={query.isRefetching}
+      onRetry={() => void query.refetch()}
+    />
+  );
+
   return (
     <PageLayout>
       <PageHeader title="Recycle bin" />
@@ -591,23 +573,7 @@ export function RecycleBinPage() {
         <CompanyNeeded />
       ) : (
         <>
-          {loadError && query.data && (
-            <ScreenNotice
-              tone="error"
-              action={
-                <LoadingButton
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void query.refetch()}
-                  loading={query.isRefetching}
-                >
-                  Try again
-                </LoadingButton>
-              }
-            >
-              {loadError}
-            </ScreenNotice>
-          )}
+          {query.data && errorNotice}
 
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
@@ -652,23 +618,7 @@ export function RecycleBinPage() {
             </RegisterToolbar>
             <RegisterCard>
               {loadError && !query.data ? (
-                <div className="m-3 md:m-4">
-                  <ScreenNotice
-                    tone="error"
-                    action={
-                      <LoadingButton
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void query.refetch()}
-                        loading={query.isRefetching}
-                      >
-                        Try again
-                      </LoadingButton>
-                    }
-                  >
-                    {loadError}
-                  </ScreenNotice>
-                </div>
+                <div className="m-3 md:m-4">{errorNotice}</div>
               ) : !query.data ? (
                 <RegisterRowsSkeleton
                   kind="recycle"
@@ -709,7 +659,7 @@ export function RecycleBinPage() {
                       onRestore={onRestore}
                     />
                   )}
-                  {presentation !== "table" && revealEnd}
+                  {phone && revealEnd}
                 </>
               )}
             </RegisterCard>

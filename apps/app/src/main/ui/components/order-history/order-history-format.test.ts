@@ -1,36 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import type { JobWorkLotStateRecord } from "@kataria-syntex/shared/job-work-flow";
 import {
-  NOT_COUNTED_LABEL,
   buildOrderHistoryRows,
   computeOrderRowLeft,
-  type OrderHistoryRow,
+  type HistoryOrder,
 } from "./order-history-format";
 
-const baseRow: OrderHistoryRow = {
+const order: HistoryOrder = {
   id: "ord-1",
   date: "2026-12-01",
-  denier: "150/48",
-  colorId: "color-1",
+  status: "open",
+  targetCones: 100,
+  targetKg: 100,
   colorName: "Red",
   jobWorkerName: "Surat Dye Works",
-  orderedCones: 100,
-  orderedKg: 100,
-  sentCones: 100,
-  sentKg: 100,
-  goodCones: 80,
-  goodKg: 79.1,
-  rejectedOpenCones: 4,
-  lostCones: 2,
-  lostKg: 2,
-  deliveredCones: 50,
-  deliveredKg: 49.5,
-  leftCones: 50,
-  leftKg: 50.5,
-  weightDiffKg: 1.2,
-  counted: true,
-  hasReturn: true,
-  stage: "ready",
 };
 
 describe("order history rows", () => {
@@ -146,9 +129,8 @@ describe("order history rows", () => {
       returns: [],
     };
     const rows = buildOrderHistoryRows({
-      row: baseRow,
-      lots: [lot1],
-      forwardRedyes: [redyeLot],
+      order,
+      lots: [lot1, redyeLot],
       deliveries: [
         {
           challanId: "dc-1",
@@ -259,14 +241,14 @@ describe("order history rows", () => {
       ],
     };
     const rows = buildOrderHistoryRows({
-      row: baseRow,
+      order,
       lots: [lot],
-      forwardRedyes: [],
       deliveries: [],
+      linkedRecords: [],
     });
     const returned = rows.find((item) => item.what === "Returned");
     expect(returned?.cones).toBeNull();
     expect(returned?.weightKg).toBeNull();
-    expect(returned?.note).toContain(NOT_COUNTED_LABEL);
+    expect(returned?.note).toBe("Not counted · Lot 109");
   });
 });

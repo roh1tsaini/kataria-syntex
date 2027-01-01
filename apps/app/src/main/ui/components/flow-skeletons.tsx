@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { useSyncExternalStore } from "react";
 import { Check, Plus, Search, Send, Trash, Truck } from "lucide-react";
 import { TextBar } from "@/ui/components/motion";
 import {
@@ -21,7 +20,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useMediaQuery } from "@/ui/hooks/use-form-factor";
 import { loadedRowHeights, loadingRows } from "@/ui/lib/loaded-shape";
 import { SectionChips } from "@/ui/components/register-sections";
 import "@/ui/components/job-lots/job-lots.css";
@@ -42,30 +41,11 @@ const indexes = (count: number) => Array.from({ length: count }, (_, i) => i);
 export type HomeLaneId = "to_send" | "at_worker" | "ready";
 
 const BOARD_THREE_COL_QUERY = "(min-width: 1100px)";
-let boardMedia: MediaQueryList | null = null;
-function getBoardMedia() {
-  if (!boardMedia && typeof window !== "undefined") {
-    boardMedia = window.matchMedia(BOARD_THREE_COL_QUERY);
-  }
-  return boardMedia;
-}
-function subscribeBoardLayout(onChange: () => void) {
-  const media = getBoardMedia();
-  if (!media) return () => {};
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
 /** True when Home shows all three columns side by side (>= 1100px). */
-export function useBoardThreeColumns(): boolean {
-  return useSyncExternalStore(
-    subscribeBoardLayout,
-    () => getBoardMedia()?.matches ?? true,
-    () => true,
-  );
-}
+export const useBoardThreeColumns = () => useMediaQuery(BOARD_THREE_COL_QUERY);
 
 /** Home's columns in order, with the one button each card offers. */
-export const HOME_LANES: readonly {
+const HOME_LANES: readonly {
   id: HomeLaneId;
   title: string;
   action: { label: string; icon: typeof Send };

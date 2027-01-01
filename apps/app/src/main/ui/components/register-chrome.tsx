@@ -71,10 +71,13 @@ function factContent(fact: string): ReactNode {
   );
 }
 
+/** A fact that is bad news, such as lost cones, in the destructive ink. */
+type BadFact = { bad: string };
+
 export function RegisterCardFacts({
   facts,
 }: {
-  facts: readonly (string | false | null | undefined)[];
+  facts: readonly (string | BadFact | false | null | undefined)[];
 }) {
   // The first pass counts the facts and joins their full text for the
   // tooltip: a clamped meta line keeps every fact one hover away on the
@@ -84,7 +87,7 @@ export function RegisterCardFacts({
   for (const fact of facts) {
     if (!fact) continue;
     count += 1;
-    text += `${count > 1 ? " · " : ""}${fact}`;
+    text += `${count > 1 ? " · " : ""}${typeof fact === "string" ? fact : fact.bad}`;
   }
   const tooltip = useTooltip(count > 0 ? text : null);
   if (count === 0) return null;
@@ -95,6 +98,7 @@ export function RegisterCardFacts({
   let shown = 0;
   for (const fact of facts) {
     if (!fact) continue;
+    const text = typeof fact === "string" ? fact : fact.bad;
     // Every fact carries its own separator dot in a fixed-width box at its
     // inline start, hidden from assistive technology. The facts row shifts
     // left by that box's width and the line clips the overhang, so the dot
@@ -108,7 +112,7 @@ export function RegisterCardFacts({
       <span
         key={shown}
         className={
-          fact.length <= 24
+          text.length <= 24
             ? "receipt-fact receipt-fact-nowrap"
             : "receipt-fact"
         }
@@ -116,7 +120,9 @@ export function RegisterCardFacts({
         <span aria-hidden className="receipt-fact-dot">
           {"·"}
         </span>
-        <span>{factContent(fact)}</span>
+        <span className={text === fact ? undefined : "text-destructive"}>
+          {factContent(text)}
+        </span>
       </span>,
     );
     shown += 1;
@@ -383,7 +389,7 @@ export function PendingRegisterToolbar({
 }
 
 /** The count line while its register loads: the count is the only unknown. */
-export function PendingStatusLine({
+function PendingStatusLine({
   trailing,
   pinned,
 }: {

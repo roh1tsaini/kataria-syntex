@@ -53,7 +53,7 @@ export const tareItemText = (item: TareItemSnapshot) =>
   `${item.label} ${perText(item)}`;
 
 /** One box as the tare bar names it. */
-export type TareRow = {
+type TareRow = {
   key: string;
   label: string;
   skipTareIds: readonly string[];
@@ -518,18 +518,4 @@ export function TareWorking({
       </PopoverContent>
     </Popover>
   );
-}
-
-/** "3.000 (packing 1.000 + items 2.000)": the split shows when there is one. */
-export function totalTareText({
-  packingTareKg,
-  itemsKg,
-}: {
-  packingTareKg: number;
-  itemsKg: number;
-}): string {
-  const total = fmtKg(packingTareKg + itemsKg);
-  return packingTareKg > 0 && itemsKg > 0
-    ? `${total} (packing ${fmtKg(packingTareKg)} + items ${fmtKg(itemsKg)})`
-    : total;
 }

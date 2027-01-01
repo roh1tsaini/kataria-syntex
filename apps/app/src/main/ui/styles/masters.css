@@ -217,10 +217,6 @@
   width: 100%;
 }
 
-.master-table td {
-  overflow-wrap: anywhere;
-}
-
 .master-recipe-shade-col {
   width: 5.5rem;
 }

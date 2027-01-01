@@ -1,0 +1,33 @@
+/* Label left, value right; 62% is the width a long device name may take before
+   it wraps. */
+.approval-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding-block: var(--space-3);
+  border-block: var(--border-w) solid var(--border);
+  font-size: var(--text-body);
+}
+
+.approval-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.approval-facts dt {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+
+.approval-facts dd {
+  display: flex;
+  min-width: 0;
+  max-width: 62%;
+  justify-content: flex-end;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  text-align: right;
+}

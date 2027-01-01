@@ -19,8 +19,6 @@ if (!here) throw new Error("This test needs import.meta.dirname.");
 
 /** `src/main`, the root of the `@/` alias and of the renderer module graph. */
 const MAIN_DIR = resolve(here, "..", "..");
-/** The app package folder: the base Tailwind resolves `@import`s from. */
-const APP_DIR = resolve(MAIN_DIR, "..", "..");
 
 const readSource = (...segments: string[]) =>
   readFileSync(join(here, ...segments), "utf8");
@@ -315,6 +313,9 @@ const INERT_MARKER_CLASSES: readonly string[] = [
   "sr-only",
   "work-page-back",
   "mobile-filter-action-anchor",
+  "shell-search-trigger",
+  "shell-sidebar-toggle",
+  "master-list-nav",
 ];
 
 /** Tailwind's named group/peer markers compile to no rule of their own. */

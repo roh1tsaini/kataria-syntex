@@ -106,7 +106,7 @@ export function SettingsSectionList({
             <SettingsTile>
               <Icon />
             </SettingsTile>
-            <span>{name}</span>
+            <span className="settings-row-main settings-row-title">{name}</span>
             <ChevronRight className="settings-row-chevron" aria-hidden />
           </>
         ) : (
@@ -125,16 +125,9 @@ export function SettingsSectionList({
         </div>
       );
     return (
-      <section
-        key={label}
-        className="settings-nav-group"
-        aria-labelledby={`settings-group-${label}`}
-      >
-        <h2 id={`settings-group-${label}`} className="settings-nav-category">
-          {label}
-        </h2>
-        <div className="settings-nav-list">{rows}</div>
-      </section>
+      <SettingsGroup key={label} title={label}>
+        {rows}
+      </SettingsGroup>
     );
   });
   return phone ? groups : <div className="settings-nav-list">{groups}</div>;
