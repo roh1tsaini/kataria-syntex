@@ -1,11 +1,11 @@
 /** Addresses that open New challan for a task started on another page. */
-import type { ChallanType } from "@kataria-syntex/shared/challan-core";
+import type { FixedChallanId } from "@kataria-syntex/shared/challan-core";
 
 export type RedyeSelection = { lotId: string; cones: number };
 
 export type ChallanHandoff = {
-  /** What the new challan has to do, or null when any type fits. */
-  use: ChallanType | null;
+  /** The fixed challan it has to be, or null when any fits. */
+  use: FixedChallanId | null;
   rowIds: string[];
   redye: RedyeSelection[];
 };
@@ -13,7 +13,7 @@ export type ChallanHandoff = {
 const HANDOFF_PARAMS = ["type", "rows", "redye"] as const;
 
 export function newChallanHref(
-  use: Extract<ChallanType, "job_work" | "delivery">,
+  use: FixedChallanId,
   from: {
     rowIds?: readonly string[];
     redye?: readonly RedyeSelection[];

@@ -60,7 +60,7 @@ const resource = (c: Ctx) => {
   c.header("Cache-Control", "public, max-age=3600");
   return c.json({
     resource: `${origin}${MCP_PATH}`,
-    resource_name: "threads.",
+    resource_name: "threads",
     authorization_servers: [origin],
     scopes_supported: [SCOPE],
     bearer_methods_supported: ["header"],

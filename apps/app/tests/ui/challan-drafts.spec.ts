@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { addChallanType } from "../fixtures/sample-api";
 import {
   closeWork,
   expect,
@@ -153,6 +154,10 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
     .locator(".dc-group-card")
     .first()
     .getByRole("textbox", { name: /^Lot number, / });
+  await reopened
+    .getByRole("button", { name: /^Edit lot details, / })
+    .first()
+    .click();
   await expect(reopenedLot).toHaveValue("DRAFT-UI-1");
   await reopenedLot.fill("DRAFT-UI-2");
   await reopened
@@ -232,7 +237,7 @@ test("draft saves on the server, reopens, converts once and deletes", async ({
   await expect(page.getByText("No drafts", { exact: true })).toBeVisible();
 });
 
-test("Job Work Challan drafts convert from Challans", async ({
+test("Job Work Delivery Challan drafts convert from Challans", async ({
   page,
   isMobile,
 }) => {
@@ -280,7 +285,7 @@ test("Job Work Challan drafts convert from Challans", async ({
   const draftsChip = await openDraftsChip(page);
   await expect(draftsChip.locator(".section-chip-count")).toHaveText("1");
   const draftRow = registerRows(page).filter({ hasText: "Surat Dye Works" });
-  await expect(draftRow).toContainText("Job Work Challan");
+  await expect(draftRow).toContainText("Job Work Delivery Challan");
   await draftRow
     .getByRole("button", { name: "Open draft Surat Dye Works", exact: true })
     .click();
@@ -297,9 +302,107 @@ test("Job Work Challan drafts convert from Challans", async ({
   await expect(
     page
       .getByRole("group", { name: "Challan lists" })
-      .getByRole("button", { name: /^Job Work Challan\b/ }),
+      .getByRole("button", { name: /^Job Work Delivery Challan\b/ }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     registerRows(page).filter({ hasText: "Surat Dye Works" }).first(),
   ).toBeVisible();
+});
+
+test.describe("an empty challan is never a draft", () => {
+  type Api = Parameters<typeof addChallanType>[0];
+  const draftCount = async (sampleApi: Api): Promise<number> => {
+    const response = await sampleApi.request(
+      "/api/challans/drafts?company=test-company",
+    );
+    return ((await response.json()) as { drafts: unknown[] }).drafts.length;
+  };
+  const nothing = (page: Page) =>
+    page.locator(".toast-slot", { hasText: "Nothing to save yet" });
+
+  for (const kind of ["delivery", "job_work", "custom"] as const)
+    test(`${kind}: refused, one field is enough, and leaving asks nothing`, async ({
+      page,
+      sampleApi,
+    }) => {
+      await addChallanType(sampleApi, { name: "Gate pass", prefix: "GP" });
+      const before = await draftCount(sampleApi);
+      await page.goto("/challans");
+      await page
+        .getByRole("button", { name: "New challan", exact: true })
+        .click();
+      const form = page.locator("[data-work-page]:visible").last();
+      const type = {
+        delivery: "Delivery Challan",
+        job_work: "Job Work Delivery Challan",
+        custom: "Gate pass",
+      }[kind];
+      await form.getByRole("combobox", { name: "Challan type" }).click();
+      await page.getByRole("option", { name: type, exact: true }).click();
+      const save = form.getByRole("button", { name: "Save draft" });
+      // A type and a Box / Bag switch are not an entry.
+      const bag = form.getByRole("button", { name: "Bag", exact: true });
+      if (await bag.count()) await bag.first().click();
+      await expect(save).toBeEnabled();
+      await save.click();
+      await expect(nothing(page)).toBeVisible();
+      expect(await draftCount(sampleApi)).toBe(before);
+
+      await form.getByLabel("Remarks", { exact: true }).fill("Half filled");
+      await form.getByLabel("Remarks", { exact: true }).fill("");
+      await page
+        .getByRole("button", { name: /^Back/ })
+        .filter({ visible: true })
+        .first()
+        .click();
+      await expect(form.getByLabel("Remarks", { exact: true })).toBeHidden();
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      expect(await draftCount(sampleApi)).toBe(before);
+
+      await page
+        .getByRole("button", { name: "New challan", exact: true })
+        .click();
+      await form.getByLabel("Remarks", { exact: true }).fill("Half filled");
+      await form.getByRole("button", { name: "Save draft" }).click();
+      await expect.poll(() => draftCount(sampleApi)).toBe(before + 1);
+    });
+
+  test("an opened draft is not saved over as an empty one", async ({
+    page,
+    sampleApi,
+  }) => {
+    const made = await sampleApi.request(
+      "/api/challans/drafts?company=test-company",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Operation-Id": crypto.randomUUID(),
+          "X-Operation-Created-At": new Date().toISOString(),
+        },
+        body: JSON.stringify({
+          fields: {
+            companyId: "test-company",
+            challanType: "delivery",
+            typeId: "delivery",
+            typeName: "Delivery Challan",
+            date: "2026-12-26",
+            remarks: "Keep me",
+          },
+        }),
+      },
+    );
+    const { id } = (await made.json()) as { id: string };
+    await page.goto(`/challans?task=draft:${id}`);
+    const form = page.locator('[data-work-page="challan-form"]');
+    await form.getByLabel("Remarks", { exact: true }).fill("");
+    await form.getByRole("button", { name: "Save draft" }).click();
+    await expect(nothing(page)).toBeVisible();
+    const kept = await sampleApi.request(
+      `/api/challans/drafts/${id}?company=test-company`,
+    );
+    expect(await kept.json()).toMatchObject({
+      draft: { remarks: "Keep me", revision: 1 },
+    });
+  });
 });

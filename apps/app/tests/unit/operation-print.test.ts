@@ -63,7 +63,7 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
     updatedAt: "2026-08-08T10:00:00.000Z",
     companyId: "c1",
     challanType: "delivery",
-    typeId: "dc1",
+    typeId: "delivery",
     typeName: "Delivery Challan",
     date: "2026-08-08",
     partyId: "p1",

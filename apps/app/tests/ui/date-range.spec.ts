@@ -22,7 +22,7 @@ async function deliveryDates(api: SampleApi): Promise<string[]> {
     records: { typeId: string; date: string }[];
   };
   const dates = records
-    .filter((record) => record.typeId === "dc1")
+    .filter((record) => record.typeId === "delivery")
     .map((record) => record.date)
     .sort();
   expect(dates).toHaveLength(2);
@@ -149,8 +149,8 @@ test("typing 30 gives three guesses and Enter takes the first", async ({
     "Last 30 weeks",
     "Last 30 months",
   ]);
-  // A check marks the range that stands, never a guess.
-  await expect(popup.locator(".date-range-option svg:visible")).toHaveCount(0);
+  // Only the range that stands is filled, never a guess.
+  await expect(popup.getByRole("option", { selected: true })).toHaveCount(0);
   // Typing moves nothing.
   expect(await popup.boundingBox()).toEqual(before);
   expect(await calendar.boundingBox()).toEqual(gridBefore);

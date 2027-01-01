@@ -37,10 +37,6 @@
   color-scheme: light;
   --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
   --font-heading: "Inter Variable", "Inter Fallback", sans-serif;
-  /* The brand voice: Comfortaa for identity moments, with the Inter faces
-     behind it so brand text never waits on a second download. */
-  --font-brand:
-    "Comfortaa Variable", "Inter Variable", "Inter Fallback", sans-serif;
   /* System monospace only: login codes and IDs need distinct 0/O and 1/l
      glyphs, and no extra font download. */
   --font-code:
@@ -63,9 +59,11 @@
   --space-16: 64px;
   --space-unit: var(--space-1);
   --gutter: var(--space-7);
-  /* Wide pages open with twice the gutter above their content; phone keeps
-     the single gutter. */
-  --page-top-gap: calc(var(--gutter) * 2);
+  /* A page starts right under the tabs, with no empty band. A phone keeps its
+     single gutter. */
+  --page-top-gap: var(--space-6);
+  /* Between a sheet of paper and the edge of its page, on a PC. */
+  --paper-inset: var(--space-4);
   --space-section: var(--space-7);
   --space-group: var(--space-6);
   --space-grid: var(--space-4);
@@ -119,13 +117,18 @@
      the full step at 16px because every touch target there is already large. */
   --icon-size-sm: calc(14px * var(--text-scale));
   --icon-stroke: 1.75px;
+  /* The wordmark by height, its thread included. Its width follows from the
+     artwork's own shape. */
+  --brand-h: calc(27px * var(--text-scale));
+  --brand-h-lg: calc(56px * var(--text-scale));
+  --brand-ratio: 2.9712;
+  /* The logo's short form, the letter with its thread. */
+  --brand-mark-h: calc(24px * var(--text-scale));
+  --brand-mark-ratio: 0.882;
   --app-bar-h: 56px;
   --work-tab-bar-h: 48px;
   /* Wide enough for the wordmark and its three icons at every text size. */
-  --sidebar-w: max(
-    252px,
-    calc(var(--sidebar-closed-w, 0px) + var(--space-1-5))
-  );
+  --sidebar-w: max(252px, var(--sidebar-open-w, 0px));
   --sidebar-icon-size: var(--icon-size);
   --phone-nav-max-w: 360px;
   --phone-nav-swipe-w: 20px;
@@ -188,7 +191,7 @@
   --text-body: calc(15px * var(--text-scale));
   --text-section: calc(16px * var(--text-scale));
   --text-title: calc(20px * var(--text-scale));
-  --text-brand: calc(24px * var(--text-scale));
+  --text-greeting: calc(24px * var(--text-scale));
   --text-page: calc(30px * var(--text-scale));
   /* Compact (xs and sm) buttons. Phone compact buttons share the full touch
      height, so they read at body size there. */
@@ -604,15 +607,26 @@
 }
 
 /* The themes. Each one is an accent pair; everything else derives from it. */
-/* Teal is the default, so a page with no saved theme wears it. It stands first:
-   any chosen theme below then wins over `:root`. */
+/* Threads is the default, so a page with no saved theme wears it. It stands
+   first: any chosen theme below then wins over `:root`. */
 :root,
+[data-skin="threads"] {
+  --primary: #3346d3;
+  --primary-foreground: #ffffff;
+}
+
+.dark:not([data-skin]),
+.dark[data-skin="threads"],
+.dark [data-skin="threads"] {
+  --primary: #8a98ff;
+  --primary-foreground: #0a1040;
+}
+
 [data-skin="teal"] {
   --primary: #0f7069;
   --primary-foreground: #ffffff;
 }
 
-.dark:not([data-skin]),
 .dark[data-skin="teal"],
 .dark [data-skin="teal"] {
   --primary: #5cc8bd;
@@ -800,8 +814,6 @@
   --breakpoint-md: 768px;
   --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
   --font-heading: "Inter Variable", "Inter Fallback", sans-serif;
-  --font-brand:
-    "Comfortaa Variable", "Inter Variable", "Inter Fallback", sans-serif;
   --animate-spin: spin var(--duration-loading) var(--ease-linear) infinite;
   --animate-pulse: pulse var(--duration-skeleton) var(--ease-pulse) infinite;
   /* Tailwind's own 4px step is the app's spacing unit, so one scale serves the

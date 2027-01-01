@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import type { ChallanSummary } from "@kataria-syntex/shared/challan-core";
+import { addChallanType } from "../fixtures/sample-api";
 import { expect, registerRows, test } from "./fixtures/app";
 
 const COMPANY = "test-company";
@@ -17,31 +18,6 @@ function chipButton(page: Page, name: string): Locator {
 type SampleApi = {
   request: (url: string, init?: RequestInit) => Response | Promise<Response>;
 };
-
-async function addType(
-  sampleApi: SampleApi,
-  name: string,
-  challanType: "delivery" | "job_work" | "custom",
-  prefix: string,
-) {
-  const response = await sampleApi.request(
-    "http://localhost/api/challans/types",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        companyId: COMPANY,
-        name,
-        challanType,
-        prefix,
-        suffix: "",
-        terms: "",
-        resetOnFinancialYear: false,
-      }),
-    },
-  );
-  expect(response.ok, `add type ${name}`).toBe(true);
-}
 
 async function addDraft(sampleApi: SampleApi, fields: Record<string, unknown>) {
   const response = await sampleApi.request(
@@ -69,8 +45,8 @@ test("chip order and counts include deleted types holding challans", async ({
   page,
   sampleApi,
 }) => {
-  await addType(sampleApi, "Alpha delivery", "delivery", "AD/");
-  await addType(sampleApi, "Dyeing send", "job_work", "DS/");
+  await addChallanType(sampleApi, { name: "Sample pass" });
+  await addChallanType(sampleApi, { name: "alpha pass" });
 
   let realSummary: ChallanSummary | null = null;
   await page.route("**/api/challans?*", async (route) => {
@@ -109,11 +85,11 @@ test("chip order and counts include deleted types holding challans", async ({
     .allTextContents();
   expect(labels).toEqual([
     "Drafts",
-    "Alpha delivery",
     "Delivery Challan",
-    "Dyeing send",
-    "Job Work Challan",
+    "Job Work Delivery Challan",
+    "alpha pass",
     "Custom challan",
+    "Sample pass",
     "Old print series",
   ]);
   await expect(chipButton(page, "All")).toHaveCount(0);
@@ -127,14 +103,11 @@ test("chip order and counts include deleted types holding challans", async ({
     chipButton(page, "Drafts").locator(".section-chip-count"),
   ).toHaveText("0");
   await expect(
-    chipButton(page, "Alpha delivery").locator(".section-chip-count"),
+    chipButton(page, "alpha pass").locator(".section-chip-count"),
   ).toHaveText("0");
   await expect(
     chipButton(page, "Delivery Challan").locator(".section-chip-count"),
-  ).toHaveText(String(countById.get("dc1") ?? 0));
-  await expect(
-    chipButton(page, "Dyeing send").locator(".section-chip-count"),
-  ).toHaveText("0");
+  ).toHaveText(String(countById.get("delivery") ?? 0));
   await expect(
     chipButton(page, "Old print series").locator(".section-chip-count"),
   ).toHaveText("2");
@@ -199,7 +172,7 @@ test("Drafts shows drafts in the same table or cards, opens and deletes them", a
   await addDraft(sampleApi, {
     companyId: COMPANY,
     challanType: "delivery",
-    typeId: "dc1",
+    typeId: "delivery",
     typeName: "Delivery Challan",
     date: "2026-12-20",
     partyId: "test-owner",
@@ -224,7 +197,7 @@ test("Drafts shows drafts in the same table or cards, opens and deletes them", a
   await addDraft(sampleApi, {
     companyId: COMPANY,
     challanType: "delivery",
-    typeId: "dc1",
+    typeId: "delivery",
     typeName: "Delivery Challan",
     date: "",
     partyId: null,
@@ -318,7 +291,7 @@ test("toolbar, chips and first row keep the same y position when switching chips
   await addDraft(sampleApi, {
     companyId: COMPANY,
     challanType: "delivery",
-    typeId: "dc1",
+    typeId: "delivery",
     typeName: "Delivery Challan",
     date: "2026-12-20",
     partyId: "test-owner",
@@ -391,15 +364,12 @@ test("toolbar, chips and first row keep the same y position when switching chips
   }
 });
 
-test("no horizontal page scroll with 8 types and Challan type form uses Type label", async ({
+test("no horizontal page scroll with 8 challans, and the form never asks what one does", async ({
   page,
   sampleApi,
 }) => {
-  await addType(sampleApi, "Series A", "delivery", "SA/");
-  await addType(sampleApi, "Series B", "delivery", "SB/");
-  await addType(sampleApi, "Series C", "job_work", "SC/");
-  await addType(sampleApi, "Series D", "custom", "SD/");
-  await addType(sampleApi, "Series E", "custom", "SE/");
+  for (const name of ["A", "B", "C", "D", "E"])
+    await addChallanType(sampleApi, { name: `Series ${name}` });
 
   await page.goto("/challans");
   await expect(registerRows(page).first()).toBeVisible();
@@ -414,11 +384,10 @@ test("no horizontal page scroll with 8 types and Challan type form uses Type lab
   await page.goto("/challans?task=types,type-new");
   const form = page.locator('[data-work-page="challan-type"]');
   await expect(form).toBeVisible();
-  await expect(form.getByText("Type", { exact: true })).toBeVisible();
-  await expect(form.getByText("What it does", { exact: true })).toHaveCount(0);
+  await expect(form.getByText("Type", { exact: true })).toHaveCount(0);
 });
 
-test("first visit selects the first challan name and sends no unfiltered request", async ({
+test("first visit shows the two fixed chips at once and sends no unfiltered request", async ({
   page,
 }) => {
   const registerUrls: string[] = [];
@@ -436,11 +405,11 @@ test("first visit selects the first challan name and sends no unfiltered request
   });
 
   await page.goto("/challans");
-  await page.waitForTimeout(150);
-  expect(registerUrls).toEqual([]);
+  const deliveryChip = chipButton(page, "Delivery Challan");
+  await expect(deliveryChip).toBeVisible();
+  await expect(chipButton(page, "Job Work Delivery Challan")).toBeVisible();
   releaseTypes();
 
-  const deliveryChip = chipButton(page, "Delivery Challan");
   await expect(deliveryChip).toHaveAttribute("aria-pressed", "true");
   await expect(chipButton(page, "Drafts")).toHaveAttribute(
     "aria-pressed",
@@ -450,7 +419,7 @@ test("first visit selects the first challan name and sends no unfiltered request
   await expect(registerRows(page).first()).toBeVisible();
   expect(registerUrls.length).toBeGreaterThan(0);
   for (const search of registerUrls) {
-    expect(new URLSearchParams(search).get("typeId")).toBe("dc1");
+    expect(new URLSearchParams(search).get("typeId")).toBe("delivery");
   }
 });
 
@@ -470,12 +439,12 @@ test("chosen chip survives restart memory", async ({
           at: Date.now(),
           userId,
           href: "/challans",
-          page: { "/challans:list": "jw1" },
+          page: { "/challans:list": "job_work" },
           tabs: [
             {
               path: "/challans",
               href: "/challans",
-              views: { "/challans:list": "jw1" },
+              views: { "/challans:list": "job_work" },
             },
           ],
           active: 0,
@@ -488,7 +457,7 @@ test("chosen chip survives restart memory", async ({
   );
 
   await page.goto(isMobile ? "/" : "/challans");
-  await expect(chipButton(page, "Job Work Challan")).toHaveAttribute(
+  await expect(chipButton(page, "Job Work Delivery Challan")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -548,7 +517,7 @@ test("saving a job work challan switches to the job work chip and shows the new 
   await page.getByRole("button", { name: "New challan", exact: true }).click();
   await page.getByRole("combobox", { name: "Challan type" }).click();
   await page
-    .getByRole("option", { name: "Job Work Challan", exact: true })
+    .getByRole("option", { name: "Job Work Delivery Challan", exact: true })
     .click();
   const form = page.locator('[data-work-page="job-work-form"]');
   await expect(form).toBeVisible();
@@ -582,7 +551,7 @@ test("saving a job work challan switches to the job work chip and shows the new 
   }
   await form.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(form).toBeHidden();
-  await expect(chipButton(page, "Job Work Challan")).toHaveAttribute(
+  await expect(chipButton(page, "Job Work Delivery Challan")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -631,8 +600,8 @@ test("the page opens on the chip used last after a fresh start", async ({
     "aria-pressed",
     "true",
   );
-  await chipButton(page, "Job Work Challan").click();
-  await expect(chipButton(page, "Job Work Challan")).toHaveAttribute(
+  await chipButton(page, "Job Work Delivery Challan").click();
+  await expect(chipButton(page, "Job Work Delivery Challan")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -643,11 +612,35 @@ test("the page opens on the chip used last after a fresh start", async ({
       lists.push(url.searchParams.get("typeId") ?? "all");
   });
   await page.reload();
-  await expect(chipButton(page, "Job Work Challan")).toHaveAttribute(
+  await expect(chipButton(page, "Job Work Delivery Challan")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(registerRows(page).first()).toBeVisible();
   expect(new Set(lists).size).toBe(1);
   expect(lists).not.toContain("all");
+});
+
+test("the two fixed chips show at zero in a firm with no challan", async ({
+  page,
+  sample,
+}) => {
+  sample.importState({
+    ...sample.exportState(),
+    challanTypes: [],
+    operationRecords: [],
+    flowRecords: [],
+    flowLots: [],
+    flowReturns: [],
+  });
+  await page.goto("/challans");
+  await expect(chipGroup(page).locator("button.section-chip")).toHaveText([
+    "Drafts0",
+    "Delivery Challan0",
+    "Job Work Delivery Challan0",
+  ]);
+  await expect(chipButton(page, "Delivery Challan")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });

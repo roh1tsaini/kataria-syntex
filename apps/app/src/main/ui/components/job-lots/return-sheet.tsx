@@ -41,6 +41,7 @@ import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { TextBar } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
@@ -530,15 +531,15 @@ export function ReturnSheet(props: {
         ? `Return ${fmtInt(lotIds.length)} lots`
         : "Return with count";
 
-  const description = activeLot
-    ? `${formatSentQty(activeLot)} sent`
-    : isMultiList
-      ? "Mark all returned with one tap, or open one lot to count."
-      : undefined;
+  const description = activeLot ? (
+    `${formatSentQty(activeLot)} sent`
+  ) : isMultiList ? (
+    "Mark all returned with one tap, or open one lot to count."
+  ) : lots === null && !loadError ? (
+    <TextBar className="w-28" />
+  ) : undefined;
 
-  const hasMoreValue = Boolean(
-    draft.rejectedKg.trim() || draft.note.trim() || draft.date !== todayIso(),
-  );
+  const hasMoreValue = Boolean(draft.rejectedKg.trim() || draft.note.trim());
   const field = (
     key: CountField | "note",
     label: string,
@@ -682,6 +683,15 @@ export function ReturnSheet(props: {
                 </div>
               )}
 
+              <div className="form-head jw-return-grid">
+                <DateField
+                  label="Return date"
+                  value={draft.date}
+                  error={errors.date}
+                  onChange={(date) => edit({ date })}
+                />
+              </div>
+
               <div className="jw-return-grid">
                 {field("cones", "Cones back", "Not counted")}
                 {field("rejectedCones", "Rejected", "0")}
@@ -718,15 +728,9 @@ export function ReturnSheet(props: {
 
               <DisclosureRow summary="More" openWhen={hasMoreValue}>
                 <div className="jw-return-pair">
-                  <DateField
-                    label="Return date"
-                    value={draft.date}
-                    error={errors.date}
-                    onChange={(date) => edit({ date })}
-                  />
                   {field("rejectedKg", "Rejected weight (kg)", "0")}
+                  {field("note", "Note")}
                 </div>
-                {field("note", "Note")}
               </DisclosureRow>
             </>
           ) : null}

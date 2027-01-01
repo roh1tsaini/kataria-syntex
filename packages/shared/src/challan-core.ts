@@ -10,20 +10,40 @@ export {
 export { formatKgInput, parseKg, roundKg };
 
 /**
- * What a challan type does. The firm names and numbers its own types; the app
- * only needs to know which one sends yarn, which one delivers it and which one
- * is paper alone (`custom`).
+ * What a challan does. Every firm has one `delivery` and one `job_work`
+ * challan, saved under these very ids, and any number of its own `custom` ones,
+ * which are paper alone.
  */
-export const CHALLAN_TYPES = ["job_work", "delivery", "custom"] as const;
+export const CHALLAN_TYPES = ["delivery", "job_work", "custom"] as const;
 export type ChallanType = (typeof CHALLAN_TYPES)[number];
+export type FixedChallanId = Exclude<ChallanType, "custom">;
 /** The kinds stored as `challan` records; `job_work` has its own record. */
 export type DispatchChallanType = Exclude<ChallanType, "job_work">;
 
-export const CHALLAN_TYPE_LABELS: Readonly<Record<ChallanType, string>> = {
-  job_work: "Job work",
-  delivery: "Delivery",
-  custom: "Print only",
+/** The names as they print. Nobody can change them or give them to another. */
+export const FIXED_CHALLAN_NAMES: Readonly<Record<FixedChallanId, string>> = {
+  delivery: "Delivery Challan",
+  job_work: "Job Work Delivery Challan",
 };
+const FIXED_CHALLAN_IDS = ["delivery", "job_work"] as const;
+
+export const isFixedChallan = (id: string): id is FixedChallanId =>
+  id === "delivery" || id === "job_work";
+export const challanTypeOf = (id: string): ChallanType =>
+  isFixedChallan(id) ? id : "custom";
+
+/** How Logs name its settings: "Delivery Challan settings". */
+export const challanTypeTitle = (type: { id: string; name: string }) =>
+  `${type.name} ${isFixedChallan(type.id) ? "settings" : "custom challan"}`;
+
+const nameKey = (name: string) => name.toLowerCase().replace(/\s+/g, "");
+/** Two names that differ only in case or spaces count as one. */
+export function isChallanNameTaken(name: string, others: readonly string[]) {
+  const key = nameKey(name);
+  return [...Object.values(FIXED_CHALLAN_NAMES), ...others].some(
+    (other) => nameKey(other) === key,
+  );
+}
 
 export const MAX_CHALLAN_TYPE_NAME_LENGTH = 80;
 /** The most boxes one challan, or one job work lot, can hold. */
@@ -112,7 +132,7 @@ export function readOperationNumber(
   return Number.isSafeInteger(value) ? value : null;
 }
 
-/** A challan type as the firm set it up, with the number it gives out next. */
+/** A challan as the firm set it up, with the number it gives out next. */
 export type ChallanTypeSetting = {
   id: string;
   name: string;
@@ -125,7 +145,37 @@ export type ChallanTypeSetting = {
   /** The next running number for the asked date, and how it will print. */
   nextNumber: number;
   nextChallanNo: string;
+  /** False for a fixed challan nobody has set up yet, which has no number. */
+  ready: boolean;
 };
+
+/** The two fixed challans, set up or not, then the firm's own by name. */
+export function withFixedChallans(
+  saved: readonly ChallanTypeSetting[],
+): ChallanTypeSetting[] {
+  return [
+    ...FIXED_CHALLAN_IDS.map(
+      (id) =>
+        saved.find((type) => type.id === id) ?? {
+          id,
+          name: FIXED_CHALLAN_NAMES[id],
+          challanType: id,
+          prefix: "",
+          suffix: "",
+          terms: "",
+          resetOnFinancialYear: false,
+          nextNumber: 1,
+          nextChallanNo: "",
+          ready: false,
+        },
+    ),
+    ...saved
+      .filter((type) => !isFixedChallan(type.id))
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      ),
+  ];
+}
 
 export type ChallanSortKey = "date" | "challanNo" | "partyName" | "netKg";
 export type OperationCursor = {
@@ -150,7 +200,7 @@ export type ChallanRegisterCriteria = {
   q?: string;
   first?: string;
   last?: string;
-  /** One of the firm's own types. */
+  /** A fixed challan, or one of the firm's own. */
   typeId?: string;
   challanType?: ChallanType;
   sort: ChallanSortKey;
@@ -255,3 +305,75 @@ export function boxNetKg(
 
 const OPERATION_KINDS = ["challan", "job_work"] as const;
 export type OperationKind = (typeof OPERATION_KINDS)[number];
+
+type EnteredBox = {
+  boxNo?: string;
+  cones?: string;
+  grossKg?: string;
+  packingTareKg?: string;
+  bags?: string;
+};
+type EnteredYarn = {
+  lotNo?: string;
+  denier?: string;
+  colorId?: string | null;
+  orderId?: string | null;
+  lotId?: string | null;
+};
+
+/**
+ * Nothing was entered in this challan, so there is nothing to keep as a draft.
+ * What the app fills in by itself does not count: type, date, numbers, and Box
+ * or Bag.
+ */
+export function isEmptyChallan(challan: {
+  partyId?: string | null;
+  jobWorkerId?: string | null;
+  remarks?: string;
+  tareItems?: readonly unknown[];
+  /** The rows of a delivery or a custom challan. */
+  rows?: readonly (EnteredYarn & EnteredBox)[];
+  /** The lots of a form, or of a job work challan. */
+  lots?: readonly (EnteredYarn & {
+    allocations?: readonly unknown[];
+    redyeOf?: readonly unknown[];
+    boxes: readonly EnteredBox[];
+  })[];
+}): boolean {
+  const { rows = [], lots = [], tareItems = [] } = challan;
+  const typed = (...values: (string | null | undefined)[]) =>
+    values.some((value) => value?.trim());
+  const boxTyped = (box: EnteredBox) =>
+    typed(box.boxNo, box.cones, box.grossKg, box.packingTareKg, box.bags);
+  const yarnChosen = (yarn: EnteredYarn) =>
+    typed(yarn.lotNo, yarn.denier, yarn.colorId, yarn.orderId, yarn.lotId);
+  return !(
+    typed(challan.partyId, challan.jobWorkerId, challan.remarks) ||
+    tareItems.length ||
+    rows.some((row) => yarnChosen(row) || boxTyped(row)) ||
+    lots.some(
+      (lot) =>
+        yarnChosen(lot) ||
+        lot.allocations?.length ||
+        lot.redyeOf?.length ||
+        lot.boxes.some(boxTyped),
+    )
+  );
+}
+
+/**
+ * The rows with every lot's boxes together, lots in the order they were first
+ * entered. Paper and the saved view both count their serial in this order.
+ */
+export function rowsByLot<Row extends { lotNo: string }>(
+  rows: readonly Row[],
+): Row[] {
+  const lots = new Map<string, Row[]>();
+  for (const row of rows) {
+    const key = row.lotNo.trim().toLowerCase();
+    const lot = lots.get(key);
+    if (lot) lot.push(row);
+    else lots.set(key, [row]);
+  }
+  return [...lots.values()].flat();
+}

@@ -1,12 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react";
 import { pageHasRegister } from "@/ui/components/page-skeletons";
 import { setBoolAttr } from "@/ui/lib/document-tabbed";
-import {
-  getKeyboardInsetState,
-  isKeyboardGliding,
-  subscribeKeyboardInsetState,
-} from "@/ui/lib/keyboard-inset";
-import { createLayoutFrame } from "@/ui/lib/layout-frame";
 
 /** The first match in the page that is not hidden, covered or leaving. */
 function visibleInPage(container: HTMLElement, selector: string) {
@@ -15,9 +9,6 @@ function visibleInPage(container: HTMLElement, selector: string) {
       return element;
   return null;
 }
-
-/** How close to the bottom edge a docked action bar has to sit. */
-const WORK_ACTIONS_PINNED_SLACK = 8;
 
 /** Tells the page and the notices how tall the heading row of a whole-page task
  *  is, or that there is none. */
@@ -34,8 +25,8 @@ function publishWorkHeading(heading: HTMLElement | null) {
 
 /**
  * Mirrors the visible page's sticky chrome onto the document: on a phone,
- * whether an action bar is on screen and docked at the bottom edge, and on wide
- * the height of the heading row, which every scroller reads for its clearance.
+ * whether an action bar is on screen, and on wide the height of the heading
+ * row, which every scroller reads for its clearance.
  * It lives outside the page tree, so page navigation never re-renders `Shell`
  * and no ancestor `:has()` sweep is needed.
  */
@@ -84,41 +75,19 @@ function trackPhoneActions(
   stage: Element,
   href: string,
 ) {
-  let bar: HTMLElement | null = null;
-  const pinnedFrame = createLayoutFrame(() => {
-    // Mid-glide the bar's rect is a passing place; the store reports again once
-    // it has landed.
-    if (isKeyboardGliding()) return;
-    setBoolAttr(
-      root,
-      "data-work-actions-pinned",
-      bar !== null &&
-        bar.getBoundingClientRect().bottom >=
-          getKeyboardInsetState().visibleBottom - WORK_ACTIONS_PINNED_SLACK,
-    );
-  });
   const sync = () => {
-    bar = visibleInPage(container, ".work-page-actions");
+    const bar = visibleInPage(container, ".work-page-actions");
     setBoolAttr(root, "data-work-actions", bar !== null);
-    pinnedFrame.schedule();
   };
   setBoolAttr(root, "data-register", pageHasRegister(href));
   sync();
   // A bar that arrives with its record resizes the stage before paint.
   const resize = new ResizeObserver(sync);
   resize.observe(stage);
-  container.addEventListener("scroll", pinnedFrame.schedule, {
-    passive: true,
-  });
-  const unsubscribeKeyboard = subscribeKeyboardInsetState(pinnedFrame.schedule);
   return () => {
     resize.disconnect();
-    container.removeEventListener("scroll", pinnedFrame.schedule);
-    unsubscribeKeyboard();
-    pinnedFrame.cancel();
     delete root.dataset.register;
     delete root.dataset.workActions;
-    delete root.dataset.workActionsPinned;
   };
 }
 

@@ -2,7 +2,7 @@ import { createDevInstance } from "../../scripts/dev-mode/api";
 import type { JobWorkLotsPage } from "@kataria-syntex/shared/job-work-flow";
 import { describe, expect, test } from "bun:test";
 import {
-  addChallanType,
+  setUpChallan,
   createSampleApi,
   createSampleInstance,
 } from "../fixtures/sample-api";
@@ -160,13 +160,11 @@ describe("job work flow end-to-end (test API)", () => {
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: true,
-        typeId: await addChallanType(api, {
+        typeId: await setUpChallan(api, "job_work", {
           companyId: company.id,
-          name: "Job Work Challan",
-          challanType: "job_work",
           prefix: "JW1",
         }),
-        typeName: "Job Work Challan",
+        typeName: "Job Work Delivery Challan",
         lots: [
           {
             key: "lot-k1",
@@ -468,10 +466,8 @@ describe("job work flow end-to-end (test API)", () => {
         fields: {
           companyId: company.id,
           challanType: "delivery",
-          typeId: await addChallanType(api, {
+          typeId: await setUpChallan(api, "delivery", {
             companyId: company.id,
-            name: "Delivery Challan",
-            challanType: "delivery",
             prefix: "DC1",
           }),
           typeName: "Delivery Challan",
@@ -772,13 +768,11 @@ describe("job work flow end-to-end (test API)", () => {
               jobWorkerId: worker.id,
               jobWorkerName: "S9 Worker",
               makeChallan: true,
-              typeId: await addChallanType(api, {
+              typeId: await setUpChallan(api, "job_work", {
                 companyId: comp.id,
-                name: "Job Work Challan",
-                challanType: "job_work",
                 prefix: "JW1",
               }),
-              typeName: "Job Work Challan",
+              typeName: "Job Work Delivery Challan",
               lots: [
                 {
                   key: "l10",
@@ -1085,10 +1079,8 @@ describe("job work flow end-to-end (test API)", () => {
         fields: {
           companyId: comp.id,
           challanType: "delivery",
-          typeId: await addChallanType(api, {
+          typeId: await setUpChallan(api, "delivery", {
             companyId: comp.id,
-            name: "Delivery Challan",
-            challanType: "delivery",
             prefix: "DC1",
           }),
           typeName: "Delivery Challan",

@@ -146,10 +146,13 @@
 
 .record-table th {
   position: static;
-  background: var(--muted);
+  height: var(--table-head-h);
+  padding-block: 0;
+  background: var(--table-head-surface);
   color: var(--muted-foreground);
-  font-size: var(--text-meta);
+  font-size: var(--text-dense);
   font-weight: 500;
+  vertical-align: middle;
   white-space: nowrap;
 }
 

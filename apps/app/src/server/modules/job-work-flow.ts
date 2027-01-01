@@ -2,6 +2,7 @@
  * Job Work: what is sent to a job worker, lot by lot, what comes back, and the
  * rejected cones sent again. Rules: order-flow.md.
  */
+import { newRecordId } from "@kataria-syntex/shared/record-id";
 import {
   and,
   asc,
@@ -81,7 +82,6 @@ import {
   registerWords,
 } from "../lib/register-read";
 import { executeStockOperation } from "../lib/stock-operation";
-import { generateId } from "../lib/token";
 import { lockDraftForConversion } from "./challan-drafts";
 import { claimChallanNumber, releaseChallanNumbers } from "./challan-numbers";
 import { fillReservedNumbers, peekReservedCounters } from "./flow-counters";
@@ -789,7 +789,7 @@ async function settleLots(
   let allocationAt = 0;
   return fields.lots.map((lot, index) => {
     const boxes = lot.boxes.map((box) => ({ ...box, boxNo: boxNos[boxAt++] }));
-    const id = lot.id && kept.delete(lot.id) ? lot.id : generateId();
+    const id = lot.id && kept.delete(lot.id) ? lot.id : newRecordId();
     return {
       ...lot,
       id,
@@ -976,7 +976,7 @@ export function saveJobWorkRecord(
       },
     );
 
-    const recordId = id ?? generateId();
+    const recordId = id ?? newRecordId();
     const now = new Date().toISOString();
     const lots = await settleLots(tx, fields, existing, colorNames);
     await assertLotNosFree(
@@ -1234,7 +1234,7 @@ export async function createJobWorkReturn(
   operation: StockOperationReference,
 ): Promise<{ return: JobWorkReturnRecord; lot: JobWorkLotStateRecord }> {
   const fields = returnFields(input);
-  const id = generateId();
+  const id = newRecordId();
   const saved = await changeLotOnce(
     db,
     auth,
@@ -1370,7 +1370,7 @@ export async function createBulkJobWorkReturns(
     const now = new Date().toISOString();
     const returns = new Map(
       lots.flatMap((lot) =>
-        lot.closedAt ? [] : [[lot.id, generateId()] as const],
+        lot.closedAt ? [] : [[lot.id, newRecordId()] as const],
       ),
     );
     const openIds = [...returns.keys()];

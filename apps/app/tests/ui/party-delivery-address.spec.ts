@@ -14,7 +14,7 @@ const FORMS = [
     placeholder: "Choose party first",
   },
   {
-    name: "Job Work Challan",
+    name: "Job Work Delivery Challan",
     path: "/challans?task=new&type=job_work",
     page: "job-work-form",
     partyLabel: "Job worker",
@@ -204,7 +204,7 @@ test("Address snapshot saves and persists on Order, Challan and Job Work forms a
   await showDetails(challanDetail);
   await expect(challanDetail).toContainText("Shah Textiles Warehouse");
 
-  // Job Work Challan
+  // Job Work Delivery Challan
   await page.goto("/challans?task=new&type=job_work");
   form = page.locator('[data-work-page="job-work-form"]');
   await expect(form).toBeVisible();

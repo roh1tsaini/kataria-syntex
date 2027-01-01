@@ -3,6 +3,7 @@ import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
   challanRowWeights,
+  isEmptyChallan,
   roundKg,
   type ChallanNumberHolder,
 } from "@kataria-syntex/shared/challan-core";
@@ -63,11 +64,10 @@ export function buildChallanRecord(
   assertCustomChallanStandalone(fields);
   if (
     previous &&
-    (!input.reason.trim() ||
-      previous.typeId !== fields.typeId ||
+    (previous.typeId !== fields.typeId ||
       previous.challanType !== fields.challanType)
   ) {
-    throw new RegisterError("operation_challan_reason_required", 400);
+    throw new RegisterError("challan_type_fixed", 400);
   }
   const weights = fields.rows.map((row) =>
     challanRowWeights(row, fields.tareItems),
@@ -102,7 +102,8 @@ export function buildChallanRecord(
 export const draftKind = (fields: Pick<ChallanDraftFields, "challanType">) =>
   fields.challanType === "job_work" ? "job_work" : "challan";
 
-/** A draft as it is stored. Every row ends with a key of its own. */
+/** A draft as it is stored, never an empty one. Every row ends with a key of its
+ *  own. */
 export function buildDraftRecord(
   fields: ChallanDraftFields,
   stored: Pick<
@@ -114,6 +115,8 @@ export function buildDraftRecord(
     ...fields,
     companyId: stored.companyId,
   });
+  if (isEmptyChallan(parsed))
+    throw new RegisterError("challan_draft_empty", 400);
   const seen = new Set<string>();
   const rows = parsed.rows.map((row) => {
     let key = row.key.trim();

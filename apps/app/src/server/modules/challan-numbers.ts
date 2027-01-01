@@ -7,13 +7,13 @@
 import { and, asc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import type { TypedChallanNumber } from "@kataria-syntex/shared/challan";
 import {
+  challanTypeOf,
   firstFreeNumber,
   formatOperationNumber,
   readOperationNumber,
   type ChallanNumberCheck,
   type ChallanNumberHolder,
   type ChallanType,
-  type ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
 import { financialYearKey } from "@kataria-syntex/shared/print-format";
 import {
@@ -179,7 +179,7 @@ export async function checkChallanNumber(
   company: string,
   typeId: string,
   input: { date: string; number: number; record: string | null },
-  allowed: (challanType: ChallanTypeSetting["challanType"]) => boolean,
+  allowed: (challanType: ChallanType) => boolean,
 ): Promise<ChallanNumberCheck> {
   const { date, number, record } = input;
   const year = financialYearKey(date);
@@ -205,9 +205,9 @@ export async function checkChallanNumber(
         ),
       ),
   ]);
-  if (!type) throw new RegisterError("challan_type_missing");
-  if (!allowed(type.challanType as ChallanType))
+  if (!allowed(challanTypeOf(typeId)))
     throw new RegisterError("not_found", 404);
+  if (!type) throw new RegisterError("challan_type_missing");
   const held = counterYear(Boolean(type.resetOnFinancialYear), date);
   const counter = counters.find((row) => row.year === held)?.next ?? 1;
   const [holder, next, after] = await Promise.all([
@@ -265,7 +265,7 @@ export async function claimChallanNumber(
     return previous;
   }
   if (!type) throw new RegisterError("challan_type_missing");
-  if (type.challanType !== input.challanType)
+  if (challanTypeOf(typeId) !== input.challanType)
     throw new RegisterError("invalid_request", 400);
 
   const own = previous

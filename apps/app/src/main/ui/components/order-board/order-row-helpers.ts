@@ -27,14 +27,24 @@ const STAGE_DEF_BY_ID = new Map<OrderRowStage, OrderRowStageDef>(
   ORDER_ROW_STAGE_DEFS.map((def) => [def.id, def]),
 );
 
-export function orderRowStageLabel(stage: OrderRowStage): string {
-  return STAGE_DEF_BY_ID.get(stage)?.label ?? stage;
-}
-
-export function orderRowStageTone(
+/** The stage in words. An open order whose yarn all went out and came back is
+ *  neither waiting to be sent nor finished, so it only says Open. */
+export function orderRowStageBadge(
   stage: OrderRowStage,
-): "default" | "secondary" | "warning" | "success" | "destructive" {
-  return STAGE_DEF_BY_ID.get(stage)?.tone ?? "secondary";
+  progress: Pick<
+    OrderRowProgress,
+    "sentCones" | "sentKg" | "deliveredCones" | "deliveredKg"
+  >,
+): Pick<OrderRowStageDef, "label" | "tone"> {
+  const moved =
+    progress.sentCones > 0 ||
+    progress.sentKg > 0 ||
+    progress.deliveredCones > 0 ||
+    progress.deliveredKg > 0;
+  if (stage === "not_sent" && moved) return { label: "Open", tone: "default" };
+  return (
+    STAGE_DEF_BY_ID.get(stage) ?? { label: stage, tone: "secondary" as const }
+  );
 }
 
 const KG_EPSILON = 0.0005;

@@ -1,7 +1,7 @@
-import type {
-  ChallanSummary,
-  ChallanType,
-  ChallanTypeSetting,
+import {
+  FIXED_CHALLAN_NAMES,
+  type ChallanSummary,
+  type ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
 import type { SectionChip } from "@/ui/components/register-sections";
 import { loadedLabels } from "@/ui/lib/loaded-shape";
@@ -11,6 +11,17 @@ export const CHALLAN_CHIPS_LIST = "Challan chips";
 /** The chip used last, kept beside the labels so the page opens on it. */
 export const CHALLAN_CHIP_IN_USE = "Challan chip in use";
 
+/** The chips to start with: last time's, or the two every firm has. */
+export function startingChallanChips(
+  seesChallans: boolean,
+): readonly { id: string; label: string }[] {
+  const last = loadedLabels(CHALLAN_CHIPS_LIST);
+  if (last.length) return last;
+  return Object.entries(FIXED_CHALLAN_NAMES)
+    .filter(([id]) => seesChallans || id === "job_work")
+    .map(([id, label]) => ({ id, label }));
+}
+
 /** Remembered row/height key for each Challans chip view. */
 export function challanListKey(list: string): string {
   if (!list || list === "all") return "Challans";
@@ -18,20 +29,9 @@ export function challanListKey(list: string): string {
   return `Challans ${list}`;
 }
 
-const TYPE_SORT_RANK: Readonly<Record<ChallanType, number>> = {
-  delivery: 0,
-  job_work: 1,
-  custom: 2,
-};
-
-function compareNames(a: string, b: string): number {
-  return a.localeCompare(b, undefined, { sensitivity: "base" });
-}
-
 /**
- * Firm series chips in display order: active types ordered by
- * delivery, job_work, custom, then name; deleted types that still hold
- * challans last, ordered by name.
+ * One chip for each challan, in the order the server lists them, then deleted
+ * ones that still hold challans, by name.
  */
 export function buildChallanChips(
   types: readonly ChallanTypeSetting[],
@@ -44,22 +44,18 @@ export function buildChallanChips(
       count: entry.count,
     });
   }
-  const active = [...types]
-    .sort(
-      (a, b) =>
-        TYPE_SORT_RANK[a.challanType] - TYPE_SORT_RANK[b.challanType] ||
-        compareNames(a.name, b.name),
-    )
-    .map(({ id, name }) => ({
-      id,
-      label: name,
-      count: summary ? (counts.get(id)?.count ?? 0) : undefined,
-    }));
+  const active = types.map(({ id, name }) => ({
+    id,
+    label: name,
+    count: summary ? (counts.get(id)?.count ?? 0) : undefined,
+  }));
   const activeIds = new Set(active.map(({ id }) => id));
   const deleted = [...counts]
     .filter(([id]) => !activeIds.has(id))
     .map(([id, { typeName, count }]) => ({ id, label: typeName, count }))
-    .sort((a, b) => compareNames(a.label, b.label));
+    .sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+    );
   return [...active, ...deleted];
 }
 

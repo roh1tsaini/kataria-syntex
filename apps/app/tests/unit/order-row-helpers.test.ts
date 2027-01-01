@@ -13,6 +13,7 @@ import {
   orderRowHeadline,
   orderRowMetaFacts,
   orderRowPrimaryAction,
+  orderRowStageBadge,
   orderRowSelectionSummary,
   orderTotalOrdered,
   orderYarnLabel,
@@ -132,6 +133,23 @@ describe("order board helpers", () => {
       muted: true,
       tone: "warning",
     });
+  });
+
+  test("an order without a quantity shows a dash, and never says Not sent once it moved", () => {
+    const none = emptyOrderRowProgress(null, null);
+    expect(boardColumnQty("to_send", none)).toMatchObject({
+      primary: "-",
+      secondary: null,
+      accessible: "No quantity entered",
+    });
+    expect(
+      orderRowSelectionSummary([makeRow({ progress: none })]),
+    ).toMatchObject({ totalCones: 0, totalKg: 0, send: { enabled: true } });
+    expect(orderRowStageBadge("not_sent", none).label).toBe("Not sent");
+    const done = { ...none, sentCones: 40, goodCones: 40, deliveredCones: 40 };
+    expect(
+      orderRowStageBadge(computeOrderRowStage("open", done), done),
+    ).toEqual({ label: "Open", tone: "default" });
   });
 
   test("a 500-cone row sent in batches follows stage precedence", () => {

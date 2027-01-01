@@ -350,7 +350,7 @@ describe("order reads", () => {
       remarks: "",
       makeChallan: true,
       tareItems: [],
-      typeId: "jw1",
+      typeId: "job_work",
       typeName: "Job Work Challan",
       lots: [
         {
@@ -401,7 +401,7 @@ describe("order reads", () => {
     const challan = challanRecordSchema.parse({
       companyId: "company",
       challanType: "delivery",
-      typeId: "dc1",
+      typeId: "delivery",
       typeName: "Delivery Challan",
       date: "2026-12-20",
       partyId: "party",

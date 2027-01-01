@@ -29,10 +29,11 @@ import {
   fmtKg,
   foldSearch,
 } from "@kataria-syntex/shared/format";
-import type {
-  ChallanSortKey,
-  ChallanSummary,
-  ChallanTypeSetting,
+import {
+  isFixedChallan,
+  type ChallanSortKey,
+  type ChallanSummary,
+  type ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
 import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -75,6 +76,7 @@ import { useConfirm } from "@/ui/components/confirm-dialog";
 import {
   CHALLAN_CHIP_IN_USE,
   CHALLAN_CHIPS_LIST,
+  startingChallanChips,
   challanListKey,
   buildChallanChips,
 } from "@/ui/components/challan-chips";
@@ -115,6 +117,7 @@ import {
   type ChallanHandoff,
 } from "@/ui/lib/challan-handoff";
 import { todayIso } from "@/ui/lib/date-iso";
+import { openedFrom, stepsBackTo } from "@/ui/lib/opened-from";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
@@ -236,6 +239,7 @@ function ChallanDraftLayer({
         draft?.challanType === "job_work" && !draft.makeChallan,
       )}
       title={title}
+      record={draft ?? undefined}
       onBack={onBack}
     />
   );
@@ -435,8 +439,8 @@ export function ChallansPage() {
       ? keptSummary.summary
       : null;
   const rememberedLabels = useMemo(
-    () => (companyId ? loadedLabels(CHALLAN_CHIPS_LIST) : []),
-    [companyId],
+    () => (companyId ? startingChallanChips(access.view) : []),
+    [access.view, companyId],
   );
   const seriesChips = useMemo<SectionChip[]>(() => {
     if (!typesLoaded && !(typesQuery.isError && chipSummary)) {
@@ -599,6 +603,9 @@ export function ChallansPage() {
     if (!hasArriving) return;
     setParams(withoutChallanHandoff, { replace: true });
   }, [hasArriving, setParams]);
+  // A challan opened from an order or from search goes back there.
+  const [cameFrom, setCameFrom] = useState(openedFrom);
+  if (cameFrom !== null && layers.length === 0) setCameFrom(null);
   const [editSeed, setEditSeed] = useState<JobWorkEditSeed | null>(null);
 
   const resetCompanyRef = useRef(companyId);
@@ -1085,14 +1092,12 @@ export function ChallansPage() {
 
   const headerActions = (
     <>
-      {access.edit && (
-        <PageSettingsButton
-          label="Challan settings"
-          disabled={!companyId}
-          onPreload={() => void ChallanTypesPage.preload().catch(() => {})}
-          onClick={() => appendLayer({ kind: "types" })}
-        />
-      )}
+      <PageSettingsButton
+        label="Challan settings"
+        disabled={!companyId}
+        onPreload={() => void ChallanTypesPage.preload().catch(() => {})}
+        onClick={() => appendLayer({ kind: "types" })}
+      />
       {canMake && (
         <PagePrimaryAction
           disabled={!companyId}
@@ -1112,7 +1117,11 @@ export function ChallansPage() {
   };
 
   const layerContent = (layer: ChallanLayer, index: number): ReactNode => {
-    const back = () => closeLayers(index);
+    const saved = layer.kind === "view" || layer.kind === "job";
+    const back = () =>
+      index === 0 && saved && cameFrom !== null
+        ? navigate(stepsBackTo(cameFrom))
+        : closeLayers(index);
     if (!companyId)
       return (
         <WorkPage
@@ -1150,21 +1159,17 @@ export function ChallansPage() {
       case "type-new":
         return (
           <LazyWorkLayer
-            title="Add challan type"
+            title="Add custom challan"
             skeleton={<ChallanTypeFormSkeleton onBack={back} />}
             onBack={back}
           >
-            <ChallanTypeForm
-              companyId={companyId}
-              onBack={back}
-              onSaved={back}
-            />
+            <ChallanTypeForm companyId={companyId} onBack={back} />
           </LazyWorkLayer>
         );
       case "type":
         return (
           <LazyWorkLayer
-            title="Challan type"
+            title="Challan settings"
             skeleton={<ChallanTypeDetailsSkeleton onBack={back} />}
             onBack={back}
           >
@@ -1180,15 +1185,20 @@ export function ChallansPage() {
       case "type-edit":
         return (
           <LazyWorkLayer
-            title="Challan type"
-            skeleton={<ChallanTypeFormSkeleton editing onBack={back} />}
+            title="Challan settings"
+            skeleton={
+              <ChallanTypeFormSkeleton
+                editing
+                fixed={isFixedChallan(layer.id)}
+                onBack={back}
+              />
+            }
             onBack={back}
           >
             <EditChallanTypePage
               companyId={companyId}
               id={layer.id}
               onBack={back}
-              onSaved={back}
             />
           </LazyWorkLayer>
         );

@@ -126,13 +126,13 @@ type ChallanColumn = {
 export const challanColumns = (
   pack: ReturnType<typeof packPrint>,
 ): ChallanColumn[] => [
-  { label: "Sr.", width: 4 },
+  { label: "Sr.", width: 4.5 },
   { label: pack.heading, width: pack.mixed ? 10.5 : 7 },
   { label: "Cones", width: 7 },
   { label: "Gross Wt.", width: 11.5, align: "right" },
   { label: "Tare Wt.", width: 10, align: "right" },
   { label: "Net Wt.", width: 11.5, align: "right" },
-  { label: "Denier", width: pack.mixed ? 18 : 21.5, align: "left" },
+  { label: "Denier", width: pack.mixed ? 17.5 : 21, align: "left" },
   { label: "Color", width: 17.5, align: "left" },
   { label: "Lot No.", width: 10 },
 ];

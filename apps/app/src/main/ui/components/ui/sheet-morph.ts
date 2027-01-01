@@ -536,8 +536,14 @@ export function useSheetResizeMotion(enabled: boolean) {
         );
       }
       const restingPopupTop = restingPopupBottom - unpaddedHeight;
+      // A card shorter than its ceiling shows everything at rest, so any
+      // scroll it has now came from this function's own lift and pad. Backing
+      // that out keeps the answer the same on every recompute.
+      const fitsAtRest = unpaddedHeight < maxAtRest - 1;
       const restingFieldBottom = fieldRect
-        ? restingPopupBottom - (popupRect.bottom - fieldRect.bottom)
+        ? restingPopupBottom -
+          (popupRect.bottom - fieldRect.bottom) +
+          (fitsAtRest ? scrollerScrollTop : 0)
         : 0;
       const naturalScrollHeight = scroller
         ? currentPad > 0
@@ -551,11 +557,10 @@ export function useSheetResizeMotion(enabled: boolean) {
       if (field) {
         // Step 1: a card already pinned at its max-height ceiling cannot
         // grow by a single pixel, so its pad opens scroll room inside the
-        // fixed height. A shorter card measures its natural scroll room
-        // instead, backing out any stale pad so it is never counted as
-        // scrollable content.
+        // fixed height. A shorter card has no room to scroll at rest, so it
+        // lifts first.
         let maxScrollable = 0;
-        if (unpaddedHeight >= maxAtRest - 1) {
+        if (!fitsAtRest) {
           const pinnedPad = Math.max(
             0,
             Math.round(restingPopupBottom - visibleBottom),
@@ -569,11 +574,6 @@ export function useSheetResizeMotion(enabled: boolean) {
                 scrollerScrollTop,
             );
           }
-        } else if (scroller) {
-          maxScrollable = Math.max(
-            0,
-            naturalScrollHeight - scrollerClientHeight - scrollerScrollTop,
-          );
         }
 
         // Step 2: resting coordinates with a zero current lift, so the
@@ -647,12 +647,17 @@ export function useSheetResizeMotion(enabled: boolean) {
           0,
           deficit - adjustment.scrollDelta - adjustment.nextLift,
         );
-        if (unreached > 0) {
-          scrollDeltaTotal += unreached;
+        scrollDeltaTotal += unreached;
+        if (fitsAtRest) {
+          scrollDeltaTotal -= scrollerScrollTop;
         }
         // A field scrolled above the scroller's top edge (a search input
         // above a picker list) scrolls back into view cleanly.
-        if (scroller !== element && fieldRect && fieldRect.top < scrollerTop) {
+        else if (
+          scroller !== element &&
+          fieldRect &&
+          fieldRect.top < scrollerTop
+        ) {
           scrollDeltaTotal -= Math.max(
             0,
             scrollerTop - fieldRect.top + KEYBOARD_FIELD_CLEARANCE,

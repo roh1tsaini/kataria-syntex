@@ -121,10 +121,15 @@ export function checkChallanNumber(
   );
 }
 
-export function saveChallanType(body: ChallanTypeSave, id: string | null) {
+/** `first` sets up a fixed challan, and fails when someone already has. */
+export function saveChallanType(
+  body: ChallanTypeSave,
+  id: string | null,
+  first = id === null,
+) {
   return api<{ id: string }>(
     `${OPERATION_PATHS.challan}/types${id ? `/${encodeURIComponent(id)}` : ""}`,
-    { method: id ? "PUT" : "POST", body },
+    { method: first ? "POST" : "PUT", body },
   );
 }
 

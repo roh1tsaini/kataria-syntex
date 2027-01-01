@@ -100,8 +100,8 @@ function mockRegisterRows() {
     remarks: "",
     makeChallan: true,
     tareItems: [],
-    typeId: "jw1",
-    typeName: "Job Work Challan",
+    typeId: "job_work",
+    typeName: "Job Work Delivery Challan",
     lots: [
       {
         key: "lot-1",

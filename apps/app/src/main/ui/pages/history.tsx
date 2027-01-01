@@ -2,7 +2,7 @@
  * Logs: who changed what, newest first, grouped by day. Managers only. It
  * shows the changed fields and offers no way to restore anything.
  */
-import { memo, useMemo, useRef } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -34,8 +34,10 @@ import {
 } from "@/ui/components/register-controls";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
-import { HistoryRowsSkeleton } from "@/ui/components/flow-skeletons";
-import { Badge } from "@/ui/components/ui/badge";
+import {
+  HistoryHead,
+  HistoryRowsSkeleton,
+} from "@/ui/components/flow-skeletons";
 import {
   Empty,
   EmptyHeader,
@@ -56,15 +58,15 @@ const areaLabel = (area: HistoryArea) =>
       ? "AI connections"
       : ACCESS_AREA_LABELS[area as AccessArea];
 
-const ACTIONS: Record<
-  HistoryAction,
-  { label: string; badge: "success" | "secondary" | "destructive" | "info" }
-> = {
-  added: { label: "Added", badge: "success" },
-  edited: { label: "Edited", badge: "secondary" },
-  deleted: { label: "Deleted", badge: "destructive" },
-  restored: { label: "Restored", badge: "info" },
+const ACTIONS: Record<HistoryAction, string> = {
+  added: "Added",
+  edited: "Edited",
+  deleted: "Deleted",
+  restored: "Restored",
 };
+
+/** A row shows this many changed fields; a longer one opens on a tap. */
+const SHOWN_CHANGES = 3;
 
 const AREA_OPTIONS = [
   { value: "", label: "All areas" },
@@ -74,7 +76,7 @@ const ACTION_OPTIONS = [
   { value: "", label: "All actions" },
   ...HISTORY_ACTIONS.map((action) => ({
     value: action,
-    label: ACTIONS[action].label,
+    label: ACTIONS[action],
   })),
 ];
 
@@ -112,55 +114,78 @@ function dayRows(entries: readonly HistoryEntry[]): Row[] {
   return rows;
 }
 
-function EntryBody({ entry }: { entry: HistoryEntry }) {
-  const action = ACTIONS[entry.action];
+/** The changed fields, one on each line. A new record had nothing before, so
+ *  it names only what it was given. */
+function Changes({ entry }: { entry: HistoryEntry }) {
+  const [open, setOpen] = useState(false);
+  const { changes } = entry;
+  if (!changes.length) return null;
+  // Never a button that hides a single line: it would take that line's room.
+  const long = changes.length > SHOWN_CHANGES + 1;
+  const shown = long && !open ? changes.slice(0, SHOWN_CHANGES) : changes;
   return (
-    <article className="history-entry" aria-label={entry.title}>
-      <div className="history-entry-head">
-        <div className="history-entry-title">
-          <Badge variant={action.badge}>{action.label}</Badge>
-          <h3>{entry.title}</h3>
-        </div>
-        <p className="history-entry-meta">
-          {[
-            entry.actorName,
-            fmtTime(entry.at),
-            entry.companyName,
-            areaLabel(entry.area),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      </div>
-      {entry.changes.length > 0 && (
-        <ul className="history-changes">
-          {entry.changes.map((change, index) => (
-            <li key={`${change.field}:${index}`}>
-              <span className="history-field">{change.field}:</span>{" "}
-              <span data-blank={change.before === null || undefined}>
-                {change.before ?? "Blank"}
-              </span>{" "}
-              →{" "}
-              <span data-blank={change.after === null || undefined}>
-                {change.after ?? "Blank"}
-              </span>
-            </li>
-          ))}
-        </ul>
+    <div className="history-changes">
+      <ul>
+        {shown.map((change, index) => (
+          <li key={`${change.field}:${index}`}>
+            {change.field}:{" "}
+            {entry.action !== "added" && `${change.before ?? "Blank"} → `}
+            <span className="history-after">{change.after ?? "Blank"}</span>
+          </li>
+        ))}
+      </ul>
+      {long && (
+        <button
+          type="button"
+          className="history-more"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Show less" : `${changes.length - SHOWN_CHANGES} more`}
+        </button>
       )}
-    </article>
+    </div>
   );
 }
+
+const EntryRow = memo(function EntryRow({
+  entry,
+  showFirm,
+}: {
+  entry: HistoryEntry;
+  showFirm: boolean;
+}) {
+  return (
+    <article className="history-row history-entry" aria-label={entry.title}>
+      <time className="history-time" dateTime={entry.at}>
+        {fmtTime(entry.at)}
+      </time>
+      <span className="history-action" data-action={entry.action}>
+        {ACTIONS[entry.action]}
+      </span>
+      <h3 className="history-record">
+        {entry.title}
+        {showFirm && entry.companyName && (
+          <span className="history-firm"> · {entry.companyName}</span>
+        )}
+      </h3>
+      <Changes entry={entry} />
+      <span className="history-by">{entry.actorName}</span>
+    </article>
+  );
+});
 
 const HistoryList = memo(function HistoryList({
   rows,
   windowKey,
+  showFirm,
 }: {
   rows: readonly Row[];
   windowKey: string;
+  showFirm: boolean;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
-  const listWindow = useRegisterWindow(rows, listRef, 96, {
+  const listWindow = useRegisterWindow(rows, listRef, 48, {
     windowKey,
   });
   const items = listWindow.getVirtualItems();
@@ -186,7 +211,7 @@ const HistoryList = memo(function HistoryList({
             {row.kind === "day" ? (
               <h2 className="history-day">{row.label}</h2>
             ) : (
-              <EntryBody entry={row.entry} />
+              <EntryRow entry={row.entry} showFirm={showFirm} />
             )}
           </li>
         );
@@ -338,7 +363,14 @@ export function HistoryPage() {
             )
           ) : (
             <>
-              <HistoryList rows={rows} windowKey={JSON.stringify(criteria)} />
+              <div className="history-table">
+                <HistoryHead />
+                <HistoryList
+                  rows={rows}
+                  windowKey={JSON.stringify(criteria)}
+                  showFirm={companies.length > 1}
+                />
+              </div>
               <RegisterServerEnd
                 sentinelRef={sentinelRef}
                 active={history.hasNextPage && !history.isPlaceholderData}

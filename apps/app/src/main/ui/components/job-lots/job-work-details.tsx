@@ -453,6 +453,7 @@ export function JobWorkDetails({
     { label: "Remarks", value: record.remarks, wide: true },
   ];
 
+  let serial = 0;
   const boxGroups: SavedBoxGroup[] = record.lots.map((lot) => ({
     key: lot.key,
     lotNo: lot.lotNo,
@@ -463,6 +464,7 @@ export function JobWorkDetails({
       const net = metrics.netKg;
       return {
         key: box.key,
+        serial: (serial += 1),
         boxNo: box.boxNo,
         packType: box.packType,
         cones: box.cones,

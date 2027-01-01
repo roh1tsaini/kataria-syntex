@@ -1,92 +1,64 @@
-import type { ReactNode, Ref } from "react";
+import type { FocusEventHandler, ReactNode, Ref } from "react";
+import { PencilLine, Plus } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
+import { Button } from "./ui/button";
 import "@/ui/styles/job-work.css";
 import "./box-rows.css";
 
-export type BoxColumn = { label: string; numeric?: boolean };
-
-/** One lot detail and how many of the table's columns it stands over. Without a
- *  span it takes every column that is left, so the last detail ends with them. */
-export type LotCell = { key: string; span?: number; content: ReactNode };
-
-/** A detail that is only read: its name above it, like a field's label. */
-export function LotFact({
-  label,
-  children,
-}: {
+export type BoxColumn = {
   label: string;
-  children: ReactNode;
+  numeric?: boolean;
+  /** A width of its own; the other columns share what is left. */
+  size?: "serial" | "pack" | "denier" | "cones" | "weight" | "worker";
+};
+
+/** Counts the rows of the whole challan, on screen only. */
+export const SERIAL_COLUMN: BoxColumn = { label: "Sr.", size: "serial" };
+
+/** What a lot is, on one line: its number, then its denier and color. */
+export function LotLine({
+  lot,
+  denier,
+  color,
+  edit,
+}: {
+  /** "Lot 12", or the list an order's lot is picked from. */
+  lot: ReactNode;
+  denier: ReactNode;
+  color: ReactNode;
+  /** Left out where nothing can be changed. */
+  edit?: { label: string; disabled?: boolean; onClick?: () => void };
 }) {
   return (
-    <div className="br-lot-fact">
-      <span className="br-lot-label">{label}</span>{" "}
-      <span className="br-lot-value">{children}</span>
+    <div className="lot-line" data-editable={edit ? "" : undefined}>
+      {lot && <span className="lot-line-lot">{lot}</span>}{" "}
+      {denier && <span className="lot-line-yarn">{denier}</span>}{" "}
+      {color && <span className="lot-line-yarn">{color}</span>}
+      {edit && (
+        // Its press area is the whole line; see box-rows.css.
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          shape="circle"
+          className="lot-line-edit"
+          aria-label={edit.label}
+          disabled={edit.disabled}
+          onClick={edit.onClick}
+        >
+          <PencilLine aria-hidden />
+        </Button>
+      )}
     </div>
   );
 }
 
-/**
- * What opens every lot of a box table: its own details on the table's columns,
- * then the headings of the boxes right above them. Each lot carries its
- * headings, so no heading ever stands over another kind of field.
- */
-export function LotHead({
-  columns,
-  cells,
-  note,
-  end,
-}: {
-  columns: readonly BoxColumn[];
-  cells: readonly LotCell[];
-  /** Order links and badges, on their own line under the details. */
-  note?: ReactNode;
-  /** The buttons column, on a table that has one. */
-  end?: { content?: ReactNode };
-}) {
-  const used = cells.reduce((sum, cell) => sum + (cell.span ?? 0), 0);
-  const width = columns.length + (end ? 1 : 0);
-  return (
-    <>
-      <tr className="entry-row-sub br-lot-row">
-        {cells.map((cell) => (
-          <td key={cell.key} colSpan={cell.span ?? columns.length - used}>
-            {cell.content}
-          </td>
-        ))}
-        {end && <td className="entry-cell-actions">{end.content}</td>}
-      </tr>
-      {note && (
-        <tr className="entry-row-sub br-lot-row br-lot-note-row">
-          <td colSpan={width}>
-            <div className="br-meta">{note}</div>
-          </td>
-        </tr>
-      )}
-      <tr className="br-head-row">
-        {columns.map((column) => (
-          <th
-            key={column.label}
-            scope="col"
-            className={column.numeric ? "entry-th-num" : undefined}
-          >
-            {column.label}
-          </th>
-        ))}
-        {end && (
-          <th scope="col" className="entry-th-actions">
-            <span className="sr-only">Actions</span>
-          </th>
-        )}
-      </tr>
-    </>
-  );
-}
-
-/** Box or bag, number, cones, gross, packing tare, any tare total, and net. */
+/** The serial, box or bag, its number, cones, gross, packing tare, any tare total, and net. */
 export function boxColumns(hasTareItems: boolean): BoxColumn[] {
   return [
-    { label: "Box / Bag" },
-    { label: "Number" },
+    SERIAL_COLUMN,
+    { label: "Box / Bag", size: "pack" },
+    { label: "Box number" },
     { label: "Cones", numeric: true },
     { label: "Gross kg", numeric: true },
     { label: "Packing tare", numeric: true },
@@ -94,6 +66,16 @@ export function boxColumns(hasTareItems: boolean): BoxColumn[] {
     { label: "Net kg", numeric: true },
   ];
 }
+
+/** One order in each row of the order form. */
+export const ORDER_COLUMNS: readonly BoxColumn[] = [
+  SERIAL_COLUMN,
+  { label: "Denier / quality", size: "denier" },
+  { label: "Color" },
+  { label: "Cones", numeric: true, size: "cones" },
+  { label: "Rough weight", numeric: true, size: "weight" },
+  { label: "Job worker", size: "worker" },
+];
 
 /** Every lot of a challan: one card each, with clear space between them. */
 export function LotCards({
@@ -110,18 +92,33 @@ export function LotCards({
   );
 }
 
-/** One lot being filled in. Every lot's card has the same fixed columns. */
+/**
+ * One lot's card: what the lot is, then the table of its boxes under a shaded
+ * heading. Lots being filled in and saved ones share it. The lot stands outside
+ * the table, so it follows none of its columns and never scrolls sideways.
+ */
 export function LotTable({
   label,
-  hasTareItems,
+  columns,
+  editable = false,
+  header,
+  foot,
   frameRef,
   frameProps,
   children,
 }: {
   label?: string;
-  hasTareItems: boolean;
+  columns: readonly BoxColumn[];
+  /** Rows are typed in and can be removed, on the same columns in every card. */
+  editable?: boolean;
+  header?: ReactNode;
+  foot?: ReactNode;
   frameRef?: Ref<HTMLDivElement>;
-  frameProps?: { className?: string; [attribute: `data-${string}`]: string };
+  frameProps?: {
+    className?: string;
+    onFocus?: FocusEventHandler<HTMLElement>;
+    [attribute: `data-${string}`]: string;
+  };
   children: ReactNode;
 }) {
   const { className, ...attributes } = frameProps ?? {};
@@ -129,56 +126,87 @@ export function LotTable({
     <div
       {...attributes}
       ref={frameRef}
-      role="group"
-      aria-label={label}
-      className={cn("entry-table-frame", className)}
+      role={editable ? "group" : undefined}
+      aria-label={editable ? label : undefined}
+      className={cn("br-frame", className)}
     >
-      <div className="entry-table-wrap">
-        <table className="entry-table br-table">
-          <colgroup>
-            {boxColumns(hasTareItems).map((column, index) => (
-              <col
-                key={column.label}
-                className={index === 0 ? "br-col-pack" : undefined}
-              />
-            ))}
-            <col className="br-col-actions" />
-          </colgroup>
-          <tbody>{children}</tbody>
-        </table>
+      {header && <div className="br-lot-bar">{header}</div>}
+      <div className="entry-table-frame">
+        <div className="entry-table-wrap">
+          <table
+            className={cn(
+              "entry-table",
+              editable ? "br-table" : "br-saved-table",
+            )}
+            aria-label={editable ? undefined : label}
+            data-tare={
+              columns.some((column) => column.label === "Total tare")
+                ? ""
+                : undefined
+            }
+          >
+            <colgroup>
+              {columns.map((column) => (
+                <col
+                  key={column.label}
+                  className={column.size && `br-col-${column.size}`}
+                />
+              ))}
+              {editable && <col className="br-col-actions" />}
+            </colgroup>
+            <thead>
+              <tr>
+                {columns.map((column) => (
+                  <th
+                    key={column.label}
+                    scope="col"
+                    className={column.numeric ? "entry-th-num" : undefined}
+                  >
+                    {column.label}
+                  </th>
+                ))}
+                {editable && (
+                  <th scope="col" className="entry-th-actions">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>{children}</tbody>
+          </table>
+        </div>
       </div>
+      {foot && <div className="br-foot">{foot}</div>}
     </div>
   );
 }
 
-/** One saved lot, read only. Shares the record-card frame on phone and PC. */
-export function SavedLotTable({
+/** Adds a line at the foot of a table. Its plus stands on the first column. */
+export function AddRowButton({
   label,
-  header,
-  head,
-  children,
+  invalid,
+  disabled,
+  onClick,
 }: {
+  /** Tells one lot's button from another's. */
   label?: string;
-  /** Compact lot heading line rendered inside the card frame on phone. */
-  header?: ReactNode;
-  /** Optional `<thead>` rows when the lot heading is already outside the table. */
-  head?: ReactNode;
-  children: ReactNode;
+  invalid?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
 }) {
   return (
-    <div className="entry-table-frame br-saved-frame">
-      {header}
-      <div className="entry-table-wrap br-saved-wrap">
-        <table className="entry-table br-saved-table" aria-label={label}>
-          {head && <thead>{head}</thead>}
-          <tbody>{children}</tbody>
-        </table>
-      </div>
-    </div>
+    <Button
+      type="button"
+      variant="link"
+      size="sm"
+      className="br-add"
+      aria-label={label ? `Add row, ${label}` : undefined}
+      aria-invalid={invalid || undefined}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Plus aria-hidden />
+      Add row
+    </Button>
   );
 }
-
-/** A typed lot number needs one column, and the color takes the rest. */
-export const TYPED_LOT_SPANS = { lot: 1, denier: 2 } as const;
-/** An order's lot is picked from a list, which needs more room. */
-export const ORDER_LOT_SPANS = { lot: 2, denier: 2 } as const;

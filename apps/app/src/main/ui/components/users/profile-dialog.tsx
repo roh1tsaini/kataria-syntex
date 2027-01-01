@@ -112,6 +112,7 @@ export function ProfileDialog({
           ref={formRef}
           id={id}
           noValidate
+          className="-mx-(--focus-room) min-h-0 overflow-y-auto px-(--focus-room) pb-(--sheet-keyboard-pad)"
           onSubmit={(event) => {
             event.preventDefault();
             event.stopPropagation();

@@ -97,11 +97,11 @@ export function RowSheetDialog({
   open: boolean;
   /** Closing without submitting discards the draft. */
   onOpenChange: (open: boolean) => void;
-  /** Names the row and the action, such as "Add item" or "Edit item 2". */
+  /** Names the row and the action, such as "Add row" or "Edit item 2". */
   title: string;
   /** One short line above the fields. */
   description?: ReactNode;
-  /** "Add item" for a new row, "Save changes" for an existing one. */
+  /** "Add row" for a new row, "Save changes" for an existing one. */
   submitLabel: string;
   /**
    * Validates and commits the draft. Return `true` to close; return `false`
@@ -130,7 +130,7 @@ export function RowSheetDialog({
       setDiscardPending(false);
       return;
     }
-    // The snapshot belongs to the record, not to the island: Add item can
+    // The snapshot belongs to the record, not to the island: Add row can
     // become Edit item 3 while the island stays open, so a new title starts
     // from its own baseline instead of judging one row against another draft.
     if (title !== openedTitle.current) {

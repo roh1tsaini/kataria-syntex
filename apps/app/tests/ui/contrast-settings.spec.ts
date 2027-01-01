@@ -437,6 +437,7 @@ for (const mode of MODES) {
 }
 
 const SKINS = [
+  "threads",
   "indigo",
   "blue",
   "teal",

@@ -1,0 +1,30 @@
+/* The order form's window on a PC: wider than a small form, so the usual names
+ * show whole in its table. Its loading frame holds the same table. */
+
+.work-window:has(.order-rows) {
+  --form-dialog-w: 60rem;
+}
+
+/* Names share the room; the color takes what is left. */
+.order-rows .entry-table.br-table {
+  min-width: calc(41rem * var(--text-scale));
+}
+
+.order-rows .br-table .br-col-denier {
+  width: 18%;
+}
+
+.order-rows .br-table .br-col-worker {
+  width: 26%;
+}
+
+/* A narrow window: no name is squeezed out by another. */
+@media (width < 860px) {
+  .order-rows .br-table .br-col-denier {
+    width: 16%;
+  }
+
+  .order-rows .br-table .br-col-worker {
+    width: 22%;
+  }
+}

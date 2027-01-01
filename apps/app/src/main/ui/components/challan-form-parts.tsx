@@ -1,4 +1,4 @@
-/** What the delivery, print-only and job work challan forms share around their
+/** What the delivery, custom and job work challan forms share around their
  *  boxes: the head fields, the save buttons and an unconfirmed save. */
 import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { Printer } from "lucide-react";
@@ -18,7 +18,6 @@ export type HeadErrors = {
   type?: string;
   date?: string;
   party?: string;
-  reason?: string;
 };
 
 /** The head's own checks, the same words on every form. */
@@ -70,7 +69,7 @@ export function ChallanHead({
   errors: HeadErrors;
 }) {
   return (
-    <div className="receipt-details-grid challan-header-grid">
+    <div className="form-head receipt-details-grid challan-header-grid">
       <ChallanTypeField {...type} error={errors.type} />
       <DateField
         label="Challan date"

@@ -8,6 +8,9 @@ import {
 } from "./challan";
 import {
   CHALLAN_TYPES,
+  challanTypeOf,
+  isChallanNameTaken,
+  withFixedChallans,
   MAX_CHALLAN_START_NUMBER,
   MAX_OPERATION_NUMBER_LENGTH,
   MAX_SERIES_PREFIX_LENGTH,
@@ -36,7 +39,7 @@ const challanRow = {
 const challan = {
   companyId: "company",
   challanType: "delivery" as const,
-  typeId: "dc1",
+  typeId: "delivery",
   typeName: "Delivery Challan",
   date: "2026-01-02",
   partyId: "party",
@@ -54,8 +57,8 @@ const looseChallanRow = {
 };
 
 describe("challan and job work links", () => {
-  test("a challan type does one of three things", () => {
-    expect(CHALLAN_TYPES).toEqual(["job_work", "delivery", "custom"]);
+  test("a challan does one of three things", () => {
+    expect(CHALLAN_TYPES).toEqual(["delivery", "job_work", "custom"]);
     expect(
       challanFieldsSchema.safeParse({
         ...challan,
@@ -127,10 +130,9 @@ describe("challan and job work links", () => {
   const type = {
     companyId: "company",
     name: "Outward",
-    challanType: "delivery" as const,
   };
 
-  test("a challan type needs a name and starts with nothing predefined", () => {
+  test("a challan's settings need a name, and the rest may stay blank", () => {
     expect(challanTypeSaveSchema.parse(type)).toEqual({
       ...type,
       prefix: "",
@@ -140,7 +142,6 @@ describe("challan and job work links", () => {
     });
     for (const bad of [
       { name: "  " },
-      { challanType: "return" },
       { prefix: "x".repeat(MAX_SERIES_PREFIX_LENGTH + 1) },
       { suffix: "x".repeat(MAX_SERIES_SUFFIX_LENGTH + 1) },
       { nextNumber: 0 },
@@ -297,5 +298,40 @@ describe("typed challan numbers", () => {
     expect(numberAffixes(" JE ", "/26")).toEqual({ head: "JE-", tail: "/26" });
     expect(numberAffixes("KS/")).toEqual({ head: "KS/", tail: "" });
     expect(numberAffixes("")).toEqual({ head: "", tail: "" });
+  });
+});
+
+describe("the two fixed challans", () => {
+  test("stand first, set up or not, with the custom ones by name", () => {
+    const own = (id: string, name: string) => ({
+      id,
+      name,
+      challanType: challanTypeOf(id),
+      prefix: "",
+      suffix: "",
+      terms: "",
+      resetOnFinancialYear: false,
+      nextNumber: 1,
+      nextChallanNo: "1",
+      ready: true,
+    });
+    expect(
+      withFixedChallans([
+        own("a1", "Sample"),
+        own("a2", "gate pass"),
+        own("job_work", "Job Work Delivery Challan"),
+      ]).map(({ id, ready }) => [id, ready]),
+    ).toEqual([
+      ["delivery", false],
+      ["job_work", true],
+      ["a2", true],
+      ["a1", true],
+    ]);
+  });
+
+  test("a name is taken whatever its case and spaces", () => {
+    expect(isChallanNameTaken("DELIVERY  challan", [])).toBe(true);
+    expect(isChallanNameTaken("Gatepass", ["Gate Pass"])).toBe(true);
+    expect(isChallanNameTaken("Sample", ["Gate Pass"])).toBe(false);
   });
 });

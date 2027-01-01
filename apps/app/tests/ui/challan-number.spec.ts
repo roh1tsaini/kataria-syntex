@@ -38,9 +38,9 @@ test("a free lower number is taken without a question, and Escape restores", asy
     await sampleApi.request("/api/challans/types?company=test-company")
   ).json()) as { types: { id: string }[] };
   const { nextChallanNo: _next, ...type } = types.types.find(
-    (row) => row.id === "dc1",
+    (row) => row.id === "delivery",
   ) as Record<string, unknown>;
-  await sampleApi.request("/api/challans/types/dc1", {
+  await sampleApi.request("/api/challans/types/delivery", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -154,6 +154,8 @@ test("a draft drops the number and shows none", async ({
   await typeNumber(page, "90");
   await page.getByRole("button", { name: "Only this challan" }).click();
   await expect(title(page, isMobile)).toContainText("DC1-90");
+  // A number alone is nothing to keep, so something else is entered too.
+  await page.getByLabel("Remarks", { exact: true }).fill("Half filled");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Draft saved").first()).toBeVisible();
   const { drafts } = (await (
@@ -188,4 +190,53 @@ test("the number stays whole at 320px with the largest text", async ({
   expect((edge?.x ?? 0) + (edge?.width ?? 0)).toBeLessThanOrEqual(
     circle?.x ?? 0,
   );
+});
+
+test("a PC heading keeps the whole number at every width and after every resize", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone has the title in its floating header.");
+  const shown = () =>
+    page.locator(".page-title-line:visible").evaluate((line) => {
+      const number = line.querySelector(".number-title");
+      const box = number?.getBoundingClientRect();
+      const room = line.getBoundingClientRect();
+      const path = line.querySelector(".heading-path")?.getBoundingClientRect();
+      const at = box && [box.right - 3, box.top + box.height / 2];
+      return {
+        text: number?.textContent,
+        inside: Boolean(
+          box && box.left >= room.left - 1 && box.right <= room.right + 1,
+        ),
+        // Cut away by an ellipsis, it would not answer where it stands.
+        painted: Boolean(
+          at && number?.contains(document.elementFromPoint(at[0], at[1])),
+        ),
+        pathInSight: Boolean(path && path.bottom > room.top),
+      };
+    });
+  for (const [path, number] of [
+    ["/challans?task=new&type=job_work", "JW1-4"],
+    ["/challans?task=new&type=delivery", "DC1-3"],
+    [`/challans?task=edit:${CUSTOM}`, "CH1-1"],
+  ] as const) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(path);
+    await expect(button(page)).toBeVisible();
+    for (const width of [1440, 900, 1440, 800, 1100, 600, 1440, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (width < 768) {
+        await expect(page.locator(".mobile-shell-header")).toContainText(
+          number,
+        );
+        continue;
+      }
+      await expect
+        .poll(shown, { message: `${number} at ${width}` })
+        .toMatchObject({ text: number, inside: true, painted: true });
+      // The levels above are whole or gone, never cut.
+      if (width === 1440) expect((await shown()).pathInSight).toBe(true);
+    }
+  }
 });

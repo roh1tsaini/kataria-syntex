@@ -47,7 +47,6 @@ async function setUp(over: object = {}) {
   const body = {
     companyId: "test-company",
     name: "Numbered",
-    challanType: "custom",
     prefix: "JE",
     suffix: "",
     ...over,
@@ -310,7 +309,7 @@ describe("typed challan numbers", () => {
       deliveryLocationLabel: "",
       remarks: "",
       makeChallan: true,
-      typeId: "jw1",
+      typeId: "job_work",
       lots: [lot(lotNo)],
       ...over,
     });
@@ -358,7 +357,7 @@ describe("typed challan numbers", () => {
     const ask = async (access: Parameters<typeof createSampleApi>[0]) =>
       (
         await createSampleApi(access).request(
-          `/api/challans/types/dc1/number?${firm}&date=2026-12-28&number=5`,
+          `/api/challans/types/delivery/number?${firm}&date=2026-12-28&number=5`,
         )
       ).status;
     expect(await ask({ challans: "edit" })).toBe(200);

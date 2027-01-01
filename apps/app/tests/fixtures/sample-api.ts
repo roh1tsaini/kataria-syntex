@@ -2,6 +2,10 @@ import {
   createDevInstance,
   type DevInstance,
 } from "../../scripts/dev-mode/api";
+import {
+  FIXED_CHALLAN_NAMES,
+  type FixedChallanId,
+} from "@kataria-syntex/shared/challan-core";
 import { NO_ACCESS, type StaffAccess } from "@kataria-syntex/shared/access";
 import { createSampleRecords } from "./sample-records";
 
@@ -53,8 +57,8 @@ function seedSampleFlow({ flow, orders }: DevInstance) {
         deliveryLocationLabel: "",
         remarks: "Test lot out at worker",
         makeChallan: true,
-        typeId: "jw1",
-        typeName: "Job Work Challan",
+        typeId: "job_work",
+        typeName: "Job Work Delivery Challan",
         lots: [
           {
             key: "seed-l1",
@@ -112,8 +116,8 @@ function seedSampleFlow({ flow, orders }: DevInstance) {
         deliveryLocationLabel: "",
         remarks: "Shared in-house batch",
         makeChallan: true,
-        typeId: "jw1",
-        typeName: "Job Work Challan",
+        typeId: "job_work",
+        typeName: "Job Work Delivery Challan",
         lots: [
           {
             key: "seed-l2",
@@ -263,8 +267,8 @@ function seedSampleFlow({ flow, orders }: DevInstance) {
           deliveryLocationLabel: "",
           remarks: "Cones-only uncounted test lot",
           makeChallan: true,
-          typeId: "jw1",
-          typeName: "Job Work Challan",
+          typeId: "job_work",
+          typeName: "Job Work Delivery Challan",
           lots: [
             {
               key: "seed-l5",
@@ -309,20 +313,37 @@ function seedSampleFlow({ flow, orders }: DevInstance) {
   }
 }
 
-/** Sets up a challan type the way its form does. Returns its id. */
-export async function addChallanType(
+async function postChallanType(
   api: DevInstance["app"],
-  type: { companyId?: string; name: string; challanType: string } & Record<
-    string,
-    unknown
-  >,
+  path: string,
+  type: Record<string, unknown>,
 ): Promise<string> {
-  const response = await api.request("/api/challans/types", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ companyId: "test-company", ...type }),
-  });
+  const response = await api.request(
+    `http://test.local/api/challans/types${path}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ companyId: "test-company", ...type }),
+    },
+  );
   if (response.status !== 201)
-    throw new Error(`Challan type refused: ${await response.text()}`);
+    throw new Error(`Challan refused: ${await response.text()}`);
   return ((await response.json()) as { id: string }).id;
 }
+
+/** Adds a custom challan the way its form does. Returns its id. */
+export const addChallanType = (
+  api: DevInstance["app"],
+  type: { name: string } & Record<string, unknown>,
+) => postChallanType(api, "", type);
+
+/** Sets a fixed challan up the way its first popup does. */
+export const setUpChallan = (
+  api: DevInstance["app"],
+  id: FixedChallanId,
+  settings: Record<string, unknown> = {},
+) =>
+  postChallanType(api, `/${id}`, {
+    name: FIXED_CHALLAN_NAMES[id],
+    ...settings,
+  });

@@ -134,19 +134,19 @@ test("each theme disc shows its own color in light and dark", async ({
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/settings?section=appearance");
   const discs = page.locator(".color-disc[data-skin]");
-  await expect(discs).toHaveCount(10);
+  await expect(discs).toHaveCount(11);
   const colors = () =>
     discs.evaluateAll((elements) =>
       elements.map((element) => getComputedStyle(element).backgroundColor),
     );
   const light = await colors();
-  expect(new Set(light).size).toBe(10);
+  expect(new Set(light).size).toBe(11);
   await page.locator('.mode-option:has(input[value="dark"])').click();
   await expect(page.locator("html")).not.toHaveAttribute(
     "data-mode-transition",
     "",
   );
   const dark = await colors();
-  expect(new Set(dark).size).toBe(10);
+  expect(new Set(dark).size).toBe(11);
   expect(dark).not.toEqual(light);
 });

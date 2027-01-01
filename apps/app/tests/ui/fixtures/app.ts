@@ -284,8 +284,8 @@ export async function closeTareWorking(
   await expect(popover).toBeHidden();
 }
 
-/** The read-only Net output is a locked muted box, never an editable input. */
-export async function expectLockedMutedNet(net: Locator, text: string) {
+/** The worked-out Net is only read, never an editable input. */
+export async function expectLockedNet(net: Locator, text: string) {
   await expect(net).toContainText(text);
   const style = await net.evaluate((element) => {
     const computed = getComputedStyle(element);
@@ -295,13 +295,11 @@ export async function expectLockedMutedNet(net: Locator, text: string) {
         element.tagName === "TEXTAREA" ||
         element.tagName === "SELECT" ||
         (element instanceof HTMLElement && element.isContentEditable),
-      background: computed.backgroundColor,
       border: computed.borderTopWidth,
       cursor: computed.cursor,
     };
   });
   expect(style.editable).toBe(false);
-  expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
   expect(style.border).not.toBe("0px");
   expect(style.cursor).toBe("default");
 }

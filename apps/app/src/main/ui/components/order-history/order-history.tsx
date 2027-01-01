@@ -19,6 +19,7 @@ import { OrderHistoryLoading } from "@/ui/components/record-loading";
 import { RecordTable, type RecordColumn } from "@/ui/components/record-view";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useAccess } from "@/ui/hooks/use-access";
+import { OPENED_FROM } from "@/ui/lib/opened-from";
 import { canOpenHref } from "@/ui/lib/route-access";
 import {
   buildOrderHistoryRows,
@@ -175,7 +176,7 @@ export function OrderHistoryTable({
         className: "whitespace-nowrap tabular-nums",
         cell: (item) =>
           item.href && canOpenHref(user, item.href) ? (
-            <Link className="record-link" to={item.href}>
+            <Link className="record-link" to={item.href} state={OPENED_FROM}>
               {item.recordLabel}
             </Link>
           ) : (

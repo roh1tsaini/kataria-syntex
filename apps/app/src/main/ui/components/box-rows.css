@@ -8,7 +8,7 @@
   min-width: 0;
 }
 
-/* ── Wide: one card per lot, every card on the same columns ──────────────── */
+/* ── One card per lot, being filled in or saved ──────────────────────────── */
 
 .br-lots {
   display: grid;
@@ -16,9 +16,9 @@
   min-width: 0;
 }
 
-/* Saved lot card: one shared card frame on both wide and phone layouts,
-   with no outer card around it. */
-.br-saved-frame {
+/* The card draws the only frame: the lot's line, the table and its foot. */
+.br-frame {
+  --br-inset: var(--space-4);
   min-width: 0;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
@@ -26,44 +26,122 @@
   overflow: hidden;
 }
 
-.br-saved-wrap {
+.br-item-frame {
+  --br-inset: var(--space-3);
+}
+
+.br-frame > .entry-table-frame > .entry-table-wrap {
   min-width: 0;
   max-width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
 }
 
-.br-saved-lot-bar {
+/* What the lot is, above its boxes. It follows none of their columns. */
+.br-lot-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: var(--space-1-5) var(--space-3);
-  padding: var(--space-2-5) var(--space-grid);
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.br-frame > .br-lot-bar {
+  padding: var(--space-2-5) var(--br-inset);
   border-bottom: var(--border-w) solid var(--border);
 }
 
-.br-saved-lot-title {
-  min-width: 0;
-  font-size: var(--text-dense);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
+.br-lot-note {
+  flex: 1 1 100%;
 }
 
-.br-saved-lot-order {
+.br-lot-order {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1-5);
+  min-height: var(--control-h-sm);
   font-size: var(--text-meta);
 }
 
-.br-saved-lot-inline {
+/* Chosen once, so small fields from the left edge, never the whole card. */
+.lot-fields {
+  display: grid;
+  flex: 1 1 0;
+  max-width: calc(34rem * var(--text-scale) + 2 * var(--space-3));
+  grid-template-columns:
+    minmax(0, calc(6rem * var(--text-scale)))
+    minmax(0, calc(13rem * var(--text-scale)))
+    minmax(0, calc(15rem * var(--text-scale)));
+  align-items: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The line the fields become. */
+.lot-line {
+  position: relative;
   display: flex;
+  flex: 1 1 0;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  gap: var(--space-0-5) var(--space-4);
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.lot-line-lot {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.lot-line-yarn {
+  font-weight: 600;
+}
+
+.lot-line-edit {
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+
+/* A press anywhere on the line is a press on its button. */
+.lot-line-edit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.lot-line[data-editable] {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .lot-line[data-editable]:hover .lot-line-edit {
+    background: var(--quiet-hover);
+    color: var(--foreground);
+  }
+}
+
+/* The heading of the boxes is the registers' own heading row. */
+.entry-table:is(.br-table, .br-saved-table) thead th {
+  height: var(--table-head-h);
+  border-bottom: var(--border-w) solid var(--border);
+  background: var(--table-head-surface);
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  font-weight: 500;
+  text-align: start;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.entry-table:is(.br-table, .br-saved-table) thead th.entry-th-num {
+  text-align: end;
 }
 
 .entry-table.br-saved-table {
@@ -75,143 +153,105 @@
   line-height: var(--leading-body);
 }
 
+.entry-table.br-saved-table :is(td, th) {
+  padding: var(--space-2-5) var(--space-3);
+}
+
 .entry-table.br-saved-table thead th {
   position: static;
-  padding: var(--space-2) var(--space-3);
+  padding-block: 0;
+}
+
+.entry-table.br-saved-table tbody tr > td {
+  height: auto;
+  border-top: 0;
   border-bottom: var(--border-w) solid var(--border);
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  text-align: start;
-  white-space: nowrap;
+  vertical-align: top;
 }
 
-.entry-table.br-saved-table thead th.entry-th-num {
-  text-align: end;
+.entry-table.br-saved-table tbody tr:last-child > td {
+  border-bottom: 0;
 }
 
-.entry-table.br-saved-table thead th:first-child,
-.entry-table.br-saved-table tbody tr > :is(td, th):first-child {
-  padding-inline-start: var(--space-grid);
+.entry-table.br-saved-table :is(td, th):first-child {
+  padding-inline-start: var(--br-inset);
 }
 
-.entry-table.br-saved-table thead th:last-child,
-.entry-table.br-saved-table tbody tr > :is(td, th):last-child {
-  padding-inline-end: var(--space-grid);
+.entry-table.br-saved-table :is(td, th):last-child {
+  padding-inline-end: var(--br-inset);
 }
 
 @media (width < 768px) {
+  .lot-fields {
+    flex-basis: 100%;
+    max-width: none;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--space-2);
+  }
+  .lot-fields > :last-child {
+    grid-column: 1 / -1;
+  }
+  :root[data-text-large] .lot-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Remove ends the color's line, which keeps room for it. */
+  .lot-fields[data-removable] > :last-child {
+    width: auto;
+    margin-inline-end: calc(var(--control-h-sm) + var(--space-2));
+  }
+  .lot-fields + .br-lot-remove {
+    margin-block-start: calc(-1 * (var(--control-h-sm) + var(--space-2)));
+    margin-inline-start: auto;
+  }
   .entry-table.br-saved-table {
     font-size: var(--text-dense);
   }
-  .entry-table.br-saved-table thead th,
-  .entry-table.br-saved-table tbody tr > :is(td, th) {
-    padding: var(--space-2) var(--space-2-5);
-    border-bottom: var(--border-w) solid var(--border);
+  .entry-table.br-saved-table :is(td, th) {
+    padding-inline: var(--space-2);
     white-space: nowrap;
   }
-  .entry-table.br-saved-table tbody tr:last-child > td {
-    border-bottom: 0;
-  }
-  .entry-table.br-saved-table th.entry-th-num,
-  .entry-table.br-saved-table td.br-num {
-    text-align: end;
-  }
-  .br-saved-table .entry-table-wrap,
-  .br-saved-wrap {
-    border: 0;
-    border-radius: 0;
+  /* Two words of a heading may stand on two lines, so the figures fit. */
+  .entry-table.br-saved-table thead th {
+    white-space: normal;
   }
 }
 
 @media (width >= 768px) {
-  /* Saved tables already sit in `.br-saved-frame`, so drop the double frame. */
-  .br-saved-frame > .br-saved-wrap {
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-  }
   .entry-table:is(.br-table, .br-saved-table) {
     table-layout: fixed;
   }
   .entry-table.br-table {
-    min-width: calc(50rem * var(--text-scale));
+    min-width: calc(53rem * var(--text-scale));
   }
   .br-table .br-col-pack {
-    width: calc(9rem * var(--text-scale));
+    width: calc(8rem * var(--text-scale));
   }
   .br-table .br-col-actions {
     width: 3.25rem;
   }
-  /* Editable cards stay quiet; saved tables share RecordTable's header band. */
+  .entry-table.br-table thead th:first-child {
+    padding-inline-start: var(--br-inset);
+  }
+  /* A heading ends on the figures typed under it, inside their fields. */
+  .entry-table.br-table thead th.entry-th-num {
+    padding-inline-end: calc(var(--space-2) * 2 + var(--border-w));
+  }
   .entry-table.br-table tbody tr {
     height: auto;
   }
-  .entry-table.br-table tbody tr > :is(td, th) {
+  .entry-table.br-table tbody tr > td {
     height: auto;
     border-top: 0;
     padding: 0 var(--space-2) var(--space-2);
   }
-  .entry-table.br-table tbody tr > :is(td, th):first-child {
-    padding-inline-start: var(--space-4);
+  .entry-table.br-table tbody tr > td:first-child {
+    padding-inline-start: var(--br-inset);
+  }
+  .entry-table.br-table tbody tr > td.br-serial {
+    line-height: var(--control-h);
   }
   .entry-table.br-table tbody tr:first-child > td {
-    padding-top: var(--space-4);
-  }
-  .entry-table.br-table tbody tr.br-lot-row > td {
-    padding-bottom: var(--space-4);
-  }
-  .entry-table.br-table tbody tr:last-child > td {
-    padding-bottom: var(--space-3);
-  }
-  .entry-table.br-table tbody tr.br-head-row > th {
-    border-top: var(--border-w) solid var(--border);
-    padding-top: var(--space-3);
-    background: transparent;
-    color: var(--muted-foreground);
-    font-size: var(--text-dense);
-    font-weight: 400;
-    text-align: left;
-    white-space: nowrap;
-  }
-  .entry-table.br-table tbody tr.br-head-row > th.entry-th-num {
-    text-align: right;
-    padding-inline-end: calc(var(--space-2) * 2 + var(--border-w));
-  }
-  /* Saved lot tables use the same row rules and muted heading band as RecordTable. */
-  .entry-table.br-saved-table tbody tr > :is(td, th) {
-    height: auto;
-    padding: var(--space-2-5) var(--space-3);
-    border-top: 0;
-    border-bottom: var(--border-w) solid var(--border);
-    vertical-align: top;
-  }
-  .entry-table.br-saved-table tbody tr.br-lot-row > td {
-    padding-block: var(--space-3);
-    border-bottom: var(--border-w) solid var(--border);
-  }
-  .entry-table.br-saved-table tbody tr.br-lot-note-row > td {
-    padding-top: 0;
-  }
-  .entry-table.br-saved-table tbody tr {
-    height: auto;
-  }
-  .entry-table.br-saved-table tbody tr.br-head-row > th {
-    vertical-align: middle;
-    padding-block: var(--space-2);
-    background: var(--muted);
-    color: var(--muted-foreground);
-    font-size: var(--text-meta);
-    font-weight: 500;
-    text-align: start;
-    white-space: nowrap;
-  }
-  .entry-table.br-saved-table tbody tr.br-head-row > th.entry-th-num {
-    text-align: end;
-  }
-  .entry-table.br-saved-table tbody tr:last-child > td {
-    border-bottom: 0;
+    padding-top: var(--space-2);
   }
   /* What the app works out is plain text, so only fields look like fields. */
   .entry-table.br-table td .br-net {
@@ -222,28 +262,20 @@
   .entry-table.br-table td .br-net:not(.br-derived) {
     font-weight: 500;
   }
-  /* Lot labels and box headings are one kind of text. */
-  .br-lot-row [data-slot="field"] {
-    gap: var(--space-1-5);
-  }
-  .br-lot-row [data-slot="field-label"] {
-    color: var(--muted-foreground);
-    font-size: var(--text-dense);
-    font-weight: 400;
-  }
-  .entry-table .br-lot-row .entry-row-remove {
-    margin-top: calc(
-      var(--text-dense) * var(--leading-body) + var(--space-1-5)
-    );
-  }
   .entry-table.br-table td.entry-cell-actions {
     text-align: end;
   }
-  /* The plus stands on the card's own left edge. */
-  .br-add[data-slot="button"] {
-    margin-inline-start: calc(-1 * var(--space-4));
-    color: var(--primary);
-  }
+}
+
+/* Three figures fit, inside the card's inset. */
+.br-col-serial {
+  width: calc(1.75rem * var(--text-scale) + var(--space-4) + var(--space-2));
+}
+
+.br-serial {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .br-num {
@@ -257,44 +289,15 @@
 /* A narrower window tightens every track before anything scrolls. */
 @container work-page (inline-size < 62rem) {
   .entry-table.br-table {
-    min-width: calc(40rem * var(--text-scale));
+    min-width: calc(43rem * var(--text-scale));
+  }
+  /* One more column, so its heading never runs into the next. */
+  .entry-table.br-table[data-tare] {
+    min-width: calc(51rem * var(--text-scale));
   }
   .br-table .br-col-pack {
-    width: calc(7.75rem * var(--text-scale));
+    width: calc(7rem * var(--text-scale));
   }
-}
-
-/* The lot's own line under its boxes: order, count and row state, inline. */
-.entry-table.br-table .br-meta {
-  padding-bottom: var(--space-0-5);
-}
-.entry-table.br-table .br-meta .dc-foot-status,
-.entry-table.br-table .br-meta .dc-group-progress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-}
-.entry-table.br-table .br-meta .dc-foot-status {
-  align-items: center;
-  column-gap: var(--space-4);
-}
-.entry-table.br-table .br-meta .dc-progress-main {
-  font-size: var(--text-dense);
-}
-/* A fixed detail of a lot stands like a field: its name, then its value. */
-.br-lot-fact {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.br-lot-label {
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-}
-.br-lot-value {
-  font-weight: 500;
 }
 
 .br-actions {
@@ -315,8 +318,17 @@
 }
 
 .br-input-num {
+  position: relative;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+/* The arrow of the past cone counts stands at the left, so the figure keeps the
+   right edge its heading has. */
+.br-input-num::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--space-1);
+  margin: auto 0;
 }
 
 /* Automatic numbers and derived net look quieter than typed inputs. */
@@ -382,8 +394,13 @@
 .br-card-title {
   font-size: var(--text-dense);
   font-weight: 500;
-  color: var(--muted-foreground);
+  color: var(--foreground);
   font-variant-numeric: tabular-nums;
+}
+
+.br-card-title > .br-serial {
+  margin-inline-end: var(--space-3);
+  font-weight: 400;
 }
 
 .br-card-fields {
@@ -392,29 +409,69 @@
   gap: var(--space-2);
 }
 
-/* ── Footer row directly below boxes ─────────────────────────────────────── */
+/* ── Orders: one in each row ─────────────────────────────────────────────── */
+
+/* The names' columns are in order-rows.css. */
+.br-col-cones {
+  width: calc(5rem * var(--text-scale));
+}
+
+.br-col-weight {
+  width: calc(7rem * var(--text-scale));
+}
+
+.order-rows .br-table .br-col-actions {
+  width: 2.75rem;
+}
+
+/* The job worker is the odd one out, so it takes the last line. */
+.order-card-fields > :last-child {
+  grid-column: 1 / -1;
+}
+
+:root[data-text-large] .order-card-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ── Foot of a table: Add row, and how far the lot is ────────────────────── */
 
 .br-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  padding-top: var(--space-2);
+  gap: var(--space-1) var(--space-4);
+}
+
+.br-frame > .br-foot {
+  padding: var(--space-2) var(--br-inset);
   border-top: var(--border-w) solid var(--border);
 }
 
-.br-foot-start {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
+/* The plus stands on the first column, so nothing is drawn around it. */
+.br-add[data-slot="button"] {
+  min-height: var(--control-h-sm);
+  border: 0;
+  border-radius: var(--shape-sm);
+}
+
+.br-foot-note {
+  display: grid;
+  flex: 1 1 100%;
+  gap: var(--space-2);
   min-width: 0;
-  flex: 1 1 14rem;
 }
 
 @media (width < 768px) {
-  .br-foot {
-    align-items: center;
+  /* On the fields of the box cards above it. */
+  .br-wrap > .br-foot {
+    padding-inline: calc(var(--space-3) + var(--border-w));
+  }
+}
+
+@media (width >= 768px) {
+  /* The count ends under the net figures, left of the remove buttons. */
+  .br-frame > .br-foot:has(> :nth-child(2)) {
+    padding-inline-end: calc(3.25rem + var(--space-2) * 2);
   }
 }

@@ -12,7 +12,10 @@ import {
   typedChallanNumberSchema,
 } from "@kataria-syntex/shared/challan";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
-import type { OperationKind } from "@kataria-syntex/shared/challan-core";
+import {
+  isFixedChallan,
+  type OperationKind,
+} from "@kataria-syntex/shared/challan-core";
 import {
   canEdit,
   canView,
@@ -194,24 +197,32 @@ export function operationRegisterRoute() {
       );
     },
   );
+  // A PUT edits one. A POST adds a custom challan, or sets a fixed one up: that
+  // is asked while making a challan, so whoever may make that kind can answer.
   route.on(
     ["POST", "PUT"],
     ["/types", "/types/:id"],
-    requireEdit("challans"),
+    requireAccess(
+      (user) => canEdit(user, "challans") || canEdit(user, "job_work"),
+    ),
     async (c) => {
       const id = operationIdSchema
         .nullable()
         .safeParse(c.req.param("id") ?? null);
       const body = await readJson(c.req, challanTypeSaveSchema);
+      const first = c.req.method === "POST";
+      const auth = c.get("auth");
+      if (!canEdit(auth, "challans") && !(first && id.data === "job_work"))
+        return apiError(c, "forbidden", 403);
       if (
         !id.success ||
         !body ||
-        (c.req.method === "POST") !== (id.data === null)
+        (first ? id.data !== null && !isFixedChallan(id.data) : !id.data)
       )
         return apiError(c, "invalid_request", 400);
       return c.json(
-        await saveChallanType(getDb(c.env), c.get("auth"), body, id.data),
-        id.data ? 200 : 201,
+        await saveChallanType(getDb(c.env), auth, body, id.data, first),
+        first ? 201 : 200,
       );
     },
   );

@@ -9,8 +9,8 @@
  * - Never allows counters to go backwards.
  * - Refuses any path inside the repository.
  */
-import { CHALLAN_TYPES } from "@kataria-syntex/shared/challan-core";
 import type { DevChallanType } from "./challan-types.ts";
+import { withFixedChallanIds } from "./fixed-challans.ts";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { writeFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -172,7 +172,6 @@ const challanTypeSchema = z.object({
   id: z.string().min(1),
   companyId: z.string().min(1),
   name: z.string().min(1),
-  challanType: z.enum(CHALLAN_TYPES),
   prefix: z.string(),
   suffix: z.string(),
   terms: z.string(),
@@ -273,13 +272,14 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
  * and reports skipped counts.
  */
 export function validateStateSnapshot(
-  raw: unknown,
+  input: unknown,
   log: (msg: string) => void = console.warn,
 ): ValidationReport | null {
-  if (!isObjectRecord(raw)) {
+  if (!isObjectRecord(input)) {
     log("[dev-state] ignored state file: root value is not an object");
     return null;
   }
+  const raw = withFixedChallanIds(input);
 
   const skipped: Record<string, number> = {};
   const bumpSkip = (bucket: string) => {

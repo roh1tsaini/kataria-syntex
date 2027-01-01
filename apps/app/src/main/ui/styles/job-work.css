@@ -3,10 +3,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-grid);
 }
-/* Who an order is for stands apart from what they ordered. */
-.order-party-fields {
-  padding-bottom: var(--space-group);
-  border-bottom: var(--border-w) solid var(--border);
+/* The date holds one field; the party pair takes the rest. */
+.receipt-details-grid.order-header-grid {
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
 }
 /* Detail facts use a fixed 3-column wide / 2-column phone grid instead of
  * auto-fill so rows never end with awkward orphan columns. */
@@ -31,6 +30,9 @@
  * (a 768px window with the sidebar open leaves about 28rem) takes two, with an
  * odd last fact spanning the row, the same shape phone uses. */
 @container work-page (inline-size < 36rem) {
+  .receipt-details-grid.order-header-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .job-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -199,6 +201,7 @@
 }
 
 @media (width < 768px) {
+  .receipt-details-grid.order-header-grid,
   .job-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -368,14 +371,33 @@
   .challan-entry-table .entry-col-code {
     min-width: calc(72px * var(--text-scale));
   }
+  .challan-entry-table .entry-col-box {
+    min-width: calc(98px * var(--text-scale));
+  }
+  /* A lot number of nine letters stays readable. */
+  .challan-entry-table .entry-col-lot {
+    min-width: calc(122px * var(--text-scale));
+  }
   .challan-entry-table .entry-col-picker {
-    min-width: calc(164px * var(--text-scale));
+    min-width: calc(120px * var(--text-scale));
   }
   .challan-entry-table .entry-col-num {
-    min-width: calc(92px * var(--text-scale));
+    min-width: calc(94px * var(--text-scale));
+  }
+  .challan-entry-table .entry-col-packing {
+    min-width: calc(98px * var(--text-scale));
+  }
+  .challan-entry-table .entry-col-tare {
+    min-width: calc(86px * var(--text-scale));
+  }
+  .challan-entry-table .entry-col-net {
+    min-width: calc(76px * var(--text-scale));
+  }
+  .challan-entry-table .entry-col-bags {
+    min-width: calc(54px * var(--text-scale));
   }
   .challan-entry-table .entry-col-count {
-    min-width: calc(70px * var(--text-scale));
+    min-width: calc(63px * var(--text-scale));
   }
   /* The challan table's weight headings wrap at word boundaries so the
      eleven columns stay inside the frame at 1440px instead of forcing the
@@ -648,7 +670,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* The toolbar directly under the frame: + Add item or Add row and an
+  /* The toolbar directly under the frame: its Add button and an
    * optional unit hint share one quiet row. */
   .entry-table-toolbar {
     display: flex;

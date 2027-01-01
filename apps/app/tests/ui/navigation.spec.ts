@@ -977,6 +977,85 @@ test("the wide sidebar starts open at 768px until a choice is saved", async ({
   await expect(root).toHaveAttribute("data-sidebar", "open");
 });
 
+test("the closed sidebar shortens the logo and gives its room to the tabs", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide navigation");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const top = () =>
+    page.evaluate(() => {
+      const box = (selector: string) => {
+        const rect = [...document.querySelectorAll(selector)]
+          .find((element) => element.getClientRects().length > 0)
+          ?.getBoundingClientRect();
+        if (!rect) throw new Error(`${selector} is not on screen`);
+        return rect;
+      };
+      const shown = (selector: string) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element).opacity : null;
+      };
+      const mark = box(".shell-sidebar .threads-mark");
+      const rail = box(".shell-nav-link svg");
+      return {
+        name: shown(".shell-sidebar .threads-wordmark"),
+        letter: shown(".shell-sidebar .threads-mark"),
+        nameRight: box(".shell-sidebar .threads-wordmark").right,
+        letterRight: mark.right,
+        offAxis: Math.abs(
+          mark.left + mark.width / 2 - (rail.left + rail.width / 2),
+        ),
+        icons: box(".shell-search-trigger").left,
+        toggle: box(".shell-sidebar-toggle").right,
+        offRow: Math.abs(
+          mark.top +
+            mark.height / 2 -
+            (box(".shell-search-trigger").top +
+              box(".shell-search-trigger").height / 2),
+        ),
+        tabs: box('.shell-topbar [role="tab"]').left,
+      };
+    });
+  for (const size of ["16", "20"]) {
+    await page.evaluate(
+      (value) => localStorage.setItem("threads-text-size.v1", value),
+      size,
+    );
+    await page.goto("/masters");
+    const open = page.getByRole("button", { name: "Open sidebar" });
+    const close = page.getByRole("button", { name: "Close sidebar" });
+    await expect(close).toBeVisible();
+    const before = await top();
+    expect([before.name, before.letter]).toEqual(["1", "0"]);
+    expect(before.icons - before.nameRight).toBeGreaterThanOrEqual(10);
+    expect(before.tabs).toBeGreaterThan(before.toggle);
+
+    await close.click();
+    await expect(open).toBeVisible();
+    const closed = await top();
+    expect([closed.name, closed.letter]).toEqual(["0", "1"]);
+    expect(closed.offAxis).toBeLessThan(1);
+    expect(closed.icons - closed.letterRight).toBeGreaterThanOrEqual(8);
+    expect(closed.tabs).toBeGreaterThan(closed.toggle);
+    expect(closed.tabs).toBeLessThan(before.tabs - 60);
+
+    // The macOS title bar moves the whole row down together.
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty("--tl-inset", "2.25rem"),
+    );
+    expect((await top()).offRow).toBeLessThan(1);
+
+    // A page loaded closed starts there, and opening puts everything back.
+    await page.reload();
+    await expect(open).toBeVisible();
+    expect(await top()).toEqual(closed);
+    await open.click();
+    await expect(close).toBeVisible();
+    expect(await top()).toEqual(before);
+  }
+});
+
 test("wide navigation opens and closes the sidebar and remembers it", async ({
   page,
   isMobile,

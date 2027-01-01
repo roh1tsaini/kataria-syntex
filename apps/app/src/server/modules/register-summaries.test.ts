@@ -69,8 +69,8 @@ describe("register summary aggregates", () => {
         return {
           names: ["type_id", "type_name", "count"],
           rows: [
-            ["dc1", "Delivery Challan", 4],
-            ["jw1", "Job Work", 3],
+            ["delivery", "Delivery Challan", 4],
+            ["job_work", "Job Work", 3],
           ],
         };
       if (query.includes("count(*)")) return { names: ["total"], rows: [[7]] };
@@ -82,7 +82,7 @@ describe("register summary aggregates", () => {
       q: "dc",
       first: "2026-01-01",
       last: "2026-12-31",
-      typeId: "dc1",
+      typeId: "delivery",
       challanType: "delivery",
       sort: "date",
       direction: "desc",
@@ -102,8 +102,8 @@ describe("register summary aggregates", () => {
       totalRows: 5,
       totalNetKg: 44.25,
       types: [
-        { typeId: "dc1", typeName: "Delivery Challan", count: 4 },
-        { typeId: "jw1", typeName: "Job Work", count: 3 },
+        { typeId: "delivery", typeName: "Delivery Challan", count: 4 },
+        { typeId: "job_work", typeName: "Job Work", count: 3 },
       ],
     });
 
@@ -130,7 +130,7 @@ describe("register summary aggregates", () => {
     expect(grouped).toContain("'$.challanNo')) = 'STRING'");
     expect(grouped).toContain("in ('challan', 'job_work')");
     expect(grouped).not.toContain("instr");
-    expect(grouped).not.toContain("dc1");
+    expect(grouped).not.toContain("delivery");
     expect(grouped).not.toContain("2026-01-01");
     expect(grouped).not.toContain("2026-12-31");
     expect(grouped).not.toContain("'$.challanType'");
@@ -149,7 +149,7 @@ describe("register summary aggregates", () => {
       if (query.includes("row_number() over"))
         return {
           names: ["type_id", "type_name", "count"],
-          rows: [["jw1", "Job Work", 1]],
+          rows: [["job_work", "Job Work", 1]],
         };
       if (query.includes("count(*)")) return { names: ["total"], rows: [[1]] };
       if (query.includes("limit 51")) return { names: ["id"], rows: [] };
@@ -162,7 +162,7 @@ describe("register summary aggregates", () => {
       "s".repeat(43),
     );
     expect(page.summary?.types).toEqual([
-      { typeId: "jw1", typeName: "Job Work", count: 1 },
+      { typeId: "job_work", typeName: "Job Work", count: 1 },
     ]);
     const grouped = queries.find((query) =>
       query.includes("row_number() over"),

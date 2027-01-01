@@ -556,7 +556,7 @@ const SETTING_CATALOG: SettingEntry[] = [
     title: "Theme",
     section: "appearance",
     keywords:
-      "accent skin palette indigo blue teal green brown orange pink purple slate black",
+      "accent skin palette threads indigo blue teal green brown orange pink purple slate black",
   },
   {
     id: "setting-text-size",

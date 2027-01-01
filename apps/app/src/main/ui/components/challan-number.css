@@ -1,11 +1,5 @@
 /* The challan number of a form's title on a PC: plain text that turns into a
    field where it stands. */
-.work-page-heading[data-work-page-actions="true"]
-  .page-title[data-boxed="true"] {
-  /* Lets the focus edge paint past the words. */
-  overflow: clip;
-  overflow-clip-margin: var(--space-1);
-}
 /* At rest the number is plain heading text. Only typing in it, or reaching it
    with the keyboard, draws a field. */
 button.number-title:not(:disabled) {

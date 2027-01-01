@@ -345,36 +345,112 @@ test.describe("notification stack", () => {
     await expect(slots(page)).toHaveCount(0);
   });
 
-  test("a notice on a whole page stands below Save, never over it", async ({
-    page,
-    isMobile,
-  }) => {
-    test.skip(isMobile, "A phone has its actions at the bottom");
-    await openApp(page);
-    await page.getByRole("link", { name: "Challans", exact: true }).click();
-    await page
-      .getByRole("button", { name: "New challan", exact: true })
-      .click();
-    const save = page.getByRole("button", {
-      name: "Save challan",
-      exact: true,
+  for (const width of [1440, 1100, 800])
+    test(`a notice covers no tab, button or field at ${width}`, async ({
+      page,
+      isMobile,
+    }) => {
+      test.skip(isMobile, "A phone keeps its own place");
+      await page.setViewportSize({ width, height: 900 });
+      await openApp(page);
+      const say = (long: boolean) =>
+        page.evaluate(async (long) => {
+          const toast = (window as unknown as Win).__toast;
+          if (long)
+            toast.error("Could not save the delivery challan", {
+              duration: 0,
+              description: "The connection dropped before it was saved.",
+              action: { label: "Try again", onClick: () => undefined },
+            });
+          else toast.success("Draft deleted", { duration: 0 });
+          await new Promise((done) => setTimeout(done, 400));
+        }, long);
+      /** What the newest card lies over. A chip may lose its top edge. */
+      const covered = () =>
+        page.evaluate(() => {
+          const card = document
+            .querySelector('.toast-slot[data-tier="front"] .toast-card')
+            ?.getBoundingClientRect();
+          if (!card) throw new Error("Missing notice");
+          const scope = document.querySelector('[role="dialog"]') ?? document;
+          const controls = [
+            ...document.querySelectorAll(".work-tab-select, .work-tab-add"),
+            ...scope.querySelectorAll("button, input, textarea"),
+          ].filter(
+            (element) =>
+              !element.closest(".toast-region, [inert], h1, h2") &&
+              element.checkVisibility({ visibilityProperty: true }),
+          );
+          return controls.flatMap((element) => {
+            const box = element.getBoundingClientRect();
+            const edge = element.matches(".section-chip") ? box.height / 3 : 0;
+            return box.width > 1 &&
+              box.left < card.right &&
+              box.right > card.left &&
+              box.top + edge < card.bottom &&
+              box.bottom > card.top
+              ? [element.getAttribute("aria-label") ?? element.textContent]
+              : [];
+          });
+        });
+      const clear = async () => {
+        await page.evaluate(() => (window as unknown as Win).__toast.dismiss());
+        await expect(page.locator(".toast-slot")).toHaveCount(0);
+      };
+      const showBoth = async () => {
+        for (const long of [false, true]) {
+          await say(long);
+          expect(await covered(), long ? "long" : "short").toEqual([]);
+          await clear();
+        }
+      };
+
+      await say(false);
+      // The chips leave no gap at 800, so it stands over the last of them.
+      expect(await covered()).toEqual(
+        width === 800 ? ["Completed1", "Cancelled1"] : [],
+      );
+      await clear();
+
+      await page
+        .getByRole("button", { name: "New order", exact: true })
+        .click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await showBoth();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+
+      await page.getByRole("link", { name: "Challans", exact: true }).click();
+      await page
+        .getByRole("button", { name: "New challan", exact: true })
+        .click();
+      await expect(
+        page.getByRole("button", { name: "Save challan", exact: true }),
+      ).toBeVisible();
+      await showBoth();
+
+      if (width !== 1440) return;
+      // A second one that fits leaves the stack where it is.
+      const left = async () =>
+        (await front(page).first().locator(".toast-card").boundingBox())?.x;
+      await say(false);
+      const before = await left();
+      await say(false);
+      expect(await left()).toBe(before);
+      await say(true);
+      expect(await left()).not.toBe(before);
+      expect(await covered()).toEqual([]);
+      await clear();
+
+      await page
+        .getByRole("button", { name: /calculator/i })
+        .first()
+        .click();
+      await page
+        .getByRole("button", { name: "Move to right side", exact: true })
+        .click();
+      await showBoth();
     });
-    await expect(save).toBeVisible();
-    await page.evaluate(() => {
-      (window as unknown as Win).__toast.error("Close the open page first", {
-        duration: 0,
-      });
-    });
-    const card = front(page).first().locator(".toast-card");
-    await expect(card).toBeVisible();
-    await page.waitForTimeout(300);
-    const [saveBox, cardBox] = await Promise.all([
-      save.boundingBox(),
-      card.boundingBox(),
-    ]);
-    if (!saveBox || !cardBox) throw new Error("Missing geometry");
-    expect(cardBox.y).toBeGreaterThan(saveBox.y + saveBox.height);
-  });
 
   test("updates a notice in place by id and resolves a promise helper", async ({
     page,
@@ -752,6 +828,40 @@ test.describe("notification stack", () => {
     await expect(search).toBeFocused();
   });
 
+  test("a notice follows the page when the calculator changes sides", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "A phone has no attached calculator");
+    await openApp(page);
+    await page.getByRole("link", { name: "Download app" }).click();
+    await page.evaluate(() => {
+      (window as unknown as Win).__toast.info("Placement", { duration: 0 });
+    });
+    const offMiddle = () =>
+      page.evaluate(() => {
+        const centre = (selector: string) => {
+          const box = document.querySelector(selector)?.getBoundingClientRect();
+          if (!box) throw new Error(`Missing ${selector}`);
+          return box.left + box.width / 2;
+        };
+        return Math.abs(
+          centre(".toast-card") - centre(".shell-scroll:not([hidden])"),
+        );
+      });
+    await expect.poll(offMiddle).toBeLessThan(2);
+    await page
+      .getByRole("button", { name: /calculator/i })
+      .first()
+      .click();
+    for (const side of ["right", "left"]) {
+      await page
+        .getByRole("button", { name: `Move to ${side} side`, exact: true })
+        .click();
+      await expect.poll(offMiddle).toBeLessThan(2);
+    }
+  });
+
   test("a mouse resting on a phone notice never opens the list over the page", async ({
     page,
     isMobile,
@@ -1043,7 +1153,7 @@ test.describe("notification stack", () => {
     expect(metrics.descriptionHeight).toBeLessThan(70);
   });
 
-  test("places notices at the top right on wide layouts and top middle on phones", async ({
+  test("places notices at the top middle on wide layouts and phones", async ({
     page,
     isMobile,
   }) => {
@@ -1094,9 +1204,16 @@ test.describe("notification stack", () => {
     } else {
       const bar = await page.locator(".shell-topbar").boundingBox();
       expect(box.y).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
-      // Wide claims the top right corner.
-      expect(viewport.width - (box.x + box.width)).toBeLessThan(48);
-      expect(box.x).toBeGreaterThan(viewport.width / 2);
+      // Near the middle of the page beside the sidebar, past the last chip.
+      const pane = await page
+        .locator(".shell-scroll:not([hidden])")
+        .first()
+        .boundingBox();
+      const chip = await page.locator(".section-chip").last().boundingBox();
+      if (!pane || !chip) throw new Error("Missing page geometry");
+      const middle = pane.x + pane.width / 2;
+      expect(Math.abs(box.x + box.width / 2 - middle)).toBeLessThan(60);
+      expect(box.x).toBeGreaterThan(chip.x + chip.width);
       expect(box.width).toBeLessThanOrEqual(385);
     }
   });

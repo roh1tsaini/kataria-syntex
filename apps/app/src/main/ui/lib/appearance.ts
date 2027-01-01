@@ -8,6 +8,7 @@
 export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
 export type Skin =
+  | "threads"
   | "indigo"
   | "blue"
   | "teal"
@@ -19,11 +20,12 @@ export type Skin =
   | "slate"
   | "black";
 
-const DEFAULT_SKIN: Skin = "teal";
+const DEFAULT_SKIN: Skin = "threads";
 export const SKINS: readonly {
   value: Skin;
   label: string;
 }[] = [
+  { value: "threads", label: "Threads" },
   { value: "teal", label: "Teal" },
   { value: "indigo", label: "Indigo" },
   { value: "blue", label: "Blue" },

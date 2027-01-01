@@ -28,9 +28,7 @@ async function expectDraftKept(
   lotNo: string,
 ) {
   const yarn = form.locator(".dc-group-card");
-  await expect(yarn.locator('input[aria-label^="Lot number, "]')).toHaveValue(
-    lotNo,
-  );
+  await expect(yarn.locator(".lot-line")).toContainText(lotNo);
   await expect(yarn.locator('input[data-dc-field="cones"]')).toHaveValue("10");
   await expect(yarn.locator('input[data-dc-field="grossKg"]')).toHaveValue(
     "12.345",

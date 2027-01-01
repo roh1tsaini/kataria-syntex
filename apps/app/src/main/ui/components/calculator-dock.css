@@ -60,7 +60,7 @@
   );
 }
 
-/* Leaving, the column keeps its place under the wordmark row (left) or the top
+/* Leaving, the column keeps its place under the logo's row (left) or the top
    bar (right) until it is gone, so it never crosses chrome or buttons. */
 .calculator-dock[inert] {
   --dock-exit: var(--duration-navigation-exit);
@@ -125,7 +125,7 @@
   padding-inline-start: var(--space-3);
 }
 
-/* With the sidebar closed and the calculator on the left, the wordmark and its
+/* With the sidebar closed and the calculator on the left, the logo and its
    buttons keep the top row, so the column starts under them and meets the icon
    rail. Only while it is open: a closed column must leave the page where the
    rail puts it. */

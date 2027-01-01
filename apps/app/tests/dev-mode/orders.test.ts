@@ -66,6 +66,12 @@ describe("dev orders", () => {
       `/api/orders?${range}&beforeDate=${cursor.date}&beforeId=${cursor.id}`,
     );
     expect(rest.orders).toHaveLength(10);
+    // One day's orders come newest first, across both saves.
+    const days = new Map<string, number[]>();
+    for (const { date, number } of [...page.orders, ...rest.orders])
+      days.set(date, [...(days.get(date) ?? []), number]);
+    for (const numbers of days.values())
+      expect(numbers).toEqual([...numbers].sort((a, b) => b - a));
     expect(rest.nextCursor).toBeNull();
     expect(
       new Set([...page.orders, ...rest.orders].map((order) => order.date)),

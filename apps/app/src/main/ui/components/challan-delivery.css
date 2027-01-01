@@ -18,32 +18,6 @@ section.dc-group-card {
   min-width: 0;
 }
 
-.dc-group-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  min-width: 0;
-}
-
-.dc-group-identity {
-  display: grid;
-  gap: var(--space-0-5);
-  min-width: 0;
-  flex: 1 1 0;
-}
-
-.dc-group-title {
-  margin: 0;
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: 600;
-  letter-spacing: var(--tracking-section);
-  line-height: var(--leading-heading);
-  color: var(--foreground);
-  overflow-wrap: anywhere;
-}
-
 .dc-group-sub {
   margin: 0;
   color: var(--muted-foreground);
@@ -53,32 +27,9 @@ section.dc-group-card {
   overflow-wrap: anywhere;
 }
 
-.dc-group-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .dc-lot-select-wrap {
   min-width: 10rem;
   max-width: 16rem;
-}
-
-/* Phone: lot and denier share a line, color takes the next. */
-.dc-group-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: var(--space-2);
-  align-items: start;
-  min-width: 0;
-}
-
-.dc-group-fields > :last-child {
-  grid-column: 1 / -1;
-}
-
-:root[data-text-large] .dc-group-fields {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 /* ── Live count, inline finish switch and calm over-delivery note ────────── */
@@ -92,13 +43,15 @@ section.dc-group-card {
 }
 
 .dc-group-progress {
-  display: grid;
-  gap: var(--space-0-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-0-5) var(--space-2);
   min-width: 0;
 }
 
 .dc-progress-main {
-  font-size: var(--text-body);
+  font-size: var(--text-dense);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--foreground);

@@ -1,3 +1,4 @@
+import { newRecordId } from "@kataria-syntex/shared/record-id";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -211,7 +212,7 @@ export function devOrdersApi(
         throw new Error("Order validation did not produce names");
       }
       const order = orderRecordSchema.parse({
-        id: entry.id ?? crypto.randomUUID(),
+        id: entry.id ?? newRecordId(),
         companyId,
         orderNo: formatOperationNumber(
           settings.prefix,

@@ -100,7 +100,7 @@ const challan = object({
 });
 
 export const challanFieldsSchema = challan.refine((value) => {
-  // Paper alone: a print-only challan never touches an order or a lot.
+  // Paper alone: a custom challan never touches an order or a lot.
   if (
     value.challanType === "custom" &&
     value.rows.some((row) => row.orderId !== null || row.lotId !== null)
@@ -172,11 +172,10 @@ export const challanRecordSchema = challan.extend({
   totalBags: zNumber(),
 });
 
-/** One challan type as its setup form saves it. */
+/** One challan's settings as their form saves them. The id says what it does. */
 export const challanTypeSaveSchema = object({
   companyId: id,
   name: text(MAX_CHALLAN_TYPE_NAME_LENGTH).min(1),
-  challanType: zEnum(CHALLAN_TYPES),
   prefix: text(MAX_SERIES_PREFIX_LENGTH).default(""),
   suffix: text(MAX_SERIES_SUFFIX_LENGTH).default(""),
   terms: text(4000).default(""),

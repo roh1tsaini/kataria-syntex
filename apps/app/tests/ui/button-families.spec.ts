@@ -165,13 +165,13 @@ test("the phone row sheet pins its actions in the top bar", async ({
   const width = page.viewportSize()?.width ?? 1440;
   test.skip(width >= 768, "The row sheet is a phone island.");
   await page.goto(`${FIXTURE}?row-sheet`);
-  const sheet = page.getByRole("dialog", { name: "Add item" });
+  const sheet = page.getByRole("dialog", { name: "Add row" });
   await expect(sheet).toBeVisible();
   // A nested field choice keeps its own hidden bar in the same island.
   const bar = sheet.locator('[data-slot="sheet-top-bar"]:visible');
   const cancel = sheet.getByRole("button", { name: "Cancel", exact: true });
-  const add = sheet.getByRole("button", { name: "Add item", exact: true });
-  const title = sheet.getByRole("heading", { name: "Add item", exact: true });
+  const add = sheet.getByRole("button", { name: "Add row", exact: true });
+  const title = sheet.getByRole("heading", { name: "Add row", exact: true });
   // No bottom footer holds the actions any more.
   await expect(sheet.locator('[data-slot="dialog-footer"]')).toHaveCount(0);
 

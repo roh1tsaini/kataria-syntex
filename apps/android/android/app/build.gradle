@@ -82,7 +82,7 @@ android {
         // the manifest still merges; the filter just matches nothing real.
         manifestPlaceholders = [
             APP_HOST: APP_HOST_VALUE,
-            appLabel: demoBuild ? "threads. demo" : "@string/app_name"
+            appLabel: demoBuild ? "threads demo" : "@string/app_name"
         ]
         // The same value reaches the installer plugin, which refuses to feed
         // the system installer an APK from any other origin.

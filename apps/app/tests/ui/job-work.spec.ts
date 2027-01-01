@@ -258,8 +258,8 @@ test("returns: one-tap mark returned with undo and add count editing same return
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: true,
-        typeId: "jw1",
-        typeName: "Job Work Challan",
+        typeId: "job_work",
+        typeName: "Job Work Delivery Challan",
         lots: [
           {
             key: crypto.randomUUID(),
@@ -391,8 +391,8 @@ test("return with count menu opens sheet directly with shortage choice", async (
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: true,
-        typeId: "jw1",
-        typeName: "Job Work Challan",
+        typeId: "job_work",
+        typeName: "Job Work Delivery Challan",
         lots: [
           {
             key: crypto.randomUUID(),
@@ -509,8 +509,8 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
         deliveryLocationLabel: "",
         remarks: "",
         makeChallan: true,
-        typeId: "jw1",
-        typeName: "Job Work Challan",
+        typeId: "job_work",
+        typeName: "Job Work Delivery Challan",
         lots: [
           {
             key: crypto.randomUUID(),
@@ -744,8 +744,8 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
           deliveryLocationLabel: "",
           remarks: "",
           makeChallan: true,
-          typeId: "jw1",
-          typeName: "Job Work Challan",
+          typeId: "job_work",
+          typeName: "Job Work Delivery Challan",
           lots: [
             {
               key: crypto.randomUUID(),

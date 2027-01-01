@@ -18,7 +18,10 @@ import {
   type JobWorkRecord,
 } from "@kataria-syntex/shared/job-work-flow";
 import type { ChallanDraftRecord } from "@kataria-syntex/shared/challan";
-import { MAX_JOB_WORK_LOTS } from "@kataria-syntex/shared/challan-core";
+import {
+  MAX_JOB_WORK_LOTS,
+  isEmptyChallan,
+} from "@kataria-syntex/shared/challan-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   listJobWorkRejects,
@@ -37,6 +40,7 @@ import {
 } from "@/lib/challan-types";
 import { useTareOptions } from "@/lib/tare-options";
 import { LotCards } from "@/ui/components/box-table-parts";
+import { useChallanSetup } from "@/ui/components/challan-settings-form";
 import {
   ChallanFormActions,
   ChallanHead,
@@ -193,6 +197,7 @@ export function JobWorkForm({
     [allTypes, onSwitchType],
   );
   const chosenType = types.find((type) => type.id === typeId) ?? null;
+  const { whenReady, setupDialog } = useChallanSetup(companyId, types);
   const nextNumbers = useQuery({
     ...nextJobWorkNumbersQuery(account, companyId),
     enabled: Boolean(account && companyId),
@@ -258,7 +263,7 @@ export function JobWorkForm({
   const number = useChallanNumber({
     companyId,
     // A draft has no number until it is saved as a challan.
-    type: draft || !makeChallan ? null : chosenType,
+    type: draft || !makeChallan || !chosenType?.ready ? null : chosenType,
     typeKey: makeChallan ? typeId : NO_CHALLAN,
     date,
     saved: initialRecord,
@@ -279,7 +284,11 @@ export function JobWorkForm({
     number.typed,
   ];
   if (baseline === null && !loading) setBaseline(snapshot);
-  const dirty = baseline !== null && isSnapshotDirty(baseline, snapshot);
+  // An empty new challan or draft has nothing to lose, so it just closes.
+  const nothingEntered =
+    !initialRecord && isEmptyChallan({ jobWorkerId, remarks, tareItems, lots });
+  const dirty =
+    baseline !== null && !nothingEntered && isSnapshotDirty(baseline, snapshot);
   const leave = useCleanLeave(dirty || busy, () => setBaseline(snapshot));
   const { requestBack, confirmLeave, dialog } = useDiscardGuard(dirty, () =>
     leave(onBack),
@@ -288,12 +297,18 @@ export function JobWorkForm({
   const chooseType = (next: string) => {
     const picked = types.find((type) => type.id === next);
     if (picked && picked.challanType !== "job_work") {
-      confirmLeave(() => leave(() => onSwitchType?.(next)));
+      confirmLeave(() =>
+        whenReady(picked, () => leave(() => onSwitchType?.(next))),
+      );
       return;
     }
-    setMakeChallan(next !== NO_CHALLAN);
-    if (next !== NO_CHALLAN) setTypeId(next);
-    setErrors((current) => ({ ...current, type: undefined }));
+    const choose = () => {
+      setMakeChallan(next !== NO_CHALLAN);
+      if (next !== NO_CHALLAN) setTypeId(next);
+      setErrors((current) => ({ ...current, type: undefined }));
+    };
+    if (picked) whenReady(picked, choose);
+    else choose();
   };
 
   /** Goes on to the next job worker of the orders; false after the last. */
@@ -378,6 +393,10 @@ export function JobWorkForm({
       notifyFormErrors(challanIssueTexts(parsed.error.issues));
       return;
     }
+    if (makeChallan && chosenType && !chosenType.ready && !savedNo) {
+      whenReady(chosenType, () => saveLatest.current(wantsPrint));
+      return;
+    }
     let savedId = "";
     save(
       {
@@ -399,7 +418,7 @@ export function JobWorkForm({
       () => {
         void invalidateFlowQueries(companyId);
         if (makeChallan && chosenType)
-          rememberChallanType(companyId, chosenType);
+          rememberChallanType(companyId, chosenType.id);
         if (print && onPrintSaved) onPrintSaved(savedId);
         else if (print)
           void readJobWorkRecord(companyId, savedId)
@@ -457,6 +476,8 @@ export function JobWorkForm({
         noChallan={!makeChallan}
         title={title}
         nextNumber={chosenType?.nextChallanNo}
+        filled={loading}
+        record={saved ?? undefined}
         onBack={requestBack}
       />
     );
@@ -502,6 +523,7 @@ export function JobWorkForm({
       errors={yarn.errors}
       autoLot={numbers[index].lot}
       firstBox={numbers[index].box}
+      firstRow={numbers[index].row}
       edits={edits}
     />
   ));
@@ -533,6 +555,7 @@ export function JobWorkForm({
     >
       {number.dialog}
       {dialog}
+      {setupDialog}
       {recovery && <UnconfirmedSave message={recovery.message} />}
       {queue.length > 1 && (
         <div className="jw-queue-banner" role="status">
@@ -587,9 +610,9 @@ export function JobWorkForm({
           }}
           errors={errors}
         />
-        <section className="job-section" aria-label="Lots">
-          <h2 className="section-title">Yarn</h2>
+        <div className="job-section">
           <TareBar
+            title="Yarn"
             options={tareOptions}
             items={tareItems}
             rows={lots.flatMap((lot, index) => {
@@ -621,7 +644,7 @@ export function JobWorkForm({
               Add lot
             </Button>
           </div>
-        </section>
+        </div>
         <ChallanFoot
           totals={sumBoxMetrics(
             lots.flatMap((lot) =>
@@ -641,7 +664,7 @@ export function JobWorkForm({
           </Field>
           {initialRecord && (
             <Field>
-              <FieldLabel htmlFor={reasonId}>Edit note</FieldLabel>
+              <FieldLabel htmlFor={reasonId}>Reason for changes</FieldLabel>
               <Input
                 id={reasonId}
                 value={reason}

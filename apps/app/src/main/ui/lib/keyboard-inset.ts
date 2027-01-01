@@ -3,9 +3,9 @@
  * reports, once per opening or closing, how much of the layout viewport the
  * keyboard will cover. This module owns that sample: it lays the page out for
  * the end state in one step, brings the focused field into view, and then
- * glides the page and its bottom bar there with transforms, so no frame of the
- * movement lays anything out. While a sheet or a popup holds the caret, the
- * page behind it does not move at all.
+ * glides the page there with a transform, so no frame of the movement lays
+ * anything out. Its bottom bar stands still and the keys slide over it. While a
+ * sheet or a popup holds the caret, the page behind it does not move at all.
  */
 
 import {
@@ -115,8 +115,8 @@ export function computeSheetKeyboardAdjustment(
 
 // ── page-level field reveal ───────────────────────────────────────────────────
 
-/** Breathing room between the focused field and the keyboard (or the pinned
- *  save bar): the `--space-3` step of the design scale. */
+/** Breathing room between the focused field and the keyboard: the `--space-3`
+ *  step of the design scale. */
 const FIELD_CLEARANCE = 12;
 
 /** Fields inside floating islands are lifted by the island's own keyboard
@@ -173,16 +173,6 @@ function findScrollableAncestor(field: HTMLElement): HTMLElement | null {
     : null;
 }
 
-/** The phone save bar pins above the keyboard inside the same scroller, so the
- *  field must clear the bar, not just the keyboard's top edge. */
-function bottomClearance(scroller: HTMLElement): number {
-  const bar = scroller.querySelector(".work-page-actions");
-  if (!(bar instanceof HTMLElement)) return FIELD_CLEARANCE;
-  const rect = bar.getBoundingClientRect();
-  const pinned = rect.bottom >= state.visibleBottom - 1;
-  return (pinned ? rect.height : 0) + FIELD_CLEARANCE;
-}
-
 /** The line content keeps clear of at the scroller's top: the floating
  *  phone header, drawn by the scroller's own scroll-padding-top. */
 function topClearance(scroller: HTMLElement): number {
@@ -193,22 +183,25 @@ function topClearance(scroller: HTMLElement): number {
 }
 
 /** Nudges the field's scroller the minimum distance that brings the focused
- *  field clear of the keyboard and the pinned save bar. */
+ *  field, and the error under it, clear of the keyboard. */
 function revealFocusedField(field: Element | null): void {
   if (!pageHasKeyboard) return;
   // A closed keyboard means nothing to reveal; desktop never scrolls for
   // focus. An open keyboard whose layout already shrank still counts: the
-  // field has to clear the pinned save bar inside the shorter viewport.
+  // field has to stay inside the shorter viewport.
   if (!state.keyboardOpen || !field || !isEditableField(field)) return;
   if (field.closest(FLOATING_ISLAND_SELECTOR)) return;
   if (isFloatingSearchField(field)) return;
   const scroller = findScrollableAncestor(field);
   if (!scroller) return;
   const rect = field.getBoundingClientRect();
-  const limit = state.visibleBottom - bottomClearance(scroller);
+  const { bottom } = (
+    field.closest('[data-slot="field"]') ?? field
+  ).getBoundingClientRect();
+  const limit = state.visibleBottom - FIELD_CLEARANCE;
   const top = topClearance(scroller);
   let delta = 0;
-  if (rect.bottom > limit) delta = rect.bottom - limit;
+  if (bottom > limit) delta = bottom - limit;
   else if (rect.top < top) delta = rect.top - top;
   if (delta === 0) return;
   // The scroll itself is instant, so fast field tapping never stacks one smooth
@@ -265,11 +258,6 @@ export function keyboardPastViewport(): number {
     0,
     Math.round(viewport.offsetTop + viewport.height - state.visibleBottom),
   );
-}
-
-/** True while the page glides, when a rect shows a passing position. */
-export function isKeyboardGliding(): boolean {
-  return glides.length > 0;
 }
 
 function onScreen(selector: string): HTMLElement | null {
@@ -347,10 +335,10 @@ export function makeRoomBelow(field: HTMLElement, listHeight: number): void {
 }
 
 /**
- * Applies one layout change and then plays the way there. The page and its
- * bottom bar are measured before and after, laid out once at the end state, and
- * moved from the old place with `translate`, which the compositor runs alone.
- * An interrupted glide starts from where it visibly is.
+ * Applies one layout change and then plays the way there. The page is measured
+ * before and after, laid out once at the end state, and moved from the old
+ * place with `translate`, which the compositor runs alone. An interrupted glide
+ * starts from where it visibly is.
  */
 function glidePage(change: () => void): void {
   const timing = getMotionTiming("keyboard");
@@ -361,35 +349,39 @@ function glidePage(change: () => void): void {
     return;
   }
   const bar = onScreen('.work-page-actions[data-placement="footer"]');
+  const barShown =
+    bar !== null && getComputedStyle(bar).visibility === "visible";
   const mainFrom = main.getBoundingClientRect().top;
   const barFrom = bar?.getBoundingClientRect().bottom ?? 0;
   for (const glide of glides) glide.cancel();
   glides = [];
   mainGlide = null;
   change();
-  const mainBy = mainFrom - main.getBoundingClientRect().top;
-  const barBy = bar ? barFrom - bar.getBoundingClientRect().bottom : 0;
-  const play = (element: HTMLElement, by: number) => {
-    if (Math.abs(by) < 1) return null;
-    const glide = element.animate(
+  const by = mainFrom - main.getBoundingClientRect().top;
+  if (Math.abs(by) >= 1) {
+    const animation = main.animate(
       [{ translate: `0 ${by}px` }, { translate: "0 0" }],
       timing,
     );
-    glides.push(glide);
-    glide.onfinish = () => {
-      glides = glides.filter((other) => other !== glide);
-      if (mainGlide?.animation === glide) mainGlide = null;
-      if (glides.length === 0) emit();
-    };
-    return glide;
-  };
-  const animation = play(main, mainBy);
-  if (animation) {
-    mainGlide = { animation, by: mainBy };
+    glides.push(animation);
+    mainGlide = { animation, by };
     joinGlide(onScreen('[data-slot="combobox-content"]'));
   }
-  // The bar rides inside the page, so it only adds what the page does not move.
-  if (bar) play(bar, main.contains(bar) ? barBy - mainBy : barBy);
+  if (!bar) return;
+  // The bar rides inside the page, so standing still means taking the page's
+  // movement back. It stays painted until rising keys have covered it; keys
+  // that shrank the window cover nothing, so there it goes at once.
+  const open = state.keyboardOpen;
+  if (open && (!barShown || state.inset === 0)) return;
+  const rest = open ? barFrom - bar.getBoundingClientRect().bottom : 0;
+  glides.push(
+    bar.animate(
+      [{ translate: `0 ${rest - by}px` }, { translate: `0 ${rest}px` }],
+      timing,
+    ),
+    // Apart from the movement, which the compositor can then run alone.
+    bar.animate({ visibility: ["visible", "visible"] }, timing),
+  );
 }
 
 // ── boot wiring ──────────────────────────────────────────────────────────────
@@ -422,55 +414,25 @@ function writeRoot(name: string, value: string | null): void {
   else root.style.setProperty(name, value);
 }
 
-/** The bottom safe area with no keyboard showing. */
-let restingBottom = 0;
-
-type KeyboardRootEffect = {
-  /** The keyboard height the page lays itself out for. */
-  inset: number;
-  /** `data-keyboard-open` value: "true" while open, null to remove it. */
-  keyboardAttribute: "true" | null;
-  /** Bottom safe-area override in px, or null to let env() answer. */
-  bottomSafeArea: number | null;
-};
-
-/**
- * What one sample means for the page, kept pure so it is testable without a
- * DOM. The keyboard replaces the home-indicator strip while it shows, even when
- * the layout already shrank for it and the inset reads 0. A keyboard that
- * belongs to a sheet means nothing for the page.
- */
-export function keyboardRootEffect(
-  sample: KeyboardInsetSample,
-  onPage: boolean,
-  resting: number,
-): KeyboardRootEffect {
-  const open = onPage && isKeyboardOpen(sample);
-  return {
-    inset: open ? sample.inset : 0,
-    keyboardAttribute: open ? "true" : null,
-    bottomSafeArea: open ? 0 : sample.safeInsets ? resting : null,
-  };
-}
-
 function isKeyboardOpen(sample: KeyboardInsetSample): boolean {
   return sample.keyboardOpen ?? sample.inset > 0;
 }
 
 function writePage(sample: KeyboardInsetSample): void {
-  const effect = keyboardRootEffect(sample, pageHasKeyboard, restingBottom);
-  writeRoot("--keyboard-inset", `${effect.inset}px`);
-  writeRoot("data-keyboard-open", effect.keyboardAttribute);
+  // A keyboard that belongs to a sheet means nothing for the page.
+  const open = pageHasKeyboard && state.keyboardOpen;
+  writeRoot("--keyboard-inset", `${open ? sample.inset : 0}px`);
+  writeRoot("data-keyboard-open", open ? "true" : null);
   if (sample.safeInsets) {
-    const { top, right, left } = sample.safeInsets;
+    const { top, right, bottom, left } = sample.safeInsets;
     writeRoot("--safe-area-inset-top", `${top}px`);
     writeRoot("--safe-area-inset-right", `${right}px`);
     writeRoot("--safe-area-inset-left", `${left}px`);
+    // Android reports none under an open keyboard. What stands at the bottom
+    // keeps its resting size there, so nothing is laid out behind the keys.
+    if (!state.keyboardOpen)
+      writeRoot("--safe-area-inset-bottom", `${bottom}px`);
   }
-  writeRoot(
-    "--safe-area-inset-bottom",
-    effect.bottomSafeArea === null ? null : `${effect.bottomSafeArea}px`,
-  );
   revealFocusedField(document.activeElement);
 }
 
@@ -495,7 +457,6 @@ function applySample(sample: KeyboardInsetSample): void {
     keyboardOpen: open,
   };
   if (sample.inset > 0) usualKeyboard = sample.inset;
-  if (!open && sample.safeInsets) restingBottom = sample.safeInsets.bottom;
   const wasOnPage = pageHasKeyboard;
   // A closed keyboard belongs to nobody, so the next one starts on the page.
   pageHasKeyboard = open ? pageOwnsKeyboard() : true;

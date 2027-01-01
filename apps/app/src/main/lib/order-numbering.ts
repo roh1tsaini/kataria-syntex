@@ -1,6 +1,7 @@
 /** How the firm numbers its orders, as the forms and Order settings read it. */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@kataria-syntex/app-core/api";
+import { formatOperationNumber } from "@kataria-syntex/shared/challan-core";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   orderNumberingSchema,
@@ -32,6 +33,16 @@ export function useOrderNumbering(
       ([, owner, company]) => owner === account && company === companyId,
     ),
   });
+}
+
+/** The numbers the next orders get: `ORD-5`, or `ORD-5 to ORD-7` for three. */
+export function nextOrderNumbers(
+  { prefix, suffix, nextNumber }: OrderNumbering,
+  count: number,
+): string {
+  const number = (at: number) =>
+    formatOperationNumber(prefix, nextNumber + at, suffix);
+  return count > 1 ? `${number(0)} to ${number(count - 1)}` : number(0);
 }
 
 export async function saveOrderNumbering(

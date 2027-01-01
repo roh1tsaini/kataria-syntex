@@ -32,7 +32,8 @@ const MANAGER_PAGES: ReadonlySet<string> = new Set(["/logs", "/users"]);
 const EDIT_TASK = /^(?:new|edit:.*|draft:.*)$/;
 /** On Challans, layers named for a job work record follow Job work access. */
 const JOB_WORK_TASK = /^job(?:-edit)?:/;
-const CHALLAN_TYPE_TASK = /^types?(?:$|:|-new$|-edit:)/;
+/** Challan settings open to whoever sees Challans; changing them needs Edit. */
+const CHALLAN_SETTING_TASK = /^type-(?:new$|edit:)/;
 
 /** Addresses without an owner here (Home, Settings) are open to everyone. A
  *  missing user means the profile is not known yet, so nothing is hidden. */
@@ -59,7 +60,7 @@ export function canOpenHref(user: AccessHolder | null, href: string): boolean {
     .split(",")
     .map((task) => task.trim());
   if (path === "/challans") {
-    if (tasks.some((task) => CHALLAN_TYPE_TASK.test(task)))
+    if (tasks.some((task) => CHALLAN_SETTING_TASK.test(task)))
       return canEdit(user, "challans");
     if (tasks.some((task) => task.startsWith("job-edit:")))
       return canEdit(user, "job_work");

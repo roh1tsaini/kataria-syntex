@@ -46,14 +46,17 @@ export const operationSequences = mysqlTable(
   ],
 );
 
-/** The firm's own challan types. The id is also its key in `operation_sequences`. */
+/**
+ * The firm's challans: `delivery` and `job_work` under these very ids, once
+ * each, and its own under ids made for them. The id is also the key in
+ * `operation_sequences`.
+ */
 export const challanTypes = mysqlTable(
   "challan_types",
   {
-    id: varchar("id", { length: 16 }).primaryKey(),
     companyId: varchar("company_id", { length: 36 }).notNull(),
+    id: varchar("id", { length: 16 }).notNull(),
     name: varchar("name", { length: 80 }).notNull(),
-    challanType: varchar("challan_type", { length: 24 }).notNull(),
     prefix: varchar("prefix", { length: 24 }).notNull().default(""),
     suffix: varchar("suffix", { length: 24 }).notNull().default(""),
     terms: text("terms"),
@@ -61,7 +64,7 @@ export const challanTypes = mysqlTable(
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   },
-  (table) => [index("idx_challan_types_company").on(table.companyId)],
+  (table) => [primaryKey({ columns: [table.companyId, table.id] })],
 );
 
 /**

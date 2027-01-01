@@ -211,16 +211,30 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
   ],
   [
     "GET /api/challans/types/:id/number",
-    "/api/challans/types/dc1/number?company=firm&date=2026-12-17&number=5",
+    "/api/challans/types/delivery/number?company=firm&date=2026-12-17&number=5",
     edit("challans", "job_work"),
   ],
   ["POST /api/challans/types", "/api/challans/types", edit("challans")],
   ["PUT /api/challans/types", "/api/challans/types", edit("challans")],
-  ["POST /api/challans/types/:id", "/api/challans/types/dc1", edit("challans")],
-  ["PUT /api/challans/types/:id", "/api/challans/types/dc1", edit("challans")],
+  [
+    "POST /api/challans/types/:id",
+    "/api/challans/types/delivery",
+    edit("challans"),
+  ],
+  // Whoever may send job work sets its challan up the first time.
+  [
+    "POST /api/challans/types/:id",
+    "/api/challans/types/job_work",
+    edit("challans", "job_work"),
+  ],
+  [
+    "PUT /api/challans/types/:id",
+    "/api/challans/types/delivery",
+    edit("challans"),
+  ],
   [
     "DELETE /api/challans/types/:id",
-    "/api/challans/types/dc1?company=firm",
+    "/api/challans/types/delivery?company=firm",
     remove("challans"),
   ],
   [
@@ -563,8 +577,37 @@ function draftStore(challanType: "delivery" | "job_work") {
 }
 
 const saveDraft = (challanType: "delivery" | "job_work") => ({
-  fields: { companyId: "firm", challanType },
+  fields: { companyId: "firm", challanType, remarks: "Half filled" },
 });
+
+test.each(["POST", "PUT"] as const)(
+  "an empty challan is refused as a draft (%s)",
+  async (method) => {
+    const refused = await call(
+      challanStaff,
+      method,
+      `/api/challans/drafts${method === "PUT" ? `/${id}` : ""}?company=firm`,
+      {
+        fields: {
+          companyId: "firm",
+          challanType: "delivery",
+          date: "2026-12-26",
+          rows: [{ packType: "bag" }],
+        },
+      },
+      draftStore("delivery"),
+    );
+    expect(refused.response.status).toBe(400);
+    expect(await refused.response.json()).toEqual({
+      error: "challan_draft_empty",
+    });
+    expect(
+      refused.queries.some((query) =>
+        /^(insert into|update) `challan_drafts`/.test(query),
+      ),
+    ).toBe(false);
+  },
+);
 
 describe("one area's rights never reach the other area's records", () => {
   test.each([

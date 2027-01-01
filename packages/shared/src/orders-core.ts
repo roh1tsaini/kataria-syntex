@@ -21,18 +21,18 @@ export type OrderLinkedRecord = {
   status: string | null;
 };
 
+type OrderYarn = { denier: string; colorId: string | null };
+
+/** The same denier in the same color, or both without one. */
+export const isSameYarn = (a: OrderYarn, b: OrderYarn): boolean =>
+  a.denier.trim().toLowerCase() === b.denier.trim().toLowerCase() &&
+  (a.colorId || null) === (b.colorId || null);
+
 /** Existing candidates must already be scoped to the company, party and date. */
 export function findDuplicateOrderMatches<
-  T extends { denier: string; colorId: string | null; status: OrderStatus },
->(
-  entry: { denier: string; colorId: string | null },
-  existingMatches: readonly T[],
-): T[] {
-  const denier = entry.denier.trim().toLowerCase();
+  T extends OrderYarn & { status: OrderStatus },
+>(entry: OrderYarn, existingMatches: readonly T[]): T[] {
   return existingMatches.filter(
-    (match) =>
-      match.status === "open" &&
-      match.denier.trim().toLowerCase() === denier &&
-      (match.colorId || null) === (entry.colorId || null),
+    (match) => match.status === "open" && isSameYarn(match, entry),
   );
 }

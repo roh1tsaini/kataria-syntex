@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type SVGProps } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type SVGProps,
+} from "react";
 import { Download, Printer, Share2, type LucideIcon } from "lucide-react";
 import type { PdfShareTarget } from "@kataria-syntex/app-core/adapter";
 import { toastError } from "@kataria-syntex/app-core/toast";
@@ -6,6 +13,7 @@ import type { PdfFile } from "@/lib/pdf/pdf-file";
 import { warmLater } from "@/lib/warm-code";
 import { WHATSAPP_MARK } from "@/lib/whatsapp-mark";
 import { LoadingButton } from "@/ui/components/loading-button";
+import type { HeadingActions } from "@/ui/components/pdf-page-parts";
 import {
   MORE_MENU_POPUP_CLASS,
   MoreMenuScroll,
@@ -44,6 +52,8 @@ export function PdfActions({
   onPrint,
   onShare,
   shareTargets,
+  crowded = false,
+  inRow = "all",
   busy = null,
 }: {
   /** Both buttons wait, in place, until there is a file. */
@@ -52,23 +62,30 @@ export function PdfActions({
   onShare: (target: PdfShareTarget, file: PdfFile) => void;
   /** What the page's `pdfShareTargets()` says. One target is a plain button, several open a menu, none hides Share. */
   shareTargets: readonly PdfShareTarget[];
+  /** A main button follows: a narrow phone then shows these as icons. */
+  crowded?: boolean;
+  /** Those that have room in the row. The page puts the rest in its menu. */
+  inRow?: HeadingActions;
   busy?: "print" | "share" | null;
 }) {
+  if (inRow === "none") return null;
   return (
     <>
       <LoadingButton
         type="button"
         variant="outline"
+        className={crowded ? "pdf-action" : undefined}
         loading={busy === "print"}
         disabled={!file || busy === "share"}
         onClick={() => file && onPrint(file)}
       >
         <Printer aria-hidden />
-        Print
+        <span className="pdf-action-label">Print</span>
       </LoadingButton>
-      {shareTargets.length > 0 && (
+      {inRow === "all" && shareTargets.length > 0 && (
         <ShareButton
           targets={shareTargets}
+          crowded={crowded}
           loading={busy === "share"}
           disabled={!file || busy === "print"}
           onPick={(target) => file && onShare(target, file)}
@@ -78,13 +95,46 @@ export function PdfActions({
   );
 }
 
+/** Print and Share as menu rows, for those without room in the row. */
+export function pdfMenuItems({
+  file,
+  onPrint,
+  onShare,
+  shareTargets,
+  inRow,
+  busy = null,
+}: Omit<ComponentProps<typeof PdfActions>, "crowded">): MoreMenuItem[] {
+  const disabled = !file || busy !== null;
+  const items: MoreMenuItem[] = [];
+  if (inRow === "none")
+    items.push({
+      id: "print",
+      label: "Print",
+      icon: Printer,
+      disabled,
+      onSelect: () => file && onPrint(file),
+    });
+  if (inRow !== "all")
+    for (const target of MENU_ORDER)
+      if (shareTargets.includes(target))
+        items.push({
+          id: target,
+          ...TARGETS[target],
+          disabled,
+          onSelect: () => file && onShare(target, file),
+        });
+  return items;
+}
+
 function ShareButton({
   targets,
+  crowded,
   loading,
   disabled,
   onPick,
 }: {
   targets: readonly PdfShareTarget[];
+  crowded: boolean;
   loading: boolean;
   disabled: boolean;
   onPick: (target: PdfShareTarget) => void;
@@ -140,6 +190,7 @@ function ShareButton({
         id={id}
         type="button"
         variant="outline"
+        className={crowded ? "pdf-action" : undefined}
         loading={loading || fetching}
         disabled={disabled}
         aria-haspopup={single ? undefined : "menu"}
@@ -149,7 +200,7 @@ function ShareButton({
         onClick={() => (single ? onPick(single) : openMenu())}
       >
         <Icon aria-hidden />
-        {label}
+        <span className="pdf-action-label">{label}</span>
       </LoadingButton>
       {menu && !single && (
         <menu.Overlay

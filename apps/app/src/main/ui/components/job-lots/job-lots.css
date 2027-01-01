@@ -181,6 +181,13 @@ div.jw-reject-check {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
+  /* Keyboard scroll room, set by the sheet controller. */
+  padding-bottom: var(--sheet-keyboard-pad, 0px);
+}
+
+/* A small popup: the same room on both sides of the line, only less of it. */
+.jw-return-body .form-head {
+  padding-bottom: var(--space-3);
 }
 
 .jw-return-sub {

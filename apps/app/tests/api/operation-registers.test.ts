@@ -118,7 +118,6 @@ function mockSql(
       id: "smp",
       company_id: companyId,
       name: "Sample Pass",
-      challan_type: "custom",
       prefix: "SMP",
       suffix: "",
       terms: null,
@@ -398,7 +397,7 @@ describe("operation register HTTP routes", () => {
     expect(cursorRes.status).toBe(400);
   });
 
-  test("challan update rejects blank edit reason with 400", async () => {
+  test("a saved challan keeps its type", async () => {
     mockSql();
 
     const res = await app.request(
@@ -409,14 +408,15 @@ describe("operation register HTTP routes", () => {
         body: JSON.stringify({
           ...validChallanBody,
           revision: 1,
-          reason: "   ",
+          reason: "",
+          fields: { ...validChallanBody.fields, typeId: "another-type" },
         }),
       },
       databaseEnv,
     );
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({
-      error: "operation_challan_reason_required",
+      error: "challan_type_fixed",
     });
   });
 
@@ -520,7 +520,7 @@ describe("operation register HTTP routes", () => {
     );
   });
 
-  test("challan staff read, add, change and delete challan types", async () => {
+  test("challan staff read, add, set up and delete challans in settings", async () => {
     const queries = mockSql();
     const read = await app.request(
       `/api/challans/types?company=${companyId}&date=2026-11-26`,
@@ -530,6 +530,8 @@ describe("operation register HTTP routes", () => {
     expect(read.status).toBe(200);
     expect(await read.json()).toEqual({
       types: [
+        expect.objectContaining({ id: "delivery", ready: false }),
+        expect.objectContaining({ id: "job_work", ready: false }),
         {
           id: "smp",
           name: "Sample Pass",
@@ -541,6 +543,7 @@ describe("operation register HTTP routes", () => {
           // The count steps over SMP-1, which a challan already has.
           nextNumber: 2,
           nextChallanNo: "SMP-2",
+          ready: true,
         },
       ],
     });
@@ -548,7 +551,6 @@ describe("operation register HTTP routes", () => {
     const type = {
       companyId,
       name: "Outward",
-      challanType: "delivery",
       prefix: "KS/",
       suffix: "/26",
       nextNumber: 41,
@@ -572,8 +574,15 @@ describe("operation register HTTP routes", () => {
     expect((await send("POST", "", { ...type, nextNumber: 0 })).status).toBe(
       400,
     );
-    // What a type does is fixed once it exists.
-    expect((await send("PUT", "/smp", type)).status).toBe(400);
+    // A custom one never takes a fixed name, whatever its case and spaces.
+    for (const name of ["delivery challan", "Job Work  DeliveryChallan"])
+      expect((await send("POST", "", { ...type, name })).status).toBe(409);
+    // A fixed one is set up under its own id and keeps its name.
+    const fixed = { ...type, name: "Job Work Delivery Challan" };
+    expect((await send("PUT", "/job_work", fixed)).status).toBe(404);
+    expect((await send("POST", "/job_work", type)).status).toBe(400);
+    expect((await send("POST", "/job_work", fixed)).status).toBe(201);
+    expect((await send("POST", "/smp", type)).status).toBe(400);
     expect(
       (
         await app.request(
@@ -583,5 +592,14 @@ describe("operation register HTTP routes", () => {
         )
       ).status,
     ).toBe(204);
+    expect(
+      (
+        await app.request(
+          `/api/challans/types/delivery?company=${companyId}`,
+          { method: "DELETE", headers: baseHeaders },
+          databaseEnv,
+        )
+      ).status,
+    ).toBe(400);
   });
 });

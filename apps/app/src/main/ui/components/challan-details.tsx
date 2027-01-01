@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { tareBreakdown } from "@kataria-syntex/shared/challan-core";
+import { tareBreakdown, rowsByLot } from "@kataria-syntex/shared/challan-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -52,7 +52,8 @@ export function ChallanDetailsPage({
   const ordersView = useAccess("orders").view;
   const year = usePrintedYear(record.companyId, record);
 
-  const groups = useMemo(() => groupChallanRows(record.rows), [record.rows]);
+  const byLot = useMemo(() => rowsByLot(record.rows), [record.rows]);
+  const groups = useMemo(() => groupChallanRows(byLot), [byLot]);
   const orderIds = useMemo(
     () => [
       ...new Set(
@@ -144,6 +145,7 @@ export function ChallanDetailsPage({
           const weights = tareBreakdown(row, record.tareItems);
           return {
             key: row.key,
+            serial: byLot.indexOf(row) + 1,
             boxNo: row.boxNo,
             packType: row.packType,
             bags: row.bags,

@@ -9,6 +9,7 @@ import {
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { useLocation } from "react-router-dom";
 import {
   CircleAlert,
   CircleCheck,
@@ -35,6 +36,7 @@ import {
   type ToastKind,
   type ToastNotice,
 } from "@/ui/components/toast-store";
+import { keepToastPlace } from "@/ui/components/toast-place";
 import "./toast.css";
 
 export { toast };
@@ -396,6 +398,7 @@ const ToastCard = memo(function ToastCard({
 export const Toaster = memo(function Toaster() {
   const { items, paused, polite, assertive, docked } = useToastState();
   const wide = useWideLayout();
+  const { pathname } = useLocation();
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -405,6 +408,7 @@ export const Toaster = memo(function Toaster() {
   const regionRef = useRef<HTMLElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  const updatePlace = useRef<(() => void) | null>(null);
   const slots = useRef(new Map<ToastId, HTMLLIElement>());
   const tiers = useRef(new Map<ToastId, Tier>());
   const placedRef = useRef<readonly Placed[]>([]);
@@ -602,6 +606,22 @@ export const Toaster = memo(function Toaster() {
     } else slots.current.delete(id);
   }, []);
   useEffect(() => () => observer.current?.disconnect(), []);
+
+  const placedOnPage = wide && !docked && items.length > 0;
+  // Before the cards are arranged, whose heights depend on the width.
+  useLayoutEffect(() => {
+    const region = regionRef.current;
+    if (!placedOnPage || !region) return;
+    const place = keepToastPlace(region);
+    updatePlace.current = place.update;
+    return () => {
+      updatePlace.current = null;
+      place.stop();
+    };
+  }, [placedOnPage, pathname]);
+  // A newer notice, or new words in this one, may need more room.
+  const newest = live.at(-1);
+  useLayoutEffect(() => updatePlace.current?.(), [newest]);
 
   const shape = placed
     .map(({ notice, tier }) => `${notice.id}:${tier}:${notice.closing}`)

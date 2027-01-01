@@ -1,8 +1,11 @@
-/** The items of a print-only challan: a table on a PC, cards and a sheet on a
+/** The items of a custom challan: a table on a PC, cards and a sheet on a
  *  phone. Each item has its own lot, denier and color. */
 import { memo, useId, useState, type ReactNode } from "react";
 import { Plus, Trash } from "lucide-react";
-import { MAX_CHALLAN_BOXES } from "@kataria-syntex/shared/challan-core";
+import {
+  MAX_CHALLAN_BOXES,
+  rowsByLot,
+} from "@kataria-syntex/shared/challan-core";
 import { randomId } from "@kataria-syntex/app-core/id";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
@@ -20,8 +23,8 @@ import {
   wholeNumberError,
   type BoxErrors,
 } from "@/ui/lib/weight-field";
+import { AddRowButton } from "./box-table-parts";
 import { PackSwitch } from "./pack-switch";
-import { UnitSuffixInput } from "./suffix-input";
 import { TareWorking, withTareSkipped } from "./tare-controls";
 import { Button } from "./ui/button";
 import { Field, FieldLabel } from "./ui/field";
@@ -62,7 +65,7 @@ function itemErrors(
   tareItems: readonly TareItemSnapshot[],
 ): ItemErrors {
   const issues: ItemErrors = {};
-  if (!item.denier.trim()) issues.denier = "Choose a denier or quality.";
+  if (!item.denier.trim()) issues.denier = "Choose a denier.";
   const bags = wholeNumberError(item.bags, "bags");
   if (bags) issues.bags = bags;
   return { ...issues, ...boxErrors(item, tareItems, "required") };
@@ -106,11 +109,10 @@ const TEXT_FIELDS = {
 } as const;
 type TextField = keyof typeof TEXT_FIELDS;
 
-const UNITS: Partial<Record<TextField, string>> = {
-  grossKg: "kg",
-  packingTareKg: "kg",
-  bags: "bags",
-  cones: "cones",
+/** What a label in the sheet says, where it differs from the field's name. */
+const SHEET_LABELS: Partial<Record<TextField, string>> = {
+  lotNo: "Lot",
+  grossKg: "Gross kg",
 };
 
 /** Every field of one item. The table and the sheet only place them. */
@@ -149,20 +151,18 @@ function itemParts({
       required: field === "grossKg",
       value: item[field],
     };
-    const unit = UNITS[field];
-    return !inTable && unit && mode ? (
-      <UnitSuffixInput
-        {...shared}
-        inputMode={mode}
-        suffix={unit}
-        onChange={(value) => onChange({ [field]: value })}
-      />
-    ) : (
+    return (
       <Input
         {...shared}
         autoComplete="off"
         enterKeyHint="next"
-        className={inTable && mode ? "entry-cell-num" : "tabular-nums"}
+        className={
+          inTable && mode
+            ? "entry-cell-num"
+            : mode
+              ? "br-input-num"
+              : "tabular-nums"
+        }
         onChange={(event) => onChange({ [field]: event.target.value })}
       />
     );
@@ -179,8 +179,8 @@ function itemParts({
     ),
     denier: (
       <PickerField
-        label="Denier / quality"
-        accessibleLabel={inTable ? `Denier / quality, ${label}` : undefined}
+        label="Denier"
+        accessibleLabel={inTable ? `Denier, ${label}` : undefined}
         hideLabel={inTable}
         value={item.denier || null}
         options={options.qualityOptions}
@@ -240,7 +240,7 @@ function ItemSheetFields(
       data-invalid={Boolean(errors[name as keyof ItemErrors]) || undefined}
     >
       <FieldLabel htmlFor={`${id}-${name}`} required={name === "grossKg"}>
-        {TEXT_FIELDS[name].label}
+        {SHEET_LABELS[name] ?? TEXT_FIELDS[name].label}
       </FieldLabel>
       {control}
     </Field>
@@ -265,19 +265,15 @@ function ItemSheetFields(
         {tareItems.length > 0 && (
           <Field>
             <FieldLabel>Total tare</FieldLabel>
-            <output className="draft-derived-value">
-              {parts.tare}
-              <span className="draft-derived-unit">kg</span>
-            </output>
+            <output className="draft-derived-value">{parts.tare}</output>
           </Field>
         )}
       </div>
       <div className="draft-field-grid-3">
         <Field data-invalid={Boolean(errors.netKg) || undefined}>
-          <FieldLabel>Net weight</FieldLabel>
+          <FieldLabel>Net kg</FieldLabel>
           <output className="draft-derived-value" {...parts.netState}>
             <span>{parts.net}</span>
-            <span className="draft-derived-unit">kg</span>
           </output>
         </Field>
         {field("bags")}
@@ -289,7 +285,7 @@ function ItemSheetFields(
 
 const ItemRow = memo(function ItemRow({
   item,
-  index,
+  serial,
   removable,
   options,
   errors = {},
@@ -298,7 +294,8 @@ const ItemRow = memo(function ItemRow({
   onRemove,
 }: {
   item: ChallanItemDraft;
-  index: number;
+  /** The number it prints with. */
+  serial: number;
   removable: boolean;
   options: YarnOptions;
   errors?: ItemErrors;
@@ -306,7 +303,7 @@ const ItemRow = memo(function ItemRow({
   onPatch: (key: string, change: Partial<ChallanItemDraft>) => void;
   onRemove: (key: string) => void;
 }) {
-  const label = `Item ${index + 1}`;
+  const label = `Item ${serial}`;
   const parts = itemParts({
     item,
     label,
@@ -320,7 +317,7 @@ const ItemRow = memo(function ItemRow({
   return (
     <tr className="entry-row" aria-label={label}>
       <td>
-        <div className="entry-row-index">{index + 1}</div>
+        <div className="entry-row-index">{serial}</div>
       </td>
       <td>{parts.pack}</td>
       <td>{parts.text("boxNo")}</td>
@@ -346,7 +343,7 @@ const ItemRow = memo(function ItemRow({
           <button
             type="button"
             className="entry-row-remove"
-            aria-label={`Remove item ${index + 1}`}
+            aria-label={`Remove item ${serial}`}
             onClick={async (event) => {
               await animateRowRemoval(
                 event.currentTarget.closest<HTMLElement>(".entry-row"),
@@ -363,17 +360,17 @@ const ItemRow = memo(function ItemRow({
 });
 
 const COLUMNS: { label: string; className?: string }[] = [
-  { label: "#" },
+  { label: "Sr." },
   { label: "Box / Bag", className: "entry-col-pack" },
-  { label: "Box #", className: "entry-col-code" },
-  { label: "Lot #", className: "entry-col-code" },
-  { label: "Denier / quality", className: "entry-col-picker" },
+  { label: "Box number", className: "entry-col-box" },
+  { label: "Lot", className: "entry-col-lot" },
+  { label: "Denier", className: "entry-col-picker" },
   { label: "Color", className: "entry-col-picker" },
-  { label: "Gross (kg)", className: "entry-th-num entry-col-num" },
-  { label: "Packing tare", className: "entry-th-num entry-col-num" },
-  { label: "Total tare", className: "entry-th-num entry-col-num" },
-  { label: "Net (kg)", className: "entry-th-num entry-col-num" },
-  { label: "Bags", className: "entry-th-num entry-col-count" },
+  { label: "Gross kg", className: "entry-th-num entry-col-num" },
+  { label: "Packing tare", className: "entry-th-num entry-col-packing" },
+  { label: "Total tare", className: "entry-th-num entry-col-tare" },
+  { label: "Net kg", className: "entry-th-num entry-col-net" },
+  { label: "Bags", className: "entry-th-num entry-col-bags" },
   { label: "Cones", className: "entry-th-num entry-col-count" },
 ];
 
@@ -404,9 +401,7 @@ export function CustomChallanItems({
     draft: ChallanItemDraft;
     errors: ItemErrors;
   } | null>(null);
-  const editing = sheet
-    ? items.findIndex((item) => item.key === sheet.draft.key)
-    : -1;
+  const editing = items.some((item) => item.key === sheet?.draft.key);
   const openNew = (packType = items.at(-1)?.packType) =>
     setSheet({ draft: blankItem(packType), errors: {} });
   const commit = () => {
@@ -419,30 +414,24 @@ export function CustomChallanItems({
     onSave(sheet.draft);
     return true;
   };
-  const add = (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      aria-invalid={missing || undefined}
-      disabled={items.length >= MAX_CHALLAN_BOXES}
-      onClick={() =>
-        phone ? openNew() : onSave(blankItem(items.at(-1)?.packType))
-      }
-    >
-      <Plus aria-hidden />
-      Add item
-    </Button>
+  const full = items.length >= MAX_CHALLAN_BOXES;
+  // The number each row prints with: a lot's rows count together, and a row
+  // without a lot gets a lot of its own when it is saved.
+  const serials = new Map(
+    rowsByLot(
+      items.map(({ key, lotNo }) => ({ key, lotNo: lotNo.trim() || key })),
+    ).map(({ key }, index) => [key, index + 1]),
   );
+  const serialOf = (key: string) => serials.get(key) ?? items.length + 1;
 
   if (!phone)
     return (
-      <>
+      <div className="br-frame br-item-frame">
         <div className="entry-table-frame">
           <div className="entry-table-wrap">
             <table
               className="entry-table challan-entry-table"
-              aria-label="Challan items"
+              aria-label="Items"
               data-actions={items.length > 1 ? undefined : "none"}
             >
               <thead>
@@ -460,11 +449,11 @@ export function CustomChallanItems({
                 </tr>
               </thead>
               <tbody>
-                {items.map((item, index) => (
+                {items.map((item) => (
                   <ItemRow
                     key={item.key}
                     item={item}
-                    index={index}
+                    serial={serialOf(item.key)}
                     removable={items.length > 1}
                     options={options}
                     errors={errors[item.key]}
@@ -477,13 +466,20 @@ export function CustomChallanItems({
             </table>
           </div>
         </div>
-        <div className="entry-table-toolbar">{add}</div>
-      </>
+        <div className="br-foot">
+          <AddRowButton
+            invalid={missing}
+            disabled={full}
+            onClick={() => onSave(blankItem(items.at(-1)?.packType))}
+          />
+        </div>
+      </div>
     );
 
   return (
     <>
-      {items.map((item, index) => {
+      {items.map((item) => {
+        const serial = serialOf(item.key);
         const metrics = computeBoxMetrics(item, tareItems);
         const bags = bagCount(item);
         const blank =
@@ -494,7 +490,7 @@ export function CustomChallanItems({
         return (
           <RowSummaryCard
             key={item.key}
-            title={`Item ${index + 1}`}
+            title={`Item ${serial}`}
             quantity={
               metrics.netKg === null
                 ? null
@@ -516,23 +512,38 @@ export function CustomChallanItems({
             }
             emptyText="Denier and weight not entered yet"
             error={Object.values(errors[item.key] ?? {})[0]}
-            editLabel={`Edit item ${index + 1}`}
+            editLabel={`Edit item ${serial}`}
             onEdit={() =>
               setSheet({ draft: item, errors: errors[item.key] ?? {} })
             }
-            removeLabel={`Remove item ${index + 1}`}
+            removeLabel={`Remove item ${serial}`}
             onRemove={() => onRemove(item.key)}
           />
         );
       })}
-      <div className="self-start">{add}</div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="self-start"
+        aria-invalid={missing || undefined}
+        disabled={full}
+        onClick={() => openNew()}
+      >
+        <Plus aria-hidden />
+        Add row
+      </Button>
       <RowSheetDialog
         open={sheet !== null}
         onOpenChange={(open) => {
           if (!open) setSheet(null);
         }}
-        title={editing < 0 ? "Add item" : `Edit item ${editing + 1}`}
-        submitLabel={editing < 0 ? "Add item" : "Save changes"}
+        title={
+          editing && sheet
+            ? `Edit item ${serialOf(sheet.draft.key)}`
+            : "Add row"
+        }
+        submitLabel={editing ? "Save changes" : "Add row"}
         onSubmit={commit}
       >
         {sheet && (
@@ -552,7 +563,7 @@ export function CustomChallanItems({
             }
           />
         )}
-        {sheet && editing < 0 && items.length + 1 < MAX_CHALLAN_BOXES && (
+        {sheet && !editing && items.length + 1 < MAX_CHALLAN_BOXES && (
           <Button
             type="button"
             variant="outline"

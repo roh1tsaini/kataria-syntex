@@ -1,3 +1,4 @@
+import { newRecordId } from "@kataria-syntex/shared/record-id";
 import {
   and,
   asc,
@@ -467,7 +468,7 @@ async function addMissingOrderNames(
   }
 }
 
-/** Saves a Delivery or print-only challan. */
+/** Saves a Delivery Challan or a custom one. */
 export function saveChallan(
   db: Database,
   auth: Actor,
@@ -492,7 +493,7 @@ export function saveChallan(
     const old = current ? decode("challan", current) : null;
     if (old && old.revision !== input.revision)
       throw new RegisterError("operation_revision_changed");
-    const recordId = id ?? crypto.randomUUID();
+    const recordId = id ?? newRecordId();
     const now = new Date().toISOString();
     assertCustomChallanStandalone(fields);
     const sameParty = old?.partyId === fields.partyId;
@@ -509,7 +510,7 @@ export function saveChallan(
     const rows = await settleRows(tx, fields, orderNames);
     // What a saved challan does and which type it is stay fixed.
     if (old && old.typeId !== fields.typeId)
-      throw new RegisterError("operation_challan_reason_required", 400);
+      throw new RegisterError("challan_type_fixed", 400);
     const numbered = await claimChallanNumber(tx, {
       company,
       recordId,

@@ -3,7 +3,7 @@ import type {
   ChallanDraftRecord,
   ChallanRegisterRecord,
 } from "@kataria-syntex/shared/challan";
-import { CHALLAN_TYPE_LABELS } from "@kataria-syntex/shared/challan-core";
+import { FIXED_CHALLAN_NAMES } from "@kataria-syntex/shared/challan-core";
 import { fmtDay, foldSearch } from "@kataria-syntex/shared/format";
 import { indiaDay } from "@kataria-syntex/shared/india-time";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
@@ -47,7 +47,12 @@ type DraftChallanRow = ChallanRowBase & {
 export type ChallanRow = SavedChallanRow | DraftChallanRow;
 
 function draftTypeLabel(draft: ChallanDraftRecord): string {
-  return draft.typeName || CHALLAN_TYPE_LABELS[draft.challanType];
+  return (
+    draft.typeName ||
+    (draft.challanType === "custom"
+      ? "Custom challan"
+      : FIXED_CHALLAN_NAMES[draft.challanType])
+  );
 }
 
 export function draftTitle(draft: ChallanDraftRecord): string {

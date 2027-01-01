@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const SKINS = [
+  "threads",
   "indigo",
   "blue",
   "teal",
@@ -100,7 +101,7 @@ function appearance(page: Page) {
   };
 }
 
-test("all ten themes keep readable normal, muted, action and status colors in light and dark", async ({
+test("all eleven themes keep readable normal, muted, action and status colors in light and dark", async ({
   page,
 }) => {
   await page.goto("/settings?section=appearance");
@@ -170,6 +171,12 @@ test("all ten themes keep readable normal, muted, action and status colors in li
         NORMAL_TEXT_MIN,
       );
 
+      // The wordmark, a graphic, wears the accent in the sidebar and on
+      // sign-in.
+      for (const surface of ["--sidebar", "--background"] as const) {
+        expectContrast(colors["--primary"], colors[surface], NON_TEXT_MIN);
+      }
+
       // Action button copy and the selected-state accent pair.
       expectContrast(
         colors["--primary-foreground"],
@@ -213,8 +220,8 @@ test("selected appearance choices are distinct from unselected ones and keyboard
 
   // The chosen color carries a ring and a tick, never a tint alone.
   const disc = (name: string) => view.skin(name).locator(".color-disc");
-  await expect(disc("teal").locator("svg")).toHaveCount(1);
-  await expect(disc("teal")).not.toHaveCSS("box-shadow", "none");
+  await expect(disc("threads").locator("svg")).toHaveCount(1);
+  await expect(disc("threads")).not.toHaveCSS("box-shadow", "none");
   await expect(disc("green").locator("svg")).toHaveCount(0);
   await expect(disc("green")).toHaveCSS("box-shadow", "none");
 

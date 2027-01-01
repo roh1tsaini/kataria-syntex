@@ -123,7 +123,7 @@ stateDiagram-v2
 
 ### Numbers
 
-- `operation_sequences` holds the next number for each firm and series: `ORDER`, each challan type, lots and boxes. A run of numbers is taken under the firm lock, so two saves never share one.
+- `operation_sequences` holds the next number for each firm and series: `ORDER`, each challan of Challan settings, lots and boxes. A run of numbers is taken under the firm lock, so two saves never share one.
 - A series that restarts yearly reads the bucket of its financial year, any other the empty bucket. Each number moves both, so turning the restart on or off repeats nothing.
 - Changing a format compares it with every number used, Recycle bin included (`order_number_used`, `challan_number_used`). A record keeps its number and type name as printed.
 

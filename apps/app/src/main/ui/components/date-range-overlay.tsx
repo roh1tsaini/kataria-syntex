@@ -7,7 +7,7 @@ import {
   type RefObject,
 } from "react";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { Check } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import {
   daysRange,
   rangeChoices,
@@ -21,7 +21,6 @@ import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { Button } from "@/ui/components/ui/button";
 import { Calendar } from "@/ui/components/ui/calendar";
 import { IndianDateInput } from "@/ui/components/ui/indian-date-input";
-import { Input } from "@/ui/components/ui/input";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useCloseOnChoiceOpen } from "@/ui/lib/choice-open";
 import { parseIso, todayIso, toIsoDate } from "@/ui/lib/date-iso";
@@ -173,27 +172,31 @@ function RangeSearch({
   expanded: boolean;
 }) {
   return (
-    <Input
-      ref={inputRef}
-      type="text"
-      role="combobox"
-      aria-label="Type a date range"
-      aria-autocomplete="list"
-      aria-expanded={expanded}
-      aria-controls={expanded ? state.listId : undefined}
-      aria-activedescendant={
-        expanded && state.highlighted >= 0
-          ? `${state.listId}-${state.highlighted}`
-          : undefined
-      }
-      autoComplete="off"
-      spellCheck={false}
-      enterKeyHint="done"
-      placeholder="Type 30, Dec or 2026-27"
-      value={state.text}
-      onChange={(event) => state.setText(event.currentTarget.value)}
-      onKeyDown={state.onSearchKey}
-    />
+    <label className="bare-search date-range-search">
+      <Search className="bare-search-icon" aria-hidden />
+      <input
+        ref={inputRef}
+        type="text"
+        className="bare-search-input"
+        role="combobox"
+        aria-label="Type a date range"
+        aria-autocomplete="list"
+        aria-expanded={expanded}
+        aria-controls={expanded ? state.listId : undefined}
+        aria-activedescendant={
+          expanded && state.highlighted >= 0
+            ? `${state.listId}-${state.highlighted}`
+            : undefined
+        }
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        placeholder="Type 30, Dec or 2026-27"
+        value={state.text}
+        onChange={(event) => state.setText(event.currentTarget.value)}
+        onKeyDown={state.onSearchKey}
+      />
+    </label>
   );
 }
 
@@ -223,8 +226,7 @@ function RangeOption({
       onPointerDown={(event) => event.preventDefault()}
       onClick={() => state.pick(choice.value)}
     >
-      <span>{choice.label}</span>
-      <Check aria-hidden />
+      {choice.label}
     </button>
   );
 }
@@ -308,20 +310,21 @@ function RangeCalendar({ state }: { state: RangeState }) {
 
 function RangeFields({ state }: { state: RangeState }) {
   return (
-    <>
+    <div className="date-range-fields">
       <IndianDateInput
         label="From"
         value={state.shown.from}
         onChange={(iso) => state.typeDay("from", iso)}
         onEnter={state.apply}
       />
+      <ArrowRight aria-hidden />
       <IndianDateInput
         label="To"
         value={state.shown.to}
         onChange={(iso) => state.typeDay("to", iso)}
         onEnter={state.apply}
       />
-    </>
+    </div>
   );
 }
 
@@ -370,23 +373,21 @@ function RangePopover(props: OverlayProps) {
               {label}
             </PopoverPrimitive.Title>
             <div className="ui-popup-scroll">
-              <div className="date-range-search">
-                <RangeSearch state={state} inputRef={inputRef} expanded />
-              </div>
+              <RangeSearch state={state} inputRef={inputRef} expanded />
               <div className="date-range-columns">
-                <div className="date-picker date-range-calendar">
-                  <RangeCalendar state={state} />
-                </div>
-                <div className="date-range-stack date-range-side">
+                <div className="date-range-stack date-range-rail">
                   <RangeReady state={state} label={label} />
                   {state.typing && <RangeGuesses state={state} label={label} />}
                 </div>
-              </div>
-              <div className="date-range-foot">
-                <RangeFields state={state} />
-                <Button type="button" onClick={state.apply}>
-                  Apply
-                </Button>
+                <div className="date-picker date-range-main">
+                  <RangeCalendar state={state} />
+                  <div className="date-range-foot">
+                    <RangeFields state={state} />
+                    <Button type="button" onClick={state.apply}>
+                      Apply
+                    </Button>
+                  </div>
+                </div>
               </div>
             </div>
           </PopoverPrimitive.Popup>
@@ -468,9 +469,7 @@ function RangeSheet(props: OverlayProps) {
         <div className="date-picker">
           <RangeCalendar state={state} />
         </div>
-        <div className="date-range-fields">
-          <RangeFields state={state} />
-        </div>
+        <RangeFields state={state} />
       </div>
     </FieldActionSheet>
   );

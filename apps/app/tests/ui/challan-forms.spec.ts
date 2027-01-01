@@ -162,6 +162,7 @@ test("more yarn back than was sent is warned about and still saved", async ({
   const orders = await addOrders(sampleApi, ["test-worker", "test-worker"]);
   await page.goto(sendOrders(orders));
   const form = jobWorkForm(page);
+  await form.getByRole("button", { name: "Edit lot details, lot 1" }).click();
   await form.getByRole("textbox", { name: "Lot number, lot 1" }).fill("KS900");
   await form.getByRole("button", { name: "Save challan" }).click();
   await expect(notice(page, "Challan saved")).toBeVisible();

@@ -66,7 +66,13 @@ function challans(method: string, parts: readonly string[]): Rule {
     if (method === "GET" && parts[2] === "number")
       return (user) => canEdit(user, "challans") || canEdit(user, "job_work");
     if (method === "GET") return view("challans", "job_work");
-    if (method !== "DELETE") return (user) => canEdit(user, "challans");
+    // Whoever may make a job work challan may set it up the first time.
+    if (method !== "DELETE")
+      return (user) =>
+        canEdit(user, "challans") ||
+        (method === "POST" &&
+          parts[1] === "job_work" &&
+          canEdit(user, "job_work"));
   }
   if (first === "drafts") {
     if (method === "GET") return view("challans", "job_work");

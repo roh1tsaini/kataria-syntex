@@ -12,6 +12,7 @@ import {
   type HistoryPage,
   type HistoryQuery,
 } from "@kataria-syntex/shared/history";
+import { challanTypeTitle } from "@kataria-syntex/shared/challan-core";
 import { fmtDay } from "@kataria-syntex/shared/format";
 import { indiaDayEnd, indiaDayStart } from "@kataria-syntex/shared/india-time";
 import { formatPhone } from "@kataria-syntex/shared/phone";
@@ -173,9 +174,9 @@ function tracked(snapshot: DevStateSnapshot): Map<string, Tracked> {
       },
     });
   for (const type of snapshot.challanTypes)
-    records.set(`challan-type:${type.id}`, {
+    records.set(`challan-type:${type.companyId}:${type.id}`, {
       area: "challans",
-      title: `${type.name} challan type`,
+      title: challanTypeTitle(type),
       companyId: type.companyId,
       deleted: false,
       fields: {

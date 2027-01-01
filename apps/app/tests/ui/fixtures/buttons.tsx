@@ -113,8 +113,8 @@ function Buttons() {
         <RowSheetDialog
           open
           onOpenChange={() => undefined}
-          title="Add item"
-          submitLabel="Add item"
+          title="Add row"
+          submitLabel="Add row"
           onSubmit={() => false}
         >
           <p>Row fields</p>

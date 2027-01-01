@@ -48,8 +48,11 @@ for (const type of ["delivery", "job_work"] as const)
     const form = await openForm(page, type);
     // Nothing is filled in beforehand.
     await expect(
-      form.getByRole("group", { name: "Tare items" }).getByRole("button"),
-    ).toHaveCount(1);
+      form.getByRole("button", { name: "Add tare", exact: true }),
+    ).toBeVisible();
+    await expect(form.getByRole("group", { name: "Tare items" })).toHaveCount(
+      0,
+    );
     await expect(boxField(form, "Packing tare", 1)).toHaveValue("");
 
     await boxField(form, "Cones", 1).fill("50");

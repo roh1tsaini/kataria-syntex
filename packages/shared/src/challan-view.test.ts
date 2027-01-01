@@ -16,7 +16,7 @@ const record: JobWorkRecord = {
   remarks: "Dye deep",
   makeChallan: true,
   tareItems: [],
-  typeId: "jw1",
+  typeId: "job_work",
   typeName: "Job Work Challan",
   lots: [
     {
@@ -138,7 +138,7 @@ describe("job work print view", () => {
       remarks: "",
       makeChallan: true,
       tareItems: [],
-      typeId: "jw1",
+      typeId: "job_work",
       typeName: "Job Work Challan",
       id: "jw-1",
       revision: 1,
@@ -280,7 +280,7 @@ const challanRecord: ChallanRecord = challanRecordSchema.parse({
   updatedAt: "2026-01-02T00:00:00.000Z",
   companyId: "company",
   challanType: "delivery",
-  typeId: "dc1",
+  typeId: "delivery",
   typeName: "Delivery Challan",
   date: "2026-01-02",
   partyId: "party-1",

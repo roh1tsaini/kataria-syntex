@@ -41,7 +41,8 @@ type Place = { x: number; y: number };
 type Preview = { zoom: number; layout: PdfLayout; scroll: PdfScroll };
 
 const PHONE_ROOM = { side: 8, top: 12, gap: 12 };
-const WIDE_ROOM = { side: 24, top: 24, gap: 16 };
+/** `side` is `--paper-inset`, which the heading over the paper shares. */
+const WIDE_ROOM = { side: 16, top: 16, gap: 16 };
 /** A wheel has no end of its own, so a short rest is one. */
 const WHEEL_REST_MS = 140;
 const DOUBLE_TAP_MS = 300;
@@ -258,7 +259,11 @@ export function usePdfView({
       const height = scroller.clientHeight;
       // Hidden, such as behind a Details view: keep the last size.
       if (!width || !height) return;
-      const room = phone ? PHONE_ROOM : WIDE_ROOM;
+      // The room kept for a scrollbar is part of the space beside the sheet.
+      const bar = (scroller.offsetWidth - width) / 2;
+      const room = phone
+        ? PHONE_ROOM
+        : { ...WIDE_ROOM, side: Math.max(0, WIDE_ROOM.side - bar) };
       const bottom = controls.offsetHeight + 2 * room.gap;
       const density = window.devicePixelRatio || 1;
       setView((current) =>
@@ -303,14 +308,19 @@ export function usePdfView({
     const scroll =
       landing.current ??
       (held.current ? scrollTo(layout, view, held.current, center) : opening);
+    // Fitted again at its start, it opens there after a resize too.
+    const atStart =
+      wanted.fit !== "free" && scroll.top <= opening.top && !phone;
     if (landing.current)
-      held.current = pointAt(
-        layout,
-        scroll.left + center.x,
-        scroll.top + center.y,
-      );
+      held.current = atStart
+        ? null
+        : pointAt(layout, scroll.left + center.x, scroll.top + center.y);
     landing.current = null;
     scroller.scrollTo({ ...scroll, behavior: "instant" });
+    const larger = layout.width > view.width || layout.height > view.height;
+    if (!larger) scroller.removeAttribute("data-drag");
+    else if (!scroller.hasAttribute("data-drag"))
+      scroller.setAttribute("data-drag", "");
     placed.current = { left: scroller.scrollLeft, top: scroller.scrollTop };
     showRange(visibleRange(layout, view, scroll));
   }, [
@@ -320,6 +330,7 @@ export function usePdfView({
     layout,
     wanted,
     focus,
+    phone,
     applyPreview,
     scrollerRef,
     showRange,
@@ -367,6 +378,16 @@ export function usePdfView({
       showRange(visibleRange(now.layout, now.view, scroll));
     });
 
+    /** Closer around `at`, or back to the opening view from up close. */
+    const toggleClose = (at: Place) => {
+      const now = live.current;
+      const point = paperAt(at);
+      if (!now || !point) return;
+      const fitted = fitWidthZoom(now.pages, now.view, focus);
+      const close = readingZoom(fitted);
+      glideTo(now.zoom < (fitted + close) / 2 ? close : fitted, point, at);
+    };
+
     let rest = 0;
     let wheel: { point: PdfPoint; at: Place } | null = null;
     const endWheel = () => {
@@ -381,6 +402,7 @@ export function usePdfView({
         return;
       }
       event.preventDefault();
+      endDrag();
       const at = placeOf(event);
       // A pointer that moved zooms around its new place.
       if (
@@ -406,6 +428,7 @@ export function usePdfView({
 
     let pinch: { point: PdfPoint; spread: number; zoom: number } | null = null;
     let tap: { at: Place; time: number } | null = null;
+    let lastTouch = 0;
     let lastTap: { at: Place; time: number } | null = null;
     const fingers = (touches: TouchList) => {
       const [first, second] = [touches[0], touches[1]];
@@ -451,6 +474,7 @@ export function usePdfView({
     };
     const onTouchEnd = (event: TouchEvent) => {
       event.stopPropagation();
+      lastTouch = event.timeStamp;
       if (pinch) {
         if (event.touches.length < 2) {
           pinch = null;
@@ -476,16 +500,57 @@ export function usePdfView({
       )
         return;
       lastTap = null;
-      const now = live.current;
-      const point = paperAt(ended.at);
-      if (!now || !point) return;
-      const fitted = fitWidthZoom(now.pages, now.view, focus);
-      const close = readingZoom(fitted);
-      glideTo(
-        now.zoom < (fitted + close) / 2 ? close : fitted,
-        point,
-        ended.at,
-      );
+      toggleClose(ended.at);
+    };
+
+    // A mouse moves the paper by hand and looks closer with a double click. A
+    // finger scrolls and taps, so only the mouse comes here.
+    let drag: { from: Place; scroll: PdfScroll; pointer: number } | null = null;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || event.button !== 0) return;
+      const at = placeOf(event);
+      const onBar =
+        at.x >= scroller.clientWidth || at.y >= scroller.clientHeight;
+      const onWords =
+        event.target instanceof Element &&
+        event.target.closest(".pdf-text span") !== null;
+      if (onBar || onWords || !scroller.hasAttribute("data-drag")) return;
+      endWheel();
+      settle();
+      drag = {
+        from: at,
+        scroll: { left: scroller.scrollLeft, top: scroller.scrollTop },
+        pointer: event.pointerId,
+      };
+      scroller.setPointerCapture(event.pointerId);
+      // A drag selects nothing, so it lets go of words chosen before it.
+      window.getSelection()?.removeAllRanges();
+      scroller.setAttribute("data-drag", "on");
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.pointer) return;
+      const at = placeOf(event);
+      scroller.scrollTo({
+        left: drag.scroll.left + drag.from.x - at.x,
+        top: drag.scroll.top + drag.from.y - at.y,
+        behavior: "instant",
+      });
+    };
+    const endDrag = () => {
+      if (!drag) return;
+      drag = null;
+      if (scroller.hasAttribute("data-drag"))
+        scroller.setAttribute("data-drag", "");
+    };
+    const onMouseDown = (event: MouseEvent) => {
+      // The second click of two zooms, so it selects no word.
+      if (event.detail > 1) event.preventDefault();
+    };
+    const onDoubleClick = (event: MouseEvent) => {
+      // Two taps end in one too, and have zoomed already.
+      if (lastTouch && event.timeStamp - lastTouch < 2 * DOUBLE_TAP_MS) return;
+      if (glide.current) settle();
+      toggleClose(placeOf(event));
     };
 
     scroller.addEventListener("scroll", followScroll.schedule, {
@@ -496,6 +561,12 @@ export function usePdfView({
     scroller.addEventListener("touchmove", onTouchMove, { passive: false });
     scroller.addEventListener("touchend", onTouchEnd);
     scroller.addEventListener("touchcancel", onTouchEnd);
+    scroller.addEventListener("pointerdown", onPointerDown);
+    scroller.addEventListener("pointermove", onPointerMove);
+    scroller.addEventListener("pointerup", endDrag);
+    scroller.addEventListener("pointercancel", endDrag);
+    scroller.addEventListener("mousedown", onMouseDown);
+    scroller.addEventListener("dblclick", onDoubleClick);
     return () => {
       window.clearTimeout(rest);
       cancelAnimationFrame(glide.current);
@@ -506,6 +577,12 @@ export function usePdfView({
       scroller.removeEventListener("touchmove", onTouchMove);
       scroller.removeEventListener("touchend", onTouchEnd);
       scroller.removeEventListener("touchcancel", onTouchEnd);
+      scroller.removeEventListener("pointerdown", onPointerDown);
+      scroller.removeEventListener("pointermove", onPointerMove);
+      scroller.removeEventListener("pointerup", endDrag);
+      scroller.removeEventListener("pointercancel", endDrag);
+      scroller.removeEventListener("mousedown", onMouseDown);
+      scroller.removeEventListener("dblclick", onDoubleClick);
     };
   }, [focus, glideTo, paperAt, scrollerRef, settle, show, showRange]);
 

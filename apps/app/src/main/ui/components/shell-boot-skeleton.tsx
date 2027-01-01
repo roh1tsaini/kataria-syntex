@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 
-import { ThreadsWordmark } from "@/ui/components/brand";
+import { SidebarBrand } from "@/ui/components/brand";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { SECTIONS, sectionsFor } from "@/ui/components/nav-config";
 import { workTabPath } from "@/lib/work-route";
@@ -119,9 +119,7 @@ export function ShellBootSkeleton() {
                    * closes. */}
                   <div className="shell-sidebar-top">
                     <div className="shell-brand-row" style={dragStyle}>
-                      <div className="shell-brand-wordmark">
-                        <ThreadsWordmark />
-                      </div>
+                      <SidebarBrand />
                     </div>
                     <div className="shell-sidebar-actions" style={noDragStyle}>
                       <Button

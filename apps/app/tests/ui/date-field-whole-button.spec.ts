@@ -14,9 +14,7 @@ async function fieldGeometry(trigger: Locator) {
     const text = range.getBoundingClientRect();
     const iconBox = icon.getBoundingClientRect();
     const clearBox = clear ? clear.getBoundingClientRect() : null;
-    const field = group.getBoundingClientRect();
     return {
-      fieldCenter: field.left + field.width / 2,
       textCenter: text.left + text.width / 2,
       textLeft: text.left,
       textRight: text.right,
@@ -54,9 +52,9 @@ test("the whole date field is one button", async ({ page }) => {
     "the calendar glyph stays left of the date text",
   ).toBeLessThanOrEqual(geometry.textLeft);
   expect(
-    geometry.textCenter,
-    "the date text is not centered in the field",
-  ).toBeLessThan(geometry.fieldCenter - 10);
+    geometry.textLeft - geometry.iconRight,
+    "the date text starts right after the glyph, at any field width",
+  ).toBeLessThanOrEqual(16);
   expect(geometry.truncated, "the date text is not clipped").toBe(false);
 
   const points = [

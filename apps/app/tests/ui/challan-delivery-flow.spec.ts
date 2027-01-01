@@ -103,8 +103,8 @@ async function createJobWorkAndReturn(
           deliveryLocationLabel: "",
           remarks: "",
           makeChallan: true,
-          typeId: "jw1",
-          typeName: "Job Work Challan",
+          typeId: "job_work",
+          typeName: "Job Work Delivery Challan",
           lots: [
             {
               key: crypto.randomUUID(),
@@ -368,7 +368,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
     await expect(
       isMobile
         ? detail.getByText(new RegExp(`^Lot ${lot}\\b`)).first()
-        : detail.locator(".br-lot-fact").filter({ hasText: `Lot ${lot}` }),
+        : detail.locator(".lot-line").filter({ hasText: `Lot ${lot}` }),
     ).toBeVisible();
   }
   await expect(detail).toContainText(`ORD-${order1.number}`);
@@ -391,9 +391,14 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   await expect(editForm).toBeHidden();
 
   // Delete confirmation explains reopening 2 orders.
-  await detail
-    .getByRole("button", { name: "Delete challan", exact: true })
-    .click();
+  if (isMobile)
+    await detail
+      .getByRole("button", { name: "Delete challan", exact: true })
+      .click();
+  else {
+    await detail.getByRole("button", { name: "More challan actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete challan" }).click();
+  }
   const confirmDialog = page.getByRole("alertdialog", {
     name: /^Delete .+\?$/,
   });

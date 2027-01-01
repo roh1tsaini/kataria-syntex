@@ -12,7 +12,7 @@ import { WorkPageElementRefContext } from "@/ui/lib/overlay-registry";
 import { WorkLayerContext } from "@/ui/lib/work-layer-context";
 import { useLayerHeading } from "@/ui/lib/heading-path";
 import { cn } from "@/ui/lib/cn";
-import type { ViewSize, WorkFrame } from "./work-page";
+import type { ViewSize } from "./work-page";
 import { HeadingPath, HeadingText } from "./heading-text";
 import { BackButton, CloseButton, ViewSizeButton } from "./icon-button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -33,7 +33,6 @@ export function WorkWindow({
   danger,
   headingRef,
   size,
-  frame,
   children,
 }: {
   id: string;
@@ -47,7 +46,6 @@ export function WorkWindow({
   danger?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
   size?: ViewSize;
-  frame?: WorkFrame;
   children: ReactNode;
 }) {
   const { top, overWindow } = useContext(WorkLayerContext);
@@ -93,7 +91,6 @@ export function WorkWindow({
           initialFocus={size?.changed && !covered ? sizeRef : undefined}
           data-work-page={id}
           data-view-size={size ? "window" : undefined}
-          data-work-frame={frame}
           aria-describedby={undefined}
         >
           <div ref={popupRef} className="contents">

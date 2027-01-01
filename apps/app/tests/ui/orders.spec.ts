@@ -1,5 +1,6 @@
 import {
   expect,
+  newOrder,
   pickOrderField,
   registerRows,
   searchAndSettle,
@@ -23,6 +24,27 @@ function orderActionItem(page: Page, name: string) {
         .getByRole("button", { name, exact: true }),
     );
 }
+
+const orderRows = (form: Locator) => form.locator("[data-order-row]");
+
+const savedOrders = async (sampleApi: {
+  request: (path: string) => Response | Promise<Response>;
+}) =>
+  (
+    (await (
+      await sampleApi.request("/api/orders?company=test-company&sort=number")
+    ).json()) as {
+      orders: {
+        id: string;
+        orderNo: string;
+        number: number;
+        denier: string;
+        targetCones: number | null;
+        targetKg: number | null;
+        jobWorkerName: string | null;
+      }[];
+    }
+  ).orders;
 
 async function openOrderAction(page: Page, detail: Locator, name: string) {
   await detail
@@ -121,20 +143,29 @@ test("orders register navigation, settings gear and New order form", async ({
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
   if (isMobile) await expect(form.locator(".page-title")).toBeFocused();
-  // One order: its number in the heading, who it is for first, then the yarn.
+  // Its number in the heading, date and party first, then one empty row.
   await expect(form.getByRole("heading").first()).toContainText("ORD-5");
-  await expect(form.locator("table")).toHaveCount(0);
-  await expect(form.getByRole("button", { name: /^Add/ })).toHaveCount(0);
+  await expect(orderRows(form)).toHaveCount(1);
+  await expect(form.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  if (!isMobile)
+    expect(await form.locator("thead th").allTextContents()).toEqual([
+      "Sr.",
+      "Denier / quality",
+      "Color",
+      "Cones",
+      "Rough weight",
+      "Job worker",
+      "Actions",
+    ]);
   const labels = await form.locator("form label").allTextContents();
   expect(labels.map((label) => label.replace(/\W+$/, "").trim())).toEqual([
+    "Order date",
     "Party",
     "Address",
     "Denier / quality",
     "Color",
-    "Cones",
-    "Rough weight",
+    ...(isMobile ? ["Cones", "Rough weight"] : []),
     "Job worker",
-    "Order date",
   ]);
 
   // An empty form names the first problem and marks its field.
@@ -209,6 +240,282 @@ test("a new order is saved by itself, marks a wrong weight and opens", async ({
   );
 });
 
+test("each row is saved as an order of its own, and an empty one is ignored", async ({
+  page,
+  sampleApi,
+}) => {
+  const form = await newOrder(page, "60");
+  await pickOrderField(page, form, "Job worker", "Surat Dye Works");
+  await form.getByRole("button", { name: "Add row", exact: true }).click();
+  await expect(orderRows(form)).toHaveCount(2);
+  // The caret waits on the new denier, and only the job worker is copied.
+  await expect(
+    form.getByRole("combobox", { name: "Denier / quality, row 2" }),
+  ).toBeFocused();
+  const worker = form.getByRole("combobox", { name: "Job worker, row 2" });
+  await expect(worker).toHaveValue("Surat Dye Works");
+  await expect(form.getByLabel("Cones, row 2", { exact: true })).toHaveValue(
+    "",
+  );
+  // An empty row takes no number.
+  const heading = form.getByRole("heading").first();
+  await expect(heading).not.toContainText("ORD-6");
+
+  await pickOrderField(page, form, "Denier / quality, row 2", "75/36");
+  await form.getByRole("button", { name: "Add row", exact: true }).click();
+  await pickOrderField(page, form, "Denier / quality, row 3", "150/48");
+  await pickOrderField(page, form, "Color, row 3", /Maroon/);
+  await form.getByLabel("Rough weight, row 3", { exact: true }).fill("12.5");
+  await form.getByRole("button", { name: "Add row", exact: true }).click();
+  await expect(orderRows(form)).toHaveCount(4);
+  await expect(heading).toContainText("ORD-5 to ORD-7");
+
+  await form.getByRole("button", { name: "Save orders", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(
+    page.locator(".toast-slot", { hasText: "3 orders saved" }),
+  ).toContainText("ORD-5 to ORD-7");
+  // The list, with a line for each one.
+  await expect(page).toHaveURL(/\/orders$/);
+  for (const number of ["ORD-5", "ORD-6", "ORD-7"])
+    await expect(
+      page.getByRole("button", { name: new RegExp(`^Details for ${number} `) }),
+    ).toBeVisible();
+  const listed = await page
+    .getByRole("button", { name: /^Details for ORD-[567] / })
+    .allTextContents();
+  expect(listed.map((text) => text.slice(0, 5))).toEqual([
+    "ORD-7",
+    "ORD-6",
+    "ORD-5",
+  ]);
+  const made = (await savedOrders(sampleApi))
+    .filter((order) => order.number > 4)
+    .sort((a, b) => a.number - b.number);
+  expect(
+    made.map((order) => [
+      order.orderNo,
+      order.denier,
+      order.targetCones,
+      order.targetKg,
+      order.jobWorkerName,
+    ]),
+  ).toEqual([
+    ["ORD-5", "150/48", 60, null, "Surat Dye Works"],
+    ["ORD-6", "75/36", null, null, "Surat Dye Works"],
+    ["ORD-7", "150/48", null, 12.5, "Surat Dye Works"],
+  ]);
+});
+
+test("a wrong row is named and marked, and a removed one can come back", async ({
+  page,
+}) => {
+  const form = await newOrder(page, "60");
+  await form.getByRole("button", { name: "Add row", exact: true }).click();
+  const cones = form.getByLabel("Cones, row 2", { exact: true });
+  await cones.fill("0");
+  await form.getByRole("button", { name: "Save orders", exact: true }).click();
+  const denier = form.getByRole("combobox", {
+    name: "Denier / quality, row 2",
+  });
+  await expect(denier).toHaveAttribute("aria-invalid", "true");
+  await expect(denier).toBeFocused();
+  await expect(cones).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    form.getByRole("combobox", { name: "Denier / quality, row 1" }),
+  ).not.toHaveAttribute("aria-invalid", "true");
+  await expect(
+    page.locator(".toast-slot", {
+      hasText: "Row 2: Choose a denier or quality",
+    }),
+  ).toBeVisible();
+
+  await form.getByRole("button", { name: "Remove row 1" }).click();
+  await expect(orderRows(form)).toHaveCount(1);
+  await expect(form.getByLabel("Cones", { exact: true })).toHaveValue("0");
+  await expect(form.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(form.getByLabel("Cones, row 1", { exact: true })).toHaveValue(
+    "60",
+  );
+  await expect(cones).toHaveValue("0");
+});
+
+test("the same yarn twice in the form is noticed and never blocks", async ({
+  page,
+}) => {
+  const form = await newOrder(page);
+  await form.getByRole("button", { name: "Add row", exact: true }).click();
+  await pickOrderField(page, form, "Denier / quality, row 2", "150/48");
+  const notice = form.getByText("Row 2: same yarn as row 1.");
+  await expect(notice).toBeVisible();
+  await pickOrderField(page, form, "Color, row 2", /Maroon/);
+  await expect(notice).toHaveCount(0);
+  await pickOrderField(page, form, "Color, row 1", /Maroon/);
+  await expect(notice).toBeVisible();
+  await form.getByRole("button", { name: "Save orders", exact: true }).click();
+  await expect(
+    page.locator(".toast-slot", { hasText: "2 orders saved" }),
+  ).toBeVisible();
+});
+
+test("Enter in the last field adds a row", async ({ page }) => {
+  const form = await newOrder(page, "60");
+  await form.getByLabel("Rough weight", { exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const worker = form.getByRole("combobox", {
+    name: "Job worker",
+    exact: true,
+  });
+  await expect(worker).toBeFocused();
+  // Its list may be open: the first Enter then only closes it.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter");
+  await expect(
+    form.getByRole("combobox", { name: "Denier / quality, row 2" }),
+  ).toBeFocused();
+});
+
+test("an order without a quantity reads well in its list, view and picker, and is edited as one row", async ({
+  page,
+  sampleApi,
+}) => {
+  const form = await newOrder(page);
+  await form.getByRole("button", { name: "Save order", exact: true }).click();
+  const detail = page.locator('[data-work-page="order-details"]');
+  await expect(detail).toBeVisible();
+  const figures = detail.getByLabel("Order figures");
+  await expect(figures).toContainText(/Ordered\s*-/);
+  await expect(figures).toContainText(/Left\s*-/);
+  await expect(detail).toContainText("Not sent");
+  await expect(detail).not.toContainText(/NaN|undefined|null/);
+
+  await openOrderAction(page, detail, "Edit order");
+  await expect(orderRows(form)).toHaveCount(1);
+  await expect(form.getByRole("button", { name: "Add row" })).toHaveCount(0);
+  await expect(form.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  await expect(form.getByLabel("Note", { exact: true })).toBeVisible();
+  const cones = form.getByLabel("Cones", { exact: true });
+  await cones.fill("25");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(figures).toContainText(/Ordered\s*25/);
+  await openOrderAction(page, detail, "Edit order");
+  await cones.fill("");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(figures).toContainText(/Ordered\s*-/);
+
+  await page.goto("/orders");
+  const row = registerRows(page).filter({ hasText: "ORD-5" });
+  await expect(row).toContainText("-");
+  await expect(row).not.toContainText(/NaN|\b0\b|undefined/);
+  const made = (await savedOrders(sampleApi)).find(
+    (order) => order.orderNo === "ORD-5",
+  );
+  // Job work starts with no cones typed, and a delivery never finishes it alone.
+  await page.goto(`/challans?task=new&type=job_work&rows=${made?.id}`);
+  const send = page.locator('[data-work-page="job-work-form"]');
+  await expect(send).toContainText("ORD-5");
+  await expect(send.locator('[data-dc-field="cones"]')).toHaveValue("");
+  await expect(send).not.toContainText(/NaN|undefined|null/);
+  await page.goto(`/challans?task=new&type=delivery&rows=${made?.id}`);
+  const lot = page.locator('[data-work-page="challan-form"] .dc-group-card');
+  await expect(lot).toContainText("ORD-5");
+  await lot.locator('[data-dc-field="cones"]').fill("25");
+  await lot.locator('[data-dc-field="grossKg"]').fill("50");
+  await expect(lot).toContainText(/25 cones · 50(\.0+)? kg/);
+  await expect(lot).not.toContainText(/NaN|undefined|null/);
+  await expect(lot.getByRole("switch")).not.toBeChecked();
+});
+
+test("an order without a quantity is sent, returned and delivered, and the challan asks whether it is complete", async ({
+  page,
+  sampleApi,
+}) => {
+  const post = async (path: string, body: unknown) => {
+    const response = await sampleApi.request(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Operation-Id": crypto.randomUUID(),
+        "X-Operation-Created-At": new Date().toISOString(),
+      },
+      body: JSON.stringify(body),
+    });
+    expect(response.ok, await response.clone().text()).toBe(true);
+    return (await response.json()) as unknown;
+  };
+  const made = (await post("/api/orders", {
+    companyId: "test-company",
+    date: "2026-12-20",
+    orders: [
+      {
+        partyId: "test-owner",
+        deliveryLocationId: null,
+        denier: "150/48",
+        colorId: null,
+        jobWorkerId: "test-worker",
+        targetKg: null,
+        targetCones: null,
+        notes: null,
+      },
+    ],
+  })) as { orders: { id: string; orderNo: string }[] };
+  const { id = "", orderNo = "" } = made.orders[0] ?? {};
+  const read = async () =>
+    (await (
+      await sampleApi.request(`/api/orders/${id}?company=test-company`)
+    ).json()) as {
+      order: { status: string; stage: string };
+      linkedRecords: { id: string }[];
+    };
+
+  await page.goto(`/challans?task=new&type=job_work&rows=${id}`);
+  const send = page.locator('[data-work-page="job-work-form"]');
+  await send.locator('[data-dc-field="cones"]').fill("40");
+  await send.locator('[data-dc-field="grossKg"]').fill("45");
+  await send.getByRole("button", { name: "Save challan", exact: true }).click();
+  await expect(send).toHaveCount(0);
+  const sent = await read();
+  expect(sent.order.stage).toBe("at_worker");
+  const record = (await (
+    await sampleApi.request(
+      `/api/job-work/records/${sent.linkedRecords[0]?.id}?company=test-company`,
+    )
+  ).json()) as { lotStates: { id: string }[] };
+  await post(
+    `/api/job-work/lots/${record.lotStates[0]?.id}/returns?company=test-company`,
+    {
+      date: "2026-12-23",
+      cones: 40,
+      kg: null,
+      rejectedCones: 0,
+      rejectedKg: 0,
+      rest: "close",
+    },
+  );
+  expect((await read()).order.stage).toBe("ready");
+
+  await page.goto("/challans?task=new&type=delivery");
+  const challan = page.locator('[data-work-page="challan-form"]');
+  await pickOrderField(page, challan, "Party", /Shah Textiles/);
+  const choice = challan.locator(".dc-ready-item", { hasText: orderNo });
+  await expect(choice).toContainText("Ready · 40 of 40 cones ready");
+  await choice.click();
+  const lot = challan.locator(".dc-group-card", { hasText: orderNo });
+  await lot.locator('[data-dc-field="grossKg"]').fill("42");
+  await expect(lot).toContainText(
+    "Sent 40, delivering 40. Complete this order?",
+  );
+  const finish = lot.getByRole("switch", { name: "Order completed" });
+  await expect(finish).not.toBeChecked();
+  await finish.click();
+  await challan
+    .getByRole("button", { name: "Save challan", exact: true })
+    .click();
+  await expect(challan).toHaveCount(0);
+  expect((await read()).order.status).toBe("completed");
+});
+
 test("Home shows Not sent column with Send links", async ({ page }) => {
   await page.goto("/");
   const toSend = page.getByRole("region", { name: "Not sent" });
@@ -218,15 +525,20 @@ test("Home shows Not sent column with Send links", async ({ page }) => {
   ).toHaveAttribute("href", /\/challans\?task=new&type=job_work&rows=/);
 });
 
-test("uncertain order save resolves without another post", async ({
+test("uncertain save of three orders resolves without another post", async ({
   page,
   sampleApi,
 }) => {
+  const before = (await savedOrders(sampleApi)).length;
   await page.goto("/orders");
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await pickOrderField(page, form, "Party", /Shah Textiles/);
   await pickOrderField(page, form, "Denier / quality", "150/48");
+  for (const row of ["row 2", "row 3"]) {
+    await form.getByRole("button", { name: "Add row", exact: true }).click();
+    await pickOrderField(page, form, `Denier / quality, ${row}`, "75/36");
+  }
   let posts = 0;
   let checks = 0;
   let orders: unknown[] = [];
@@ -264,15 +576,19 @@ test("uncertain order save resolves without another post", async ({
     ({ orders } = (await response.json()) as { orders: unknown[] });
     await route.abort("failed");
   });
-  await form.getByRole("button", { name: "Save order", exact: true }).click();
+  await form.getByRole("button", { name: "Save orders", exact: true }).click();
   await expect(
     form.getByRole("button", { name: "Check save status" }),
   ).toBeVisible();
   await form.getByRole("button", { name: "Check save status" }).click();
   await expect(form).toBeHidden();
-  await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
+  await expect(
+    page.locator(".toast-slot", { hasText: "3 orders saved" }),
+  ).toBeVisible();
   expect(posts).toBe(1);
   expect(checks).toBe(2);
+  // Three were sent, and three are there.
+  expect((await savedOrders(sampleApi)).length).toBe(before + 3);
 });
 
 test("edit conflict reloads, then recycle bin restores the order", async ({

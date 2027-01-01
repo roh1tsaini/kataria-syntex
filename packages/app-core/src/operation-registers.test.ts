@@ -56,13 +56,14 @@ describe("challan types API", () => {
     const type: ChallanTypeSetting = {
       id: "t1",
       name: "Outward",
-      challanType: "delivery",
+      challanType: "custom",
       prefix: "KS/",
       suffix: "",
       terms: "",
       resetOnFinancialYear: true,
       nextNumber: 4,
       nextChallanNo: "KS/4",
+      ready: true,
     };
     configure(() => Response.json({ types: [type], id: "t1" }), requests);
     expect((await listChallanTypes("company", "2026-12-21")).types).toEqual([
@@ -71,7 +72,6 @@ describe("challan types API", () => {
     const body = {
       companyId: "company",
       name: "Outward",
-      challanType: "delivery" as const,
       prefix: "",
       suffix: "/26",
       terms: "",
@@ -79,6 +79,7 @@ describe("challan types API", () => {
     };
     await saveChallanType(body, null);
     await saveChallanType(body, "t1");
+    await saveChallanType(body, "delivery", true);
     await deleteChallanType("company", "t1");
     expect(requests).toEqual([
       {
@@ -88,6 +89,7 @@ describe("challan types API", () => {
       },
       { url: "/api/challans/types", method: "POST", body },
       { url: "/api/challans/types/t1", method: "PUT", body },
+      { url: "/api/challans/types/delivery", method: "POST", body },
       {
         url: "/api/challans/types/t1?company=company",
         method: "DELETE",

@@ -1,11 +1,12 @@
 /**
  * Generates every raster icon from the master SVG (resources/icon.svg):
- * - public/favicon.svg: copied verbatim
+ * - public/favicon.svg and resources/tray.png: the tile without its stitched
+ *   border, which turns to noise at 16 and 20px
  * - public/apple-touch-icon.png: home-screen/bookmark icon (180px)
  * - resources/icon.png: 1024px source for electron-builder
- * - apps/android mipmap-* launcher icons: the legacy rounded-square tile, its
- *   circular crop, and the adaptive foreground (108dp canvas, monogram only,
- *   inside the 66dp safe circle every launcher mask preserves)
+ * - apps/android mipmap-* launcher icons: the legacy rounded-square tile, and
+ *   the round and adaptive icons, whose stitches run in a ring because a round
+ *   mask would cut the square border
  * Run: bun run icons
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,19 +14,29 @@ import sharp from "sharp";
 
 const svg = readFileSync("resources/icon.svg");
 const svgText = svg.toString("utf8");
+const stitches = svgText.match(/\s*<rect id="stitches"[^>]*\/>/)?.[0];
+const monogram = svgText.match(/<g id="monogram"[\s\S]*?<\/g>/)?.[0];
+const tileColor = svgText.match(/<rect width="512"[^>]*fill="(#\w+)"/)?.[1];
+if (!stitches || !monogram || !tileColor) {
+  throw new Error(
+    "resources/icon.svg is missing its tile, stitches or letter.",
+  );
+}
+const plainSvg = Buffer.from(svgText.replace(stitches, ""));
 
 mkdirSync("public", { recursive: true });
 mkdirSync("resources", { recursive: true });
 
-writeFileSync("public/favicon.svg", svg);
+writeFileSync("public/favicon.svg", plainSvg);
 
-const jobs: Array<[string, Buffer | string, number]> = [
+const jobs: Array<[string, Buffer, number]> = [
   ["public/apple-touch-icon.png", svg, 180],
   ["resources/icon.png", svg, 1024],
+  ["resources/tray.png", plainSvg, 64],
 ];
 
 for (const [out, input, size] of jobs) {
-  await sharp(Buffer.from(input))
+  await sharp(input)
     .resize(size, size)
     .png({ compressionLevel: 9 })
     .toFile(out);
@@ -33,35 +44,25 @@ for (const [out, input, size] of jobs) {
 }
 
 // Android launcher icons. The adaptive foreground reuses the master SVG's own
-// defs and monogram group, so the glyph outlines stay single-sourced.
+// monogram group, so the outlines stay single-sourced.
 const ANDROID_RES = "../android/android/app/src/main/res";
-const defs = svgText.match(/<defs>[\s\S]*?<\/defs>/)?.[0];
-const monogram = svgText.match(/<g id="monogram"[\s\S]*?<\/g>/)?.[0];
-if (!defs || !monogram) {
-  throw new Error("resources/icon.svg is missing its defs or monogram group.");
-}
 
-// Monogram geometry in the 512 tile, derived from the Comfortaa Bold outlines
-// in resources/icon.svg: the ink centre is (256, 254) and no ink lies further
-// than 192.05 tile units from it. The foreground scale maps that to a 32dp
-// radius, inside the 33dp safe radius of the 108dp adaptive canvas.
-const FOREGROUND_SCALE = 32 / 192.05;
+// A launcher may cut the icon to any shape, so the stitches run in a ring that
+// stays inside the 33dp safe radius of the 108dp canvas. In the 512 tile no ink
+// of the centred monogram lies further than 229.2 units from (256, 256); the
+// scale maps that to 24.5dp, inside the ring.
+const FOREGROUND_SCALE = 24.5 / 229.2;
+const STITCHES = 30;
+const foreground =
+  `<circle cx="54" cy="54" r="30.5" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" pathLength="${STITCHES * 10}" stroke-dasharray="6 4"/>` +
+  `<g transform="translate(54 54) scale(${FOREGROUND_SCALE}) translate(-256 -256)">${monogram}</g>`;
 const foregroundSvg = Buffer.from(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">${defs}` +
-    `<g transform="translate(54 54) scale(${FOREGROUND_SCALE}) translate(-256 -254)">${monogram}</g></svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">${foreground}</svg>`,
 );
-
-/** White circle used as a dest-in mask for the round launcher icon. */
-function circleMask(size: number): Promise<Buffer> {
-  return sharp(
-    Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">` +
-        `<circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="#fff"/></svg>`,
-    ),
-  )
-    .png()
-    .toBuffer();
-}
+// A launcher shows the middle 72dp.
+const roundSvg = Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72"><circle cx="54" cy="54" r="36" fill="${tileColor}"/>${foreground}</svg>`,
+);
 
 // [density, legacy launcher px, adaptive foreground px (108dp at that density)]
 const DENSITIES = [
@@ -72,27 +73,19 @@ const DENSITIES = [
   ["xxxhdpi", 192, 432],
 ] as const;
 
-for (const [density, legacy, foreground] of DENSITIES) {
+for (const [density, legacy, adaptive] of DENSITIES) {
   const dir = `${ANDROID_RES}/mipmap-${density}`;
   mkdirSync(dir, { recursive: true });
-  await sharp(Buffer.from(svg))
+  await sharp(svg)
     .resize(legacy, legacy)
     .png({ compressionLevel: 9 })
     .toFile(`${dir}/ic_launcher.png`);
-  const tile = await sharp(Buffer.from(svg))
-    .resize(legacy * 4, legacy * 4)
-    .png()
-    .toBuffer();
-  const masked = await sharp(tile)
-    .composite([{ input: await circleMask(legacy * 4), blend: "dest-in" }])
-    .png()
-    .toBuffer();
-  await sharp(masked)
+  await sharp(roundSvg)
     .resize(legacy, legacy)
     .png({ compressionLevel: 9 })
     .toFile(`${dir}/ic_launcher_round.png`);
-  await sharp(Buffer.from(foregroundSvg))
-    .resize(foreground, foreground)
+  await sharp(foregroundSvg)
+    .resize(adaptive, adaptive)
     .png({ compressionLevel: 9 })
     .toFile(`${dir}/ic_launcher_foreground.png`);
   console.log(

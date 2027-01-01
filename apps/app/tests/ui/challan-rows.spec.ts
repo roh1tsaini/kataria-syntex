@@ -8,7 +8,7 @@ test("a lot heads its boxes once, and each box prints as a box or a bag", async 
   await page.goto("/challans");
   await page
     .getByRole("group", { name: "Challan lists" })
-    .getByRole("button", { name: /^Job Work Challan\b/ })
+    .getByRole("button", { name: /^Job Work Delivery Challan\b/ })
     .click();
   await page.getByRole("button", { name: /^Details for JW1-1\b/ }).click();
   const detail = page.locator('[data-work-page="job-work-detail"]');
@@ -19,6 +19,8 @@ test("a lot heads its boxes once, and each box prints as a box or a bag", async 
 
   // One lot, two boxes: lot, denier and color stand once above them.
   await expect(form.getByLabel(/^Gross weight, lot 1, /)).toHaveCount(2);
+  await expect(form.locator(".lot-line")).toHaveCount(1);
+  await form.getByRole("button", { name: "Edit lot details, lot 1" }).click();
   await expect(
     form.getByLabel("Lot number, lot 1", { exact: true }),
   ).toHaveCount(1);
@@ -39,7 +41,7 @@ test("a lot heads its boxes once, and each box prints as a box or a bag", async 
   );
   await kind(2).getByRole("button", { name: "Bag" }).click();
   const net = await challanTotal(form, "net").textContent();
-  await form.getByRole("button", { name: /^Add box/ }).click();
+  await form.getByRole("button", { name: /^Add row/ }).click();
   await expect(kind(3).getByRole("button", { name: "Bag" })).toHaveAttribute(
     "aria-pressed",
     "true",

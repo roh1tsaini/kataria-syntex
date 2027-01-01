@@ -36,6 +36,7 @@
     "./print-format": "./src/print-format.ts",
     "./print-paper": "./src/print-paper.ts",
     "./products": "./src/products.ts",
+    "./record-id": "./src/record-id.ts",
     "./recycle-bin": "./src/recycle-bin.ts",
     "./register-page": "./src/register-page.ts",
     "./releases": "./src/releases.ts",

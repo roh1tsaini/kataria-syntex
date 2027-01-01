@@ -17,7 +17,7 @@ function baseChallanSave() {
     fields: {
       companyId: COMPANY,
       challanType: "delivery" as const,
-      typeId: "dc1",
+      typeId: "delivery",
       typeName: "Delivery Challan",
       date: "2026-11-26",
       partyId: "party-1",
@@ -89,7 +89,7 @@ describe("operation register domain helpers", () => {
     });
   });
 
-  test("buildChallanRecord enforces edit reason and unchanging type while summing totals", () => {
+  test("buildChallanRecord sums totals, and an edit needs no reason but keeps its type", () => {
     const created = buildChallanRecord(
       baseChallanSave(),
       null,
@@ -102,6 +102,19 @@ describe("operation register domain helpers", () => {
     expect(created.totalBags).toBe(1);
     expect(created.totalCones).toBe(10);
     expect(created.totalNetKg).toBe(10);
+
+    const edit = (fields: object) =>
+      buildChallanRecord(
+        { ...baseChallanSave(), revision: 1, ...fields },
+        created,
+        UUID_2,
+        "2026-11-27T10:00:00.000Z",
+        { challanNo: "DC1-1", typeName: "Delivery Challan" },
+      );
+    expect(edit({ reason: "  " })).toMatchObject({ reason: "", revision: 2 });
+    expect(() =>
+      edit({ fields: { ...baseChallanSave().fields, typeId: "other" } }),
+    ).toThrow("challan_type_fixed");
   });
 
   test("decodes stored challan records", () => {
@@ -109,7 +122,7 @@ describe("operation register domain helpers", () => {
       id: UUID_2,
       companyId: COMPANY,
       challanType: "delivery",
-      typeId: "dc1",
+      typeId: "delivery",
       typeName: "Delivery Challan",
       date: "2026-11-26",
       partyId: "party-1",

@@ -12,7 +12,8 @@
     )
     max(var(--gutter), var(--safe-area-inset-right))
     calc(
-      var(--gutter) + var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
+      var(--gutter) +
+        max(var(--safe-area-inset-bottom), var(--keyboard-inset, 0px))
     )
     max(var(--gutter), var(--safe-area-inset-left));
   background: var(--background);

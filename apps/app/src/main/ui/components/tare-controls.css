@@ -1,4 +1,13 @@
 /* Tare on a challan form: the bar of tags, its panels and one box's working. */
+/* The items' heading, with Add tare at the other end of its line. */
+.tare-head {
+  display: flex;
+  min-height: var(--control-h-sm);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .tare-bar {
   display: flex;
   min-width: 0;

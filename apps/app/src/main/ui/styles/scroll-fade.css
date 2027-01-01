@@ -149,7 +149,8 @@
       :is(
         .ui-field-sheet-scroll,
         .ui-form-sheet-choice-scroll,
-        .master-dialog-body
+        .master-dialog-body,
+        .jw-return-body
       ) {
       scroll-padding-bottom: max(
         var(--scroll-fade-y),

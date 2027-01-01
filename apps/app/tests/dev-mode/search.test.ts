@@ -121,7 +121,6 @@ test("finds a challan number with its series and row box number", async () => {
         challanType: "custom",
         typeId: await addChallanType(api, {
           name: "Sample document",
-          challanType: "custom",
           prefix: "CH9",
         }),
         date: "2026-11-26",
@@ -491,7 +490,7 @@ test("a deleted recipe waits for its binned denier or color to be restored first
   expect(await restored.json()).toEqual({ status: "restored" });
 });
 
-test("a print-only challan takes any type the firm added", async () => {
+test("a challan takes any custom kind the firm added", async () => {
   const api = createSampleApi();
   const json = { "Content-Type": "application/json" };
   const operationHeaders = () => ({
@@ -510,7 +509,6 @@ test("a print-only challan takes any type the firm added", async () => {
         challanType: "custom",
         typeId: await addChallanType(api, {
           name: "Box pass",
-          challanType: "custom",
         }),
         date: "2026-11-26",
         partyId: "test-owner",
@@ -600,7 +598,6 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
         typeId: await addChallanType(api, {
           companyId: "test-company-2",
           name: "Firm B document",
-          challanType: "custom",
         }),
         date: "2026-11-26",
         partyId: "test-owner",

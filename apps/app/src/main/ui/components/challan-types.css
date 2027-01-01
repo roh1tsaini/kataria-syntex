@@ -1,8 +1,17 @@
-/* Challan types: the form that sets one up. */
-.challan-type-text {
+/* Challan settings: the list, and the form in its window or its popup. */
+.challan-type-lists {
   display: grid;
-  min-width: 0;
-  gap: var(--space-0-5);
+  gap: var(--space-section);
+}
+
+.challan-setup {
+  --form-dialog-w: 32rem;
+}
+
+.challan-setup-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .challan-type-hint {
@@ -51,12 +60,12 @@
   table-layout: fixed;
 }
 
-.challan-type-col-name {
-  width: 46%;
+.record-table:has(.challan-type-col-name) tbody td {
+  vertical-align: middle;
 }
 
-.challan-type-col-type {
-  width: 26%;
+.challan-type-col-name {
+  width: 55%;
 }
 
 .challan-type-col-actions {

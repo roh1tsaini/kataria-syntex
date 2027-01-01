@@ -148,7 +148,7 @@ const STEPS: {
           // Another chip is another list, so it loads before the frames count.
           await page
             .getByRole("group", { name: "Challan lists" })
-            .getByRole("button", { name: /^Job Work Challan\b/ })
+            .getByRole("button", { name: /^Job Work Delivery Challan\b/ })
             .click();
           await settledFrames(page);
           await startFrames(page);

@@ -25,16 +25,17 @@ const SERVER_MESSAGES = {
   invalid_order_transition:
     "This order cannot move to that status. Reload it and check each line's status.",
   operation_number_unavailable:
-    "This challan type has run out of numbers. Set a new prefix and starting number in Challan types.",
+    "This challan has run out of numbers. Set a new prefix and next number in Challan settings.",
   operation_revision_changed:
     "This entry changed. Reopen it before saving your changes.",
-  operation_challan_reason_required:
-    "Enter a reason for the amendment. The challan type and number stay the same.",
+  challan_type_fixed: "A saved challan keeps its challan type.",
   challan_type_missing:
-    "This challan type was deleted. Choose another type and save again.",
-  challan_type_taken: "Another challan type already has this name.",
+    "This challan was deleted or is not set up yet. Check Challan settings, then save again.",
+  challan_type_taken: "Another challan already has this name.",
+  challan_type_ready: "Someone else has just set this challan up.",
+  challan_draft_empty: "Nothing to save yet.",
   challan_number_used:
-    "Challans of this type already use these numbers. Start from a higher number or change the prefix.",
+    "Saved challans already use these numbers. Start from a higher number or change the prefix.",
   challan_number_taken: "That challan number is already used. Enter another.",
   order_number_used:
     "Orders already use these numbers. Start from a higher number or change the prefix.",

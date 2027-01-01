@@ -3,7 +3,11 @@ import { createBlankRecords } from "../../scripts/dev-mode/records";
 import { describe, expect, test } from "bun:test";
 import { masterInputSchema } from "@kataria-syntex/shared";
 import viteConfig from "../../vite.config.ts";
-import { addChallanType, createSampleApi } from "../fixtures/sample-api";
+import {
+  addChallanType,
+  setUpChallan,
+  createSampleApi,
+} from "../fixtures/sample-api";
 import { createSampleRecords } from "../fixtures/sample-records";
 import { DEV_CODE, DEV_LOGIN } from "../../scripts/dev-mode/records";
 
@@ -578,7 +582,7 @@ describe("test job work and linked operations", () => {
         fields: {
           companyId: "test-company",
           challanType: "delivery",
-          typeId: "dc1",
+          typeId: "delivery",
           typeName: "Delivery Challan",
           date: "2026-12-17",
           partyId: "test-owner",
@@ -668,7 +672,7 @@ describe("test job work and linked operations", () => {
       (
         await postChallan({
           ...customFields,
-          typeId: "dc1",
+          typeId: "delivery",
         })
       ).status,
     ).toBe(400);
@@ -759,21 +763,19 @@ describe("test job work and linked operations", () => {
     expect(detail.status).toBe(404);
   });
 
-  test("a firm sets up, renumbers and deletes its own challan types", async () => {
+  test("a firm adds, renumbers and deletes a custom challan", async () => {
     const api = createSampleApi();
-    const list = async (company = "test-company") =>
+    const list = async () =>
       (
         (await (
           await api.request(
-            `/api/challans/types?company=${company}&date=2026-12-17`,
+            "/api/challans/types?company=test-company&date=2026-12-17",
           )
         ).json()) as { types: { id: string; nextChallanNo: string }[] }
       ).types;
-    expect(await list("test-company-2")).toEqual([]);
     const type = {
       companyId: "test-company",
       name: "Outward",
-      challanType: "custom",
       prefix: "KS/",
       suffix: "/26",
     };
@@ -837,9 +839,9 @@ describe("test job work and linked operations", () => {
     );
     expect((await make()).challanNo).toBe("7");
 
-    // What it does is fixed, and names stay apart.
-    expect((await save({ challanType: "delivery" })).status).toBe(400);
-    expect((await save({ name: "delivery challan" })).status).toBe(409);
+    // Names stay apart, whatever their case and spaces.
+    for (const name of ["delivery challan", "CustomChallan"])
+      expect((await save({ name })).status).toBe(409);
 
     const removed = await api.request(
       `/api/challans/types/${id}?company=test-company`,
@@ -857,11 +859,72 @@ describe("test job work and linked operations", () => {
     ]);
   });
 
+  test("each firm sets up its own two fixed challans, once", async () => {
+    const api = createSampleApi();
+    const company = "test-company-2";
+    const list = async () =>
+      (
+        (await (
+          await api.request(`/api/challans/types?company=${company}`)
+        ).json()) as {
+          types: { id: string; name: string; nextChallanNo: string }[];
+        }
+      ).types;
+    const send = (method: string, id: string, over: object = {}) =>
+      api.request(`/api/challans/types/${id}`, {
+        method,
+        headers: jsonHeaders,
+        body: JSON.stringify({
+          companyId: company,
+          name:
+            id === "delivery"
+              ? "Delivery Challan"
+              : "Job Work Delivery Challan",
+          ...over,
+        }),
+      });
+    expect(await list()).toMatchObject([
+      { id: "delivery", name: "Delivery Challan", ready: false },
+      { id: "job_work", name: "Job Work Delivery Challan", ready: false },
+    ]);
+    expect((await send("PUT", "delivery")).status).toBe(404);
+
+    // Two people at the same moment make one, and the first answer stands.
+    const both = await Promise.all([
+      send("POST", "delivery", { prefix: "A" }),
+      send("POST", "delivery", { prefix: "B" }),
+    ]);
+    expect(both.map((saved) => saved.status)).toEqual([201, 409]);
+    expect(await both[1]?.json()).toEqual({ error: "challan_type_ready" });
+    expect((await send("POST", "job_work", { nextNumber: 5 })).status).toBe(
+      201,
+    );
+    expect(await list()).toMatchObject([
+      { id: "delivery", nextChallanNo: "A-1", ready: true },
+      { id: "job_work", nextChallanNo: "5", ready: true },
+    ]);
+
+    // Settings change; the name does not, and neither goes away.
+    expect((await send("PUT", "delivery", { prefix: "C" })).status).toBe(200);
+    expect((await send("PUT", "delivery", { name: "Gate" })).status).toBe(400);
+    for (const id of ["delivery", "job_work"])
+      expect(
+        (
+          await api.request(`/api/challans/types/${id}?company=${company}`, {
+            method: "DELETE",
+          })
+        ).status,
+      ).toBe(400);
+    expect((await list())[0]?.nextChallanNo).toBe("C-1");
+
+    const log = await (await api.request("/api/history")).text();
+    expect(log).toContain("Delivery Challan settings");
+  });
+
   test("numbers start again each financial year when asked", async () => {
     const api = createSampleApi();
     const id = await addChallanType(api, {
       name: "Yearly",
-      challanType: "custom",
       nextNumber: 9,
       resetOnFinancialYear: true,
     });
@@ -950,7 +1013,6 @@ describe("test job work and linked operations", () => {
 
     const typeId = await addChallanType(api, {
       name: "Old Pass",
-      challanType: "custom",
       prefix: "OP/",
     });
     await makeCustom(typeId, "2026-12-10");
@@ -960,7 +1022,6 @@ describe("test job work and linked operations", () => {
       body: JSON.stringify({
         companyId: "test-company",
         name: "Alpha Pass",
-        challanType: "custom",
         prefix: "OP/",
         suffix: "",
         terms: "",
@@ -1033,7 +1094,7 @@ describe("challan drafts", () => {
       ).json()) as {
         types: Array<{ id: string; nextChallanNo: string }>;
       };
-      return listed.types.find((item) => item.id === "dc1")?.nextChallanNo;
+      return listed.types.find((item) => item.id === "delivery")?.nextChallanNo;
     };
     const beforeNumber = await readNextDc1();
 
@@ -1043,7 +1104,11 @@ describe("challan drafts", () => {
         method: "POST",
         headers: headers(),
         body: JSON.stringify({
-          fields: { companyId: "test-company", challanType: "delivery" },
+          fields: {
+            companyId: "test-company",
+            challanType: "delivery",
+            remarks: "Half filled",
+          },
         }),
       },
     );
@@ -1076,7 +1141,7 @@ describe("challan drafts", () => {
           fields: {
             companyId: "test-company",
             challanType: "delivery",
-            typeId: "dc1",
+            typeId: "delivery",
             date: "2026-12-22",
             partyId: "test-owner",
             partyName: "Shah Textiles",
@@ -1165,13 +1230,13 @@ describe("challan drafts", () => {
       ).json()) as {
         types: Array<{ id: string; nextChallanNo: string }>;
       };
-      return listed.types.find((item) => item.id === "dc1")?.nextChallanNo;
+      return listed.types.find((item) => item.id === "delivery")?.nextChallanNo;
     };
     const nextBefore = await readNextDc1();
     const draftFields = {
       companyId: "test-company",
       challanType: "delivery",
-      typeId: "dc1",
+      typeId: "delivery",
       typeName: "Delivery Challan",
       date: "2026-12-22",
       partyId: "test-owner",
@@ -1279,8 +1344,9 @@ describe("challan drafts", () => {
           fields: {
             companyId: "test-company",
             challanType: "delivery",
-            typeId: "dc1",
+            typeId: "delivery",
             date: "2026-12-22",
+            remarks: "Half filled",
           },
         }),
       },
@@ -1296,7 +1362,7 @@ describe("challan drafts", () => {
         fields: {
           companyId: "test-company",
           challanType: "delivery",
-          typeId: "dc1",
+          typeId: "delivery",
           date: "2026-12-22",
           partyId: "",
           partyName: "",
@@ -1435,12 +1501,17 @@ describe("blank Dev mode", () => {
     expect(
       ((await emptyChallans.json()) as { records: unknown[] }).records,
     ).toEqual([]);
-    // Nothing is predefined: a new firm has no challan type and no number.
+    // A new firm has the two fixed challans, and nobody has set them up.
     expect(
       await (
         await api.request(`/api/challans/types?company=${company.id}`)
       ).json(),
-    ).toEqual({ types: [] });
+    ).toMatchObject({
+      types: [
+        { id: "delivery", ready: false },
+        { id: "job_work", ready: false },
+      ],
+    });
     const emptyRows = await api.request(
       `/api/orders/rows?company=${company.id}`,
     );
@@ -1500,10 +1571,8 @@ describe("blank Dev mode", () => {
         fields: {
           companyId: company.id,
           challanType: "delivery",
-          typeId: await addChallanType(api, {
+          typeId: await setUpChallan(api, "delivery", {
             companyId: company.id,
-            name: "Delivery Challan",
-            challanType: "delivery",
             prefix: "DC1",
           }),
           typeName: "Delivery Challan",
@@ -1552,13 +1621,11 @@ describe("blank Dev mode", () => {
           deliveryLocationLabel: "",
           remarks: "",
           makeChallan: true,
-          typeId: await addChallanType(api, {
+          typeId: await setUpChallan(api, "job_work", {
             companyId: company.id,
-            name: "Job Work Challan",
-            challanType: "job_work",
             prefix: "JW1",
           }),
-          typeName: "Job Work Challan",
+          typeName: "Job Work Delivery Challan",
           lots: [
             {
               key: crypto.randomUUID(),

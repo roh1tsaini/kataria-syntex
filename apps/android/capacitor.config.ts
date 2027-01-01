@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.katariasyntex.threads",
-  appName: "threads.",
+  appName: "threads",
   webDir: "../app/dist",
   server: {
     androidScheme: "https",

@@ -14,6 +14,16 @@ for (const { at, words, time } of PARTS)
     await expect(greeting).toContainText(`${words}, `);
     await expect(greeting).toContainText(`Friday, 01 Jan 2027 · ${time}`);
     await expect(greeting).not.toContainText("undefined");
+    // The date belongs to the greeting: the next line, on the same left edge.
+    // Read again when the page takes over from its loading frame in between.
+    await expect(async () => {
+      const name = await greeting.locator("p").boundingBox();
+      const date = await greeting.locator("time").boundingBox();
+      expect(date?.x).toBeCloseTo(name?.x ?? -1, 0);
+      const gap = (date?.y ?? 999) - ((name?.y ?? 0) + (name?.height ?? 0));
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(8);
+    }).toPass();
   });
 
 test("the greeting stays small and never widens the page", async ({
@@ -27,7 +37,7 @@ test("the greeting stays small and never widens the page", async ({
   // when it was swapped between being found and being read.
   await expect
     .poll(async () => (await greeting.boundingBox())?.height ?? 999)
-    .toBeLessThanOrEqual(isMobile ? 60 : 44);
+    .toBeLessThanOrEqual(60);
   if (!isMobile) return;
   await page.addInitScript(() =>
     localStorage.setItem("threads-text-size.v1", "20"),

@@ -14,6 +14,7 @@
       raisedDark: "#000000",
     };
     var skins = [
+      "threads",
       "indigo",
       "blue",
       "teal",
@@ -40,7 +41,7 @@
         ? stored === "dark"
         : window.matchMedia("(prefers-color-scheme: dark)").matches;
     var mode = dark ? "dark" : "light";
-    var selectedSkin = skins.indexOf(skin) >= 0 ? skin : "teal";
+    var selectedSkin = skins.indexOf(skin) >= 0 ? skin : "threads";
     var root = document.documentElement;
     var savedSize = Number(textSize);
     var size =

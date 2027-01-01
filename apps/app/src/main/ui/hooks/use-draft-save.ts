@@ -8,6 +8,7 @@ import {
   type ChallanDraftFields,
   type ChallanDraftRecord,
 } from "@kataria-syntex/shared/challan";
+import { isEmptyChallan } from "@kataria-syntex/shared/challan-core";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { storeChallanDraft } from "@/lib/operation-queries";
 import { toast } from "@/ui/components/toast";
@@ -81,6 +82,10 @@ export function useDraftSave(
     const parsed = challanDraftFieldsSchema.safeParse(fields);
     if (!parsed.success) {
       notifyFormErrors(challanIssueTexts(parsed.error.issues));
+      return;
+    }
+    if (isEmptyChallan(parsed.data)) {
+      toast.info("Nothing to save yet");
       return;
     }
     setSaving(true);

@@ -120,6 +120,7 @@ test("a loading frame is on screen from the first frame", () => {
     "ui/components/color-recipe-form.tsx",
     "ui/components/phone-field.tsx",
     "ui/components/date-range-picker.tsx",
+    "ui/components/new-challan.tsx",
   ];
   const blank = sources(here)
     .filter((path) => readFileSync(path, "utf8").includes("fallback={null}"))

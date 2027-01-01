@@ -16,10 +16,9 @@ type Answer = [RegExp, Row[]];
 
 const nowIso = "2026-12-01T00:00:00.000Z";
 const typeRow = (over: Row = {}): Row => ({
-  id: "t1",
+  id: "delivery",
   company_id: "firm",
   name: "Delivery Challan",
-  challan_type: "delivery",
   prefix: "JE",
   suffix: "",
   terms: null,
@@ -30,10 +29,9 @@ const typeRow = (over: Row = {}): Row => ({
 });
 /** The type as the query builder hands it back. */
 const type: typeof challanTypes.$inferSelect = {
-  id: "t1",
+  id: "delivery",
   companyId: "firm",
   name: "Delivery Challan",
-  challanType: "delivery",
   prefix: "JE",
   suffix: "",
   terms: null,
@@ -105,7 +103,7 @@ const AHEAD = /^select `number` from `challan_numbers`/;
 const base = {
   company: "firm",
   recordId: "new-record",
-  typeId: "t1",
+  typeId: "delivery",
   challanType: "delivery" as const,
   date: "2026-12-29",
   previous: null,
@@ -226,7 +224,7 @@ describe("challan numbers in the database", () => {
     const previous = {
       challanNo: "JE-2",
       typeName: "Delivery Challan",
-      typeId: "t1",
+      typeId: "delivery",
       date: "2026-12-01",
     };
     const { queries, result } = claim([], { previous });
@@ -252,7 +250,7 @@ describe("challan numbers in the database", () => {
     const previous = {
       challanNo: "JE-2",
       typeName: "Delivery Challan",
-      typeId: "t1",
+      typeId: "delivery",
       date: "2026-04-01",
     };
     await expect(
@@ -271,8 +269,8 @@ describe("challan numbers in the database", () => {
       [
         /^select `type_id`, `number` from `challan_numbers`/,
         [
-          { type_id: "t1", number: 3 },
-          { type_id: "t1", number: 4 },
+          { type_id: "delivery", number: 3 },
+          { type_id: "delivery", number: 4 },
         ],
       ],
     ]);
@@ -280,10 +278,10 @@ describe("challan numbers in the database", () => {
       db,
       [type, { ...type, id: "t2", resetOnFinancialYear: 1 }],
       "2026-12-29",
-      new Map([["t1", 3]]),
+      new Map([["delivery", 3]]),
     );
     expect([...next]).toEqual([
-      ["t1", 5],
+      ["delivery", 5],
       ["t2", 1],
     ]);
     expect(queries).toHaveLength(1);
@@ -298,7 +296,7 @@ describe("challan numbers in the database", () => {
       checkChallanNumber(
         database(answers).db,
         "firm",
-        "t1",
+        "delivery",
         { date: "2026-12-29", number: 50, record: null },
         () => allowed,
       );
@@ -313,7 +311,7 @@ describe("challan numbers in the database", () => {
   test("a new prefix reads every printed number of the type again", async () => {
     const { db, queries } = database([]);
     await db.transaction((tx) =>
-      renumberType(tx, "firm", "t1", { prefix: "KS", suffix: "/26" }),
+      renumberType(tx, "firm", "delivery", { prefix: "KS", suffix: "/26" }),
     );
     const update = queries.find((query) =>
       query.startsWith("update `challan_numbers`"),

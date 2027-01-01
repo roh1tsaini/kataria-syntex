@@ -1,69 +1,141 @@
-/* History: a day heading, then one row per change. Wide puts who and what
-   beside the changed fields; phone stacks them. */
-.history-day {
-  padding: var(--space-3) var(--space-grid) var(--space-2);
-  border-bottom: var(--border-w) solid var(--border);
+/* Logs: one table of changes under day headings. Wide gives every fact its own
+   column; a narrow list puts record and time on one line, then action and
+   person, then the changed fields. */
+.history-table {
+  container: history-table / inline-size;
+}
+
+.history-row {
+  display: grid;
+  grid-template:
+    "record record time" auto
+    "action by by" auto
+    "changes changes changes" auto / auto minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  padding: var(--space-3) var(--space-grid);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
-  font-weight: 600;
+  line-height: var(--leading-body);
 }
 
-.history-entry {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-grid);
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-@media (width >= 768px) {
-  .history-entry {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: var(--space-group);
-  }
+.history-entry,
+.history-day {
+  border-bottom: var(--border-w) solid var(--register-divider);
 }
 
 .history-list > li[data-last] .history-entry {
   border-bottom: 0;
 }
 
-.history-entry-head {
-  display: grid;
-  align-content: start;
-  gap: var(--space-unit);
-  min-width: 0;
+.history-head {
+  display: none;
 }
 
-.history-entry-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-unit) var(--space-2);
-}
-
-.history-entry-title h3 {
-  min-width: 0;
-  font-size: var(--text-body);
+.history-day {
+  padding: var(--space-4) var(--space-grid) var(--space-2);
+  color: var(--foreground);
+  font-size: var(--text-dense);
   font-weight: 600;
+}
+
+/* Room above a line belongs to the line, so a row without changes ends level. */
+:is(.history-action, .history-by, .history-changes) {
+  margin-top: var(--space-unit);
+}
+
+.history-time {
+  grid-area: time;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history-action {
+  grid-area: action;
+  font-weight: 500;
+}
+
+.history-action[data-action="added"] {
+  color: var(--success);
+}
+
+.history-action[data-action="deleted"] {
+  color: var(--destructive);
+}
+
+.history-action[data-action="restored"] {
+  color: var(--info);
+}
+
+.history-record {
+  grid-area: record;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
-.history-entry-meta {
+.history-firm {
   color: var(--muted-foreground);
-  font-size: var(--text-meta);
+  font-weight: 400;
+}
+
+.history-by {
+  grid-area: by;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .history-changes {
-  display: grid;
-  align-content: start;
-  gap: var(--space-unit);
+  grid-area: changes;
   min-width: 0;
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
 
-.history-field,
-.history-changes [data-blank] {
-  color: var(--muted-foreground);
+.history-after {
+  color: var(--foreground);
+}
+
+.history-more {
+  position: relative;
+  color: var(--primary);
+  font-weight: 500;
+}
+
+/* The words are small; the tap target reaches the touch minimum. */
+.history-more::after {
+  position: absolute;
+  inset: 50% calc(-1 * var(--space-2)) auto;
+  height: var(--touch-min);
+  content: "";
+  translate: 0 -50%;
+}
+
+@container history-table (width >= 44rem) {
+  .history-row {
+    grid-template:
+      "time action record changes by" auto / 5rem 5rem minmax(0, 5fr)
+      minmax(0, 6fr) minmax(0, 4fr);
+    align-items: baseline;
+    column-gap: var(--space-4);
+    font-size: var(--text-body);
+  }
+
+  :is(.history-action, .history-by, .history-changes) {
+    margin-top: 0;
+  }
+
+  .history-head {
+    position: sticky;
+    z-index: calc(var(--z-base) + 2);
+    inset-block-start: 0;
+    display: grid;
+    height: var(--table-head-h);
+    align-items: center;
+    padding-block: 0;
+    border-bottom: var(--border-w) solid var(--border);
+    background: var(--table-head-surface);
+    font-size: var(--text-dense);
+    font-weight: 500;
+  }
 }

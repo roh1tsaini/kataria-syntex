@@ -864,7 +864,7 @@ test("wide work pages keep Back, title and actions on the sticky top row", async
   await expect(heading).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
   // Enough lines that the page has somewhere to scroll.
-  const add = form.getByRole("button", { name: /^Add box/ }).first();
+  const add = form.getByRole("button", { name: /^Add row/ }).first();
   for (let line = 0; line < 8; line += 1) await add.click();
   await scroller.evaluate((element) => {
     element.scrollTop = 600;

@@ -1,4 +1,4 @@
-import { addChallanType } from "../fixtures/sample-api";
+import { setUpChallan } from "../fixtures/sample-api";
 import { createSampleInstance } from "../fixtures/sample-api";
 import { describe, expect, test } from "bun:test";
 import {
@@ -154,13 +154,11 @@ describe("test dev state persistence", () => {
             jobWorkerId: worker.id,
             jobWorkerName: "Persist Worker",
             makeChallan: true,
-            typeId: await addChallanType(api, {
+            typeId: await setUpChallan(api, "job_work", {
               companyId: comp.id,
-              name: "Job Work Challan",
-              challanType: "job_work",
               prefix: "JWX",
             }),
-            typeName: "Job Work Challan",
+            typeName: "Job Work Delivery Challan",
             lots: [
               {
                 key: "k1",
@@ -270,7 +268,7 @@ describe("test dev state persistence", () => {
           fields: {
             companyId: comp.id,
             challanType: "delivery",
-            typeId: "dc1",
+            typeId: "delivery",
             date: "2026-12-23",
             partyId: party.id,
             partyName: "Persist Party",
@@ -666,5 +664,68 @@ describe("test dev state persistence", () => {
       expect(sizes).toEqual([50, 50, 20]);
       expect(new Set(seen).size).toBe(120);
     }
+  });
+
+  test("a file from before the two fixed challans reads as the database does", () => {
+    const sample = createSampleInstance().exportState();
+    const old = JSON.parse(JSON.stringify(sample)) as Record<
+      string,
+      unknown
+    > & {
+      operationRecords: { record: Record<string, unknown> }[];
+    };
+    const company = "test-company";
+    const type = (id: string, name: string, challanType: string) => ({
+      id,
+      companyId: company,
+      name,
+      challanType,
+      prefix: id.toUpperCase(),
+      suffix: "",
+      terms: `${name} terms`,
+      resetOnFinancialYear: false,
+    });
+    old.challanTypes = [
+      type("dc1", "Outward", "delivery"),
+      type("dc2", "Second", "delivery"),
+      type("jw1", "Dyeing", "job_work"),
+      type("gp", "delivery challan", "custom"),
+    ];
+    old.operationNumbers = { "dc1|": 8, "dc2|": 3, "jw1|2026-27": 5, "gp|": 2 };
+    const [one, two] = old.operationRecords;
+    if (!one || !two) throw new Error("The sample has too few challans");
+    Object.assign(one.record, { typeId: "dc1", typeName: "Outward" });
+    Object.assign(two.record, { typeId: "dc2", typeName: "Second" });
+    const read = validateStateSnapshot(old);
+    expect(read?.totalSkipped).toBe(0);
+    expect(read?.snapshot.challanTypes).toMatchObject([
+      {
+        id: "delivery",
+        name: "Delivery Challan",
+        prefix: "DC1",
+        terms: "Outward terms",
+      },
+      { id: "job_work", name: "Job Work Delivery Challan", prefix: "JW1" },
+      { id: "gp", name: "delivery challan (custom)" },
+    ]);
+    expect(read?.snapshot.operationNumbers).toEqual({
+      [`${company}|delivery|`]: 8,
+      [`${company}|job_work|2026-27`]: 5,
+      [`${company}|gp|`]: 2,
+    });
+    // Saved challans stay. One of a dropped type stands as a deleted type's.
+    expect(
+      read?.snapshot.operationRecords
+        .slice(0, 2)
+        .map(({ record }) => [record.typeId, record.typeName]),
+    ).toEqual([
+      ["delivery", "Outward"],
+      ["dc2", "Second"],
+    ]);
+    // Read again, nothing moves.
+    expect(
+      validateStateSnapshot(JSON.parse(JSON.stringify(read?.snapshot)))
+        ?.snapshot,
+    ).toEqual(read?.snapshot);
   });
 });

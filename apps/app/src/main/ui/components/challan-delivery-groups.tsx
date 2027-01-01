@@ -16,8 +16,8 @@ import { roundKg } from "@kataria-syntex/shared/weight";
 import type { ChallanItemDraft } from "@/store/draft-workspaces";
 import type { YarnGroup } from "@/ui/hooks/use-box-groups";
 import { computeBoxMetrics, sumBoxMetrics } from "@/ui/lib/weight-field";
-import { LotFact, ORDER_LOT_SPANS } from "./box-table-parts";
 import { TextBar } from "./motion";
+import { orderRowStageBadge } from "./order-board/order-row-helpers";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -493,7 +493,7 @@ export const ReadyOrderRowsPicker = memo(function ReadyOrderRowsPicker({
                 ? "Ready"
                 : row.stage === "at_worker"
                   ? "At job worker"
-                  : "Not sent",
+                  : orderRowStageBadge(row.stage, p).label,
               ...qtyParts,
             ]
               .filter(Boolean)
@@ -542,7 +542,7 @@ function OrderLot({
     value: lot.id,
     label: lotOptionLabel(lot),
   }));
-  if (items.length < 2) return <>{group.lotNo || autoLot || "Auto"}</>;
+  if (items.length < 2) return <>Lot {group.lotNo || autoLot || "auto"}</>;
   return (
     <div className="dc-lot-select-wrap">
       <Select
@@ -595,7 +595,6 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard(
   const note = ofOrder
     ? [group.partyName, group.orderNo, ordered].filter(Boolean).join(" · ")
     : "";
-  const severalLots = group.returnedLots.length > 1;
   const finish = ofOrder && (
     <FinishSwitch
       checked={finished}
@@ -604,57 +603,22 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard(
       onToggle={(next) => edits.patchGroup(group.key, { finish: next })}
     />
   );
-  const lot = (
-    <OrderLot
-      group={group}
-      autoLot={autoLot}
-      disabled={disabled}
-      name={title}
-      edits={edits}
-    />
-  );
   return (
     <YarnCard
       {...props}
       name={`${title} ${index + 1}`}
       boxLabel={title}
       weightRequired
-      title={
+      fixedLot={
         ofOrder ? (
-          <>
-            <h3 className="dc-group-title">{title}</h3>
-            {severalLots ? (
-              lot
-            ) : (
-              <p className="dc-group-sub">
-                Lot {group.lotNo || autoLot || "auto"}
-              </p>
-            )}
-            {note && <p className="dc-group-sub">{note}</p>}
-          </>
+          <OrderLot
+            group={group}
+            autoLot={autoLot}
+            disabled={disabled}
+            name={title}
+            edits={edits}
+          />
         ) : undefined
-      }
-      cells={
-        ofOrder
-          ? [
-              {
-                key: "lot",
-                span: ORDER_LOT_SPANS.lot,
-                content: <LotFact label="Lot">{lot}</LotFact>,
-              },
-              {
-                key: "denier",
-                span: ORDER_LOT_SPANS.denier,
-                content: <LotFact label="Denier">{group.denier}</LotFact>,
-              },
-              {
-                key: "color",
-                content: (
-                  <LotFact label="Color">{group.colorLabel || "-"}</LotFact>
-                ),
-              },
-            ]
-          : undefined
       }
       note={note || undefined}
       footerStart={

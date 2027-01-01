@@ -26,7 +26,7 @@ const SCREENS: { name: string; path: string }[] = [
   { name: "New job work", path: "/challans?task=new&type=job_work" },
   { name: "Challan types", path: "/challans?task=types" },
   { name: "Challan type view", path: "/challans?task=types,type:dc1" },
-  { name: "Challan type", path: "/challans?task=types,type-edit:dc1" },
+  { name: "Challan type", path: "/challans?task=types,type-edit:delivery" },
   {
     name: "Tare item view",
     path: "/masters?list=tare_item&task=view:test-tube",

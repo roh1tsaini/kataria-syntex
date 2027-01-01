@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 const FORM_CONTROL_SELECTOR = [
   'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"])',
@@ -39,8 +39,18 @@ function isVisibleFocusableControl(
  * Listens on the document rather than on the form element, so the form stays
  * a plain container for accessibility checks and the listener follows the
  * form even when it mounts after this hook.
+ *
+ * `onLast` answers a plain Enter in the last control instead of the submit,
+ * such as by adding a row. It returns false to let the form submit.
  */
-export function useEnterToNext(formRef: RefObject<HTMLFormElement | null>) {
+export function useEnterToNext(
+  formRef: RefObject<HTMLFormElement | null>,
+  onLast?: () => boolean,
+) {
+  const lastRef = useRef(onLast);
+  useEffect(() => {
+    lastRef.current = onLast;
+  });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.key !== "Enter") return;
@@ -118,7 +128,7 @@ export function useEnterToNext(formRef: RefObject<HTMLFormElement | null>) {
       event.preventDefault();
       const nextControl = controls[index + 1];
       if (!nextControl) {
-        form.requestSubmit();
+        if (!lastRef.current?.()) form.requestSubmit();
         return;
       }
 

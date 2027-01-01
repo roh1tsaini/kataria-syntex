@@ -17,6 +17,7 @@ Use Claude Opus 5.6 at medium effort for every sub-agent (`opus`, `medium`), as 
 
 - The main agent decides the approach and gives a clear brief. The sub-agent follows that brief, does not make its own decisions and asks when something is unclear.
 - Every brief says what Rohit wants and why, the exact result expected, what must not change, and which rules to follow. For screens, that means the design language, tokens and shared parts in [apps/app/design.md](apps/app/design.md). The sub-agent never brings in its own style, tokens or ideas.
+- The main agent stays free for Rohit's next message. Agents do the building, and every long test runs in the background.
 - The main agent never sits waiting for a sub-agent. It starts every piece of work Rohit gives at once, carries on with the next, and checks each result when it is done.
 - Work that drifts from the brief is sent back or redone, never accepted because it looks fine.
 - The main agent reviews the result and sends back corrections until it is right.

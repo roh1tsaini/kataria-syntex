@@ -216,15 +216,15 @@ export function diagnosticAlertMessage(alert: {
 export function mainMenuMessage(pendingSetup = false): Markup {
   return pendingSetup
     ? tgJoin([
-        tg`<b>threads.</b>`,
+        tg`<b>threads</b>`,
         tg`Your account is waiting for its first sign-in. Choose an option below.`,
       ])
-    : tg`<b>threads.</b>\nChoose what you want to do.`;
+    : tg`<b>threads</b>\nChoose what you want to do.`;
 }
 
 export const welcomeSetupMessage = () =>
   tgJoin([
-    tg`<b>Welcome to threads.</b>`,
+    tg`<b>Welcome to threads</b>`,
     tg`Your account is not set up yet. It takes a minute: share your mobile number and I will send your sign-in code.`,
   ]);
 

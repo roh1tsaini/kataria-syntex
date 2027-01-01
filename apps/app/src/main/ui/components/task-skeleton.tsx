@@ -6,7 +6,7 @@ import type {
   ChallanRecord,
   ChallanRegisterRecord,
 } from "@kataria-syntex/shared/challan";
-import type { ChallanType } from "@kataria-syntex/shared/challan-core";
+import { isFixedChallan } from "@kataria-syntex/shared/challan-core";
 import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
 import type {
   JobWorkRecord,
@@ -18,7 +18,7 @@ import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   cachedChallanType,
-  preferredChallanKind,
+  lastChallanKind,
   workFormForChallanType,
 } from "@/lib/challan-types";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
@@ -209,8 +209,8 @@ export function TaskSkeleton({
   if (route === "/orders") {
     const title = cachedOrderTitle(scope, editing);
     if (kind === "new")
-      return (
-        <FormLayerSkeleton form="order" title="New order" onBack={onBack} />
+      return over(
+        <FormLayerSkeleton form="order" title="New order" onBack={onBack} />,
       );
     if (editing)
       return over(
@@ -232,6 +232,7 @@ export function TaskSkeleton({
       return over(
         <ChallanTypeFormSkeleton
           editing={kind === "type-edit"}
+          fixed={isFixedChallan(taskId)}
           onBack={onBack}
         />,
       );
@@ -239,25 +240,17 @@ export function TaskSkeleton({
       return over(<ChallanTypeDetailsSkeleton onBack={onBack} />);
     if (kind === "new") {
       const handoff = readChallanHandoff(params);
-      const customParam = params.get("type") === "custom" ? "custom" : null;
-      const requestedUse: ChallanType | null =
-        route === "/job-work"
-          ? "job_work"
-          : (customParam ?? handoff?.use ?? null);
+      const requestedUse =
+        route === "/job-work" ? "job_work" : (handoff?.use ?? null);
       const cached = cachedChallanType(account, companyId, requestedUse);
       const challanKind =
-        requestedUse ??
-        cached?.challanType ??
-        preferredChallanKind(companyId, null);
-      const nextNumber =
-        cached && (!requestedUse || cached.challanType === requestedUse)
-          ? cached.nextChallanNo
-          : undefined;
+        requestedUse ?? cached?.challanType ?? lastChallanKind(companyId);
       return (
         <FormLayerSkeleton
           form={workFormForChallanType(challanKind)}
           title="New challan"
-          nextNumber={nextNumber}
+          nextNumber={cached?.nextChallanNo || undefined}
+          filled={Boolean(handoff?.rowIds.length || handoff?.redye.length)}
           onBack={onBack}
         />
       );
@@ -270,6 +263,7 @@ export function TaskSkeleton({
           form={workFormForChallanType(draft?.challanType)}
           noChallan={Boolean(isJobWork && !draft?.makeChallan)}
           title={isJobWork ? "Edit job work draft" : "Edit challan draft"}
+          record={draft ?? undefined}
           onBack={onBack}
         />
       );
@@ -286,6 +280,7 @@ export function TaskSkeleton({
           form="jobWork"
           noChallan={record ? !record.makeChallan : false}
           title={title}
+          record={record ?? undefined}
           editing
           onBack={onBack}
         />
@@ -314,12 +309,12 @@ export function TaskSkeleton({
           )
         : "Job work";
       if (route === "/challans" && record?.makeChallan !== false)
-        return over(
+        return (
           <ChallanPaperSkeleton
             title={record ? title : undefined}
             jobWork
             onBack={onBack}
-          />,
+          />
         );
       return over(
         <JobWorkDetailsSkeleton
@@ -330,16 +325,16 @@ export function TaskSkeleton({
       );
     }
     if (kind === "challan")
-      return over(<ChallanPaperSkeleton jobWork only onBack={onBack} />);
+      return <ChallanPaperSkeleton jobWork only onBack={onBack} />;
     if (kind === "view") {
       const record = cachedChallan(scope);
-      return over(
+      return (
         <ChallanPaperSkeleton
           title={
             record ? slashTitle(record.challanNo, record.partyName) : undefined
           }
           onBack={onBack}
-        />,
+        />
       );
     }
   }

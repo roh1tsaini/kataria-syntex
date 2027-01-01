@@ -13,16 +13,20 @@ import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { lotTitleText } from "@/ui/components/job-lots/job-work-format";
 import { useContext, type ReactNode } from "react";
-import { PencilLine, Plus, Printer, Trash, Tag, Check } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  PencilLine,
+  Plus,
+  Printer,
+  Tag,
+  Trash,
+} from "lucide-react";
 import {
   ACCESS_AREAS,
   ACCESS_AREA_LABELS,
 } from "@kataria-syntex/shared/access";
-import {
-  CHALLAN_TYPES,
-  CHALLAN_TYPE_LABELS,
-  type ChallanType,
-} from "@kataria-syntex/shared/challan-core";
+import { FIXED_CHALLAN_NAMES } from "@kataria-syntex/shared/challan-core";
 import {
   MASTER_LISTS,
   type MasterKind,
@@ -42,16 +46,14 @@ import {
   ChallanFoot,
   EMPTY_CHALLAN_TOTALS,
 } from "@/ui/components/challan-summary";
-import { PackSwitch } from "@/ui/components/pack-switch";
-import { RegisterCard } from "@/ui/components/register-card";
-import { EmptyLoading, LoadingBadge } from "@/ui/components/register-loading";
-import { Radio } from "@/ui/components/ui/checkbox";
 import {
-  RecordFacts,
-  RecordSection,
-  RecordTable,
-  type RecordColumn,
-} from "@/ui/components/record-view";
+  CUSTOM_CHALLANS_LIST,
+  ChallanTypeLists,
+} from "@/ui/components/challan-type-lists";
+import { PackSwitch } from "@/ui/components/pack-switch";
+import { LoadingBadge } from "@/ui/components/register-loading";
+import { Radio } from "@/ui/components/ui/checkbox";
+import { RecordFacts, RecordSection } from "@/ui/components/record-view";
 import { Switch } from "@/ui/components/ui/switch";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { cn } from "@/ui/lib/cn";
@@ -71,13 +73,11 @@ import {
 import { useLayerHeading } from "@/ui/lib/heading-path";
 import { loadingRows } from "@/ui/lib/loaded-shape";
 import {
+  AddRowButton,
   LotCards,
-  LotFact,
-  LotHead,
+  LotLine,
   LotTable,
-  ORDER_LOT_SPANS,
-  SavedLotTable,
-  TYPED_LOT_SPANS,
+  ORDER_COLUMNS,
   boxColumns,
 } from "@/ui/components/box-table-parts";
 import {
@@ -107,14 +107,7 @@ import "@/ui/components/job-lots/job-lots.css";
 import "@/ui/styles/draft-forms.css";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/users.css";
-
-/** Shared plain-English descriptions shown on challan type form and skeleton. */
-export const CHALLAN_TYPE_PURPOSE_HINTS: Readonly<Record<ChallanType, string>> =
-  {
-    job_work: "Sends yarn to a job worker and tracks what comes back.",
-    delivery: "Sends yarn to a party and updates their orders.",
-    custom: "Prints a challan. Orders and job work stay as they are.",
-  };
+import "./order-rows.css";
 
 /** A working Back while the record loads, so a stalled load never traps staff. */
 function SkeletonBack({ onBack }: { onBack: () => void }) {
@@ -125,106 +118,39 @@ function SkeletonBack({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** The name the loaded list is remembered under. */
-export const CHALLAN_TYPES_LIST = "Challan types";
-
-const CHALLAN_TYPE_SKELETON_COLUMNS: readonly RecordColumn<{ id: number }>[] = [
-  {
-    key: "name",
-    label: "Name",
-    className: "challan-type-col-name",
-    cell: () => <TextBar className="w-36" />,
-  },
-  {
-    key: "type",
-    label: "Type",
-    className: "challan-type-col-type",
-    cell: () => <TextBar className="w-20" />,
-  },
-  {
-    key: "nextNumber",
-    label: "Next number",
-    numeric: true,
-    cell: () => <TextBar className="w-14" />,
-  },
-  {
-    key: "actions",
-    label: "Actions",
-    numeric: true,
-    className: "challan-type-col-actions",
-    cell: () => (
-      <div className="register-row-actions">
-        <DotsButton place="row" className="register-more-button" disabled />
-      </div>
-    ),
-  },
-];
-
-/** The firm's challan types while they load. */
-export function ChallanTypeRowsSkeleton() {
-  const phone = useFormFactor();
-  const rows = loadingRows(CHALLAN_TYPES_LIST, 3, 12);
-  if (rows === 0) {
-    return (
-      <div role="status" aria-label="Loading challan types…">
-        <EmptyLoading />
-      </div>
-    );
-  }
-  const items = Array.from({ length: rows }, (_, id) => ({ id }));
-  if (phone) {
-    return (
-      <RegisterCard>
-        <div
-          className="receipt-cards"
-          role="status"
-          aria-label="Loading challan types…"
-        >
-          {items.map((item, index) => (
-            <div
-              key={item.id}
-              className="receipt-card"
-              data-last={index === items.length - 1 ? "" : undefined}
-              aria-hidden
-            >
-              <div className="receipt-card-head">
-                <div className="receipt-card-head-text">
-                  <p className="receipt-title">
-                    <TextBar className="w-36" />
-                  </p>
-                  <p className="receipt-details">
-                    <TextBar className="w-40" />
-                  </p>
-                </div>
-                <div className="receipt-card-head-actions">
-                  <DotsButton
-                    place="row"
-                    className="register-more-button"
-                    disabled
-                  />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </RegisterCard>
-    );
-  }
+/** Challan settings while the numbers load. */
+export function ChallanTypeListsSkeleton() {
+  const challans = useAccess("challans");
+  const dots = challans.edit && (
+    <DotsButton place="row" className="register-more-button" disabled />
+  );
+  const row = (id: string, name: ReactNode) => ({
+    id,
+    name,
+    next: <TextBar className="w-14" />,
+    actions: dots,
+  });
+  const custom = loadingRows(CUSTOM_CHALLANS_LIST, 0, 12);
   return (
-    <div role="status" aria-label="Loading challan types…">
-      <div aria-hidden>
-        <RecordTable
-          label="Challan types"
-          columns={CHALLAN_TYPE_SKELETON_COLUMNS}
-          rows={items}
-          rowKey={(item) => item.id}
-        />
-      </div>
+    <div role="status" aria-label="Loading challan settings…">
+      <ChallanTypeLists
+        fixed={Object.entries(FIXED_CHALLAN_NAMES)
+          .filter(([id]) => challans.view || id === "job_work")
+          .map(([id, name]) => row(id, name))}
+        custom={
+          challans.view
+            ? Array.from({ length: custom }, (_, index) =>
+                row(String(index), <TextBar className="w-36" />),
+              )
+            : null
+        }
+        none={<TextBar className="w-16" />}
+      />
     </div>
   );
 }
 
-/** One challan type's view while it loads. */
+/** One challan's settings while they load. */
 export function ChallanTypeDetailsSkeleton({
   title,
   onBack,
@@ -245,7 +171,6 @@ export function ChallanTypeDetailsSkeleton({
     >
       <RecordFacts
         facts={[
-          bar("Type", "w-20"),
           bar("Next number", "w-16"),
           bar("Restarts every 1 April", "w-8"),
         ]}
@@ -255,19 +180,22 @@ export function ChallanTypeDetailsSkeleton({
 }
 
 export function ChallanTypesSkeleton({ onBack }: { onBack: () => void }) {
+  const { edit } = useAccess("challans");
   return (
     <WorkLayerFrame
       width="compact"
       title="Challan settings"
       onBack={onBack}
       actions={
-        <Button disabled>
-          <Plus aria-hidden />
-          Add type
-        </Button>
+        edit ? (
+          <Button disabled>
+            <Plus aria-hidden />
+            Add custom challan
+          </Button>
+        ) : undefined
       }
     >
-      <ChallanTypeRowsSkeleton />
+      <ChallanTypeListsSkeleton />
     </WorkLayerFrame>
   );
 }
@@ -332,68 +260,38 @@ export function OrderSettingsSkeleton({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** One challan type's form while it loads. */
+/** A challan's settings form while it loads. */
 export function ChallanTypeFormSkeleton({
   editing = false,
-  first = false,
-  use = null,
+  fixed = false,
   onBack,
 }: {
   editing?: boolean;
-  first?: boolean;
-  use?: ChallanType | null;
+  /** A fixed challan has no name to type. */
+  fixed?: boolean;
   onBack: () => void;
 }) {
   return (
     <WorkLayerFrame
       width="form"
-      title={editing ? undefined : "Add challan type"}
+      title={editing ? undefined : "Add custom challan"}
       within="Challan settings"
-      description={
-        first ? "Set this up once, then your challan opens." : undefined
-      }
       onBack={onBack}
       actions={
-        <Button disabled>{editing ? "Save changes" : "Add type"}</Button>
+        <Button disabled>
+          {editing ? "Save changes" : "Add custom challan"}
+        </Button>
       }
     >
       <div className="work-page-form">
-        {editing ? (
-          <p className="challan-type-hint">
-            <TextBar className="w-64" />
-          </p>
-        ) : use ? (
-          <p className="challan-type-hint">
-            {CHALLAN_TYPE_LABELS[use]}: {CHALLAN_TYPE_PURPOSE_HINTS[use]}
-          </p>
-        ) : (
-          <Field>
-            <FieldLabel required>Type</FieldLabel>
-            <div className="tick-choice-list">
-              {CHALLAN_TYPES.map((option) => (
-                <div key={option} className="tick-choice-row">
-                  <span className="challan-type-text">
-                    <span className="tick-choice-label">
-                      {CHALLAN_TYPE_LABELS[option]}
-                    </span>
-                    <span className="challan-type-hint">
-                      {CHALLAN_TYPE_PURPOSE_HINTS[option]}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </Field>
-        )}
-        <FieldSkeleton label="Name" />
-        <section className="challan-type-section">
-          <h2 className="sub-title">Numbering</h2>
+        {!fixed && <FieldSkeleton label="Name" />}
+        <div className="challan-type-section">
           <NumberingSkeleton
             nextLabel={editing ? "Next number" : "Start from"}
-            previewLabel="Next challan prints as"
+            previewLabel={editing ? "Prints as" : "First number"}
           />
-        </section>
-        <FieldSkeleton label="Terms" area={4} />
+        </div>
+        <FieldSkeleton label="Terms" area={fixed ? 3 : 4} />
       </div>
     </WorkLayerFrame>
   );
@@ -521,105 +419,58 @@ function SavedBoxTableSkeleton({
   lots = UNKNOWN_LOTS,
   hideLotHead = false,
   flags,
+  firstRow = 1,
 }: {
   label: string;
   lots?: readonly KnownLot[];
   hideLotHead?: boolean;
   flags?: SavedBoxColumnFlags;
+  firstRow?: number;
 }) {
-  const phone = useFormFactor();
   const columns = savedBoxColumns(flags);
-  const headRow = (
-    <tr>
-      {columns.map((column) => (
-        <th
-          key={column.label}
-          scope="col"
-          className={column.numeric ? "entry-th-num" : undefined}
-        >
-          {column.label}
-        </th>
-      ))}
-    </tr>
-  );
   return (
     <LotCards label={label}>
-      {lots.map((lot) => {
-        const useInlineHead = hideLotHead || phone;
-        const phoneTitle =
-          phone && !hideLotHead
-            ? [lot.lotNo ? `Lot ${lot.lotNo}` : "", lot.denier, lot.color]
-                .filter(Boolean)
-                .join(" · ")
-            : "";
+      {lots.map((lot, at) => {
+        const first = lots
+          .slice(0, at)
+          .reduce((sum, before) => sum + before.boxes, firstRow);
         return (
-          <SavedLotTable
+          <LotTable
             key={lot.key}
             label={label}
+            columns={columns}
             header={
-              phone && !hideLotHead ? (
-                <div className="br-saved-lot-bar">
-                  <span className="br-saved-lot-title">
-                    {phoneTitle || <TextBar className="w-36" />}
-                  </span>
-                </div>
-              ) : undefined
+              hideLotHead ? undefined : (
+                <LotLine
+                  lot={lot.lotNo ? `Lot ${lot.lotNo}` : undefined}
+                  denier={lot.denier || <TextBar className="w-36" />}
+                  color={lot.color}
+                />
+              )
             }
-            head={useInlineHead ? headRow : undefined}
           >
-            {!hideLotHead && !phone && (
-              <LotHead
-                columns={columns}
-                cells={[
-                  {
-                    key: "lot",
-                    span: 1,
-                    content: (
-                      <LotFact label="Lot">
-                        {lot.lotNo || <TextBar className="w-12" />}
-                      </LotFact>
-                    ),
-                  },
-                  {
-                    key: "denier",
-                    span: columns.length >= 5 ? 2 : 1,
-                    content: (
-                      <LotFact label="Denier">
-                        {lot.denier || <TextBar className="w-20" />}
-                      </LotFact>
-                    ),
-                  },
-                  {
-                    key: "color",
-                    content: (
-                      <LotFact label="Color">
-                        {lot.color ||
-                          (lot.denier ? "-" : <TextBar className="w-16" />)}
-                      </LotFact>
-                    ),
-                  },
-                ]}
-              />
-            )}
             {Array.from({ length: lot.boxes }, (_, row) => (
               <tr key={row}>
-                {columns.map((column, colIdx) => (
-                  <td
-                    key={column.label}
-                    className={
-                      column.numeric
-                        ? colIdx === columns.length - 1
-                          ? "br-num br-strong"
-                          : "br-num"
-                        : undefined
-                    }
-                  >
-                    <TextBar className={column.numeric ? "w-12" : "w-10"} />
-                  </td>
-                ))}
+                {columns.map((column, colIdx) =>
+                  column.size === "serial" ? (
+                    <td key={column.label} className="br-serial">
+                      {first + row}
+                    </td>
+                  ) : (
+                    <td
+                      key={column.label}
+                      className={cn(
+                        column.numeric && "br-num",
+                        colIdx === columns.length - 1 && "br-strong",
+                      )}
+                    >
+                      <TextBar className={column.numeric ? "w-12" : "w-10"} />
+                    </td>
+                  ),
+                )}
               </tr>
             ))}
-          </SavedLotTable>
+          </LotTable>
         );
       })}
     </LotCards>
@@ -792,6 +643,9 @@ export function JobWorkDetailsBodySkeleton({
           <SavedBoxTableSkeleton
             label="Boxes"
             hideLotHead
+            firstRow={lots
+              .slice(0, index)
+              .reduce((sum, before) => sum + (before?.boxes.length ?? 2), 1)}
             lots={[
               {
                 key: lot?.key ?? `lot-${index}`,
@@ -1212,16 +1066,19 @@ export function ReturnSheetBodySkeleton({
       role="status"
       aria-label="Loading lots…"
     >
+      <div className="form-head jw-return-grid" aria-hidden>
+        <FieldSkeleton label="Return date" />
+      </div>
       <div className="jw-return-grid" aria-hidden>
         <FieldSkeleton label="Cones back" />
         <FieldSkeleton label="Rejected" />
         <FieldSkeleton label="Weight (kg)" />
       </div>
-      <div
-        className="text-(length:--text-meta) text-muted-foreground"
-        aria-hidden
-      >
-        More
+      <div className="disclosure-row" aria-hidden>
+        <div className="disclosure-row-trigger">
+          <span className="disclosure-row-summary">More</span>
+          <ChevronDown className="disclosure-row-chevron" />
+        </div>
       </div>
     </div>
   );
@@ -1265,7 +1122,6 @@ function WindowFrame({
   actions,
   danger,
   view,
-  frame,
   children,
 }: FrameProps) {
   const { top, overWindow } = useContext(WorkLayerContext);
@@ -1285,7 +1141,6 @@ function WindowFrame({
       />
       <div
         data-slot="dialog-content"
-        data-work-frame={frame}
         data-takeover={takesOver || undefined}
         className="ui-dialog ui-form-dialog master-dialog work-window fixed z-(--z-overlay) flex flex-col overflow-hidden rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
       >
@@ -1441,36 +1296,60 @@ const CUSTOM_CHALLAN_COLUMNS: readonly {
   label: string;
   className?: string;
 }[] = [
-  { label: "#" },
+  { label: "Sr." },
   { label: "Box / Bag", className: "entry-col-pack" },
-  { label: "Box #", className: "entry-col-code" },
-  { label: "Lot #", className: "entry-col-code" },
-  { label: "Denier / quality", className: "entry-col-picker" },
+  { label: "Box number", className: "entry-col-box" },
+  { label: "Lot", className: "entry-col-lot" },
+  { label: "Denier", className: "entry-col-picker" },
   { label: "Color", className: "entry-col-picker" },
-  { label: "Gross (kg)", className: "entry-th-num entry-col-num" },
-  { label: "Packing tare", className: "entry-th-num entry-col-num" },
-  { label: "Net (kg)", className: "entry-th-num entry-col-num" },
-  { label: "Bags", className: "entry-th-num entry-col-count" },
+  { label: "Gross kg", className: "entry-th-num entry-col-num" },
+  { label: "Packing tare", className: "entry-th-num entry-col-packing" },
+  { label: "Net kg", className: "entry-th-num entry-col-net" },
+  { label: "Bags", className: "entry-th-num entry-col-bags" },
   { label: "Cones", className: "entry-th-num entry-col-count" },
 ];
 
-/** One lot of a saved challan, as far as the list it was opened from knows. */
+/** One lot of a form, as far as the list it was opened from knows. */
 type SavedLot = {
   key: string;
-  orderId: string | null;
+  /** Fixed by an order, so nothing about it can be edited. */
+  fixed: boolean;
+  /** Names its order or its rejects under the line. */
+  note: boolean;
   lotNo: string;
   denier: string;
   colorLabel: string | null;
   boxes: number;
 };
 
-type SavedLotRow = Omit<SavedLot, "key" | "boxes"> & {
+type SavedLotRow = {
+  orderId: string | null;
   lotId?: string | null;
+  lotNo: string;
+  denier: string;
   colorId?: string | null;
+  colorLabel: string | null;
 };
 
-function savedLots(rows: readonly SavedLotRow[]): SavedLot[] {
-  const lots = new Map<string, SavedLot>();
+/** What is known of a saved challan or a draft: the lots of a job work one,
+ *  the rows of any other. */
+type KnownForm = {
+  typeName: string;
+  date: string;
+  rows?: readonly SavedLotRow[];
+  lots?: readonly {
+    key: string;
+    lotNo: string;
+    denier: string;
+    colorLabel: string | null;
+    allocations: readonly unknown[];
+    redyeOf: readonly unknown[];
+    boxes: readonly unknown[];
+  }[];
+};
+
+function savedLots({ rows = [], lots = [] }: KnownForm): SavedLot[] {
+  const found = new Map<string, SavedLot>();
   for (const row of rows) {
     const key = [
       row.orderId,
@@ -1479,19 +1358,61 @@ function savedLots(rows: readonly SavedLotRow[]): SavedLot[] {
       row.denier,
       row.colorId,
     ].join("|");
-    const lot = lots.get(key);
+    const lot = found.get(key);
     if (lot) lot.boxes += 1;
     else
-      lots.set(key, {
+      found.set(key, {
         key,
-        orderId: row.orderId,
+        fixed: row.orderId !== null,
+        note: row.orderId !== null,
         lotNo: row.lotNo,
         denier: row.denier,
         colorLabel: row.colorLabel,
         boxes: 1,
       });
   }
-  return [...lots.values()];
+  return [
+    ...found.values(),
+    ...lots.map((lot) => ({
+      key: lot.key,
+      fixed: false,
+      note: lot.allocations.length + lot.redyeOf.length > 0,
+      lotNo: lot.lotNo,
+      denier: lot.denier,
+      colorLabel: lot.colorLabel,
+      boxes: Math.max(lot.boxes.length, 1),
+    })),
+  ];
+}
+
+/** What the lot is: its line once a denier is chosen, else its empty fields. */
+function LotHeadSkeleton({ lot, filled }: { lot?: SavedLot; filled: boolean }) {
+  if (lot ? !lot.denier : !filled)
+    return (
+      <div className="lot-fields">
+        <FieldSkeleton label="Lot" />
+        <FieldSkeleton label="Denier" required />
+        <FieldSkeleton label="Color" />
+      </div>
+    );
+  return (
+    <>
+      <LotLine
+        lot={`Lot ${lot?.lotNo || "auto"}`}
+        denier={lot?.denier ?? <TextBar className="w-32" />}
+        color={lot?.colorLabel}
+        edit={
+          lot?.fixed ? undefined : { label: "Edit lot details", disabled: true }
+        }
+      />
+      {lot?.note && (
+        <div className="br-meta br-lot-note">
+          <TextBar className="w-48" />
+          &nbsp;
+        </div>
+      )}
+    </>
+  );
 }
 
 /** One cell of a row being entered: Box / Bag, or an empty field. */
@@ -1505,89 +1426,57 @@ function BoxCell({ pack }: { pack: boolean }) {
 
 /** The lot and boxes a challan form opens with, on the real table's grid: one
  *  empty box for a new challan, or a saved challan's own lot. */
-function BoxTableSkeleton({ lot }: { lot?: SavedLot }) {
+function BoxTableSkeleton({
+  lot,
+  filled,
+  firstRow,
+}: {
+  lot?: SavedLot;
+  filled: boolean;
+  firstRow: number;
+}) {
   const columns = boxColumns(false);
   return (
-    <LotTable hasTareItems={false}>
-      <LotHead
-        columns={columns}
-        note={
-          lot?.orderId ? (
-            <span>
-              <TextBar className="w-48" />
-              &nbsp;
-            </span>
-          ) : undefined
-        }
-        cells={
-          lot?.orderId
-            ? [
-                {
-                  key: "lot",
-                  span: ORDER_LOT_SPANS.lot,
-                  content: <LotFact label="Lot">{lot.lotNo || "Auto"}</LotFact>,
-                },
-                {
-                  key: "denier",
-                  span: ORDER_LOT_SPANS.denier,
-                  content: <LotFact label="Denier">{lot.denier}</LotFact>,
-                },
-                {
-                  key: "color",
-                  content: (
-                    <LotFact label="Color">{lot.colorLabel || "-"}</LotFact>
-                  ),
-                },
-              ]
-            : [
-                {
-                  key: "lot",
-                  span: TYPED_LOT_SPANS.lot,
-                  content: <FieldSkeleton label="Lot" />,
-                },
-                {
-                  key: "denier",
-                  span: TYPED_LOT_SPANS.denier,
-                  content: <FieldSkeleton label="Denier" required />,
-                },
-                {
-                  key: "color",
-                  content: <FieldSkeleton label="Color" />,
-                },
-              ]
-        }
-        end={{}}
-      />
+    <LotTable
+      columns={columns}
+      editable
+      header={<LotHeadSkeleton lot={lot} filled={filled} />}
+      foot={<AddRowButton disabled />}
+    >
       {Array.from({ length: lot?.boxes ?? 1 }, (_, row) => (
         <tr key={row}>
-          {columns.map((column, index) => (
-            <td key={column.label}>
-              <BoxCell pack={index === 0} />
-            </td>
-          ))}
+          {columns.map((column) =>
+            column.size === "serial" ? (
+              <td key={column.label} className="br-serial">
+                {firstRow + row}
+              </td>
+            ) : (
+              <td key={column.label}>
+                <BoxCell pack={column.size === "pack"} />
+              </td>
+            ),
+          )}
           <td className="entry-cell-actions" />
         </tr>
       ))}
-      <tr className="entry-row-sub">
-        <td colSpan={columns.length + 1}>
-          <div className="br-meta">
-            <Button variant="ghost" size="sm" className="br-add" disabled>
-              <Plus aria-hidden />
-              Add box
-            </Button>
-          </div>
-        </td>
-      </tr>
     </LotTable>
   );
 }
 
-function PhoneBoxCardSkeleton({ groupLabel }: { groupLabel: string }) {
+function PhoneBoxCardSkeleton({
+  groupLabel,
+  serial,
+}: {
+  groupLabel: string;
+  serial: number;
+}) {
   return (
     <div className="br-wrap">
       <div className="br-card">
         <div className="br-card-head">
-          <span className="br-card-title">Box 1</span>
+          <span className="br-card-title">
+            <span className="br-serial">{serial}</span> Box
+          </span>
           <PackSwitch
             value="box"
             label={`${groupLabel}, box 1`}
@@ -1596,7 +1485,7 @@ function PhoneBoxCardSkeleton({ groupLabel }: { groupLabel: string }) {
           />
         </div>
         <div className="br-card-fields">
-          <FieldSkeleton label="Number" />
+          <FieldSkeleton label="Box number" />
           <FieldSkeleton label="Cones" />
           <FieldSkeleton label="Gross kg" />
           <FieldSkeleton label="Packing tare" />
@@ -1605,41 +1494,110 @@ function PhoneBoxCardSkeleton({ groupLabel }: { groupLabel: string }) {
           <span>Net - kg</span>
         </div>
       </div>
+      <div className="br-foot">
+        <AddRowButton disabled />
+      </div>
     </div>
+  );
+}
+
+/** The first row of the order form, and Add row on a new one. */
+function OrderRowsSkeleton({
+  phone,
+  editing,
+}: {
+  phone: boolean;
+  editing: boolean;
+}) {
+  const add = !editing && <AddRowButton disabled />;
+  if (phone)
+    return (
+      <div className="br-wrap">
+        <div className="br-card">
+          <div className="br-card-head">
+            <span className="br-card-title">
+              <span className="br-serial">Sr. 1</span>
+            </span>
+          </div>
+          <div className="br-card-fields order-card-fields">
+            <FieldSkeleton label="Denier / quality" required />
+            <FieldSkeleton label="Color" />
+            <FieldSkeleton label="Cones" />
+            <FieldSkeleton label="Rough weight" />
+            <FieldSkeleton label="Job worker" />
+          </div>
+        </div>
+        {add && <div className="br-foot">{add}</div>}
+      </div>
+    );
+  return (
+    <LotTable
+      columns={ORDER_COLUMNS}
+      editable
+      foot={add}
+      frameProps={{ className: "order-rows" }}
+    >
+      <tr>
+        {ORDER_COLUMNS.map((column) =>
+          column.size === "serial" ? (
+            <td key={column.label} className="br-serial">
+              1
+            </td>
+          ) : (
+            <td key={column.label}>
+              <BoxCell pack={false} />
+            </td>
+          ),
+        )}
+        <td className="entry-cell-actions" />
+      </tr>
+    </LotTable>
   );
 }
 
 /** The first row of a custom challan's items. */
 function EntryTableSkeleton() {
   return (
-    <div className="entry-table-frame">
-      <div className="entry-table-wrap">
-        <table className="entry-table challan-entry-table" data-actions="none">
-          <thead>
-            <tr>
-              {CUSTOM_CHALLAN_COLUMNS.map((column) => (
-                <th key={column.label} scope="col" className={column.className}>
-                  {column.label}
-                </th>
-              ))}
-              <th scope="col" className="entry-th-actions" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              {CUSTOM_CHALLAN_COLUMNS.map((column) => (
-                <td key={column.label}>
-                  {column.label === "#" ? (
-                    <div className="entry-row-index">1</div>
-                  ) : (
-                    <BoxCell pack={column.label === "Box / Bag"} />
-                  )}
-                </td>
-              ))}
-              <td className="entry-cell-actions" />
-            </tr>
-          </tbody>
-        </table>
+    <div className="br-frame br-item-frame">
+      <div className="entry-table-frame">
+        <div className="entry-table-wrap">
+          <table
+            className="entry-table challan-entry-table"
+            data-actions="none"
+          >
+            <thead>
+              <tr>
+                {CUSTOM_CHALLAN_COLUMNS.map((column) => (
+                  <th
+                    key={column.label}
+                    scope="col"
+                    className={column.className}
+                  >
+                    {column.label}
+                  </th>
+                ))}
+                <th scope="col" className="entry-th-actions" />
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                {CUSTOM_CHALLAN_COLUMNS.map((column) => (
+                  <td key={column.label}>
+                    {column.label === "Sr." ? (
+                      <div className="entry-row-index">1</div>
+                    ) : (
+                      <BoxCell pack={column.label === "Box / Bag"} />
+                    )}
+                  </td>
+                ))}
+                <td className="entry-cell-actions" />
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="br-foot">
+        <AddRowButton disabled />
       </div>
     </div>
   );
@@ -1663,13 +1621,14 @@ function AddButton({ label }: { label: string }) {
 type WorkForm = "order" | "challan" | "custom" | "jobWork";
 
 /**
- * An order, challan (delivery or print-only) or job work form while it loads:
+ * An order, challan (delivery or custom) or job work form while it loads:
  * the form's own labels, buttons and grids in their final places.
  */
 export function FormLayerSkeleton({
   form,
   title,
   editing = false,
+  filled = editing,
   noChallan = false,
   nextNumber,
   record,
@@ -1679,22 +1638,23 @@ export function FormLayerSkeleton({
   title?: string;
   /** Editing a saved record offers Save changes and no draft. */
   editing?: boolean;
+  /** Its lots come with their denier, from a saved record or from orders. */
+  filled?: boolean;
   /** Job work without a challan hides Save & print and saves as Save. */
   noChallan?: boolean;
   /** Known next challan number from cached types, avoiding a blank bar. */
   nextNumber?: string;
-  /** The saved challan, when the list already holds it. */
-  record?: {
-    typeName: string;
-    date: string;
-    rows: readonly SavedLotRow[];
-  };
+  /** The saved challan or draft, when the list already holds it. */
+  record?: KnownForm;
   onBack: () => void;
 }) {
   const phone = useFormFactor();
-  const lots: readonly (SavedLot | undefined)[] = record?.rows.length
-    ? savedLots(record.rows)
+  const known = record ? savedLots(record) : [];
+  const lots: readonly (SavedLot | undefined)[] = known.length
+    ? known
     : [undefined];
+  const rowsBefore = (index: number) =>
+    lots.slice(0, index).reduce((sum, lot) => sum + (lot?.boxes ?? 1), 1);
   if (form === "order") {
     return (
       <WorkLayerFrame
@@ -1706,17 +1666,16 @@ export function FormLayerSkeleton({
         }
       >
         <div className="work-page-form">
-          <div className="job-field-grid order-party-fields">
-            <FieldSkeleton label="Party" required />
-            <FieldSkeleton label="Address" />
-          </div>
-          <div className="job-field-grid">
-            <FieldSkeleton label="Denier / quality" required />
-            <FieldSkeleton label="Color" />
-            <FieldSkeleton label="Cones" />
-            <FieldSkeleton label="Rough weight" />
-            <FieldSkeleton label="Job worker" />
+          <div className="form-head receipt-details-grid order-header-grid">
             <FieldSkeleton label="Order date" required />
+            <div className="party-address-pair">
+              <FieldSkeleton label="Party" required />
+              <FieldSkeleton label="Address" />
+            </div>
+          </div>
+          <div className="job-section">
+            <h2 className="section-title">Orders</h2>
+            <OrderRowsSkeleton phone={phone} editing={editing} />
           </div>
           {editing && <FieldSkeleton label="Note" area />}
         </div>
@@ -1742,18 +1701,6 @@ export function FormLayerSkeleton({
         value={record && fmtDay(record.date)}
       />
     </>
-  );
-  const typedLot = (
-    <div className="dc-group-fields">
-      <FieldSkeleton label="Lot" />
-      <FieldSkeleton label="Denier" />
-      <FieldSkeleton label="Color" />
-    </div>
-  );
-  const tareBar = (
-    <div className="tare-bar">
-      <AddButton label="Add tare" />
-    </div>
   );
   return (
     <WorkLayerFrame
@@ -1786,7 +1733,7 @@ export function FormLayerSkeleton({
       }
     >
       <div className="work-page-form">
-        <div className="receipt-details-grid challan-header-grid">
+        <div className="form-head receipt-details-grid challan-header-grid">
           {head}
           <div className="party-address-pair">
             <FieldSkeleton label={jobWork ? "Job worker" : "Party"} />
@@ -1794,29 +1741,27 @@ export function FormLayerSkeleton({
           </div>
         </div>
         <div className="job-section">
-          <h2 className="section-title">
-            {form === "custom" ? "Challan items" : "Yarn"}
-          </h2>
-          {tareBar}
+          <div className="tare-head">
+            <h2 className="section-title">
+              {form === "custom" ? "Items" : "Yarn"}
+            </h2>
+            <AddButton label="Add tare" />
+          </div>
           {form === "custom" ? (
             <>
               {!phone ? (
                 <EntryTableSkeleton />
               ) : (
-                editing && (
-                  <div className="dc-group-card">
-                    <p className="dc-group-title">
+                <>
+                  {editing && (
+                    <section className="dc-group-card">
                       <TextBar className="w-20" />
-                    </p>
-                    <p className="dc-group-sub">
                       <TextBar className="w-44" />
-                    </p>
-                  </div>
-                )
+                    </section>
+                  )}
+                  <AddButton label="Add row" />
+                </>
               )}
-              <div className="entry-table-toolbar">
-                <AddButton label="Add item" />
-              </div>
             </>
           ) : (
             <>
@@ -1824,26 +1769,11 @@ export function FormLayerSkeleton({
                 <div className="dc-groups">
                   {lots.map((lot, index) => (
                     <section key={lot?.key ?? index} className="dc-group-card">
-                      {lot?.orderId ? (
-                        <div className="dc-group-head">
-                          <div className="dc-group-identity">
-                            <h3 className="dc-group-title">
-                              {[lot.denier, lot.colorLabel]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </h3>
-                            <p className="dc-group-sub">
-                              Lot {lot.lotNo || "auto"}
-                            </p>
-                            <p className="dc-group-sub">
-                              <TextBar className="w-40" />
-                            </p>
-                          </div>
-                        </div>
-                      ) : (
-                        typedLot
-                      )}
+                      <div className="br-lot-bar">
+                        <LotHeadSkeleton lot={lot} filled={filled} />
+                      </div>
                       <PhoneBoxCardSkeleton
+                        serial={rowsBefore(index)}
                         groupLabel={`${jobWork ? "lot" : "yarn"} ${index + 1}`}
                       />
                     </section>
@@ -1852,7 +1782,12 @@ export function FormLayerSkeleton({
               ) : (
                 <div className="br-lots">
                   {lots.map((lot, index) => (
-                    <BoxTableSkeleton key={lot?.key ?? index} lot={lot} />
+                    <BoxTableSkeleton
+                      key={lot?.key ?? index}
+                      lot={lot}
+                      filled={filled}
+                      firstRow={rowsBefore(index)}
+                    />
                   ))}
                 </div>
               )}
@@ -1866,11 +1801,7 @@ export function FormLayerSkeleton({
         </div>
         <ChallanFoot totals={EMPTY_CHALLAN_TOTALS}>
           <FieldSkeleton label="Remarks" area={3} />
-          {editing && (
-            <FieldSkeleton
-              label={jobWork ? "Edit note" : "Reason for changes"}
-            />
-          )}
+          {editing && <FieldSkeleton label="Reason for changes" />}
         </ChallanFoot>
       </div>
     </WorkLayerFrame>

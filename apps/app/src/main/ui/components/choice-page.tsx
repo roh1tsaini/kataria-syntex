@@ -47,6 +47,7 @@ import { warmLater } from "@/lib/warm-code";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
+import { OPENED_FROM } from "@/ui/lib/opened-from";
 import { openableHref } from "@/ui/lib/route-access";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
@@ -252,7 +253,9 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
       else
         navigate(destination ?? href, {
           replace: true,
-          state: stripMarker(state, scope),
+          state: destination
+            ? { ...markerState(stripMarker(state, scope)), ...OPENED_FROM }
+            : stripMarker(state, scope),
           preventScrollReset: true,
         });
     },
@@ -1007,7 +1010,7 @@ function RouteSearchList({
   const input = (
     <input
       ref={inputRef}
-      className={phone ? undefined : "command-palette-input"}
+      className={phone ? undefined : "bare-search-input"}
       value={query}
       maxLength={100}
       onChange={(event) => {
@@ -1229,8 +1232,8 @@ function RouteSearchList({
           : "";
   return (
     <>
-      <div className="command-palette-header">
-        <Search className="command-palette-search-icon" aria-hidden />
+      <div className="bare-search">
+        <Search className="bare-search-icon" aria-hidden />
         {input}
         {query && (
           <>

@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { fmtDay } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
@@ -352,10 +352,22 @@ export function OrdersPage() {
     [accountId, companyId],
   );
 
-  const saved = (order: OrderRecord) => {
-    cacheOrder(order);
-    toastSuccess(`${order.orderNo} saved`);
-    replaceLayers([{ kind: "detail", id: order.id }]);
+  /** One order opens. Several go to the list, where each has its own line. */
+  const saved = (orders: readonly OrderRecord[]) => {
+    orders.forEach(cacheOrder);
+    const [first] = orders;
+    const last = orders.at(-1);
+    if (first && last && first !== last) {
+      toastSuccess(
+        `${fmtInt(orders.length)} orders saved`,
+        `${first.orderNo} to ${last.orderNo}`,
+      );
+      setSavedStatus("open");
+      replaceLayers([]);
+    } else if (first) {
+      toastSuccess(`${first.orderNo} saved`);
+      replaceLayers([{ kind: "detail", id: first.id }]);
+    }
     refresh();
   };
 

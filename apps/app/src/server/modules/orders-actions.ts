@@ -1,3 +1,4 @@
+import { newRecordId } from "@kataria-syntex/shared/record-id";
 import { and, between, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { formatOperationNumber } from "@kataria-syntex/shared/challan-core";
 import { computeOrderRowProgress } from "@kataria-syntex/shared/flow-core";
@@ -33,7 +34,6 @@ import {
 import type { Database, Transaction } from "../lib/db";
 import { toIso } from "../lib/datetime";
 import { executeStockOperation } from "../lib/stock-operation";
-import { generateId } from "../lib/token";
 import {
   MAX_SEQUENCE,
   ORDER_COUNTER,
@@ -442,7 +442,7 @@ export async function createOrder(
           throw new Error("Order number allocation did not cover all orders");
         }
         return {
-          id: generateId(),
+          id: newRecordId(),
           companyId: input.companyId,
           orderNo: numbered.orderNo,
           number: numbered.number,

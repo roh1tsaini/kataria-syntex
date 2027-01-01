@@ -36,7 +36,7 @@ const entries: CatalogEntry[] = [
     title: "Theme",
     href: "/settings?section=appearance",
     keywords:
-      "theme color accent indigo blue teal green brown orange pink purple slate black",
+      "theme color accent threads indigo blue teal green brown orange pink purple slate black",
   },
   {
     id: "text-size",

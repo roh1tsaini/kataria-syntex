@@ -10,11 +10,11 @@ import {
   SelectValue,
 } from "./ui/select";
 
-/** Yarn sent with no paper: a choice of its own beside the firm's types. */
+/** Yarn sent with no paper: a choice of its own beside the challans. */
 export const NO_CHALLAN = "none";
 
 /**
- * Which of the firm's challan types a form makes. A saved challan keeps its
+ * Which challan a form makes: the two fixed ones, then the custom ones. A saved challan keeps its
  * type and number, so its name shows from the record even after the type is
  * deleted.
  */

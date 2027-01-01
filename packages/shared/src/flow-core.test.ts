@@ -538,6 +538,45 @@ describe("flow-core allocations, progress, stage and suggestions", () => {
     ).toBe("keep");
   });
 
+  test("an order without a quantity is never taken as finished by itself", () => {
+    const progress = (
+      over: Partial<Parameters<typeof computeOrderRowProgress>[1]> = {},
+    ) =>
+      computeOrderRowProgress("o1", {
+        orderedCones: null,
+        orderedKg: null,
+        status: "open",
+        lots: [],
+        deliveries: [],
+        ...over,
+      });
+    const fresh = progress();
+    expect(fresh.toSendCones).toBeNull();
+    expect(fresh.toSendKg).toBeNull();
+    expect(orderRowNeeds("open", fresh).toSend).toBe(true);
+    expect(suggestFinished(fresh)).toBe("keep");
+    const delivered = progress({ deliveries: [{ cones: 40, netKg: 80 }] });
+    expect(suggestFinished(delivered)).toBe("keep");
+    // Everything that came back went out: the app asks, a person decides.
+    const returned = {
+      ...delivered,
+      sentCones: 40,
+      goodCones: 40,
+      hasReturn: true,
+    };
+    expect(suggestFinished(returned)).toBe("ask");
+    expect(
+      suggestFinished({
+        ...returned,
+        sentCones: 0,
+        goodCones: 0,
+        sentKg: 80,
+        goodKg: 80,
+      }),
+    ).toBe("ask");
+    expect(suggestFinished({ ...returned, orderedCones: 50 })).toBe("finish");
+  });
+
   test("lotsFromOrderRows groups by denier, color and worker with blank color kept empty", () => {
     const grouped = lotsFromOrderRows([
       {

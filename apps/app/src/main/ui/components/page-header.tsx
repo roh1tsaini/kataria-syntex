@@ -38,7 +38,7 @@ export function PageHeader({
             tabIndex={titleRef ? -1 : undefined}
             className="page-title"
             // The control inside has its own name, and the title keeps its words.
-            data-boxed={boxed ? "true" : undefined}
+            data-boxed={boxed?.part}
             aria-label={boxed ? title : undefined}
           >
             {boxed ? (

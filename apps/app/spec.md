@@ -106,7 +106,7 @@ flowchart LR
 - `Connected devices` lists the user's own devices and offers `Sign in device`.
 - `Appearance` holds one theme card: color mode, theme, contrast and text size. Contrast is one percentage for text, borders and surfaces together, and 100% is the normal look. Contrast and text size change with minus and plus.
 - Dark mode is black and shades of black under every theme. In light mode the sidebar and split panels carry a soft shade of the theme.
-- Themes have plain color names: Indigo, Blue, Teal, Green, Brown, Orange, Pink, Purple, Slate and Black.
+- Themes have simple names: Threads (the default), Teal, Indigo, Blue, Green, Brown, Orange, Pink, Purple, Slate and Black.
 - Every on/off setting is a toggle switch on phone and PC.
 - `Controls` on Electron includes **Start with system** on Windows and macOS. An app started by the computer stays minimized until someone opens it; opening it by hand always shows the window. Closing the window hides it and leaves the app ready in the background tray; the tray offers Open and Quit. Linux keeps the setting disabled because Electron login items are unavailable there.
 - Admins can manage staff inside the app ([Users and staff access](#users-and-staff-access)).
@@ -352,14 +352,18 @@ How yarn moves from an order to a job worker, back and out again is owned by [or
 ### Orders
 
 - **One order is one yarn for one party:** a party, a denier, a color and how much. It works like a task: it has its own number, its own progress and its own finish. Orders are never grouped, and an order has no items inside it.
-- **New order** makes one order. The party and address come first, then what they ordered. Another order is a new order of its own, started again from **New order**.
-- The form shows the number the order will get.
+- **New order** takes the date, party and address once, then one order in each row: denier, color, cones, rough weight and job worker. **Add row** adds another for the same party, up to 50. Each row is saved as an order of its own, and nothing shows that they were entered together.
+- The rows are saved together or not at all, and their numbers follow the row order. An empty row is not saved.
+- The form shows the numbers the orders will get. One saved order opens. After several, the Orders list shows.
+- The form points out an open order of the same party, date, denier and color, and the same denier and color in two rows. It never stops the save.
 - The order date starts as today and can be changed.
 - An order has no delivery date.
 - Choosing a party fills in its first saved address, like in every other form. It can be changed.
-- Quantity is cones, a rough weight, or both.
+- Quantity is cones, a rough weight, both or neither. A typed one must be above zero.
+- An order without a quantity shows a dash for it, and never counts as finished by itself. **Order completed** on its delivery challan, or **Complete order**, finishes it. When everything that came back is delivered, the challan asks.
 - Editing opens that one order. An optional note can be written there.
 - An order is completed, reopened or cancelled as a whole.
+- Orders of one day are listed newest first, across saves.
 
 ### Order numbers
 
@@ -377,16 +381,17 @@ How yarn moves from an order to a job worker, back and out again is owned by [or
 - A gear at the top of a page opens the settings of that page only, as a popup on a PC.
 - A page with nothing to set has no gear.
 
-| Page         | What its gear holds                                    |
-| ------------ | ------------------------------------------------------ |
-| **Orders**   | How orders are numbered                                |
-| **Challans** | The challan types, with their names, terms and numbers |
+| Page         | What its gear holds                                                      |
+| ------------ | ------------------------------------------------------------------------ |
+| **Orders**   | How orders are numbered                                                  |
+| **Challans** | The two fixed challans and the custom ones, with their terms and numbers |
 
 ```mermaid
 flowchart LR
-  Form["New order: party and address, then the yarn"] -->|"Save"| O1["ORD-5, one order"]
-  O1 --> Own["Its own progress and finish"]
-  O1 -->|"Another order"| Form
+  Form["New order: date, party and address, then a row for each order"] -->|"Row 1"| O1["ORD-5"]
+  Form -->|"Row 2"| O2["ORD-6"]
+  O1 --> Own["Each has its own progress and finish"]
+  O2 --> Own
   Gear["Gear on Orders: prefix, next number, suffix"] -->|"gives the number"| Form
 ```
 
@@ -399,7 +404,7 @@ Each page answers one question, and no page repeats another page's list.
 | **Home**     | What needs doing now?      | The board: Not sent, With job worker, Ready to deliver  |
 | **Orders**   | What did the party order?  | One line for each order: Open, Completed, Cancelled     |
 | **Job work** | Which job worker has what? | Job workers with their lots, then Returned and Rejected |
-| **Challans** | Which papers did we make?  | Drafts and every challan name                           |
+| **Challans** | Which papers did we make?  | Drafts, the two fixed challans and the custom ones      |
 
 - **Home opens with a greeting.** One line above the board says **Good morning** (from 4 am), **Good afternoon** (from 12 noon) or **Good evening** (from 5 pm until 4 am) with the person's name, the weekday, the date and the time. It follows the clock in India and never says good night. Someone with no access yet sees the welcome message instead.
 - **The board is the only place for progress.** Every order that needs work stands on it as a card with the one button for its next step: **Send**, **Mark returned** or **Deliver**. Finished and cancelled orders leave the board.
@@ -423,48 +428,54 @@ flowchart LR
 ### Challans in one place
 
 - Every challan of every type is made, listed, searched, printed and edited under **Challans**.
+- Changing a saved challan or job work offers **Reason for changes**. It is optional everywhere, and so is the reason for completing or cancelling an order.
 - **Job Work** is for tracking yarn: what is lying with each job worker, returns, rejects and re-dyeing. Its **New challan** button is a shortcut into Challans.
 - A job work challan is one record. Challans shows its paper and Job Work shows its yarn, and nothing is entered twice.
-- **One chip for each name:** the list splits by chips, **Drafts** first, then one for every challan name the firm has set up. There is no chip for all of them together, so the list always shows one name. It opens on the chip used last, or on the first challan name, never on Drafts by itself. The names stand in the order Delivery, Job work, Print only, then by name. A chip shows how many challans it holds, and a search or a date filter does not change that number.
+- **One chip for each challan:** **Drafts**, **Delivery Challan**, **Job Work Delivery Challan**, then each custom challan by name. The two fixed chips always show, also at zero. There is no chip for all of them together. The list opens on the chip used last, or on Delivery Challan, never on Drafts by itself. A chip shows how many challans it holds, and a search or a date filter does not change that number.
 - **Drafts** is always there for anyone who can make challans, also when it is empty. Drafts show in the same list as challans.
-- A deleted type keeps its chip for as long as it holds challans.
+- A deleted custom challan keeps its chip for as long as it holds challans.
 - The line above the list gives the number of challans, their net weight and their boxes, for the chosen chip and whatever is searched. Drafts are counted but never weighed there.
 
 ### Challan types
 
-- Nothing is predefined. A firm starts with no challan types, no codes and no prefixes, and adds each type itself.
-- Each firm has its own types and its own numbers.
-- The first time a challan is made and no type fits, the app asks to set one up right there, once. The challan opens after that.
-- A challan type has a **Type**, which is what it does, and a **Name** of the firm's own choice. It also has a prefix, a suffix, a starting number, an optional restart every 1 April, and printed terms. The name prints at the top of the challan.
-- A firm can have several types that do the same thing, such as two delivery types with different prefixes. New challan opens on the type used last.
+- Every firm always has two fixed challans. They cannot be added, renamed or deleted, and do what they do for good. Their names print at the top of the paper exactly so.
+- A firm can add **custom challans** with names of its own.
 
-| Type       | Effect                                                                                    |
-| ---------- | ----------------------------------------------------------------------------------------- |
-| Job work   | Sends yarn to a job worker. The yarn shows on the Job Work page until it is back          |
-| Delivery   | Sends yarn to a party. Its rows can link to an Order and count toward what was dispatched |
-| Print only | Prints a challan. It never changes Orders or Job Work                                     |
+| Challan                   | Effect                                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| Delivery Challan          | Sends yarn to a party. Its rows can link to an Order and count toward what was dispatched |
+| Job Work Delivery Challan | Sends yarn to a job worker. The yarn shows on the Job Work page until it is back          |
+| A custom challan          | Prints a challan. It never changes Orders or Job Work                                     |
 
-- Renaming a type, or changing its prefix, suffix or numbers, affects new challans only. Challans already made keep the name and number they were printed with.
+- **Settings of each challan:** prefix, starting number, suffix, an optional restart every 1 April, and printed terms. A custom one also has its name. Each firm has its own.
+- **First use:** the first time someone makes a fixed challan in a firm, a small popup asks these settings, once for each of the two. Then the challan opens, or the save carries on. It asks wherever that challan starts: New challan, another **Challan type** in the form, Home, Orders, Job Work, re-dyeing, or a draft being saved as a challan. **Cancel** goes back and keeps everything typed.
+- Anyone who may make that challan can answer the popup. Challan settings can set it up earlier, and say **Not set up yet** until then. When two people answer at once, the first answer stands and both carry on with it.
+- **Challan settings** can be seen by everyone who sees Challans. Adding and changing need **Edit** on Challans, deleting a custom challan needs the Delete switch.
+- A custom challan cannot take a fixed name or the name of another one. Capitals and spaces do not count as a difference.
+- Two challans may print the same numbers. The form says so and still saves.
+- The form of a new challan offers the two fixed ones, then the custom ones by name. It opens on the one used last, or on Delivery Challan.
+- A change of name, prefix, suffix, numbers or terms leaves the name and number of saved challans as they were printed. Terms print as they are now.
+- Saved challans of a deleted custom challan still open and print, without terms.
 - Challan rows are entered directly. There is no separate packing step and no packed stock.
 
 ### Challan drafts
 
-- A challan being filled can be saved as a draft. Drafts work for every challan type.
+- A challan being filled can be saved as a draft. Drafts work for every challan.
 - Drafts appear only inside the Challans section, under their own chip. There is no separate Drafts tab in the main navigation.
-- A draft may be incomplete: any field can be empty, including date, party, job worker, rows, weights and remarks.
+- A draft may be incomplete: any field can be empty, including date, party, job worker, rows, weights and remarks. It is never wholly empty: **Save draft** needs at least one thing the person entered, such as a party or job worker, yarn, color, lot, box number, cones, weight, tare item or remarks. What the app fills in by itself (type, date, numbers) and the Box / Bag switch do not count. Emptying an opened draft and saving it leaves the stored draft as it was. Leaving an empty challan closes it without a question.
 - A draft has no challan number and shows none, in its form, the list, search or Logs. A number typed before **Save draft** is dropped.
 - A draft has no effect on stock, job work balances, orders, reports, exports, dashboards, register counts or numbering.
 - A draft cannot be printed as a challan.
 - A draft can be opened, edited and deleted. Deleting a draft removes it. Anyone with **Edit** in the draft's area can discard it; the Delete switch is not needed, because a draft is not a saved record.
-- Saving a draft as a challan runs the normal validation for its challan type, gives it the next free number at that moment, applies its normal order effects, and removes the draft in one transaction. A draft cannot be converted twice.
+- Saving a draft as a challan runs the normal validation, asks for the settings of a fixed challan nobody has set up yet, gives it the next free number at that moment, applies its normal order effects, and removes the draft in one transaction. A draft cannot be converted twice.
 - Drafts are stored on the server per firm, so a draft made on a phone shows on the PC.
 - Anyone who can enter challans can create and edit drafts. Only those allowed to make challans can turn a draft into a challan.
-- Draft rows capture the same details as the challan rows they become: weights, packing tare, cones, tare items, lot, box number, color and denier. They use the same automatic tare and net calculation as that challan type.
+- Draft rows capture the same details as the challan rows they become: weights, packing tare, cones, tare items, lot, box number, color and denier. They use the same automatic tare and net calculation as that challan.
 - Lot and box numbers follow [their own rules](order-flow.md#lot-and-box-numbers).
 
 ```mermaid
 flowchart LR
-  Fill["Fill a challan"] -->|"Save draft, any field may be empty"| Draft["Challan draft: server stored per firm, no number, no stock or report effect"]
+  Fill["Fill a challan"] -->|"Save draft, with at least one thing entered"| Draft["Challan draft: server stored per firm, no number, no stock or report effect"]
   Draft -->|"Open, edit or delete"| Draft
   Draft -->|"Save as challan: normal validation, next free number, effects and draft removal in one transaction"| Saved["Saved challan"]
   Draft -.->|"Cannot be printed or converted twice"| Draft
@@ -472,35 +483,34 @@ flowchart LR
 
 ### Numbering
 
-- Each challan type counts up by one from the starting number its firm chose.
+- Each challan counts up by one from the starting number its firm chose.
 - The prefix and suffix are optional, each up to 24 characters. Without them the challan prints a plain number.
-- The next number can be changed at any time in Challan settings. One type never prints the same number twice, so a number already used is refused. Going back to an earlier prefix while the count is below numbers it already printed is refused too.
+- The next number can be changed at any time in Challan settings. One challan never prints the same number twice, so a number already used is refused. Going back to an earlier prefix while the count is below numbers it already printed is refused too.
 - With the restart on, the count goes back to 1 every 1 April, and a number may repeat in another financial year.
 
 #### Typing a number
 
 - The number in the heading of a new challan, or of one being edited, can be changed there, by anyone who may make or edit that challan. Only the number: the prefix and suffix stay. It is a whole number from 1 to 999999999.
 - The heading shows the next number or the typed one. Nothing is reserved: the number is taken only when the challan is saved.
-- A number another challan of the type has is refused, and the message names that challan's party and date. A challan in the Recycle bin still has its number until it is removed for good, so restoring one never makes a duplicate.
+- A number another challan of the same kind has is refused, and the message names that challan's party and date. A challan in the Recycle bin still has its number until it is removed for good, so restoring one never makes a duplicate.
 - A number higher than the next one asks once: **Continue from** the number after it, or **Only this challan**, which leaves the next number as it is.
 - A lower free number is accepted and leaves the next number as it is. The count never moves back.
 - Automatic numbers step over the ones typed by hand. With 50 typed, 51 comes after 49.
 - A number nobody typed needs no check: when someone else takes it first, the challan gets the next free one.
-- Choosing another challan type drops a typed number. A date in another financial year checks it again when the type restarts every 1 April.
-- Changing a saved challan's number asks once, because printed copies keep the old one. The old number is then free. The change is in Logs, and every list, link and search shows the new number. A challan printed with a prefix its type no longer uses keeps its number.
+- Choosing another **Challan type** in the form drops a typed number. A date in another financial year checks it again when the numbers restart every 1 April.
+- Changing a saved challan's number asks once, because printed copies keep the old one. The old number is then free. The change is in Logs, and every list, link and search shows the new number. A challan printed with a prefix no longer in use keeps its number.
 - The number is checked when it is typed and again when the challan is saved, which decides. Without a connection the typed number stays until the save.
 
 ```mermaid
 flowchart LR
-  New["New challan"] --> Has{"Does the firm have a type for it?"}
-  Has -->|"No"| Setup["Set up a type once: name, what it does, prefix, number"]
-  Has -->|"Yes"| Last["Opens on the type used last"]
-  Setup --> Last
-  Last --> JW["Job work type"]
-  Last --> DC["Delivery type"]
-  Last --> PO["Print only type"]
-  JW --> List["Challans: one list of every challan"]
-  DC --> List
+  New["New challan: opens on the one used last"] --> DC["Delivery Challan"]
+  New --> JW["Job Work Delivery Challan"]
+  New --> PO["A custom challan"]
+  DC --> Set{"Set up in this firm?"}
+  JW --> Set
+  Set -->|"No, the first time"| Setup["Popup: prefix, start from, suffix, restart, terms"]
+  Setup --> List["Challans: one list of every challan"]
+  Set -->|"Yes"| List
   PO --> List
   JW --> Yarn["Job Work page: yarn, returns, rejects"]
   DC -.->|"optional link"| Order["Order: counted as dispatched"]
@@ -509,7 +519,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  Typed["Number typed in the heading"] --> Used{"Does another challan of the type have it?"}
+  Typed["Number typed in the heading"] --> Used{"Does another challan of this kind have it?"}
   Used -->|"Yes, or in the Recycle bin"| Refused["Refused, with that challan's party and date"]
   Refused --> Typed
   Used -->|"No"| Higher{"Higher than the next number?"}
@@ -524,7 +534,7 @@ flowchart LR
 ## Weights and Tare
 
 - Every weight is in kilograms (kg) with up to 3 decimal places. There is no grams view or unit switch.
-- The same rules apply to every challan type: job work, delivery and print only.
+- The same rules apply to every challan: the two fixed ones and the custom ones.
 
 ### Packing tare and tare items
 
@@ -553,15 +563,16 @@ flowchart LR
 
 ## Printing
 
-- Challan printed terms come only from the challan type.
+- Printed terms come only from that challan's settings.
 - No company-level terms and no default Surat lines.
-- Every box row has a **Box / Bag** switch. It only decides which word prints; nothing else changes. A new row copies the choice of the row above it.
+- Every row shows a serial number, **Sr.**, that counts on through all lots of the challan. It is never saved or sent and stands apart from the **Box number**. The paper prints the same count as the saved challan, where each lot's rows stand together.
+- Every box row has a **Box / Bag** switch. It only decides which word prints; nothing else changes. A new row copies the choice of the row above it, and a new lot that of the last row of the lot before it. Changing a row never changes another.
 - A challan of one kind prints **Box No.** or **Bag No.** and **Total Box** or **Total Bag**. A challan with both prints the word beside each number.
 - Blank terms omits the entire Terms & Conditions section.
 - Blank Delivery At is omitted.
 - Blank `GSTIN`, `PAN`, contact phone and mobile values are omitted when printing.
 - **One PDF is the paper.** Viewing, printing and sharing a challan all use the same PDF, so what is seen is what prints. The file is named after the challan, such as `Delivery Challan DC1-2.pdf`.
-- **A challan opens on its paper.** Delivery, job work and print only challans show their PDF first, every time. **Details** beside it shows the saved record: figures, facts, boxes, tare working and order links. Edit, Print and Share are in reach from both, and Print 3 copies is in the more menu.
+- **A challan opens on its paper.** Every challan shows its PDF first, every time. **Details** beside it shows the saved record: figures, facts, boxes, tare working and order links. Edit, Print and Share are in reach from both, and Print 3 copies is in the more menu. On a PC a challan is a whole page, never a popup, and Back returns to where it was opened.
 - A job work record opened from **Job work** opens on its yarn, and **View challan** in its more menu opens the paper. A **No challan** record has no paper, and a draft never shows as one.
 - A list row can print and share a challan without opening it.
 - The paper is A5 landscape with the Original on the left and the Duplicate on the right. A Triplicate prints on its own sheet with a blank right half.

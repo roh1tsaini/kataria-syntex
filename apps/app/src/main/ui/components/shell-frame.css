@@ -253,51 +253,22 @@
   }
 }
 
-/* The app wordmark: lowercase `threads.` in Comfortaa at weight 700, the
-   brand's one exception above the 600 ceiling every other rule keeps
-   (design.md Section 2.2). No separate logo mark exists; the wordmark is the
-   brand. The wide sidebar always paints the full mark; the phone drawer
-   weaves the middle letters in on its open beat through `--char-i` (shell.css). */
+/* The app wordmark, sized by height alone (design.md Section 2.1), in the
+   theme's accent. */
 .threads-wordmark {
-  display: inline-flex;
+  display: block;
   flex: none;
-  align-items: baseline;
-  white-space: nowrap;
-  font-family: var(--font-brand);
-  font-size: var(--text-brand);
-  font-weight: 700;
-  letter-spacing: var(--tracking-heading);
-  line-height: 1.1;
+  width: calc(var(--brand-h) * var(--brand-ratio));
+  height: var(--brand-h);
+  color: var(--primary);
 }
-.threads-mark-mid-wrap {
-  display: grid;
-  grid-template-columns: 1fr;
-}
-.threads-mark-mid {
-  display: inline-flex;
-  min-width: 0;
-  align-items: baseline;
-  overflow: hidden;
-  /* Vertical room for the letters' ink, handed back with the negative margin
-     so the wordmark's own box never grows. Baseline alignment absorbs it, so
-     the letters stay on the `t`'s baseline. */
-  padding-block: 0.2em;
-  margin-block: -0.2em;
-}
-.threads-mark-char {
-  opacity: 1;
-  transform: translate(0, 0);
-}
-
-/* The signed-out lockup is the wordmark alone, with no mark box beside it. */
 .brand-lockup {
-  display: flex;
-  min-width: max-content;
-  flex: 0 0 auto;
-  align-items: center;
+  --brand-h: var(--brand-h-lg);
 }
-.brand-lockup-name {
-  font-size: var(--text-page);
+@media (forced-colors: active) {
+  .threads-wordmark {
+    color: CanvasText;
+  }
 }
 
 /* A number in a title that can be changed. It reads as plain heading text until

@@ -374,6 +374,30 @@ describe("text the paper has to fit", () => {
     expect(words).toContain("12");
   });
 
+  test("the serial counts on through lots, pages and copies, three digits at full size", async () => {
+    const pages = await draw({ ...view, rows: rows(120), groupByLot: true });
+    const serials = (fold: number) =>
+      pages.flatMap((page) => {
+        const copy = page.words.filter(
+          (word) => word.x >= fold && word.x < fold + 105,
+        );
+        const head = copy.find((word) => word.text === "Sr.");
+        if (!head) throw new Error("No Sr. column");
+        return copy.filter(
+          (word) =>
+            word.y > head.y + 1 &&
+            word.x < fold + 9.5 &&
+            /^\d{1,3}$/.test(word.text),
+        );
+      });
+    for (const fold of [0, 105])
+      expect(serials(fold).map((word) => Number(word.text))).toEqual(
+        Array.from({ length: 120 }, (_, index) => index + 1),
+      );
+    const sizes = new Set(serials(0).map((word) => word.size.toFixed(2)));
+    expect(sizes.size).toBe(1);
+  });
+
   test("odd punctuation prints in ordinary letters", async () => {
     const text = await original({
       ...view,

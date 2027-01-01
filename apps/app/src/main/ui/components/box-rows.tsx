@@ -2,10 +2,11 @@ import {
   memo,
   useCallback,
   useRef,
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Plus, Trash } from "lucide-react";
+import { Trash } from "lucide-react";
 import { fmtKg } from "@kataria-syntex/shared/format";
 import {
   MAX_CHALLAN_BOXES,
@@ -19,7 +20,7 @@ import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { PackSwitch } from "./pack-switch";
 import { TareWorking } from "./tare-controls";
-import { LotHead, LotTable, boxColumns, type LotCell } from "./box-table-parts";
+import { AddRowButton, LotTable, boxColumns } from "./box-table-parts";
 
 type BoxField = "boxNo" | "cones" | "grossKg" | "packingTareKg";
 
@@ -52,8 +53,8 @@ type BoxHandlers = {
 const BoxRow = memo(function BoxRow({
   box,
   label,
+  serial,
   autoNumber,
-  position,
   last,
   removable,
   phone,
@@ -69,9 +70,10 @@ const BoxRow = memo(function BoxRow({
 }: BoxHandlers & {
   box: BoxDraft;
   label: string;
+  /** Its place among all the rows of the challan, from 1. */
+  serial: number;
   /** The number it gets on saving while none is typed. */
   autoNumber: string;
-  position: number;
   last: boolean;
   removable: boolean;
   phone: boolean;
@@ -162,8 +164,11 @@ const BoxRow = memo(function BoxRow({
       <div className="br-card">
         <div className="br-card-head">
           <span className="br-card-title">
-            {PACK_TYPE_LABELS[box.packType]}{" "}
-            {box.boxNo.trim() || autoNumber || position}
+            <span className="br-serial">
+              <span className="sr-only">Sr. </span>
+              {serial}
+            </span>{" "}
+            {PACK_TYPE_LABELS[box.packType]} {box.boxNo.trim() || autoNumber}
           </span>
           {packSwitch}
           {removable && (
@@ -181,7 +186,7 @@ const BoxRow = memo(function BoxRow({
           )}
         </div>
         <div className="br-card-fields">
-          {field("boxNo", "Number")}
+          {field("boxNo", "Box number")}
           {field("cones", "Cones")}
           {field("grossKg", "Gross kg")}
           {field("packingTareKg", "Packing tare")}
@@ -197,6 +202,7 @@ const BoxRow = memo(function BoxRow({
   }
   return (
     <tr>
+      <td className="br-serial">{serial}</td>
       <td>{packSwitch}</td>
       {FIELD_ORDER.map((field) => (
         <td key={field}>{input(field)}</td>
@@ -240,6 +246,7 @@ export function BoxRows({
   groupKey,
   label,
   boxes,
+  firstRow,
   firstNumber,
   errors,
   tareItems,
@@ -250,15 +257,15 @@ export function BoxRows({
   onAdd,
   footerStart,
   footerNote,
-  lotCells,
-  lotNote,
+  header,
   frameProps,
-  onRemoveGroup,
   ...handlers
 }: BoxHandlers & {
   groupKey: string;
   label: string;
   boxes: readonly BoxDraft[];
+  /** The serial of its first row. */
+  firstRow: number;
   /** The number the first unnumbered box gets on saving, once known. */
   firstNumber: number | undefined;
   /** What is wrong with each box, by its key. */
@@ -270,18 +277,14 @@ export function BoxRows({
   weightRequired: boolean;
   conesListId?: string;
   onAdd: (groupKey: string) => void;
-  /** Left of the footer row, beside Add box. */
+  /** At the right of the foot, beside Add row. */
   footerStart?: ReactNode;
-  /** Between the boxes and the footer row. */
+  /** On its own line under the foot. */
   footerNote?: ReactNode;
-  /** Wide: lot number, denier and color, once above all its boxes. */
-  lotCells: readonly LotCell[];
-  /** Wide: the lot's order and badges, under its details. */
-  lotNote?: ReactNode;
+  /** Wide: what the lot is, above its boxes. A phone draws it itself. */
+  header: ReactNode;
   /** Wide: attributes for the lot's card. */
-  frameProps?: { className?: string; [attribute: `data-${string}`]: string };
-  /** Wide: removes the whole lot from its heading. */
-  onRemoveGroup?: () => void;
+  frameProps: ComponentProps<typeof LotTable>["frameProps"];
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const onEnter = useCallback(
@@ -320,7 +323,7 @@ export function BoxRows({
       box={box}
       label={`${label}, box ${index + 1}`}
       autoNumber={numbers[index]}
-      position={index + 1}
+      serial={firstRow + index}
       last={index === boxes.length - 1}
       removable={boxes.length > 1}
       phone={phone}
@@ -332,68 +335,36 @@ export function BoxRows({
       onEnter={onEnter}
     />
   ));
-  const addButton = (
-    <Button
-      type="button"
-      variant={phone ? "outline" : "ghost"}
-      size="sm"
-      className={phone ? undefined : "br-add"}
-      disabled={disabled || boxes.length >= MAX_CHALLAN_BOXES}
-      aria-label={`Add box, ${label}`}
-      onClick={() => onAdd(groupKey)}
-    >
-      <Plus aria-hidden />
-      Add box
-    </Button>
+  const foot = (
+    <>
+      <AddRowButton
+        label={label}
+        disabled={disabled || boxes.length >= MAX_CHALLAN_BOXES}
+        onClick={() => onAdd(groupKey)}
+      />
+      {footerStart}
+      {footerNote && <div className="br-foot-note">{footerNote}</div>}
+    </>
   );
 
   if (phone)
     return (
       <div ref={rootRef} className="br-wrap">
         {rows}
-        {footerNote}
-        <div className="br-foot">
-          <div className="br-foot-start">{footerStart}</div>
-          {addButton}
-        </div>
+        <div className="br-foot">{foot}</div>
       </div>
     );
-  const columns = boxColumns(tareItems.length > 0);
   return (
     <LotTable
       label={label}
-      hasTareItems={tareItems.length > 0}
+      columns={boxColumns(tareItems.length > 0)}
+      editable
+      header={header}
+      foot={foot}
       frameProps={frameProps}
       frameRef={rootRef}
     >
-      <LotHead
-        columns={columns}
-        cells={lotCells}
-        note={lotNote}
-        end={{
-          content: onRemoveGroup && (
-            <button
-              type="button"
-              className="entry-row-remove"
-              disabled={disabled}
-              aria-label={`Remove ${label}`}
-              onClick={onRemoveGroup}
-            >
-              <Trash aria-hidden />
-            </button>
-          ),
-        }}
-      />
       {rows}
-      <tr className="entry-row-sub">
-        <td colSpan={columns.length + 1}>
-          <div className="br-meta">
-            {addButton}
-            {footerStart}
-            {footerNote}
-          </div>
-        </td>
-      </tr>
     </LotTable>
   );
 }

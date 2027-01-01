@@ -1,12 +1,16 @@
 /**
- * The challan types a firm sets up: their names, printed terms and numbering.
- * Nothing is predefined, so a new firm has no type until someone adds one.
+ * The challans of a firm: their printed terms and numbering. The two fixed ones
+ * get a row when someone first sets them up; the custom ones are the firm's own.
  */
 import { indiaToday } from "@kataria-syntex/shared/india-time";
-import { and, asc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
+  FIXED_CHALLAN_NAMES,
+  challanTypeOf,
   formatOperationNumber,
-  type ChallanType,
+  isChallanNameTaken,
+  isFixedChallan,
+  withFixedChallans,
   type ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
 import type { ChallanTypeSave } from "@kataria-syntex/shared/challan";
@@ -35,13 +39,14 @@ function presentType(row: TypeRow, nextNumber: number): ChallanTypeSetting {
   return {
     id: row.id,
     name: row.name,
-    challanType: row.challanType as ChallanType,
+    challanType: challanTypeOf(row.id),
     prefix: row.prefix,
     suffix: row.suffix,
     terms: row.terms ?? "",
     resetOnFinancialYear: Boolean(row.resetOnFinancialYear),
     nextNumber,
     nextChallanNo: formatOperationNumber(row.prefix, nextNumber, row.suffix),
+    ready: true,
   };
 }
 
@@ -51,11 +56,7 @@ export async function listChallanTypes(
   date = indiaToday(),
 ): Promise<ChallanTypeSetting[]> {
   const [rows, counters] = await Promise.all([
-    db
-      .select()
-      .from(challanTypes)
-      .where(eq(challanTypes.companyId, company))
-      .orderBy(asc(challanTypes.createdAt), asc(challanTypes.id)),
+    db.select().from(challanTypes).where(eq(challanTypes.companyId, company)),
     db
       .select()
       .from(operationSequences)
@@ -77,15 +78,18 @@ export async function listChallanTypes(
       }),
     ),
   );
-  return rows.map((row) => presentType(row, free.get(row.id) ?? 1));
+  return withFixedChallans(
+    rows.map((row) => presentType(row, free.get(row.id) ?? 1)),
+  );
 }
 
-/** Adds a type, or changes one. What a type does is fixed once it is added. */
+/** Adds a custom challan, sets a fixed one up for the first time, or edits one. */
 export function saveChallanType(
   db: Database,
   auth: Actor,
   input: ChallanTypeSave,
   id: string | null,
+  first = id === null,
 ): Promise<{ id: string }> {
   return businessTransaction(db, auth, async (tx) => {
     const company = input.companyId;
@@ -96,14 +100,20 @@ export function saveChallanType(
       .where(eq(challanTypes.companyId, company))
       .for("update");
     const old = id ? existing.find((row) => row.id === id) : undefined;
-    if (id && !old) throw new RegisterError("not_found", 404);
-    if (old && old.challanType !== input.challanType)
-      throw new RegisterError("invalid_request", 400);
-    const name = input.name.toLowerCase();
-    if (existing.some((row) => row !== old && row.name.toLowerCase() === name))
+    if (old && first) throw new RegisterError("challan_type_ready");
+    if (!old && !first) throw new RegisterError("not_found", 404);
+    const typeId = id ?? newTypeId();
+    if (isFixedChallan(typeId)) {
+      if (input.name !== FIXED_CHALLAN_NAMES[typeId])
+        throw new RegisterError("invalid_request", 400);
+    } else if (
+      isChallanNameTaken(
+        input.name,
+        existing.flatMap((row) => (row === old ? [] : [row.name])),
+      )
+    )
       throw new RegisterError("challan_type_taken");
 
-    const typeId = old?.id ?? newTypeId();
     const year = financialYearKey(indiaToday());
     const resetOnFinancialYear = input.resetOnFinancialYear ? 1 : 0;
     const reformatted =
@@ -144,13 +154,14 @@ export function saveChallanType(
       await tx
         .update(challanTypes)
         .set(values)
-        .where(eq(challanTypes.id, typeId));
+        .where(
+          and(eq(challanTypes.companyId, company), eq(challanTypes.id, typeId)),
+        );
     } else {
       await tx.insert(challanTypes).values({
         ...values,
         id: typeId,
         companyId: company,
-        challanType: input.challanType,
         createdAt: now,
       });
     }
@@ -171,23 +182,28 @@ export function saveChallanType(
   });
 }
 
-/** Challans already made keep the name and number they were printed with. */
+/** Only a custom one. Its saved challans keep their name and number. */
 export function deleteChallanType(
   db: Database,
   auth: Actor,
   company: string,
   id: string,
 ): Promise<void> {
+  if (isFixedChallan(id)) throw new RegisterError("invalid_request", 400);
   return businessTransaction(db, auth, async (tx) => {
     await lockCompany(tx, company);
+    const mine = and(
+      eq(challanTypes.companyId, company),
+      eq(challanTypes.id, id),
+    );
     const [row] = await tx
       .select()
       .from(challanTypes)
-      .where(and(eq(challanTypes.id, id), eq(challanTypes.companyId, company)))
+      .where(mine)
       .limit(1)
       .for("update");
     if (!row) throw new RegisterError("not_found", 404);
-    await tx.delete(challanTypes).where(eq(challanTypes.id, id));
+    await tx.delete(challanTypes).where(mine);
     await tx
       .delete(operationSequences)
       .where(

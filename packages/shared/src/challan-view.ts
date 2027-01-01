@@ -6,7 +6,7 @@ import type {
 } from "./challan-paper";
 import type { MasterRecord } from "./masters";
 import type { ChallanRecord, TareItemSnapshot } from "./challan";
-import { boxNetKg, challanRowWeights } from "./challan-core";
+import { boxNetKg, challanRowWeights, rowsByLot } from "./challan-core";
 import type { PackType, TareRowInput } from "./challan-core";
 import type { JobWorkRecord } from "./job-work-flow";
 import { formatPhone } from "./phone";
@@ -136,16 +136,6 @@ export function deliveryChallanView(
     : ["Original", "Duplicate"];
   const firm = firmFromMaster(sources.company, sources.companyName);
   firm.terms = sources.typeTerms?.trim() ?? "";
-  // Group rows by lot while preserving first-seen lot order so printed
-  // delivery challans keep each lot's boxes together under one rule.
-  const lotBuckets = new Map<string, typeof record.rows>();
-  for (const row of record.rows) {
-    const key = row.lotNo.trim().toLowerCase();
-    const bucket = lotBuckets.get(key);
-    if (bucket) bucket.push(row);
-    else lotBuckets.set(key, [row]);
-  }
-  const groupedRows = [...lotBuckets.values()].flat();
   return {
     title: record.typeName,
     number: record.challanNo,
@@ -154,7 +144,11 @@ export function deliveryChallanView(
     firm,
     party: partyFromMaster(party, record.partyName, chosenAddress),
     remarks: record.remarks,
-    rows: challanViewRows(groupedRows, sources.colors, record.tareItems),
+    rows: challanViewRows(
+      rowsByLot(record.rows),
+      sources.colors,
+      record.tareItems,
+    ),
     copies,
     groupByLot: true,
   };

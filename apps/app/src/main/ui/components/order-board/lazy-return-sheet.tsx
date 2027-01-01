@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { Button } from "@/ui/components/ui/button";
+import { TextBar } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { ReturnSheetBodySkeleton } from "@/ui/components/work-layer-skeleton";
 
@@ -47,6 +48,9 @@ function ReturnSheetFrameSkeleton({
       <DialogContent presentation="form" className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            <TextBar className="w-28" />
+          </DialogDescription>
         </DialogHeader>
         <div className="jw-return-body min-h-0 flex-1 overflow-y-auto">
           <ReturnSheetBodySkeleton count={count} multi={multi} />

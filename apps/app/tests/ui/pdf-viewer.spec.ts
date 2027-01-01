@@ -46,12 +46,13 @@ test("the paper stands in one place from the loading frame to the print", async 
     const places = new Set<string>();
     Object.assign(window, { __places: places });
     const look = () => {
-      const box = document.querySelector(".pdf-sheet")?.getBoundingClientRect();
-      places.add(
-        box
+      const place = (selector: string) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return box
           ? [box.x, box.y, box.width].map((edge) => Math.round(edge)).join(" ")
-          : "no sheet",
-      );
+          : `no ${selector}`;
+      };
+      places.add(`${place(".pdf-sheet")} ${place(".segmented-choice")}`);
       requestAnimationFrame(look);
     };
     look();
@@ -164,6 +165,277 @@ test("Ctrl and the wheel zoom the paper, not the app", async ({ page }) => {
   expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
 });
 
+/** The paper reaches every edge of the work area, and only the paper scrolls. */
+async function fillsWorkArea(page: Page, from: string) {
+  await expect(picture(page), from).toBeVisible();
+  await expect(page.getByRole("dialog"), from).toHaveCount(0);
+  await expect(page.locator(".work-tabs"), from).toBeVisible();
+  const room = await page.locator(".pdf-scroller:visible").evaluate((paper) => {
+    const pane = paper.closest(".shell-scroll");
+    if (!pane) throw new Error("No work area");
+    const box = paper.getBoundingClientRect();
+    const area = pane.getBoundingClientRect();
+    return {
+      left: Math.round(box.left - area.left),
+      right: Math.round(area.right - box.right),
+      below: Math.round(innerHeight - box.bottom),
+      scrolls: pane.scrollHeight - pane.clientHeight,
+    };
+  });
+  expect(room, from).toEqual({ left: 0, right: 0, below: 0, scrolls: 0 });
+}
+
+test("the paper fills the work area, and the heading keeps one line", async ({
+  page,
+}) => {
+  test.skip(phoneLayout(page), "A phone always uses the whole screen");
+  for (const [width, height] of [
+    [800, 700],
+    [1100, 800],
+    [1440, 900],
+    [1920, 1080],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openPaper(page);
+    await fillsWorkArea(page, `${width}px`);
+    const row = await detail(page)
+      .locator(".work-page-actions")
+      .evaluate((bar) => {
+        const edge = bar.getBoundingClientRect();
+        const tops = [...bar.children]
+          .filter((item) => !item.hasAttribute("hidden"))
+          .map((item) => item.getBoundingClientRect());
+        const name = document.querySelector(
+          "[data-work-page] .page-title .heading-name",
+        );
+        return {
+          lines: new Set(
+            tops.map((box) => Math.round(box.top + box.height / 2)),
+          ).size,
+          cut: tops.some(
+            (box) => box.left < edge.left || box.right > edge.right,
+          ),
+          numberCut: !name || name.scrollWidth > name.clientWidth,
+        };
+      });
+    expect(row, `${width}px`).toEqual({
+      lines: 1,
+      cut: false,
+      numberCut: false,
+    });
+    // What has no room is in the menu, and nothing is offered twice.
+    const shown = await button(page, "Print").count();
+    await button(page, "More challan actions").click();
+    const inMenu = page.getByRole("menuitem", { name: "Print", exact: true });
+    await expect(inMenu).toHaveCount(1 - shown);
+    await expect(
+      page.getByRole("menuitem", { name: "Delete challan" }),
+    ).toBeVisible();
+    // Escape closes the menu first, and the page only after it.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(picture(page)).toBeVisible();
+  }
+});
+
+test("Back, Escape and the browser return to the list where it was", async ({
+  page,
+}) => {
+  test.skip(phoneLayout(page), "A phone has its own Back");
+  await page.setViewportSize({ width: 1440, height: 330 });
+  await page.goto("/challans");
+  const open = page.getByRole("button", { name: /^Details for DC1-1/ });
+  await expect(open).toBeVisible();
+  const pane = page.locator(".shell-scroll:visible");
+  await pane.evaluate((node) => node.scrollTo(0, 60));
+  const place = await pane.evaluate((node) => node.scrollTop);
+  expect(place).toBeGreaterThan(0);
+  const leave = [
+    () => page.keyboard.press("Escape"),
+    () => button(page, "Back").click(),
+    () => page.goBack(),
+  ];
+  for (const go of leave) {
+    await open.click();
+    await fillsWorkArea(page, "list");
+    await go();
+    await expect(open).toBeVisible();
+    await expect(page.locator(".pdf-sheet")).toHaveCount(0);
+    await expect
+      .poll(() => pane.evaluate((node) => node.scrollTop))
+      .toBe(place);
+  }
+});
+
+test("a direct link opens the page, and Back leads to Challans", async ({
+  page,
+}) => {
+  test.skip(phoneLayout(page), "A phone has its own Back");
+  await openPaper(page);
+  const link = page.url();
+  await page.goto("about:blank");
+  await page.goto(link);
+  await fillsWorkArea(page, "direct link");
+  await expect(page.getByRole("tab", { name: /DC1-1/ })).toBeVisible();
+  await button(page, "Back").click();
+  await expect(
+    page.getByRole("button", { name: /^Details for DC1-1/ }),
+  ).toBeVisible();
+});
+
+test("a challan from search goes back to the page it was opened on", async ({
+  page,
+}) => {
+  test.skip(phoneLayout(page), "Uses the PC search");
+  await page.goto("/orders");
+  await button(page, "Search").click();
+  await page.getByRole("combobox", { name: "Search" }).fill("DC1-1");
+  await page.getByRole("option", { name: /DC1-1/ }).first().click();
+  await fillsWorkArea(page, "search");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL((url) => url.pathname === "/orders");
+  await expect(page.locator(".pdf-sheet")).toHaveCount(0);
+});
+
+test("a challan from an order goes back to that order", async ({ page }) => {
+  test.skip(phoneLayout(page), "The same code on a phone");
+  await page.goto("/orders");
+  await page.getByRole("button", { name: /^Details for ORD-2/ }).click();
+  const order = page.getByRole("dialog");
+  await order.getByRole("link", { name: "DC1-1", exact: true }).click();
+  await fillsWorkArea(page, "order");
+  await button(page, "Back").click();
+  await expect(page).toHaveURL((url) => url.pathname === "/orders");
+  await expect(order).toContainText("ORD-2");
+});
+
+test("closing the sidebar refits the paper, unless it was zoomed", async ({
+  page,
+}) => {
+  test.skip(phoneLayout(page), "A PC has the sidebar");
+  await openPaper(page);
+  const before = await sheet(page).boundingBox();
+  await button(page, "Close sidebar").click();
+  await expect
+    .poll(async () => (await sheet(page).boundingBox())?.width ?? 0)
+    .toBeGreaterThan((before?.width ?? 0) + 100);
+  await fillsWorkArea(page, "sidebar closed");
+  await button(page, "Zoom in").click();
+  const zoomed = (await percent(page).textContent()) ?? "";
+  await button(page, "Open sidebar").click();
+  await fillsWorkArea(page, "sidebar open");
+  await expect(percent(page)).toHaveText(zoomed);
+});
+
+test("the paper keeps its zoom between the phone and the PC layout", async ({
+  page,
+}) => {
+  test.skip(phoneLayout(page), "Starts on a PC");
+  await openPaper(page);
+  await button(page, "Zoom in").click();
+  const zoomed = (await percent(page).textContent()) ?? "";
+  for (const width of [600, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(picture(page)).toBeVisible();
+    await expect(percent(page)).toHaveText(zoomed);
+  }
+});
+
+test("a phone keeps its buttons on one line", async ({ page }) => {
+  test.skip(!phoneLayout(page), "A PC has the heading row");
+  for (const [width, words] of [
+    [390, true],
+    [360, false],
+    [320, false],
+  ] as const) {
+    await page.setViewportSize({ width, height: 740 });
+    await openPaper(page);
+    const buttons = detail(page).locator(
+      '.work-page-actions > [data-slot="button"]',
+    );
+    await expect(buttons).toHaveCount(4);
+    const boxes = await Promise.all(
+      (await buttons.all()).map((item) => item.boundingBox()),
+    );
+    expect(new Set(boxes.map((box) => Math.round(box?.y ?? 0))).size).toBe(1);
+    for (const box of boxes)
+      expect(box?.width ?? 0, `${width}px`).toBeGreaterThanOrEqual(44);
+    const label = await button(page, "Print")
+      .locator(".pdf-action-label")
+      .boundingBox();
+    expect((label?.width ?? 0) > 1, `${width}px`).toBe(words);
+  }
+});
+
+/** A place on the sheet with nothing printed on it. */
+async function blankPlace(page: Page) {
+  const box = await sheet(page).boundingBox();
+  if (!box) throw new Error("No sheet");
+  return { x: box.x + box.width * 0.3, y: box.y + box.height * 0.45 };
+}
+const zoomNow = async (page: Page) =>
+  Number.parseInt((await percent(page).textContent()) ?? "0");
+const scrolledTo = (page: Page) =>
+  page
+    .locator(".pdf-scroller")
+    .evaluate((node) => [node.scrollLeft, node.scrollTop] as const);
+const selected = (page: Page) =>
+  page.evaluate(() => String(window.getSelection()));
+
+test("a double click looks twice as close, and back", async ({ page }) => {
+  test.skip(phoneLayout(page), "A phone taps twice");
+  await openPaper(page);
+  const opening = await zoomNow(page);
+  const place = await blankPlace(page);
+  await page.mouse.dblclick(place.x, place.y);
+  await expect
+    .poll(async () => Math.abs((await zoomNow(page)) - opening * 2))
+    .toBeLessThanOrEqual(1);
+  // On a word too: it zooms, and selects nothing.
+  await page.locator(".pdf-text span", { hasText: "75/36" }).first().dblclick();
+  await expect.poll(() => zoomNow(page)).toBe(opening);
+  expect(await selected(page)).toBe("");
+
+  // The paper has the keyboard after a click.
+  await page.keyboard.press("Control+=");
+  await expect.poll(() => zoomNow(page)).toBeGreaterThan(opening);
+  await page.keyboard.press("Control+0");
+  await expect.poll(() => zoomNow(page)).toBe(opening);
+});
+
+test("a mouse drags the paper, and words are still selected", async ({
+  page,
+}) => {
+  test.skip(phoneLayout(page), "A finger scrolls");
+  await openPaper(page);
+  const place = await blankPlace(page);
+  await page.mouse.dblclick(place.x, place.y);
+  await expect(page.locator(".pdf-text span").first()).toBeAttached();
+  const [left, top] = await scrolledTo(page);
+  await page.mouse.move(place.x, place.y);
+  await page.mouse.down();
+  await page.mouse.move(place.x - 120, place.y - 60, { steps: 4 });
+  await page.mouse.up();
+  const moved = await scrolledTo(page);
+  expect(Math.abs(moved[0] - left - 120)).toBeLessThanOrEqual(1);
+  expect(Math.abs(moved[1] - top - 60)).toBeLessThanOrEqual(1);
+  expect(await selected(page)).toBe("");
+
+  await page.locator(".pdf-percent").click();
+  const word = page.locator(".pdf-text span", { hasText: "75/36" }).first();
+  const box = await word.boundingBox();
+  if (!box) throw new Error("No words on the paper");
+  const before = await scrolledTo(page);
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, {
+    steps: 4,
+  });
+  await page.mouse.up();
+  expect(await selected(page)).toContain("75/3");
+  expect(await scrolledTo(page)).toEqual(before);
+});
+
 test("Details and back keeps the zoom, and the paper comes first again", async ({
   page,
 }) => {
@@ -182,32 +454,6 @@ test("Details and back keeps the zoom, and the paper comes first again", async (
   await page.goBack();
   await page.getByRole("button", { name: /^Details for DC1-1/ }).click();
   await expect(picture(page)).toBeVisible();
-});
-
-test("expanding the window never blanks the paper", async ({ page }) => {
-  test.skip(phoneLayout(page), "A phone always uses the whole screen");
-  await openPaper(page);
-  await page.evaluate(() => {
-    const seen = { blank: 0 };
-    Object.assign(window, { __seen: seen });
-    const look = () => {
-      if (
-        document.querySelector(".pdf-sheet") &&
-        !document.querySelector(".pdf-picture canvas")
-      )
-        seen.blank += 1;
-      requestAnimationFrame(look);
-    };
-    look();
-  });
-  await button(page, "Expand to full page").click();
-  await expect(button(page, "Collapse to window")).toBeVisible();
-  await expect(picture(page)).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { __seen: { blank: number } }).__seen.blank,
-    ),
-  ).toBe(0);
 });
 
 /** Keeps what the page hands to the device. */
@@ -313,7 +559,9 @@ test("a reader that does not load says so, and Try again opens the paper", async
 }) => {
   const worker = /\/pdf-worker-[^/]+\.js$/;
   await page.route(worker, (route) => route.abort());
-  await openChallan(page);
+  // The notice can take the blank sheet's place before the sheet is seen.
+  await page.goto("/challans");
+  await page.getByRole("button", { name: /^Details for DC1-1/ }).click();
   await expect(page.getByText("Could not open this PDF.")).toBeVisible();
   await page.unroute(worker);
   await button(page, "Try again").click();
@@ -360,7 +608,7 @@ test("a job work challan shows its paper in both places", async ({ page }) => {
   await page.goto("/challans");
   await page
     .getByRole("group", { name: "Challan lists" })
-    .getByRole("button", { name: /^Job Work Challan\b/ })
+    .getByRole("button", { name: /^Job Work Delivery Challan\b/ })
     .click();
   await page.getByRole("button", { name: /^Details for JW1-1\b/ }).click();
   const record = page.locator('[data-work-page="job-work-detail"]');
@@ -376,6 +624,15 @@ test("a job work challan shows its paper in both places", async ({ page }) => {
   await button(page, "More job work actions").click();
   await choose(page, "View challan");
   await expect(picture(page)).toBeVisible();
+  if (!phoneLayout(page)) {
+    await fillsWorkArea(page, "job work");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".pdf-sheet")).toHaveCount(0);
+    await expect(record).toBeVisible();
+    await button(page, "More job work actions").click();
+    await choose(page, "View challan");
+    await expect(picture(page)).toBeVisible();
+  }
   await page.goBack();
   await expect(page.locator(".pdf-sheet")).toHaveCount(0);
   await expect(record).toBeVisible();

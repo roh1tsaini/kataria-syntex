@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
+import { isEmptyChallan } from "@kataria-syntex/shared/challan-core";
 import type {
   ChallanTypeSetting,
   DispatchChallanType,
@@ -61,6 +62,7 @@ import {
   ChallanFoot,
   EMPTY_CHALLAN_TOTALS,
 } from "@/ui/components/challan-summary";
+import { useChallanSetup } from "@/ui/components/challan-settings-form";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import {
   CustomChallanItems,
@@ -84,6 +86,7 @@ import {
   boxNumbers,
   groupNumbers,
   useBoxGroups,
+  withPackOf,
 } from "@/ui/hooks/use-box-groups";
 import { useChallanNumber } from "@/ui/hooks/use-challan-number";
 import { useCleanLeave } from "@/ui/hooks/use-clean-leave";
@@ -114,7 +117,7 @@ const phoneAtMount = () => window.matchMedia("(width < 768px)").matches;
 /** A PC starts with one row to type in; a phone adds items from its sheet. */
 const firstItems = () => (phoneAtMount() ? [] : [blankItem()]);
 
-/** The form of a delivery or a print-only challan: new, saved or a draft. */
+/** The form of a Delivery Challan or a custom one: new, saved or a draft. */
 export function ChallanForm({
   companyId,
   initialDraft,
@@ -253,6 +256,7 @@ export function ChallanForm({
     [allTypes, onSwitchType],
   );
   const chosenType = types.find((type) => type.id === typeId) ?? null;
+  const { whenReady, setupDialog } = useChallanSetup(companyId, types);
   const nextNumbers = useQuery({
     ...nextJobWorkNumbersQuery(account, companyId),
     enabled: Boolean(account && companyId && delivery),
@@ -444,7 +448,7 @@ export function ChallanForm({
       yarn.focusWeightOf(made.boxes[0]?.key ?? "");
       setGroups((current) => [
         ...current.filter((group) => !isBlankGroup(group)),
-        made,
+        withPackOf(made, current.at(-1)),
       ]);
     } catch (error) {
       if (addingRef.current.has(row.id))
@@ -490,7 +494,7 @@ export function ChallanForm({
   const number = useChallanNumber({
     companyId,
     // A draft has no number until it is saved as a challan.
-    type: draft ? null : chosenType,
+    type: draft || !chosenType?.ready ? null : chosenType,
     typeKey: typeId,
     date,
     saved: initialDraft,
@@ -529,7 +533,17 @@ export function ChallanForm({
     openedWith.length ? null : snapshot,
   );
   if (baseline === null && !loading) setBaseline(snapshot);
-  const dirty = baseline !== null && isSnapshotDirty(baseline, snapshot);
+  // An empty new challan or draft has nothing to lose, so it just closes.
+  const nothingEntered =
+    !initialDraft &&
+    isEmptyChallan({
+      partyId,
+      remarks,
+      tareItems,
+      ...(delivery ? { lots: groups } : { rows: items }),
+    });
+  const dirty =
+    baseline !== null && !nothingEntered && isSnapshotDirty(baseline, snapshot);
   const leave = useCleanLeave(dirty || busy, () => setBaseline(snapshot));
   const { requestBack, confirmLeave, dialog } = useDiscardGuard(dirty, () =>
     leave(onBack),
@@ -539,12 +553,17 @@ export function ChallanForm({
     const picked = types.find((type) => type.id === next);
     if (!picked) return;
     if (picked.challanType === "job_work") {
-      confirmLeave(() => leave(() => onSwitchType?.(next)));
+      confirmLeave(() =>
+        whenReady(picked, () => leave(() => onSwitchType?.(next))),
+      );
       return;
     }
-    setTypeId(next);
-    setChallanType(picked.challanType);
-    setErrors((current) => ({ ...current, type: undefined }));
+    const { challanType: kind } = picked;
+    whenReady(picked, () => {
+      setTypeId(next);
+      setChallanType(kind);
+      setErrors((current) => ({ ...current, type: undefined }));
+    });
   };
 
   // A new challan waits with its blank card while the party has orders to tick.
@@ -632,18 +651,13 @@ export function ChallanForm({
 
   const handleSubmit = (print: boolean) => {
     if (busy || number.holdSave(print)) return;
-    const head: HeadErrors = {
-      ...headErrors({
-        needsType: !initialDraft && !chosenType,
-        date,
-        invalidDate,
-        partyId,
-        party: "Party",
-      }),
-      ...(initialDraft && !reason.trim()
-        ? { reason: "Enter a reason for these changes." }
-        : {}),
-    };
+    const head = headErrors({
+      needsType: !initialDraft && !chosenType,
+      date,
+      invalidDate,
+      partyId,
+      party: "Party",
+    });
     setErrors(head);
     const messages = Object.values(head);
     if (delivery) {
@@ -675,6 +689,10 @@ export function ChallanForm({
       notifyFormErrors(challanIssueTexts(parsed.error.issues));
       return;
     }
+    if (chosenType && !chosenType.ready && !initialDraft) {
+      whenReady(chosenType, () => saveLatest.current(print));
+      return;
+    }
     let savedId = "";
     save(
       {
@@ -697,7 +715,7 @@ export function ChallanForm({
       },
       () => {
         if (chosenType && !initialDraft)
-          rememberChallanType(companyId, chosenType);
+          rememberChallanType(companyId, chosenType.id);
         leave(() => onSaved(typeId ?? undefined));
         void invalidateFlowQueries(companyId);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {
@@ -735,7 +753,8 @@ export function ChallanForm({
         form={delivery ? "challan" : "custom"}
         editing={Boolean(initialDraft)}
         title={title}
-        record={initialDraft ?? undefined}
+        filled={openedWith.length > 0 || Boolean(initialDraft)}
+        record={saved ?? undefined}
         onBack={requestBack}
       />
     );
@@ -753,6 +772,7 @@ export function ChallanForm({
       errors={yarn.errors}
       autoLot={numbers[index]?.lot ?? ""}
       firstBox={numbers[index]?.box}
+      firstRow={numbers[index]?.row ?? 1}
       edits={edits}
     />
   ));
@@ -799,6 +819,7 @@ export function ChallanForm({
       {number.dialog}
       {dialog}
       {confirmDialog}
+      {setupDialog}
       {recovery && <UnconfirmedSave message={recovery.message} />}
       <form
         ref={formRef}
@@ -837,9 +858,25 @@ export function ChallanForm({
         />
 
         <div className="job-section">
-          <h2 className="section-title">
-            {delivery ? "Yarn" : "Challan items"}
-          </h2>
+          <TareBar
+            title={delivery ? "Yarn" : "Items"}
+            ready={!delivery || shownGroups.length > 0}
+            options={tareOptions}
+            items={tareItems}
+            rows={tareRows}
+            rowsName={delivery ? "boxes" : "items"}
+            disabled={busy}
+            onChangeItems={(next) => {
+              yarn.changeTareItems(next);
+              setItems((current) => patchTareSkips(current, { keep: next }));
+            }}
+            onSkip={(itemId, rowKeys, skip) => {
+              edits.skipTare(itemId, rowKeys, skip);
+              setItems((current) =>
+                patchTareSkips(current, { itemId, rowKeys, skip }),
+              );
+            }}
+          />
           {delivery && (
             <>
               {notice && (
@@ -890,25 +927,6 @@ export function ChallanForm({
               )}
             </>
           )}
-          {(!delivery || shownGroups.length > 0) && (
-            <TareBar
-              options={tareOptions}
-              items={tareItems}
-              rows={tareRows}
-              rowsName={delivery ? "boxes" : "items"}
-              disabled={busy}
-              onChangeItems={(next) => {
-                yarn.changeTareItems(next);
-                setItems((current) => patchTareSkips(current, { keep: next }));
-              }}
-              onSkip={(itemId, rowKeys, skip) => {
-                edits.skipTare(itemId, rowKeys, skip);
-                setItems((current) =>
-                  patchTareSkips(current, { itemId, rowKeys, skip }),
-                );
-              }}
-            />
-          )}
           {delivery ? (
             <>
               {cards.length > 0 &&
@@ -957,21 +975,14 @@ export function ChallanForm({
             />
           </Field>
           {initialDraft && (
-            <Field data-invalid={Boolean(errors.reason) || undefined}>
-              <FieldLabel htmlFor={reasonId} required>
-                Reason for changes
-              </FieldLabel>
+            <Field>
+              <FieldLabel htmlFor={reasonId}>Reason for changes</FieldLabel>
               <Input
                 id={reasonId}
                 value={reason}
                 enterKeyHint="done"
                 maxLength={1000}
-                required
-                aria-invalid={Boolean(errors.reason) || undefined}
-                onChange={(event) => {
-                  setReason(event.target.value);
-                  setErrors((current) => ({ ...current, reason: undefined }));
-                }}
+                onChange={(event) => setReason(event.target.value)}
               />
             </Field>
           )}

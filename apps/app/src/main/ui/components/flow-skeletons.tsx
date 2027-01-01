@@ -3,7 +3,6 @@ import { Check, Plus, Search, Send, Trash, Truck } from "lucide-react";
 import { TextBar } from "@/ui/components/motion";
 import {
   EmptyLoading,
-  LoadingBadge,
   LoadingMoreButton,
   type RegisterKind,
 } from "@/ui/components/register-loading";
@@ -407,6 +406,17 @@ export function RejectRowsSkeleton({ canEdit }: { canEdit: boolean }) {
 
 /* Logs --------------------------------------------------------------------- */
 
+/** The column names of the logs, over the rows where there is room for them. */
+export function HistoryHead() {
+  return (
+    <div className="history-row history-head" aria-hidden>
+      {["Time", "Action", "Record", "Change", "By"].map((label) => (
+        <span key={label}>{label}</span>
+      ))}
+    </div>
+  );
+}
+
 /** The logs' day heading and change rows while they load. */
 export function HistoryRowsSkeleton() {
   const rows = loadingRows("Logs", 6);
@@ -415,39 +425,34 @@ export function HistoryRowsSkeleton() {
       {rows === 0 ? (
         <EmptyLoading />
       ) : (
-        <ul className="history-list" aria-hidden>
-          <li data-kind="day">
-            <h2 className="history-day">
-              <TextBar className="w-16" />
-            </h2>
-          </li>
-          {indexes(rows).map((row) => (
-            <li
-              key={row}
-              data-kind="entry"
-              data-last={row === rows - 1 ? "" : undefined}
-            >
-              <div className="history-entry">
-                <div className="history-entry-head">
-                  <div className="history-entry-title">
-                    <LoadingBadge className="w-14" />
-                    <h3>
-                      <TextBar className="w-40" />
-                    </h3>
-                  </div>
-                  <p className="history-entry-meta">
-                    <TextBar className="w-56" />
-                  </p>
-                </div>
-                <div className="history-changes">
-                  <p>
-                    <TextBar className="w-48" />
-                  </p>
-                </div>
-              </div>
+        <div className="history-table" aria-hidden>
+          <HistoryHead />
+          <ul className="history-list">
+            <li>
+              <h2 className="history-day">
+                <TextBar className="w-16" />
+              </h2>
             </li>
-          ))}
-        </ul>
+            {indexes(rows).map((row) => (
+              <li key={row} data-last={row === rows - 1 ? "" : undefined}>
+                <div className="history-row history-entry">
+                  <span className="history-time">
+                    <TextBar className="w-14" />
+                  </span>
+                  <span className="history-action">
+                    <TextBar className="w-12" />
+                  </span>
+                  <h3 className="history-record">
+                    <TextBar className="w-36" />
+                  </h3>
+                  <span className="history-by">
+                    <TextBar className="w-24" />
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

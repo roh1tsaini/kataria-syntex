@@ -1,4 +1,4 @@
-import { PencilLine, Trash } from "lucide-react";
+import { PencilLine } from "lucide-react";
 import { CHALLAN_SHEET } from "@/lib/pdf/pdf-file";
 import { pdfShareTargets } from "@/lib/platform";
 import { ChallanPaneSwitch } from "@/ui/components/challan-pane-switch";
@@ -36,15 +36,6 @@ export function ChallanPaperSkeleton({
           <Button disabled>
             <PencilLine aria-hidden />
             Edit
-          </Button>
-        )
-      }
-      danger={
-        access.remove &&
-        !only && (
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            {jobWork ? "Delete job work" : "Delete challan"}
           </Button>
         )
       }

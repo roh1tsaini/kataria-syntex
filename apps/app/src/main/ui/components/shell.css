@@ -81,26 +81,51 @@
   z-index: 1;
   flex: 0 0 auto;
 }
-/* The wordmark row is a three-track grid keeping the wordmark on the start
-   edge while open, with end padding clearing the three icons parked
-   beside it; the row keeps its height when closed so the toggle stays on the
-   top row. */
+/* The logo's row. Closing the sidebar fades the name into its letter, which
+   stands over the rail's icons; the three icons are parked at the row's end. */
 .shell-brand-row {
-  display: grid;
-  grid-template-columns: 0fr auto 1fr;
+  position: relative;
+  display: flex;
   min-height: var(--shell-brand-row-h);
   align-items: center;
-  padding-inline: var(--space-3);
-  padding-inline-end: calc(
-    var(--space-3) + var(--sidebar-toggle-size) * 3 + 2 * var(--space-0-5) +
-      var(--space-1-5)
-  );
+  padding-inline-start: var(--shell-brand-inset);
 }
-.shell-brand-wordmark {
-  grid-column: 2;
-  display: flex;
-  min-width: 0;
-  align-items: center;
+.shell-brand-row > svg {
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-navigation) var(--ease-surface);
+}
+/* Both drawings slide by the small gap between their two letters, so the `t`
+   reads as standing still. */
+.threads-mark {
+  position: absolute;
+  inset-block: 0;
+  left: calc(
+    var(--sidebar-row-inset) +
+      (
+        var(--sidebar-rail-btn) - var(--brand-mark-h) * var(--brand-mark-ratio)
+      ) /
+      2
+  );
+  width: calc(var(--brand-mark-h) * var(--brand-mark-ratio));
+  height: var(--brand-mark-h);
+  margin-block: auto;
+  color: var(--primary);
+  opacity: 0;
+  transform: translateX(calc(-1 * var(--space-1)));
+}
+.app-shell-root[data-sidebar="closed"] .threads-mark {
+  opacity: 1;
+  transform: none;
+}
+.app-shell-root[data-sidebar="closed"] .shell-brand-row > .threads-wordmark {
+  opacity: 0;
+  transform: translateX(var(--space-1));
+}
+@media (forced-colors: active) {
+  .threads-mark {
+    color: CanvasText;
+  }
 }
 /* The company row, divided from the pages by one line. */
 .shell-company-row {
@@ -121,10 +146,7 @@
    so it holds the same corner whatever stands before it. */
 .shell-sidebar-actions {
   position: absolute;
-  top: calc(
-    max(var(--tl-inset), var(--safe-area-inset-top)) +
-      (var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2
-  );
+  top: calc((var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2);
   inset-inline-end: var(--space-3);
   display: flex;
   align-items: center;
@@ -820,9 +842,7 @@
     calc(var(--drawer-pad-start) + var(--drawer-row-pad-x));
 }
 .shell-drawer-header > .threads-wordmark {
-  display: flex;
-  min-height: var(--control-h);
-  align-items: center;
+  margin-block: calc((var(--control-h) - var(--brand-h)) / 2);
 }
 .shell-drawer-company {
   flex: none;
@@ -894,16 +914,52 @@
     flex-wrap: nowrap;
     align-items: flex-start;
   }
+  /* One line. When the path and the title do not both fit, the title takes the
+     line and the path goes above it, out of sight: Back already says it. */
   .work-page-heading[data-work-page-actions="true"] .page-title-line {
     flex: 1 1 0;
+    flex-wrap: wrap;
+    align-content: flex-end;
+    height: calc(var(--heading-size, var(--text-page)) * 1.15);
+    row-gap: var(--space-4);
+    overflow: clip;
+    /* Lets the number's focus edge paint past the words. */
+    overflow-clip-margin: var(--space-1);
   }
+  .work-page-heading[data-work-page-actions="true"] .page-title-line > * {
+    font-size: var(--heading-size, var(--text-page));
+  }
+  .work-page-heading[data-work-page-actions="true"] .heading-path {
+    max-width: none;
+  }
+  /* The name and what follows the slash are cut apart from each other, so a
+     number always stays whole. */
   .work-page-heading[data-work-page-actions="true"] .page-title {
+    display: flex;
     min-width: 0;
     flex: 0 1 auto;
-    overflow: hidden;
-    overflow-wrap: normal;
-    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .work-page-heading[data-work-page-actions="true"]
+    .page-title
+    > :is(.heading-name, .heading-which) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .work-page-heading[data-work-page-actions="true"]
+    .page-title
+    > .heading-which {
+    flex-shrink: 1000;
+  }
+  .work-page-heading[data-work-page-actions="true"]
+    .page-title[data-boxed="head"]
+    > .heading-name,
+  .work-page-heading[data-work-page-actions="true"]
+    .page-title[data-boxed="which"]
+    > .heading-which {
+    flex: none;
+    overflow: visible;
   }
   .work-page-heading[data-work-page-actions="true"] .page-header-action {
     min-width: 0;
@@ -934,6 +990,12 @@
   flex-direction: column;
   gap: var(--space-group);
 }
+/* What is filled once for the whole record stands above this line, its items
+   below it. Every entry form uses it. */
+.form-head {
+  padding-bottom: var(--space-group);
+  border-bottom: var(--border-w) solid var(--border);
+}
 /* Actions close the form; destructive actions sit at the far edge. */
 .work-page-actions {
   display: flex;
@@ -952,32 +1014,20 @@
     container: work-heading / inline-size;
   }
 }
-/* A tight top row keeps every page action on the one parallel line. The form
-   save actions take the compact control size and a 6px grouping gap, so the
-   title, Save draft, Save & print and Save share the row at 768px without a
-   scrolled-away button edge. Only the two longest action rows, New challan and
-   Send to job worker, trade their 68 percent action cap and one title rung for
-   that fit; a details page keeps both. */
+/* A tight top row keeps every page action on the one parallel line: the title
+   goes one rung down, the actions may take the room they need, and a form's
+   save actions take the compact control size and a 6px gap. */
 @container work-heading (inline-size < 56rem) {
-  .work-page[data-work-page="challan-form"]
-    .work-page-heading[data-work-page-actions="true"]
-    .page-header-action,
-  .work-page[data-work-page="job-work-send-form"]
-    .work-page-heading[data-work-page-actions="true"]
-    .page-header-action {
+  .work-page-heading[data-work-page-actions="true"] .page-title-line {
+    --heading-size: var(--text-title);
+  }
+  .work-page-heading[data-work-page-actions="true"] .page-header-action {
     max-inline-size: 100%;
   }
-  /* One rung down keeps the full page name beside the action row instead of
-     clipping it to an ellipsis. */
-  .work-page[data-work-page="challan-form"]
-    .work-page-heading[data-work-page-actions="true"]
-    .page-title-line
-    > *,
-  .work-page[data-work-page="job-work-send-form"]
-    .work-page-heading[data-work-page-actions="true"]
-    .page-title-line
-    > * {
-    font-size: var(--text-title);
+  /* The smaller title stays level with Back and the buttons. */
+  .work-page-heading[data-work-page-actions="true"] .page-header-main {
+    min-height: max(var(--control-h), calc(var(--text-page) * 1.15));
+    align-items: center;
   }
   .work-page-heading[data-work-page-actions="true"]
     .work-page-actions[data-placement="header"].form-page-actions {
@@ -990,6 +1040,19 @@
     gap: var(--space-1-5);
     padding-inline: var(--space-2);
     font-size: var(--text-control-sm);
+  }
+}
+/* The tightest row, a 768px window beside the open sidebar: a part of the name
+   and the whole number still fit. */
+@container work-heading (inline-size < 35rem) {
+  .work-page-heading[data-work-page-actions="true"] .page-title-line {
+    --heading-size: var(--text-section);
+  }
+  .work-page-heading[data-work-page-actions="true"]
+    .work-page-actions[data-placement="header"].form-page-actions
+    > button
+    > svg {
+    display: none;
   }
 }
 /* On wide, actions share the sticky heading's top row. Oversized action groups
@@ -1428,7 +1491,7 @@
    the sidebar tone, the tabs and the page are the other in the page tone, and
    one hairline divides them. Neither side floats, rounds or frames itself.
    Closing the sidebar narrows the part below the top row to an icon rail and
-   the page expands beside it. The top row tightens around the wordmark, Search
+   the page expands beside it. The top row tightens around the logo, Search
    and the toggle, and the tabs move in beside them as one header. */
 @media (width >= 768px) {
   :root {
@@ -1437,21 +1500,31 @@
       calc(var(--icon-size) + var(--space-5))
     );
     --sidebar-toggle-size: var(--sidebar-rail-btn);
-    /* Every row's leading edge sits on the top row's 12px wordmark axis. */
+    /* Every row's leading edge sits 12px in; its icon stands 10px further. */
     --sidebar-row-inset: var(--space-3);
     /* One rail button, the row inset on both sides and the divider. */
     --sidebar-collapsed-w: calc(
       var(--sidebar-rail-btn) + 2 * var(--sidebar-row-inset) + var(--border-w)
     );
-    /* Closed, the top row hugs its own content: the wordmark (4.25 times its
-       type size) and the three icons, so the tabs move in beside them. */
+    /* The three icons of the top row and the gaps between them. */
+    --sidebar-actions-w: calc(
+      3 * var(--sidebar-toggle-size) + 2 * var(--space-0-5)
+    );
+    /* Closed, the top row hugs its own content: the letter over the rail and
+       the three icons, so the tabs move in beside them. */
     --sidebar-closed-w: calc(
-      var(--space-3) + var(--text-brand) * 4.25 + var(--space-3) + 3 *
-        var(--sidebar-toggle-size) + 2 * var(--space-0-5) + var(--space-1-5) +
-        var(--border-w)
+      var(--sidebar-row-inset) + var(--sidebar-rail-btn) +
+        var(--sidebar-actions-w) + 2 * var(--space-1-5) + var(--border-w)
+    );
+    /* The least an open sidebar needs for the whole name and the icons. */
+    --sidebar-open-w: calc(
+      var(--shell-brand-inset) + var(--brand-h) * var(--brand-ratio) +
+        var(--sidebar-actions-w) + 2 * var(--space-3) + var(--border-w)
     );
     /* The top row shares the app bar's height. */
     --shell-brand-row-h: var(--app-bar-h);
+    /* The wordmark starts on the headings' and row icons' own line. */
+    --shell-brand-inset: calc(var(--sidebar-row-inset) + var(--space-2-5));
     /* Shared width of the attached calculator column on either side. */
     --calculator-dock-w: 288px;
   }
@@ -1525,7 +1598,7 @@
     overflow: clip;
   }
   /* With no top bar the open work side runs to the window's top edge. Closed,
-     it starts below the wordmark row, level with the rail. */
+     it starts below the logo's row, level with the rail. */
   .app-shell-root:not([data-sidebar="closed"])
     .app-shell-col:not([data-topbar="true"])
     > :is(.shell-workspace, .shell-scroll) {
@@ -1603,7 +1676,7 @@
 @media (width >= 768px) and (pointer: coarse) {
   :root {
     --sidebar-rail-btn: var(--touch-min);
-    /* Touch screens raise the wordmark row to the large control height so the
+    /* Touch screens raise the logo's row to the large control height so the
        row and the toggle parked in it keep the same crisp spacing. */
     --shell-brand-row-h: max(var(--app-bar-h), var(--control-h-lg));
   }
@@ -1820,8 +1893,24 @@
   .app-shell-root[data-work-actions="true"] .app-shell-col > .shell-scroll {
     scroll-padding-bottom: calc(
       var(--control-h) * 2 + var(--surface-padding) * 2 + var(--space-grid) +
-        var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
+        var(--safe-area-inset-bottom)
     );
+  }
+  /* While someone types, the whole space above the keys is the form's: what
+     stands at the bottom is neither seen nor reached. The bar keeps its room,
+     so the page does not change height. */
+  :root[data-keyboard-open="true"]
+    :is(
+      .work-page-actions,
+      .page-primary-action,
+      .more-menu-fab,
+      .mobile-filter-circle,
+      .board-selection-bar
+    ) {
+    visibility: hidden;
+  }
+  :root[data-keyboard-open="true"] .app-shell-col > .shell-scroll {
+    scroll-padding-bottom: calc(var(--keyboard-inset, 0px) + var(--space-3));
   }
   .page-header-action {
     justify-content: flex-start;
@@ -1831,11 +1920,7 @@
      --background fill and a top hairline over the scrolling fields. */
   .work-page-actions {
     position: sticky;
-    /* The bar rests on the soft keyboard instead of being covered by it: the
-       window never resizes for the keyboard, so its end height comes through
-       --keyboard-inset, written once. keyboard-inset.ts glides the bar there
-       with a transform. */
-    bottom: var(--keyboard-inset, 0px);
+    bottom: 0;
     z-index: var(--z-sticky);
     margin-inline: calc(-1 * max(var(--gutter), var(--safe-area-inset-left)))
       calc(-1 * max(var(--gutter), var(--safe-area-inset-right)));
@@ -1856,23 +1941,6 @@
     > [data-slot="button"]:not([data-shape="circle"], [data-size^="icon"]) {
     min-inline-size: fit-content;
     flex: 1 1 0;
-  }
-  /* While someone types, the form needs the room more than the second row of
-     buttons: the bar keeps its main button and gives the others back with the
-     keyboard. The strip under the bar hides the page in the one-frame seam
-     between the gliding bar and the keys. */
-  :root[data-keyboard-open="true"]
-    .work-page-actions:has(> [data-variant="default"])
-    > :not([data-variant="default"]) {
-    display: none;
-  }
-  .work-page-actions::after {
-    content: "";
-    position: absolute;
-    inset: 100% 0 auto;
-    block-size: var(--space-7);
-    background: var(--background);
-    pointer-events: none;
   }
   /* The floating action leaves only its marker span in the header on phone, so
      the action cell must not reserve a row below the page title. A floating
@@ -2196,9 +2264,7 @@
      Close circle share one `--control-h` height with one even gap. It keeps
      `bottom: 0` fixed and lifts via `translate` through
      `--phone-keyboard-lift` for both the resting safe-area slot and
-     `--keyboard-inset`, so opening search stays aligned with the circle and
-     `--safe-area-inset-bottom` collapsing to 0px never snaps `bottom` by a
-     frame. */
+     `--keyboard-inset`, so opening search stays aligned with the circle. */
   .phone-search-bar {
     position: fixed;
     z-index: calc(var(--z-base) + 1);
@@ -2315,10 +2381,8 @@
     pointer-events: auto;
   }
   /* An open keyboard owns the edge: the bar and the page keep one `--space-3`
-     gap above it even when the layout already shrank for it and
-     `--keyboard-inset` reads 0. The bottom safe area is 0 while it shows, so
-     the resting `max()` above would otherwise still add the home-indicator
-     strip. */
+     gap above it, without the resting safe-area strip, even when the layout
+     already shrank for it and `--keyboard-inset` reads 0. */
   :root[data-keyboard-open="true"] .phone-search-bar,
   :root[data-keyboard-open="true"] .phone-search-results {
     --phone-keyboard-lift: calc(var(--keyboard-inset, 0px) + var(--space-3));

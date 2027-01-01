@@ -119,7 +119,7 @@ describe("listRecycleBinPage", () => {
           remarks: "",
           makeChallan: true,
           tareItems: [],
-          typeId: "jw1",
+          typeId: "job_work",
           typeName: "Job Work Challan",
           lots: [
             {
@@ -268,7 +268,7 @@ describe("job work recycle items", () => {
       remarks: "",
       makeChallan: true,
       tareItems: [],
-      typeId: "jw1",
+      typeId: "job_work",
       typeName: "Job Work Challan",
       lots: [
         {
@@ -475,7 +475,7 @@ describe("firm scoping in the recycle bin", () => {
       remarks: "",
       makeChallan: true,
       tareItems: [],
-      typeId: "jw1",
+      typeId: "job_work",
       typeName: "Job Work Challan",
       lots: [
         {

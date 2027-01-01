@@ -52,7 +52,7 @@ import {
 } from "@/ui/components/flow-skeletons";
 import {
   CHALLAN_CHIP_IN_USE,
-  CHALLAN_CHIPS_LIST,
+  startingChallanChips,
   challanListKey,
 } from "@/ui/components/challan-chips";
 import { loadedLabels, loadingRows } from "@/ui/lib/loaded-shape";
@@ -670,16 +670,16 @@ function JobWorkSkeleton() {
 }
 
 function ChallansSkeleton() {
-  const dispatch = useAccess("challans").edit;
+  const challans = useAccess("challans");
   const jobWork = useAccess("job_work").edit;
-  const canEdit = dispatch || jobWork;
+  const canEdit = challans.edit || jobWork;
   const saved = useKeptView<string>(
     "/challans:list",
     loadedLabels(CHALLAN_CHIP_IN_USE)[0]?.id ?? "",
   );
   const chips = [
     ...(canEdit ? [{ id: "drafts", label: "Drafts" }] : []),
-    ...loadedLabels(CHALLAN_CHIPS_LIST),
+    ...startingChallanChips(challans.view),
   ];
   const active = chips.some(({ id }) => id === saved)
     ? saved
@@ -690,7 +690,7 @@ function ChallansSkeleton() {
     <RegisterPageSkeleton
       title="Challans"
       label="Loading challans…"
-      settings={dispatch ? "Challan settings" : undefined}
+      settings="Challan settings"
       action={canEdit ? "New challan" : undefined}
       toolbar={{
         title: "Challans",

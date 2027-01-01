@@ -182,49 +182,9 @@
   display: none;
 }
 
-/* Seamless full-width command input sitting snugly above the results with no
-   divider bar or focus stripe between them. */
-.command-palette-header {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-2-5);
+/* The results follow the search line with no divider between them. */
+.page-launcher .bare-search {
   padding: var(--space-3) var(--palette-inline) var(--space-1-5);
-}
-
-.command-palette-search-icon {
-  flex: none;
-  width: var(--icon-size);
-  height: var(--icon-size);
-  color: var(--muted-foreground);
-  pointer-events: none;
-  transition: color var(--duration-fast) var(--ease-out);
-}
-
-.command-palette-header:has(> .command-palette-input:focus-visible)
-  .command-palette-search-icon {
-  color: var(--primary);
-}
-
-.command-palette-input {
-  width: 100%;
-  min-width: 0;
-  flex: 1 1 auto;
-  min-height: calc(28px * var(--text-scale));
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  font-size: var(--text-body);
-  font-weight: 400;
-  line-height: var(--leading-body);
-  outline: none;
-  box-shadow: none;
-}
-
-.command-palette-input::placeholder {
-  color: var(--muted-foreground);
 }
 
 .command-palette-close-btn {

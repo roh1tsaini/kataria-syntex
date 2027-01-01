@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { TriangleAlert } from "lucide-react";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import "./challan-summary.css";
@@ -33,6 +33,7 @@ export function ChallanFoot({
   totals: ChallanTotals;
   children: ReactNode;
 }) {
+  const labelId = useId();
   const { packingTareKg, itemsKg, hasNegativeNet } = totals;
   const rows: { label: string; value: string; kg?: boolean; note?: string }[] =
     [
@@ -56,32 +57,40 @@ export function ChallanFoot({
   return (
     <div className="challan-foot">
       <div className="challan-foot-notes">{children}</div>
-      <section
-        className="challan-summary"
-        aria-label="Summary"
-        data-invalid={hasNegativeNet || undefined}
-      >
-        <dl aria-live="polite">
-          {rows.map((row) => (
-            <div key={row.label}>
-              <dt>
-                {row.label}
-                {row.note && (
-                  <span className="challan-summary-note">{row.note}</span>
-                )}
-              </dt>
-              <dd>
-                {row.value}
-                {row.kg && <span className="challan-summary-unit"> kg</span>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {hasNegativeNet && (
-          <p className="challan-summary-warning" role="status">
-            <TriangleAlert aria-hidden />A box has more tare than gross weight.
-          </p>
-        )}
+      <section className="challan-foot-totals" aria-labelledby={labelId}>
+        <p
+          id={labelId}
+          className="text-(length:--text-body) leading-snug font-medium"
+        >
+          Summary
+        </p>
+        <div
+          className="challan-summary"
+          data-invalid={hasNegativeNet || undefined}
+        >
+          <dl aria-live="polite">
+            {rows.map((row) => (
+              <div key={row.label}>
+                <dt>
+                  {row.label}
+                  {row.note && (
+                    <span className="challan-summary-note">{row.note}</span>
+                  )}
+                </dt>
+                <dd>
+                  {row.value}
+                  {row.kg && <span className="challan-summary-unit"> kg</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {hasNegativeNet && (
+            <p className="challan-summary-warning" role="status">
+              <TriangleAlert aria-hidden />A box has more tare than gross
+              weight.
+            </p>
+          )}
+        </div>
       </section>
     </div>
   );

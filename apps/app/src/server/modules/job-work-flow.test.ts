@@ -110,7 +110,7 @@ describe("sending", () => {
         id,
         challanDraftSaveSchema.parse({
           revision: id ? 1 : null,
-          fields: { companyId: "firm", challanType: "delivery" },
+          fields: { companyId: "firm", challanType: "delivery", remarks: "x" },
         }),
         "firm",
         operation,

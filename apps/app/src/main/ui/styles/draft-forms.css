@@ -169,12 +169,17 @@
    width and text size, while inputs keep the body type size. */
 /* Type and date hold one field each; the party pair takes the rest. */
 .receipt-details-grid.challan-header-grid {
-  grid-template-columns: minmax(0, 14rem) minmax(0, 11rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 16rem) minmax(0, 11rem) minmax(0, 1fr);
 }
 
-@container work-page (inline-size < 36rem) {
+/* Four fields need this much room before the party and address are too narrow
+   to read, so a smaller form puts that pair on its own row. */
+@container work-page (inline-size < 52rem) {
   .receipt-details-grid.challan-header-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .challan-header-grid > .party-address-pair {
+    grid-column: 1 / -1;
   }
 }
 
@@ -190,7 +195,11 @@
      PC windows instead of squeezing controls or breaking headers apart. */
   .entry-table.challan-entry-table thead th,
   .entry-table.challan-entry-table tbody tr > td {
-    padding-inline: var(--space-2);
+    padding-inline: var(--space-1-5);
+  }
+  .entry-table.challan-entry-table thead th:first-child,
+  .entry-table.challan-entry-table tbody tr > td:first-child {
+    padding-inline-start: var(--space-3);
   }
   .entry-table.challan-entry-table thead th {
     padding-block: var(--space-2);
@@ -219,6 +228,21 @@
     white-space: normal;
     flex-wrap: wrap;
     overflow-wrap: anywhere;
+  }
+  /* The arrow beside it has room of its own. */
+  .challan-entry-table td.entry-col-picker [data-slot="input-group-control"] {
+    padding-inline-end: 0;
+  }
+  /* Worked out, so plain text: only what can be typed in looks like a field. */
+  .challan-entry-table .entry-cell-derived:not([data-invalid]) {
+    border-color: transparent;
+    background: transparent;
+  }
+  /* A heading ends on the figures typed under it, inside their fields. */
+  .entry-table.challan-entry-table thead th.entry-th-num {
+    padding-inline-end: calc(
+      var(--space-1-5) + var(--space-2) + var(--border-w)
+    );
   }
   .challan-entry-table thead th.entry-th-actions,
   .challan-entry-table tbody tr > td.entry-cell-actions {

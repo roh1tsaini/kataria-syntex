@@ -806,7 +806,8 @@ export function computeOrderRowStage(
  * Delivery challan finish suggestion (contract Section 4):
  * - something still at a job worker for the row -> keep
  * - delivered at or above ordered -> finish
- * - all returns counted and delivered at or above good -> finish
+ * - all returns counted and delivered at or above good -> finish, or ask when
+ *   the order has no quantity, as more of it may still be wanted
  * - an uncounted return and delivered below sent -> ask
  * - otherwise keep
  */
@@ -838,18 +839,20 @@ export function suggestFinished(
     return "finish";
   }
   if (progress.hasReturn && progress.counted) {
+    const delivered =
+      progress.orderedCones || progress.orderedKg ? "finish" : "ask";
     if (
       progress.goodCones > 0 &&
       progress.deliveredCones >= progress.goodCones
     ) {
-      return "finish";
+      return delivered;
     }
     if (
       progress.goodCones === 0 &&
       progress.goodKg > 0 &&
       progress.deliveredKg >= progress.goodKg - KG_EPSILON
     ) {
-      return "finish";
+      return delivered;
     }
   }
   if (progress.hasReturn && !progress.counted) {

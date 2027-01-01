@@ -29,7 +29,7 @@ async function saveDelivery(
       fields: {
         companyId: COMPANY,
         challanType: "delivery",
-        typeId: "dc1",
+        typeId: "delivery",
         typeName: "Delivery Challan",
         date: "2026-12-26",
         partyId: "test-owner",

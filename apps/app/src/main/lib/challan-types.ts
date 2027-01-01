@@ -1,13 +1,15 @@
-/** The firm's challan types as forms read them, and the type last used. */
+/** The firm's challans as forms read them, and the one last used. */
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { listChallanTypes } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
+  challanTypeOf,
   numberAffixes,
   readOperationNumber,
   type ChallanType,
   type ChallanTypeSetting,
+  type FixedChallanId,
 } from "@kataria-syntex/shared/challan-core";
 import {
   financialYearDisplay,
@@ -60,47 +62,36 @@ export function useChallanTypeChoices(companyId: string | null, date: string) {
   return { query, types };
 }
 
-const lastKey = (companyId: string, use: ChallanType | "any") =>
-  `ks.challan-type.${companyId}.${use}`;
-const lastKindKey = (companyId: string) => `ks.challan-type-kind.${companyId}`;
+const lastKey = (companyId: string) => `ks.challan-type.${companyId}`;
 
-/** Remembered on this device only, so each person keeps their own habit. */
-export function rememberChallanType(
-  companyId: string,
-  type: Pick<ChallanTypeSetting, "id" | "challanType">,
-) {
+function lastTypeId(companyId: string): string | null {
   try {
-    localStorage.setItem(lastKey(companyId, "any"), type.id);
-    localStorage.setItem(lastKey(companyId, type.challanType), type.id);
-    localStorage.setItem(lastKindKey(companyId), type.challanType);
-  } catch {
-    // Without storage the first type opens instead.
-  }
-}
-
-/** The last challan kind used on this device, so a cold link opens its own frame. */
-export function preferredChallanKind(
-  companyId: string | null,
-  use: ChallanType | null,
-): ChallanType | null {
-  if (use) return use;
-  if (!companyId) return null;
-  try {
-    const raw = localStorage.getItem(lastKindKey(companyId));
-    if (raw === "job_work" || raw === "delivery" || raw === "custom")
-      return raw;
+    return localStorage.getItem(lastKey(companyId));
   } catch {
     return null;
   }
-  return null;
+}
+
+/** Remembered on this device only, so each person keeps their own habit. */
+export function rememberChallanType(companyId: string, typeId: string) {
+  try {
+    localStorage.setItem(lastKey(companyId), typeId);
+  } catch {
+    // Without storage Delivery Challan opens instead.
+  }
+}
+
+/** What the last challan made here does, so a cold link opens its own frame. */
+export function lastChallanKind(companyId: string | null): ChallanType | null {
+  const last = companyId && lastTypeId(companyId);
+  return last ? challanTypeOf(last) : null;
 }
 
 /** Reads the remembered challan type synchronously from already-cached lists. */
 export function cachedChallanType(
   account: string | null,
   companyId: string | null,
-  use: ChallanType | null,
-  preferredDate?: string,
+  use: FixedChallanId | null,
 ): ChallanTypeSetting | null {
   if (!account || !companyId) return null;
   const entries = appQueryClient.getQueriesData<{
@@ -108,11 +99,7 @@ export function cachedChallanType(
   }>({
     queryKey: ["operations", account, companyId, "challan", "types"],
   });
-  const dated = preferredDate
-    ? entries.find(([key]) => key[5] === preferredDate && key[1] === account)
-    : undefined;
-  const types = (dated ?? entries.find(([, data]) => data?.types.length))?.[1]
-    ?.types;
+  const types = entries.find(([, data]) => data?.types.length)?.[1]?.types;
   if (!types?.length) return null;
   return preferredChallanType(companyId, types, use);
 }
@@ -136,6 +123,7 @@ export function cachedNumberParts(challanNo: string): {
   });
   for (const [, data] of entries)
     for (const type of data?.types ?? []) {
+      if (!type.ready) continue;
       const number = readOperationNumber(challanNo, type.prefix, type.suffix);
       if (number !== null)
         return {
@@ -155,22 +143,16 @@ export function workFormForChallanType(
   return "challan";
 }
 
-/** The type last used for this kind of challan, else the first one added. */
+/** The fixed challan a task needs, else the one used last, else the first. */
 export function preferredChallanType(
   companyId: string,
   types: readonly ChallanTypeSetting[],
-  use: ChallanType | null,
+  use: FixedChallanId | null,
 ): ChallanTypeSetting | null {
-  const fitting = use
-    ? types.filter((type) => type.challanType === use)
-    : types;
-  let last: string | null = null;
-  try {
-    last = localStorage.getItem(lastKey(companyId, use ?? "any"));
-  } catch {
-    last = null;
-  }
-  return fitting.find((type) => type.id === last) ?? fitting[0] ?? null;
+  const wanted = use ?? lastTypeId(companyId);
+  return (
+    types.find((type) => type.id === wanted) ?? (use ? null : types[0]) ?? null
+  );
 }
 
 /** The financial year of a saved challan, only where its numbers restart. */

@@ -1,5 +1,5 @@
 /**
- * Electron main process: threads. desktop shell.
+ * Electron main process: threads desktop shell.
  *
  * Security posture (Electron best practices):
  * - contextIsolation always on, nodeIntegration off, sandboxed preload
@@ -432,7 +432,7 @@ function showMainWindow(): void {
 
 function createTray(): void {
   if (tray) return;
-  tray = new Tray(join(APP_ROOT, "resources", "icon.png"));
+  tray = new Tray(join(APP_ROOT, "resources", "tray.png"));
   tray.setToolTip(APP_BRAND.name);
   tray.setContextMenu(
     Menu.buildFromTemplate([

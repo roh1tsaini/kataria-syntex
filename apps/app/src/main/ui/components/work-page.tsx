@@ -61,8 +61,8 @@ type WorkPageProps = {
   /** A saved record to read. On a PC its window can be expanded to a full page
    *  and collapsed again; forms, settings and errors leave this out. */
   view?: boolean;
-  /** `paper` is a record shown as its PDF: a larger window of one fixed height,
-   *  and content that fills it and scrolls by itself (`pdf-page.css`). */
+  /** `paper` is a record shown as its PDF: a whole page whose content fills the
+   *  work area and scrolls by itself (`pdf-page.css`). */
   frame?: WorkFrame;
 };
 
@@ -107,7 +107,7 @@ export function WorkPage({ view = false, ...props }: WorkPageProps) {
             }),
         }
       : undefined;
-  const { titleNumber: _pageOnly, ...windowProps } = props;
+  const { titleNumber: _number, frame: _frame, ...windowProps } = props;
   return presentation === "window" ? (
     <WorkWindow {...windowProps} size={size} />
   ) : (

@@ -21,7 +21,7 @@ const MODULES: readonly McpModule[] = [mastersModule];
 const TOOLS = MODULES.flatMap((module) => module.tools);
 const PROMPTS = MODULES.flatMap((module) => module.prompts);
 
-const INSTRUCTIONS = `threads. is the live stock and order app of a yarn trading and dyeing business. People work from this data all day.
+const INSTRUCTIONS = `threads is the live stock and order app of a yarn trading and dyeing business. People work from this data all day.
 
 You can reach only:
 ${MODULES.map((module) => `- ${module.guide}`).join("\n")}
@@ -38,7 +38,7 @@ Rules
 
 const SERVER = {
   name: "threads",
-  title: "threads.",
+  title: "threads",
   version: APP_VERSION,
 };
 const PREFIX = "io.modelcontextprotocol/";

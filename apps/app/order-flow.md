@@ -19,15 +19,15 @@ flowchart LR
 ### Orders
 
 - One order is one yarn for one party, like one task: 100 cones of Red is ORD-1 and 100 cones of Yellow is ORD-2. Orders are never grouped.
-- Several orders are entered together, one line each, and every line gets its own number.
+- Several orders of one party are entered together, one row each. Every row is a separate order with its own number, and nothing shows that they were entered together.
 - Order numbers are set up the way challan numbers are. Orders are never printed, so they have no name and no terms.
 - Parties do not need the exact count. The good cones are sent, even if that is a little less than ordered.
 - A Job Work Challan can be made directly from an order, by right-click for example. It records the order as sent and updates its progress.
 - The job worker is chosen on the order.
 - Every order has a party. Yarn we dye without a customer order goes straight to Job Work, with no order.
 - The delivery address is chosen on the order, from the party's saved addresses.
-- Quantity can be cones, kg or both. Cones matter most, because dyeing batches are fixed by cone count, for example 80 or 100 depending on the job worker. Kg from customers is often rough.
-- An order is finished when nothing is left to deliver, even if the count is a little short. It can be reopened.
+- Quantity can be cones, kg, both or neither. Cones matter most, because dyeing batches are fixed by cone count, for example 80 or 100 depending on the job worker. Kg from customers is often rough.
+- An order is finished when nothing is left to deliver, even if the count is a little short. Without a quantity, a person marks it finished. It can be reopened.
 - An order is closed when the Delivery Challan is made. Automatic or manual closing is decided later.
 
 ### Job Work
@@ -99,7 +99,7 @@ flowchart LR
 
 ## Agreed from the sample screens
 
-- **Making a Job Work Challan:** tick orders, then Send. The app fills in job worker, color, denier, cones, lot and box numbers. Only weights are typed. Add box copies the last box's cones.
+- **Making a Job Work Challan:** tick orders, then Send. The app fills in job worker, color, denier, cones, lot and box numbers. Only weights are typed. Add row copies the last box's cones.
 - **Re-dyeing:** rejected cones show in one list inside Job Work. Tick them and the normal send form opens. They become a new lot. A reject can be removed from the list, for example when sold as scrap.
 
 ## Build order

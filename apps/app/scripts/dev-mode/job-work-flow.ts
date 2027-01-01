@@ -2,6 +2,7 @@
  * Dev mode's Job Work and order rows, kept in memory by the rules of
  * apps/app/src/server/modules/job-work-flow.ts.
  */
+import { newRecordId } from "@kataria-syntex/shared/record-id";
 import { Hono, type Context } from "hono";
 import { object } from "zod";
 import {
@@ -300,7 +301,7 @@ export function createDevJobWorkFlow(
       }
     }
 
-    const recordId = id ?? crypto.randomUUID();
+    const recordId = id ?? newRecordId();
     const now = new Date().toISOString();
     const existingLots = previous
       ? [...lots.values()].filter(
@@ -333,8 +334,7 @@ export function createDevJobWorkFlow(
     // Check typed + auto numbers and validate allocations.
     const savedLots: JobWorkLotRecord[] = [];
     for (const lot of fields.lots) {
-      const lotId =
-        lot.id && existingById.has(lot.id) ? lot.id : crypto.randomUUID();
+      const lotId = lot.id && existingById.has(lot.id) ? lot.id : newRecordId();
       if (lot.colorId) {
         const col = data.masters.find(
           (m) => m.kind === "color" && m.id === lot.colorId,
@@ -503,7 +503,7 @@ export function createDevJobWorkFlow(
     );
     const saved: DevReturn = {
       ...fields,
-      id: crypto.randomUUID(),
+      id: newRecordId(),
       lotId,
       companyId,
       createdBy: data.user.id,

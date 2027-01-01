@@ -206,7 +206,7 @@ test("wide company and page controls remain visible while scrolling", async ({
   await expect(sidebarContent).toBeVisible();
   await expect(company).toBeVisible();
   await expect(company).toHaveAccessibleName(/^Company: /);
-  await expect(sidebar.locator(".shell-brand-wordmark")).toBeVisible();
+  await expect(sidebar.locator(".threads-mark")).toHaveCSS("opacity", "1");
   await expect(sidebar.locator(".shell-search-trigger")).toBeVisible();
   const open = sidebar.getByRole("button", { name: "Open sidebar" });
   await expect(open).toBeVisible();
@@ -218,6 +218,12 @@ test("wide company and page controls remain visible while scrolling", async ({
   await expect(sidebarContent).toBeVisible();
   await expect(company).toBeVisible();
   await expect(company.locator(".company-switcher-label")).toBeVisible();
+  // The wordmark, the group headings and the row icons share one left line.
+  const left = async (selector: string) =>
+    (await sidebar.locator(selector).first().boundingBox())?.x ?? -1;
+  const line = await left(".threads-wordmark");
+  expect(await left(".shell-section-label")).toBeCloseTo(line, 0);
+  expect(await left(".shell-nav-link svg")).toBeCloseTo(line, 0);
 });
 
 test("phone settings use the open section title and clear it on Back", async ({
@@ -311,11 +317,11 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
 }) => {
   test.skip(!isMobile, "Phone header title");
   await page.setViewportSize({ width: 320, height: 600 });
-  await page.goto("/challans?task=type-edit:jw1");
+  await page.goto("/challans?task=type-edit:job_work");
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "Job Work Challan / Edit",
+      name: "Job Work Delivery Challan / Edit",
     }),
   ).toHaveCount(1);
   await page.evaluate(() => {
@@ -325,7 +331,7 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   const topic = bar.locator(".shell-page-topic");
   const label = topic.locator(".shell-page-topic-title");
   await expect(topic).toHaveText(
-    /^Challans\s\/\sChallan settings\s*Job Work Challan\s\/\sEdit$/,
+    /^Challans\s\/\sChallan settings\s*Job Work Delivery Challan\s\/\sEdit$/,
   );
   expect(
     await label.evaluate(

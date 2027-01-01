@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { PencilLine, Printer, Trash } from "lucide-react";
+import { PencilLine, Printer } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
@@ -16,7 +16,6 @@ import {
   ChallanPaneSwitch,
   type ChallanPane,
 } from "@/ui/components/challan-pane-switch";
-import { MoreMenu } from "@/ui/components/more-menu";
 import { PdfPage } from "@/ui/components/pdf-page";
 import { Button } from "@/ui/components/ui/button";
 
@@ -128,23 +127,21 @@ export function ChallanPaperPage({
       }
       shareTargets={pdfShareTargets()}
       busy={busy}
-      more={
-        <MoreMenu
-          label={moreLabel}
-          items={[
-            {
-              id: "print-triplicate",
-              label: "Print 3 copies",
-              icon: Printer,
-              disabled: busy !== null,
-              onSelect: () =>
-                void during("print", () =>
-                  printPaper(() => challanPaper(record, { triplicate: true })),
-                ),
-            },
-          ]}
-        />
-      }
+      menu={{
+        label: moreLabel,
+        items: [
+          {
+            id: "print-triplicate",
+            label: "Print 3 copies",
+            icon: Printer,
+            disabled: busy !== null,
+            onSelect: () =>
+              void during("print", () =>
+                printPaper(() => challanPaper(record, { triplicate: true })),
+              ),
+          },
+        ],
+      }}
       primary={
         edit && (
           <Button
@@ -157,18 +154,7 @@ export function ChallanPaperPage({
           </Button>
         )
       }
-      danger={
-        remove && (
-          <Button
-            variant="destructive-outline"
-            disabled={!remove.onClick}
-            onClick={remove.onClick}
-          >
-            <Trash aria-hidden />
-            {remove.label}
-          </Button>
-        )
-      }
+      remove={remove}
       switcher={
         details && <ChallanPaneSwitch value={pane} onChange={setPane} />
       }

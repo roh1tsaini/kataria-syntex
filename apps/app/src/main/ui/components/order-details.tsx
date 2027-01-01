@@ -47,8 +47,7 @@ import {
   emptyOrderRowProgress,
   orderRowHeadline,
   orderRowPrimaryAction,
-  orderRowStageLabel,
-  orderRowStageTone,
+  orderRowStageBadge,
 } from "./order-board/order-row-helpers";
 import { primaryAllowed } from "./order-board/order-row-menu";
 import { OrderHistoryTable } from "./order-history/order-history";
@@ -249,6 +248,7 @@ export function OrderDetailsPage({
 
   const needs = orderRowNeeds(freshOrder.status, progress);
   const hasNextStep = needs.toSend || needs.atWorker || needs.ready;
+  const stageBadge = orderRowStageBadge(stage, progress);
   const primaryStep = orderRowPrimaryAction(stage);
   const canPrimaryStep =
     isOpen &&
@@ -427,15 +427,13 @@ export function OrderDetailsPage({
         <Badge
           variant={
             isOpen
-              ? orderRowStageTone(stage)
+              ? stageBadge.tone
               : orderStatusBadgeVariant(freshOrder.status)
           }
           data-status={freshOrder.status}
           data-stage={isOpen ? stage : undefined}
         >
-          {isOpen
-            ? orderRowStageLabel(stage)
-            : orderStatusLabel(freshOrder.status)}
+          {isOpen ? stageBadge.label : orderStatusLabel(freshOrder.status)}
         </Badge>
       ),
     },

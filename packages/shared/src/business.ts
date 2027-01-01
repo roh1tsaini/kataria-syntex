@@ -26,13 +26,13 @@ export const COMPANY_DETAILS: FirmDetails = {
 
 /**
  * The app's own brand, distinct from the firm above: the app name and the
- * lowercase Comfortaa wordmark the shells paint (`threads.`). A plain constant
+ * lowercase name its wordmark reads (`threads`). A plain constant
  * with no schema, so the shared package stays side-effect free and every shell
  * reads one spelling.
  */
 export const APP_BRAND = {
-  name: "threads.",
-  wordmark: "threads.",
+  name: "threads",
+  wordmark: "threads",
 } as const;
 
 export type Company = {

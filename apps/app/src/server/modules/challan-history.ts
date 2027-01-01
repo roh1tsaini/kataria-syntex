@@ -4,9 +4,8 @@ import type {
   ChallanTypeSave,
 } from "@kataria-syntex/shared/challan";
 import {
-  CHALLAN_TYPE_LABELS,
   PACK_TYPE_LABELS,
-  type ChallanType,
+  challanTypeTitle,
 } from "@kataria-syntex/shared/challan-core";
 import {
   historyChanges,
@@ -107,7 +106,6 @@ export function challanChanges(
 
 type TypeFields = Pick<ChallanTypeSave, "name" | "prefix" | "suffix"> & {
   id: string;
-  challanType: string;
   terms: string | null;
   resetOnFinancialYear: boolean | number;
   nextNumber?: number;
@@ -115,7 +113,6 @@ type TypeFields = Pick<ChallanTypeSave, "name" | "prefix" | "suffix"> & {
 
 const typeFields = (type: TypeFields): HistoryFields => ({
   Name: type.name,
-  Type: CHALLAN_TYPE_LABELS[type.challanType as ChallanType],
   Prefix: type.prefix,
   Suffix: type.suffix,
   "Restart each financial year": type.resetOnFinancialYear ? "Yes" : "No",
@@ -134,7 +131,7 @@ export function challanTypeHistory(
     action,
     entityId: type.id,
     companyId,
-    title: `${type.name} challan type`,
+    title: challanTypeTitle(type),
     changes: previous
       ? historyChanges(typeFields(previous), typeFields(type))
       : undefined,

@@ -2,23 +2,19 @@ import { Suspense, useState } from "react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { ChallanTypeSetting } from "@kataria-syntex/shared/challan-core";
 import {
-  preferredChallanKind,
+  lastChallanKind,
   preferredChallanType,
   useChallanTypeChoices,
   workFormForChallanType,
 } from "@/lib/challan-types";
 import { lazyRoute } from "@/lib/lazy-route";
-import { useAccess } from "@/ui/hooks/use-access";
 import type { ChallanHandoff } from "@/ui/lib/challan-handoff";
 import { JobWorkForm } from "./job-lots/job-work-layers";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
 import { todayIso } from "@/ui/lib/date-iso";
 import { LazyLoadBoundary } from "./ui/lazy-boundary";
-import {
-  ChallanTypeFormSkeleton,
-  FormLayerSkeleton,
-} from "./work-layer-skeleton";
+import { FormLayerSkeleton } from "./work-layer-skeleton";
 import { WorkPage } from "./work-page";
 
 export const ChallanForm = lazyRoute(() =>
@@ -45,10 +41,16 @@ export const ChallanTypeForm = lazyRoute(() =>
   })),
 );
 
+const ChallanSetupDialog = lazyRoute(() =>
+  import("./challan-settings-form").then((module) => ({
+    default: module.ChallanSetupDialog,
+  })),
+);
+
 /**
- * One New challan for every type. It opens on the type last used, and picking
- * another type in the form swaps to the form that type needs. A firm with no
- * fitting type sets one up first, right here.
+ * One New challan for every kind. It opens on the one used last, and picking
+ * another in the form swaps to the form that one needs. A fixed challan nobody
+ * has set up yet asks for its settings first, over the form it is about to open.
  */
 export function NewChallan({
   companyId,
@@ -64,7 +66,6 @@ export function NewChallan({
   onPrintSaved: (id: string) => void;
 }) {
   const { query, types } = useChallanTypeChoices(companyId, todayIso());
-  const canSetUp = useAccess("challans").edit;
   const [pickedId, setPickedId] = useState<string | null>(null);
   // Held for the form's whole life: a refetch must not swap the form away.
   const [opened, setOpened] = useState<ChallanTypeSetting | null>(null);
@@ -75,15 +76,16 @@ export function NewChallan({
     (pickedId ? types.find((row) => row.id === pickedId) : null) ??
     opened ??
     preferredChallanType(companyId, types, use);
-  if (type && opened?.id !== type.id) setOpened(type);
+  if (type?.ready && opened?.id !== type.id) setOpened(type);
 
   const loading = (
     <FormLayerSkeleton
       form={workFormForChallanType(
-        type?.challanType ?? use ?? preferredChallanKind(companyId, use),
+        type?.challanType ?? use ?? lastChallanKind(companyId),
       )}
       title="New challan"
-      nextNumber={type?.nextChallanNo}
+      nextNumber={type?.nextChallanNo || undefined}
+      filled={linked}
       onBack={onBack}
     />
   );
@@ -106,31 +108,26 @@ export function NewChallan({
     if (query.isPending || query.isPlaceholderData) return loading;
     if (query.isError)
       return failed(
-        friendlyError(query.error, "Could not load challan types."),
+        friendlyError(query.error, "Could not load the challan settings."),
         () => void query.refetch(),
       );
-    if (!canSetUp)
-      return failed(
-        "No challan type is set up yet. Ask someone who can edit Challans to add one.",
-      );
+    return failed("You do not have access to make this challan.");
+  }
+  if (!type.ready)
     return (
       <LazyLoadBoundary
         fallback={failed("This page could not load. Close it and try again.")}
       >
-        <Suspense
-          fallback={<ChallanTypeFormSkeleton first use={use} onBack={onBack} />}
-        >
-          <ChallanTypeForm
+        {loading}
+        <Suspense fallback={null}>
+          <ChallanSetupDialog
             companyId={companyId}
-            first
-            use={use}
-            onBack={onBack}
-            onSaved={setPickedId}
+            type={type}
+            onCancel={onBack}
           />
         </Suspense>
       </LazyLoadBoundary>
     );
-  }
 
   // Orders and rejected cones only fit the kind of challan they came for.
   const onSwitchType = linked ? undefined : setPickedId;

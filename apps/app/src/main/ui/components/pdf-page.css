@@ -1,6 +1,5 @@
-/* A record view that holds a sheet of paper (`frame="paper"` on `WorkPage`).
-   The paper area fills it and scrolls by itself, so the title and the buttons
-   stay in view. */
+/* A page that holds a sheet of paper (`frame="paper"` on `WorkPage`). The paper
+   area fills it and scrolls by itself, so the heading stays in view. */
 .pdf-page {
   display: flex;
   min-width: 0;
@@ -39,49 +38,67 @@
   padding: var(--overlay-padding);
   scrollbar-width: thin;
 }
-/* Delete belongs to the details, not under the paper. */
-.pdf-page[data-pane="paper"] ~ .record-danger-page {
-  display: none;
-}
-.pdf-page ~ .record-danger-page {
-  flex: none;
-  padding-block-start: var(--space-3);
-}
 .pdf-page-details > * {
+  width: 100%;
+  max-width: var(--content-max);
   flex: none;
+  margin-inline: auto;
 }
 
-/* A whole A5 sheet at its real size, clear of the switch and the controls. */
-.work-window[data-work-frame="paper"] {
-  --form-dialog-w: 864px;
-  --form-dialog-max-h: 53rem;
-  height: var(--form-dialog-max-h);
-}
-.work-window[data-work-frame="paper"] .work-window-body {
-  gap: 0;
-  overflow: hidden;
-  padding: 0;
-}
-
-/* A whole page: from its heading to the end of the window. */
-.work-page[data-work-frame="paper"] .work-page-body {
-  min-height: 0;
-  flex: 1 1 auto;
-  gap: 0;
-}
 @media (width >= 768px) {
+  /* Only the paper scrolls, so the work area keeps no room for a scrollbar. */
+  .shell-scroll[data-paper-page] {
+    scrollbar-gutter: auto;
+  }
+  .shell-scroll[data-paper-page] .shell-page-frame {
+    overflow-x: visible;
+  }
+  /* A slim heading over the paper, both to the edges of the work area and on
+     one shared inset. Every other pixel belongs to the paper. */
   .work-page[data-work-frame="paper"] {
-    height: calc(
-      100dvh - var(--app-bar-h) - var(--border-w) - var(--page-top-gap) -
-        max(var(--space-8), var(--safe-area-inset-bottom))
-    );
+    max-width: none;
+    height: calc(100dvh - var(--app-bar-h) - var(--border-w));
+    gap: 0;
+    margin-block: calc(-1 * var(--page-top-gap))
+      calc(-1 * max(var(--space-8), var(--safe-area-inset-bottom)));
+  }
+  .work-page[data-work-frame="paper"]
+    .work-page-heading[data-work-page-actions="true"] {
+    flex: none;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: var(--space-3) var(--paper-inset);
+  }
+  .work-page[data-work-frame="paper"]
+    .work-page-heading[data-work-page-actions="true"]::after {
+    inset-inline: 0;
+  }
+  .work-page[data-work-frame="paper"] .work-page-body {
+    min-height: 0;
+    flex: 1 1 auto;
+    gap: 0;
   }
   .work-page[data-work-frame="paper"] .pdf-page {
-    overflow: hidden;
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-surface);
+    margin-inline: calc(-1 * var(--gutter));
+  }
+  .work-page[data-work-frame="paper"] .work-page-actions > .segmented-choice {
+    flex: none;
+    margin-inline-end: var(--space-2);
+  }
+  /* The details start on the heading's own left edge, and end on its right one
+     or at the widest that is still read with ease. */
+  .pdf-page-pane {
+    container: pdf-pane / inline-size;
+  }
+  .pdf-page-details {
+    padding: var(--space-group) 0;
+  }
+  .pdf-page-details > * {
+    width: min(100cqi - 2 * var(--paper-inset), var(--content-max-wide));
+    max-width: none;
+    margin-inline: var(--paper-inset) 0;
   }
 }
+
 @media (width < 768px) {
   /* Exactly the sheet under the header, so only the paper scrolls. */
   .work-page[data-work-frame="paper"] {
@@ -94,10 +111,16 @@
         max(var(--space-7), var(--safe-area-inset-bottom))
     );
   }
-  .work-page[data-work-frame="paper"] .work-page-actions::after {
-    content: none;
+  .work-page[data-work-frame="paper"] .work-page-body {
+    min-height: 0;
+    gap: 0;
   }
-  /* More, Print, Share and the main button share one line. */
+  /* More, Print, Share and the main button share one line. The query below
+     counts in this text size, so it follows the setting. */
+  .work-page[data-work-frame="paper"] .work-page-actions {
+    container: pdf-actions / inline-size;
+    font-size: var(--text-body);
+  }
   .work-page[data-work-frame="paper"]
     .work-page-actions
     > [data-slot="button"]:not([data-shape="circle"]) {
@@ -108,5 +131,24 @@
     margin: calc(-1 * var(--gutter))
       calc(-1 * max(var(--gutter), var(--safe-area-inset-right))) 0
       calc(-1 * max(var(--gutter), var(--safe-area-inset-left)));
+  }
+}
+/* No room for four labels: Print and Share keep their icons, and their names for
+   screen readers. */
+@container pdf-actions (inline-size < 23.5em) {
+  .work-page[data-work-frame="paper"]
+    .work-page-actions
+    > .pdf-action[data-slot="button"]:not([data-shape="circle"]) {
+    min-inline-size: var(--control-h);
+    flex: 0 0 var(--control-h);
+    padding-inline: 0;
+  }
+  .pdf-action .pdf-action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

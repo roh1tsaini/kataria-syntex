@@ -1,3 +1,4 @@
+import { newRecordId } from "@kataria-syntex/shared/record-id";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -43,6 +44,7 @@ import {
 } from "../../src/server/modules/recycle-bin-rules.ts";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { canEdit, canView } from "@kataria-syntex/shared/access";
+import { isFixedChallan } from "@kataria-syntex/shared/challan-core";
 import type { DevChallanTypes, DevPrintedChallan } from "./challan-types.ts";
 import type { DevRecords } from "./records.ts";
 import { createDevSaves } from "./save-once.ts";
@@ -276,7 +278,7 @@ export function devOperationRegisters(
       record: seed.record,
       deletedAt: null,
     });
-    types.rememberPrinted(seed.record.typeId, seed.record);
+    types.rememberPrinted(seed.record);
   }
   app.onError((error, c) => {
     if (error instanceof RegisterError) {
@@ -611,12 +613,13 @@ export function devOperationRegisters(
     const parsed = challanTypeSaveSchema.safeParse(
       await c.req.json<unknown>().catch(() => null),
     );
-    if (!parsed.success || (c.req.method === "POST") !== (id === null))
+    const first = c.req.method === "POST";
+    if (!parsed.success || (first ? id !== null && !isFixedChallan(id) : !id))
       return c.json({ error: "invalid_request" }, 400);
     const company = parsed.data.companyId;
     if (!data.companies.some((row) => row.id === company))
       return c.json({ error: "not_found" }, 404);
-    return c.json(types.save(parsed.data, id), id ? 200 : 201);
+    return c.json(types.save(parsed.data, id, first), first ? 201 : 200);
   });
 
   app.get(`${path}/types/:id/number`, (c) => {
@@ -685,7 +688,7 @@ export function devOperationRegisters(
       kind,
       { pathId, input },
       () => {
-        const id = pathId ?? crypto.randomUUID();
+        const id = pathId ?? newRecordId();
         const existing = pathId ? records.get(pathId) : undefined;
         if (
           pathId &&
@@ -739,7 +742,7 @@ export function devOperationRegisters(
             : new Set(),
         });
         if (previous && previous.typeId !== fields.typeId)
-          throw new RegisterError("operation_challan_reason_required", 400);
+          throw new RegisterError("challan_type_fixed", 400);
         const numbered = types.claim({
           company: fields.companyId,
           recordId: id,

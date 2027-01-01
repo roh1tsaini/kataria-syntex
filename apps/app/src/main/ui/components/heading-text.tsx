@@ -78,7 +78,9 @@ export function NumberHeading({
   );
   return (
     <>
-      {number.part === "head" ? control : head}
+      <span className="heading-name">
+        {number.part === "head" ? control : head}
+      </span>
       {which && (
         <span className="heading-which">
           {SLASH}
@@ -95,7 +97,7 @@ export function HeadingText({ text }: { text: string }) {
   if (at < 0) return text;
   return (
     <>
-      {text.slice(0, at)}
+      <span className="heading-name">{text.slice(0, at)}</span>
       <span className="heading-which">{text.slice(at)}</span>
     </>
   );

@@ -1,9 +1,14 @@
 /** Dev mode's challan types and their numbers, by the server's rules. */
 import { indiaToday } from "@kataria-syntex/shared/india-time";
 import {
+  FIXED_CHALLAN_NAMES,
+  challanTypeOf,
   firstFreeNumber,
   formatOperationNumber,
+  isChallanNameTaken,
+  isFixedChallan,
   readOperationNumber,
+  withFixedChallans,
   type ChallanNumberCheck,
   type ChallanNumberHolder,
   type ChallanType,
@@ -21,7 +26,7 @@ import {
 
 export type DevChallanType = Omit<
   ChallanTypeSetting,
-  "nextNumber" | "nextChallanNo"
+  "challanType" | "nextNumber" | "nextChallanNo" | "ready"
 > & { companyId: string };
 
 /** One numbered challan. It holds its number while it is in the Recycle bin. */
@@ -42,11 +47,21 @@ export function createDevChallanTypes(
   /** Every challan of a firm that still holds its number. */
   printed: (company: string) => readonly DevPrintedChallan[] = () => [],
 ) {
-  const types = new Map(seeds.map((type) => [type.id, { ...type }]));
+  // Every firm has its own `delivery` and `job_work`, so the firm is in the key.
+  const typeKey = (company: string, id: string) => `${company}|${id}`;
+  const load = (from: readonly DevChallanType[]) =>
+    from.map((type): [string, DevChallanType] => [
+      typeKey(type.companyId, type.id),
+      { ...type },
+    ]);
+  const types = new Map(load(seeds));
   const numbers = new Map<string, number>();
-  const key = (typeId: string, year: string) => `${typeId}|${year}`;
+  const key = (company: string, typeId: string, year: string) =>
+    `${typeKey(company, typeId)}|${year}`;
   const counter = (type: DevChallanType, date: string) =>
-    numbers.get(key(type.id, yearOf(type.resetOnFinancialYear, date))) ?? 1;
+    numbers.get(
+      key(type.companyId, type.id, yearOf(type.resetOnFinancialYear, date)),
+    ) ?? 1;
   const taken = (type: DevChallanType, date: string) =>
     printed(type.companyId).flatMap((row) => {
       if (row.typeId !== type.id) return [];
@@ -103,47 +118,49 @@ export function createDevChallanTypes(
     };
   }
 
-  function owned(company: string, id: string) {
-    const type = types.get(id);
-    return type?.companyId === company ? type : null;
-  }
+  const owned = (company: string, id: string) =>
+    types.get(typeKey(company, id)) ?? null;
 
   function list(company: string, date = indiaToday()): ChallanTypeSetting[] {
-    return [...types.values()]
-      .filter((type) => type.companyId === company)
-      .map(({ companyId: _companyId, ...type }) => {
-        const nextNumber = next({ ...type, companyId: company }, date);
-        return {
-          ...type,
-          nextNumber,
-          nextChallanNo: formatOperationNumber(
-            type.prefix,
+    return withFixedChallans(
+      [...types.values()]
+        .filter((type) => type.companyId === company)
+        .map(({ companyId: _companyId, ...type }) => {
+          const nextNumber = next({ ...type, companyId: company }, date);
+          return {
+            ...type,
+            challanType: challanTypeOf(type.id),
             nextNumber,
-            type.suffix,
-          ),
-        };
-      });
+            nextChallanNo: formatOperationNumber(
+              type.prefix,
+              nextNumber,
+              type.suffix,
+            ),
+            ready: true,
+          };
+        }),
+    );
   }
 
-  function save(input: ChallanTypeSave, id: string | null) {
+  function save(input: ChallanTypeSave, id: string | null, first: boolean) {
     const company = input.companyId;
     const old = id ? owned(company, id) : null;
-    if (id && !old) throw new RegisterError("not_found", 404);
-    if (old && old.challanType !== input.challanType)
-      throw new RegisterError("invalid_request", 400);
-    const name = input.name.toLowerCase();
-    if (
-      [...types.values()].some(
-        (type) =>
-          type !== old &&
-          type.companyId === company &&
-          type.name.toLowerCase() === name,
+    if (old && first) throw new RegisterError("challan_type_ready");
+    if (!old && !first) throw new RegisterError("not_found", 404);
+    const typeId = id ?? crypto.randomUUID().replaceAll("-", "").slice(-16);
+    if (isFixedChallan(typeId)) {
+      if (input.name !== FIXED_CHALLAN_NAMES[typeId])
+        throw new RegisterError("invalid_request", 400);
+    } else if (
+      isChallanNameTaken(
+        input.name,
+        [...types.values()].flatMap((type) =>
+          type !== old && type.companyId === company ? [type.name] : [],
+        ),
       )
     )
       throw new RegisterError("challan_type_taken");
     const { nextNumber, ...fields } = input;
-    const typeId =
-      old?.id ?? crypto.randomUUID().replaceAll("-", "").slice(-16);
     const type: DevChallanType = { ...fields, id: typeId };
     const start = nextNumber ?? 1;
     const year = financialYearKey(indiaToday());
@@ -157,24 +174,25 @@ export function createDevChallanTypes(
           used.some((number) => number >= counter(type, indiaToday()))
     )
       throw new RegisterError("challan_number_used");
-    types.set(typeId, type);
+    types.set(typeKey(company, typeId), type);
     if (!old || nextNumber !== undefined) {
-      numbers.set(key(typeId, ""), start);
-      numbers.set(key(typeId, year), start);
+      numbers.set(key(company, typeId, ""), start);
+      numbers.set(key(company, typeId, year), start);
     }
     return { id: typeId };
   }
 
   function remove(company: string, id: string) {
-    if (!owned(company, id)) throw new RegisterError("not_found", 404);
-    types.delete(id);
+    if (isFixedChallan(id)) throw new RegisterError("invalid_request", 400);
+    if (!types.delete(typeKey(company, id)))
+      throw new RegisterError("not_found", 404);
     for (const held of [...numbers.keys()])
-      if (held.startsWith(`${id}|`)) numbers.delete(held);
+      if (held.startsWith(key(company, id, ""))) numbers.delete(held);
   }
 
-  function remember(typeId: string, number: number, date: string) {
+  function remember(type: DevChallanType, number: number, date: string) {
     for (const year of ["", financialYearKey(date)]) {
-      const held = key(typeId, year);
+      const held = key(type.companyId, type.id, year);
       numbers.set(held, Math.max(numbers.get(held) ?? 1, number + 1));
     }
   }
@@ -199,7 +217,7 @@ export function createDevChallanTypes(
     const type = owned(input.company, typeId);
     if (keep && !typed && (sameYear || !type)) return keep;
     if (!type) throw new RegisterError("challan_type_missing");
-    if (type.challanType !== input.challanType)
+    if (challanTypeOf(typeId) !== input.challanType)
       throw new RegisterError("invalid_request", 400);
     const own = previous
       ? readOperationNumber(previous.challanNo, type.prefix, type.suffix)
@@ -218,10 +236,10 @@ export function createDevChallanTypes(
       typeName: previous?.typeName || type.name,
       challanNo: formatOperationNumber(type.prefix, number, type.suffix),
       commit: () => {
-        if (!typed || typed.continues) return remember(typeId, number, date);
+        if (!typed || typed.continues) return remember(type, number, date);
         // Typing the very number that is next is the same as leaving it alone.
         for (const year of ["", financialYearKey(date)]) {
-          const held = key(typeId, year);
+          const held = key(type.companyId, typeId, year);
           if (numbers.get(held) === number) numbers.set(held, number + 1);
         }
       },
@@ -229,18 +247,20 @@ export function createDevChallanTypes(
   }
 
   /** Moves a type's counter past a challan loaded with its number. */
-  function rememberPrinted(
-    typeId: string,
-    printed: { challanNo: string | null; date: string },
-  ) {
-    const type = types.get(typeId);
+  function rememberPrinted(printed: {
+    companyId: string;
+    typeId: string;
+    challanNo: string | null;
+    date: string;
+  }) {
+    const type = owned(printed.companyId, printed.typeId);
     if (!type) return;
     const number = readOperationNumber(
       printed.challanNo ?? "",
       type.prefix,
       type.suffix,
     );
-    if (number !== null) remember(typeId, number, printed.date);
+    if (number !== null) remember(type, number, printed.date);
   }
 
   return {
@@ -259,7 +279,8 @@ export function createDevChallanTypes(
       numbers: Readonly<Record<string, number>>;
     }) {
       types.clear();
-      for (const type of state.challanTypes) types.set(type.id, { ...type });
+      for (const [held, type] of load(state.challanTypes))
+        types.set(held, type);
       numbers.clear();
       for (const [held, value] of Object.entries(state.numbers))
         if (Number.isSafeInteger(value) && value >= 1) numbers.set(held, value);

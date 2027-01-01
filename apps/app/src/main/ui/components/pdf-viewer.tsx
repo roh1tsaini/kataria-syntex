@@ -31,12 +31,12 @@ type Opened = {
 };
 
 /**
- * The PDF opened last, and how many viewers show it. Expanding a window to a
- * page builds a new viewer for the same bytes: it takes this one over, pictures
- * included, so the paper never goes blank on the way.
+ * The PDF opened last, and how many viewers show it. React can take a viewer's
+ * effects away and bring them back at once, so a PDF is not closed the moment
+ * its last viewer leaves.
  */
 let recent: { opened: Opened; viewers: number; timer: number } | null = null;
-/** How long a PDF without a viewer waits for the next one. */
+/** How long a PDF without a viewer stays open. */
 const KEEP_MS = 1000;
 
 function close(opened: Opened) {
@@ -96,9 +96,7 @@ export function PdfViewer({
   const bytes = file?.bytes ?? null;
   const fileName = file?.fileName ?? "";
 
-  const [opened, setOpened] = useState<Opened | null>(() =>
-    recent && recent.opened.bytes === bytes ? recent.opened : null,
-  );
+  const [opened, setOpened] = useState<Opened | null>(null);
   const [failed, setFailed] = useState<Uint8Array | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [trying, setTrying] = useState(false);

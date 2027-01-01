@@ -26,43 +26,22 @@
 @media (width >= 768px) {
   .toast-region {
     --toast-close-size: 24px;
-    /* Wide: just under the tab row, clear of every tab and native window
-       button, and above a list page's main button. */
+  }
+  /* Just under the tab row, clear of every tab and native window button. Its
+     middle and its width come from toast-place.ts. */
+  .toast-region:not([data-docked]) {
     --toast-top: calc(
       max(var(--safe-area-inset-top), var(--tl-inset)) + var(--app-bar-h) +
-        var(--border-w) + var(--space-1)
+        var(--border-w)
     );
-    --toast-edge: calc(
-      max(var(--gutter), var(--safe-area-inset-right)) + var(--space-3)
-    );
-    right: var(--toast-edge);
-    left: auto;
-    width: min(var(--toast-w), calc(100vw - var(--gutter) * 2));
-    transition: right var(--duration-navigation) var(--ease-surface);
-  }
-  /* A whole-page task has Save and its other actions in the heading row, so the
-     stack starts below that row (`--work-heading-h`, app-shell.tsx). */
-  :root[data-work-heading] .toast-region:not([data-docked]) {
-    --toast-top: calc(
-      max(var(--safe-area-inset-top), var(--tl-inset)) + var(--app-bar-h) +
-        var(--border-w) + var(--page-top-gap) + var(--work-heading-h)
-    );
-  }
-  :root[data-calculator-right="true"] .toast-region:not([data-docked]) {
-    right: calc(var(--toast-edge) + var(--calculator-dock-w));
-    width: min(
-      var(--toast-w),
-      calc(
-        100vw - var(--calculator-dock-w) - var(--sidebar-w) - var(--toast-edge)
-      )
-    );
-  }
-  :root[data-calculator-swap="true"] .toast-region {
-    transition: none;
+    right: auto;
+    left: 0;
+    width: var(--toast-room, var(--toast-w));
+    translate: var(--toast-x, 0px) 0;
   }
 }
 
-/* The bleed keeps the slide-in from being clipped when the expanded stack
+/* The bleed keeps an arriving card from being clipped when the expanded stack
    scrolls. */
 .toast-stack {
   position: relative;
@@ -167,9 +146,13 @@
   }
 }
 
-/* The first notice slides in from the right. One that joins others settles in
-   from just above while they move back behind it. */
+/* The first notice comes down a short way on a PC and slides in from the right
+   on a phone. One that joins others settles in from just above while they move
+   back behind it. */
 @media (prefers-reduced-motion: no-preference) {
+  .toast-region[data-placed]:not([data-docked]) {
+    transition: translate var(--duration-navigation) var(--ease-surface);
+  }
   .toast-slot {
     --toast-away: translateX(calc(100% + var(--gutter)));
     transition:
@@ -178,6 +161,11 @@
       translate var(--duration-drawer) var(--ease-surface),
       scale var(--duration-drawer) var(--ease-surface),
       clip-path var(--duration-drawer) var(--ease-surface);
+  }
+  @media (width >= 768px) {
+    .toast-slot {
+      --toast-away: translateY(calc(-1 * var(--space-3)));
+    }
   }
   .toast-region[data-docked] .toast-slot {
     /* Never across the toolbar's own buttons. */
@@ -345,6 +333,28 @@
   .toast-actions {
     margin-inline-start: auto;
     padding-inline-start: 0;
+  }
+}
+
+/* Hardly any room between Back and the first button: the words take all of it,
+   and the card stays clear of the fields below the heading. */
+@media (width >= 768px) {
+  .toast-region[data-tight]:not([data-docked]) .toast-card {
+    row-gap: var(--space-1);
+  }
+  .toast-region[data-tight]:not([data-docked]) .toast-body {
+    flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .toast-region[data-tight]:not([data-docked]) .toast-icon {
+    display: none;
+  }
+  .toast-region[data-tight]:not([data-docked]) .toast-title {
+    -webkit-line-clamp: 2;
+  }
+  .toast-region[data-tight]:not([data-docked]) .toast-description {
+    grid-column: 1;
+    -webkit-line-clamp: 1;
   }
 }
 
@@ -522,9 +532,6 @@
 
 /* A notice still fades in place, one of the few movements that stay. */
 @media (prefers-reduced-motion: reduce) {
-  .toast-region {
-    transition: none;
-  }
   .toast-slot {
     transition: opacity var(--duration-morph-open) var(--ease-morph) !important;
   }

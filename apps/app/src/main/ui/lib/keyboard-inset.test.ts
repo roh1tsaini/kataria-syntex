@@ -12,11 +12,8 @@ Object.assign(globalThis, {
   },
 });
 
-const {
-  computeSheetKeyboardAdjustment,
-  isFloatingSearchField,
-  keyboardRootEffect,
-} = await import("./keyboard-inset");
+const { computeSheetKeyboardAdjustment, isFloatingSearchField } =
+  await import("./keyboard-inset");
 // The adapter's two readers are pure, so the layout-resize and double-subtraction
 // rules are tested without a real keyboard or a DOM.
 const {
@@ -350,47 +347,6 @@ test("an Android WebView that resized under the IME never subtracts it twice", (
       innerWidth: 844,
     }),
   ).toEqual({ inset: 300, visibleBottom: 244, keyboardOpen: true });
-});
-
-test("an open keyboard zeroes the bottom safe area even at a zero inset", () => {
-  expect(
-    keyboardRootEffect(
-      { inset: 0, visibleBottom: 544, fixedBottom: 544, keyboardOpen: true },
-      true,
-      0,
-    ),
-  ).toEqual({ inset: 0, keyboardAttribute: "true", bottomSafeArea: 0 });
-
-  const open = { inset: 300, visibleBottom: 544, fixedBottom: 844 };
-  expect(keyboardRootEffect(open, true, 0)).toEqual({
-    inset: 300,
-    keyboardAttribute: "true",
-    bottomSafeArea: 0,
-  });
-
-  // Closed: the flag goes and env(safe-area-inset-bottom) resumes.
-  expect(
-    keyboardRootEffect(
-      { inset: 0, visibleBottom: 844, fixedBottom: 844 },
-      true,
-      0,
-    ),
-  ).toEqual({ inset: 0, keyboardAttribute: null, bottomSafeArea: null });
-});
-
-test("a keyboard that belongs to a sheet leaves the page at rest", () => {
-  const safeInsets = { top: 24, right: 0, bottom: 0, left: 0 };
-  const open = { inset: 300, visibleBottom: 544, fixedBottom: 844, safeInsets };
-  expect(keyboardRootEffect(open, false, 16)).toEqual({
-    inset: 0,
-    keyboardAttribute: null,
-    bottomSafeArea: 16,
-  });
-  expect(keyboardRootEffect(open, true, 16)).toEqual({
-    inset: 300,
-    keyboardAttribute: "true",
-    bottomSafeArea: 0,
-  });
 });
 
 test("a focused field in a wide desktop window never reads as a keyboard", () => {

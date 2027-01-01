@@ -11,7 +11,7 @@ import {
   closeTareWorking,
   closeWork,
   colorRecipeTiles,
-  expectLockedMutedNet,
+  expectLockedNet,
   openTareWorking,
   pickTareItems,
   registerRows,
@@ -130,7 +130,9 @@ async function nextChallanNumber() {
   const body = (await response.json()) as {
     types?: Array<{ id: string; nextChallanNo: string }>;
   };
-  const number = body.types?.find((item) => item.id === "dc1")?.nextChallanNo;
+  const number = body.types?.find(
+    (item) => item.id === "delivery",
+  )?.nextChallanNo;
   if (!number) throw new Error("Missing next challan number");
   return number;
 }
@@ -193,18 +195,10 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
   await expect(savedChallanDetail).toContainText("KS-LOCK-1");
   await page.getByRole("button", { name: "Edit challan", exact: true }).click();
   await expect(challanForm).toBeVisible();
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(
-    page.locator(".toast-slot", {
-      hasText: "Enter a reason for these changes",
-    }),
-  ).toBeVisible();
+  // The reason is there to fill in and never asked for.
   await expect(
     challanForm.getByLabel("Reason for changes", { exact: true }),
-  ).toHaveAttribute("aria-invalid", "true");
-  await challanForm
-    .getByLabel("Reason for changes", { exact: true })
-    .fill("Updated gate pass note");
+  ).toHaveValue("");
   await challanForm.getByLabel("Remarks", { exact: true }).fill("Gate 2");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(challanForm).toBeHidden();
@@ -435,25 +429,16 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   await page
     .getByRole("option", { name: "Custom challan", exact: true })
     .click();
-  await challanForm
-    .getByRole("button", { name: "Add item", exact: true })
-    .tap();
-  const sheet = page.getByRole("dialog", { name: "Add item", exact: true });
-  await sheet.getByLabel("Lot number", { exact: true }).fill("KS-STEADY-1");
-  await pickOption(
-    page,
-    sheet,
-    "Denier / quality",
-    "150/48",
-    /^150\/48$/,
-    true,
-  );
+  await challanForm.getByRole("button", { name: "Add row", exact: true }).tap();
+  const sheet = page.getByRole("dialog", { name: "Add row", exact: true });
+  await sheet.getByLabel("Lot", { exact: true }).fill("KS-STEADY-1");
+  await pickOption(page, sheet, "Denier", "150/48", /^150\/48$/, true);
   await sheet.getByLabel("Cones", { exact: true }).fill("10");
-  const gross = sheet.getByLabel("Gross weight", { exact: true });
+  const gross = sheet.getByLabel("Gross kg", { exact: true });
   await gross.tap();
   await gross.fill("12.5");
 
-  const tick = sheet.getByRole("button", { name: "Add item", exact: true });
+  const tick = sheet.getByRole("button", { name: "Add row", exact: true });
   await tick.evaluate((button) => {
     const sheetEl = button.closest('[data-slot="dialog-content"]');
     const record: Record<
@@ -505,14 +490,13 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   await expect(item1).toContainText("12.5 kg net");
 });
 
-test("a print-only challan saves with its own type name and number", async ({
+test("a custom challan saves with its own name and number", async ({
   page,
   isMobile,
 }) => {
   const { partyName } = await testParties();
   await addChallanType(sampleApi, {
     name: "Sample dispatch",
-    challanType: "custom",
     prefix: "SMP",
   });
   await page.goto("/challans?task=new");
@@ -534,24 +518,28 @@ test("a print-only challan saves with its own type name and number", async ({
   const row = isMobile
     ? await openRowSheet(
         page,
-        challanForm.getByRole("button", { name: "Add item", exact: true }),
-        "Add item",
+        challanForm.getByRole("button", { name: "Add row", exact: true }),
+        "Add row",
       )
     : challanForm.locator("tr.entry-row").first();
   const suffix = isMobile ? "" : ", Item 1";
   await pickOption(
     page,
     row,
-    `Denier / quality${suffix}`,
+    `Denier${suffix}`,
     "150/48",
     /^150\/48$/,
     isMobile,
   );
   await row
-    .getByLabel(`Lot number${suffix}`, { exact: true })
+    .getByLabel(isMobile ? "Lot" : `Lot number${suffix}`, { exact: true })
     .fill("KS-CUSTOM-1");
-  await row.getByLabel(`Gross weight${suffix}`, { exact: true }).fill("8");
-  if (isMobile) await saveRowSheet(row, "Add item");
+  await row
+    .getByLabel(isMobile ? "Gross kg" : `Gross weight${suffix}`, {
+      exact: true,
+    })
+    .fill("8");
+  if (isMobile) await saveRowSheet(row, "Add row");
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(challanForm).toBeHidden();
 
@@ -572,7 +560,7 @@ test("a print-only challan saves with its own type name and number", async ({
   ).toBeVisible();
 });
 
-test("tare items deduct from print-only items and can be left out of one", async ({
+test("tare items deduct from custom challan items and can be left out of one", async ({
   page,
   isMobile,
 }) => {
@@ -591,23 +579,26 @@ test("tare items deduct from print-only items and can be left out of one", async
   if (isMobile) {
     rowScope = await openRowSheet(
       page,
-      challanForm.getByRole("button", { name: "Add item", exact: true }),
-      "Add item",
+      challanForm.getByRole("button", { name: "Add row", exact: true }),
+      "Add row",
     );
   } else {
     rowScope = challanForm.locator("tr.entry-row").first();
   }
   const suffix = isMobile ? "" : ", Item 1";
-  const gross = rowScope.getByLabel(`Gross weight${suffix}`, { exact: true });
+  const gross = rowScope.getByLabel(
+    isMobile ? "Gross kg" : `Gross weight${suffix}`,
+    { exact: true },
+  );
   const cones = rowScope.getByLabel(`Cones${suffix}`, { exact: true });
   const packing = rowScope.getByLabel(`Packing tare${suffix}`, { exact: true });
   await rowScope
-    .getByLabel(`Lot number${suffix}`, { exact: true })
+    .getByLabel(isMobile ? "Lot" : `Lot number${suffix}`, { exact: true })
     .fill("KS-CH-LOOSE");
   await pickOption(
     page,
     rowScope,
-    `Denier / quality${suffix}`,
+    `Denier${suffix}`,
     "150/48",
     /150\/48/,
     isMobile,
@@ -619,7 +610,7 @@ test("tare items deduct from print-only items and can be left out of one", async
   const net = isMobile
     ? rowScope.locator("output.draft-derived-value").last()
     : rowScope.locator("div.entry-cell-derived").last();
-  await expectLockedMutedNet(net, "7.22");
+  await expectLockedNet(net, "7.22");
 
   const total = rowScope.getByRole("button", {
     name: new RegExp(`^Total tare${suffix}, `),
@@ -637,7 +628,7 @@ test("tare items deduct from print-only items and can be left out of one", async
   await closeTareWorking(page, total, popover, isMobile);
   await expect(net).toContainText("9.08");
 
-  if (isMobile) await saveRowSheet(rowScope, "Add item");
+  if (isMobile) await saveRowSheet(rowScope, "Add row");
 });
 
 test("the phone challan island offers Add & next on a new item and keeps an invalid draft open", async ({
@@ -659,25 +650,23 @@ test("the phone challan island offers Add & next on a new item and keeps an inva
     challanForm.getByRole("button", { name: "Edit item 1", exact: true }),
   ).toHaveCount(0);
   await expect(challanForm.locator("section.row-summary")).toHaveCount(0);
-  await challanForm
-    .getByRole("button", { name: "Add item", exact: true })
-    .tap();
-  const sheet = page.getByRole("dialog", { name: "Add item", exact: true });
+  await challanForm.getByRole("button", { name: "Add row", exact: true }).tap();
+  const sheet = page.getByRole("dialog", { name: "Add row", exact: true });
   await expect(sheet).toBeVisible();
-  // The island offers Add & next beside the Add item submit.
+  // The island offers Add & next beside the Add row submit.
   await expect(
     sheet.getByRole("button", { name: "Add & next", exact: true }),
   ).toBeVisible();
   // An invalid draft keeps the island open and reports the first problem as a toast.
-  await sheet.getByLabel("Gross weight", { exact: true }).fill("10");
+  await sheet.getByLabel("Gross kg", { exact: true }).fill("10");
   await sheet.getByRole("button", { name: "Add & next", exact: true }).click();
   await expect(sheet).toBeVisible();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Choose a denier or quality",
+      hasText: "Choose a denier",
     }),
   ).toBeVisible();
   await expect(
-    sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
+    sheet.getByRole("combobox", { name: "Denier", exact: true }),
   ).toHaveAttribute("aria-invalid", "true");
 });

@@ -1,14 +1,12 @@
 import type { ReactNode } from "react";
 import type { PackType } from "@kataria-syntex/shared/challan-core";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { MutedValue } from "./detail-values";
 import {
   LotCards,
-  LotFact,
-  LotHead,
-  SavedLotTable,
+  LotLine,
+  LotTable,
+  SERIAL_COLUMN,
   type BoxColumn,
-  type LotCell,
 } from "./box-table-parts";
 
 export type SavedBoxColumnFlags = {
@@ -32,14 +30,13 @@ const USUAL_COLUMNS: SavedBoxColumnFlags = {
 
 export function savedBoxColumns(flags = USUAL_COLUMNS): BoxColumn[] {
   const columns: BoxColumn[] = [];
-  if (flags.box) columns.push({ label: "Box" });
+  if (flags.box) columns.push({ label: "Box number" });
   if (flags.bags) columns.push({ label: "Bags", numeric: true });
   if (flags.cones) columns.push({ label: "Cones", numeric: true });
-  if (flags.gross) columns.push({ label: "Gross (kg)", numeric: true });
-  if (flags.tare) columns.push({ label: "Tare (kg)", numeric: true });
-  if (flags.net) columns.push({ label: "Net (kg)", numeric: true });
-  if (!columns.length) columns.push({ label: "Box" });
-  return columns;
+  if (flags.gross) columns.push({ label: "Gross kg", numeric: true });
+  if (flags.tare) columns.push({ label: "Tare kg", numeric: true });
+  if (flags.net) columns.push({ label: "Net kg", numeric: true });
+  return [SERIAL_COLUMN, ...columns];
 }
 
 export type SavedBoxGroup = {
@@ -51,6 +48,8 @@ export type SavedBoxGroup = {
   order?: ReactNode;
   boxes: readonly {
     key: string;
+    /** Its place among the rows of the whole record, as on paper. */
+    serial: number;
     boxNo: string;
     packType: PackType;
     bags?: string;
@@ -82,71 +81,7 @@ export function savedBoxColumnFlags(
   };
 }
 
-function lotHeaderCells(
-  group: SavedBoxGroup,
-  columnCount: number,
-  showOrder: boolean,
-): { cells: LotCell[]; note?: ReactNode } {
-  const items = [
-    {
-      key: "lot",
-      content: <LotFact label="Lot">{orDash(group.lotNo)}</LotFact>,
-    },
-    {
-      key: "denier",
-      content: <LotFact label="Denier">{orDash(group.denier)}</LotFact>,
-    },
-    {
-      key: "color",
-      content: <LotFact label="Color">{orDash(group.color)}</LotFact>,
-    },
-  ];
-  // The order stands beside them when there is a column for it, else below.
-  const order = showOrder ? group.order : undefined;
-  const inline = Boolean(order) && columnCount > items.length;
-  if (inline)
-    items.push({
-      key: "order",
-      content: <LotFact label="Order">{order}</LotFact>,
-    });
-  const note = inline ? undefined : order;
-
-  const spare = columnCount - items.length;
-  if (spare < 0)
-    return {
-      cells: [
-        {
-          key: "summary",
-          span: columnCount,
-          content: (
-            <div className="br-saved-lot-inline">
-              {items.map((item) => (
-                <div key={item.key}>{item.content}</div>
-              ))}
-            </div>
-          ),
-        },
-      ],
-      note,
-    };
-
-  const denierSpan = inline ? Math.max(1, spare) : Math.min(2, 1 + spare);
-  return {
-    cells: items.map((item, index) => ({
-      ...item,
-      // The last detail takes the columns that are left.
-      span:
-        index === items.length - 1
-          ? undefined
-          : item.key === "denier"
-            ? denierSpan
-            : 1,
-    })),
-    note,
-  };
-}
-
-function phoneLotTitle(group: SavedBoxGroup): string {
+function lotTitle(group: SavedBoxGroup): string {
   const { lotNo, denier, color } = group;
   return [lotNo.trim() && `Lot ${lotNo.trim()}`, denier.trim(), color.trim()]
     .filter(Boolean)
@@ -172,64 +107,36 @@ export function SavedBoxTable({
   /** Override computed visibility so multiple tables of one record share columns. */
   columnFlags?: SavedBoxColumnFlags;
 }) {
-  const phone = useFormFactor();
   const flags = columnFlags ?? savedBoxColumnFlags(groups);
   const columns = savedBoxColumns(flags);
-  const showBoxCol = columns[0]?.label === "Box";
-
-  const headRow = (
-    <tr>
-      {columns.map((column) => (
-        <th
-          key={column.label}
-          scope="col"
-          className={column.numeric ? "entry-th-num" : undefined}
-        >
-          {column.label}
-        </th>
-      ))}
-    </tr>
-  );
 
   return (
     <LotCards label={label}>
       {groups.map((group) => {
-        const useInlineHead = hideLotHead || phone;
-        const phoneTitle = phone && !hideLotHead ? phoneLotTitle(group) : "";
-        const lotMeta =
-          !hideLotHead && !phone
-            ? lotHeaderCells(group, columns.length, showOrder)
-            : null;
+        const title = hideLotHead ? "" : lotTitle(group);
+        const order = hideLotHead || !showOrder ? undefined : group.order;
         return (
-          <SavedLotTable
+          <LotTable
             key={group.key}
-            label={hideLotHead ? label : phoneTitle || label}
+            label={title || label}
+            columns={columns}
             header={
-              phone &&
-              !hideLotHead &&
-              (phoneTitle || (showOrder && group.order)) ? (
-                <div className="br-saved-lot-bar">
-                  {phoneTitle && (
-                    <span className="br-saved-lot-title">{phoneTitle}</span>
-                  )}
-                  {showOrder && group.order && (
-                    <span className="br-saved-lot-order">{group.order}</span>
-                  )}
-                </div>
+              title || order ? (
+                <>
+                  <LotLine
+                    lot={group.lotNo.trim() && `Lot ${group.lotNo.trim()}`}
+                    denier={group.denier}
+                    color={group.color}
+                  />
+                  {order && <span className="br-lot-order">{order}</span>}
+                </>
               ) : undefined
             }
-            head={useInlineHead ? headRow : undefined}
           >
-            {lotMeta && (
-              <LotHead
-                columns={columns}
-                cells={lotMeta.cells}
-                note={lotMeta.note}
-              />
-            )}
             {group.boxes.map((box) => (
               <tr key={box.key}>
-                {showBoxCol && (
+                <td className="br-serial">{box.serial}</td>
+                {flags.box && (
                   <td>
                     {box.boxNo && box.packType === "bag"
                       ? `Bag ${box.boxNo}`
@@ -245,7 +152,7 @@ export function SavedBoxTable({
                 )}
               </tr>
             ))}
-          </SavedLotTable>
+          </LotTable>
         );
       })}
     </LotCards>

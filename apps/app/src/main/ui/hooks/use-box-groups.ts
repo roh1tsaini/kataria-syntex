@@ -50,6 +50,17 @@ export function blankBox(
   };
 }
 
+/** A new lot goes on with the box or bag of the last row before it. */
+export function withPackOf<Group extends YarnGroup>(
+  group: Group,
+  before: YarnGroup | undefined,
+): Group {
+  const packType = before?.boxes.at(-1)?.packType;
+  return packType
+    ? { ...group, boxes: group.boxes.map((box) => ({ ...box, packType })) }
+    : group;
+}
+
 function without<T>(record: Record<string, T>, key: string) {
   if (!(key in record)) return record;
   const { [key]: _gone, ...rest } = record;
@@ -107,8 +118,11 @@ export function useBoxGroups<Group extends YarnGroup>(
         return deniers === current.deniers ? current : { ...current, deniers };
       });
   }, []);
-  const addGroup = useCallback((group?: Group) => {
-    setGroups((current) => [...current, group ?? blankRef.current()]);
+  const addGroup = useCallback(() => {
+    setGroups((current) => [
+      ...current,
+      withPackOf(blankRef.current(), current.at(-1)),
+    ]);
   }, []);
   const removeGroup = useCallback((groupKey: string) => {
     setGroups((current) => {
@@ -235,7 +249,8 @@ export type GroupEdits<Group extends YarnGroup> = ReturnType<
   typeof useBoxGroups<Group>
 >["edits"];
 
-/** The numbers each lot would get on saving: its own, and its first box's. */
+/** The numbers each lot would get on saving, its own and its first box's, and
+ *  the serial of its first row. */
 export function groupNumbers(
   groups: readonly (YarnGroup & { lotId?: string | null })[],
   nextLot: number | undefined,
@@ -243,8 +258,10 @@ export function groupNumbers(
 ) {
   let lot = nextLot;
   let box = nextBox;
+  let row = 1;
   return groups.map((group) => {
-    const own = { lot: "", box };
+    const own = { lot: "", box, row };
+    row += group.boxes.length;
     if (lot !== undefined && !group.lotNo.trim() && !group.lotId) {
       own.lot = String(lot);
       lot += 1;

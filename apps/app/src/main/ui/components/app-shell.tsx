@@ -50,7 +50,7 @@ import {
   useWorkTabs,
   type WorkTab,
 } from "@/store/work-tabs";
-import { ThreadsWordmark } from "@/ui/components/brand";
+import { SidebarBrand, ThreadsWordmark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
 import { GlyphSwap, StartGlyphSwap } from "@/ui/components/phone-glyph-swap";
@@ -1165,9 +1165,7 @@ function Shell({
                         hides only the panel below this top row. */}
                   <div className="shell-sidebar-top">
                     <div className="shell-brand-row" style={dragStyle}>
-                      <div className="shell-brand-wordmark">
-                        <ThreadsWordmark />
-                      </div>
+                      <SidebarBrand />
                     </div>
                     <div className="shell-sidebar-actions" style={noDragStyle}>
                       <Button

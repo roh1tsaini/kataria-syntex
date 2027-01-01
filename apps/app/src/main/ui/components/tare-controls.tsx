@@ -370,8 +370,13 @@ function TareTag({
   );
 }
 
-/** What this challan deducts, as tags. A tag says when it skips some boxes. */
+/**
+ * The heading of a challan's items with Add tare at its right end, then what the
+ * challan deducts, as tags. A tag says when it skips some boxes.
+ */
 export function TareBar({
+  title,
+  ready = true,
   options,
   items,
   rows,
@@ -380,6 +385,9 @@ export function TareBar({
   onChangeItems,
   onSkip,
 }: {
+  title: string;
+  /** False while there is nothing to deduct from. */
+  ready?: boolean;
   options: readonly TareItemSnapshot[];
   items: readonly TareItemSnapshot[];
   rows: readonly TareRow[];
@@ -391,27 +399,36 @@ export function TareBar({
   onSkip: (itemId: string, rowKeys: readonly string[], skip: boolean) => void;
 }) {
   return (
-    <div className="tare-bar" role="group" aria-label="Tare items">
-      {items.map((item) => (
-        <TareTag
-          key={item.id}
-          item={item}
-          rows={rows}
-          rowsName={rowsName}
-          disabled={disabled}
-          onSkip={(keys, skip) => onSkip(item.id, keys, skip)}
-          onRemove={() =>
-            onChangeItems(items.filter((entry) => entry.id !== item.id))
-          }
-        />
-      ))}
-      <AddTare
-        options={options}
-        items={items}
-        disabled={disabled}
-        onChangeItems={onChangeItems}
-      />
-    </div>
+    <>
+      <div className="tare-head">
+        <h2 className="section-title">{title}</h2>
+        {ready && (
+          <AddTare
+            options={options}
+            items={items}
+            disabled={disabled}
+            onChangeItems={onChangeItems}
+          />
+        )}
+      </div>
+      {ready && items.length > 0 && (
+        <div className="tare-bar" role="group" aria-label="Tare items">
+          {items.map((item) => (
+            <TareTag
+              key={item.id}
+              item={item}
+              rows={rows}
+              rowsName={rowsName}
+              disabled={disabled}
+              onSkip={(keys, skip) => onSkip(item.id, keys, skip)}
+              onRemove={() =>
+                onChangeItems(items.filter((entry) => entry.id !== item.id))
+              }
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

@@ -14,6 +14,7 @@ import type {
   TareItemSnapshot,
 } from "@kataria-syntex/shared/challan";
 import {
+  FIXED_CHALLAN_NAMES,
   challanRowWeights,
   roundKg,
 } from "@kataria-syntex/shared/challan-core";
@@ -71,7 +72,7 @@ export function createSampleRecords(): DevRecords {
       id: "test-desktop",
       label: "Factory computer",
       platform: "desktop",
-      userAgent: "Windows 11 · threads. desktop app",
+      userAgent: "Windows 11 · threads desktop app",
       lastSeenAt: ago(0.08),
       isCurrent: false,
     },
@@ -79,7 +80,7 @@ export function createSampleRecords(): DevRecords {
       id: "test-phone",
       label: "Android phone",
       platform: "android",
-      userAgent: "Android · threads. app",
+      userAgent: "Android · threads app",
       lastSeenAt: ago(1),
       isCurrent: false,
     },
@@ -371,7 +372,7 @@ export function createSampleRecords(): DevRecords {
     id: "a2000000-0000-4000-8000-000000000001",
     challanNo: "DC1-1",
     challanType: "delivery",
-    typeId: "dc1",
+    typeId: "delivery",
     date: isoDay(-3),
     partyId: "test-owner",
     partyName: "Shah Textiles",
@@ -417,7 +418,7 @@ export function createSampleRecords(): DevRecords {
     id: "a2000000-0000-4000-8000-000000000004",
     challanNo: "DC1-2",
     challanType: "delivery",
-    typeId: "dc1",
+    typeId: "delivery",
     date: isoDay(0),
     partyId: "test-owner",
     partyName: "Shah Textiles",
@@ -446,21 +447,20 @@ export function createSampleRecords(): DevRecords {
   const challanType = (
     id: string,
     name: string,
-    does: DevChallanType["challanType"],
+    prefix: string,
   ): DevChallanType => ({
     id,
     companyId: "test-company",
     name,
-    challanType: does,
-    prefix: id.toUpperCase(),
+    prefix,
     suffix: "",
     terms: "",
     resetOnFinancialYear: false,
   });
   const challanTypes = [
-    challanType("dc1", "Delivery Challan", "delivery"),
-    challanType("jw1", "Job Work Challan", "job_work"),
-    challanType("ch1", "Custom challan", "custom"),
+    challanType("delivery", FIXED_CHALLAN_NAMES.delivery, "DC1"),
+    challanType("job_work", FIXED_CHALLAN_NAMES.job_work, "JW1"),
+    challanType("ch1", "Custom challan", "CH1"),
   ];
 
   return {

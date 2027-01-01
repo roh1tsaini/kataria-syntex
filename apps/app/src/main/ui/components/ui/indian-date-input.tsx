@@ -16,7 +16,8 @@ function parseIndianDate(text: string): string | null {
 }
 
 /** A compact date field: typed in numbers as DD/MM/YYYY, and shown like every
- *  other date once the person moves on. */
+ *  other date once the person moves on. Empty, it reads its own name, and the
+ *  format once it has the keyboard. */
 export function IndianDateInput({
   label,
   value,
@@ -33,34 +34,31 @@ export function IndianDateInput({
   /** What is being typed; null while the field is only showing its date. */
   const [draft, setDraft] = useState<string | null>(null);
   return (
-    <label className="ui-date-input">
-      <span>{label}</span>
-      <Input
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        placeholder="DD/MM/YYYY"
-        aria-label={label}
-        value={draft ?? (value ? fmtDay(value) : "")}
-        onFocus={() => setDraft(value ? typedDay(value) : "")}
-        onChange={(event) => {
-          const next = event.currentTarget.value;
-          setDraft(next);
-          if (!next.trim()) return onChange("");
-          const iso = parseIndianDate(next);
-          if (iso) onChange(iso);
-        }}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-          if (event.key !== "Escape") event.stopPropagation();
-          if (event.key !== "Enter") return;
-          event.preventDefault();
-          const typed = event.currentTarget.value.trim();
-          // A half-typed date stays in the field to be finished. A field left
-          // showing its date has no draft and is always whole.
-          if (draft === null || !typed || parseIndianDate(typed)) onEnter?.();
-        }}
-      />
-    </label>
+    <Input
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      placeholder={draft === null ? label : "DD/MM/YYYY"}
+      aria-label={label}
+      value={draft ?? (value ? fmtDay(value) : "")}
+      onFocus={() => setDraft(value ? typedDay(value) : "")}
+      onChange={(event) => {
+        const next = event.currentTarget.value;
+        setDraft(next);
+        if (!next.trim()) return onChange("");
+        const iso = parseIndianDate(next);
+        if (iso) onChange(iso);
+      }}
+      onBlur={() => setDraft(null)}
+      onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key !== "Escape") event.stopPropagation();
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        const typed = event.currentTarget.value.trim();
+        // A half-typed date stays in the field to be finished. A field left
+        // showing its date has no draft and is always whole.
+        if (draft === null || !typed || parseIndianDate(typed)) onEnter?.();
+      }}
+    />
   );
 }

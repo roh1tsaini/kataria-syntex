@@ -3,7 +3,7 @@ import { indiaToday } from "@kataria-syntex/shared/india-time";
 import type { OrderUpdateInput } from "@kataria-syntex/shared/orders";
 import { reference, testFirm } from "../db/firm-fixture";
 import { deleteMaster } from "./masters";
-import { getOrderNumbering } from "./orders";
+import { getOrderNumbering, listOrders } from "./orders";
 import {
   changeOrderStatus,
   createOrder,
@@ -66,11 +66,62 @@ describe("adding orders", () => {
       { orderNo: "ORD-1", partyName: "Ramesh Textiles", stage: "not_sent" },
       { orderNo: "ORD-2", deliveryLocationAddress: "Gate 2, Surat" },
     ]);
+    const [one, two] = first.orders.map((order) => order.id);
+    expect(String(one) < String(two)).toBe(true);
     expect(await save(20)).toEqual(first);
     await expect(save(30)).rejects.toMatchObject({
       code: "operation_conflict",
     });
     expect(all("select * from orders")).toHaveLength(2);
+  });
+});
+
+test("orders of one day are listed newest first, across saves and pages", async () => {
+  const { db, auth } = testFirm();
+  const { date, ...entry } = input;
+  for (const size of [30, 30])
+    await createOrder(
+      db,
+      auth,
+      { companyId: "firm", date, orders: Array(size).fill(entry) },
+      reference(),
+    );
+  const first = await listOrders(db, { companyId: "firm" });
+  const cursor = first.nextCursor;
+  const second = await listOrders(db, {
+    companyId: "firm",
+    beforeDate: cursor?.date,
+    beforeId: cursor?.id,
+  });
+  expect(
+    [...first.orders, ...second.orders].map((order) => order.number),
+  ).toEqual(Array.from({ length: 60 }, (_, index) => 60 - index));
+});
+
+describe("an order without a quantity", () => {
+  test("is saved, edited and read back without one, and stays open", async () => {
+    const { db, auth, order } = testFirm();
+    const [made] = await order({ targetCones: null, targetKg: null });
+    expect(made).toMatchObject({
+      targetCones: null,
+      targetKg: null,
+      status: "open",
+      stage: "not_sent",
+      progress: {
+        orderedCones: null,
+        orderedKg: null,
+        toSendCones: null,
+        toSendKg: null,
+      },
+    });
+    const id = made?.id ?? "";
+    await updateOrder(db, auth, "firm", id, { ...input, revision: 1 });
+    const { order: emptied } = await updateOrder(db, auth, "firm", id, {
+      ...input,
+      targetCones: null,
+      revision: 2,
+    });
+    expect(emptied).toMatchObject({ targetCones: null, status: "open" });
   });
 });
 
