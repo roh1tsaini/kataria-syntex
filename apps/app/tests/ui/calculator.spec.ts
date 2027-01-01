@@ -57,15 +57,14 @@ function topicPill(page: Page) {
 }
 
 async function scrollBackPageAway(page: Page) {
-  const header = page.locator(".mobile-shell-header");
   await expect
-    .poll(async () => {
-      await page.locator(".shell-scroll").evaluate((element) => {
+    .poll(() =>
+      page.locator(".shell-scroll").evaluate((element) => {
         element.scrollTop = 450;
-      });
-      return header.getAttribute("data-scrolled");
-    })
-    .toBe("true");
+        return element.scrollTop;
+      }),
+    )
+    .toBeGreaterThan(0);
 }
 
 async function sidebarCalculatorRow(page: Page) {
@@ -434,7 +433,7 @@ test("phone: Calculator is a full-screen page with History, screen and keypad in
   const scope = await openPhoneCalculator(page);
 
   await expect(page.getByRole("dialog", { name: "Calculator" })).toHaveCount(0);
-  await expect(page.locator(".app-shell-col")).toHaveAttribute(
+  await expect(page.locator(".app-shell-root")).toHaveAttribute(
     "data-calculator-page-open",
     "true",
   );
@@ -502,7 +501,6 @@ test("phone: header keeps Menu, Calculator title and Close calculator, and corne
 
   for (const host of [actionHost, filterHost]) {
     await expect(host).toHaveAttribute("inert", "");
-    await expect(host).toHaveAttribute("aria-hidden", "true");
   }
   for (const selector of [
     ".page-primary-action",
@@ -1074,69 +1072,25 @@ test("wide: closing the sidebar and attached calculator in either order never co
   await expectRightOfRail();
 });
 
-test("wide: Orders switches to cards when the attached calculator leaves too little width on either side", async ({
+test("wide: a list keeps its table, whole, beside the sidebar and the attached calculator", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "Wide Orders reflow");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/orders");
-  await expect(
-    page.locator(".orders-list-line:not([aria-hidden])").first(),
-  ).toBeVisible();
-  await expect(
-    page.locator(".orders-list-card:not([aria-hidden])"),
-  ).toHaveCount(0);
-
-  // The sidebar gives its room to the calculator, so rows still fit at 1440px.
+  const row = page.locator(".data-table tbody tr[data-index]").first();
+  const table = page.locator(".register-table-scroll");
+  await expect(row).toBeVisible();
   const dock = await openWideDocked(page);
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-sidebar",
-    "closed",
-  );
-  await expect(
-    page.locator(".orders-list-line:not([aria-hidden])").first(),
-  ).toBeVisible();
-
-  // Opening the sidebar beside it leaves less than a one-line row needs.
   await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(
-    page.locator(".orders-list-card:not([aria-hidden])").first(),
-  ).toBeVisible();
-  await expect(
-    page.locator(".orders-list-line:not([aria-hidden])"),
-  ).toHaveCount(0);
-
-  // Swapping to the right keeps the same page width and keeps cards.
+  await expect(row).toBeVisible();
+  await expect(table).toHaveAttribute("data-overflow", "fit");
   await dock
     .getByRole("button", { name: "Move to right side", exact: true })
     .click();
-  await expect(
-    page.locator(".orders-list-card:not([aria-hidden])").first(),
-  ).toBeVisible();
-  await expect(
-    page.locator(".orders-list-line:not([aria-hidden])"),
-  ).toHaveCount(0);
-
-  // Closing the sidebar gives back room for one-line rows on the right too.
-  await page
-    .getByRole("button", { name: "Close sidebar", exact: true })
-    .click();
-  await expect(
-    page.locator(".orders-list-line:not([aria-hidden])").first(),
-  ).toBeVisible();
-
-  // Closing the calculator at 1340px returns to one-line rows.
-  await page.setViewportSize({ width: 1340, height: 900 });
-  await expect(
-    page.locator(".orders-list-card:not([aria-hidden])").first(),
-  ).toBeVisible();
-  await dock
-    .getByRole("button", { name: "Close calculator", exact: true })
-    .click();
-  await expect(
-    page.locator(".orders-list-line:not([aria-hidden])").first(),
-  ).toBeVisible();
+  await expect(row).toBeVisible();
+  await expect(table).toHaveAttribute("data-overflow", "fit");
 });
 
 test("wide: sidebar interplay across 1100px+ and swapping with sidebar opened by hand", async ({

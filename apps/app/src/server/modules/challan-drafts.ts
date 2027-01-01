@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import {
-  challanDraftFieldsSchema,
   challanDraftRecordSchema,
+  operationRequestResultSchema,
   type ChallanDraftFields,
   type ChallanDraftRecord,
   type ChallanDraftSave,
@@ -11,13 +11,19 @@ import {
   canView,
   type AccessArea,
 } from "@kataria-syntex/shared/access";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { AuthorizationError } from "../auth/errors";
 import { businessTransaction } from "../auth/permissions";
 import type { Actor } from "../auth/session";
-import { challanDrafts, companies } from "../db/schema";
+import { challanDrafts } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
-import { OperationError } from "../lib/stock-operation";
-import { RegisterError } from "./operation-register-rules";
+import { executeStockOperation, OperationError } from "../lib/stock-operation";
+import { lockCompany } from "./job-work";
+import {
+  buildDraftRecord,
+  draftKind,
+  RegisterError,
+} from "./operation-register-rules";
 
 type DraftRow = typeof challanDrafts.$inferSelect;
 
@@ -27,23 +33,6 @@ function decodeDraft(row: Pick<DraftRow, "data">): ChallanDraftRecord {
   } catch {
     throw new OperationError("operation_corrupt", 500);
   }
-}
-
-function uniqueDraftRows(fields: ChallanDraftFields): ChallanDraftFields {
-  const seen = new Set<string>();
-  return {
-    ...fields,
-    rows: fields.rows.map((row) => {
-      let key = row.key.trim();
-      if (!key || seen.has(key)) key = crypto.randomUUID();
-      seen.add(key);
-      return { ...row, key };
-    }),
-  };
-}
-
-function draftKind(fields: Pick<ChallanDraftFields, "challanType">) {
-  return fields.challanType === "job_work" ? "job_work" : "challan";
 }
 
 /** The access area of the record a draft will become. */
@@ -61,42 +50,11 @@ function assertDraftAccess(
   if (!allowed(auth, draftArea(draft))) throw new AuthorizationError();
 }
 
-async function lockActiveCompany(tx: Transaction, company: string) {
-  const [row] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(and(eq(companies.id, company), isNull(companies.deletedAt)))
-    .limit(1)
-    .for("update");
-  if (!row) throw new RegisterError("not_found", 404);
-}
-
 function resolveCompany(input: ChallanDraftSave, queryCompany: string): string {
   if (input.fields.companyId && input.fields.companyId !== queryCompany) {
     throw new RegisterError("invalid_request", 400);
   }
   return queryCompany;
-}
-
-function recordFromFields(
-  fields: ChallanDraftFields,
-  company: string,
-  id: string,
-  revision: number,
-  createdAt: string,
-  updatedAt: string,
-): ChallanDraftRecord {
-  const normalized = uniqueDraftRows(
-    challanDraftFieldsSchema.parse({ ...fields, companyId: company }),
-  );
-  return challanDraftRecordSchema.parse({
-    ...normalized,
-    companyId: company,
-    id,
-    revision,
-    createdAt,
-    updatedAt,
-  });
 }
 
 /** Without a kind, lists the drafts of the areas the person can view. */
@@ -145,29 +103,49 @@ export async function getChallanDraft(
   return draft;
 }
 
+/** Runs once for its save reference, so a repeat never leaves a second draft. */
 export function createChallanDraft(
   db: Database,
   auth: Actor,
   input: ChallanDraftSave,
   queryCompany: string,
+  operation: StockOperationReference,
 ): Promise<ChallanDraftRecord> {
   return businessTransaction(db, auth, async (tx) => {
     const company = resolveCompany(input, queryCompany);
-    await lockActiveCompany(tx, company);
-    const id = crypto.randomUUID();
-    const now = new Date().toISOString();
-    const record = recordFromFields(input.fields, company, id, 1, now, now);
-    assertDraftAccess(auth, record, canEdit);
-    await tx.insert(challanDrafts).values({
-      id,
-      companyId: company,
-      challanType: record.challanType,
-      data: JSON.stringify(record),
-      revision: record.revision,
-      createdAt: now,
-      updatedAt: now,
-    });
-    return record;
+    const { id } = await executeStockOperation(
+      tx,
+      {
+        ...operation,
+        userId: auth.userId,
+        scope: "challan.draft",
+        payload: { company, input },
+      },
+      operationRequestResultSchema,
+      async () => {
+        await lockCompany(tx, company);
+        const now = new Date().toISOString();
+        const record = buildDraftRecord(input.fields, {
+          companyId: company,
+          id: crypto.randomUUID(),
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        });
+        assertDraftAccess(auth, record, canEdit);
+        await tx.insert(challanDrafts).values({
+          id: record.id,
+          companyId: company,
+          challanType: record.challanType,
+          data: JSON.stringify(record),
+          revision: record.revision,
+          createdAt: now,
+          updatedAt: now,
+        });
+        return { id: record.id };
+      },
+    );
+    return getChallanDraft(tx, auth, company, id);
   });
 }
 
@@ -180,7 +158,7 @@ export function updateChallanDraft(
 ): Promise<ChallanDraftRecord> {
   return businessTransaction(db, auth, async (tx) => {
     const company = resolveCompany(input, queryCompany);
-    await lockActiveCompany(tx, company);
+    await lockCompany(tx, company);
     const [row] = await tx
       .select()
       .from(challanDrafts)
@@ -200,14 +178,13 @@ export function updateChallanDraft(
       throw new RegisterError("operation_revision_changed");
     }
     const now = new Date().toISOString();
-    const record = recordFromFields(
-      input.fields,
-      company,
+    const record = buildDraftRecord(input.fields, {
+      companyId: company,
       id,
-      previous.revision + 1,
-      previous.createdAt,
-      now,
-    );
+      revision: previous.revision + 1,
+      createdAt: previous.createdAt,
+      updatedAt: now,
+    });
     // A draft may change type, which moves it to another area.
     assertDraftAccess(auth, record, canEdit);
     await tx
@@ -232,7 +209,7 @@ export function deleteChallanDraft(
   company: string,
 ): Promise<void> {
   return businessTransaction(db, auth, async (tx) => {
-    await lockActiveCompany(tx, company);
+    await lockCompany(tx, company);
     const [row] = await tx
       .select({ challanType: challanDrafts.challanType })
       .from(challanDrafts)

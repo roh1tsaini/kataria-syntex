@@ -6,10 +6,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-
-import { Link } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Building2, Info, RotateCcw, Trash } from "lucide-react";
+import { Info, RotateCcw, Trash } from "lucide-react";
 import {
   canDelete,
   isManager,
@@ -22,15 +20,14 @@ import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { rangeDays, type DateRange } from "@kataria-syntex/app-core/date-range";
 import { indiaDayEnd, indiaDayStart } from "@kataria-syntex/shared/india-time";
-import {
-  type RecycleFilters,
-  type RecycleSortKey,
-  type RegisterSort,
+import type {
+  RecycleFilters,
+  RecycleSortKey,
+  RegisterSort,
 } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
-
-import { invalidateOperations } from "@/lib/operation-queries";
+import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { useMasters } from "@/store/masters";
 import { appQueryClient, keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { restoreRecycleItem } from "@/lib/business-api";
@@ -63,6 +60,7 @@ import {
   TABLE_ROW_ESTIMATE,
   useRegisterWindow,
   type RegisterSortOption,
+  CompanyNeeded,
 } from "@/ui/components/register-controls";
 import {
   RegisterServerEnd,
@@ -71,14 +69,10 @@ import {
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { useIsManager } from "@/ui/hooks/use-access";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { Button } from "@/ui/components/ui/button";
 import {
   Empty,
-  EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -295,8 +289,6 @@ const RecycleCardList = memo(function RecycleCardList({
 }: RecycleListProps) {
   const listRef = useRef<HTMLUListElement | null>(null);
   const cardsWindow = useRegisterWindow(rows, listRef, 132, {
-    enabled: true,
-    anchorIsList: true,
     windowKey,
     list: "Deleted records",
   });
@@ -347,8 +339,6 @@ const RecycleTableList = memo(function RecycleTableList({
 }) {
   const listRef = useRef<HTMLTableSectionElement | null>(null);
   const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
-    enabled: true,
-    anchorIsList: true,
     windowKey,
     list: "Deleted records",
   });
@@ -438,10 +428,6 @@ function deletedBounds(range: DateRange) {
 export function RecycleBinPage() {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
-  const companies = useMasters((state) => state.companies);
-  const companiesLoaded = useMasters((state) => state.companiesLoaded);
-  const manager = useIsManager();
-  const noCompany = companiesLoaded && companies.length === 0;
   const [search, setSearch] = useRestartState("/recycle-bin:search", "");
   const deferredSearch = useDebouncedValue(search);
   const [filters, setFilters] = useRestartState(
@@ -533,7 +519,7 @@ export function RecycleBinPage() {
             .catch(() => undefined);
         }
         if (item.entity === "challan" || item.entity === "job_work") {
-          void invalidateOperations().catch(() => undefined);
+          void invalidateFlowQueries();
         }
         if (item.entity === "order") {
           void Promise.all([
@@ -601,44 +587,8 @@ export function RecycleBinPage() {
     <PageLayout>
       <PageHeader title="Recycle bin" />
 
-      {noCompany ? (
-        <RegisterCard>
-          <Empty className="register-empty">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Building2 aria-hidden />
-              </EmptyMedia>
-              <EmptyTitle>Add a company first</EmptyTitle>
-              {!manager && (
-                <EmptyDescription>
-                  An admin needs to add a company.
-                </EmptyDescription>
-              )}
-            </EmptyHeader>
-            {manager && (
-              <EmptyContent>
-                <Button
-                  nativeButton={false}
-                  render={<Link to="/masters?list=company" />}
-                >
-                  Add company
-                </Button>
-              </EmptyContent>
-            )}
-          </Empty>
-        </RegisterCard>
-      ) : !companyId ? (
-        companiesLoaded ? (
-          <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
-        ) : (
-          <RegisterCard>
-            <RegisterRowsSkeleton
-              kind="recycle"
-              list="Deleted records"
-              label="Loading deleted records…"
-            />
-          </RegisterCard>
-        )
+      {!companyId ? (
+        <CompanyNeeded />
       ) : (
         <>
           {loadError && query.data && (
@@ -663,7 +613,6 @@ export function RecycleBinPage() {
             <RegisterToolbar
               loading={!query.data && !loadError}
               error={Boolean(loadError && !query.data)}
-              srOnlyTitle
               title="Deleted records"
               count={query.data ? (summary?.count ?? rows.length) : undefined}
               total={query.data ? summary?.total : undefined}

@@ -24,7 +24,7 @@ const {
   resolveWebKeyboard,
   trackAndroidKeyboardBaseline,
   trackWebKeyboardBaseline,
-} = await import("@/lib/platform");
+} = await import("@/lib/platform-keyboard");
 
 afterAll(() => {
   if (savedWindow === undefined) Reflect.deleteProperty(globalThis, "window");

@@ -1,5 +1,5 @@
 /**
- * The app's one soft-keyboard state. The platform adapter (lib/platform.ts)
+ * The app's one soft-keyboard state. The platform adapter (lib/platform-keyboard.ts)
  * reports, once per opening or closing, how much of the layout viewport the
  * keyboard will cover. This module owns that sample: it lays the page out for
  * the end state in one step, brings the focused field into view, and then
@@ -11,7 +11,7 @@
 import {
   subscribeKeyboardInset,
   type KeyboardInsetSample,
-} from "@/lib/platform";
+} from "@/lib/platform-keyboard";
 import { getMotionTiming } from "@/ui/lib/motion";
 
 type KeyboardInsetState = {

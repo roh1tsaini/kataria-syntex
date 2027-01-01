@@ -29,9 +29,10 @@ import {
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { InputGroup, InputGroupButton } from "@/ui/components/ui/input-group";
 import { addDays } from "@kataria-syntex/shared/india-time";
-import { todayIso } from "../../lib/date-iso";
+import { parseIso, todayDate, todayIso, toIsoDate } from "@/ui/lib/date-iso";
 
-export { todayIso } from "../../lib/date-iso";
+// For the forms that import it from here; the day itself lives in date-iso.ts.
+export { todayIso };
 
 let datePopoverLoaded = false;
 const DateFieldPopover = lazyRoute(() =>
@@ -42,67 +43,8 @@ const DateFieldPopover = lazyRoute(() =>
 );
 warmLater(DateFieldPopover.preload);
 
-/**
- * Date field and the shared calendar. The field is one button that opens the
- * calendar (a popover on wide, a sheet on phone), with the CalendarDays glyph
- * at the leading edge, the date text left-aligned after it and the optional
- * clear button at the trailing edge; the chosen day fills the field.
- * Values stay local-time `YYYY-MM-DD` strings; converting through
- * `toISOString` shifts the day for timezones east or west of UTC.
- */
-
-function makeLocalDate(
-  year: number,
-  month: number,
-  day: number,
-): Date | undefined {
-  if (
-    !Number.isInteger(year) ||
-    !Number.isInteger(month) ||
-    !Number.isInteger(day) ||
-    year < 1 ||
-    year > 9999 ||
-    month < 1 ||
-    month > 12 ||
-    day < 1 ||
-    day > 31
-  ) {
-    return undefined;
-  }
-
-  const date = new Date(0);
-  date.setHours(0, 0, 0, 0);
-  date.setFullYear(year, month - 1, day);
-
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    return undefined;
-  }
-
-  return date;
-}
-
-export function toIsoDate(date: Date): string {
-  const year = String(date.getFullYear()).padStart(4, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-/** A stored day as the calendar's own local-midnight date. */
-export function parseIso(iso: string): Date | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!match) return undefined;
-
-  return makeLocalDate(Number(match[1]), Number(match[2]), Number(match[3]));
-}
-
-/** Today in India, as the calendar's own local-midnight day. */
-const todayDate = () => parseIso(todayIso()) ?? new Date();
-
+/** One button that opens the shared calendar: a popover on wide, a sheet on a
+ *  phone. Values are local-time `YYYY-MM-DD` strings. */
 export function DateField({
   label,
   value,
@@ -253,20 +195,6 @@ export function DateField({
           );
         })}
       </SlidingChoiceGroup>
-      {optional && value && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            onChange("");
-            markInvalid(false);
-            setOpen(false);
-          }}
-        >
-          Clear date
-        </Button>
-      )}
     </div>
   );
 

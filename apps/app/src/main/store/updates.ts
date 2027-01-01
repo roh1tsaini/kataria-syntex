@@ -311,6 +311,23 @@ function drainDeferredCheck(): void {
   queueMicrotask(() => void useUpdates.getState().checkNow());
 }
 
+/** The update stopped at this step; Settings and the blocking dialog say why. */
+function fail(failure: UpdateFailure): void {
+  useUpdates.setState({ status: "error", progress: null, failure });
+}
+
+/** The update is here and waits for its restart, reload or installer. */
+function ready(
+  patch?: Partial<Pick<UpdateState, "latestVersion" | "androidKind">>,
+): void {
+  useUpdates.setState({
+    status: "ready",
+    progress: null,
+    failure: null,
+    ...patch,
+  });
+}
+
 /** Verified candidate retained for the explicit restart action. It is never
  * trusted from unsigned manifest fields or from localStorage. */
 let androidWebCandidate: VerifiedAndroidWebUpdate | null = null;
@@ -339,14 +356,10 @@ async function stageAndroidInBackground(
         },
       });
     });
-    useUpdates.setState({ status: "ready", progress: null, failure: null });
+    ready();
     drainDeferredCheck();
   } catch (error) {
-    useUpdates.setState({
-      status: "error",
-      progress: null,
-      failure: androidFailure(error),
-    });
+    fail(androidFailure(error));
     drainDeferredCheck();
   }
 }
@@ -372,20 +385,10 @@ async function stageAndroidWebInBackground(
         progress: { percent, totalBytes: release.size },
       });
     });
-    useUpdates.setState({
-      latestVersion: release.version,
-      androidKind: "web",
-      status: "ready",
-      progress: null,
-      failure: null,
-    });
+    ready({ latestVersion: release.version, androidKind: "web" });
     drainDeferredCheck();
   } catch (error) {
-    useUpdates.setState({
-      status: "error",
-      progress: null,
-      failure: androidFailure(error),
-    });
+    fail(androidFailure(error));
     drainDeferredCheck();
   }
 }
@@ -451,13 +454,7 @@ async function restorePendingAndroidWebUpdate(): Promise<void> {
   try {
     const pending = await pendingAndroidWebBundle();
     if (pending && compareSemver(pending.version, __APP_VERSION__) > 0) {
-      useUpdates.setState({
-        latestVersion: pending.version,
-        androidKind: "web",
-        status: "ready",
-        progress: null,
-        failure: null,
-      });
+      ready({ latestVersion: pending.version, androidKind: "web" });
     }
   } catch {
     // Keep the APK path available if the local bundle database cannot be read.
@@ -509,7 +506,7 @@ async function checkAndroidManifest(
       pending?.version === candidate.release.version &&
       pending.checksum === candidate.release.sha256
     ) {
-      useUpdates.setState({ status: "ready", progress: null, failure: null });
+      ready();
     } else {
       void stageAndroidWebInBackground(candidate);
     }
@@ -525,7 +522,7 @@ async function checkAndroidManifest(
     });
     const staged = readStagedApkVersion();
     if (staged === apkVersion) {
-      useUpdates.setState({ status: "ready", progress: null, failure: null });
+      ready();
     } else {
       if (staged) clearStagedApkVersion();
       void stageAndroidInBackground(manifest);
@@ -565,10 +562,7 @@ async function checkAndroidManifest(
   });
   const armed = useUpdates.getState().requiredMinVersion;
   if (armed && floorAppliesTo(armed, __APP_VERSION__)) {
-    useUpdates.setState({
-      status: "error",
-      failure: webUnavailable ? "update_feed_missing" : "publish_pending",
-    });
+    fail(webUnavailable ? "update_feed_missing" : "publish_pending");
     return "error";
   }
   useUpdates.setState({ failure: null });
@@ -636,23 +630,14 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             return "available";
           }
           if (res.kind === "ready") {
-            set({
-              latestVersion: res.version,
-              status: "ready",
-              progress: null,
-              failure: null,
-            });
+            ready({ latestVersion: res.version });
             return "available";
           }
           if (res.kind === "error") {
             if (get().status === "ready") {
               set({ progress: null, failure: null });
             } else {
-              set({
-                status: "error",
-                progress: null,
-                failure: desktopFailure(res.message),
-              });
+              fail(desktopFailure(res.message));
             }
             return "error";
           }
@@ -663,11 +648,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         const manifest = await fetchManifest();
         if (!manifest) {
           if (!(await preserveReadyUpdate())) {
-            set({
-              status: "error",
-              progress: null,
-              failure: "manifest_unavailable",
-            });
+            fail("manifest_unavailable");
           }
           return "error";
         }
@@ -680,11 +661,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           if (usesManifestUpdateFlow()) {
             if (!downloadUrl) {
               if (!(await preserveReadyUpdate())) {
-                set({
-                  status: "error",
-                  progress: null,
-                  failure: "download_failed",
-                });
+                fail("download_failed");
               }
               return "error";
             }
@@ -693,7 +670,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           if (isPlainBrowser()) {
             // A browser cannot install into itself. "ready" means the reload
             // action is available, not that bytes were staged.
-            set({ status: "ready", progress: null, failure: null });
+            ready();
           }
           return "available";
         }
@@ -701,22 +678,20 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         set({ status: "idle", progress: null });
         const armed = get().requiredMinVersion;
         if (armed && floorAppliesTo(armed, __APP_VERSION__)) {
-          set({ status: "error", failure: "publish_pending" });
+          fail("publish_pending");
           return "error";
         }
         set({ failure: null });
         return "up-to-date";
       } catch (error) {
         if (!(await preserveReadyUpdate())) {
-          set({
-            status: "error",
-            progress: null,
-            failure: isAndroid()
+          fail(
+            isAndroid()
               ? androidFailure(error)
               : desktopBridge() && !usesManifestUpdateFlow()
                 ? "check_failed"
                 : "manifest_unavailable",
-          });
+          );
         }
         return "error";
       } finally {
@@ -725,20 +700,12 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
     };
     const flight = run();
     checkInFlight = flight;
-    void flight.then(
-      () => {
-        if (checkInFlight === flight) {
-          checkInFlight = null;
-          drainDeferredCheck();
-        }
-      },
-      () => {
-        if (checkInFlight === flight) {
-          checkInFlight = null;
-          drainDeferredCheck();
-        }
-      },
-    );
+    const settle = () => {
+      if (checkInFlight !== flight) return;
+      checkInFlight = null;
+      drainDeferredCheck();
+    };
+    void flight.then(settle, settle);
     return flight;
   },
 
@@ -777,11 +744,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
               return;
             }
           } catch (error) {
-            set({
-              status: "error",
-              progress: null,
-              failure: androidFailure(error),
-            });
+            fail(androidFailure(error));
             return;
           }
         }
@@ -792,7 +755,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           candidate = androidWebCandidate;
         }
         if (!candidate) {
-          set({ status: "error", progress: null, failure: "stalled" });
+          fail("stalled");
           return;
         }
         try {
@@ -821,18 +784,14 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
                 });
               },
             );
-            set({ status: "ready", progress: null, failure: null });
+            ready();
           }
           // This is the only immediate web-bundle apply path: an explicit tap.
           // Background staging uses next() and leaves the active session alone.
           rememberScreen();
           await reloadAndroidWebBundle();
         } catch (error) {
-          set({
-            status: "error",
-            progress: null,
-            failure: androidFailure(error),
-          });
+          fail(androidFailure(error));
           deferredCheck = false;
         }
         return;
@@ -902,7 +861,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           // Staging should have recorded the version; without it the resume
           // check has nothing to compare, so show a retry instead of an
           // "installing" state nobody can resolve.
-          set({ status: "error", progress: null, failure: "stalled" });
+          fail("stalled");
           drainDeferredCheck();
           return;
         }
@@ -922,11 +881,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           const apkVersion = androidApkVersion(manifest);
           const nativeVersion = await readNativeAndroidVersion();
           if (!nativeVersion || compareSemver(apkVersion, nativeVersion) <= 0) {
-            set({
-              status: "error",
-              progress: null,
-              failure: "publish_pending",
-            });
+            fail("publish_pending");
             drainDeferredCheck();
             return;
           }
@@ -940,11 +895,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           await handOffAndroidInstall(apkVersion);
         }
       } catch (error) {
-        set({
-          status: "error",
-          progress: null,
-          failure: androidFailure(error),
-        });
+        fail(androidFailure(error));
         deferredCheck = false;
       }
       return;
@@ -959,7 +910,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           url = get().downloadUrl;
           if (!url) {
             if (result !== "error") {
-              set({ status: "error", failure: "manifest_unavailable" });
+              fail("manifest_unavailable");
             }
             return;
           }
@@ -968,7 +919,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           await desktop.openReleaseUrl(url);
           set({ status: "ready", failure: null });
         } catch {
-          set({ status: "error", failure: "download_failed" });
+          fail("download_failed");
         }
         return;
       }
@@ -985,11 +936,11 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             // Main refused because nothing is staged after all. Start a
             // fresh check so the download can begin instead of leaving a
             // button that visibly does nothing.
-            set({ status: "error", progress: null, failure: "stalled" });
+            fail("stalled");
             await get().checkNow(true);
           }
         } catch {
-          set({ status: "error", progress: null, failure: "check_failed" });
+          fail("check_failed");
         }
         return;
       }
@@ -1002,12 +953,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
       try {
         const res = await desktop.checkForUpdate();
         if (res.kind === "ready") {
-          set({
-            latestVersion: res.version,
-            status: "ready",
-            progress: null,
-            failure: null,
-          });
+          ready({ latestVersion: res.version });
         } else if (res.kind === "available") {
           // autoDownload is on in the shell, so progress events follow and
           // flip the state to ready; staying "downloading" keeps the dialog
@@ -1018,16 +964,12 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           // tap retries instead of spinning on a download that never comes.
           set({ status: "idle", progress: null, failure: null });
         } else if (res.kind === "error") {
-          set({
-            status: "error",
-            progress: null,
-            failure: desktopFailure(res.message),
-          });
+          fail(desktopFailure(res.message));
         } else {
-          set({ status: "error", progress: null, failure: "check_failed" });
+          fail("check_failed");
         }
       } catch {
-        set({ status: "error", progress: null, failure: "check_failed" });
+        fail("check_failed");
       }
     }
   },
@@ -1056,7 +998,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
  *  version only changes after the package installer runs. */
 async function preserveReadyUpdate(): Promise<boolean> {
   if (useUpdates.getState().status === "ready") {
-    useUpdates.setState({ progress: null, failure: null });
+    ready();
     return true;
   }
   const staged = await stagedAndroidVersion();
@@ -1126,11 +1068,7 @@ async function verifyAndroidInstall(): Promise<void> {
   // for this resume: it would flip the state straight back to "ready" and
   // hide the retry guidance behind a fresh-looking Update button.
   deferredCheck = false;
-  useUpdates.setState({
-    status: "error",
-    progress: null,
-    failure: "install_failed",
-  });
+  fail("install_failed");
 }
 
 /** StrictMode mounts App twice in dev, so wire update checks exactly once. */
@@ -1157,12 +1095,7 @@ export function initUpdateChecks(): void {
           failure: null,
         });
       } else if (s.kind === "ready") {
-        useUpdates.setState({
-          latestVersion: s.version,
-          status: "ready",
-          progress: null,
-          failure: null,
-        });
+        ready({ latestVersion: s.version });
         drainDeferredCheck();
       } else if (s.kind === "downloading") {
         useUpdates.setState({
@@ -1177,11 +1110,7 @@ export function initUpdateChecks(): void {
         if (useUpdates.getState().status === "ready") {
           useUpdates.setState({ progress: null, failure: null });
         } else {
-          useUpdates.setState({
-            status: "error",
-            progress: null,
-            failure: desktopFailure(s.message),
-          });
+          fail(desktopFailure(s.message));
         }
         drainDeferredCheck();
       }

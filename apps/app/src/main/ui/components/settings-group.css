@@ -90,6 +90,10 @@
   flex-basis: 0;
   overflow-wrap: break-word;
 }
+/* Its failure is a whole sentence, so the button makes way sooner. */
+#setting-updates .settings-row-main {
+  flex-basis: 9em;
+}
 .settings-row-title,
 .settings-list-title {
   color: var(--foreground);

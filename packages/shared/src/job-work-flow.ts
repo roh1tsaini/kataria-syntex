@@ -78,7 +78,7 @@ const nonNegativeKg = zNumber()
   .max(100_000_000)
   .refine(hasAtMostThreeDecimals, weightPrecisionError());
 
-export const jobWorkAllocationSchema = object({
+const jobWorkAllocationSchema = object({
   orderId: id,
   orderNo: text(MAX_OPERATION_NUMBER_LENGTH).default(""),
   partyName: text(120).default(""),
@@ -86,14 +86,14 @@ export const jobWorkAllocationSchema = object({
 });
 export type JobWorkAllocation = ZodInfer<typeof jobWorkAllocationSchema>;
 
-export const jobWorkRedyeRefSchema = object({
+const jobWorkRedyeRefSchema = object({
   lotId: id,
   lotNo: text(60).default(""),
   cones: zNumber().int().positive().max(1_000_000),
 });
 export type JobWorkRedyeRef = ZodInfer<typeof jobWorkRedyeRefSchema>;
 
-export const jobWorkBoxSchema = object({
+const jobWorkBoxSchema = object({
   key: id,
   boxNo: text(32).default(""),
   cones: coneText.default(""),
@@ -212,7 +212,7 @@ export const jobWorkSaveSchema = object({
 });
 export type JobWorkSave = ZodInfer<typeof jobWorkSaveSchema>;
 
-export const jobWorkLotRecordSchema = jobWorkLotInputSchema.extend({
+const jobWorkLotRecordSchema = jobWorkLotInputSchema.extend({
   id,
   isRedye: boolean().default(false),
   sentCones: nonNegativeInt.nullable(),
@@ -249,7 +249,7 @@ export const jobWorkRecordSchema = object({
 });
 export type JobWorkRecord = ZodInfer<typeof jobWorkRecordSchema>;
 
-export const jobWorkReturnRecordSchema = object({
+const jobWorkReturnRecordSchema = object({
   id,
   lotId: id,
   date: iso.date(),
@@ -263,7 +263,7 @@ export const jobWorkReturnRecordSchema = object({
 });
 export type JobWorkReturnRecord = ZodInfer<typeof jobWorkReturnRecordSchema>;
 
-export const jobWorkLotStateSchema = object({
+const jobWorkLotStateSchema = object({
   id,
   recordId: id,
   challanNo: text(MAX_OPERATION_NUMBER_LENGTH).nullable(),
@@ -303,7 +303,7 @@ export const jobWorkLotStateSchema = object({
 });
 export type JobWorkLotStateRecord = ZodInfer<typeof jobWorkLotStateSchema>;
 
-export const jobWorkRecordDetailSchema = object({
+const jobWorkRecordDetailSchema = object({
   record: jobWorkRecordSchema,
   lotStates: array(jobWorkLotStateSchema),
 });
@@ -363,14 +363,14 @@ export const jobWorkRejectRemoveSchema = object({
 });
 export type JobWorkRejectRemove = ZodInfer<typeof jobWorkRejectRemoveSchema>;
 
-export const nextNumbersSchema = object({
+const nextNumbersSchema = object({
   lot: zNumber().int().positive(),
   jobBox: zNumber().int().positive(),
   deliveryBox: zNumber().int().positive(),
 });
 export type NextNumbersPreview = ZodInfer<typeof nextNumbersSchema>;
 
-export const jobWorkRejectItemSchema = object({
+const jobWorkRejectItemSchema = object({
   lotId: id,
   recordId: id,
   lotNo: text(60),
@@ -389,7 +389,7 @@ export const jobWorkRejectItemSchema = object({
 });
 export type JobWorkRejectItem = ZodInfer<typeof jobWorkRejectItemSchema>;
 
-export const jobWorkWorkerSummarySchema = object({
+const jobWorkWorkerSummarySchema = object({
   jobWorkerId: id,
   jobWorkerName: text(120),
   sentCones: nonNegativeInt,
@@ -414,7 +414,7 @@ export const pastConesQuerySchema = object({
   denier: text(60).optional(),
   worker: id.optional(),
 });
-export const pastConesResponseSchema = object({
+const pastConesResponseSchema = object({
   cones: array(zNumber().int().positive()).max(8),
 });
 export type PastConesResponse = ZodInfer<typeof pastConesResponseSchema>;
@@ -445,9 +445,10 @@ export const jobWorkLotCursorSchema = strictObject({
 });
 export type JobWorkLotCursor = ZodInfer<typeof jobWorkLotCursorSchema>;
 
-export const jobWorkLotsPageSchema = object({
+const jobWorkLotsPageSchema = object({
   lots: array(jobWorkLotStateSchema),
   next: jobWorkLotCursorSchema.nullable(),
+  /** Counted for the first page only, for a list the person may open. */
   summary: object({
     total: nonNegativeInt,
     count: nonNegativeInt,
@@ -456,7 +457,7 @@ export const jobWorkLotsPageSchema = object({
     outCount: nonNegativeInt,
     partialCount: nonNegativeInt,
     returnedCount: nonNegativeInt,
-  }),
+  }).nullable(),
 });
 export type JobWorkLotsPage = ZodInfer<typeof jobWorkLotsPageSchema>;
 
@@ -484,16 +485,16 @@ export const orderRowProgressSchema = strictObject({
   hasOpenLot: boolean(),
 }) satisfies ZodType<OrderRowProgress>;
 
-export const orderRowNeedsSchema = strictObject({
+const orderRowNeedsSchema = strictObject({
   toSend: boolean(),
   atWorker: boolean(),
   ready: boolean(),
 }) satisfies ZodType<OrderRowNeeds>;
 
-export const orderRowNeedSchema = zEnum(ORDER_ROW_NEEDS);
+const orderRowNeedSchema = zEnum(ORDER_ROW_NEEDS);
 export const orderRowStageSchema = zEnum(ORDER_ROW_STAGES);
 
-export const orderRowSortKeySchema = zEnum(["date", "party"]);
+const orderRowSortKeySchema = zEnum(["date", "party"]);
 export type OrderRowSortKey = ZodInfer<typeof orderRowSortKeySchema>;
 
 export const orderRowCursorSchema = strictObject({
@@ -521,7 +522,7 @@ export type OrderRowRegisterQuery = ZodInfer<
   typeof orderRowRegisterQuerySchema
 >;
 
-export const orderRowItemSchema = object({
+const orderRowItemSchema = object({
   id,
   orderNo: text(MAX_OPERATION_NUMBER_LENGTH),
   date: iso.date(),
@@ -541,9 +542,10 @@ export const orderRowItemSchema = object({
 });
 export type OrderRowItem = ZodInfer<typeof orderRowItemSchema>;
 
-export const orderRowPageSchema = object({
+const orderRowPageSchema = object({
   rows: array(orderRowItemSchema),
   next: orderRowCursorSchema.nullable(),
+  /** Counted for the first page only, for a list the person may open. */
   summary: object({
     total: nonNegativeInt,
     count: nonNegativeInt,
@@ -556,6 +558,6 @@ export const orderRowPageSchema = object({
     readyCount: nonNegativeInt,
     finishedCount: nonNegativeInt,
     cancelledCount: nonNegativeInt,
-  }),
+  }).nullable(),
 });
 export type OrderRowPage = ZodInfer<typeof orderRowPageSchema>;

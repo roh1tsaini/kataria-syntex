@@ -4,7 +4,7 @@
  *
  * Plain DOM, no React, so the card opens fast. It talks only to its own
  * narrow preload bridge (electron/whatsapp/overlay-preload.ts). Rules live in
- * spec.md "Desktop: WhatsApp sharing"; values in design.md "WhatsApp tab".
+ * design.md "WhatsApp tab".
  */
 import type { WhatsAppOverlayBridge } from "../../../electron/whatsapp/overlay-preload";
 import type { OverlayState } from "../../../electron/whatsapp/types";

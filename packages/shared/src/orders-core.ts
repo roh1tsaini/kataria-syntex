@@ -7,7 +7,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const MAX_ORDERS_PER_SAVE = 50;
 
 export const ORDER_LINKED_RECORD_KINDS = ["job_work", "challan"] as const;
-export type OrderLinkedRecordKind = (typeof ORDER_LINKED_RECORD_KINDS)[number];
+type OrderLinkedRecordKind = (typeof ORDER_LINKED_RECORD_KINDS)[number];
 
 /** One downstream document linked to an order, shown on its detail page. */
 export type OrderLinkedRecord = {

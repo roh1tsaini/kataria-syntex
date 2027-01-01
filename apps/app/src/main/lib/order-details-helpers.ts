@@ -4,10 +4,6 @@ import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import { changeOrderStatus, fetchOrder } from "@/lib/business-api";
 
-export type OrderCompletionReasonDraft = {
-  orderId: string;
-};
-
 /**
  * The reopen's first step landed but its second did not: the order now sits
  * at Open, so staff must hear that exact state, not a generic failure.
@@ -21,48 +17,40 @@ export class OrderReopenedError extends Error {
   }
 }
 
-/**
- * Reopens an order completed in one step using the newest revision.
- */
-export async function undoOrderCompletion(
-  savedOrder: OrderRecord,
+/** Opens an order again after completing or cancelling it by mistake. */
+export async function undoOrderStatus(
+  saved: OrderRecord,
 ): Promise<OrderRecord> {
-  // Undo from the newest copy: another edit or device may have moved the
-  // order on since the notice appeared, and an old revision would conflict.
-  const completedOrder = await fetchOrder(savedOrder.companyId, savedOrder.id);
-  if (completedOrder.status !== "completed") return completedOrder;
-  return changeOrderStatus(completedOrder.companyId, completedOrder.id, {
+  // From the newest copy: another edit or device may have moved the order on
+  // since the notice appeared, and an old revision would conflict.
+  const order = await fetchOrder(saved.companyId, saved.id);
+  if (order.status !== saved.status) return order;
+  return changeOrderStatus(order.companyId, order.id, {
     status: "open",
-    revision: completedOrder.revision,
+    revision: order.revision,
     reason: null,
   });
 }
 
-/**
- * Attaches a completion reason to an already-completed order using the
- * existing revision-checked status endpoint.
- */
-export async function saveOrderCompletionReason(
-  completedOrder: OrderRecord,
-  reasonText: string | null,
+/** Writes why a completed or cancelled order was closed. */
+export async function saveOrderReason(
+  order: OrderRecord,
+  reason: string | null,
 ): Promise<OrderRecord> {
-  const reopened = await changeOrderStatus(
-    completedOrder.companyId,
-    completedOrder.id,
-    {
-      status: "open",
-      revision: completedOrder.revision,
-      reason: null,
-    },
-  );
+  const { companyId, id, status } = order;
+  const reopened = await changeOrderStatus(companyId, id, {
+    status: "open",
+    revision: order.revision,
+    reason: null,
+  });
   try {
-    return await changeOrderStatus(reopened.companyId, reopened.id, {
-      status: "completed",
+    return await changeOrderStatus(companyId, id, {
+      status,
       revision: reopened.revision,
-      reason: reasonText,
+      reason,
     });
   } catch {
-    throw new OrderReopenedError(reopened.id);
+    throw new OrderReopenedError(id);
   }
 }
 

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
-import { randomId } from "@kataria-syntex/app-core/id";
 import { readOperationSaveStatus } from "@kataria-syntex/app-core/operation-registers";
+import { newSaveReference } from "@kataria-syntex/app-core/save-once";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { operationRequestResultSchema } from "@kataria-syntex/shared/challan";
 import type { OperationKind } from "@kataria-syntex/shared/challan-core";
@@ -215,7 +215,7 @@ export function createOperationSaveController({
       if (sameUser(pending.userId) && recovery) return;
       drop(pending);
     }
-    const reference = { id: randomId(), createdAt: new Date().toISOString() };
+    const reference = newSaveReference();
     const intent: SaveIntent = {
       reference,
       write: () => send(body, reference),

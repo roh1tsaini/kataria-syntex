@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { ReactNode } from "react";
-import { Check, Ellipsis } from "lucide-react";
+import { Check } from "lucide-react";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import { Button } from "@/ui/components/ui/button";
 import { DotsButton } from "@/ui/components/dots-button";
@@ -32,6 +32,9 @@ export type RegisterKind =
   | "mastersSimple"
   | "mastersSimpleReadOnly"
   | "recycle"
+  | "orders"
+  | "ordersReadOnly"
+  | "workers"
   | "challan"
   | "challanDraft"
   | "users"
@@ -168,6 +171,27 @@ const TARE_ITEM_COLUMNS: readonly LoadingColumn[] = [
   { label: "Applies to", width: 30, cell: <TextBar className="w-20" /> },
 ];
 
+const ORDER_COLUMNS: readonly LoadingColumn[] = [
+  { label: "Order / Party", width: 34, cell: <TextBar className="w-44" /> },
+  { label: "Yarn", width: 30, cell: <TextBar className="w-36" /> },
+  { label: "Date", width: 18, cell: <TextBar className="w-20" /> },
+  {
+    label: "Ordered",
+    width: 18,
+    headClass: "text-right",
+    cellClass: "text-right",
+    cell: <TextBar className="w-14" />,
+  },
+];
+
+const workerFigure = (label: string, width: number): LoadingColumn => ({
+  label,
+  width,
+  headClass: "text-right",
+  cellClass: "text-right",
+  cell: <TextBar className="w-14" />,
+});
+
 const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
   company: [...COMPANY_COLUMNS, ACTIONS],
   companyReadOnly: COMPANY_COLUMNS,
@@ -212,6 +236,25 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
       cell: <TextBar className="w-20" />,
     },
     ACTIONS,
+  ],
+  orders: [...ORDER_COLUMNS, ACTIONS],
+  ordersReadOnly: ORDER_COLUMNS,
+  workers: [
+    {
+      label: "Job worker",
+      width: 27,
+      cell: (
+        <>
+          <TextBar className="w-36" />
+          {second("w-24")}
+        </>
+      ),
+    },
+    workerFigure("Sent", 16),
+    workerFigure("Good", 18),
+    workerFigure("Rejected", 12),
+    workerFigure("Lost", 11),
+    workerFigure("Still there", 16),
   ],
   challan: [
     {
@@ -344,7 +387,6 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
   lotsReturned: [...LOT_COLUMNS, { ...ACTIONS, width: "12.25rem" }],
 };
 
-/** Every kind, for the reverse lookup below. */
 /**
  * How one masters list paints its rows, read by the loaded page and by every
  * skeleton that stands for it so the two never drift. A list whose records
@@ -394,6 +436,9 @@ const TABLE_MIN: Partial<Record<RegisterKind, number>> = {
   partyReadOnly: 40,
   tareItem: 32,
   tareItemReadOnly: 28,
+  orders: 42,
+  ordersReadOnly: 38,
+  workers: 44,
   challan: 42,
   challanDraft: 42,
   recycle: 42,
@@ -409,6 +454,10 @@ export function registerTableStyle(kind: RegisterKind): CSSProperties {
     tableLayout: "fixed",
     minWidth: `calc(${TABLE_MIN[kind] ?? 28}rem * var(--text-scale))`,
   };
+}
+
+export function registerColumnCount(kind: RegisterKind): number {
+  return COLUMNS[kind].length;
 }
 
 /** The column widths of a register, for its loading table and its loaded one. */
@@ -611,6 +660,30 @@ function LoadingCard({ kind }: { kind: RegisterKind }) {
         </>
       );
     }
+    case "workers":
+      return (
+        <>
+          <RegisterCardHeader quantity={cardWeight}>
+            {cardTitle("w-32")}
+          </RegisterCardHeader>
+          {facts("w-3/4")}
+        </>
+      );
+    case "orders":
+    case "ordersReadOnly":
+      return (
+        <>
+          <RegisterCardHeader quantity={cardCones}>
+            {cardTitle("w-40")}
+          </RegisterCardHeader>
+          {facts("w-3/4")}
+          {kind === "orders" && (
+            <RegisterCardActions>
+              <LoadingMoreButton />
+            </RegisterCardActions>
+          )}
+        </>
+      );
     case "challan":
     case "challanDraft":
       return (
@@ -691,21 +764,7 @@ export function RegisterRowsSkeleton({
         </div>
       ) : (
         <div className="register-table-scroll" aria-hidden>
-          <table
-            className={cn(
-              "data-table",
-              (kind === "company" ||
-                kind === "companyReadOnly" ||
-                kind === "party" ||
-                kind === "partyReadOnly" ||
-                kind === "tareItem" ||
-                kind === "tareItemReadOnly" ||
-                kind === "mastersSimple" ||
-                kind === "mastersSimpleReadOnly") &&
-                "master-table",
-            )}
-            style={registerTableStyle(kind)}
-          >
+          <table className="data-table" style={registerTableStyle(kind)}>
             <RegisterColumns kind={kind} />
             <thead>
               <tr>

@@ -2,13 +2,9 @@ import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { deleteChallanType, saveChallanType } from "./challan-types";
 import { challanTypeHistory } from "./challan-history";
 import { NO_ACCESS } from "@kataria-syntex/shared/access";
-import {
-  challanRecordSchema,
-  challanSaveSchema,
-} from "@kataria-syntex/shared/challan";
-import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
 import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { fixtureAuth } from "../db/auth-fixture";
+import { reference, testFirm } from "../db/firm-fixture";
 import { historyDatabase, type FixtureRow } from "../db/history-fixture";
 import type { Actor } from "../auth/session";
 import {
@@ -36,13 +32,9 @@ import {
   updateJobWorkReturn,
 } from "./job-work-flow";
 import { deleteMaster, restoreMaster, saveMaster } from "./masters";
-import {
-  changeOperationDeletion,
-  saveOperationRecord,
-} from "./operation-records";
+import { changeOperationDeletion, saveChallan } from "./operation-records";
 import {
   changeOrderStatus,
-  createOrder,
   deleteOrder,
   restoreOrder,
   updateOrder,
@@ -58,10 +50,6 @@ const by = { actorId: "user-ravi", actorName: "Ravi" };
 
 const recent = () => new Date(Date.now() - 86_400_000).toISOString();
 const stamp = "2026-11-01T00:00:00.000Z";
-const operation = () => ({
-  id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b4",
-  createdAt: new Date().toISOString(),
-});
 
 /** Answers by the first matching pattern; a list answers call by call. */
 function answers(
@@ -439,614 +427,244 @@ describe("History of color recipes", () => {
 });
 
 describe("History of orders", () => {
-  const order: FixtureRow = {
-    id: "order-1",
-    company_id: "firm",
-    order_no: "ORD-12",
-    number: 12,
-    date: "2026-11-01",
-    party_id: "p1",
-    denier: "75D",
-    target_cones: 10,
-    status: "open",
-    revision: 1,
-    sent_cones: 0,
-    sent_kg: 0,
-    to_send_cones: 10,
-    to_send_kg: null,
-    pending_cones: 0,
-    pending_kg: 0,
-    good_cones: 0,
-    good_kg: 0,
-    ready_cones: 0,
-    ready_kg: 0,
-    rejected_cones: 0,
-    rejected_open_cones: 0,
-    lost_cones: 0,
-    lost_kg: 0,
-    delivered_cones: 0,
-    delivered_kg: 0,
-    weighed_sent_kg: null,
-    weighed_returned_kg: null,
-    counted: 1,
-    has_return: 0,
-    has_open_lot: 0,
-    need_to_send: 1,
-    need_at_worker: 0,
-    need_ready: 0,
-    stage: "not_sent",
-    created_by: "user-ravi",
-    created_at: stamp,
-    updated_at: stamp,
-  };
-  const parties = [
-    { id: "p1", name: "Ramesh Textiles" },
-    { id: "p2", name: "Suresh Mills" },
-  ];
-  const newOrder = {
-    partyId: "p1",
-    deliveryLocationId: null,
-    denier: "75D",
-    colorId: null,
-    jobWorkerId: null,
-    targetKg: null,
-    targetCones: 10,
-    notes: null,
-  };
-  const input = {
-    date: "2026-11-01",
-    ...newOrder,
-  };
-  const reads = (after: Partial<FixtureRow>) =>
-    answers([
-      [
-        /^select .* from `orders`/,
-        [[order], [{ ...order, ...after }]] as FixtureRow[][],
-      ],
-      [/^select `id`, `name` from `parties` where `parties`\.`id` in/, parties],
-      [/from `parties`.*for update$/, parties],
-      [/from `qualities`/, [{ name: "75D" }]],
+  test("records only what changed, by name, through an order's life", async () => {
+    const { db, auth, order, logs } = testFirm();
+    const [made] = await order({ targetCones: 10 });
+    const id = made?.id ?? "";
+    expect(logs()).toEqual([
+      { area: "orders", action: "added", title: "Order ORD-1", changes: [] },
     ]);
-  const title = "Order ORD-12";
-
-  test("records changed fields with names", async () => {
-    const fixture = historyDatabase(
-      "user-ravi",
-      reads({ party_id: "p2", notes: "urgent", target_cones: 12, revision: 2 }),
-    );
-    await updateOrder(fixture.db, ravi, "firm", "order-1", {
+    const input = {
+      date: "2026-11-01",
+      partyId: "party",
+      deliveryLocationId: null,
+      denier: "75D",
+      colorId: null,
+      jobWorkerId: null,
+      targetKg: null,
+      targetCones: 10,
+      notes: null,
+    };
+    await updateOrder(db, auth, "firm", id, { ...input, revision: 1 });
+    expect(logs()).toEqual([]);
+    await updateOrder(db, auth, "firm", id, {
       ...input,
-      partyId: "p2",
+      partyId: "party-2",
       notes: "urgent",
       targetCones: 12,
-      revision: 1,
+      revision: 2,
     });
-    expect(fixture.history).toEqual([
-      expect.objectContaining({
-        ...by,
-        area: "orders",
+    expect(logs()).toMatchObject([
+      {
         action: "edited",
-        title,
-        companyId: "firm",
         changes: [
           { field: "Party", before: "Ramesh Textiles", after: "Suresh Mills" },
           { field: "Target cones", before: "10", after: "12" },
           { field: "Notes", before: null, after: "urgent" },
         ],
-      }),
+      },
     ]);
-  });
-
-  test("records nothing for an edit that changes nothing", async () => {
-    const fixture = historyDatabase("user-ravi", reads({ revision: 2 }));
-    await updateOrder(fixture.db, ravi, "firm", "order-1", {
-      ...input,
-      revision: 1,
-    });
-    expect(fixture.history).toEqual([]);
-    expect(lastStatement(fixture.queries)).toBe("COMMIT");
-  });
-
-  test("records a finished order status change", async () => {
-    const fixture = historyDatabase(
-      "user-ravi",
-      answers([
-        [
-          /^select .* from `orders`/,
-          [[order], [{ ...order, status: "completed" }]] as FixtureRow[][],
-        ],
-        [/from `parties`/, parties],
-      ]),
-    );
-    await changeOrderStatus(fixture.db, ravi, "firm", "order-1", {
+    await changeOrderStatus(db, auth, "firm", id, {
       status: "completed",
       reason: null,
-      revision: 1,
+      revision: 3,
     });
-    expect(fixture.history[0]).toMatchObject({
-      action: "edited",
-      title,
-      changes: [{ field: "Status", before: "Open", after: "Completed" }],
-    });
-  });
-
-  test("records delete and restore", async () => {
-    const deleted = historyDatabase("user-ravi", reads({}));
-    await deleteOrder(deleted.db, ravi, "firm", "order-1", 1);
-    expect(deleted.history[0]).toMatchObject({
-      action: "deleted",
-      title,
-      changes: [],
-    });
-
-    const restored = historyDatabase(
-      "user-ravi",
-      answers([[/from `orders`/, [{ ...order, deleted_at: recent() }]]]),
-    );
-    await restoreOrder(restored.db, ravi, "firm", "order-1");
-    expect(restored.history[0]).toMatchObject({ action: "restored", title });
-  });
-
-  const create = (failing?: RegExp) => {
-    let receipt: FixtureRow | undefined;
-    const fixture = historyDatabase("user-ravi", (query) => {
-      if (failing?.test(query)) return new Error("connection lost");
-      if (/from `stock_operations`/.test(query))
-        return receipt ? [receipt] : [];
-      if (query.startsWith("update `stock_operations`"))
-        receipt = {
-          created_at: request.createdAt,
-          scope: "order_create",
-          request_hash: hash(fixture.queries),
-          state: "committed",
-          result_version: 1,
-          result: /`result` = '((?:[^'\\]|\\.)*)'/
-            .exec(query)?.[1]
-            ?.replace(/\\(.)/g, "$1") as string,
-        };
-      if (/from `companies`/.test(query)) return [{ id: "firm" }];
-      if (/from `qualities`/.test(query)) return [{ name: "75D" }];
-      if (/from `parties`/.test(query)) return parties;
-      return [];
-    });
-    const hash = (queries: string[]) =>
-      /[0-9a-f]{64}/.exec(
-        queries.find((q) => q.startsWith("insert into `stock_operations`")) ??
-          "",
-      )?.[0] ?? "";
-    const request = operation();
-    const run = () =>
-      createOrder(
-        fixture.db,
-        ravi,
-        { companyId: "firm", date: "2026-11-01", orders: [newOrder] },
-        request,
-      );
-    return { fixture, run };
-  };
-
-  test("records a new order once, also when the save is retried", async () => {
-    const { fixture, run } = create();
-    await run();
-    await run();
-    expect(fixture.history).toEqual([
-      expect.objectContaining({
-        action: "added",
-        title: "Order ORD-1",
-        changes: [],
-      }),
+    expect(logs()).toMatchObject([
+      { changes: [{ field: "Status", before: "Open", after: "Completed" }] },
     ]);
+    await deleteOrder(db, auth, "firm", id, 4);
+    await restoreOrder(db, auth, "firm", id);
+    expect(logs().map((row) => row.action)).toEqual(["deleted", "restored"]);
   });
 
   test("a save that fails after its entry leaves none", async () => {
-    const { fixture, run } = create(/^update `stock_operations`/);
-    await expect(run()).rejects.toThrow();
-    expect(
-      fixture.queries.some((q) => q.startsWith("insert into `change_history`")),
-    ).toBe(true);
-    expect(fixture.history).toEqual([]);
-    expect(lastStatement(fixture.queries)).toBe("ROLLBACK");
+    const { order, sqlite, logs } = testFirm();
+    sqlite.exec(
+      "create trigger lost before insert on stock_operations begin select raise(abort, 'connection lost'); end",
+    );
+    await expect(order()).rejects.toThrow();
+    expect(logs()).toEqual([]);
   });
 });
 
 describe("History of job work", () => {
-  const box = {
-    key: "box-1",
-    boxNo: "1",
-    cones: "10",
-    grossKg: "30",
-    packingTareKg: "0",
-    skipTareIds: [],
-    packType: "box" as const,
-  };
-  const saved = jobWorkRecordSchema.parse({
-    companyId: "firm",
-    date: "2026-11-02",
-    jobWorkerId: "worker",
-    jobWorkerName: "Dye Works",
-    typeId: "jw1",
-    typeName: "Job Work Challan",
-    remarks: "",
-    tareItems: [],
-    id: "record-1",
-    revision: 1,
-    updatedAt: stamp,
-    challanNo: "JW-7",
-    lots: [
+  test("records a send, its edit, its returns and its lot, by name", async () => {
+    const { db, auth, lot, send, jobWorkInput, logs } = testFirm();
+    const title = "Job Work Challan JW-1";
+    const first = lot(10);
+    const second = lot(5, { boxNo: "2" });
+    const sent = await send(first, second);
+    const [own = "", other = ""] = sent.lots.map((row) => row.id);
+    expect(logs()).toEqual([
       {
-        key: "lot-key",
-        id: "lot-1",
-        lotNo: "5",
-        denier: "75D",
-        sentCones: 10,
-        sentKg: 30,
-        boxes: [box],
-      },
-    ],
-    totalLots: 1,
-    totalBoxes: 1,
-    totalCones: 10,
-    totalGrossKg: 30,
-    totalLessKg: 0,
-    totalNetKg: 30,
-  });
-  const recordRow = {
-    id: "record-1",
-    company_id: "firm",
-    kind: "job_work",
-    date: "2026-11-02",
-    data: JSON.stringify(saved),
-    updated_at: stamp,
-    challanNo: "JW-7",
-    makeChallan: 1,
-    typeId: "jw1",
-    typeName: "Job Work Challan",
-  };
-  const lot: FixtureRow = {
-    id: "lot-1",
-    record_id: "record-1",
-    company_id: "firm",
-    position: 0,
-    lot_no: "5",
-    denier: "75D",
-    job_worker_id: "worker",
-    date: "2026-11-02",
-    sent_cones: 10,
-    sent_kg: 30,
-    is_redye: 0,
-    lost_cones: 0,
-    lost_kg: 0,
-    rejects_removed_cones: 0,
-    updated_at: stamp,
-  };
-  const returned: FixtureRow = {
-    id: "return-1",
-    lot_id: "lot-1",
-    company_id: "firm",
-    date: "2026-11-05",
-    cones: 5,
-    kg: 14,
-    rejected_cones: 3,
-    rejected_kg: 0,
-    note: "",
-    created_by: "user-ravi",
-    created_at: stamp,
-  };
-  const base: [RegExp, FixtureRow[]][] = [
-    [/from `companies`/, [{ id: "firm" }]],
-    [/from `operation_records`/, [recordRow]],
-    [/from `parties`/, [{ id: "worker", name: "Dye Works" }]],
-    [/from `colors`/, [{ id: "red", name: "Red" }]],
-  ];
-  const jobWork = (table: [RegExp, FixtureRow[] | FixtureRow[][]][] = []) =>
-    historyDatabase(
-      "user-ravi",
-      answers([
-        ...table,
-        [/from `job_work_lots`/, [lot]],
-        [/from `job_work_returns`/, [returned]],
-        ...base,
-      ]),
-    );
-  const title = "Job Work Challan JW-7";
-
-  const newLot = {
-    key: "lot-key",
-    lotNo: "",
-    denier: "75D",
-    colorId: null,
-    colorLabel: "",
-    allocations: [],
-    redyeOf: [],
-    boxes: [box],
-  };
-  const keptLot = { ...newLot, id: "lot-1", lotNo: "5" };
-  const fields = {
-    companyId: "firm",
-    date: "2026-11-02",
-    jobWorkerId: "worker",
-    jobWorkerName: "Dye Works",
-    deliveryLocationId: null,
-    deliveryLocationLabel: "",
-    remarks: "",
-    makeChallan: true,
-    tareItems: [],
-    typeId: "jw1",
-    typeName: "Job Work Challan",
-    lots: [keptLot],
-  };
-  const edit = (next: typeof fields, request = operation()) => {
-    const fixture = jobWork([
-      // No returns, re-dyes or deliveries yet, so the lot is free to change.
-      [/from `job_work_returns`/, []],
-    ]);
-    const run = () =>
-      saveJobWorkRecord(
-        fixture.db,
-        ravi,
-        { revision: 1, reason: "fix", draftId: null, fields: next },
-        "record-1",
-        request,
-      );
-    return { fixture, run };
-  };
-
-  test("records a new send without a challan by its lot", async () => {
-    const fixture = historyDatabase(
-      "user-ravi",
-      answers([
-        [/^select `next_number`/, [{ next_number: 41 }]],
-        [/from `job_work_lots`/, []],
-        ...base,
-      ]),
-    );
-    await saveJobWorkRecord(
-      fixture.db,
-      ravi,
-      {
-        revision: null,
-        reason: "",
-        draftId: null,
-        fields: { ...fields, makeChallan: false, lots: [newLot] },
-      },
-      null,
-      operation(),
-    );
-    expect(fixture.history).toEqual([
-      expect.objectContaining({
-        ...by,
         area: "job_work",
         action: "added",
-        title: "Job Work lot 41",
-        companyId: "firm",
+        title: "Job Work JW-1",
         changes: [],
-      }),
+      },
     ]);
-  });
-
-  test("records changed boxes and lot totals on an edit", async () => {
-    const { fixture, run } = edit({
-      ...fields,
-      remarks: "rush",
-      lots: [{ ...keptLot, boxes: [{ ...box, cones: "12" }] }],
-    });
-    await run();
-    expect(fixture.history[0]).toMatchObject({
-      action: "edited",
-      title,
-      changes: [
-        { field: "Remarks", before: null, after: "rush" },
-        { field: "Lot 5, box 1, cones", before: "10", after: "12" },
-      ],
-    });
-  });
-
-  test("records nothing for a send saved unchanged", async () => {
-    const { fixture, run } = edit(fields);
-    await run();
-    expect(fixture.history).toEqual([]);
-    expect(lastStatement(fixture.queries)).toBe("COMMIT");
-  });
-
-  test("records an added return", async () => {
-    const fixture = jobWork();
-    await createJobWorkReturn(fixture.db, ravi, "firm", "lot-1", {
-      date: "2026-11-05",
-      cones: 2,
-      rejectedCones: 0,
-      rejectedKg: 0,
-      note: "",
-      rest: "pending",
-    });
-    expect(fixture.history[0]).toMatchObject({
-      ...by,
-      action: "added",
-      title: `Return on ${title}, Lot 5`,
-      changes: [],
-    });
-  });
-
-  test("records one entry for each lot of a bulk return", async () => {
-    const fixture = jobWork([
-      [/from `job_work_lots`/, [lot, { ...lot, id: "lot-2", lot_no: "6" }]],
+    const edit = (cones: string, remarks: string, revision: number) =>
+      saveJobWorkRecord(
+        db,
+        auth,
+        jobWorkInput(
+          [
+            {
+              ...first,
+              id: own,
+              lotNo: "1",
+              boxes: first.boxes.map((box) => ({ ...box, boxNo: "1", cones })),
+            },
+            { ...second, id: other, lotNo: "2" },
+          ],
+          { remarks },
+          revision,
+        ),
+        sent.id,
+        reference(),
+      );
+    await edit("12", "rush", 1);
+    expect(logs()[0]?.changes).toEqual([
+      { field: "Remarks", before: null, after: "rush" },
+      { field: "Lot 1, box 1, cones", before: "10", after: "12" },
     ]);
-    await createBulkJobWorkReturns(fixture.db, ravi, "firm", {
-      lotIds: ["lot-1", "lot-2"],
-      date: "2026-11-05",
-    });
-    expect(fixture.history.map((row) => row.title)).toEqual([
-      `Return on ${title}, Lot 5`,
-      `Return on ${title}, Lot 6`,
-    ]);
-  });
 
-  test("records what a return edit changed, and a deleted return", async () => {
-    const edited = jobWork();
-    await updateJobWorkReturn(edited.db, ravi, "firm", "return-1", {
-      date: "2026-11-05",
-      cones: 8,
-      kg: 14,
-      rejectedCones: 3,
-      rejectedKg: 0,
-      note: "",
-    });
-    expect(edited.history[0]).toMatchObject({
-      action: "edited",
-      title: `Return on ${title}, Lot 5`,
-      changes: [{ field: "Cones", before: "5", after: "8" }],
-    });
-
-    const same = jobWork();
-    await updateJobWorkReturn(same.db, ravi, "firm", "return-1", {
+    const back = {
       date: "2026-11-05",
       cones: 5,
-      kg: 14,
+      kg: 5,
       rejectedCones: 3,
       rejectedKg: 0,
       note: "",
-    });
-    expect(same.history).toEqual([]);
-
-    const deleted = jobWork();
-    await deleteJobWorkReturn(deleted.db, ravi, "firm", "return-1");
-    expect(deleted.history[0]).toMatchObject({
-      action: "deleted",
-      title: `Return on ${title}, Lot 5`,
-    });
-  });
-
-  test("records a reopened lot, and nothing when it is already open", async () => {
-    const closed = jobWork([
-      [/from `job_work_lots`/, [{ ...lot, closed_at: stamp, lost_cones: 2 }]],
-    ]);
-    await reopenJobWorkLot(closed.db, ravi, "firm", "lot-1");
-    expect(closed.history[0]).toMatchObject({
-      action: "edited",
-      title: `${title}, Lot 5`,
-      changes: [
-        { field: "Lot status", before: "Returned", after: "Out" },
-        { field: "Lost cones", before: "2", after: "0" },
-      ],
-    });
-    const open = jobWork();
-    await reopenJobWorkLot(open.db, ravi, "firm", "lot-1");
-    expect(open.history).toEqual([]);
-  });
-
-  test("records an assigned color by its name", async () => {
-    const fixture = jobWork();
-    await assignJobWorkLot(fixture.db, ravi, "firm", "lot-1", {
-      colorId: "red",
-    });
-    expect(fixture.history[0]).toMatchObject({
-      action: "edited",
-      changes: [{ field: "Lot 5, color", before: null, after: "Red" }],
-    });
-  });
-
-  test("records removed rejects", async () => {
-    const fixture = jobWork();
-    await removeJobWorkRejects(fixture.db, ravi, "firm", "lot-1", {
-      cones: 2,
-    });
-    expect(fixture.history[0]).toMatchObject({
-      action: "edited",
-      changes: [{ field: "Rejects removed", before: "0", after: "2" }],
-    });
-  });
-
-  test("records a deleted and a restored send", async () => {
-    const deleted = jobWork([[/from `job_work_lots`/, []]]);
-    await changeOperationDeletion(deleted.db, ravi, "job_work", "record-1", {
-      revision: 1,
-      company: "firm",
-    });
-    expect(deleted.history[0]).toMatchObject({
-      area: "job_work",
-      action: "deleted",
-      title,
-    });
-
-    const restored = jobWork([
-      [/from `job_work_lots`/, []],
-      [/from `operation_records`/, [{ ...recordRow, deleted_at: recent() }]],
-    ]);
-    await changeOperationDeletion(
-      restored.db,
-      ravi,
-      "job_work",
-      "record-1",
-      null,
+    };
+    const made = await createJobWorkReturn(
+      db,
+      auth,
       "firm",
+      own,
+      {
+        ...back,
+        rest: "pending",
+      },
+      reference(),
     );
-    expect(restored.history[0]).toMatchObject({ action: "restored", title });
+    await updateJobWorkReturn(db, auth, "firm", made.return.id, back);
+    await updateJobWorkReturn(db, auth, "firm", made.return.id, {
+      ...back,
+      cones: 8,
+    });
+    await removeJobWorkRejects(
+      db,
+      auth,
+      "firm",
+      own,
+      { cones: 2 },
+      reference(),
+    );
+    await assignJobWorkLot(db, auth, "firm", own, { colorId: "red" });
+    await reopenJobWorkLot(db, auth, "firm", own);
+    await deleteJobWorkReturn(db, auth, "firm", made.return.id);
+    await createBulkJobWorkReturns(db, auth, "firm", {
+      lotIds: [other],
+      date: "2026-11-05",
+    });
+    await reopenJobWorkLot(db, auth, "firm", other);
+    expect(
+      logs().map((row) => [row.action, row.title, ...row.changes]),
+    ).toEqual([
+      ["added", `Return on ${title}, Lot 1`],
+      [
+        "edited",
+        `Return on ${title}, Lot 1`,
+        { field: "Cones", before: "5", after: "8" },
+      ],
+      [
+        "edited",
+        `${title}, Lot 1`,
+        { field: "Rejects removed", before: "0", after: "2" },
+      ],
+      [
+        "edited",
+        `${title}, Lot 1`,
+        { field: "Lot 1, color", before: null, after: "Red" },
+      ],
+      ["deleted", `Return on ${title}, Lot 1`],
+      ["added", `Return on ${title}, Lot 2`],
+      [
+        "edited",
+        `${title}, Lot 2`,
+        { field: "Lot status", before: "Returned", after: "Out" },
+      ],
+    ]);
+  });
+
+  test("a send without a challan is known by its lot, deleted and restored too", async () => {
+    const { db, auth, lot, jobWorkInput, logs } = testFirm();
+    const { id } = await saveJobWorkRecord(
+      db,
+      auth,
+      jobWorkInput([lot(5)], { makeChallan: false, typeId: null }),
+      null,
+      reference(),
+    );
+    await changeOperationDeletion(db, auth, "job_work", "firm", id, 1);
+    await changeOperationDeletion(db, auth, "job_work", "firm", id, null);
+    expect(logs().map((row) => [row.action, row.title])).toEqual([
+      ["added", "Job Work lot 1"],
+      ["deleted", "Job Work lot 1"],
+      ["restored", "Job Work lot 1"],
+    ]);
   });
 });
 
 describe("History of challans", () => {
-  const row = {
-    key: "r1",
-    boxNo: "1",
-    lotNo: "5",
-    denier: "75D",
-    colorId: null,
-    colorLabel: "",
-    bags: "1",
-    cones: "10",
-    grossKg: "10",
-    packingTareKg: "0",
-    skipTareIds: [],
-    packType: "box" as const,
-  };
-  const rows = [row];
-  const fields = {
-    companyId: "firm",
-    challanType: "delivery" as const,
-    typeId: "dc1",
-    typeName: "Delivery Challan",
-    date: "2026-11-03",
-    partyId: "p1",
-    partyName: "Ramesh Textiles",
-    deliveryLocationId: null,
-    deliveryLocationLabel: "",
-    remarks: "",
-    rows,
-  };
-  const save = (revision: number | null, over = {}) =>
-    challanSaveSchema.parse({
-      revision,
-      reason: revision === null ? "" : "fix",
-      fields: { ...fields, ...over },
+  test("records a challan with the orders it finishes and reopens", async () => {
+    const { db, auth, order, challanInput, deliver, logs } = testFirm();
+    const orderId = (await order())[0]?.id ?? "";
+    logs();
+    const rows = [{ orderId }];
+    const { id } = await deliver(
+      challanInput(rows, {}, { finishOrderIds: [orderId] }),
+    );
+    const finished = (before: string, after: string) => ({
+      area: "orders",
+      action: "edited",
+      title: "Order ORD-1",
+      changes: [{ field: "Status", before, after }],
     });
-  const stored = challanRecordSchema.parse({
-    ...save(null).fields,
-    id: "challan-1",
-    revision: 1,
-    updatedAt: stamp,
-    challanNo: "DC1-15",
-    financialYear: "2026-27",
-    finishOrderIds: [],
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 10,
-    totalGrossKg: 10,
-    totalLessKg: 0,
-    totalNetKg: 10,
+    const title = "Delivery DC-1";
+    expect(logs()).toEqual([
+      { area: "challans", action: "added", title, changes: [] },
+      finished("Open", "Completed"),
+    ]);
+    const edit = (row: object, revision: number) =>
+      saveChallan(
+        db,
+        auth,
+        challanInput(
+          [{ ...rows[0], lotNo: "1", boxNo: "1", ...row }],
+          {},
+          { revision, finishOrderIds: [orderId] },
+        ),
+        id,
+        reference(),
+      );
+    await edit({}, 1);
+    expect(logs()).toEqual([]);
+    await edit({ cones: "12" }, 2);
+    expect(logs()).toMatchObject([
+      { changes: [{ field: "Row 1, cones", before: "10", after: "12" }] },
+    ]);
+    await changeOperationDeletion(db, auth, "challan", "firm", id, 3);
+    expect(logs()).toEqual([
+      { area: "challans", action: "deleted", title, changes: [] },
+      finished("Completed", "Open"),
+    ]);
+    await changeOperationDeletion(db, auth, "challan", "firm", id, null);
+    expect(logs()).toMatchObject([{ action: "restored", title }]);
   });
-  const storedRow = {
-    id: "challan-1",
-    kind: "challan",
-    company_id: "firm",
-    date: "2026-11-03",
-    data: JSON.stringify(stored),
-    updated_at: stamp,
-  };
-  const finishing: FixtureRow = {
-    id: "order-1",
-    order_no: "ORD-12",
-    status: "open",
-  };
+
+  const firm: [RegExp, FixtureRow[]] = [/from `companies`/, [{ id: "firm" }]];
   const storedType: FixtureRow = {
     id: "dc1",
     company_id: "firm",
@@ -1059,137 +677,6 @@ describe("History of challans", () => {
     created_at: stamp,
     updated_at: stamp,
   };
-  const title = "Delivery Challan DC1-15";
-  const firm: [RegExp, FixtureRow[]] = [/from `companies`/, [{ id: "firm" }]];
-  const base: [RegExp, FixtureRow[]][] = [
-    firm,
-    [/from `parties`/, [{ id: "p1", name: "Ramesh Textiles" }]],
-  ];
-
-  test("records a new challan and the orders it finishes", async () => {
-    const fixture = historyDatabase(
-      "user-ravi",
-      answers([
-        [/^select `next_number`/, [{ next_number: 15 }]],
-        [/from `challan_types`/, [{ ...storedType, prefix: "DC1" }]],
-        [
-          /^select .* from `orders`.*in \('order-1'\).*<> 'cancelled'/,
-          [finishing],
-        ],
-        ...base,
-      ]),
-    );
-    await saveOperationRecord(
-      fixture.db,
-      ravi,
-      {
-        kind: "challan",
-        input: { ...save(null), finishOrderIds: ["order-1"] },
-      },
-      null,
-      operation(),
-    );
-    expect(fixture.history).toEqual([
-      expect.objectContaining({
-        ...by,
-        area: "challans",
-        action: "added",
-        title,
-        companyId: "firm",
-        changes: [],
-      }),
-      expect.objectContaining({
-        area: "orders",
-        action: "edited",
-        title: "Order ORD-12",
-        changes: [{ field: "Status", before: "Open", after: "Completed" }],
-      }),
-    ]);
-    expect(
-      fixture.queries.filter((q) =>
-        q.startsWith("insert into `change_history`"),
-      ),
-    ).toHaveLength(1);
-  });
-
-  const edit = (over = {}) => {
-    const fixture = historyDatabase(
-      "user-ravi",
-      answers([[/from `operation_records`/, [storedRow]], ...base]),
-    );
-    const run = () =>
-      saveOperationRecord(
-        fixture.db,
-        ravi,
-        { kind: "challan", input: save(1, over) },
-        "challan-1",
-        operation(),
-      );
-    return { fixture, run };
-  };
-
-  test("records changed rows, and nothing for an unchanged save", async () => {
-    const changed = edit({ rows: [{ ...row, cones: "12" }] });
-    await changed.run();
-    expect(changed.fixture.history).toEqual([
-      expect.objectContaining({
-        action: "edited",
-        title,
-        changes: [{ field: "Row 1, cones", before: "10", after: "12" }],
-      }),
-    ]);
-    const same = edit();
-    await same.run();
-    expect(same.fixture.history).toEqual([]);
-    expect(lastStatement(same.fixture.queries)).toBe("COMMIT");
-  });
-
-  test("records delete, with the orders it reopens, and restore", async () => {
-    const deleted = historyDatabase(
-      "user-ravi",
-      answers([
-        [/from `operation_records`/, [storedRow]],
-        [
-          /^select .* from `orders`.*`finished_by` = /,
-          [
-            {
-              ...finishing,
-              status: "completed",
-            },
-          ],
-        ],
-        ...base,
-      ]),
-    );
-    await changeOperationDeletion(deleted.db, ravi, "challan", "challan-1", {
-      revision: 1,
-      company: "firm",
-    });
-    expect(deleted.history.map((row) => [row.action, row.title])).toEqual([
-      ["deleted", title],
-      ["edited", "Order ORD-12"],
-    ]);
-
-    const restored = historyDatabase(
-      "user-ravi",
-      answers([
-        [/from `operation_records`/, [{ ...storedRow, deleted_at: recent() }]],
-        ...base,
-      ]),
-    );
-    await changeOperationDeletion(
-      restored.db,
-      ravi,
-      "challan",
-      "challan-1",
-      null,
-      "firm",
-    );
-    expect(restored.history).toEqual([
-      expect.objectContaining({ action: "restored", title }),
-    ]);
-  });
-
   const type = {
     companyId: "firm",
     name: "Delivery Challan",

@@ -22,10 +22,10 @@ export type DateRange =
   | `month:${string}`
   | `fy:${number}`
   | `days:${string}:${string}`;
-export type RangeUnit = "days" | "weeks" | "months";
+type RangeUnit = "days" | "weeks" | "months";
 
 /** Two inclusive `YYYY-MM-DD` days. Either may be blank for an open end. */
-export type RangeDays = { first: string; last: string };
+type RangeDays = { first: string; last: string };
 export type RangeChoice = { value: DateRange; label: string };
 
 /** The longest "last" range offered, about ten years. */

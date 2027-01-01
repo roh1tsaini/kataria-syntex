@@ -17,13 +17,11 @@ export function LazyOverlayError({
   open,
   onOpenChange,
   title,
-  message = "This screen could not load. Check your connection and try again.",
   onRetry,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  message?: string;
   onRetry: () => void;
 }) {
   return (
@@ -34,7 +32,9 @@ export function LazyOverlayError({
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{message}</DialogDescription>
+          <DialogDescription>
+            This screen could not load. Check your connection and try again.
+          </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

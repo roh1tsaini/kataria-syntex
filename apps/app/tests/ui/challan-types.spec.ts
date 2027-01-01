@@ -186,7 +186,7 @@ test("on a PC short work is a window over the page, and focus goes back", async 
     exact: true,
   });
   // By class: a window over the page hides its roles, not the page itself.
-  const register = page.locator(".orders-stage-chips");
+  const register = page.locator(".register-section-chips");
   await row.click();
   const detail = page.getByRole("dialog", { name: /^DC1-1 \/ / });
   await expect(detail).toBeVisible();

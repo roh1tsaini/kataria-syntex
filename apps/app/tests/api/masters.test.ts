@@ -46,32 +46,10 @@ function rowsReply(rows: Record<string, string | number | null>[]) {
 }
 
 function authorityReply(query: string, userId: string): Response | null {
-  const authority = writeAuthority(userId);
-  for (const entry of authority) {
-    if (!entry.query.test(query)) continue;
-    const row = entry.row;
-    if (query.includes("from `users`"))
-      return rowReply({
-        id: row.id ?? null,
-        name: row.name ?? null,
-        phone: row.phone ?? null,
-        email: row.email ?? null,
-        status: row.status ?? null,
-        auth_version: row.auth_version ?? null,
-      });
-    if (query.includes("from `devices`"))
-      return rowReply({
-        id: row.id ?? null,
-        revoked_at: row.revoked_at ?? null,
-        last_seen_at: row.last_seen_at ?? null,
-      });
-    return rowReply({
-      id: row.id ?? null,
-      revoked_at: row.revoked_at ?? null,
-      expires_at: row.expires_at ?? null,
-    });
-  }
-  return null;
+  const locked = writeAuthority(userId).find(({ query: match }) =>
+    match.test(query),
+  );
+  return locked ? rowReply(locked.row) : null;
 }
 
 function mockApi(handler: (query: string) => Response | null) {
@@ -225,7 +203,7 @@ describe("master delete route", () => {
           name: "Kataria Syntex",
           updated_at: "2026-01-01T00:00:00.000Z",
         });
-      if (/^select `id` from `companies`.*for update$/.test(query))
+      if (/^select `id` from `companies`/.test(query))
         return rowReply({ id: "comp-1" });
       return null;
     });
@@ -240,9 +218,7 @@ describe("master delete route", () => {
       false,
     );
     const activeScan = bodies.find((body) =>
-      /^select `id` from `companies`.*`deleted_at` is null.*for update$/.test(
-        body,
-      ),
+      /^select `id` from `companies`.*`deleted_at` is null/.test(body),
     );
     expect(activeScan).toBeDefined();
     expect(
@@ -258,7 +234,7 @@ describe("master delete route", () => {
         )
       )
         return rowReply({ id: "comp-1" });
-      if (/^select `id` from `companies`.*for update$/.test(query))
+      if (/^select `id` from `companies`/.test(query))
         return rowsReply([{ id: "comp-1" }, { id: "comp-2" }]);
       if (query.startsWith("select `id`, `name` from `companies`"))
         return rowReply({

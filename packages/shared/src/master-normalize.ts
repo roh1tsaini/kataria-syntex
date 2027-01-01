@@ -29,7 +29,7 @@ export const TARE_APPLIES_TO_LABELS: Record<TareAppliesTo, string> = {
   row: "Per row",
 };
 
-export type TareFormulaItem = {
+type TareFormulaItem = {
   weightKg?: number | null;
   appliesTo: TareAppliesTo;
 };

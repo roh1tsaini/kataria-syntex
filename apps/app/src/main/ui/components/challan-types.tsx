@@ -15,7 +15,7 @@ import {
   saveChallanType,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useChallanTypes } from "@/lib/challan-types";
-import { invalidateOperations } from "@/lib/operation-queries";
+import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { useAccess } from "@/ui/hooks/use-access";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -79,7 +79,7 @@ function useDeleteChallanType(companyId: string, onDeleted?: () => void) {
         try {
           await deleteChallanType(companyId, type.id);
           onDeleted?.();
-          await invalidateOperations(companyId);
+          await invalidateFlowQueries(companyId);
           toast.success(`${type.name} deleted`);
         } catch (error) {
           toast.error("Could not delete the challan type", {
@@ -504,7 +504,7 @@ export function ChallanTypeForm({
         },
         type?.id ?? null,
       );
-      await invalidateOperations(companyId);
+      await invalidateFlowQueries(companyId);
       toast.success(type ? "Challan type saved" : `${draft.name.trim()} added`);
       onSaved(saved.id);
     } catch (error) {

@@ -1,20 +1,32 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import {
+  Bot,
   Camera,
   ChevronRight,
-  Ellipsis,
+  CircleArrowUp,
+  CircleUserRound,
   LogOut,
+  MonitorSmartphone,
+  Paintbrush,
   PencilLine,
   PackageCheck,
   Plus,
   QrCode,
   RotateCw,
+  ShieldCheck,
+  ToggleRight,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
 import { formatPhone } from "@kataria-syntex/shared/phone";
-import { DEVICE_PERMISSIONS } from "@/lib/device-permissions";
+import {
+  DEVICE_PERMISSIONS,
+  useDevicePermissionsSupported,
+} from "@/lib/device-permissions";
+import { useIsManager } from "@/ui/hooks/use-access";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { desktopBridge, supportsHaptics } from "@/lib/platform";
 import type { DevicePermissionKey } from "@/lib/platform";
 import { isHapticsEnabled } from "@/ui/lib/appearance";
@@ -29,6 +41,104 @@ import { Kbd } from "./ui/kbd";
 import { Switch } from "./ui/switch";
 import "./android-permissions.css";
 import "@/ui/styles/ai-connections.css";
+
+/** Every Settings section, in order, with its name and icon. */
+const SETTINGS_SECTIONS = {
+  account: { label: "Account", icon: CircleUserRound },
+  devices: { label: "Connected devices", icon: MonitorSmartphone },
+  ai: { label: "AI connections", icon: Bot },
+  appearance: { label: "Appearance", icon: Paintbrush },
+  controls: { label: "Controls", icon: ToggleRight },
+  updates: { label: "Updates", icon: CircleArrowUp },
+  permissions: { label: "Permissions", icon: ShieldCheck },
+} satisfies Record<string, { label: string; icon: LucideIcon }>;
+
+export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
+
+export const settingsSectionLabel = (id: SettingsSection) =>
+  SETTINGS_SECTIONS[id].label;
+
+const SETTINGS_CATEGORIES: { label: string; sections: SettingsSection[] }[] = [
+  { label: "Account", sections: ["account", "devices", "ai"] },
+  {
+    label: "App",
+    sections: ["appearance", "controls", "updates", "permissions"],
+  },
+];
+
+/** The sections this person and device have: Permissions is Android's, and
+ *  letting an AI app in is a manager's decision. */
+export function useSettingsSections(): SettingsSection[] {
+  const permissions = useDevicePermissionsSupported();
+  const manager = useIsManager();
+  return useMemo(
+    () =>
+      SETTINGS_CATEGORIES.flatMap((category) => category.sections).filter(
+        (id) =>
+          (id !== "permissions" || permissions) && (id !== "ai" || manager),
+      ),
+    [permissions, manager],
+  );
+}
+
+/**
+ * The section list of both layouts, loaded and loading: a rail of rows on a PC,
+ * one card per category on a phone. `row` wraps each row in its link or, while
+ * loading, in a plain box.
+ */
+export function SettingsSectionList({
+  sections,
+  phone = false,
+  row,
+}: {
+  sections: readonly SettingsSection[];
+  phone?: boolean;
+  row: (id: SettingsSection, content: ReactNode) => ReactNode;
+}) {
+  const groups = SETTINGS_CATEGORIES.map(({ label, sections: ids }) => {
+    const shown = ids.filter((id) => sections.includes(id));
+    const rows = shown.map((id) => {
+      const { icon: Icon, label: name } = SETTINGS_SECTIONS[id];
+      return row(
+        id,
+        phone ? (
+          <>
+            <SettingsTile>
+              <Icon />
+            </SettingsTile>
+            <span>{name}</span>
+            <ChevronRight className="settings-row-chevron" aria-hidden />
+          </>
+        ) : (
+          <>
+            <Icon aria-hidden />
+            <span>{name}</span>
+          </>
+        ),
+      );
+    });
+    if (!phone)
+      return (
+        <div key={label} className="settings-nav-group">
+          <p className="settings-nav-category">{label}</p>
+          {rows}
+        </div>
+      );
+    return (
+      <section
+        key={label}
+        className="settings-nav-group"
+        aria-labelledby={`settings-group-${label}`}
+      >
+        <h2 id={`settings-group-${label}`} className="settings-nav-category">
+          {label}
+        </h2>
+        <div className="settings-nav-list">{rows}</div>
+      </section>
+    );
+  });
+  return phone ? groups : <div className="settings-nav-list">{groups}</div>;
+}
 
 /** The name the signed-in devices keep their last row count under. */
 export const DEVICES_LIST = "Signed-in devices";
@@ -84,13 +194,31 @@ export function startupHint(
   if (!settings) return "Checking…";
   return settings.supported
     ? "Opens minimized when you sign in to this computer."
-    : "Start with system is available on Windows and macOS.";
+    : "Only on Windows and macOS.";
+}
+
+/** The one line under Haptic feedback. */
+export function hapticsHint(supported: boolean, reducedMotion: boolean) {
+  if (!supported) return "Not available in this browser or device.";
+  return reducedMotion
+    ? "Light taps pause while the device asks for reduced motion; alerts still vibrate."
+    : "Vibrates on taps, scans and alerts.";
+}
+
+/** Who is signed in, one fact to a row. */
+export function accountFacts(user: AuthUser): [string, string][] {
+  return [
+    ["Name", user.name],
+    ["Phone", user.phone ? formatPhone(user.phone) : null],
+    ["Email", user.email],
+    ["Role", USER_ROLE_LABELS[user.role]],
+  ].filter((fact): fact is [string, string] => Boolean(fact[1]));
 }
 
 /** The four shortcuts the shell really answers (see `lib/work-shortcuts.ts`
  *  and the page action's own N handler). A phone has no keyboard, so the card
  *  appears only where one is likely. */
-export const KEYBOARD_SHORTCUTS = [
+const KEYBOARD_SHORTCUTS = [
   { label: "Search", keys: ["Ctrl", "K"] },
   { label: "Sidebar", keys: ["Ctrl", "B"] },
   { label: "Settings", keys: ["Ctrl", ","] },
@@ -242,18 +370,10 @@ function ActionRowSkeleton({
 
 const control = <Skeleton shape="pill" className="h-(--control-h) w-32" />;
 
-export type SettingsPane =
-  | "appearance"
-  | "controls"
-  | "updates"
-  | "permissions"
-  | "devices"
-  | "ai"
-  | "account";
-
 /** Each Settings pane before its code arrives: its own headings, labels and
  *  rows, with a bar only where a value or control will stand. */
-export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
+export function SettingsPaneSkeleton({ pane }: { pane: SettingsSection }) {
+  const phone = useFormFactor();
   const user = useAuth((state) => state.user);
   const hapticsEnabled = isHapticsEnabled();
   const reducedMotion = useLiveReducedMotion();
@@ -277,7 +397,7 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
     case "controls":
       return (
         <div className="settings-stack">
-          <SettingsGroup title="This device">
+          <SettingsGroup title={phone ? undefined : "This device"}>
             {bridge && (
               <SettingsRow
                 label="Start with system"
@@ -293,13 +413,7 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
             )}
             <SettingsRow
               label="Haptic feedback"
-              hint={
-                !hapticsSupported
-                  ? "Not available in this browser or device."
-                  : reducedMotion
-                    ? "Light taps pause while the device asks for reduced motion; alerts still vibrate."
-                    : "Vibrates on taps, scans and alerts."
-              }
+              hint={hapticsHint(hapticsSupported, reducedMotion)}
             >
               <Switch
                 aria-label="Haptic feedback"
@@ -359,14 +473,7 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsPane }) {
     case "ai":
       return <AiConnectionsSkeleton />;
     case "account": {
-      const details = user
-        ? [
-            ["Name", user.name],
-            ["Phone", user.phone ? formatPhone(user.phone) : null],
-            ["Email", user.email],
-            ["Role", USER_ROLE_LABELS[user.role]],
-          ].filter((detail): detail is [string, string] => Boolean(detail[1]))
-        : null;
+      const details = user && accountFacts(user);
       return (
         <div className="settings-stack">
           <SettingsGroup>

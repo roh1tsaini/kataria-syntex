@@ -6,17 +6,9 @@
  * - apps/android mipmap-* launcher icons: the legacy rounded-square tile, its
  *   circular crop, and the adaptive foreground (108dp canvas, monogram only,
  *   inside the 66dp safe circle every launcher mask preserves)
- * - apps/android splash screens: every res/drawable* splash.png regenerated at
- *   its exact pixel dimensions (flat #141210 field, centred copper monogram)
  * Run: bun run icons
  */
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 
 const svg = readFileSync("resources/icon.svg");
@@ -106,52 +98,4 @@ for (const [density, legacy, foreground] of DENSITIES) {
   console.log(
     `${dir}/ic_launcher.png, ic_launcher_round.png, ic_launcher_foreground.png`,
   );
-}
-
-// Android splash screens. Every existing drawable*/splash.png is regenerated
-// at its exact pixel dimensions: a flat #141210 field (the
-// ic_launcher_background color) with the copper monogram centred, its ink
-// height at a fifth of the shorter screen edge. The monogram ink measures
-// 232.5 x 330 tile units around (256, 254), so the scale maps those 330 units
-// to the target height and the translate centres the ink, not the tile.
-const SPLASH_BACKGROUND = "#141210";
-/** Monogram ink height as a fraction of min(width, height). */
-const SPLASH_INK_HEIGHT_RATIO = 0.2;
-/** Monogram ink bbox height in the 512 tile, measured from the outlines. */
-const MONOGRAM_INK_HEIGHT = 330;
-
-let splashes = 0;
-for (const entry of readdirSync(ANDROID_RES, { withFileTypes: true })) {
-  if (!entry.isDirectory() || !entry.name.startsWith("drawable")) continue;
-  const splash = `${ANDROID_RES}/${entry.name}/splash.png`;
-  if (!existsSync(splash)) continue;
-  const { width, height } = await sharp(splash).metadata();
-  if (!width || !height) {
-    throw new Error(`Could not read the dimensions of ${splash}.`);
-  }
-  const scale =
-    (SPLASH_INK_HEIGHT_RATIO * Math.min(width, height)) / MONOGRAM_INK_HEIGHT;
-  const png = await sharp(
-    Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-        defs +
-        `<rect width="${width}" height="${height}" fill="${SPLASH_BACKGROUND}"/>` +
-        `<g transform="translate(${width / 2} ${height / 2}) scale(${scale}) translate(-256 -254)">${monogram}</g>` +
-        `</svg>`,
-    ),
-  )
-    .png({ compressionLevel: 9 })
-    .toBuffer();
-  const rendered = await sharp(png).metadata();
-  if (rendered.width !== width || rendered.height !== height) {
-    throw new Error(
-      `${splash} rendered at ${rendered.width}x${rendered.height}, expected ${width}x${height}.`,
-    );
-  }
-  writeFileSync(splash, png);
-  splashes += 1;
-  console.log(`${splash} (${width}x${height})`);
-}
-if (splashes === 0) {
-  throw new Error(`No drawable*/splash.png files found under ${ANDROID_RES}.`);
 }

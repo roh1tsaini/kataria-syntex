@@ -107,7 +107,6 @@ function DialogContent({
   children,
   showCloseButton = true,
   presentation = "dialog",
-  overlayClassName,
   keepMounted = false,
   onKeyDownCapture,
   initialFocus,
@@ -115,7 +114,6 @@ function DialogContent({
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   presentation?: "dialog" | "form" | "fullscreen";
-  overlayClassName?: string;
   keepMounted?: boolean;
 }) {
   const takesOver = React.useContext(DialogTakeoverContext) || undefined;
@@ -172,7 +170,6 @@ function DialogContent({
         forceRender={presentation !== "fullscreen"}
         data-takeover={takesOver}
         data-presentation={presentation}
-        className={overlayClassName}
         {...sheetScrim(sheetMotion)}
       />
       <DialogPrimitive.Popup

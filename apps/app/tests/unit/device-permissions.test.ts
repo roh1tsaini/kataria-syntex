@@ -86,7 +86,6 @@ function fakeBridge() {
   });
   const bridge = {
     checkAll: mock(async () => ({ ...statuses })),
-    check: mock<DevicePermissionsBridge["check"]>(async (key) => statuses[key]),
     request: mock<DevicePermissionsBridge["request"]>(async (key) => {
       statuses[key] = "granted";
       return statuses[key];
@@ -442,11 +441,11 @@ describe("device permissions adapter preview", () => {
       install_packages: "prompt",
     });
     expect(await bridge.request("install_packages")).toBe("granted");
-    expect(await bridge.check("camera")).toBe("denied");
+    expect((await bridge.checkAll()).camera).toBe("denied");
     // A refused camera is asked for again instead of staying stuck.
     expect(await bridge.request("camera")).toBe("granted");
     expect(await bridge.openSettings("camera")).toEqual(granted);
-    expect(await devicePermissions()?.check("camera")).toBe("granted");
+    expect((await devicePermissions()?.checkAll())?.camera).toBe("granted");
 
     configureWindow("", sessionStorage);
     expect(await devicePermissions()?.checkAll()).toEqual(granted);

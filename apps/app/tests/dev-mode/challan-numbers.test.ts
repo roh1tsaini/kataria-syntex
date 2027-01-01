@@ -234,7 +234,7 @@ describe("typed challan numbers", () => {
     const draft = async () => {
       const saved = await api.request(`/api/challans/drafts?${firm}`, {
         method: "POST",
-        headers: json,
+        headers: headers(),
         // A number sent with a draft is dropped.
         body: JSON.stringify({
           fields: { ...fields(type), typedNumber: { number: 40 } },

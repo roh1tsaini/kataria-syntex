@@ -40,16 +40,14 @@ import {
   saveChallanDraft,
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
+import { createSaveOnce } from "@kataria-syntex/app-core/save-once";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   invalidateFlowQueries,
   nextJobWorkNumbersQuery,
   loadOrderRowsByIds,
 } from "@/lib/job-work-flow-queries";
-import {
-  invalidateOperations,
-  storeChallanDraft,
-} from "@/lib/operation-queries";
+import { storeChallanDraft } from "@/lib/operation-queries";
 import {
   rememberChallanType,
   useChallanTypeChoices,
@@ -658,7 +656,7 @@ const CustomEntryRow = memo(function CustomEntryRow({
           hideLabel
           value={row.colorId}
           options={colorOptions}
-          placeholder="Choose color"
+          placeholder="Choose"
           optional
           clearLabel="None"
           onChange={(colorId) =>
@@ -806,6 +804,7 @@ export function ChallanForm({
   const draftFields = draftRecord;
   const [reason, setReason] = useState("");
   const [draftSaving, setDraftSaving] = useState(false);
+  const [saveDraftOnce] = useState(createSaveOnce);
   usePendingSaveGuard(draftSaving);
   const partyMastersQuery = useQuery({
     ...masterListQuery(account, "party"),
@@ -1747,10 +1746,13 @@ export function ChallanForm({
       return;
     }
     setDraftSaving(true);
-    void saveChallanDraft(
-      companyId,
-      { fields: parsed.data, revision: draftRecord?.revision ?? null },
-      draftRecord?.id ?? null,
+    void saveDraftOnce((reference) =>
+      saveChallanDraft(
+        companyId,
+        { fields: parsed.data, revision: draftRecord?.revision ?? null },
+        draftRecord?.id ?? null,
+        reference,
+      ),
     )
       .then((saved) => {
         storeChallanDraft(companyId, saved.draft);
@@ -1758,7 +1760,7 @@ export function ChallanForm({
           description: "Find it in Challans, under Drafts.",
         });
         leave(onSaved);
-        void invalidateOperations(companyId).catch(() => undefined);
+        void invalidateFlowQueries(companyId);
       })
       .catch((error: unknown) => {
         toast.error("Could not save the draft", {
@@ -1922,8 +1924,7 @@ export function ChallanForm({
         const savedTypeId =
           chosenType?.id ?? initialDraft?.typeId ?? (typeId || undefined);
         leave(() => onSaved(savedTypeId));
-        void invalidateOperations(companyId).catch(() => undefined);
-        void invalidateFlowQueries(companyId).catch(() => undefined);
+        void invalidateFlowQueries(companyId);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {
           description: `${partyName} · ${fmtKg(activeTotalsNetKg)} kg net`,
           ...(savedId && onPrintSaved && !print

@@ -30,6 +30,7 @@ import { apiError } from "../lib/api-error";
 import { requestOrigin } from "../lib/csrf";
 import { getDb, type Database } from "../lib/db";
 import { consumeBudgetsStrict } from "../lib/rate-limit";
+import { sha256Hex } from "../lib/token";
 import { readJson } from "../lib/validate";
 import { clientIp, type AuthEnv } from "./auth-shared";
 import { MCP_PATH } from "./mcp";
@@ -79,7 +80,11 @@ aiRoute.post("/connect", async (c) => {
   const db = getDb(c.env);
   if (
     !(await consumeBudgetsStrict(db, [
-      { key: `ai-code:${clientIp(c)}`, max: 10, windowMs: TEN_MINUTES },
+      {
+        key: `ai-code:${await sha256Hex(clientIp(c))}`,
+        max: 10,
+        windowMs: TEN_MINUTES,
+      },
     ]))
   )
     return apiError(c, "rate_limited", 429);

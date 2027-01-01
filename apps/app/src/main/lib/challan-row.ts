@@ -5,6 +5,7 @@ import type {
 } from "@kataria-syntex/shared/challan";
 import { CHALLAN_TYPE_LABELS } from "@kataria-syntex/shared/challan-core";
 import { fmtDay, foldSearch } from "@kataria-syntex/shared/format";
+import { indiaDay } from "@kataria-syntex/shared/india-time";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { roundKg } from "@kataria-syntex/shared/weight";
 import {
@@ -145,10 +146,9 @@ export function challanDraftRow(draft: ChallanDraftRecord): DraftChallanRow {
   const weighed = metrics.some((row) => row.grossKg !== null);
   const totals = sumBoxMetrics(metrics);
   const typeName = draftTypeLabel(draft);
-  const savedStamp = draft.updatedAt ? draft.updatedAt.slice(0, 10) : "";
-  const savedDay = savedStamp ? fmtDay(savedStamp) : "";
-  const secondary =
-    savedDay && savedDay !== "Invalid Date" ? `Last saved ${savedDay}` : "";
+  const secondary = draft.updatedAt
+    ? `Last saved ${fmtDay(indiaDay(draft.updatedAt))}`
+    : "";
   return {
     kind: "draft",
     id: draft.id,

@@ -15,7 +15,6 @@ import {
   jobWorkReturnUpdateSchema,
   jobWorkSaveSchema,
   pastConesQuerySchema,
-  type JobWorkLotsPage,
 } from "@kataria-syntex/shared/job-work-flow";
 import { canView } from "@kataria-syntex/shared/access";
 import { requireDelete, requireEdit, requireView } from "../auth/access";
@@ -46,15 +45,6 @@ import type { AuthEnv } from "./auth-shared";
 
 const companyQuery = object({ company: operationIdSchema });
 export const jobWorkRoute = registerRoute();
-
-const EMPTY_LOT_SUMMARY: JobWorkLotsPage["summary"] = {
-  total: 0,
-  count: 0,
-  openTotal: 0,
-  outCount: 0,
-  partialCount: 0,
-  returnedCount: 0,
-};
 
 function resolveCompany(c: Context<AuthEnv>, bodyCompany?: string) {
   const value = c.req.query("company") ?? bodyCompany;
@@ -109,18 +99,21 @@ jobWorkRoute.get(
     const scope = await registerScope(c.get("auth"), "job-work:lots", criteria);
     const cursor = readScopedCursor(rawCursor, scope, jobWorkLotCursorSchema);
     if (cursor === null) return apiError(c, "invalid_request", 400);
-    const page = await listJobWorkLots(getDb(c.env), criteria, scope, cursor);
-    // The counts belong to Job Work.
     return c.json(
-      canView(c.get("auth"), "job_work")
-        ? page
-        : { ...page, summary: EMPTY_LOT_SUMMARY },
+      await listJobWorkLots(
+        getDb(c.env),
+        criteria,
+        scope,
+        cursor,
+        canView(c.get("auth"), "job_work"),
+      ),
     );
   },
 );
 
 jobWorkRoute.post("/lots/:id/returns", requireEdit("job_work"), async (c) => {
   const lotId = operationIdSchema.safeParse(c.req.param("id"));
+  const reference = readStockOperationReference(c.req.raw.headers);
   const body = await readJson(c.req, jobWorkReturnCreateSchema);
   if (!lotId.success || !body) return apiError(c, "invalid_request", 400);
   const company = resolveCompany(c, body.company);
@@ -132,6 +125,7 @@ jobWorkRoute.post("/lots/:id/returns", requireEdit("job_work"), async (c) => {
       company,
       lotId.data,
       body,
+      reference,
     ),
     201,
   );
@@ -175,6 +169,7 @@ jobWorkRoute.post(
   requireEdit("job_work"),
   async (c) => {
     const lotId = operationIdSchema.safeParse(c.req.param("id"));
+    const reference = readStockOperationReference(c.req.raw.headers);
     const body = await readJson(c.req, jobWorkRejectRemoveSchema);
     if (!lotId.success || !body) return apiError(c, "invalid_request", 400);
     const company = resolveCompany(c, body.company);
@@ -186,6 +181,7 @@ jobWorkRoute.post(
         company,
         lotId.data,
         body,
+        reference,
       ),
     );
   },
@@ -283,8 +279,9 @@ records.delete("/:id", requireDelete("job_work"), async (c) => {
     getDb(c.env),
     c.get("auth"),
     "job_work",
+    query.data.company,
     id.data,
-    { revision: input.revision, company: query.data.company },
+    input.revision,
   );
   return c.body(null, 204);
 });

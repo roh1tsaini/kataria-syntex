@@ -211,7 +211,7 @@ export type DevStateSnapshot = {
   history: DevHistoryEntry[];
 };
 
-export type ValidationReport = {
+type ValidationReport = {
   snapshot: DevStateSnapshot;
   skipped: Record<string, number>;
   totalSkipped: number;

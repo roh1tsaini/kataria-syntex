@@ -37,7 +37,6 @@ type DownloadTargetKey =
 type PlatformKey = "windows" | "mac" | "linux" | "android";
 
 type TargetMeta = {
-  platformName: string;
   variantLabel: string;
   shortButtonLabel: string;
   ariaLabel: string;
@@ -45,37 +44,31 @@ type TargetMeta = {
 
 const TARGET_META: Record<DownloadTargetKey, TargetMeta> = {
   "win-x64": {
-    platformName: "Windows",
     variantLabel: "64-bit",
     shortButtonLabel: "64-bit",
     ariaLabel: "Download for Windows, 64-bit",
   },
   "win-arm64": {
-    platformName: "Windows",
     variantLabel: "ARM",
     shortButtonLabel: "ARM",
     ariaLabel: "Download for Windows, ARM",
   },
   "mac-arm64": {
-    platformName: "macOS",
     variantLabel: "Apple Silicon",
     shortButtonLabel: "Download",
     ariaLabel: "Download for macOS, Apple Silicon",
   },
   "linux-x64": {
-    platformName: "Linux",
     variantLabel: "64-bit",
     shortButtonLabel: "64-bit",
     ariaLabel: "Download for Linux, 64-bit",
   },
   "linux-arm64": {
-    platformName: "Linux",
     variantLabel: "ARM",
     shortButtonLabel: "ARM",
     ariaLabel: "Download for Linux, ARM",
   },
   android: {
-    platformName: "Android",
     variantLabel: "APK",
     shortButtonLabel: "Download",
     ariaLabel: "Download for Android, APK",
@@ -241,24 +234,14 @@ function DownloadAction({
   size?: "sm" | "default";
   className?: string;
 }) {
-  if (href === null) {
-    return (
-      <Button
-        variant={primary ? "default" : "outline"}
-        size={size}
-        disabled
-        aria-label={ariaLabel}
-        className={className}
-      >
-        <Download aria-hidden />
-        {label}
-      </Button>
-    );
-  }
+  const link = href !== null;
   return (
     <Button
-      render={<a href={href} download aria-label={ariaLabel} />}
-      nativeButton={false}
+      render={
+        link ? <a href={href} download aria-label={ariaLabel} /> : undefined
+      }
+      nativeButton={!link}
+      disabled={!link}
       variant={primary ? "default" : "outline"}
       size={size}
       aria-label={ariaLabel}
@@ -464,13 +447,6 @@ export function DownloadPage() {
                               {metaTextFor(single.key, release)}
                             </span>
                           )}
-                          {!single &&
-                            group.key === "android" &&
-                            release?.androidSize && (
-                              <span className="download-meta">
-                                {formatMegabytes(release.androidSize)}
-                              </span>
-                            )}
                         </div>
                       </div>
                       <div className="download-row-actions">

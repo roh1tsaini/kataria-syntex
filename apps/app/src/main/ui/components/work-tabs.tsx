@@ -69,7 +69,7 @@ import {
   useWhatsAppStill,
 } from "@/ui/lib/whatsapp-still";
 import { WhatsAppIcon, useWhatsAppHostState } from "./whatsapp-host";
-import { hasOpenWorkDialog as hasRegisteredWorkDialog } from "@/ui/lib/overlay-registry";
+import { hasOpenWorkDialog } from "@/ui/lib/overlay-registry";
 import {
   APP_OVERLAY_SELECTOR,
   appOverlayCovers,
@@ -107,7 +107,7 @@ import { dragStyle, noDragStyle } from "./title-bar";
 import { ErrorBoundary } from "./error-boundary";
 import { usePointerDrag } from "@/ui/hooks/use-pointer-drag";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
-import { useLiveReducedMotion } from "@/ui/lib/motion";
+import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
 
 const pages = SECTIONS.flatMap((section) => section.items).filter(
   (item) => item.to !== "/settings",
@@ -200,21 +200,6 @@ type TabDragLayout = {
 
 /** A released tab waiting to settle, with its painted left edge at release. */
 type TabDrop = { id: string; left: number | null };
-
-function cssTimeMs(value: string) {
-  // The production CSS minifier rewrites `200ms` to `.2s`, so a leading dot
-  // is a normal token value and not only a hand-written one.
-  const match = /^(\d*\.?\d+)(ms|s)$/.exec(value.trim());
-  if (!match) return 0;
-  return Number(match[1]) * (match[2] === "s" ? 1000 : 1);
-}
-
-export function hasOpenWorkDialog() {
-  // Forms, sheets, confirmations and the search surfaces register themselves,
-  // so the tabs read the registry instead of sweeping the document for a
-  // dialog and measuring it on every tab change and shortcut.
-  return hasRegisteredWorkDialog();
-}
 
 /** A visible confirmation, a pending or uncertain save, or an open entry
  *  form blocks tab work. Read-only work pages such as send details do not. */
@@ -361,7 +346,10 @@ export function WorkTabBar({
   useWorkTabLabelsVersion();
   const { confirm: confirmTabClose, dialog: closeTabDialog } = useConfirm();
   const closingTab = useRef(false);
-  const currentHref = `${location.pathname}${location.search}${location.hash}`;
+  // Read through a ref: closing a tab can wait for an answer, and the address
+  // may have moved by then.
+  const currentHref = useRef("");
+  currentHref.current = `${location.pathname}${location.search}${location.hash}`;
   const reducedMotion = useLiveReducedMotion();
   const stripRef = useRef<HTMLDivElement>(null);
   const dragLayout = useRef<TabDragLayout | null>(null);
@@ -500,11 +488,8 @@ export function WorkTabBar({
       });
     }
     return {
-      model: {
-        kind: "new-tab",
-        ariaLabel: "New work tab pages",
-        entries,
-      },
+      label: "New work tab pages",
+      entries,
       anchor: {
         x: rect.left,
         y: rect.top,
@@ -512,33 +497,16 @@ export function WorkTabBar({
         height: rect.height,
       },
       viewport: { width: window.innerWidth, height: window.innerHeight },
-      side: "bottom",
-      align: "start",
-      sideOffset: 6,
-      collisionPadding: 12,
     };
   };
   const onNewTabMenuAction = (action: WhatsAppMenuAction) => {
-    if (action.id === "open-tab" && action.value) {
-      if (atTabLimit || tabWorkBlocked()) return;
-      useWorkTabs.getState().open({ path: action.value, href: action.value });
-      navigate(action.value);
-      return;
-    }
-    if (action.id === "open-whatsapp") {
-      if (tabWorkBlocked()) return;
-      const state = useWorkTabs.getState();
-      const existing = state.tabs.find(isWhatsAppTab);
-      if (!existing && atTabLimit) {
-        toast.info("Too many tabs open", {
-          description: "Close one to open another.",
-        });
-        return;
-      }
-      state.openWhatsApp();
-      navigate(WHATSAPP_TAB_PATH);
-    }
+    if (action.id === "open-tab" && action.value) openNewTab(action.value);
+    else if (action.id === "open-whatsapp") openWhatsAppTab();
   };
+  const tellNoRoom = () =>
+    toast.info("Too many tabs open", {
+      description: "Close one to open another.",
+    });
   const openNewTab = (path: string) => {
     if (atTabLimit || tabWorkBlocked()) return;
     useWorkTabs.getState().open({ path, href: path });
@@ -547,11 +515,8 @@ export function WorkTabBar({
   const openWhatsAppTab = () => {
     if (tabWorkBlocked()) return;
     const state = useWorkTabs.getState();
-    const existing = state.tabs.find(isWhatsAppTab);
-    if (!existing && atTabLimit) {
-      toast.info("Too many tabs open", {
-        description: "Close one to open another.",
-      });
+    if (atTabLimit && !state.tabs.some(isWhatsAppTab)) {
+      tellNoRoom();
       return;
     }
     state.openWhatsApp();
@@ -564,6 +529,7 @@ export function WorkTabBar({
     onAction: onNewTabMenuAction,
   });
   const closeNewTabMenu = newTabMenu.close;
+  const addOpen = whatsAppActive ? newTabMenu.open : menuOpen;
   useCloseOnChoiceOpen(() => {
     setMenuOpen(false);
     closeNewTabMenu();
@@ -580,9 +546,6 @@ export function WorkTabBar({
     for (const timer of ghostTimers.current.values())
       window.clearTimeout(timer);
     ghostTimers.current.clear();
-  }, [reducedMotion]);
-  useEffect(() => {
-    if (!reducedMotion) return;
     for (const motion of settleMotions.current) motion.cancel();
     settleMotions.current = [];
   }, [reducedMotion]);
@@ -756,17 +719,12 @@ export function WorkTabBar({
     }
     if (drop.left !== null && !reducedMotion) {
       const delta = drop.left - slot.getBoundingClientRect().left;
-      const style = getComputedStyle(slot);
-      const duration = cssTimeMs(
-        style.getPropertyValue("--duration-tab-reorder"),
-      );
-      const easing = style.getPropertyValue("--ease-out").trim() || "linear";
-      if (Math.abs(delta) >= 0.5 && duration > 0) {
-        slot.animate([{ translate: `${delta}px 0` }, { translate: "0 0" }], {
-          duration,
-          easing,
-        });
-      }
+      const timing = getMotionTiming("reorder");
+      if (Math.abs(delta) >= 0.5 && timing.duration > 0)
+        slot.animate(
+          [{ translate: `${delta}px 0` }, { translate: "0 0" }],
+          timing,
+        );
     }
     const motions = slot.getAnimations({ subtree: true });
     if (!motions.length) {
@@ -788,28 +746,6 @@ export function WorkTabBar({
   // outside the strip's own window has anywhere to glide to, so a lone tab -
   // including the replacement a lone-tab close puts in its slot - stays put.
   const stripScrollKey = useRef<string | null>(null);
-  // A strip whose tabs still fit the window cannot scroll to a tab, so the
-  // rect reads below would only force layout straight after the incoming
-  // page's render for an answer that cannot change the frame. The observer
-  // records whether the strip can scroll at all after layout has run, where
-  // the read costs nothing; the switch effect re-checks the cheap overflow
-  // question itself when the flag still says no.
-  const stripScrolls = useRef(false);
-  useLayoutEffect(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    const measure = () => {
-      stripScrolls.current = strip.scrollWidth > strip.clientWidth + 1;
-    };
-    const frame = createLayoutFrame(measure);
-    const observer = new ResizeObserver(frame.schedule);
-    observer.observe(strip);
-    for (const slot of strip.children) observer.observe(slot);
-    return () => {
-      observer.disconnect();
-      frame.cancel();
-    };
-  }, [tabs]);
   useLayoutEffect(() => {
     const strip = stripRef.current;
     const key = `${activeId ?? ""}|${tabs.length}`;
@@ -817,14 +753,8 @@ export function WorkTabBar({
       stripScrollKey.current !== null && stripScrollKey.current !== key;
     stripScrollKey.current = key;
     if (!strip) return;
-    // The observer lands a frame after layout, so a strip that only started to
-    // overflow when the window narrowed still answers false here. Two integer
-    // reads settle it: no rect, no scroll, and the answer decides whether the
-    // box reads below are needed at all.
-    if (!stripScrolls.current) {
-      stripScrolls.current = strip.scrollWidth > strip.clientWidth + 1;
-    }
-    if (!stripScrolls.current) return;
+    // A strip whose tabs all fit has nowhere to scroll.
+    if (strip.scrollWidth <= strip.clientWidth + 1) return;
     const selected = strip.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!selected) return;
     const stripBox = strip.getBoundingClientRect();
@@ -872,7 +802,7 @@ export function WorkTabBar({
   function select(tab: WorkTab) {
     if (tabWorkBlocked()) return;
     useWorkTabs.getState().select(tab.id);
-    if (tab.href !== currentHref) navigate(tab.href);
+    if (tab.href !== currentHref.current) navigate(tab.href);
   }
 
   async function close(id: string, restoreFocus = false) {
@@ -884,7 +814,7 @@ export function WorkTabBar({
       try {
         if (useWorkTabs.getState().activeId !== id) {
           useWorkTabs.getState().select(id);
-          if (tab.href !== currentHref) navigate(tab.href);
+          if (tab.href !== currentHref.current) navigate(tab.href);
           await new Promise<void>((resolve) =>
             requestAnimationFrame(() => resolve()),
           );
@@ -923,9 +853,6 @@ export function WorkTabBar({
           active: useWorkTabs.getState().activeId === id,
           isLast: closingIndex === tabs.length - 1,
         };
-        const duration = cssTimeMs(
-          getComputedStyle(slotEl).getPropertyValue("--duration-tab-reorder"),
-        );
         setClosingGhosts((current) => [...current, ghost]);
         // The animation end retires the ghost; the timer only catches a lost
         // animationend, for example in a backgrounded window.
@@ -933,7 +860,7 @@ export function WorkTabBar({
           ghost.id,
           window.setTimeout(
             () => removeGhost(ghost.id),
-            duration + TAB_GHOST_FALLBACK_MS,
+            getMotionTiming("reorder").duration + TAB_GHOST_FALLBACK_MS,
           ),
         );
       }
@@ -947,14 +874,14 @@ export function WorkTabBar({
     const next = useWorkTabs.getState();
     const target = next.tabs.find((tab) => tab.id === next.activeId);
     if (target) {
-      if (target.href !== currentHref) navigate(target.href);
+      if (target.href !== currentHref.current) navigate(target.href);
       return;
     }
     // The final tab closes into a fresh instance of the first permitted page.
     const fallback = firstWorkPath();
     const page = pages.find((item) => item.to === fallback);
     if (page) useWorkTabs.getState().open({ path: page.to, href: page.to });
-    if (fallback !== currentHref) navigate(fallback);
+    if (fallback !== currentHref.current) navigate(fallback);
     if (!closingLoneTab) return;
     // The lone tab is replaced in its own slot and at once, so the strip never
     // moves and nothing blinks.
@@ -1151,116 +1078,76 @@ export function WorkTabBar({
       <span role="status" className="sr-only">
         {announcement}
       </span>
-      {whatsAppActive ? (
-        <button
-          ref={addRef}
-          type="button"
-          className="work-tab-add"
-          style={noDragStyle}
-          // `aria-disabled` instead of `disabled`, so the control keeps its
-          // hover tooltip, its focus ring and the sentence that tells a person
-          // why it refuses, which a dead native button cannot.
-          aria-disabled={atTabLimit || undefined}
-          aria-label={
-            atTabLimit
-              ? "New work tab unavailable. Close a tab to open another."
-              : "New work tab"
+      <button
+        ref={addRef}
+        id={addId}
+        type="button"
+        className="work-tab-add"
+        style={noDragStyle}
+        // `aria-disabled` instead of `disabled`, so the control keeps its hover
+        // tooltip, its focus ring and the sentence that says why it refuses.
+        aria-disabled={atTabLimit || undefined}
+        aria-label={
+          atTabLimit
+            ? "New work tab unavailable. Close a tab to open another."
+            : "New work tab"
+        }
+        aria-haspopup="menu"
+        aria-expanded={addOpen}
+        data-popup-open={addOpen ? "" : undefined}
+        {...addTooltip}
+        onPointerEnter={(event) => {
+          addTooltip.onPointerEnter(event);
+          preloadWorkTabMenu();
+        }}
+        onFocus={(event) => {
+          addTooltip.onFocus(event);
+          preloadWorkTabMenu();
+        }}
+        onPointerDown={(event) => {
+          addTooltip.onPointerDown();
+          if (!whatsAppActive) return;
+          newTabMenu.onPointerDown();
+          event.currentTarget.focus({ preventScroll: true });
+        }}
+        onClick={(event) => {
+          if (atTabLimit) tellNoRoom();
+          else if (tabWorkBlocked()) return;
+          else if (whatsAppActive) newTabMenu.onClick(event);
+          else setMenuOpen((open) => !open);
+        }}
+      >
+        <Plus aria-hidden="true" />
+      </button>
+      {menuMounted && !whatsAppActive && (
+        <LazyLoadBoundary
+          resetKey={menuRetry}
+          fallback={
+            <LazyOverlayError
+              open={menuOpen}
+              onOpenChange={(open) => {
+                if (!open) setMenuOpen(false);
+              }}
+              title="New work tab"
+              onRetry={() => setMenuRetry((value) => value + 1)}
+            />
           }
-          aria-haspopup="menu"
-          aria-expanded={newTabMenu.open}
-          data-popup-open={newTabMenu.open ? "" : undefined}
-          {...addTooltip}
-          onPointerDown={(event) => {
-            addTooltip.onPointerDown();
-            newTabMenu.onPointerDown();
-            event.currentTarget.focus({ preventScroll: true });
-          }}
-          onClick={(event) => {
-            if (atTabLimit) {
-              toast.info("Too many tabs open", {
-                description: "Close one to open another.",
-              });
-              return;
-            }
-            if (tabWorkBlocked()) return;
-            newTabMenu.onClick(event);
-          }}
         >
-          <Plus aria-hidden="true" />
-        </button>
-      ) : (
-        <>
-          <button
-            ref={addRef}
-            id={addId}
-            type="button"
-            className="work-tab-add"
-            style={noDragStyle}
-            // `aria-disabled` instead of `disabled`, so the control keeps its
-            // hover tooltip, its focus ring and the sentence that tells a person
-            // why it refuses, which a dead native button cannot.
-            aria-disabled={atTabLimit || undefined}
-            aria-label={
-              atTabLimit
-                ? "New work tab unavailable. Close a tab to open another."
-                : "New work tab"
-            }
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            data-popup-open={menuOpen ? "" : undefined}
-            {...addTooltip}
-            onPointerEnter={(event) => {
-              addTooltip.onPointerEnter(event);
-              preloadWorkTabMenu();
-            }}
-            onFocus={(event) => {
-              addTooltip.onFocus(event);
-              preloadWorkTabMenu();
-            }}
-            onClick={() => {
-              if (atTabLimit) {
-                toast.info("Too many tabs open", {
-                  description: "Close one to open another.",
-                });
-                return;
-              }
-              if (tabWorkBlocked()) return;
-              setMenuOpen((open) => !open);
-            }}
-          >
-            <Plus aria-hidden="true" />
-          </button>
-          {menuMounted && (
-            <LazyLoadBoundary
-              resetKey={menuRetry}
-              fallback={
-                <LazyOverlayError
-                  open={menuOpen}
-                  onOpenChange={(open) => {
-                    if (!open) setMenuOpen(false);
-                  }}
-                  title="New work tab"
-                  onRetry={() => setMenuRetry((value) => value + 1)}
-                />
-              }
-            >
-              <Suspense fallback={null}>
-                <WorkTabMenu
-                  open={menuOpen}
-                  onOpenChange={(open) => {
-                    if (!open || (!atTabLimit && !tabWorkBlocked()))
-                      setMenuOpen(open);
-                  }}
-                  anchorRef={addRef}
-                  triggerId={addId}
-                  supportsWhatsApp={supportsWhatsAppTab()}
-                  onOpenTab={openNewTab}
-                  onOpenWhatsApp={openWhatsAppTab}
-                />
-              </Suspense>
-            </LazyLoadBoundary>
-          )}
-        </>
+          <Suspense fallback={null}>
+            <WorkTabMenu
+              open={menuOpen}
+              onOpenChange={(open) => {
+                if (!open || (!atTabLimit && !tabWorkBlocked()))
+                  setMenuOpen(open);
+              }}
+              anchorRef={addRef}
+              triggerId={addId}
+              supportsWhatsApp={supportsWhatsAppTab()}
+              onOpenTab={openNewTab}
+              onOpenWhatsApp={openWhatsAppTab}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
       )}
       {closeTabDialog}
     </div>
@@ -1350,22 +1237,15 @@ function releaseWhatsApp(hosted: RefObject<string | null>) {
   void setWhatsAppTab(null).catch(() => undefined);
 }
 
-// Attribute changes that can show or hide a menu, popup or dialog. The
-// sidebar attribute is watched on the shell root itself below instead of
-// through this body-wide list (which stays its fallback if no shell root is
-// mounted). Pane size and position changes reach the resize observers.
+/** Attribute changes that can show or hide a menu, popup or dialog. */
 const WATCHED_ATTRIBUTES = [
   "hidden",
   "inert",
   "data-open",
   "data-state",
   "aria-hidden",
-  "data-sidebar",
-  "data-calculator-docked",
-  "data-calculator-side",
   "data-expanded",
 ];
-
 /**
  * The overlay surfaces without the open-state parts of APP_OVERLAY_SELECTOR.
  * A mutation record is read after it lands, so an overlay that just closed no
@@ -1402,13 +1282,6 @@ function overlayMutations(records: MutationRecord[]) {
         return true;
       continue;
     }
-    // The shell layout flags are watched here only as the no-shell-root fallback.
-    if (
-      record.attributeName === "data-sidebar" ||
-      record.attributeName === "data-calculator-docked" ||
-      record.attributeName === "data-calculator-side"
-    )
-      return true;
     if (record.target instanceof Element && overlayRelated(record.target))
       return true;
   }
@@ -1690,11 +1563,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
         // Reduced motion has no slide and so no transition end.
         holdTimer = window.setTimeout(
           releaseHold,
-          cssTimeMs(
-            getComputedStyle(document.documentElement).getPropertyValue(
-              "--duration-navigation",
-            ),
-          ) + 120,
+          getMotionTiming("navigation").duration + 120,
         );
       }
       measure();
@@ -1822,13 +1691,9 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       schedule();
     });
     if (toolbar) toolbarMutations.observe(toolbar, { childList: true });
-    // The sidebar flag lives on one root element, so watch that element
-    // directly instead of waking the body-wide frame for every sidebar
-    // toggle. `onSidebarChange` runs as a microtask either way; the body
-    // observer below keeps the attribute only as a no-root fallback.
     const shellRoot = document.querySelector(".app-shell-root");
     const sidebarMutations = new MutationObserver(onShellLayoutChange);
-    if (shellRoot) {
+    if (shellRoot)
       sidebarMutations.observe(shellRoot, {
         attributes: true,
         attributeFilter: [
@@ -1837,7 +1702,6 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
           "data-calculator-side",
         ],
       });
-    }
     const mutations = new MutationObserver((records) => {
       // Text swaps and attribute edits on elements with no overlay above or
       // below them cannot change what appOverlayOpen() sees, so they never
@@ -1848,14 +1712,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: shellRoot
-        ? WATCHED_ATTRIBUTES.filter(
-            (name) =>
-              name !== "data-sidebar" &&
-              name !== "data-calculator-docked" &&
-              name !== "data-calculator-side",
-          )
-        : WATCHED_ATTRIBUTES,
+      attributeFilter: WATCHED_ATTRIBUTES,
     });
     window.addEventListener("resize", schedule);
     window.addEventListener("keydown", onKeyDown, true);

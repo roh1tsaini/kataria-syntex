@@ -35,7 +35,7 @@ export function challanHistory(
 
 type Row = ChallanRecord["rows"][number];
 /** Order numbers as a person knows them, keyed by order id. */
-export type OrderNames = ReadonlyMap<string, string>;
+type OrderNames = ReadonlyMap<string, string>;
 
 const orderName = (row: Row, names: OrderNames) =>
   names.get(row.orderId ?? "") ?? null;

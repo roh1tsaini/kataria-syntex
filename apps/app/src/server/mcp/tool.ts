@@ -26,7 +26,7 @@ export type McpTool = {
   run: (context: ToolContext, input: unknown) => Promise<JsonObject>;
 };
 
-export type McpPrompt = {
+type McpPrompt = {
   name: string;
   title: string;
   description: string;

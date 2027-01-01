@@ -16,7 +16,7 @@ import type { HistoryAction } from "@kataria-syntex/shared/history";
 import type { DevChange } from "./history.ts";
 
 /** The one code every Dev mode connection takes. */
-export const DEV_AI_CODE = "ABCD-EFGH-JKMN";
+const DEV_AI_CODE = "ABCD-EFGH-JKMN";
 
 export function devAiApi(
   createdBy: () => string,

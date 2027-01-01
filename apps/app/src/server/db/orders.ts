@@ -77,7 +77,6 @@ export const orders = mysqlTable(
     needToSend: int("need_to_send").notNull().default(0),
     needAtWorker: int("need_at_worker").notNull().default(0),
     needReady: int("need_ready").notNull().default(0),
-    stage: varchar("stage", { length: 20 }).notNull().default("not_sent"),
     createdBy: varchar("created_by", { length: 36 }).notNull(),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
@@ -111,13 +110,6 @@ export const orders = mysqlTable(
       t.date,
       t.id,
     ),
-    index("idx_orders_company_order_no").on(t.companyId, t.orderNo),
-    index("idx_orders_denier_color").on(
-      t.companyId,
-      t.deletedAt,
-      t.denier,
-      t.colorId,
-    ),
     index("idx_orders_company_finished_by").on(t.companyId, t.finishedBy),
     index("idx_orders_company_needs").on(
       t.companyId,
@@ -127,6 +119,5 @@ export const orders = mysqlTable(
       t.needAtWorker,
       t.needReady,
     ),
-    index("idx_orders_company_stage").on(t.companyId, t.deletedAt, t.stage),
   ],
 );

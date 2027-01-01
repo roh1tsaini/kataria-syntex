@@ -65,7 +65,7 @@ export const userPatchSchema = strictObject({
   role: zEnum(["admin", "staff"]).optional(),
   access: staffAccessSchema.partial().optional(),
 });
-export type UserPatch = ZodOutput<typeof userPatchSchema>;
+type UserPatch = ZodOutput<typeof userPatchSchema>;
 
 const userColumns = {
   id: users.id,
@@ -116,7 +116,7 @@ function cleanEmail(value: string | null): string | null {
 }
 
 /** The stored forms of whatever the change names. */
-export function normalizeUserPatch(patch: UserPatch): UserPatch {
+function normalizeUserPatch(patch: UserPatch): UserPatch {
   const next = { ...patch };
   if (patch.name !== undefined) {
     next.name = cleanName(patch.name);
@@ -127,7 +127,7 @@ export function normalizeUserPatch(patch: UserPatch): UserPatch {
   return next;
 }
 
-export function parseUserInput(value: unknown): UserInput {
+function parseUserInput(value: unknown): UserInput {
   const parsed = userInputSchema.safeParse(value);
   if (!parsed.success)
     throw new AuthFlowError(

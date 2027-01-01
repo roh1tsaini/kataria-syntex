@@ -16,8 +16,7 @@
 /* One inset set for the phone's two chrome headers so the drawer wordmark sits
    on the page header's own line. The set lives on the root because the
    drawer's popup is portaled to the body, outside the shell root. */
-:root,
-.app-shell-root {
+:root {
   --shell-header-padding-top: calc(
     var(--surface-padding) +
       max(var(--safe-area-inset-top), var(--chrome-top-inset))
@@ -53,40 +52,27 @@
       var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
   );
 }
-/* Phone never paints the wide sidebar, so its box carries no size there: the
-   drawer owns every phone navigation surface. */
 .shell-sidebar {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  z-index: var(--z-page);
+  position: relative;
   display: flex;
   width: var(--sidebar-w);
   min-height: 0;
+  flex: 0 0 auto;
   overflow: clip;
-  visibility: visible;
-  transform: translateX(0);
-  transition:
-    transform var(--duration-navigation) var(--ease-surface),
-    visibility 0s;
+  transition: width var(--duration-navigation) var(--ease-surface);
 }
+/* Open, the whole track is one flat side closed by the divider. */
 .shell-sidebar-panel {
   display: flex;
-  width: var(--sidebar-w);
+  width: 100%;
+  min-width: 0;
   height: 100%;
   min-height: 0;
-  flex: 0 0 var(--sidebar-w);
+  flex: 1 1 auto;
   flex-direction: column;
   padding-top: max(var(--tl-inset), var(--safe-area-inset-top));
   border-right: var(--border-w) solid var(--sidebar-border);
   background: var(--sidebar);
-}
-.app-shell-root[data-sidebar="closed"] .shell-sidebar {
-  transform: translateX(-100%);
-  visibility: hidden;
-  transition:
-    transform var(--duration-navigation) var(--ease-surface),
-    visibility 0s var(--duration-navigation);
 }
 /* The sidebar's top block holds the wordmark row with Search, Calculator and
    the open/close toggle side by side, in both sidebar states. */
@@ -223,15 +209,18 @@
   width: var(--icon-size);
   height: var(--icon-size);
 }
+@keyframes page-topic-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
 @keyframes mobile-glyph-leave {
   to {
     opacity: 0;
     transform: scale(0.72);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mobile-glyph-cross {
-    display: none;
   }
 }
 /* Shell hover fills follow the shared buttons: only pointers that can really
@@ -622,11 +611,6 @@
   height: 26px;
   border-radius: var(--shape-md);
 }
-.company-switcher-sidebar .company-switcher-mark svg,
-.company-switcher-rail .company-switcher-mark svg {
-  width: var(--icon-size);
-  height: var(--icon-size);
-}
 /* The collapsed rail keeps only the compact mark in one square-rounded
    button, centered on the same axis as the nav icons. */
 .company-switcher-rail[data-slot="button"] {
@@ -1004,18 +988,6 @@
   flex-direction: column;
   gap: var(--space-group);
 }
-
-.work-loading-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-grid);
-}
-
-@media (width < 768px) {
-  .work-loading-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 /* Actions close the form; destructive actions sit at the far edge. */
 .work-page-actions {
   display: flex;
@@ -1107,7 +1079,14 @@
   }
   .shell-scroll,
   .shell-tab-pane.shell-scroll {
-    scroll-padding-top: calc(var(--work-heading-h, 0px) + var(--space-3));
+    scroll-padding-top: max(
+      var(--scroll-fade-y),
+      calc(var(--work-heading-h, 0px) + var(--space-3))
+    );
+    scroll-padding-bottom: max(
+      var(--scroll-fade-y),
+      var(--safe-area-inset-bottom)
+    );
   }
 }
 
@@ -1125,10 +1104,8 @@
 .settings-retained-workspace {
   grid-area: 1 / 1;
   min-width: 0;
-  min-height: 0;
-}
-.settings-retained-workspace {
   height: 100%;
+  min-height: 0;
 }
 .settings-dialog {
   /* Clears macOS traffic lights and the Windows caption buttons. */
@@ -1628,41 +1605,12 @@
   :root:not(.dark) .app-shell-root {
     --background: var(--card);
   }
-  .shell-sidebar {
-    position: relative;
-    inset-block: auto;
-    left: auto;
-    z-index: auto;
-    flex: 0 0 auto;
-    width: var(--sidebar-w);
-    overflow: clip;
-    visibility: visible;
-    transform: none;
-    transition: width var(--duration-navigation) var(--ease-surface);
-  }
   .app-shell-root[data-sidebar="closed"] .shell-sidebar {
     width: var(--sidebar-closed-w);
-    transform: none;
-    visibility: visible;
-    transition: width var(--duration-navigation) var(--ease-surface);
   }
-  /* Open, the whole track is one flat side closed by the divider. Closed, only
-     the rail below the top row keeps the sidebar tone. */
-  .shell-sidebar-panel {
-    width: 100%;
-    min-width: 0;
-    flex: 1 1 auto;
-    border-right: var(--border-w) solid var(--sidebar-border);
-    padding-top: max(var(--tl-inset), var(--safe-area-inset-top));
-    padding-bottom: 0;
-    background: var(--sidebar);
-  }
+  /* Closed, only the rail below the top row keeps the sidebar tone. */
   .app-shell-root[data-sidebar="closed"] .shell-sidebar-panel {
     border-right-color: transparent;
-    background: transparent;
-  }
-  .shell-sidebar-top {
-    padding-bottom: 0;
     background: transparent;
   }
   .shell-sidebar-actions {
@@ -1835,14 +1783,7 @@
   }
   /* The page stays put beneath the sliding phone menu. */
   .app-shell-col {
-    position: relative;
     z-index: var(--z-page);
-    display: flex;
-    min-width: 0;
-    height: 100%;
-    min-height: 0;
-    flex: 1 1 auto;
-    flex-direction: column;
     background: var(--sidebar);
   }
   .settings-back-wide {
@@ -1857,17 +1798,8 @@
      the header gap. */
   .mobile-nav-host {
     position: fixed;
-    top: var(
-      --shell-header-padding-top,
-      calc(
-        var(--surface-padding) +
-          max(var(--safe-area-inset-top), var(--chrome-top-inset))
-      )
-    );
-    left: var(
-      --shell-header-padding-inline-start,
-      max(var(--gutter), var(--safe-area-inset-left))
-    );
+    top: var(--shell-header-padding-top);
+    left: var(--shell-header-padding-inline-start);
     z-index: var(--z-page);
     display: grid;
     width: var(--control-h);
@@ -1891,57 +1823,27 @@
       var(--shell-header-padding-inline-start);
     pointer-events: none;
   }
-  /* Header circles and the title pill share one surface order: an opaque
-     --card fill first, then the family surface tokens below, so every circle
-     wears one solid fill in both modes. */
-  .mobile-shell-circle[data-slot="button"] {
+  /* Every phone circle wears one solid fill and one hairline. An open circle
+     keeps its resting look: the button primitive would otherwise repaint the
+     circle a person just tapped. */
+  .mobile-shell-circle[data-slot="button"],
+  .mobile-shell-circle[data-slot="button"][aria-expanded="true"] {
     width: var(--control-h);
     height: var(--control-h);
     border: var(--border-w) solid var(--navigation-control-border);
     border-radius: var(--radius-full);
-    background: var(--card);
+    background: var(--navigation-control-surface);
     background-clip: padding-box;
-    color: var(--foreground);
-  }
-  /* `aria-expanded` restates the resting fill instead of restyling it: the
-     button primitive paints an expanded fill of its own, and opening Calculator
-     or the navigation drawer must leave the circle a person just tapped exactly
-     as it was. It sits ahead of `:hover` and `:active` at the same (0,3,0)
-     weight, so an open circle still answers a hover and a press. */
-  .mobile-shell-circle[data-slot="button"][aria-expanded="true"] {
-    border-color: var(--navigation-control-border);
-    background: var(--card);
     color: var(--foreground);
   }
   @media (hover: hover) {
     .mobile-shell-circle[data-slot="button"]:hover {
       border-color: var(--control-border-hover);
-      background: var(--surface-hover);
-    }
-  }
-  /* A press is one neutral step deeper than the resting fill on every circle in
-     the family, the pinned navigation circle and the drawer's Close included: no
-     blue fill and no primary glyph on the way down. */
-  .mobile-shell-circle[data-slot="button"]:active {
-    border-color: var(--control-border-hover);
-    background: var(--surface-active);
-    color: var(--foreground);
-  }
-  /* The family surface layer restates the same states on the shared navigation
-     tokens, opaque in both modes: a dark circle lifts on the popover step, and
-     an open, hovered or pressed circle answers on the neutral steps above. */
-  .mobile-shell-circle[data-slot="button"] {
-    background: var(--navigation-control-surface);
-  }
-  .mobile-shell-circle[data-slot="button"][aria-expanded="true"] {
-    background: var(--navigation-control-surface);
-  }
-  @media (hover: hover) {
-    .mobile-shell-circle[data-slot="button"]:hover {
       background: var(--navigation-control-hover);
     }
   }
   .mobile-shell-circle[data-slot="button"]:active {
+    border-color: var(--control-border-hover);
     background: var(--surface-active);
   }
   .mobile-shell-circle[data-slot="button"]:focus-visible {
@@ -2033,51 +1935,23 @@
   /* The leaving copy of a crossfade shares the one grid cell with the incoming
      label, so the header stays steady while only the words change. */
   .mobile-shell-header .shell-page-topic-label-leaving {
+    animation: page-topic-leave var(--duration-morph-open) var(--ease-surface)
+      forwards;
     pointer-events: none;
   }
-  /* The header sits on the outer sidebar chrome, so no scroll veil or divider
-     paints behind it at any scroll offset. The element stays mounted as a
-     styling hook for the shell and its contracts. */
-  .mobile-shell-header-backdrop {
-    position: absolute;
-    top: 0;
-    inset-inline: 0;
-    height: 100%;
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0;
-    background: transparent;
-    border-bottom: 0;
-    transition: none;
-  }
-  .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
-    opacity: 0;
-    background: transparent;
-    border-bottom: 0;
-    transition: none;
-  }
-  @media (forced-colors: active) {
-    .mobile-shell-header[data-scrolled] .mobile-shell-header-backdrop {
-      opacity: 0;
-      background: transparent;
-      border-bottom: 0;
-      transition: none;
-    }
+  .mobile-shell-header .shell-page-topic-label[data-arriving="true"] {
+    animation: page-topic-leave var(--duration-morph-open) var(--ease-surface)
+      reverse backwards;
   }
   /* The page is an opaque sheet below the header, with the shared overlay
      radius across its top corners and a square bottom edge. */
   .shell-scroll {
-    min-height: 0;
-    flex: 1 1 0;
-    overflow-y: auto;
-    overflow-x: clip;
     border-top: var(--border-w) solid var(--border);
     border-radius: var(--radius-overlay) var(--radius-overlay)
       var(--radius-none) var(--radius-none);
     background: var(--background);
-    padding-top: 0;
     scrollbar-gutter: auto;
-    scroll-padding-top: var(--space-inline);
+    scroll-padding-top: var(--scroll-fade-y);
     scroll-padding-bottom: calc(
       max(var(--space-7), var(--safe-area-inset-bottom)) +
         var(--keyboard-inset, 0px)
@@ -2085,10 +1959,11 @@
   }
   /* Raise scroll padding only when a floating bottom control is present on
      this page, so pages with none keep their normal bottom room. */
-  .app-shell-col[data-filter-action="true"] > .shell-scroll {
+  .app-shell-root[data-filter-action="true"] .app-shell-col > .shell-scroll {
     scroll-padding-bottom: var(--shell-float-clearance);
   }
-  .app-shell-col:is([data-page-action="true"], [data-register="true"])
+  .app-shell-root:is([data-page-action="true"], [data-register="true"])
+    .app-shell-col
     > .shell-scroll {
     scroll-padding-bottom: var(--shell-fab-clearance);
   }
@@ -2097,7 +1972,7 @@
       border-top-color: CanvasText;
     }
   }
-  .app-shell-col[data-work-actions="true"] > .shell-scroll {
+  .app-shell-root[data-work-actions="true"] .app-shell-col > .shell-scroll {
     scroll-padding-bottom: calc(
       var(--control-h) * 2 + var(--surface-padding) * 2 + var(--space-grid) +
         var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
@@ -2114,23 +1989,30 @@
       )
       var(--shell-header-padding-inline-start);
   }
-  .app-shell-col[data-filter-action="true"] > .shell-scroll > .shell-main {
+  .app-shell-root[data-filter-action="true"]
+    .app-shell-col
+    > .shell-scroll
+    > .shell-main {
     padding-bottom: var(--shell-float-clearance);
   }
-  /* Keep the last row clear of the floating action. The action portals into a
-     slot that follows the page column, so no sibling selector can reach the
-     page from it: the shell states the action's presence on the column as
-     `data-page-action`, and a register's own presence as `data-register`,
-     beside the `data-work-` attributes it already writes, and this rule reads
-     those. The loading placeholder holds the same clearance, so the scroll
-     extent never jumps when data arrives. */
-  .app-shell-col[data-page-action="true"] > .shell-scroll > .shell-main,
-  .app-shell-col[data-register="true"] > .shell-scroll > .shell-main {
+  /* Keep the last row clear of the floating action. A register reserves it
+     before its action mounts, so the scroll extent never jumps. */
+  .app-shell-root[data-page-action="true"]
+    .app-shell-col
+    > .shell-scroll
+    > .shell-main,
+  .app-shell-root[data-register="true"]
+    .app-shell-col
+    > .shell-scroll
+    > .shell-main {
     padding-bottom: var(--shell-fab-clearance);
   }
   /* A dedicated work page hides the background register's FAB, so cancel the
      FAB clearance even while a background register remains mounted. */
-  .app-shell-col[data-work-actions="true"] > .shell-scroll > .shell-main {
+  .app-shell-root[data-work-actions="true"]
+    .app-shell-col
+    > .shell-scroll
+    > .shell-main {
     padding-bottom: calc(
       max(var(--space-7), var(--safe-area-inset-bottom)) +
         var(--keyboard-inset, 0px)
@@ -2428,51 +2310,24 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shell-sidebar,
-  .app-shell-root[data-sidebar="closed"] .shell-sidebar,
-  .shell-sidebar-content,
-  .app-shell-root[data-sidebar="closed"] .shell-sidebar-content,
-  .app-shell-col > .shell-workspace,
-  .app-shell-col > .shell-scroll,
-  .shell-nav-link > span,
-  .shell-page-topic,
-  .shell-page-topic-label-leaving,
-  .mobile-shell-header-backdrop,
-  .shell-nav-drawer,
-  .shell-drawer-scrim,
-  .sidebar-icon-fill {
-    transition: none;
-  }
-  .shell-nav-drawer,
-  .shell-drawer-scrim {
-    will-change: auto;
-  }
   .shell-nav-drawer :is(.shell-drawer-company, .shell-nav-section) {
     opacity: 1 !important;
     transform: none !important;
-    transition: none !important;
-  }
-  .shell-scroll {
-    transition: none;
   }
 }
 @media print {
   .shell-sidebar,
   .shell-topbar,
   .mobile-shell-header,
-  .mobile-shell-header-backdrop,
   .mobile-nav-host,
-  .app-shell-root {
-    display: block;
-    height: auto;
-    overflow: visible;
+  .mobile-primary-action-host,
+  .mobile-filter-action-host {
+    display: none;
   }
+  .app-shell-root,
   .app-shell-col {
     display: block;
     height: auto;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
     background: transparent;
     overflow: visible;
   }
@@ -2530,127 +2385,38 @@
         scale var(--duration-morph-open) var(--ease-morph);
     }
   }
-  .mobile-primary-action-host[data-search-open="true"] .more-menu-fab {
-    opacity: 0;
-    scale: 0.96;
-    pointer-events: none;
-    transition-duration:
-      var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-morph-exit), var(--duration-morph-exit);
-    transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
-      var(--ease-exit);
-  }
-  /* Search owns the screen: the floating action steps back with the header
-     controls instead of hovering over the results. */
-  .mobile-primary-action-host[data-search-open="true"] .page-primary-action {
-    opacity: 0;
-    scale: 0.96;
-    pointer-events: none;
-    transition-duration:
-      var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-fast), var(--duration-morph-exit),
-      var(--duration-morph-exit), var(--duration-morph-open),
-      var(--duration-morph-open), var(--duration-morph-open);
-    transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
-      var(--ease-exit), var(--ease-exit), var(--ease-exit), var(--ease-exit),
-      var(--ease-exit);
-  }
-  .mobile-primary-action-host[data-search-handoff="true"]:not(
-      [data-search-open="true"]
-    )
-    .page-primary-action {
-    transition-duration:
-      var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-fast), var(--duration-morph-open),
-      var(--duration-morph-open), var(--duration-morph-open),
-      var(--duration-morph-open), var(--duration-morph-open);
-    transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
-      var(--ease-surface), var(--ease-surface), var(--ease-surface),
-      var(--ease-surface), var(--ease-surface);
-  }
-  .mobile-shell-header[data-search-open="true"] .mobile-header-controls {
-    pointer-events: none;
-  }
+  /* The header circles step back while Search owns the screen; the title keeps
+     its own crossfade. */
   .mobile-shell-header[data-search-open="true"] .mobile-header-controls > * {
     opacity: 0;
     transform: scale(0.96);
     pointer-events: none;
   }
-  /* The title keeps its own opacity, transform and delayed visibility
-     transition; circles keep the shared quick press feedback and use the
-     slower morph only while search opens or hands off. */
-  .mobile-header-controls > .mobile-shell-circle[data-slot="button"] {
+  :is(
+    .mobile-header-controls > .mobile-shell-circle,
+    .mobile-nav-trigger
+  )[data-slot="button"] {
     transition:
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
-      opacity var(--duration-fast) var(--ease-out),
-      transform var(--duration-fast) var(--ease-out);
-  }
-  .mobile-shell-header[data-search-open="true"]
-    .mobile-header-controls
-    > .mobile-shell-circle[data-slot="button"] {
-    transition-property:
-      background-color, border-color, color, opacity, transform;
-    transition-duration:
-      var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-morph-exit), var(--duration-morph-exit);
-    transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
-      var(--ease-exit);
-  }
-  .mobile-shell-header[data-search-handoff="true"]:not(
-      [data-search-open="true"]
-    )
-    .mobile-header-controls
-    > .mobile-shell-circle[data-slot="button"] {
-    transition-property:
-      background-color, border-color, color, opacity, transform;
-    transition-duration:
-      var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-morph-open), var(--duration-morph-open);
-    transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-surface),
-      var(--ease-surface);
+      opacity var(--duration-morph-open) var(--ease-surface),
+      transform var(--duration-morph-open) var(--ease-surface);
   }
   .mobile-nav-trigger[data-slot="button"] {
-    opacity: 1;
     pointer-events: auto;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
   }
-  /* Search owns the screen: the pinned circle steps back with the header controls,
-     then returns on the handoff's own curve, so the Search morph
-     reads the same on all three circles and the title pill. */
   .mobile-nav-host[data-search-open="true"]
     .mobile-nav-trigger[data-slot="button"] {
     opacity: 0;
     transform: scale(0.96);
     pointer-events: none;
+  }
+  :is(.mobile-nav-host, .mobile-shell-header)[data-search-open="true"]
+    .mobile-shell-circle[data-slot="button"] {
     transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out),
       opacity var(--duration-morph-exit) var(--ease-exit),
       transform var(--duration-morph-exit) var(--ease-exit);
-  }
-  /* The handoff back from Search only times the return: the circle comes back as
-     the solid fill it left as, so no second fill snaps in on the way. */
-  .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
-    .mobile-nav-trigger[data-slot="button"] {
-    transition-property:
-      background-color, border-color, color, opacity, transform;
-    transition-duration:
-      var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-morph-open), var(--duration-morph-open);
-    transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-surface),
-      var(--ease-surface);
   }
   .mobile-filter-action-host {
     display: contents;
@@ -2661,12 +2427,13 @@
   .app-shell-root[data-work-actions="true"] .mobile-filter-action-host {
     display: none;
   }
-  /* The Calculator page owns the whole screen, so the floating action steps out
-     while it is up and comes back with the page it belongs to. The shell
-     writes this one attribute on the root it already owns, and the attached
-     column never writes it. */
-  .app-shell-root[data-calculator-page-open="true"]
-    .mobile-primary-action-host
+  /* Search and the Calculator page own the whole screen, so the floating
+     controls step out and come back with the page they belong to. */
+  :is(
+      .app-shell-root[data-calculator-page-open="true"]
+        .mobile-primary-action-host,
+      .mobile-primary-action-host[data-search-open="true"]
+    )
     > :is(.page-primary-action, .more-menu-fab) {
     animation: none;
     opacity: 0;
@@ -2689,8 +2456,7 @@
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
       opacity var(--duration-morph-open) var(--ease-surface),
-      transform var(--duration-morph-open) var(--ease-surface),
-      scale var(--duration-morph-open) var(--ease-surface);
+      transform var(--duration-morph-open) var(--ease-surface);
   }
   /* A pinned save bar owns the bottom edge under this circle too, so it steps
      back on the same root flag. */
@@ -2708,13 +2474,9 @@
     opacity: 0;
     transform: scale(0.96);
     pointer-events: none;
-    transition-duration:
-      var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-morph-exit), var(--duration-morph-exit),
-      var(--duration-morph-exit);
-    transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
-      var(--ease-exit), var(--ease-exit);
+    transition:
+      opacity var(--duration-morph-exit) var(--ease-exit),
+      transform var(--duration-morph-exit) var(--ease-exit);
   }
   /* An active filter set never states itself by hue alone: the circle keeps a
      crisp `--primary` edge, a tinted fill and a count badge that states
@@ -2781,9 +2543,7 @@
     align-items: center;
     gap: var(--space-2-5);
     pointer-events: auto;
-  }
-  /* The keyboard's end height arrives once; the bar glides there beside it. */
-  .phone-search-bar {
+    /* The keyboard's end height arrives once; the bar glides there beside it. */
     transition: translate var(--duration-keyboard) var(--ease-keyboard);
   }
   .phone-search-pill {
@@ -2798,6 +2558,10 @@
     border-radius: var(--radius-full);
     background: var(--navigation-control-surface);
     background-clip: padding-box;
+    overflow: hidden;
+    transition:
+      opacity var(--duration-morph-open) var(--ease-surface),
+      transform var(--duration-morph-open) var(--ease-surface);
   }
   .phone-search-pill:has(> input:focus-visible) {
     border-color: var(--ring);
@@ -2892,34 +2656,6 @@
   .phone-search-results::-webkit-scrollbar {
     display: none;
   }
-  /* The page keeps one clipped heading for assistive technology; the search
-     field itself names the screen, so no visible title band sits above the
-     row. */
-  .phone-search-title {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: 0;
-    width: 1px;
-    height: 1px;
-    min-width: 0;
-    max-width: 100%;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    background: none;
-    border-radius: 0;
-    box-shadow: none;
-    color: var(--foreground);
-    font-family: var(--font-heading);
-    font-size: var(--text-section);
-    font-weight: 600;
-    letter-spacing: var(--tracking-page);
-    line-height: var(--leading-heading);
-    text-align: center;
-    white-space: nowrap;
-  }
   /* The pill's own clear sits inside it, so dropping the words never closes
      the page or moves the field out from under the keyboard. Its circled X is
      one quiet icon step, inside a 28px box whose tap target still reaches the
@@ -2976,12 +2712,6 @@
      mid-range Android phone cannot pay for; a composited translate and fade
      costs the compositor nothing extra and the capsule keeps its true radius at
      every frame. */
-  .phone-search-pill {
-    overflow: hidden;
-    transition:
-      opacity var(--duration-morph-open) var(--ease-surface),
-      transform var(--duration-morph-open) var(--ease-surface);
-  }
   .phone-search-bar > .phone-search-exit {
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -3052,27 +2782,5 @@
   [data-state="closing"] > :is(.phone-search-pill, .phone-search-exit) {
     opacity: 0;
     transform: translate3d(0, var(--space-3), 0) scale(0.96);
-  }
-  /* Reduced motion stops every phone morph and Search fade. Its rules sit earlier
-     in this block, so each state it can wear is named here to outweigh them by
-     specificity. */
-  @media (prefers-reduced-motion: reduce) {
-    .phone-search-pill,
-    .phone-search-bar > .phone-search-exit,
-    .phone-search-surface,
-    .phone-search-results,
-    .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
-    .mobile-filter-action-host > .mobile-filter-circle[data-slot="button"],
-    .mobile-primary-action-host .page-primary-action,
-    .mobile-primary-action-host .more-menu-fab,
-    .mobile-nav-host .mobile-nav-trigger[data-slot="button"],
-    .mobile-nav-host[data-search-open="true"]
-      .mobile-nav-trigger[data-slot="button"],
-    .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
-      .mobile-nav-trigger[data-slot="button"],
-    .mobile-shell-header-backdrop,
-    .phone-search-bar {
-      transition: none;
-    }
   }
 }

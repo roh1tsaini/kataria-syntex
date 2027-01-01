@@ -9,20 +9,20 @@ import {
   isNull,
   lt,
   lte,
+  notInArray,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { formatOperationNumber } from "@kataria-syntex/shared/challan-core";
+import { challanRecordSchema } from "@kataria-syntex/shared/challan";
 import {
-  challanRecordSchema,
-  type ChallanRecord,
-} from "@kataria-syntex/shared/challan";
-import {
-  NO_CHALLAN_LABEL,
   computeOrderRowStage,
+  computeWeightDiffKg,
   orderRowNeeds,
+  type OrderRowNeed,
   type OrderRowNeeds,
   type OrderRowProgress,
   type OrderRowStage,
@@ -30,7 +30,10 @@ import {
 import { indiaToday } from "@kataria-syntex/shared/india-time";
 import {
   jobWorkRecordSchema,
-  type JobWorkRecord,
+  type OrderRowCursor,
+  type OrderRowItem,
+  type OrderRowPage,
+  type OrderRowRegisterQuery,
 } from "@kataria-syntex/shared/job-work-flow";
 import {
   DEFAULT_ORDER_PREFIX,
@@ -42,12 +45,9 @@ import {
   type OrderEnvelope,
   type OrderLinkedRecord,
   type OrderNumbering,
-  type OrderOption,
   type OrderRecord,
   type OrderSortKey,
 } from "@kataria-syntex/shared/orders";
-import { roundKg } from "@kataria-syntex/shared/weight";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
 import {
   colors,
   deliveryLines,
@@ -62,17 +62,19 @@ import type { Database, Db } from "../lib/db";
 import {
   containsWord,
   oppositeDirection,
+  REGISTER_BATCH,
   registerAfter,
   registerBefore,
   registerOrder,
   registerWords,
 } from "../lib/register-read";
 import { ORDER_COUNTER, counterYear, readSeriesCounter } from "./flow-counters";
+import { linkedRecord } from "./operation-register-rules";
 
 export class OrderError extends Error {
   constructor(
     public readonly code: ApiCode,
-    public readonly status: ContentfulStatusCode,
+    public readonly status: 400 | 404 | 409,
     public readonly field?: string,
   ) {
     super(code);
@@ -82,68 +84,36 @@ export class OrderError extends Error {
 export type OrderRow = typeof orders.$inferSelect;
 const jobWorkerAlias = alias(parties, "job_worker");
 
-export function emptyOrderRowProgress(
-  orderedCones: number | null,
-  orderedKg: number | null,
-): OrderRowProgress {
-  return {
-    orderedCones,
-    orderedKg,
-    sentCones: 0,
-    sentKg: 0,
-    toSendCones:
-      orderedCones !== null && orderedCones > 0 ? orderedCones : null,
-    toSendKg: orderedKg !== null && orderedKg > 0 ? orderedKg : null,
-    pendingCones: 0,
-    pendingKg: 0,
-    goodCones: 0,
-    goodKg: 0,
-    readyCones: 0,
-    readyKg: 0,
-    rejectedCones: 0,
-    rejectedOpenCones: 0,
-    lostCones: 0,
-    lostKg: 0,
-    deliveredCones: 0,
-    deliveredKg: 0,
-    counted: true,
-    hasReturn: false,
-    hasOpenLot: false,
-  };
-}
+/** What an order's own row keeps about its progress. */
+const progressFields = {
+  targetCones: orders.targetCones,
+  targetKg: orders.targetKg,
+  status: orders.status,
+  sentCones: orders.sentCones,
+  sentKg: orders.sentKg,
+  toSendCones: orders.toSendCones,
+  toSendKg: orders.toSendKg,
+  pendingCones: orders.pendingCones,
+  pendingKg: orders.pendingKg,
+  goodCones: orders.goodCones,
+  goodKg: orders.goodKg,
+  readyCones: orders.readyCones,
+  readyKg: orders.readyKg,
+  rejectedCones: orders.rejectedCones,
+  rejectedOpenCones: orders.rejectedOpenCones,
+  lostCones: orders.lostCones,
+  lostKg: orders.lostKg,
+  deliveredCones: orders.deliveredCones,
+  deliveredKg: orders.deliveredKg,
+  counted: orders.counted,
+  hasReturn: orders.hasReturn,
+  hasOpenLot: orders.hasOpenLot,
+};
 
-/** Reads the progress, needs and stage stored directly on an `orders` row. */
-export function orderProgressFromRow(row: {
-  targetCones: number | null;
-  targetKg: number | null;
-  status: string;
-  sentCones: number;
-  sentKg: number;
-  toSendCones: number | null;
-  toSendKg: number | null;
-  pendingCones: number;
-  pendingKg: number;
-  goodCones: number;
-  goodKg: number;
-  readyCones: number | null;
-  readyKg: number | null;
-  rejectedCones: number;
-  rejectedOpenCones: number;
-  lostCones: number;
-  lostKg: number;
-  deliveredCones: number;
-  deliveredKg: number;
-  weighedSentKg: number | null;
-  weighedReturnedKg: number | null;
-  counted: number;
-  hasReturn: number;
-  hasOpenLot: number;
-}): {
-  progress: OrderRowProgress;
-  needs: OrderRowNeeds;
-  stage: OrderRowStage;
-  weightDiffKg: number | null;
-} {
+/** Reads the progress an order keeps, with what it needs next. */
+function orderProgressFromRow(
+  row: Pick<OrderRow, keyof typeof progressFields>,
+): { progress: OrderRowProgress; needs: OrderRowNeeds; stage: OrderRowStage } {
   const progress: OrderRowProgress = {
     orderedCones: row.targetCones,
     orderedKg: row.targetKg,
@@ -167,15 +137,10 @@ export function orderProgressFromRow(row: {
     hasReturn: row.hasReturn !== 0,
     hasOpenLot: row.hasOpenLot !== 0,
   };
-  const weightDiffKg =
-    row.weighedSentKg !== null && row.weighedReturnedKg !== null
-      ? roundKg(row.weighedSentKg - row.weighedReturnedKg)
-      : null;
   return {
     progress,
     needs: orderRowNeeds(row.status, progress),
     stage: computeOrderRowStage(row.status, progress),
-    weightDiffKg,
   };
 }
 
@@ -186,9 +151,8 @@ function presentOrderRecord(
     colorName: string | null;
     jobWorkerName: string | null;
   },
-  includeProgress: boolean,
 ): OrderRecord {
-  const extra = includeProgress ? orderProgressFromRow(row) : null;
+  const { progress, stage } = orderProgressFromRow(row);
   return orderRecordSchema.parse({
     id: row.id,
     companyId: row.companyId,
@@ -212,13 +176,9 @@ function presentOrderRecord(
     statusChangedAt: row.statusChangedAt,
     finishedBy: row.finishedBy ?? null,
     revision: row.revision,
-    ...(extra
-      ? {
-          progress: extra.progress,
-          stage: extra.stage,
-          weightDiffKg: extra.weightDiffKg,
-        }
-      : {}),
+    progress,
+    stage,
+    weightDiffKg: computeWeightDiffKg(row.weighedSentKg, row.weighedReturnedKg),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   });
@@ -258,17 +218,13 @@ export async function hydrateOrders(
   const partyMap = new Map(partyRows.map((p) => [p.id, p.name]));
   const colorMap = new Map(colorRows.map((c) => [c.id, c.name]));
   return rows.map((row) =>
-    presentOrderRecord(
-      row,
-      {
-        partyName: partyMap.get(row.partyId) ?? null,
-        colorName: row.colorId ? (colorMap.get(row.colorId) ?? null) : null,
-        jobWorkerName: row.jobWorkerId
-          ? (partyMap.get(row.jobWorkerId) ?? null)
-          : null,
-      },
-      true,
-    ),
+    presentOrderRecord(row, {
+      partyName: partyMap.get(row.partyId) ?? null,
+      colorName: row.colorId ? (colorMap.get(row.colorId) ?? null) : null,
+      jobWorkerName: row.jobWorkerId
+        ? (partyMap.get(row.jobWorkerId) ?? null)
+        : null,
+    }),
   );
 }
 
@@ -301,30 +257,21 @@ export async function getOrderNumbering(
   };
 }
 
-type LinkedOperation =
-  | { kind: "challan"; record: ChallanRecord }
-  | { kind: "job_work"; record: JobWorkRecord };
-
-function decodeLinkedOperation(
+/** Null for an unreadable record, and for a challan that names no order. */
+function decodeLinkedRecord(
   kind: string,
   data: string,
-): LinkedOperation | null {
-  let parsed: unknown;
+): OrderLinkedRecord | null {
   try {
-    parsed = JSON.parse(data);
+    const schema =
+      kind === "job_work" ? jobWorkRecordSchema : challanRecordSchema;
+    const record = schema.parse(JSON.parse(data));
+    return "challanType" in record && record.challanType === "custom"
+      ? null
+      : linkedRecord(record);
   } catch {
     return null;
   }
-  if (kind === "challan") {
-    const record = challanRecordSchema.safeParse(parsed);
-    if (!record.success || record.data.challanType === "custom") return null;
-    return { kind, record: record.data };
-  }
-  if (kind === "job_work") {
-    const record = jobWorkRecordSchema.safeParse(parsed);
-    return record.success ? { kind, record: record.data } : null;
-  }
-  return null;
 }
 
 /**
@@ -369,7 +316,6 @@ async function readOrderLinkedRecords(
   if (!recordIds.length) return [];
   const opRows = await db
     .select({
-      id: operationRecords.id,
       kind: operationRecords.kind,
       data: operationRecords.data,
     })
@@ -382,13 +328,8 @@ async function readOrderLinkedRecords(
         inArray(operationRecords.id, recordIds),
       ),
     );
-  const items: OrderLinkedRecord[] = [];
-  for (const row of opRows) {
-    const item = decodeLinkedOperation(row.kind, row.data);
-    if (!item) continue;
-    items.push(linkedRecordOf(row.id, item));
-  }
-  return items
+  return opRows
+    .flatMap((row) => decodeLinkedRecord(row.kind, row.data) ?? [])
     .sort(
       (a, b) =>
         b.date.localeCompare(a.date) ||
@@ -396,37 +337,6 @@ async function readOrderLinkedRecords(
         a.id.localeCompare(b.id),
     )
     .slice(0, 500);
-}
-
-function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
-  if (item.kind === "job_work") {
-    const noChallan = !item.record.makeChallan || !item.record.challanNo;
-    return {
-      kind: "job_work",
-      id,
-      date: item.record.date,
-      number: noChallan
-        ? NO_CHALLAN_LABEL
-        : (item.record.challanNo ?? NO_CHALLAN_LABEL),
-      partyName: item.record.jobWorkerName,
-      netKg: roundKg(Math.max(0, item.record.totalNetKg ?? 0)),
-      cones:
-        item.record.totalCones !== null
-          ? Math.max(0, Math.round(item.record.totalCones))
-          : null,
-      status: noChallan ? NO_CHALLAN_LABEL : "Out",
-    };
-  }
-  return {
-    kind: "challan",
-    id,
-    date: item.record.date,
-    cones: Math.max(0, Math.round(item.record.totalCones)),
-    number: item.record.challanNo,
-    partyName: item.record.partyName,
-    netKg: roundKg(Math.max(0, item.record.totalNetKg)),
-    status: item.record.challanType,
-  };
 }
 
 export async function getOrder(
@@ -460,15 +370,11 @@ export async function getOrder(
     joined.order.id,
   );
   return {
-    order: presentOrderRecord(
-      joined.order,
-      {
-        partyName: joined.partyName,
-        colorName: joined.colorName,
-        jobWorkerName: joined.jobWorkerName,
-      },
-      true,
-    ),
+    order: presentOrderRecord(joined.order, {
+      partyName: joined.partyName,
+      colorName: joined.colorName,
+      jobWorkerName: joined.jobWorkerName,
+    }),
     linkedRecords,
   };
 }
@@ -617,15 +523,11 @@ export async function listOrders(db: Database, query: ListQuery) {
   const hasMore = rows.length > 50;
   const ordered = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
   const result = ordered.map((item) =>
-    presentOrderRecord(
-      item.order,
-      {
-        partyName: item.partyName,
-        colorName: item.colorName,
-        jobWorkerName: item.jobWorkerName,
-      },
-      true,
-    ),
+    presentOrderRecord(item.order, {
+      partyName: item.partyName,
+      colorName: item.colorName,
+      jobWorkerName: item.jobWorkerName,
+    }),
   );
   const makeCursor = (item: OrderRecord, cursorEdge?: "prev") => ({
     date: item.date,
@@ -652,77 +554,6 @@ export async function listOrders(db: Database, query: ListQuery) {
         ? makeCursor(first, "prev")
         : null,
     summary,
-  };
-}
-
-/** Slim picker read with register filtering and cursor semantics in one query. */
-export async function listOrderOptions(db: Database, query: ListQuery) {
-  const { sort, reverse, base, cursor, orderBy } = orderFilterParts(query);
-  const rows = await db
-    .select({
-      id: orders.id,
-      orderNo: orders.orderNo,
-      number: orders.number,
-      date: orders.date,
-      partyId: orders.partyId,
-      partyName: parties.name,
-      denier: orders.denier,
-      colorId: orders.colorId,
-      colorName: colors.name,
-    })
-    .from(orders)
-    .leftJoin(parties, eq(parties.id, orders.partyId))
-    .leftJoin(colors, eq(colors.id, orders.colorId))
-    .where(
-      and(
-        base,
-        query.status ? eq(orders.status, query.status) : undefined,
-        cursor,
-      ),
-    )
-    .orderBy(...orderBy)
-    .limit(51);
-  const hasMore = rows.length > 50;
-  const ordered = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
-  const result: (OrderOption & Pick<OrderRecord, "date" | "number">)[] =
-    ordered.map((item) => ({
-      id: item.id,
-      orderNo: item.orderNo,
-      number: item.number,
-      date: item.date,
-      partyId: item.partyId,
-      partyName: item.partyName ?? "Unknown party",
-      denier: item.denier,
-      colorId: item.colorId,
-      colorName: item.colorName ?? null,
-    }));
-  const makeCursor = (
-    item: OrderOption & Pick<OrderRecord, "date" | "number">,
-    cursorEdge?: "prev",
-  ) => ({
-    date: item.date,
-    id: item.id,
-    ...(sort === "date"
-      ? {}
-      : {
-          value: sort === "number" ? item.number : item.partyName.toLowerCase(),
-        }),
-    ...(cursorEdge ? { edge: cursorEdge } : {}),
-  });
-  const first = result[0];
-  const last = result.at(-1);
-  return {
-    orders: result.map(({ date: _date, number: _number, ...item }) => item),
-    nextCursor:
-      (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
-        ? makeCursor(last)
-        : null,
-    prevCursor:
-      (reverse
-        ? hasMore && Boolean(first)
-        : Boolean(query.beforeId && first)) && first
-        ? makeCursor(first, "prev")
-        : null,
   };
 }
 
@@ -762,4 +593,225 @@ export async function checkDuplicateOrders(
       colorName: row.colorName ?? null,
       status: row.status as OrderStatus,
     }));
+}
+
+const activeOrder = notInArray(orders.status, ["cancelled", "completed"]);
+
+/** One column of the board, read from the needs an order keeps on its row. */
+function orderRowNeedsSql(need?: OrderRowNeed) {
+  switch (need) {
+    case "cancelled":
+      return eq(orders.status, "cancelled");
+    case "finished":
+      return eq(orders.status, "completed");
+    case "to_send":
+      return and(activeOrder, eq(orders.needToSend, 1));
+    case "at_worker":
+      return and(activeOrder, eq(orders.needAtWorker, 1));
+    case "ready":
+      return and(activeOrder, eq(orders.needReady, 1));
+    default:
+      return activeOrder;
+  }
+}
+
+const countWhere = (condition: SQL | undefined) =>
+  sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(
+    Number,
+  );
+
+/** How many orders the firm has, and how many of each need match the list. */
+async function countOrderRows(
+  db: Database,
+  query: Pick<OrderRowRegisterQuery, "company" | "needs" | "q">,
+  matching: SQL | undefined,
+): Promise<OrderRowPage["summary"]> {
+  const hasWords = registerWords(query.q).length > 0;
+  const summaryBase = db
+    .select({
+      activeCount: countWhere(activeOrder),
+      cancelledCount: countWhere(orderRowNeedsSql("cancelled")),
+      finishedCount: countWhere(orderRowNeedsSql("finished")),
+      toSendCount: countWhere(orderRowNeedsSql("to_send")),
+      atWorkerCount: countWhere(orderRowNeedsSql("at_worker")),
+      readyCount: countWhere(orderRowNeedsSql("ready")),
+    })
+    .from(orders)
+    .$dynamic();
+  const [totalRows, summaryRows] = await Promise.all([
+    db
+      .select({
+        total: sql<number>`count(*)`.mapWith(Number),
+        openTotal: countWhere(activeOrder),
+      })
+      .from(orders)
+      .where(
+        and(eq(orders.companyId, query.company), isNull(orders.deletedAt)),
+      ),
+    (hasWords
+      ? summaryBase
+          .leftJoin(parties, eq(parties.id, orders.partyId))
+          .leftJoin(colors, eq(colors.id, orders.colorId))
+          .leftJoin(jobWorkerAlias, eq(jobWorkerAlias.id, orders.jobWorkerId))
+      : summaryBase
+    ).where(matching),
+  ]);
+  const summary = summaryRows[0] ?? {
+    activeCount: 0,
+    cancelledCount: 0,
+    finishedCount: 0,
+    toSendCount: 0,
+    atWorkerCount: 0,
+    readyCount: 0,
+  };
+  const count = {
+    cancelled: summary.cancelledCount,
+    finished: summary.finishedCount,
+    to_send: summary.toSendCount,
+    at_worker: summary.atWorkerCount,
+    ready: summary.readyCount,
+    all: summary.activeCount,
+  }[query.needs ?? "all"];
+  return {
+    ...summary,
+    total: totalRows[0]?.total ?? 0,
+    openTotal: totalRows[0]?.openTotal ?? 0,
+    count,
+  };
+}
+
+/** Order board register (`GET /orders/rows`) with SQL stage filtering and paging. */
+export async function listOrderRows(
+  db: Database,
+  query: Omit<OrderRowRegisterQuery, "cursor">,
+  scope: string,
+  cursor?: OrderRowCursor,
+  /** Counts belong to the list itself, not to a form that offers its orders. */
+  counted = true,
+): Promise<OrderRowPage> {
+  const partyNameExpr = sql<string>`coalesce(${parties.name}, 'Unknown party')`;
+  const base = and(
+    eq(orders.companyId, query.company),
+    isNull(orders.deletedAt),
+    query.ids?.length ? inArray(orders.id, query.ids) : undefined,
+    query.party ? eq(orders.partyId, query.party) : undefined,
+    query.worker ? eq(orders.jobWorkerId, query.worker) : undefined,
+    query.denier
+      ? sql`lower(${orders.denier}) = ${query.denier.trim().toLowerCase()}`
+      : undefined,
+    query.color ? eq(orders.colorId, query.color) : undefined,
+    ...registerWords(query.q).map((word) =>
+      containsWord(
+        word,
+        orders.orderNo,
+        orders.denier,
+        colors.name,
+        partyNameExpr,
+        jobWorkerAlias.name,
+      ),
+    ),
+  );
+
+  // When `ids` is supplied without an explicit `needs`, return all asked-for
+  // orders (including finished or cancelled).
+  const needsFilter = query.needs
+    ? orderRowNeedsSql(query.needs)
+    : query.ids?.length
+      ? undefined
+      : orderRowNeedsSql(undefined);
+  const rowPageSize = query.ids?.length
+    ? Math.max(REGISTER_BATCH, query.ids.length)
+    : REGISTER_BATCH;
+
+  const sortCol =
+    query.sort === "party" ? sql<string>`lower(${partyNameExpr})` : orders.date;
+  const sameDateTie = cursor ? lt(orders.id, cursor.id) : undefined;
+  const otherDateTie = cursor
+    ? or(
+        lt(orders.date, cursor.date),
+        and(eq(orders.date, cursor.date), lt(orders.id, cursor.id)),
+      )
+    : undefined;
+  const cursorPredicate = cursor
+    ? registerAfter(
+        sortCol,
+        query.direction,
+        query.sort === "date" ? cursor.date : (cursor.value ?? null),
+        query.sort === "date" ? sameDateTie : otherDateTie,
+      )
+    : undefined;
+
+  const [rows, summary] = await Promise.all([
+    db
+      .select({
+        id: orders.id,
+        orderNo: orders.orderNo,
+        date: orders.date,
+        partyId: orders.partyId,
+        partyName: partyNameExpr,
+        deliveryLocationId: orders.deliveryLocationId,
+        deliveryLocationAddress: orders.deliveryLocationAddress,
+        denier: orders.denier,
+        colorId: orders.colorId,
+        colorName: colors.name,
+        jobWorkerId: orders.jobWorkerId,
+        jobWorkerName: jobWorkerAlias.name,
+        ...progressFields,
+      })
+      .from(orders)
+      .leftJoin(parties, eq(parties.id, orders.partyId))
+      .leftJoin(colors, eq(colors.id, orders.colorId))
+      .leftJoin(jobWorkerAlias, eq(jobWorkerAlias.id, orders.jobWorkerId))
+      .where(and(base, needsFilter, cursorPredicate))
+      .orderBy(
+        ...registerOrder(sortCol, query.direction),
+        ...(query.sort === "date" ? [] : [desc(orders.date)]),
+        desc(orders.id),
+      )
+      .limit(rowPageSize + 1),
+    counted && !cursor ? countOrderRows(db, query, base) : null,
+  ]);
+
+  const page = rows.slice(0, rowPageSize);
+  const last = page.at(-1);
+
+  const items: OrderRowItem[] = page.map((row) => {
+    const { progress, needs, stage } = orderProgressFromRow(row);
+    return {
+      id: row.id,
+      orderNo: row.orderNo,
+      date: row.date,
+      partyId: row.partyId,
+      partyName: row.partyName,
+      deliveryLocationId: row.deliveryLocationId,
+      deliveryLocationAddress: row.deliveryLocationAddress,
+      denier: row.denier,
+      colorId: row.colorId,
+      colorName: row.colorName ?? null,
+      jobWorkerId: row.jobWorkerId,
+      jobWorkerName: row.jobWorkerName ?? null,
+      status: row.status,
+      stage,
+      needs,
+      progress,
+    };
+  });
+
+  return {
+    rows: items,
+    next:
+      last && rows.length > rowPageSize
+        ? {
+            scope,
+            date: last.date,
+            id: last.id,
+            ...(query.sort === "date"
+              ? {}
+              : {
+                  value: last.partyName.toLowerCase(),
+                }),
+          }
+        : null,
+    summary,
+  };
 }

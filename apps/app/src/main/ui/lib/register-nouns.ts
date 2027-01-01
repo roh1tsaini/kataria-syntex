@@ -7,11 +7,6 @@ export const ORDER_ROW_NOUN: RegisterNoun = {
   one: "order",
   many: "orders",
 };
-export const OPEN_ORDER_ROW_NOUN: RegisterNoun = {
-  one: "open order",
-  many: "open orders",
-};
-export const LOT_NOUN: RegisterNoun = { one: "lot", many: "lots" };
 export const OUT_LOT_NOUN: RegisterNoun = {
   one: "lot with a job worker",
   many: "lots with job workers",

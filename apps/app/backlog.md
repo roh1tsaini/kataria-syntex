@@ -1,143 +1,120 @@
 # Business app backlog
 
-Planned implementation, launch checks and open decisions for `apps/app` and `apps/android`. Confirmed rules live in [spec.md](spec.md), UI values in [design.md](design.md) and operations and database setup in [DEPLOY.md](../../DEPLOY.md).
-
-## Rebuild requirements
-
-Local implementation of confirmed authentication, Orders, Job work and Challans can continue while business rules remain open ([AGENTS.md](../../AGENTS.md) Section 0). Unreviewed inventory is not approval. Do not deploy, release, configure live provider accounts, change live data, or run a physical purge without explicit authorization.
-
-- **Screen scope:** core operations screens are confirmed (`Home`, `Orders`, `Job Work`, `Challans`, `Color recipes`, `Masters`).
-- **Rules still to settle:** statutory challans, reports and printing, and automatic Order completion. For each unsettled screen or edge case, cover users, fields and defaults, stock effects, firm boundaries, edits and cancellations, partial, mixed and repeated entries, concurrent saves, and phone and wide differences.
-
-- **AI connections, next areas:** Masters is open ([spec.md](spec.md#ai-connections)). Opening Color recipes, Orders, Job work or Challans needs Rohit's go-ahead for each. An area is one module in [src/server/mcp](src/server/mcp/tool.ts), added to the list in [protocol.ts](src/server/mcp/protocol.ts).
-- **AI connections, live check:** connect Claude to the live app and run one add, change, delete and restore. The server speaks protocol version 2026-07-28 only, by Rohit's decision; an AI app that opens with the older handshake is refused.
-
-### Open owner questions
-
-Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grouped by topic below.
-
-**Companies, stock and workflows** ([Firms and money](spec.md#firms-and-money))
-
-- **Inter-firm movement rules:** confirm whether stock or records can move between own firms. Visibility across own firms and shared Masters data are settled in [spec.md](spec.md#firms-and-money).
-- **Party-owned stock boundary:** the unreviewed inventory says party-owned stock is processed and returned, never sold, and an ownership transfer uses **Change owner**. Confirm that rule and its stock effects before treating it as approved behavior.
-- **Mismatch and correction resolution:** decide linked-stock effects of challan amendments and cancellations.
-- **Stock reservation and Process board:** decide whether soft or hard stock reservation is needed alongside optional linking, plus deferred Process board card identity, linked boards and production columns (Question 83).
-- **Order completion (auto-Done trigger):** decide whether an Order marks Done automatically at 100% dispatched, suggests Done at 95% or more dispatched, or stays manual (deferred by Rohit for later decision).
-- **Online correctness:** settle rules for atomic concurrent allocation, duplicate-safe saves, committed saves with lost responses, reconnect checks and revoked or stale sessions.
-
-**Operations and continuity (deferred)**
-
-- **Provider outage procedure:** decide the user fallback procedure while Cloudflare or TiDB is unavailable or a free allowance is exhausted (online-only operation stays settled).
+Open questions, assumptions, planned work and live checks. Confirmed rules live in [spec.md](spec.md) and [order-flow.md](order-flow.md), setup in [DEPLOY.md](../../DEPLOY.md). Live setup, migrations and purges wait for Rohit's go-ahead.
 
 ## Open decisions
 
-**Brand, textures and print layouts**
+**Orders, Job Work and Delivery**
 
-- Yarn cone style: Canvas winding selected. Tune fullness, thread density and thread thickness in [yarn-cone-compare.html](../../design-compare/yarn-cone-compare.html).
-- **Yarn texture presentation:** review [sol.html](../web/design-compare/sol.html) before any app or website integration; confirm unresolved trade labels against physical samples or supplier specifications before changing stock masters.
+- **Closing an order:** today a Delivery Challan closes it. Should that stay, should the app only suggest it, or should it always be by hand?
+- **A return changed after its rejects went out again:** the app allows the edit or delete and shows 0 rejects available. Should it be refused instead?
+- **Several orders at once:** [order-flow.md](order-flow.md#orders) enters several orders together, one line each. The app and [spec.md](spec.md#orders) have one order in each form, which came later. Is one at a time right?
+- **Order and Job Work links** when a linked challan is cancelled or corrected: which weights move back?
+- **Stock reservation** next to the order links, and the cards, linked boards and production columns of a Process board (Question 83): needed at all?
+- **Start-weight hint** on an order from the expected gain: which formula, and whose gain?
 
-**Business rules and fields still to decide**
+**Firms and stock**
 
-- **Challans:** decide permitted fields on challan rows without a box; statutory challan fields and copy count (confirm with Rohit's adviser); remaining print-only challan details such as columns.
-- **Challan non-tare deduction note (unreviewed):** confirm its business meaning, document or row scope, effect on weights, and whether and where it prints before adding it. No calculation or display rule is approved.
-- **Orders, board and dashboard:** decide the start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
-- **Reports:** decide party report remarks meaning and relation to delivery address.
-- **Independent backup (discuss later):** Rohit wants a daily encrypted copy of the business data kept outside the database provider, on a free service. Decide where it is stored, how long copies are kept and how a restore works.
-- **Product vocabulary evidence (unreviewed):** existing business material lists textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`). Confirm which names belong in the quality master; do not treat the inventory examples as required seed records.
-- **Scan extraction and images:** decide the on-device extraction tool and any permitted free provider fallback (verify allowance before building); decide retention policy for scanned challan photos.
-- **Money features and records outside the app:** zero money, price, rate, GST amount or invoicing appears anywhere in the app ([spec.md](spec.md#firms-and-money)). Real business records outside the app show rates in these places:
-  - **Sales and purchase invoices (Tally):** per-kg yarn rate, `per` unit, item/bill discounts, GST slabs (`5%` or `12%` on yarn), credit/debit notes, and party outstanding/broker pending-payment ledgers.
-  - **Consumables and materials:** dye and chemical per-kg rates (`₹` per kg per batch).
-  - **Adjacent non-yarn records found in folders:** older Rajlaxmi **Servani fabrics** price list (sold by metre `"Metter"` with design codes `D.No-501..711` / `RC-5001`, shed numbers, `GST 5%`, deduction, and party price) and **staff daily-wage attendance & payroll** (`1` / `0.5` / `2` day grid, daily rate, `CASH`, `BANK`, `ADVANCE`, `NET`); decide whether fabric trading and payroll stay permanently outside this yarn app.
-- **Long-term storage capacity:** verify the 10 to 20 year storage horizon under the $0 provider baseline ([AGENTS.md](../../AGENTS.md) Section 4.2).
+- May yarn or records move between own firms?
+- Party-owned yarn: is it always processed and returned, never sold, with **Change owner** for a transfer?
 
-**Assumptions awaiting owner confirmation**
+**Challans, printing and reports**
 
-- Edit, cancellation and restore behavior for job-work sends and challans with explicit Order and linked-send relationships.
+- Which fields may a row without a box have, and which other details should print, such as columns?
+- Statutory challans: fields and number of copies, with Rohit's adviser.
+- **Non-tare deduction note:** what it means, whether it changes a weight, and whether it prints.
+- **Reports:** `Date-Denier`, `Date-Party-Denier` and `Date-Wise`, and what the remarks on a party report mean.
+- **Lists:** sort orders by more than the newest date?
 
-**Desktop WhatsApp sharing**
+**Money and records outside the app**
 
-- **More file types:** only challan PDFs can be shared today; decide whether other documents (reports, spreadsheets, photos) should get the same action.
-- **WhatsApp terms risk:** the WhatsApp tab runs the official WhatsApp Web site unmodified, and every attach is started by a user click with no automatic sending. WhatsApp's terms still restrict automated or unofficial access, so WhatsApp could treat the desktop wrapper or the trusted file drop as such and log out or limit the linked account. Rohit must accept this risk or drop the feature.
-- **Attach reliability:** attaching depends on WhatsApp Web's page structure, which WhatsApp changes without notice; when it breaks, users use **Show file** and drag the file in by hand until the probes in `apps/app/electron/whatsapp/whatsapp-dom.ts` are updated.
+The app shows no money ([spec.md](spec.md#firms-and-money)). Real papers also hold yarn rates, discounts, GST, outstanding and broker ledgers (Tally), dye and chemical rates, a fabric price list by the metre, and staff attendance and wages. Do these stay out for good?
 
-## Planned implementation
+**Words and lists**
 
-**Orders, job work and challans**
+- Trade names seen in old papers: `300 LICHI`, `300 CATONIC`, `255 NEPS`; spun `2/40`, `40/1`, `3/20`; jari `75`, `100`, `150`, `.80 FLORA`. Which belong in Masters?
 
-- **Orders:** add optional server multi-column sorting beyond newest order date if needed, and build stock reservation once its rules are agreed.
-- **Operation follow-up:** build further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`) and additional dispatch and return movements after their rules are confirmed.
+**Scanning**
 
-**Data access and recovery**
+- Reading a paper challan on the phone: which tool, and may a free service help? How long are its photos kept?
 
-- **Master-data-plane consolidation:** consolidate related master reads behind bounded screen endpoints without combining unrelated scopes or returning data outside the requested screen.
+**Safety**
 
-**Tests, tooling and release preparation**
+- **Independent backup:** Rohit wants a daily encrypted copy outside the database provider, on a free service. Where, for how long, and how is it restored?
+- **When Cloudflare or TiDB is down** or its free allowance is used up: what do staff do meanwhile?
+- **WhatsApp:** the tab runs the official site and attaches only on a click, but WhatsApp may still treat that as unofficial use and log out or limit the number. Does Rohit accept that? When WhatsApp changes its page, attaching fails and **Show file** is the way around until it is updated.
+- **More WhatsApp files** than challan PDFs, such as reports, spreadsheets and photos?
+- **Android 7:** the next Capacitor version needs Android 8. Does any staff phone still run Android 7?
 
-- **Client version floor on release:** when a release is explicitly authorized, raise `minAppVersion` to cover breaking auth and profile, Electron IPC and haptics preference changes.
+**AI connections**
 
-### TiDB launch work
+- Masters is open. Color recipes, Orders, Job Work and Challans each need Rohit's go-ahead ([spec.md](spec.md#ai-connections)).
 
-- **App sign-in Turnstile (owner action):** create the app-origin Turnstile widget in the Cloudflare dashboard, then set GitHub Actions variable `APP_TURNSTILE_SITE_KEY` and secret `APP_TURNSTILE_SECRET_KEY` ([DEPLOY.md](../../DEPLOY.md) App sign-in Turnstile). Keep this app setup distinct from the website widget.
-- **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
-- **Live migration and transaction verification:** create the schema on the empty live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock rollback. Resolve any TiDB HTTP driver transaction issues before production.
-- **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
-- **Unified sign-in and shared-IP acceptance:** complete shared browser and native sign-in journeys; verify live locks, revocation, persistent sessions and a 50-user shared-office burst against the current 30 starts per IP per 15 minutes limit.
-- **Telegram control:** verify every command and button in the developer's private chat and in the trusted group against the live bot and database: code routing for each role, refused anonymous posts, single-use 5-minute confirmations, created codes, new-device and too-many-requests alerts, Logs entries, webhook and replay guards. A Telegram failure must not affect sign-in or saves.
-- **Last admin guard:** confirm on the live database that two simultaneous changes cannot remove the last active admin.
-- **Shell and device acceptance:** recheck Electron (`APP_URL`) and Android APK (`VITE_API_URL` or `APP_URL`) builds against the configured origin; verify packaged Electron window behavior, app-close and restart persistent sign-in and live revocation across web, Electron and Android.
-- **Android keyboard insets on real phones (owner-verified pending):** verify the APK keyboard flow (`adjustResize` with edge-to-edge `setDecorFitsSystemWindows(false)`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) across Android API 24 to 29 (stepped keyboard insets), API 30 to 34 (the page glides beside the keyboard) and API 35 to 36 (edge-to-edge), plus the physical phone feel of minimal-lift sheets above the keyboard ([Soft keyboard](design.md#soft-keyboard)).
-- **Owner-verified pending (physical devices and print):** verify Android physical layout, permissions setup, camera, device sign-in QR scanning and yarn color accuracy under factory light on real phones, in-place updates, signed web-bundle background/restart application, offline continuation and startup rollback, motion and signed-APK install; challan PDF printing on Windows, macOS and Android and its physical A5 layout, sharing a challan PDF to the WhatsApp tab and through Android's share menu, pinch zoom on a real phone; physical proofs of the two-up A5 delivery challan and the A4 sales challan report.
-- **Backup and capacity verification:** verify the provider-managed snapshot and restore procedure in [DEPLOY.md](../../DEPLOY.md) Backups, and measure real database and image growth for the 10–20 year horizon.
+**Yarn pictures**
 
-## Security and reliability work
+- Cone style: canvas winding is chosen; fullness, thread density and thickness are still to tune in [yarn-cone-compare.html](../../design-compare/yarn-cone-compare.html).
+- Review the yarn textures in [sol.html](../web/design-compare/sol.html) and check their trade names against samples before they are used.
 
-Review evidence lives in [SECURITY-REVIEW.md](../../SECURITY-REVIEW.md) ([checks and remaining evidence](../../SECURITY-REVIEW.md#checks-and-remaining-evidence)); dependency inventory lives in [SECURITY-DEPENDENCIES.md](../../SECURITY-DEPENDENCIES.md). Current business behavior follows [spec.md](spec.md). Local implementation is approved; live migrations, purges, deployment and releases require separate authorization.
+### Open owner questions
+
+Chosen without asking. Rohit can change any of them.
+
+- Return books and custom books are document types inside a firm, not separate firms.
+- On paper: `Tare`, `Cones` and `Net`, with `Box No.`, `Bori`, `PVC` and `Denier / quality` as the trade writes them. Box numbers are plain numbers such as `1596`. No transporter, L.R. or vehicle line.
+- **Save changes** never looks switched off; it says what is wrong.
+- The download page lists only computers and phones with an installer.
+- Website: only the seven yarns traded, with no cotton, minimum order or export claims; no shade card for jari; Ink blue, the Open K wordmark and Manrope.
+
+## Planned work
+
+- **Saves across a restart:** a save whose answer was lost is not recovered after the app closes, and a few smaller writes have no receipt yet.
+- **Error reports:** capture on the device, a place for the developer to read them, and alerts when something recovers. Setting up their database waits for Rohit.
+- **More back than sent:** the return form must warn and still allow it ([spec.md](spec.md#orders-job-work-and-challans)). It allows it without a warning today.
+- **Masters:** fewer separate reads behind one screen.
+- **Release floor:** raise `minAppVersion` with the first release that breaks older apps.
+- **R2:** answer known release names only, and refuse a release that would pass the free allowance ([S16](../../SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance)).
 
 ### Remaining security and reliability gaps
 
-| Area                      | Remaining work                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Safe stock saves          | Add durable pending-save recovery across navigation, reload and restart, and extend operation-reference protection to remaining stock writes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Diagnostics               | Build client diagnostics capture and Telegram admin private viewing UI; finish grouped Telegram failure and recovery alerts; finalize the D1 binding and deployment scripts; measure live D1 row and index costs and failure isolation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Device burst safeguard    | Measure normal workloads before finalizing per-device thresholds; verify form preservation, live grouped Telegram alerts and per-isolate behavior.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Signed updates and R2     | Implement the app-owned free signed-update design below in Electron's main process and the Android APK metadata path; verify real R2 account usage and publication headroom at $0 (S16, S22). Android web-bundle signing and native verification follow [spec.md](spec.md#android-updates) and [DEPLOY.md](../../DEPLOY.md#update-signing).                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Dependencies and capacity | Apply the smallest compatible supported dependency set, including nested toolchain owners and the sharp override; rerun the advisory audit and document any accepted unreachable findings with evidence. Run affected typecheck and lint, verify real auth and stock behavior, and run release gates and native builds for shipped runtime changes. Verify the website static export and deployed `_headers` rather than assuming upstream Next.js behavior. Keep the main review's auth, rate-limit and recovery checks in scope even when an audit has no advisory matches. Measure full-request Worker CPU and subrequests, TiDB request units and query plans, and shared Cloudflare free-tier budgets. Verify app `noindex` does not affect [apps/web/APP.md](../web/APP.md) Section 7. |
-
-### Initial engineering defaults and acceptance limits
-
-Unmeasured engineering targets, not provider guarantees; adjust after live measurement within the $0 free budget. Application caps do not reserve shared Cloudflare account quotas ([D1 accounting](https://developers.cloudflare.com/d1/platform/pricing/), [Worker limits](https://developers.cloudflare.com/workers/platform/limits/#daily-requests)).
-
-| Area                        | Proposed initial setting                                                                                                                               | Guard and verification                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| List batches and cache      | 50 rows default, at most 100 internally; retain at most 5 cursor batches per infinite query; 60-second freshness, 5-minute inactive garbage collection | Internal controls only, no page-size UI. Verify byte bounds, stable cursor order, row recycling, both scroll directions and no focus jumps. |
-| Read and write retries      | At most 1 retry for eligible transient reads; none for auth denials, forbidden responses or stock writes                                               | Honor backoff, pause hidden or offline loading, deduplicate reconnect and focus reads and never replay an uncertain save.                   |
-| Request bodies              | 16 KiB auth, 128 KiB business JSON; bound depth, arrays and field lengths                                                                              | Enforce before buffering, including chunked bodies; verify largest valid forms before tightening.                                           |
-| Private diagnostics         | Up to 1,000 persistence actions per UTC day; at most 10,000 reports of 4 KiB each (about 39 MiB payload before indexes); 30-day retention              | Reserve admission atomically and fail closed on excess; drop or truncate safely without failing or replaying stock saves.                   |
-| Diagnostics D1 size         | 100 MiB safety target for the separate D1 database.                                                                                                    | Measure actual table and index size and row read and write costs; stop nonessential ingestion first to protect inquiries.                   |
-| Operational Telegram alerts | Group per incident; at most 1 repeat per 10 minutes; at most 30 per day including retries, reserving 5 for recovery and security                       | Operational alerts only, separate from login OTP messages; never alert per rejected bot request or block business saves.                    |
-| Per-device burst handling   | Generous per-device emergency threshold set only after measuring real journeys                                                                         | No account-wide daily cap or auto sign-out; cooldowns leave other devices and sign-out usable.                                              |
+Targets until they are measured on the live system: 50 rows a batch; one retry for a failed read and none for a save; 16 KiB for a sign-in request and 128 KiB for a record; 1,000 stored error reports a day, 10,000 rows, 30 days and 100 MiB; 30 alerts a day, one for each problem in 10 minutes. The limit for a single device is set only after measuring real work, and never signs anyone out.
 
 ### Free signed-update design
 
-- **Algorithm:** ECDSA P-256 with SHA-256 using built-in platform cryptography (DER signatures, PKCS#8 private key, pinned SPKI public keys). Verify cross-runtime vectors before rollout ([Node crypto](https://nodejs.org/docs/latest-v24.x/api/crypto.html#cryptosignalgorithm-data-key-callback), [Android Signature](https://developer.android.com/reference/java/security/Signature)).
-- **Signed envelope:** sign exact UTF-8 payload bytes (schema and key ID, release version and time, per-target paths, sizes and SHA-256 digests). Reject malformed payloads, arbitrary URLs, wrong targets, unsigned data and tampered bytes.
-- **CI separation and rollout:** keep the signing job and key separate from R2 publishing credentials. Publish versioned artifacts and signed metadata before activating the latest envelope; keep legacy feeds compatible for the first trusted-client rollout.
-- **Native enforcement:** verify metadata signature and final downloaded artifact digest in Electron's main process and Android's native update path before install or launch, never renderer-only. Verify downloaded macOS DMGs rather than opening unverified external URLs; preserve Android package signing and documented unsigned-desktop limits ([desktop signing](https://www.electron.build/v26/docs/features/code-signing/)).
-- **Anti-rollback and rotation:** reject versions older than the installed or highest accepted trusted release. Rotate keys via a release signed by the prior pinned key; never trust a key fetched only from release hosting.
-- **Residual limits:** initial installer trust, compromised signing CI, update withholding, public floods against Workers Free quota and Cloudflare-hosted alerts sharing Cloudflare's failure boundary remain explicit limits.
+Android web bundles are signed. The same idea is planned for the desktop installers and the APK.
+
+- CI signs the version, date, file paths, sizes and hashes with ECDSA P-256 and SHA-256. The app carries the public key and never takes one from the release address.
+- The main process on a PC and native code on Android check the signature and the downloaded file before installing. A lower version is refused.
+- A new key is announced in a release signed by the old one. The signing key stays apart from the R2 keys.
+- It does not cover the very first install, a stolen signing key, or someone holding updates back, and it does not remove the unsigned-app warnings of Windows and macOS.
+
+## TiDB launch work
+
+**Rohit sets up**
+
+- The app's Turnstile widget and its two keys ([DEPLOY.md](../../DEPLOY.md#app-sign-in-turnstile)).
+- The TiDB instance with its two empty databases ([DEPLOY.md](../../DEPLOY.md#database-setup)).
+
+**Checked on the live system**
+
+- **Database:** create the schema, then sign-in, two claims at once, limits, repeated saves, locking and rollback. The sign-in limit relies on columns being set from left to right (`bun run test:db`). Two changes at once must not remove the last admin.
+- **Columns dropped by `20270101014507_drop_unused_order_columns`:** the Worker before it still writes them, so a save in the minute between the migration and the new Worker would fail. Release when nobody is saving.
+- **Sign-in:** browser, PC and phone, blocked and removed people, and 50 people in one office against 30 starts in 15 minutes for one address.
+- **Telegram:** every button in the private chat and the group, who receives which code, refused anonymous posts, confirmations and alerts. A Telegram failure must not touch sign-in or saves.
+- **AI:** connect Claude and add, change, delete and restore one record. Only protocol version 2026-07-28 is spoken.
+- **Cost and growth:** Worker time, database use, R2 use and 10 to 20 years of records inside the free allowance, and a snapshot restored once.
+- **Website:** its files, headers and inquiry form on the live address.
+
+**Checked by Rohit on real devices**
+
+- **PC:** an installed app updating itself and staying signed in, printing, and attaching in WhatsApp.
+- **Phone:** installing and updating, permissions, camera and QR, yarn color under factory light, the keyboard on Android 7 to 16 ([Soft keyboard](design.md#soft-keyboard)), pinch zoom, sharing a PDF, and how it feels.
+- **Paper:** the A5 challan, two on a page, and the A4 report.
 
 ## Website backlog
 
-Open owner decisions and follow-ups for `apps/web`:
-
-- **Stale security heading link:** [APP.md](../web/APP.md) Section 8 links its rollout-gaps note to a `backlog.md` heading anchor that does not resolve; the public website doc stays untouched pending Rohit's OK.
-- **Markets and export countries:** omit from the public site until verified by Rohit.
-- **Testimonials:** omit from the public site until real customer quotes are confirmed.
-- **Shade colour names:** shade names in `apps/web/src/components/shade/shade-name.ts` are colour families derived from screen hex values; confirm names and check yarn rendering against a physical shade card.
-- **Unconfirmed product facts:** the qualities, deniers and counts in `packages/shared/src/products.ts` come from the shop's own sheets, but packing, MOQ, count ranges and fabric-use lists stay off the site until Rohit confirms them.
-- **Per-product photography:** replace the 3 shared yarn photos in `apps/web/public/images/` with real per-product photos.
-- **Turnstile setup:** create the widget and store its two keys ([DEPLOY.md](../../DEPLOY.md) Website inquiry security). The website build reads repository variable `TURNSTILE_SITE_KEY`; while it is empty, the `deploy-web` lane warns and still deploys; the Worker rejects every inquiry until secret `TURNSTILE_SECRET_KEY` exists.
-- **Copy facts to confirm:** whether to name the "RAJ" shade card publicly, whether the seven qualities and package dyeing through partner dye houses match actual supply, and whether a lab-dip match before bulk is offered on every job-work dyeing order (wording in `apps/web/src/content/copy.ts`).
-- **Social links:** omit Instagram and Facebook links until the accounts are confirmed.
-- **Owner-verified pending (website on real phones):** verify scroll-drawn thread performance, lane alignment and touch interaction on physical phones.
+- **Waiting for facts from Rohit:** markets and export countries, customer quotes, social accounts, packing, minimum order, count ranges and fabric uses, whether "RAJ" may be named, whether the seven yarns and dyeing through partner houses match real supply, and whether every dyeing order gets a lab dip.
+- **Shade names** come from the color on screen; check them and the yarn pictures against a real shade card.
+- **Photos:** three shared yarn photos stand in for real ones of each product.
+- **Turnstile:** the inquiry form stays closed until its two keys are set ([DEPLOY.md](../../DEPLOY.md#website-inquiry-security)).
+- **On real phones:** the scrolling thread and touch.
+- [APP.md](../web/APP.md) Section 8 links to a heading of this file that no longer exists; the website document waits for Rohit's OK.

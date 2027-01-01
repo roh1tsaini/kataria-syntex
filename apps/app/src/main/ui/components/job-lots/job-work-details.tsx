@@ -426,7 +426,7 @@ export function JobWorkDetails({
     setBusy(true);
     try {
       await reopenJobWorkLot(companyId, lot.id);
-      await invalidateFlowQueries(companyId);
+      void invalidateFlowQueries(companyId);
       toast.success(`${lotLabel(lot.lotNo)} reopened`);
     } catch (error) {
       toast.error("Could not reopen the lot", {
@@ -446,7 +446,7 @@ export function JobWorkDetails({
       onConfirm: async () => {
         try {
           await deleteJobWorkReturn(companyId, entry.id);
-          await invalidateFlowQueries(companyId);
+          void invalidateFlowQueries(companyId);
           toast.success("Return undone");
         } catch (error) {
           toast.error("Could not undo the return", {
@@ -468,7 +468,7 @@ export function JobWorkDetails({
       onConfirm: async () => {
         try {
           await deleteJobWorkRecord(companyId, record.id, record.revision);
-          await invalidateFlowQueries(companyId);
+          void invalidateFlowQueries(companyId);
           toast.success("Moved to Recycle bin");
           onDeleted();
         } catch (error) {

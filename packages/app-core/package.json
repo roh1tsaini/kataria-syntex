@@ -25,6 +25,7 @@
     "./operation-registers": "./src/operation-registers.ts",
     "./order-create-save": "./src/order-create-save.ts",
     "./registers": "./src/registers.ts",
+    "./save-once": "./src/save-once.ts",
     "./store/auth": "./src/store/auth.ts",
     "./toast": "./src/toast.ts"
   },
@@ -34,15 +35,15 @@
   },
   "dependencies": {
     "@kataria-syntex/shared": "*",
-    "zustand": "^5.0.14"
+    "zustand": "^5.1.0"
   },
   "peerDependencies": {
     "react": "^19.0.0"
   },
   "devDependencies": {
     "@kataria-syntex/tsconfig": "*",
-    "@types/bun": "^1.4.2",
-    "@types/react": "^19.2.18",
-    "typescript": "^7.0.2"
+    "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2"
   }
 }

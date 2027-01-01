@@ -47,6 +47,7 @@ import {
   saveJobWorkRecord,
 } from "@kataria-syntex/app-core/job-work-flow";
 import { saveChallanDraft } from "@kataria-syntex/app-core/operation-registers";
+import { createSaveOnce } from "@kataria-syntex/app-core/save-once";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   invalidateFlowQueries,
@@ -54,10 +55,7 @@ import {
   pastConesQuery,
   loadOrderRowsByIds,
 } from "@/lib/job-work-flow-queries";
-import {
-  invalidateOperations,
-  storeChallanDraft,
-} from "@/lib/operation-queries";
+import { storeChallanDraft } from "@/lib/operation-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { printJobWorkRecord } from "@/lib/operation-print";
 import {
@@ -418,6 +416,7 @@ export function JobWorkForm({
   const operationSave = useOperationSave("job_work");
   const { save, locked, recovery } = operationSave;
   const [draftSaving, setDraftSaving] = useState(false);
+  const [saveDraftOnce] = useState(createSaveOnce);
   usePendingSaveGuard(draftSaving);
 
   const colorsQuery = useQuery({
@@ -1021,10 +1020,13 @@ export function JobWorkForm({
       return;
     }
     setDraftSaving(true);
-    void saveChallanDraft(
-      companyId,
-      { fields: parsed.data, revision: draft?.revision ?? null },
-      draft?.id ?? null,
+    void saveDraftOnce((reference) =>
+      saveChallanDraft(
+        companyId,
+        { fields: parsed.data, revision: draft?.revision ?? null },
+        draft?.id ?? null,
+        reference,
+      ),
     )
       .then((saved) => {
         storeChallanDraft(companyId, saved.draft);
@@ -1078,7 +1080,6 @@ export function JobWorkForm({
         const savedId = savedIdRef.current;
         void invalidateFlowQueries(companyId);
         // The Challans list and the next number both changed.
-        void invalidateOperations(companyId).catch(() => undefined);
         if (makeChallan && chosenType)
           rememberChallanType(companyId, chosenType);
 

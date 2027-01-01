@@ -35,8 +35,7 @@ import {
   JobWorkDetailsSkeleton,
   MasterDetailsSkeleton,
   MasterFormSkeleton,
-  OrderDetailsPhoneSkeleton,
-  OrderDetailsWindowSkeleton,
+  OrderDetailsSkeleton,
   UserDetailsSkeleton,
   UserFormSkeleton,
 } from "@/ui/components/work-layer-skeleton";
@@ -44,134 +43,124 @@ import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { readChallanHandoff } from "@/ui/lib/challan-handoff";
 import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
 
-function cachedOrderTitle(
-  account: string | null,
-  companyId: string | null,
-  id: string,
-  editing: boolean,
-): string | undefined {
-  if (!account || !companyId || !id) return undefined;
-  const detail = appQueryClient.getQueryData<OrderRecord>([
-    "orders",
-    account,
-    companyId,
-    "detail",
-    id,
-  ]);
-  if (detail) {
-    return editing
-      ? slashTitle(detail.orderNo, "Edit")
-      : slashTitle(detail.orderNo, detail.partyName);
-  }
-  const listEntries = appQueryClient.getQueriesData<{
-    pages?: { orders: OrderRecord[] }[];
-  }>({ queryKey: ["orders", account, companyId, "list"] });
-  for (const [, data] of listEntries) {
-    for (const page of data?.pages ?? []) {
-      const order = page.orders.find((item) => item.id === id);
-      if (order) {
-        return editing
-          ? slashTitle(order.orderNo, "Edit")
-          : slashTitle(order.orderNo, order.partyName);
-      }
-    }
-  }
-  const rowEntries = appQueryClient.getQueriesData<{
-    pages?: { rows: OrderRowItem[] }[];
-  }>({ queryKey: ["orders", account, companyId, "rows"] });
-  for (const [, data] of rowEntries) {
-    for (const page of data?.pages ?? []) {
-      const row = page.rows.find((item) => item.id === id);
-      if (row) {
-        return editing
-          ? slashTitle(row.orderNo, "Edit")
-          : slashTitle(row.orderNo, row.partyName);
-      }
-    }
-  }
-  return undefined;
+type Scope = { account: string | null; companyId: string | null; id: string };
+
+/** A record the query cache already holds: its own read, or a list that has it. */
+function cachedRecord<T>(
+  detail: (account: string, companyId: string) => T | undefined,
+  lists: (account: string, companyId: string) => (T | undefined)[],
+  { account, companyId, id }: Scope,
+): T | null {
+  if (!account || !companyId || !id) return null;
+  return (
+    detail(account, companyId) ??
+    lists(account, companyId).find((record) => record !== undefined) ??
+    null
+  );
 }
 
-function cachedDraft(
-  account: string | null,
-  companyId: string | null,
-  id: string,
-): ChallanDraftRecord | null {
-  if (!account || !companyId || !id) return null;
-  const detail = appQueryClient.getQueryData<{ draft: ChallanDraftRecord }>([
+/** Every page of every cached list under this key. */
+const cachedPages = <Page,>(queryKey: readonly unknown[]): Page[] =>
+  appQueryClient
+    .getQueriesData<{ pages?: Page[] }>({ queryKey })
+    .flatMap(([, data]) => data?.pages ?? []);
+
+function cachedOrderTitle(scope: Scope, editing: boolean): string | undefined {
+  const order = cachedRecord<Pick<OrderRecord, "orderNo" | "partyName">>(
+    (account, companyId) =>
+      appQueryClient.getQueryData<OrderRecord>([
+        "orders",
+        account,
+        companyId,
+        "detail",
+        scope.id,
+      ]),
+    (account, companyId) => [
+      ...cachedPages<{ orders: OrderRecord[] }>([
+        "orders",
+        account,
+        companyId,
+        "list",
+      ]).map((page) => page.orders.find((item) => item.id === scope.id)),
+      ...cachedPages<{ rows: OrderRowItem[] }>([
+        "orders",
+        account,
+        companyId,
+        "rows",
+      ]).map((page) => page.rows.find((item) => item.id === scope.id)),
+    ],
+    scope,
+  );
+  return order
+    ? slashTitle(order.orderNo, editing ? "Edit" : order.partyName)
+    : undefined;
+}
+
+const cachedDraft = (scope: Scope) =>
+  cachedRecord<ChallanDraftRecord>(
+    (account, companyId) =>
+      appQueryClient.getQueryData<{ draft: ChallanDraftRecord }>([
+        "operations",
+        account,
+        companyId,
+        "challan",
+        "draft",
+        scope.id,
+      ])?.draft,
+    (account, companyId) =>
+      appQueryClient
+        .getQueriesData<{ drafts: ChallanDraftRecord[] }>({
+          queryKey: ["operations", account, companyId, "challan", "drafts"],
+        })
+        .map(([, data]) => data?.drafts.find((item) => item.id === scope.id)),
+    scope,
+  );
+
+/** The challan register holds challans and job work sends in one list. */
+const listedChallans = (account: string, companyId: string) =>
+  cachedPages<{ records: ChallanRegisterRecord[] }>([
     "operations",
     account,
     companyId,
     "challan",
-    "draft",
-    id,
-  ]);
-  if (detail?.draft) return detail.draft;
-  const listEntries = appQueryClient.getQueriesData<{
-    drafts: ChallanDraftRecord[];
-  }>({ queryKey: ["operations", account, companyId, "challan", "drafts"] });
-  for (const [, data] of listEntries) {
-    const found = data?.drafts.find((item) => item.id === id);
-    if (found) return found;
-  }
-  return null;
-}
+    "list",
+  ]).flatMap((page) => page.records);
 
-function cachedChallan(
-  account: string | null,
-  companyId: string | null,
-  id: string,
-): ChallanRecord | null {
-  if (!account || !companyId || !id) return null;
-  const detail = appQueryClient.getQueryData<{ record: ChallanRecord }>([
-    "operations",
-    account,
-    companyId,
-    "challan",
-    id,
-  ]);
-  if (detail?.record) return detail.record;
-  const listEntries = appQueryClient.getQueriesData<{
-    pages?: { records: ChallanRegisterRecord[] }[];
-  }>({ queryKey: ["operations", account, companyId, "challan", "list"] });
-  for (const [, data] of listEntries) {
-    for (const page of data?.pages ?? []) {
-      const found = page.records.find(
-        (item) => item.kind === "challan" && item.id === id,
-      );
-      if (found && found.kind === "challan") return found;
-    }
-  }
-  return null;
-}
+const cachedChallan = (scope: Scope) =>
+  cachedRecord<ChallanRecord>(
+    (account, companyId) =>
+      appQueryClient.getQueryData<{ record: ChallanRecord }>([
+        "operations",
+        account,
+        companyId,
+        "challan",
+        scope.id,
+      ])?.record,
+    (account, companyId) => [
+      listedChallans(account, companyId)
+        .filter((item) => item.kind === "challan")
+        .find((item) => item.id === scope.id),
+    ],
+    scope,
+  );
 
-function cachedJobWork(
-  account: string | null,
-  companyId: string | null,
-  id: string,
-): JobWorkRecord | null {
-  if (!account || !companyId || !id) return null;
-  const detail = appQueryClient.getQueryData<{ record: JobWorkRecord }>([
-    "job-work-flow",
-    account,
-    companyId,
-    "record",
-    id,
-  ]);
-  if (detail?.record) return detail.record;
-  const listEntries = appQueryClient.getQueriesData<{
-    pages?: { records: ChallanRegisterRecord[] }[];
-  }>({ queryKey: ["operations", account, companyId, "challan", "list"] });
-  for (const [, data] of listEntries) {
-    for (const page of data?.pages ?? []) {
-      const found = page.records.find(
-        (item) => item.kind === "job_work" && item.id === id,
-      );
-      if (found && found.kind === "job_work") return found;
-    }
-  }
-  return null;
-}
+const cachedJobWork = (scope: Scope) =>
+  cachedRecord<JobWorkRecord>(
+    (account, companyId) =>
+      appQueryClient.getQueryData<{ record: JobWorkRecord }>([
+        "job-work-flow",
+        account,
+        companyId,
+        "record",
+        scope.id,
+      ])?.record,
+    (account, companyId) => [
+      listedChallans(account, companyId)
+        .filter((item) => item.kind === "job_work")
+        .find((item) => item.id === scope.id),
+    ],
+    scope,
+  );
 
 /**
  * A page task named in the address (`?task=`) opens over its register, so its
@@ -196,6 +185,7 @@ export function TaskSkeleton({
   const colonAt = topTask.indexOf(":");
   const kind = colonAt === -1 ? topTask : topTask.slice(0, colonAt);
   const taskId = colonAt === -1 ? "" : topTask.slice(colonAt + 1);
+  const scope = { account, companyId, id: taskId };
   const onBack = () =>
     setParams(
       (current) => {
@@ -217,7 +207,7 @@ export function TaskSkeleton({
       frame
     );
   if (route === "/orders") {
-    const title = cachedOrderTitle(account, companyId, taskId, editing);
+    const title = cachedOrderTitle(scope, editing);
     if (kind === "new")
       return (
         <FormLayerSkeleton form="order" title="New order" onBack={onBack} />
@@ -232,13 +222,7 @@ export function TaskSkeleton({
         />,
       );
     if (kind === "detail")
-      return over(
-        wide ? (
-          <OrderDetailsWindowSkeleton title={title} />
-        ) : (
-          <OrderDetailsPhoneSkeleton title={title} onBack={onBack} />
-        ),
-      );
+      return over(<OrderDetailsSkeleton title={title} onBack={onBack} />);
     if (kind === "settings")
       return over(<OrderSettingsSkeleton onBack={onBack} />);
   }
@@ -279,7 +263,7 @@ export function TaskSkeleton({
       );
     }
     if (kind === "draft") {
-      const draft = cachedDraft(account, companyId, taskId);
+      const draft = cachedDraft(scope);
       const isJobWork = draft?.challanType === "job_work";
       return (
         <FormLayerSkeleton
@@ -291,7 +275,7 @@ export function TaskSkeleton({
       );
     }
     if (kind === "job-edit" || (route === "/job-work" && editing)) {
-      const record = cachedJobWork(account, companyId, taskId);
+      const record = cachedJobWork(scope);
       const title = record
         ? record.challanNo
           ? slashTitle(record.challanNo, "Edit")
@@ -308,7 +292,7 @@ export function TaskSkeleton({
       );
     }
     if (editing) {
-      const record = cachedChallan(account, companyId, taskId);
+      const record = cachedChallan(scope);
       return (
         <FormLayerSkeleton
           form={workFormForChallanType(record?.challanType)}
@@ -320,7 +304,7 @@ export function TaskSkeleton({
       );
     }
     if (kind === "job" || (route === "/job-work" && kind === "view")) {
-      const record = cachedJobWork(account, companyId, taskId);
+      const record = cachedJobWork(scope);
       const title = record
         ? slashTitle(
             record.makeChallan && record.challanNo
@@ -348,7 +332,7 @@ export function TaskSkeleton({
     if (kind === "challan")
       return over(<ChallanPaperSkeleton jobWork only onBack={onBack} />);
     if (kind === "view") {
-      const record = cachedChallan(account, companyId, taskId);
+      const record = cachedChallan(scope);
       return over(
         <ChallanPaperSkeleton
           title={

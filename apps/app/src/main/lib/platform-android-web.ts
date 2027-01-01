@@ -10,7 +10,7 @@ import type {
   AndroidBundlePayload,
   ReleaseManifest,
 } from "@kataria-syntex/shared/releases";
-import { capacitorApp, capacitorCore, detectHost, loadOnce } from "./platform";
+import { androidPlugin, capacitorApp, detectHost, loadOnce } from "./platform";
 
 const capacitorUpdater = loadOnce(() => import("@capgo/capacitor-updater"));
 
@@ -21,7 +21,7 @@ export type VerifiedAndroidWebUpdate = {
   nativeVersionCode: number;
 };
 
-type UpdateSecurityPlugin = {
+const updateSecurity = androidPlugin<{
   verifyWebBundle(options: {
     envelope: string;
     url: string;
@@ -29,17 +29,7 @@ type UpdateSecurityPlugin = {
   markWebBundleReady(options: {
     version: string;
   }): Promise<{ highestReadyVersion: string }>;
-};
-
-const updateSecurity = loadOnce(() =>
-  capacitorCore().then(({ registerPlugin }): UpdateSecurityPlugin => {
-    const plugin = registerPlugin<UpdateSecurityPlugin>("UpdateSecurity");
-    return {
-      verifyWebBundle: (options) => plugin.verifyWebBundle(options),
-      markWebBundleReady: (options) => plugin.markWebBundleReady(options),
-    };
-  }),
-);
+}>("UpdateSecurity");
 
 function androidOnly(): void {
   if (detectHost() !== "android") throw new Error("android_only");
@@ -57,8 +47,8 @@ export async function notifyAndroidWebBundleReady(): Promise<void> {
     await CapacitorUpdater.notifyAppReady();
     // A fresh page has nothing unsaved; drop a hold an ended page left behind.
     await CapacitorUpdater.cancelDelay();
-    const security = await updateSecurity();
-    await security.markWebBundleReady({ version: __APP_VERSION__ });
+    const { plugin } = await updateSecurity();
+    await plugin.markWebBundleReady({ version: __APP_VERSION__ });
   } catch {
     // A missing local development key or plugin must not prevent app boot.
     // Update checks still fail closed before activating an unverified bundle.
@@ -137,11 +127,11 @@ export async function fetchVerifiedAndroidWebUpdate(
   const envelope = await response.text();
   if (envelope.length > 16_384) throw new Error("invalid_metadata");
   const url = `${apiBase}${envelopeBundlePath(envelope)}`;
-  const [security, native] = await Promise.all([
+  const [{ plugin }, native] = await Promise.all([
     updateSecurity(),
     readNativeInfo(),
   ]);
-  const release = await security.verifyWebBundle({ envelope, url });
+  const release = await plugin.verifyWebBundle({ envelope, url });
   return {
     release,
     url,

@@ -8,28 +8,34 @@ import {
   useRef,
   useState,
   type FocusEvent,
-  type MouseEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { Ellipsis, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
 import { warmLater } from "@/lib/warm-code";
 import { nearestScrollContainer } from "@/ui/lib/scroll-container";
-import { Button } from "@/ui/components/ui/button";
 import { DotsButton } from "@/ui/components/dots-button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
-import { Spinner } from "@/ui/components/ui/spinner";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
+import {
+  RegisterCard,
+  RegisterCardActions,
+  RegisterCardFacts,
+  RegisterCardHeader,
+} from "@/ui/components/register-card";
+
 export {
-  CountPill,
   RegisterCard,
   RegisterCardActions,
   RegisterCardFacts,
   RegisterCardHeader,
 } from "@/ui/components/register-chrome";
+
+export type MenuPoint = { x: number; y: number };
 
 /** One thing a record lets the user do, named by its real action. */
 export type RegisterAction = {
@@ -87,6 +93,8 @@ function LazyRegisterMoreMenu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const triggerId = useId();
   const [open, setOpen] = useState(false);
+  /** Where a right-click asked for the menu; the button opens it at itself. */
+  const [point, setPoint] = useState<MenuPoint | null>(null);
   const [mounted, setMounted] = useState(false);
   const [pending, setPending] = useState(false);
   const mountedRef = useRef(true);
@@ -101,6 +109,29 @@ function LazyRegisterMoreMenu({
     void RegisterMoreMenu.preload().catch(() => {});
   }, []);
   const label = `More actions for ${record}`;
+  const show = (at: MenuPoint | null) => {
+    setPoint(at);
+    if (registerMoreMenuLoaded) {
+      setMounted(true);
+      setOpen(true);
+      return;
+    }
+    if (pending) return;
+    setPending(true);
+    void RegisterMoreMenu.preload()
+      .then(() => {
+        if (!mountedRef.current) return;
+        setMounted(true);
+        setOpen(true);
+      })
+      .catch(() => {
+        if (mountedRef.current)
+          toastError("Could not open the menu", "Try again.");
+      })
+      .finally(() => {
+        if (mountedRef.current) setPending(false);
+      });
+  };
   return (
     <>
       <DotsButton
@@ -122,26 +153,13 @@ function LazyRegisterMoreMenu({
             setOpen(false);
             return;
           }
-          if (registerMoreMenuLoaded) {
-            setMounted(true);
-            setOpen(true);
-            return;
-          }
-          if (pending) return;
-          setPending(true);
-          void RegisterMoreMenu.preload()
-            .then(() => {
-              if (!mountedRef.current) return;
-              setMounted(true);
-              setOpen(true);
-            })
-            .catch(() => {
-              if (mountedRef.current)
-                toastError("Could not open the menu", "Try again.");
-            })
-            .finally(() => {
-              if (mountedRef.current) setPending(false);
-            });
+          show(null);
+        }}
+        onContextMenu={(event) => {
+          if (phone) return;
+          event.preventDefault();
+          event.stopPropagation();
+          show({ x: event.clientX, y: event.clientY });
         }}
       />
       {mounted && (
@@ -159,12 +177,42 @@ function LazyRegisterMoreMenu({
               open={open}
               onOpenChange={setOpen}
               anchorRef={triggerRef}
+              point={point}
               triggerId={triggerId}
             />
           </Suspense>
         </LazyLoadBoundary>
       )}
     </>
+  );
+}
+
+/**
+ * A right-click on a table row or a board card opens that record's own
+ * three-dot menu, at the pointer. A touch keeps its long press, and a click on
+ * selected text keeps the browser's menu with Copy.
+ */
+export function openRowMenu(event: ReactMouseEvent<HTMLElement>) {
+  const { nativeEvent, target } = event;
+  if (!(target instanceof Element) || event.defaultPrevented) return;
+  if (
+    nativeEvent instanceof PointerEvent &&
+    nativeEvent.pointerType === "touch"
+  )
+    return;
+  if (window.getSelection()?.toString()) return;
+  const button = target
+    .closest("tbody tr, .board-card")
+    ?.querySelector(".register-more-button");
+  if (!button) return;
+  event.preventDefault();
+  button.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: event.clientX,
+      clientY: event.clientY,
+    }),
   );
 }
 
@@ -221,7 +269,7 @@ const SCROLL_IDLE_MS = 32;
  * A click anywhere on a body row opens the record the way its name does,
  * unless it lands on another control or ends a text selection.
  */
-function openClickedRow(event: MouseEvent<HTMLDivElement>) {
+function openClickedRow(event: ReactMouseEvent<HTMLDivElement>) {
   if (event.defaultPrevented || event.button !== 0) return;
   if (!(event.target instanceof Element)) return;
   if (event.target.closest(ROW_CONTROLS)) return;
@@ -481,6 +529,7 @@ export function RegisterTable({
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll the table.
         tabIndex={0}
         onClick={openClickedRow}
+        onContextMenu={openRowMenu}
         onFocus={clearPinnedActionColumn}
       >
         {children}

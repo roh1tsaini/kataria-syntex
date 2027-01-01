@@ -192,7 +192,7 @@ export function AuthPage() {
                       id="auth-qr-title"
                       className="auth-title auth-title-section"
                     >
-                      Log in via QR
+                      Sign in with QR code
                     </h2>
                     <p className="auth-subtitle">
                       Scan with a device that is already signed in.

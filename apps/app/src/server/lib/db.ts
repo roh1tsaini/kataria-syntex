@@ -53,6 +53,21 @@ export type Database = Client;
 export type Db = Pick<Database, "select" | "insert" | "update" | "delete">;
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
+/**
+ * Independent reads, together on the database and one by one inside a
+ * transaction, which cannot run two statements at once over HTTP.
+ */
+export async function readTogether<T extends readonly unknown[] | []>(
+  db: Db,
+  reads: T,
+): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  if (!("rollback" in db)) return Promise.all(reads);
+  // A query starts only when it is awaited.
+  const results: unknown[] = [];
+  for (const read of reads) results.push(await read);
+  return results as { -readonly [K in keyof T]: Awaited<T[K]> };
+}
+
 /** Keep driver result handling out of auth and business modules. */
 export function changedRows(result: { rowsAffected?: number | null }): number {
   return result.rowsAffected ?? 0;

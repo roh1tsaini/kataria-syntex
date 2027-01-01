@@ -150,10 +150,10 @@ test("phone keeps the identifier box primary with no QR sign-in requester", asyn
   await expect(identifier).toBeFocused();
   // Phone shows only the form: no QR heading, button, code frame or request.
   await expect(
-    page.getByRole("heading", { name: "Log in via QR", exact: true }),
+    page.getByRole("heading", { name: "Sign in with QR code", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Log in via QR", exact: true }),
+    page.getByRole("button", { name: "Sign in with QR code", exact: true }),
   ).toHaveCount(0);
   await expect(page.locator(".auth-split")).toHaveCount(0);
   await expect(page.locator(".qr-code-frame")).toHaveCount(0);
@@ -175,12 +175,12 @@ test("wide paints the split screen with the QR already running beside the form",
   await expect(
     page.locator('main.auth-page[data-layout="split"]'),
   ).toBeVisible();
-  // The QR side starts on its own: no tap on a Log in via QR button.
+  // The QR side starts on its own: no tap on a Sign in with QR code button.
   await expect(
-    page.getByRole("button", { name: "Log in via QR", exact: true }),
+    page.getByRole("button", { name: "Sign in with QR code", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "Log in via QR", exact: true }),
+    page.getByRole("heading", { name: "Sign in with QR code", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".auth-split-qr .qr-code-frame")).toBeVisible();
   await expect(page.getByText(DEV_LOGIN.code, { exact: true })).toBeVisible();
@@ -216,7 +216,7 @@ test("wide QR waits for the Turnstile token before it starts a sign-in", async (
   });
   await page.goto("/auth");
   await expect(
-    page.getByRole("heading", { name: "Log in via QR", exact: true }),
+    page.getByRole("heading", { name: "Sign in with QR code", exact: true }),
   ).toBeVisible();
   // The Dev mode build skips the browser challenge and starts at once.
   if ((await page.locator(".auth-split-qr .auth-challenge").count()) === 0) {

@@ -74,7 +74,6 @@ const begin = { query: /^BEGIN$/ },
   rollback = { query: /^ROLLBACK$/ };
 const select = { query: /^select .* from `stock_operations`/ };
 const insert = { query: /^insert into `stock_operations`/ };
-const update = { query: /^update `stock_operations`/, changed: 1 };
 const intent = () => ({
   userId: "owner",
   id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b4",
@@ -100,8 +99,6 @@ async function operationRow(i: ReturnType<typeof intent>): Promise<Row> {
     expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
     scope: i.scope,
     request_hash: requestHash,
-    state: "committed",
-    result_version: 1,
     result: '{"id":"saved"}',
   };
 }
@@ -118,7 +115,6 @@ describe("stock operation TiDB transaction", () => {
           expect(JSON.stringify(body)).not.toContain('"a":1');
         },
       },
-      update,
       commit,
     ]);
     expect(
@@ -170,25 +166,16 @@ describe("stock operation TiDB transaction", () => {
       f.done();
     }
   });
-  test("failed work or lost completion rolls back", async () => {
-    for (const lost of [false, true]) {
-      const f = fixture([
-        begin,
-        select,
-        insert,
-        ...(lost ? [{ ...update, changed: 0 }] : []),
-        rollback,
-      ]);
-      await expect(
-        f.db.transaction((tx) =>
-          executeStockOperation(tx, intent(), schema, async () => {
-            if (!lost) throw new Error("work failed");
-            return { id: "saved" };
-          }),
-        ),
-      ).rejects.toThrow();
-      f.done();
-    }
+  test("failed work writes no receipt and rolls back", async () => {
+    const f = fixture([begin, select, rollback]);
+    await expect(
+      f.db.transaction((tx) =>
+        executeStockOperation(tx, intent(), schema, async () => {
+          throw new Error("work failed");
+        }),
+      ),
+    ).rejects.toThrow("work failed");
+    f.done();
   });
   test("lookup returns committed result or unknown and scopes queries to user", async () => {
     const i = intent();
@@ -318,18 +305,6 @@ describe("stock operation TiDB transaction", () => {
     fMissing.done();
 
     const committed = await operationRow({ ...intent(), createdAt: expiredAt });
-    const fPending = fixture([
-      begin,
-      { ...currentRead, row: { ...committed, state: "pending", result: null } },
-      commit,
-    ]);
-    expect(
-      await fPending.db.transaction((tx) =>
-        resolveStockOperationLookup(tx, "owner", id, expiredAt),
-      ),
-    ).toEqual({ status: "unknown" });
-    fPending.done();
-
     const fCommitted = fixture([
       begin,
       { ...currentRead, row: committed },

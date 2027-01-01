@@ -82,26 +82,12 @@ function isTypingIn(element: HTMLElement): boolean {
 function swappedElements(records: MutationRecord[]): boolean {
   for (const record of records) {
     const { addedNodes, removedNodes } = record;
-    for (let index = 0; index < addedNodes.length; index += 1) {
-      if (addedNodes[index]?.nodeType === Node.ELEMENT_NODE) return true;
-    }
-    for (let index = 0; index < removedNodes.length; index += 1) {
-      if (removedNodes[index]?.nodeType === Node.ELEMENT_NODE) return true;
-    }
+    for (const node of [...addedNodes, ...removedNodes])
+      if (node.nodeType === Node.ELEMENT_NODE) return true;
   }
   return false;
 }
 
-/**
- * Only a change the person makes to the sheet's structure - switching step or
- * mode, or swapping one view for another - resizes it with motion.
- *
- * A step or mode switch is an explicit attribute (`data-open`, `data-choosing`)
- * and morphs even while a field holds the caret, because the whole view is
- * replaced. Typing in a field filters a list and swaps text without morphing
- * the island under the keyboard, and that includes the `hidden` flags a filter
- * sets on the options it just hid.
- */
 /**
  * True when every record landed inside a picker virtual list. Rows recycle
  * there while the list scrolls: the island's height, scroller and bars do
@@ -119,6 +105,16 @@ function onlyVirtualListRecords(records: MutationRecord[]): boolean {
   );
 }
 
+/**
+ * Only a change the person makes to the sheet's structure - switching step or
+ * mode, or swapping one view for another - resizes it with motion.
+ *
+ * A step or mode switch is an explicit attribute (`data-open`, `data-choosing`)
+ * and morphs even while a field holds the caret, because the whole view is
+ * replaced. Typing in a field filters a list and swaps text without morphing
+ * the island under the keyboard, and that includes the `hidden` flags a filter
+ * sets on the options it just hid.
+ */
 function changedStructure(records: MutationRecord[], element: HTMLElement) {
   if (onlyVirtualListRecords(records)) return false;
   let hasHiddenAttr = false;
@@ -411,9 +407,7 @@ export function useSheetResizeMotion(enabled: boolean) {
     // listens for structure, not style.
     let currentLift = 0;
     let currentPad = 0;
-    let writtenLift: string | null = null;
-    let writtenPad: string | null = null;
-    let writtenCovered: string | null = null;
+    const written = new Map<string, string | null>();
     let lastLiftedField: HTMLElement | null = null;
     let lastLiftedInset = 0;
     let lastLiftedVisibleBottom = 0;
@@ -425,16 +419,8 @@ export function useSheetResizeMotion(enabled: boolean) {
         | "--sheet-keyboard-covered",
       value: string | null,
     ) => {
-      if (name === "--sheet-keyboard-lift") {
-        if (writtenLift === value) return;
-        writtenLift = value;
-      } else if (name === "--sheet-keyboard-pad") {
-        if (writtenPad === value) return;
-        writtenPad = value;
-      } else {
-        if (writtenCovered === value) return;
-        writtenCovered = value;
-      }
+      if ((written.get(name) ?? null) === value) return;
+      written.set(name, value);
       if (value === null) element.style.removeProperty(name);
       else element.style.setProperty(name, value);
     };

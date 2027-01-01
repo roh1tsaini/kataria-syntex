@@ -1,18 +1,13 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import {
-  challanDraftFieldsSchema,
-  challanDraftRecordSchema,
   challanDraftSaveSchema,
   challanRegisterCriteriaSchema,
   challanSaveSchema,
   challanTypeSaveSchema,
-  fmtDay,
-  fmtKg,
   operationCursorSchema,
   operationDeleteSchema,
   roundKg,
-  stockOperationReferenceSchema,
   typedChallanNumberSchema,
   type ChallanDraftRecord,
   type ChallanDraftSave,
@@ -38,12 +33,19 @@ import {
 import {
   assertCustomChallanStandalone,
   buildChallanRecord,
+  buildDraftRecord,
+  draftKind,
   RegisterError,
 } from "../../src/server/modules/operation-register-rules.ts";
+import {
+  binItem,
+  challanBinItem,
+} from "../../src/server/modules/recycle-bin-rules.ts";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { canEdit, canView } from "@kataria-syntex/shared/access";
 import type { DevChallanTypes, DevPrintedChallan } from "./challan-types.ts";
 import type { DevRecords } from "./records.ts";
+import { createDevSaves } from "./save-once.ts";
 
 const DAY = 86_400_000;
 const recycleCutoff = () => new Date(Date.now() - 30 * DAY).toISOString();
@@ -69,7 +71,7 @@ function compareField(
   return direction === "asc" ? result : -result;
 }
 
-export type DevFlowHooks = {
+type DevFlowHooks = {
   peekCounter: (company: string, series: string) => number;
   takeCounter: (company: string, series: string) => number;
   bumpCounterPast: (company: string, series: string, raw: string) => void;
@@ -88,17 +90,16 @@ export type DevFlowHooks = {
   ) => void;
   setDeliveryLinesDeleted: (recordId: string, deletedAt: string | null) => void;
   reopenFinishedBy: (company: string, challanId: string, now: string) => void;
-  saveRecord: (rawInput: unknown, id: string | null) => { id: string };
 };
 
 export function devOperationRegisters(
   data: DevRecords,
   types: DevChallanTypes,
-  findOrder?: (
+  findOrder: (
     id: string,
   ) => { companyId: string; orderNo: string; partyId?: string } | null,
-  findMaster: (id: string) => MasterRecord | null = () => null,
-  getFlow?: () => DevFlowHooks | null,
+  findMaster: (id: string) => MasterRecord | null,
+  getFlow: () => DevFlowHooks | null,
 ) {
   const app = new Hono();
   const records = new Map<
@@ -114,16 +115,7 @@ export function devOperationRegisters(
     ...recipe,
     deletedAt: null,
   }));
-  const requests = new Map<
-    string,
-    {
-      hash: string;
-      scope: string;
-      createdAt: string;
-      result: Promise<{ id: string }>;
-    }
-  >();
-  let nextWrite = Promise.resolve();
+  const saves = createDevSaves();
 
   type DevReferenceOptions = {
     allowDeletedParty?: boolean;
@@ -248,7 +240,7 @@ export function devOperationRegisters(
   /** Every numbered challan of a firm, until the Recycle bin lets it go. */
   function heldNumbers(company: string): DevPrintedChallan[] {
     const cutoff = recycleCutoff();
-    return [...records.values(), ...(getFlow?.()?.allRecords(company) ?? [])]
+    return [...records.values(), ...(getFlow()?.allRecords(company) ?? [])]
       .filter(
         ({ record, deletedAt }) =>
           record.companyId === company && (!deletedAt || deletedAt > cutoff),
@@ -293,102 +285,6 @@ export function devOperationRegisters(
     throw error;
   });
 
-  async function saveOnce(
-    headers: Headers,
-    scope: string,
-    input: unknown,
-    work: () => Promise<{ id: string }>,
-  ) {
-    const parsed = stockOperationReferenceSchema.safeParse({
-      id: headers.get("x-operation-id"),
-      createdAt: headers.get("x-operation-created-at"),
-    });
-    if (!parsed.success) throw new RegisterError("invalid_request", 400);
-    const ref = parsed.data;
-    const time = Date.parse(ref.createdAt);
-    const now = Date.now();
-    if (time < now - DAY || time > now + 60_000) {
-      throw new RegisterError("operation_expired");
-    }
-    const hash = JSON.stringify([scope, ref.createdAt, input]);
-    const old = requests.get(ref.id);
-    if (old) {
-      if (old.hash !== hash) throw new RegisterError("operation_conflict");
-      return old.result;
-    }
-    const result = nextWrite.then(work);
-    nextWrite = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    requests.set(ref.id, { hash, scope, createdAt: ref.createdAt, result });
-    try {
-      return await result;
-    } catch (error) {
-      requests.delete(ref.id);
-      throw error;
-    }
-  }
-
-  async function saveStatus(
-    scope: string,
-    id: string,
-    createdAt: string | undefined,
-  ) {
-    const ref = stockOperationReferenceSchema.safeParse({ id, createdAt });
-    if (!ref.success) throw new RegisterError("invalid_request", 400);
-    const entry = requests.get(id);
-    if (!entry) {
-      return {
-        status:
-          Date.now() - Date.parse(ref.data.createdAt) > DAY
-            ? "not_saved"
-            : "unknown",
-      };
-    }
-    if (entry.scope !== scope || entry.createdAt !== createdAt)
-      return { status: "unknown" };
-    try {
-      return { status: "committed", result: await entry.result };
-    } catch {
-      return { status: "unknown" };
-    }
-  }
-
-  function draftKindOf(record: Pick<ChallanDraftRecord, "challanType">) {
-    return record.challanType === "job_work" ? "job_work" : "challan";
-  }
-
-  function draftRecordFrom(
-    fields: ChallanDraftSave["fields"],
-    company: string,
-    id: string,
-    revision: number,
-    createdAt: string,
-    updatedAt: string,
-  ): ChallanDraftRecord {
-    const parsed = challanDraftFieldsSchema.parse({
-      ...fields,
-      companyId: company,
-    });
-    const seen = new Set<string>();
-    const rows = parsed.rows.map((row) => {
-      let key = row.key.trim();
-      if (!key || seen.has(key)) key = crypto.randomUUID();
-      seen.add(key);
-      return { ...row, key };
-    });
-    return challanDraftRecordSchema.parse({
-      ...parsed,
-      rows,
-      companyId: company,
-      id,
-      revision,
-      createdAt,
-      updatedAt,
-    });
-  }
-
   function draftCompany(
     input: ChallanDraftSave,
     queryCompany: string | undefined,
@@ -415,7 +311,7 @@ export function devOperationRegisters(
     const items = [...drafts.values()]
       .filter((draft) => draft.companyId === company)
       .filter((draft) =>
-        kind === undefined ? true : draftKindOf(draft) === kind,
+        kind === undefined ? true : draftKind(draft) === kind,
       )
       .sort(
         (a, b) =>
@@ -440,10 +336,25 @@ export function devOperationRegisters(
     );
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const company = draftCompany(parsed.data, c.req.query("company"));
-    const id = crypto.randomUUID();
-    const now = new Date().toISOString();
-    const draft = draftRecordFrom(parsed.data.fields, company, id, 1, now, now);
-    drafts.set(id, draft);
+    const id = saves.once(
+      c.req.raw.headers,
+      "challan.draft",
+      { company, input: parsed.data },
+      () => {
+        const now = new Date().toISOString();
+        const made = buildDraftRecord(parsed.data.fields, {
+          companyId: company,
+          id: crypto.randomUUID(),
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        });
+        drafts.set(made.id, made);
+        return made.id;
+      },
+    );
+    const draft = drafts.get(id);
+    if (!draft) return c.json({ error: "not_found" }, 404);
     return c.json({ id, draft }, 201);
   });
 
@@ -465,15 +376,13 @@ export function devOperationRegisters(
     ) {
       throw new RegisterError("operation_revision_changed");
     }
-    const now = new Date().toISOString();
-    const draft = draftRecordFrom(
-      parsed.data.fields,
-      company,
+    const draft = buildDraftRecord(parsed.data.fields, {
+      companyId: company,
       id,
-      previous.revision + 1,
-      previous.createdAt,
-      now,
-    );
+      revision: previous.revision + 1,
+      createdAt: previous.createdAt,
+      updatedAt: new Date().toISOString(),
+    });
     drafts.set(id, draft);
     return c.json({ id, draft });
   });
@@ -500,7 +409,7 @@ export function devOperationRegisters(
           }))
         : []),
       ...(canView(data.user, "job_work")
-        ? (getFlow?.()?.allRecords(company) ?? []).flatMap((entry) =>
+        ? (getFlow()?.allRecords(company) ?? []).flatMap((entry) =>
             entry.deletedAt || !entry.record.challanNo
               ? []
               : [{ kind: "job_work" as const, ...entry.record }],
@@ -623,7 +532,7 @@ export function devOperationRegisters(
   const path = "/challans";
 
   app.get(`${path}/operations/:id`, async (c) =>
-    c.json(await saveStatus(kind, c.req.param("id"), c.req.query("createdAt"))),
+    c.json(saves.lookup(kind, c.req.param("id"), c.req.query("createdAt"))),
   );
 
   app.get(path, async (c) => {
@@ -663,7 +572,7 @@ export function devOperationRegisters(
     const last = page.at(-1);
     return c.json({
       records: page,
-      summary: summaryFor(all, matching),
+      summary: cursor ? null : summaryFor(all, matching),
       next:
         last && start + page.length < matching.length
           ? {
@@ -764,11 +673,11 @@ export function devOperationRegisters(
     ) {
       return c.json({ error: "invalid_request" }, 400);
     }
-    const result = await saveOnce(
+    const result = saves.once(
       c.req.raw.headers,
       kind,
       { pathId, input },
-      async () => {
+      () => {
         const id = pathId ?? crypto.randomUUID();
         const existing = pathId ? records.get(pathId) : undefined;
         if (
@@ -833,12 +742,12 @@ export function devOperationRegisters(
           typed: input.typedNumber,
           previous,
         });
-        const flow = getFlow?.() ?? null;
+        const flow = getFlow();
         const autoLotByKey = new Map<string, string>();
         const numberedRows = fields.rows.map((row) => {
           const orderId = row.orderId ?? null;
           const lotId = row.lotId ?? null;
-          if (orderId && findOrder) {
+          if (orderId) {
             const order = findOrder(orderId);
             if (
               !order ||
@@ -932,7 +841,7 @@ export function devOperationRegisters(
       throw new RegisterError("operation_revision_changed");
     }
     const now = new Date().toISOString();
-    const flow = getFlow?.() ?? null;
+    const flow = getFlow();
     flow?.setDeliveryLinesDeleted(row.record.id, now);
     flow?.reopenFinishedBy(row.record.companyId, row.record.id, now);
     change(
@@ -1132,49 +1041,38 @@ export function devOperationRegisters(
     return c.json({ status: "restored" });
   });
 
-  const deadline = (at: string) =>
-    new Date(Date.parse(at) + 30 * DAY).toISOString();
-
   function recycleItems(company?: string): RecycleItem[] {
     const items: RecycleItem[] = [];
     for (const row of records.values()) {
       if (!row.deletedAt || row.deletedAt <= recycleCutoff()) continue;
       const record = row.record;
       if (company !== undefined && record.companyId !== company) continue;
-      items.push({
-        entity: row.kind,
-        id: record.id,
-        deletedAt: row.deletedAt,
-        purgeAt: deadline(row.deletedAt),
-        title: `${record.challanNo} · ${record.partyName}`,
-        description: `${fmtDay(record.date)} · ${fmtKg(record.totalNetKg)} kg`,
-        companyName:
-          data.companies.find((company) => company.id === record.companyId)
-            ?.name ?? null,
-      });
+      items.push(
+        challanBinItem(
+          {
+            deletedAt: row.deletedAt,
+            companyName:
+              data.companies.find((company) => company.id === record.companyId)
+                ?.name ?? null,
+          },
+          record,
+        ),
+      );
     }
     for (const row of colorRecipes) {
       if (!row.deletedAt || row.deletedAt <= recycleCutoff()) continue;
       const live = presentColorRecipe(row);
       items.push({
-        entity: "color_recipe",
-        id: row.id,
-        deletedAt: row.deletedAt,
-        purgeAt: deadline(row.deletedAt),
-        title: `${live.denier} · ${live.colorName}`,
-        description: row.note || "No note",
-        companyName: null,
+        ...binItem(
+          "color_recipe",
+          { id: row.id, deletedAt: row.deletedAt },
+          `${live.denier} · ${live.colorName}`,
+          row.note || "No note",
+        ),
         swatchHex: live.swatchHex,
       });
     }
     return items;
-  }
-
-  function listActiveRecords(
-    _kind: "challan",
-    companyId: string,
-  ): ChallanRecord[] {
-    return activeRecords(companyId);
   }
 
   function exportState() {
@@ -1237,7 +1135,7 @@ export function devOperationRegisters(
   return {
     app,
     recycleItems,
-    listActiveRecords,
+    listActiveRecords: activeRecords,
     heldNumbers,
     consumeJobWorkDraft,
     exportState,

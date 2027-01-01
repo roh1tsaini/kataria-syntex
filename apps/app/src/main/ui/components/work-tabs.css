@@ -710,6 +710,7 @@
    whole row, and every row is as tall as one with a status line. */
 .wa-account-row {
   position: relative;
+  isolation: isolate;
   display: flex;
   min-width: 0;
   min-height: calc(3.5rem * var(--text-scale));
@@ -757,9 +758,6 @@
   }
 }
 /* The press lies behind the account's name, never over it. */
-.wa-account-row {
-  isolation: isolate;
-}
 .wa-account-row-main:not(:disabled):active::before {
   position: absolute;
   z-index: -1;
@@ -892,12 +890,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .whatsapp-account-button[data-slot="button"] > svg,
-  .whatsapp-waiting-switch,
-  .wa-account-row,
-  .wa-account-row-main {
-    transition: none;
-  }
   /* A slow fade replaces the spin, like every other spinner. */
   .whatsapp-toolbar-reload[data-spinning] svg {
     animation: reduced-spinner-pulse var(--duration-skeleton) var(--ease-pulse)

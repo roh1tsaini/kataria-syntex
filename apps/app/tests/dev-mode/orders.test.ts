@@ -1,4 +1,3 @@
-import { createDevChallanTypes } from "../../scripts/dev-mode/challan-types";
 import { describe, expect, test } from "bun:test";
 import {
   orderEnvelopeSchema,
@@ -6,13 +5,9 @@ import {
   orderDuplicateCheckResponseSchema,
   orderCreateOperationLookupSchema,
   orderNumberingSchema,
-  orderOptionsPageSchema,
   orderSaveResultSchema,
 } from "@kataria-syntex/shared/orders";
 import { createSampleApi } from "../fixtures/sample-api";
-import { createSampleRecords } from "../fixtures/sample-records";
-import { devOperationRegisters } from "../../scripts/dev-mode/operation-registers";
-import { devOrdersApi } from "../../scripts/dev-mode/orders";
 
 const entryA = {
   partyId: "test-supplier-1",
@@ -46,55 +41,6 @@ const headers = () => ({
 });
 
 describe("dev orders", () => {
-  test("mirrors slim options, search and cursor state", async () => {
-    const api = createSampleApi();
-    const compare = async (suffix: string) => {
-      const full = orderPageSchema.parse(
-        await (
-          await api.request(`/api/orders?company=test-company${suffix}`)
-        ).json(),
-      );
-      const options = orderOptionsPageSchema.parse(
-        await (
-          await api.request(`/api/orders/options?company=test-company${suffix}`)
-        ).json(),
-      );
-      expect(options.orders.map((order) => order.id)).toEqual(
-        full.orders.map((order) => order.id),
-      );
-      expect(options.nextCursor).toEqual(full.nextCursor);
-      expect(options.prevCursor).toEqual(full.prevCursor);
-      for (const option of options.orders) {
-        const fullOrder = full.orders.find((order) => order.id === option.id);
-        expect(fullOrder).toBeDefined();
-        expect(Object.keys(option).sort()).toEqual([
-          "colorId",
-          "colorName",
-          "denier",
-          "id",
-          "orderNo",
-          "partyId",
-          "partyName",
-        ]);
-        expect(option.denier).toBe(fullOrder?.denier);
-        expect(option.colorId).toBe(fullOrder?.colorId);
-        expect(option.orderNo).toBe(fullOrder?.orderNo);
-      }
-      return full;
-    };
-    const initial = await compare("");
-    const first = initial.orders[0];
-    const last = initial.orders.at(-1);
-    if (!first || !last) throw new Error("Missing sample orders");
-    await compare(`&q=${encodeURIComponent(first.partyName)}`);
-    await compare(
-      `&beforeDate=${encodeURIComponent(last.date)}&beforeId=${encodeURIComponent(last.id)}`,
-    );
-    await compare(
-      `&beforeDate=${encodeURIComponent(first.date)}&beforeId=${encodeURIComponent(first.id)}&edge=prev`,
-    );
-  });
-
   test("reads and pages only the orders between two days", async () => {
     const api = createSampleApi();
     for (const date of ["2026-03-31", "2026-04-01", "2026-04-30"]) {
@@ -125,12 +71,6 @@ describe("dev orders", () => {
       new Set([...page.orders, ...rest.orders].map((order) => order.date)),
     ).toEqual(new Set(["2026-04-30", "2026-04-01"]));
 
-    const options = orderOptionsPageSchema.parse(
-      await (await api.request(`/api/orders/options?${range}`)).json(),
-    );
-    expect(options.orders.map((order) => order.id)).toEqual(
-      page.orders.map((order) => order.id),
-    );
     const reversed = await read(
       "/api/orders?company=test-company&first=2026-04-30&last=2026-04-01",
     );
@@ -500,22 +440,6 @@ describe("dev orders", () => {
     const kinds = (detail.linkedRecords ?? []).map((row) => row.kind);
     expect(kinds).toEqual(expect.arrayContaining(["job_work"]));
     expect(kinds).not.toContain("challan");
-  });
-
-  test("active orders for overview carry computed progress", () => {
-    const data = createSampleRecords();
-    const operations = devOperationRegisters(
-      data,
-      createDevChallanTypes(data.challanTypes),
-    );
-    const orders = devOrdersApi(data, operations);
-    const active = orders.listActiveOrders("test-company");
-    expect(active.length).toBeGreaterThan(0);
-    expect(active.every((order) => order.progress !== undefined)).toBe(true);
-    const first = active.find((order) => order.number === 1);
-    if (!first) throw new Error("Missing first sample order");
-    expect(first.progress?.orderedKg).toBe(100);
-    expect(first.progress?.deliveredKg).toBe(0);
   });
 
   test("address removed from party keeps existing orders editable with snapshot", async () => {

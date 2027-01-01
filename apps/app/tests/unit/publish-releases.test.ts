@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
+import { YAML } from "bun";
 import {
   ANDROID_BUNDLE_MANIFEST_PATH,
   type AndroidBundleEnvelope,
@@ -16,11 +17,8 @@ import {
 } from "@kataria-syntex/shared/releases";
 import {
   buildWebBundleZip,
-  parseReleaseManifest,
-  publishReleases,
   pastBlockmapKeys,
-  retentionKeepKeys,
-  verifyAndroidBundleEnvelope,
+  publishReleases,
   type FetchImpl,
 } from "../../scripts/publish-releases";
 
@@ -130,7 +128,6 @@ type FixtureOptions = {
   version?: string;
   minAppVersion?: string;
   minNativeVersionCode?: number;
-  desktop?: boolean;
   android?: { version: string; versionCode: number } | false;
 };
 
@@ -159,17 +156,15 @@ function fixture(options: FixtureOptions = {}) {
   );
   writeFileSync(join(renderer, "assets", "app.css"), "body{margin:0}");
   mkdirSync(dist, { recursive: true });
-  if (options.desktop !== false) {
-    for (const [name, body] of [
-      [`Threads-${version}-x64.exe`, `win-x64-${version}`],
-      [`Threads-${version}-arm64.exe`, `win-arm64-${version}`],
-      [`Threads-${version}-x64.exe.blockmap`, `win-x64-blockmap-${version}`],
-      [`Threads-${version}-x86_64.AppImage`, `linux-x64-${version}`],
-      [`Threads-${version}-arm64.AppImage`, `linux-arm64-${version}`],
-      [`Threads-${version}.dmg`, `mac-${version}`],
-    ]) {
-      writeFileSync(join(dist, name), body);
-    }
+  for (const [name, body] of [
+    [`Threads-${version}-x64.exe`, `win-x64-${version}`],
+    [`Threads-${version}-arm64.exe`, `win-arm64-${version}`],
+    [`Threads-${version}-x64.exe.blockmap`, `win-x64-blockmap-${version}`],
+    [`Threads-${version}-x86_64.AppImage`, `linux-x64-${version}`],
+    [`Threads-${version}-arm64.AppImage`, `linux-arm64-${version}`],
+    [`Threads-${version}.dmg`, `mac-${version}`],
+  ]) {
+    writeFileSync(join(dist, name), body);
   }
   if (options.android !== false) {
     const android = options.android ?? {
@@ -197,7 +192,6 @@ function envFor(
     DIST_DIR: fixturePaths.dist,
     RENDERER_DIR: fixturePaths.renderer,
     RELEASES_ORIGIN: ORIGIN,
-    PUBLISH_DESKTOP: "1",
     PUBLISH_ANDROID: "0",
     UPDATE_SIGNING_PRIVATE_KEY: PRIVATE_PEM,
     UPDATE_KEY_ID: "test-key-1",
@@ -325,6 +319,8 @@ function readZip(bytes: Buffer): Map<string, Buffer> {
   return entries;
 }
 
+const APK_11 = { version: "0.11.0", versionCode: 11000000 };
+
 const fixtures: string[] = [];
 function trackedFixture(options: FixtureOptions = {}) {
   const paths = fixture(options);
@@ -337,56 +333,58 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true });
 });
 
-describe("web-only release publication", () => {
-  test("publishes a signed web bundle and desktop without an APK", async () => {
-    const paths = trackedFixture({ android: false });
+/** Publishes the fixture over whatever the bucket holds. */
+function publish(
+  cloud: FakeCloud,
+  options: FixtureOptions = {},
+  env: Record<string, string> = {},
+) {
+  const paths = trackedFixture({ android: false, ...options });
+  return publishReleases({
+    env: envFor(paths, {
+      PUBLISH_ANDROID: options.android ? "1" : "0",
+      ...env,
+    }),
+    cwd: paths.root,
+    fetchImpl: cloud.fetch,
+    now: () => new Date("2026-02-02T03:04:05.000Z"),
+    log: () => {},
+  });
+}
+
+const wrote = (cloud: FakeCloud) =>
+  cloud.requests.some((entry) => entry.startsWith("PUT"));
+const text = (cloud: FakeCloud, key: string) =>
+  cloud.store.get(key)?.bytes.toString("utf8") ?? "";
+const storedEnvelope = (cloud: FakeCloud) =>
+  JSON.parse(
+    text(cloud, "app/android/bundles/latest.json"),
+  ) as AndroidBundleEnvelope;
+
+describe("a published release", () => {
+  test("carries a signed web bundle, desktop files and the live APK", async () => {
     const cloud = new FakeCloud();
     seedPrevious(cloud, PREVIOUS_MANIFEST);
-    const result = await publishReleases({
-      env: envFor(paths),
-      cwd: paths.root,
-      fetchImpl: cloud.fetch,
-      now: () => new Date("2026-02-02T03:04:05.000Z"),
-      log: () => {},
-    });
-    expect(result.skipped).toBe(false);
-    if (!result.manifest) throw new Error("publisher returned no manifest");
-    const manifest = parseReleaseManifest(
-      JSON.parse(
-        cloud.store.get("app/android/latest.json")?.bytes.toString("utf8") ??
-          "",
-      ),
+    const manifest = await publish(cloud);
+    expect(JSON.parse(text(cloud, "app/android/latest.json"))).toEqual(
+      manifest,
     );
-    expect(manifest).toEqual(result.manifest);
-    expect(manifest.version).toBe("0.71");
-    expect(manifest.web).toEqual({ manifest: ANDROID_BUNDLE_MANIFEST_PATH });
-    expect(manifest.android).toEqual(PREVIOUS_MANIFEST.android);
-    expect(manifest.desktop?.win?.x64).toBe(
+    expect(manifest?.version).toBe("0.71");
+    expect(manifest?.web).toEqual({ manifest: ANDROID_BUNDLE_MANIFEST_PATH });
+    expect(manifest?.android).toEqual(PREVIOUS_MANIFEST.android);
+    expect(manifest?.desktop?.win?.x64).toBe(
       "/releases/app/desktop/win/Threads-0.71-x64.exe",
     );
 
     const zipKey = "app/android/bundles/Threads-0.71.zip";
-    const storedZip = cloud.store.get(zipKey);
-    expect(storedZip).toBeDefined();
-    expect(storedZip?.contentType).toBe("application/zip");
-    expect(storedZip?.cacheControl).toContain("immutable");
-    const zipEntries = readZip(storedZip?.bytes ?? Buffer.alloc(0));
-    expect(zipEntries.get("index.html")?.toString("utf8")).toContain("id=root");
-    expect(zipEntries.get("assets/app.js")?.toString("utf8")).toContain("0.71");
-    expect([...zipEntries.keys()].sort()).toEqual([
-      "assets/app.css",
-      "assets/app.js",
-      "index.html",
-    ]);
+    const zip = cloud.store.get(zipKey);
+    expect(zip?.contentType).toBe("application/zip");
+    expect(zip?.cacheControl).toContain("immutable");
+    const zipBytes = zip?.bytes ?? Buffer.alloc(0);
 
-    const envelopeText =
-      cloud.store
-        .get("app/android/bundles/latest.json")
-        ?.bytes.toString("utf8") ?? "";
-    const envelope = JSON.parse(envelopeText) as AndroidBundleEnvelope;
+    const envelope = storedEnvelope(cloud);
     expect(envelope.schema).toBe(1);
     expect(envelope.keyId).toBe("test-key-1");
-    expect(envelope.signature).toMatch(/^[A-Za-z0-9+/]+=*$/);
     expect(
       cryptoVerify(
         "sha256",
@@ -395,323 +393,238 @@ describe("web-only release publication", () => {
         Buffer.from(envelope.signature, "base64"),
       ),
     ).toBe(true);
-    const payload = verifyAndroidBundleEnvelope(envelope, PUBLIC_PEM);
-    expect(payload).toEqual({
+    expect(JSON.parse(envelope.payload)).toEqual({
       schema: 1,
       version: "0.71",
       releasedAt: "2026-02-02T03:04:05.000Z",
-      bundle: "/releases/app/android/bundles/Threads-0.71.zip",
-      sha256: createHash("sha256")
-        .update(storedZip?.bytes ?? Buffer.alloc(0))
-        .digest("hex"),
-      size: storedZip?.bytes.length ?? 0,
+      bundle: `/releases/${zipKey}`,
+      sha256: createHash("sha256").update(zipBytes).digest("hex"),
+      size: zipBytes.length,
       minNativeVersionCode: 11000000,
     } satisfies AndroidBundlePayload);
 
-    // Carried-forward native APK and active metadata stay; stale objects go.
+    // The carried-forward APK stays; replaced files go.
     expect(cloud.store.has("app/android/Threads-0.10.0.apk")).toBe(true);
-    expect(cloud.store.has("app/android/bundles/latest.json")).toBe(true);
-    expect(cloud.store.has(zipKey)).toBe(true);
     expect(cloud.store.has("app/android/bundles/Threads-0.70.zip")).toBe(false);
-    expect(cloud.store.has("app/android/bundles/Threads-0.10.zip")).toBe(false);
     expect(cloud.store.has("app/desktop/win/Threads-0.70-x64.exe")).toBe(false);
     expect(cloud.store.has("app/desktop/win/Threads-0.71-x64.exe")).toBe(true);
   });
 
-  test("a first web-only release omits empty platform metadata", async () => {
-    const paths = trackedFixture({ android: false });
+  test("points each desktop feed at its own installer", async () => {
     const cloud = new FakeCloud();
-    const result = await publishReleases({
-      env: envFor(paths),
-      cwd: paths.root,
-      fetchImpl: cloud.fetch,
-      log: () => {},
+    await publish(cloud);
+    const sha512 = (body: string) =>
+      createHash("sha512").update(body).digest("base64");
+    const feed = YAML.parse(text(cloud, "app/desktop/win/latest.yml"));
+    expect(feed).toEqual({
+      version: "0.71.0",
+      files: [
+        {
+          url: "Threads-0.71-x64.exe",
+          sha512: sha512("win-x64-0.71"),
+          size: "win-x64-0.71".length,
+        },
+        {
+          url: "Threads-0.71-arm64.exe",
+          sha512: sha512("win-arm64-0.71"),
+          size: "win-arm64-0.71".length,
+        },
+      ],
+      path: "Threads-0.71-x64.exe",
+      sha512: sha512("win-x64-0.71"),
+      releaseDate: "2026-02-02T03:04:05.000Z",
     });
-    expect(result.skipped).toBe(false);
-    expect(Object.hasOwn(result.manifest ?? {}, "android")).toBe(false);
-    expect(result.manifest?.web).toEqual({
-      manifest: ANDROID_BUNDLE_MANIFEST_PATH,
-    });
-    expect(result.manifest?.desktop?.win?.x64).toContain(
-      "Threads-0.71-x64.exe",
-    );
+    for (const [key, path] of [
+      ["latest-linux.yml", "Threads-0.71-x86_64.AppImage"],
+      ["latest-linux-arm64.yml", "Threads-0.71-arm64.AppImage"],
+    ])
+      expect(text(cloud, `app/desktop/linux/${key}`)).toContain(
+        `path: "${path}"`,
+      );
   });
-});
 
-describe("native Android release publication", () => {
-  test("publishes an APK with its independent native version and versionCode", async () => {
-    const paths = trackedFixture({
-      android: { version: "0.11.0", versionCode: 11000000 },
-    });
+  test("a first release without an APK names no Android build", async () => {
+    const manifest = await publish(new FakeCloud());
+    expect(Object.hasOwn(manifest ?? {}, "android")).toBe(false);
+  });
+
+  test("an APK keeps its own native version and replaces the old one", async () => {
     const cloud = new FakeCloud();
     seedPrevious(cloud, PREVIOUS_MANIFEST);
-    const result = await publishReleases({
-      env: envFor(paths, { PUBLISH_ANDROID: "1" }),
-      cwd: paths.root,
-      fetchImpl: cloud.fetch,
-      now: () => new Date("2026-02-02T03:04:05.000Z"),
-      log: () => {},
-    });
-    const manifest = result.manifest;
+    const manifest = await publish(cloud, { android: APK_11 });
+    const body = "apk-0.11.0-11000000";
     expect(manifest?.version).toBe("0.71");
-    expect(manifest?.android?.apk).toBe(
-      "/releases/app/android/Threads-0.11.0.apk",
-    );
-    expect(manifest?.android?.version).toBe("0.11.0");
-    expect(manifest?.android?.versionCode).toBe(11000000);
-    expect(manifest?.android?.sha256).toBe(
-      createHash("sha256").update("apk-0.11.0-11000000").digest("hex"),
-    );
-    expect(manifest?.android?.size).toBe("apk-0.11.0-11000000".length);
+    expect(manifest?.android).toEqual({
+      apk: "/releases/app/android/Threads-0.11.0.apk",
+      sha256: createHash("sha256").update(body).digest("hex"),
+      size: body.length,
+      ...APK_11,
+    });
     expect(cloud.store.has("app/android/Threads-0.11.0.apk")).toBe(true);
     expect(cloud.store.has("app/android/Threads-0.10.0.apk")).toBe(false);
-    const payload = verifyAndroidBundleEnvelope(result.envelope, PUBLIC_PEM);
-    expect(payload.minNativeVersionCode).toBe(11000000);
-    expect(payload.version).toBe("0.71");
   });
 
-  test("refuses an app downgrade before writing to R2", async () => {
-    const paths = trackedFixture({ android: false });
+  test("a manual run at the live version keeps the bundle phones have", async () => {
     const cloud = new FakeCloud();
-    seedPrevious(cloud, { ...PREVIOUS_MANIFEST, version: "0.72" });
-    await expect(
-      publishReleases({
-        env: envFor(paths, { VERSION: "0.71" }),
-        cwd: paths.root,
-        fetchImpl: cloud.fetch,
-        log: () => {},
-      }),
-    ).rejects.toThrow("refusing to publish a downgrade");
-    expect(cloud.requests.some((entry) => entry.startsWith("PUT"))).toBe(false);
+    await publish(cloud);
+    const before = text(cloud, "app/android/bundles/latest.json");
+    cloud.requests.length = 0;
+    await publish(cloud, { android: APK_11 });
+    expect(text(cloud, "app/android/bundles/latest.json")).toBe(before);
+    expect(cloud.store.has("app/android/bundles/Threads-0.71.zip")).toBe(true);
+    expect(cloud.requests.join("\n")).not.toMatch(/PUT .*bundles/);
   });
 
-  test("refuses an Android versionCode downgrade before writing to R2", async () => {
-    const paths = trackedFixture({
-      android: { version: "0.11.0", versionCode: 11000000 },
-    });
-    const cloud = new FakeCloud();
-    seedPrevious(cloud, {
-      ...PREVIOUS_MANIFEST,
-      android: {
-        ...PREVIOUS_MANIFEST.android,
-        version: "0.12.0",
-        versionCode: 12000000,
-      },
-    });
-    await expect(
-      publishReleases({
-        env: envFor(paths, { PUBLISH_ANDROID: "1" }),
-        cwd: paths.root,
-        fetchImpl: cloud.fetch,
-        log: () => {},
-      }),
-    ).rejects.toThrow("refusing to publish an Android downgrade");
-    expect(cloud.requests.some((entry) => entry.startsWith("PUT"))).toBe(false);
-  });
-
-  test("skips an unchanged version on a push when asked", async () => {
-    const paths = trackedFixture({ android: false });
+  test("a push at the live version writes nothing", async () => {
     const cloud = new FakeCloud();
     seedPrevious(cloud, { ...PREVIOUS_MANIFEST, version: "0.71" });
-    const result = await publishReleases({
-      env: envFor(paths, { ONLY_IF_VERSION_CHANGED: "1" }),
-      cwd: paths.root,
-      fetchImpl: cloud.fetch,
-      log: () => {},
-    });
-    expect(result.skipped).toBe(true);
-    expect(cloud.requests.some((entry) => entry.startsWith("PUT"))).toBe(false);
-  });
-});
-
-describe("failure preservation and retention", () => {
-  test("a failed manifest activation restores feeds and the signed envelope", async () => {
-    const paths = trackedFixture({ android: false });
-    const cloud = new FakeCloud();
-    seedPrevious(cloud, PREVIOUS_MANIFEST);
-    cloud.failPut.add("app/android/latest.json");
-    await expect(
-      publishReleases({
-        env: envFor(paths),
-        cwd: paths.root,
-        fetchImpl: cloud.fetch,
-        log: () => {},
-      }),
-    ).rejects.toThrow("R2 PUT app/android/latest.json failed");
-    expect(
-      cloud.store.get("app/android/latest.json")?.bytes.toString("utf8"),
-    ).toBe(JSON.stringify(PREVIOUS_MANIFEST, null, 2));
-    expect(
-      cloud.store
-        .get("app/android/bundles/latest.json")
-        ?.bytes.toString("utf8"),
-    ).toBe("previous-envelope-bytes");
-    for (const key of [
-      "app/desktop/win/latest.yml",
-      "app/desktop/linux/latest-linux.yml",
-      "app/desktop/linux/latest-linux-arm64.yml",
-    ]) {
-      expect(cloud.store.get(key)?.bytes.toString("utf8")).toBe(
-        "previous-feed",
-      );
-    }
-    // Pruning only runs after activation, so the previous artifacts remain.
-    expect(cloud.store.has("app/android/bundles/Threads-0.70.zip")).toBe(true);
-    expect(cloud.store.has("app/android/Threads-0.10.0.apk")).toBe(true);
-  });
-
-  test("a tampered published bundle fails before metadata activation", async () => {
-    const paths = trackedFixture({ android: false });
-    const cloud = new FakeCloud();
-    seedPrevious(cloud, PREVIOUS_MANIFEST);
-    cloud.tamperPublicGet.add("app/android/bundles/Threads-0.71.zip");
-    await expect(
-      publishReleases({
-        env: envFor(paths),
-        cwd: paths.root,
-        fetchImpl: cloud.fetch,
-        log: () => {},
-      }),
-    ).rejects.toThrow("Release smoke check failed");
-    expect(
-      cloud.store.get("app/android/latest.json")?.bytes.toString("utf8"),
-    ).toBe(JSON.stringify(PREVIOUS_MANIFEST, null, 2));
-    expect(
-      cloud.store
-        .get("app/android/bundles/latest.json")
-        ?.bytes.toString("utf8"),
-    ).toBe("previous-envelope-bytes");
-    expect(
-      cloud.store.get("app/desktop/win/latest.yml")?.bytes.toString("utf8"),
-    ).toBe("previous-feed");
-    expect(
-      cloud.requests.some((entry) =>
-        entry.startsWith("PUT r2:app/android/latest.json"),
-      ),
-    ).toBe(false);
-  });
-
-  test("retention keeps the active signed envelope and referenced bundle", () => {
-    const manifest: ReleaseManifest = {
-      version: "0.71",
-      releasedAt: "2026-02-02T03:04:05.000Z",
-      web: { manifest: ANDROID_BUNDLE_MANIFEST_PATH },
-      android: {
-        apk: "/releases/app/android/Threads-0.11.0.apk",
-        sha256: "b".repeat(64),
-        size: 3,
-        version: "0.11.0",
-        versionCode: 11000000,
-      },
-    };
-    const keep = retentionKeepKeys({
-      manifest,
-      envelopePayload: {
-        schema: 1,
-        version: "0.71",
-        releasedAt: "2026-02-02T03:04:05.000Z",
-        bundle: "/releases/app/android/bundles/Threads-0.71.zip",
-        sha256: "c".repeat(64),
-        size: 10,
-        minNativeVersionCode: 11000000,
-      },
-      uploadedKeys: [],
-    });
-    expect(keep.has("app/android/latest.json")).toBe(true);
-    expect(keep.has("app/android/bundles/latest.json")).toBe(true);
-    expect(keep.has("app/android/bundles/Threads-0.71.zip")).toBe(true);
-    expect(keep.has("app/android/Threads-0.11.0.apk")).toBe(true);
-    expect(keep.has("app/android/bundles/Threads-0.70.zip")).toBe(false);
-  });
-});
-
-describe("manifest and bundle schema validation", () => {
-  test("rejects malformed release manifests", () => {
-    expect(() =>
-      parseReleaseManifest({
-        version: "1.0.0",
-        releasedAt: "2026-01-01T00:00:00.000Z",
-      }),
-    ).toThrow("invalid version");
-    expect(() =>
-      parseReleaseManifest({ version: "0.71", releasedAt: "not-a-date" }),
-    ).toThrow("releasedAt");
-  });
-
-  test("the zip writer is deterministic for identical renderer bytes", () => {
-    const paths = trackedFixture({ desktop: false, android: false });
-    const first = buildWebBundleZip(paths.renderer);
-    const second = buildWebBundleZip(paths.renderer);
-    expect(first.entries).toEqual([
-      "assets/app.css",
-      "assets/app.js",
-      "index.html",
-    ]);
-    expect(first.bytes.equals(second.bytes)).toBe(true);
-    expect(readZip(first.bytes).get("index.html")?.toString("utf8")).toContain(
-      "<div id=root>",
+    expect(await publish(cloud, {}, { ONLY_IF_VERSION_CHANGED: "1" })).toBe(
+      null,
     );
+    expect(wrote(cloud)).toBe(false);
   });
 
-  test("rejects a public key that does not match the signing key", async () => {
-    const paths = trackedFixture({ desktop: false, android: false });
+  test("signing keys may be base64 DER", async () => {
+    const der = (key: Buffer) => key.toString("base64");
     const cloud = new FakeCloud();
-    const other = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-    await expect(
-      publishReleases({
-        env: envFor(paths, {
-          PUBLISH_DESKTOP: "0",
-          UPDATE_PUBLIC_KEY: other.publicKey
-            .export({ type: "spki", format: "pem" })
-            .toString(),
-        }),
-        cwd: paths.root,
-        fetchImpl: cloud.fetch,
-        log: () => {},
-      }),
-    ).rejects.toThrow("does not match UPDATE_SIGNING_PRIVATE_KEY");
-    expect(cloud.requests.some((entry) => entry.startsWith("PUT"))).toBe(false);
+    await publish(
+      cloud,
+      {},
+      {
+        UPDATE_SIGNING_PRIVATE_KEY: der(
+          privateKey.export({ type: "pkcs8", format: "der" }),
+        ),
+        UPDATE_PUBLIC_KEY: der(
+          publicKey.export({ type: "spki", format: "der" }),
+        ),
+      },
+    );
+    expect(storedEnvelope(cloud).keyId).toBe("test-key-1");
+  });
+});
+
+describe("a release that must not go out", () => {
+  const live = (changes: Partial<ReleaseManifest>) => ({
+    ...PREVIOUS_MANIFEST,
+    ...changes,
+  });
+  const otherKey = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+    .publicKey.export({ type: "spki", format: "pem" })
+    .toString();
+  const cases: [
+    name: string,
+    live: ReleaseManifest,
+    options: FixtureOptions,
+    env: Record<string, string>,
+    message: string,
+  ][] = [
+    [
+      "an older app version",
+      live({ version: "0.72" }),
+      {},
+      {},
+      "refusing to publish a downgrade",
+    ],
+    [
+      "a live version it cannot read",
+      live({ version: "1.0.0" }),
+      {},
+      {},
+      "invalid version",
+    ],
+    [
+      "an older APK",
+      live({ android: { version: "0.12.0", versionCode: 12000000 } }),
+      { android: APK_11 },
+      {},
+      "refusing to publish an Android downgrade",
+    ],
+    [
+      "an APK number already used",
+      live({ android: { version: "0.10.9", versionCode: 11000000 } }),
+      { android: APK_11 },
+      {},
+      "already used by version 0.10.9",
+    ],
+    [
+      "a public key phones could not verify with",
+      live({}),
+      {},
+      { UPDATE_PUBLIC_KEY: otherKey },
+      "does not match UPDATE_SIGNING_PRIVATE_KEY",
+    ],
+    [
+      "a missing APK",
+      live({}),
+      {},
+      { PUBLISH_ANDROID: "1" },
+      "Missing artifact",
+    ],
+  ];
+  test.each(cases)(
+    "%s stops before the first write",
+    async (_name, manifest, options, env, message) => {
+      const cloud = new FakeCloud();
+      seedPrevious(cloud, manifest);
+      await expect(publish(cloud, options, env)).rejects.toThrow(message);
+      expect(wrote(cloud)).toBe(false);
+    },
+  );
+});
+
+describe("a release that fails on the way", () => {
+  /** Exactly the files the previous release needs, untouched. */
+  function expectPreviousRelease(cloud: FakeCloud) {
+    const before = new FakeCloud();
+    seedPrevious(before, PREVIOUS_MANIFEST);
+    for (const key of before.store.keys())
+      expect(text(cloud, key)).toBe(text(before, key));
+  }
+
+  test.each([
+    "app/desktop/win/Threads-0.71-x64.exe",
+    "app/desktop/linux/latest-linux-arm64.yml",
+    "app/android/bundles/latest.json",
+    "app/android/latest.json",
+  ])("a refused write of %s leaves the previous release", async (key) => {
+    const cloud = new FakeCloud();
+    seedPrevious(cloud, PREVIOUS_MANIFEST);
+    cloud.failPut.add(key);
+    await expect(publish(cloud)).rejects.toThrow(`R2 PUT ${key} failed`);
+    expectPreviousRelease(cloud);
   });
 
-  test("supports base64 DER signing key material", async () => {
-    const paths = trackedFixture({ desktop: false, android: false });
+  test.each([
+    "app/android/bundles/Threads-0.71.zip",
+    "app/android/Threads-0.11.0.apk",
+    "app/android/bundles/latest.json",
+  ])("a %s that reads back wrong never goes live", async (key) => {
     const cloud = new FakeCloud();
-    const privateDer = privateKey
-      .export({ type: "pkcs8", format: "der" })
-      .toString("base64");
-    const publicDer = publicKey
-      .export({ type: "spki", format: "der" })
-      .toString("base64");
-    const result = await publishReleases({
-      env: envFor(paths, {
-        PUBLISH_DESKTOP: "0",
-        UPDATE_SIGNING_PRIVATE_KEY: privateDer,
-        UPDATE_PUBLIC_KEY: publicDer,
-      }),
-      cwd: paths.root,
-      fetchImpl: cloud.fetch,
-      log: () => {},
-    });
-    expect(result.envelope?.schema).toBe(1);
-    expect(
-      verifyAndroidBundleEnvelope(result.envelope, publicDer).version,
-    ).toBe("0.71");
+    seedPrevious(cloud, PREVIOUS_MANIFEST);
+    cloud.tamperPublicGet.add(key);
+    await expect(publish(cloud, { android: APK_11 })).rejects.toThrow(
+      "Release smoke check failed",
+    );
+    expect(cloud.requests).not.toContain("PUT r2:app/android/latest.json");
+    expectPreviousRelease(cloud);
   });
+});
 
-  test("refuses a renderer without index.html or assets", async () => {
-    const paths = trackedFixture({ desktop: false, android: false });
-    rmSync(join(paths.renderer, "index.html"));
-    const cloud = new FakeCloud();
-    await expect(
-      publishReleases({
-        env: envFor(paths, { PUBLISH_DESKTOP: "0" }),
-        cwd: paths.root,
-        fetchImpl: cloud.fetch,
-        log: () => {},
-      }),
-    ).rejects.toThrow("missing index.html");
-    expect(cloud.requests.some((entry) => entry.startsWith("PUT"))).toBe(false);
-  });
+test("the same renderer always zips to the same bytes", () => {
+  const { renderer } = trackedFixture();
+  const zip = buildWebBundleZip(renderer);
+  expect(buildWebBundleZip(renderer).equals(zip)).toBe(true);
+  const entries = readZip(zip);
+  expect([...entries.keys()]).toEqual([
+    "assets/app.css",
+    "assets/app.js",
+    "index.html",
+  ]);
+  expect(entries.get("index.html")?.toString("utf8")).toContain(
+    "<div id=root>",
+  );
+  rmSync(join(renderer, "index.html"));
+  expect(() => buildWebBundleZip(renderer)).toThrow("missing index.html");
 });
 
 test("past Windows block maps stay for partial updates, newest 60 versions", () => {

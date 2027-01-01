@@ -110,7 +110,6 @@ import {
   reducedMotionList,
 } from "@/ui/lib/motion";
 import { CHOICE_OPEN_EVENT } from "@/ui/lib/choice-open";
-import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import "./choice-page.css";
 
 /** The location-state marker that keeps the launcher in history entries. */
@@ -791,7 +790,6 @@ function RouteSearchList({
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
   const localInputRef = useRef<HTMLInputElement>(null);
-  const resultsPaneRef = useRef<HTMLDivElement>(null);
   const inputRef = suppliedInputRef ?? localInputRef;
   const [phase, setPhase] = useState<"closed" | "open">(() =>
     !closing && (reducedMotionList()?.matches ?? false) ? "open" : "closed",
@@ -809,25 +807,6 @@ function RouteSearchList({
   const committed = useRef(false);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
   const trimmed = query.trim();
-  useLayoutEffect(() => {
-    if (!phone) return;
-    const header = document.querySelector<HTMLElement>(".mobile-shell-header");
-    const navHost = document.querySelector<HTMLElement>(".mobile-nav-host");
-    const fabHost = document.querySelector<HTMLElement>(
-      ".mobile-primary-action-host",
-    );
-    // The pinned navigation circle, the header controls and the floating action
-    // hand their slots to the search page, so each one leaves and returns on the
-    // search morph instead of its own quick press timing.
-    if (header) header.dataset.searchHandoff = "true";
-    if (navHost) navHost.dataset.searchHandoff = "true";
-    if (fabHost) fabHost.dataset.searchHandoff = "true";
-    return () => {
-      if (header) delete header.dataset.searchHandoff;
-      if (navHost) delete navHost.dataset.searchHandoff;
-      if (fabHost) delete fabHost.dataset.searchHandoff;
-    };
-  }, [phone]);
   const closeCompleteRef = useRef(onCloseComplete);
   closeCompleteRef.current = onCloseComplete;
   // The phone search page is a dialog the shell's shortcut and tab guards have
@@ -974,7 +953,21 @@ function RouteSearchList({
     [catalog, trimmed],
   );
   const groupedHits = useMemo(() => {
-    const found = trimmed ? (fresh ? Object.values(fresh).flat() : hits) : [];
+    // Until the answer for the new words is in, the rows that still match them
+    // stay, so the list never blanks between two keys.
+    const words = foldSearch(trimmed).split(/\s+/);
+    const found = !trimmed
+      ? []
+      : fresh
+        ? Object.values(fresh).flat()
+        : !pending
+          ? hits
+          : hits.filter((hit) => {
+              const text = foldSearch(
+                `${hit.title} ${hit.subtitle ?? ""} ${hit.badge ?? ""}`,
+              );
+              return words.every((word) => text.includes(word));
+            });
     const candidates = [
       ...local,
       // A viewer's record hit leads to its list instead of an edit form.
@@ -993,63 +986,7 @@ function RouteSearchList({
         return hit.category === group.category;
       }),
     }));
-  }, [local, trimmed, hits, fresh, user]);
-  // A scroller can end halfway through a row at any viewport height. Mark that
-  // one cut row so CSS removes the whole partial glyph run instead of slicing
-  // it. The row stays in the accessibility tree and becomes visible as soon as
-  // scrolling gives it enough room.
-  const clipBoundaryRows = useCallback(() => {
-    if (phone) return;
-    const pane = resultsPaneRef.current;
-    if (!pane) return;
-    const paneBounds = pane.getBoundingClientRect();
-    for (const element of pane.querySelectorAll<HTMLElement>(
-      ".choice-option, .search-group-heading",
-    )) {
-      const bounds = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
-      // A couple of cut padding pixels do not cut text. Only remove the row
-      // when the scroller has consumed all of its bottom padding and edge.
-      const bottomRoom =
-        Number.parseFloat(style.paddingBottom) +
-        Number.parseFloat(style.borderBottomWidth);
-      const cutAtBottom =
-        bounds.top < paneBounds.bottom - 1 &&
-        bounds.bottom - paneBounds.bottom > bottomRoom + 1;
-      if (cutAtBottom) element.dataset.edgeClipped = "true";
-      else delete element.dataset.edgeClipped;
-    }
-  }, [phone]);
-  // Scroll and resize delivery coalesce through one layout frame so the
-  // boundary read never runs inline in the scroll path.
-  const clipFrameRef = useRef<ReturnType<typeof createLayoutFrame> | null>(
-    null,
-  );
-  const scheduleClipBoundary = useCallback(() => {
-    clipFrameRef.current?.schedule();
-  }, []);
-  useLayoutEffect(() => {
-    if (phone) return;
-    const frame = createLayoutFrame(clipBoundaryRows);
-    clipFrameRef.current = frame;
-    frame.schedule();
-    const pane = resultsPaneRef.current;
-    if (!pane) return;
-    const observer = new ResizeObserver(frame.schedule);
-    observer.observe(pane);
-    const content = pane.firstElementChild;
-    if (content) observer.observe(content);
-    let active = true;
-    void document.fonts.ready.then(() => {
-      if (active) frame.schedule();
-    });
-    return () => {
-      active = false;
-      frame.cancel();
-      observer.disconnect();
-      clipFrameRef.current = null;
-    };
-  }, [phone, groupedHits, clipBoundaryRows]);
+  }, [local, trimmed, hits, fresh, pending, user]);
   const rows = useMemo(
     () => groupedHits.flatMap((group) => group.hits),
     [groupedHits],
@@ -1092,7 +1029,6 @@ function RouteSearchList({
   }, []);
   const clearQuery = () => {
     setQuery("");
-    setHits([]);
     setSettledKey("");
     setError(false);
     setHighlighted(firstRow);
@@ -1117,7 +1053,6 @@ function RouteSearchList({
         const changed = value.trim() !== trimmed;
         setQuery(value);
         if (changed) {
-          setHits([]);
           setSettledKey("");
           setError(false);
         }
@@ -1221,7 +1156,7 @@ function RouteSearchList({
   );
   const statuses = (
     <>
-      {trimmed && (loading || pending) && (
+      {trimmed && (loading || pending) && rows.length === 0 && (
         <div className="search-status search-feedback" role="status">
           <Spinner className="size-(--icon-size) shrink-0" aria-hidden />
           <span>Searching…</span>
@@ -1250,11 +1185,7 @@ function RouteSearchList({
     </>
   );
   const results = (
-    <div
-      ref={resultsPaneRef}
-      className="search-results-pane"
-      onScroll={scheduleClipBoundary}
-    >
+    <div className="search-results-pane">
       {listbox}
       {statuses}
     </div>
@@ -1272,7 +1203,7 @@ function RouteSearchList({
         inert={closing}
         aria-hidden={closing || undefined}
       >
-        <h1 className="phone-search-title">Search</h1>
+        <h1 className="sr-only">Search</h1>
         {/* The page's own opaque surface: the app behind it is replaced, not
             dimmed, so search reads as a page rather than a popup over one. */}
         <div className="phone-search-surface" aria-hidden="true" />

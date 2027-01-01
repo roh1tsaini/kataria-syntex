@@ -21,19 +21,6 @@
   }
 }
 
-/* Two related fields side by side, also inside the phone island, so a row
-   form fits without scrolling at normal text sizes. */
-.draft-pair-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--space-grid);
-}
-
-.draft-pair-grid > * {
-  min-width: 0;
-}
-
 /* Read-only result shaped like a field: value at the start, unit at the end,
    matching the unit suffix of the inputs beside it. */
 .draft-derived-value {
@@ -142,11 +129,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Room for checklist facts, and it outranks the popover's own utility width. */
-.draft-pick-popover.ui-popover {
-  width: min(24rem, calc(100vw - 2 * var(--gutter)));
-}
-
 /* The phone island already scrolls its whole body; the list rides with it. */
 .row-sheet-fields .draft-pick-list {
   max-height: none;
@@ -157,14 +139,6 @@
   font-size: var(--text-meta);
 }
 
-.draft-pick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-inline);
-}
-
 @media (forced-colors: active) {
   .draft-pick-row {
     border-color: CanvasText;
@@ -173,20 +147,6 @@
 
 @media (width < 768px) {
   .draft-field-grid-3 {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (width < 480px) {
-  :root[data-text-large] .draft-pair-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* Inclusive at 360px: a 360px phone was the one width where the pair still
-   tried to hold two columns. */
-@media (width <= 360px) {
-  .draft-pair-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

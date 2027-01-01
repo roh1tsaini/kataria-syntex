@@ -14,11 +14,15 @@ import { ThreadsWordmark } from "@/ui/components/brand";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { SECTIONS, sectionsFor } from "@/ui/components/nav-config";
 import { workTabPath } from "@/lib/work-route";
-import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
+import { desktopBridge, desktopWindow, supportsWorkTabs } from "@/lib/platform";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { SidebarIcon } from "@/ui/components/icon-button";
 import { Button } from "@/ui/components/ui/button";
 import { pageHasRegister, routeSkeleton } from "@/ui/components/page-skeletons";
+import {
+  PageHeadingProvider,
+  ScrolledPageTitle,
+} from "@/ui/components/page-heading";
 import { TextBar } from "@/ui/components/motion";
 import { lastCompanyName } from "@/ui/lib/loaded-shape";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
@@ -91,255 +95,260 @@ export function ShellBootSkeleton() {
       : undefined);
 
   return (
-    <PhonePrimaryActionHostContext.Provider
-      value={phone ? primaryActionHost : null}
-    >
-      <div
-        role="status"
-        aria-label="Loading app…"
-        data-sidebar={sidebarOpen ? "open" : "closed"}
-        className="app-shell-root"
+    <PageHeadingProvider>
+      <PhonePrimaryActionHostContext.Provider
+        value={phone ? primaryActionHost : null}
       >
-        <div className="shell-body">
-          <aside className="shell-sidebar" aria-hidden>
-            {/* Phone never mounts the wide sidebar's panel, exactly as the
-             * shell does: the drawer owns phone navigation, so the boot
-             * phone DOM holds no desktop bars. */}
-            {!phone && (
-              <div className="shell-sidebar-panel">
-                {/* Mirrors the loaded shell: the wordmark, search icon and
-                 * toggle sit on the outer `--sidebar` frame and never move; the
-                 * panel below them narrows to the icon rail when the sidebar
-                 * closes. */}
-                <div className="shell-sidebar-top">
-                  <div className="shell-brand-row" style={dragStyle}>
-                    <div className="shell-brand-wordmark">
-                      <ThreadsWordmark />
-                    </div>
-                  </div>
-                  <div className="shell-sidebar-actions" style={noDragStyle}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      shape="control"
-                      className="shell-search-trigger"
-                      aria-label="Search"
-                      disabled
-                    >
-                      <Search aria-hidden />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      shape="control"
-                      className="shell-calculator-trigger"
-                      aria-label="Calculator"
-                      disabled
-                    >
-                      <Calculator aria-hidden />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      shape="control"
-                      className="shell-sidebar-toggle"
-                      aria-label={
-                        sidebarOpen ? "Close sidebar" : "Open sidebar"
-                      }
-                      disabled
-                    >
-                      <SidebarIcon open={sidebarOpen} />
-                    </Button>
-                  </div>
-                </div>
-                <div className="shell-sidebar-content">
-                  <div className="shell-company-row">
-                    <div className="shell-company-control" style={noDragStyle}>
-                      {sidebarOpen ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          shape="control"
-                          aria-label="Company"
-                          className="company-switcher company-switcher-sidebar"
-                          disabled
-                        >
-                          <span className="company-switcher-mark" aria-hidden>
-                            <Building2 />
-                          </span>
-                          <span className="company-switcher-text">
-                            <span className="company-switcher-label">
-                              {lastCompanyName() ?? (
-                                <TextBar className="w-28" />
-                              )}
-                            </span>
-                          </span>
-                          <ChevronDown
-                            className="company-switcher-chevron"
-                            aria-hidden
-                          />
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          shape="control"
-                          aria-label="Company"
-                          className="company-switcher company-switcher-rail"
-                          disabled
-                        >
-                          <span className="company-switcher-mark" aria-hidden>
-                            <Building2 />
-                          </span>
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                  <nav
-                    aria-label="Main navigation"
-                    className="shell-navigation"
-                  >
-                    {navSections.map((section) => (
-                      <div key={section.title} className="shell-nav-section">
-                        <p className="shell-section-label">{section.title}</p>
-                        <div className="shell-nav-list">
-                          {section.items.map((item) => {
-                            const active = item.end
-                              ? pathname === item.to
-                              : pathname === item.to ||
-                                pathname.startsWith(`${item.to}/`);
-                            return (
-                              <span
-                                key={item.to}
-                                className={cn(
-                                  "shell-nav-link",
-                                  active && "shell-nav-link-active",
-                                )}
-                                aria-current={active ? "page" : undefined}
-                              >
-                                <item.icon aria-hidden />
-                                <span>{item.label}</span>
-                              </span>
-                            );
-                          })}
-                        </div>
+        <div
+          role="status"
+          aria-label="Loading app…"
+          data-sidebar={sidebarOpen ? "open" : "closed"}
+          data-register={(phone && pageHasRegister(pathname)) || undefined}
+          className="app-shell-root"
+        >
+          <div className="shell-body">
+            <aside className="shell-sidebar" aria-hidden>
+              {/* Phone never mounts the wide sidebar's panel, exactly as the
+               * shell does: the drawer owns phone navigation, so the boot
+               * phone DOM holds no desktop bars. */}
+              {!phone && (
+                <div className="shell-sidebar-panel">
+                  {/* Mirrors the loaded shell: the wordmark, search icon and
+                   * toggle sit on the outer `--sidebar` frame and never move; the
+                   * panel below them narrows to the icon rail when the sidebar
+                   * closes. */}
+                  <div className="shell-sidebar-top">
+                    <div className="shell-brand-row" style={dragStyle}>
+                      <div className="shell-brand-wordmark">
+                        <ThreadsWordmark />
                       </div>
-                    ))}
-                  </nav>
-                  <div className="shell-sidebar-footer">
-                    <span className="shell-nav-link">
-                      <SettingsIcon aria-hidden />
-                      <span>Settings</span>
-                    </span>
+                    </div>
+                    <div className="shell-sidebar-actions" style={noDragStyle}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        shape="control"
+                        className="shell-search-trigger"
+                        aria-label="Search"
+                        disabled
+                      >
+                        <Search aria-hidden />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        shape="control"
+                        className="shell-calculator-trigger"
+                        aria-label="Calculator"
+                        disabled
+                      >
+                        <Calculator aria-hidden />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        shape="control"
+                        className="shell-sidebar-toggle"
+                        aria-label={
+                          sidebarOpen ? "Close sidebar" : "Open sidebar"
+                        }
+                        disabled
+                      >
+                        <SidebarIcon open={sidebarOpen} />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="shell-sidebar-content">
+                    <div className="shell-company-row">
+                      <div
+                        className="shell-company-control"
+                        style={noDragStyle}
+                      >
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          shape="control"
+                          aria-label="Company"
+                          className={cn(
+                            "company-switcher",
+                            sidebarOpen
+                              ? "company-switcher-sidebar"
+                              : "company-switcher-rail",
+                          )}
+                          disabled
+                        >
+                          <span className="company-switcher-mark" aria-hidden>
+                            <Building2 />
+                          </span>
+                          {sidebarOpen && (
+                            <>
+                              <span className="company-switcher-text">
+                                <span className="company-switcher-label">
+                                  {lastCompanyName() ?? (
+                                    <TextBar className="w-28" />
+                                  )}
+                                </span>
+                              </span>
+                              <ChevronDown
+                                className="company-switcher-chevron"
+                                aria-hidden
+                              />
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                    <nav
+                      aria-label="Main navigation"
+                      className="shell-navigation"
+                    >
+                      {navSections.map((section, index) => (
+                        <div key={section.title} className="shell-nav-section">
+                          <p className="shell-section-label">{section.title}</p>
+                          <div className="shell-nav-list">
+                            {section.items.map((item) => {
+                              const active = item.end
+                                ? pathname === item.to
+                                : pathname === item.to ||
+                                  pathname.startsWith(`${item.to}/`);
+                              return (
+                                <span
+                                  key={item.to}
+                                  className={cn(
+                                    "shell-nav-link",
+                                    active && "shell-nav-link-active",
+                                  )}
+                                  aria-current={active ? "page" : undefined}
+                                >
+                                  <item.icon aria-hidden />
+                                  <span>{item.label}</span>
+                                </span>
+                              );
+                            })}
+                            {index === 0 && desktopBridge() && (
+                              <span className="shell-nav-link">
+                                {/* Room for the mark: its drawing stays out of the boot. */}
+                                <svg aria-hidden="true" />
+                                <span>WhatsApp</span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </nav>
+                    <div className="shell-sidebar-footer">
+                      <span className="shell-nav-link">
+                        <SettingsIcon aria-hidden />
+                        <span>Settings</span>
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </aside>
-          <div
-            className="app-shell-col"
-            data-topbar={!phone && topbar ? "true" : undefined}
-            data-register={
-              phone && pageHasRegister(pathname) ? "true" : undefined
-            }
-          >
-            {phone ? (
-              <>
-                <header className="mobile-shell-header" aria-hidden>
-                  <div className="mobile-header-controls">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      shape="circle"
-                      className="mobile-shell-circle"
-                      aria-label="Open navigation"
-                      disabled
-                    >
-                      <SidebarIcon />
-                    </Button>
-                    {/* The title slot the loaded header fills once the heading
-                      scrolls away. */}
-                    <span aria-hidden="true" />
-                    {/* The loaded header's top-right Calculator circle, disabled
+              )}
+            </aside>
+            <div
+              className="app-shell-col"
+              data-topbar={!phone && topbar ? "true" : undefined}
+            >
+              {phone ? (
+                <>
+                  <header className="mobile-shell-header" aria-hidden>
+                    <div className="mobile-header-controls">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        shape="circle"
+                        className="mobile-shell-circle"
+                        aria-label="Open navigation"
+                        disabled
+                      >
+                        <SidebarIcon />
+                      </Button>
+                      <ScrolledPageTitle active />
+                      {/* The loaded header's top-right Calculator circle, disabled
                       until the live shell takes over, so the three-column row
                       paints at its final width from the first frame. */}
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      shape="circle"
-                      className="mobile-shell-circle"
-                      aria-label="Calculator"
-                      disabled
-                    >
-                      <Calculator aria-hidden />
-                    </Button>
-                  </div>
-                </header>
-              </>
-            ) : topbar ? (
-              <header
-                className={
-                  tabbed ? "shell-topbar shell-topbar-tabbed" : "shell-topbar"
-                }
-                aria-hidden
-                // The shell hides the global drag strip; its bars stay draggable.
-                style={dragStyle}
-              >
-                {tabbed && bootTab && (
-                  <div className="work-tabs">
-                    <div className="work-tab-list">
-                      <div className="work-tab-slot" data-active-slot="true">
-                        <div className="work-tab" data-active="true">
-                          <div className="work-tab-select">
-                            <bootTab.icon aria-hidden="true" />
-                            <span>{bootTab.label}</span>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        shape="circle"
+                        className="mobile-shell-circle"
+                        aria-label="Calculator"
+                        disabled
+                      >
+                        <Calculator aria-hidden />
+                      </Button>
+                    </div>
+                  </header>
+                </>
+              ) : topbar ? (
+                <header
+                  className={
+                    tabbed ? "shell-topbar shell-topbar-tabbed" : "shell-topbar"
+                  }
+                  aria-hidden
+                  // The shell hides the global drag strip; its bars stay draggable.
+                  style={dragStyle}
+                >
+                  {tabbed && bootTab && (
+                    <div className="work-tabs">
+                      <div className="work-tab-list">
+                        <div className="work-tab-slot" data-active-slot="true">
+                          <div className="work-tab" data-active="true">
+                            <div className="work-tab-select">
+                              <bootTab.icon aria-hidden="true" />
+                              <span>{bootTab.label}</span>
+                            </div>
+                            <span className="work-tab-close" aria-hidden="true">
+                              <X aria-hidden="true" />
+                            </span>
                           </div>
-                          <span className="work-tab-close" aria-hidden="true">
-                            <X aria-hidden="true" />
-                          </span>
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        className="work-tab-add"
+                        aria-label="New work tab"
+                        disabled
+                      >
+                        <Plus aria-hidden="true" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="work-tab-add"
-                      aria-label="New work tab"
-                      disabled
-                    >
-                      <Plus aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-              </header>
-            ) : null}
-            <div className="shell-scroll">
-              {/* The loaded tabbed shell zeroes `.shell-main`'s own padding
-               * and moves it onto the tab page (page top gap, gutter inline),
-               * so the boot frame wears the same pair and the wide page holds
-               * its boxes through the handoff. */}
-              <main
-                id="main-content"
-                tabIndex={-1}
-                className={cn("shell-main", tabbed && "shell-main-tabbed")}
-              >
-                <div
-                  className={cn("shell-page-stage", tabbed && "shell-tab-page")}
-                  aria-hidden
+                  )}
+                </header>
+              ) : null}
+              <div className="shell-scroll">
+                {/* The loaded tabbed shell zeroes `.shell-main`'s own padding
+                 * and moves it onto the tab page (page top gap, gutter inline),
+                 * so the boot frame wears the same pair and the wide page holds
+                 * its boxes through the handoff. */}
+                <main
+                  id="main-content"
+                  tabIndex={-1}
+                  className={cn("shell-main", tabbed && "shell-main-tabbed")}
                 >
-                  {routeSkeleton(pathname)}
-                </div>
-              </main>
+                  <div
+                    className={cn(
+                      "shell-page-stage",
+                      tabbed && "shell-tab-page",
+                    )}
+                    aria-hidden
+                  >
+                    {routeSkeleton(pathname)}
+                  </div>
+                </main>
+              </div>
             </div>
+            <div
+              ref={setPrimaryActionHost}
+              className="mobile-primary-action-host"
+              aria-hidden
+            />
           </div>
-          <div
-            ref={setPrimaryActionHost}
-            className="mobile-primary-action-host"
-            aria-hidden
-          />
         </div>
-      </div>
-    </PhonePrimaryActionHostContext.Provider>
+      </PhonePrimaryActionHostContext.Provider>
+    </PageHeadingProvider>
   );
 }

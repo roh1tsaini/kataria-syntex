@@ -385,11 +385,7 @@ test.describe("phone floating primary action", () => {
     await mockEmptyRegister(page, "/api/challans");
     await page.goto("/orders");
     await expect(
-      page
-        .locator(
-          ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
-        )
-        .first(),
+      page.locator(".receipt-card:not(.register-loading-card)").first(),
     ).toBeVisible();
     const resting = await settledFloatingState(page);
     expect(resting.visible).toBe(true);
@@ -425,11 +421,7 @@ test.describe("phone floating primary action", () => {
     await addOpenOrders(sampleApi, 6);
     await page.goto("/orders");
     await expect(
-      page
-        .locator(
-          ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
-        )
-        .first(),
+      page.locator(".receipt-card:not(.register-loading-card)").first(),
     ).toBeVisible();
     await ensureScrollable(page);
 
@@ -520,11 +512,7 @@ test.describe("phone floating primary action", () => {
     await addOpenOrders(sampleApi, 6);
     await page.goto("/orders");
     await expect(
-      page
-        .locator(
-          ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
-        )
-        .first(),
+      page.locator(".receipt-card:not(.register-loading-card)").first(),
     ).toBeVisible();
     await ensureScrollable(page);
     await settledFloatingState(page);
@@ -546,11 +534,7 @@ test.describe("phone floating primary action", () => {
     // must still fold.
     await openDrawerLink(page, "Orders");
     await expect(
-      page
-        .locator(
-          ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
-        )
-        .first(),
+      page.locator(".receipt-card:not(.register-loading-card)").first(),
     ).toBeVisible();
     await ensureScrollable(page);
     await settledFloatingState(page);
@@ -573,11 +557,7 @@ test.describe("phone floating primary action", () => {
       await addOpenOrders(sampleApi, 6);
       await page.goto("/orders");
       await expect(
-        page
-          .locator(
-            ".orders-list-card:not([aria-hidden]), .receipt-card:not(.register-loading-card)",
-          )
-          .first(),
+        page.locator(".receipt-card:not(.register-loading-card)").first(),
       ).toBeVisible();
       await ensureScrollable(page);
       const capsule = await settledFloatingState(page);

@@ -85,14 +85,14 @@ test("a phone work page is a normal page: heading, Back, no dialog and no scrim"
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first(),
   ).toBeVisible();
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first()
       .getByRole("button", { name: /^Details for / }),
@@ -170,7 +170,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first()
       .getByRole("button", { name: /^Details for / }),
@@ -187,7 +187,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
   // header action would first scroll it into view, legitimately saving zero.
   await page
     .locator(
-      ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+      ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
     )
     .nth(wide ? 3 : 1)
     .getByRole("button", { name: /^Details for / })
@@ -209,7 +209,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first(),
   ).toBeVisible();
@@ -709,7 +709,7 @@ test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first(),
   ).toBeVisible();
@@ -760,7 +760,7 @@ test("phone bottom controls follow the page in keyboard order", async ({
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first(),
   ).toBeVisible();
@@ -995,16 +995,16 @@ test("a phone work page keeps its save bar on the bottom edge", async ({
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first(),
   ).toBeVisible();
   await page
     .locator(
-      ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+      ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
     )
     .first()
-    .locator(".record-link")
+    .locator(".record-link, .receipt-title")
     .first()
     .click();
   await expect(orderDetail(page)).toBeVisible();

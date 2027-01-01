@@ -1,29 +1,13 @@
 /* Shared live-camera scanner for QR sign-in and device approval. Values:
-   design.md "QR scanner" recipe. */
+   design.md "Devices and approval". */
 
+/* One solid bar over the live video, like the app's own phone header. */
 .camera-scanner-header {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-inline);
-  padding: calc(
-      var(--space-grid) +
-        max(var(--safe-area-inset-top), var(--chrome-top-inset))
-    )
-    calc(max(var(--gutter), var(--safe-area-inset-right)) + var(--wc-w))
-    var(--space-grid) max(var(--gutter), var(--safe-area-inset-left));
-  border-bottom: var(--border-w) solid var(--border);
-  background: var(--background);
-}
-
-/* Match the app's centered phone header when fullscreen on phone: the same
-   opaque `--phone-bar-surface` fill and bottom hairline, so the scanner header
-   reads as one solid bar over the live video. */
-.camera-scanner[data-presentation="fullscreen"] .camera-scanner-header {
   display: grid;
   min-height: calc(
     var(--app-bar-h) + max(var(--safe-area-inset-top), var(--chrome-top-inset))
   );
+  flex-shrink: 0;
   grid-template-columns: var(--control-h) minmax(0, 1fr) var(--control-h);
   align-items: center;
   gap: var(--space-inline);
@@ -33,7 +17,8 @@
     )
     max(var(--gutter), var(--safe-area-inset-right)) var(--surface-padding)
     max(var(--gutter), var(--safe-area-inset-left));
-  background: var(--phone-bar-surface);
+  border-bottom: var(--border-w) solid var(--border);
+  background: var(--background);
 }
 
 .camera-scanner-stage {
@@ -53,9 +38,6 @@
   object-fit: cover;
 }
 
-/* The guide's corner brackets read as one crisp rounded L, so they take the
-   control radius: a quarter of an overlay ring left a thin curved sliver that
-   disappeared over a bright feed. */
 .camera-scanner-guide {
   --scanner-guide-radius: var(--radius-control);
   position: absolute;
@@ -68,9 +50,6 @@
   );
   aspect-ratio: 1;
   border-radius: var(--scanner-guide-radius);
-  /* The scanner dims its own frame with a theme-invariant tone: the shared
-     `--scrim` changes with the skin and mode, and a light dim let a bright
-     scale display wash the brackets out. */
   box-shadow: 0 0 0 100vmax var(--scanner-scrim);
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -80,35 +59,34 @@
   position: absolute;
   width: min(var(--scanner-corner-size), 25%);
   height: min(var(--scanner-corner-size), 25%);
-  border: var(--scanner-corner-width) solid var(--qr-canvas);
+  border: 0 solid var(--qr-canvas);
 }
-
-.camera-scanner-corner[data-corner="top-left"] {
+.camera-scanner-corner[data-corner^="top"] {
   top: 0;
+  border-top-width: var(--scanner-corner-width);
+}
+.camera-scanner-corner[data-corner^="bottom"] {
+  bottom: 0;
+  border-bottom-width: var(--scanner-corner-width);
+}
+.camera-scanner-corner[data-corner$="left"] {
   left: 0;
-  border-right: 0;
-  border-bottom: 0;
+  border-left-width: var(--scanner-corner-width);
+}
+.camera-scanner-corner[data-corner$="right"] {
+  right: 0;
+  border-right-width: var(--scanner-corner-width);
+}
+.camera-scanner-corner[data-corner="top-left"] {
   border-top-left-radius: var(--scanner-guide-radius);
 }
 .camera-scanner-corner[data-corner="top-right"] {
-  top: 0;
-  right: 0;
-  border-left: 0;
-  border-bottom: 0;
   border-top-right-radius: var(--scanner-guide-radius);
 }
 .camera-scanner-corner[data-corner="bottom-left"] {
-  bottom: 0;
-  left: 0;
-  border-right: 0;
-  border-top: 0;
   border-bottom-left-radius: var(--scanner-guide-radius);
 }
 .camera-scanner-corner[data-corner="bottom-right"] {
-  bottom: 0;
-  right: 0;
-  border-left: 0;
-  border-top: 0;
   border-bottom-right-radius: var(--scanner-guide-radius);
 }
 

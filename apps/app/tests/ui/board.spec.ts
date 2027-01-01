@@ -382,11 +382,11 @@ test.describe("Home board", () => {
     await page.goto("/orders");
     const firstOrder = page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first();
     await expect(firstOrder).toBeVisible();
-    await firstOrder.locator(".record-link").click();
+    await firstOrder.locator(".record-link, .receipt-title").click();
 
     const detail = page.locator('[data-work-page="order-details"]');
     await expect(detail).toBeVisible();
@@ -418,7 +418,7 @@ test.describe("Home board", () => {
     test.skip(isMobile, "Keyboard use on a PC");
     await page.goto("/orders");
     const link = page
-      .locator(".orders-list-line:not([aria-hidden]) .record-link")
+      .locator(".data-table tbody tr[data-index] .record-link")
       .first();
     await link.focus();
     await page.keyboard.press("Enter");

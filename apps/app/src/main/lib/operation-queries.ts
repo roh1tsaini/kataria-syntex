@@ -33,7 +33,6 @@ export function challanRegisterQueryOptions(
       criteria,
     ],
     initialPageParam: undefined as OperationCursor | undefined,
-    maxPages: 5,
     queryFn: ({ signal, pageParam }) =>
       listChallans(criteria, pageParam, signal),
     getNextPageParam: (page) => page.next ?? undefined,
@@ -146,32 +145,4 @@ export function useChallanDraft(companyId: string | null, id: string | null) {
     queryFn: ({ signal }) =>
       readChallanDraft(companyId ?? "", id ?? "", signal),
   });
-}
-
-/** Datasets an operation write makes stale. */
-const operationDatasets: ReadonlySet<string> = new Set([
-  "operations",
-  "job-work-flow",
-  "orders",
-]);
-
-/**
- * Marks every cached view an operation write can change stale: the operation
- * registers, Home overview lanes and order progress, plus
- * the recycle bin. Pass a company to keep the refresh to one firm.
- */
-export async function invalidateOperations(company?: string) {
-  const account = registerAccountKey(useAuth.getState().user);
-  await Promise.all([
-    appQueryClient.invalidateQueries({
-      predicate: ({ queryKey: [dataset, owner, firm] }) =>
-        typeof dataset === "string" &&
-        operationDatasets.has(dataset) &&
-        owner === account &&
-        (!company || firm === company),
-    }),
-    appQueryClient.invalidateQueries({
-      queryKey: ["recycle-bin", account],
-    }),
-  ]);
 }

@@ -567,6 +567,31 @@
   border-top: var(--border-w) solid var(--border);
 }
 
+/* Popups, sheets and dialogs scroll without a rail. */
+:is(
+  .ui-popup-scroll,
+  .ui-field-sheet-scroll,
+  .ui-dialog-body,
+  .ui-compact-dialog,
+  .ui-form-sheet-choice-scroll,
+  .row-sheet,
+  .row-sheet-body
+) {
+  scrollbar-width: none;
+}
+
+:is(
+  .ui-popup-scroll,
+  .ui-field-sheet-scroll,
+  .ui-dialog-body,
+  .ui-compact-dialog,
+  .ui-form-sheet-choice-scroll,
+  .row-sheet,
+  .row-sheet-body
+)::-webkit-scrollbar {
+  display: none;
+}
+
 /* A popup that can cut its own list off scrolls here, inside its content box,
    never on the popup: the popup paints the fill, radius and ring, so its
    surface stays whole and a child such as `.ui-select-search` keeps its own
@@ -582,11 +607,6 @@
   overflow-x: hidden;
   overscroll-behavior: contain;
   contain: layout style;
-  scrollbar-width: none;
-}
-
-.ui-popup-scroll::-webkit-scrollbar {
-  display: none;
 }
 
 .ui-select-menu {
@@ -697,39 +717,10 @@
     scale var(--duration-fast) var(--ease-out);
 }
 
-/* The row that adds a new record to a list menu, such as Add WhatsApp
-   account: `.ui-menu-add-row`, carried by a menu item. It reads as an action
-   in primary text at rest, then takes the same accent fill and accent text a
-   highlighted option row shows, so one list never offers two highlight looks.
-   A pointer hover covers the row, and Base UI marks the option it reached by
-   pointer or arrow keys with `data-highlighted`. Hover sits behind
-   `hover: hover` so a tap never leaves a filled row behind, and a row that
-   cannot be picked takes no fill at all: neither one marked `data-disabled`
-   nor a native disabled control. */
-.ui-menu-add-row {
-  color: var(--primary);
-}
-
-@media (hover: hover) {
-  .ui-menu-add-row:hover:not([data-disabled]):not(:disabled) {
-    background: var(--quiet-hover);
-    color: var(--foreground);
-  }
-}
-
-.ui-menu-add-row:not([data-disabled]):not(:disabled):is(
-    :active,
-    :focus-visible,
-    [data-highlighted]
-  ) {
-  background: var(--quiet-hover);
-  color: var(--foreground);
-}
-
 /* Forced colors repaint every fill with the system canvas, so the row the
    keyboard or the pointer is on would read like every other row in its list.
    The system Highlight names that row instead, for the option rows a menu,
-   select or combobox offers and for the add row beneath them, and the row's
+   select or combobox offers, and the row's
    own marks take the system ink so an icon, a check or a second line stays
    readable inside the fill. */
 @media (forced-colors: active) {
@@ -738,11 +729,10 @@
       [data-slot="select-content"],
       [data-slot="combobox-content"]
     )
-    :is(.ui-menu-item, .ui-menu-add-row):is(
-      [data-highlighted],
-      :focus-visible,
-      :active
-    ):not([data-disabled], :disabled) {
+    .ui-menu-item:is([data-highlighted], :focus-visible, :active):not(
+      [data-disabled],
+      :disabled
+    ) {
     background: Highlight;
     /* The row's own ring sits outside the fill on the canvas, so the system
        canvas ink keeps the ring an option row already had. */
@@ -756,11 +746,7 @@
       [data-slot="select-content"],
       [data-slot="combobox-content"]
     )
-    :is(.ui-menu-item, .ui-menu-add-row):is(
-      [data-highlighted],
-      :focus-visible,
-      :active
-    )
+    .ui-menu-item:is([data-highlighted], :focus-visible, :active)
     :is(svg, span) {
     color: inherit;
   }
@@ -808,6 +794,23 @@
   color: var(--foreground);
 }
 
+/* How far a phone island stands over the bottom edge, and how tall it may grow.
+   It rests on `bottom: 0` and moves by `translate`, so the keyboard lifts it
+   without a layout, and a collapsing safe area never makes it jump. */
+:is(.ui-field-sheet, .ui-form-dialog, .ui-alert-dialog) {
+  --island-rise: calc(
+    max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) +
+      var(--sheet-keyboard-lift, 0px)
+  );
+  --island-max-h: max(
+    0px,
+    calc(
+      100dvh - var(--sheet-top-gap) - var(--safe-area-inset-top) -
+        var(--island-rise)
+    )
+  );
+}
+
 .ui-field-sheet {
   --menu-padding: var(--space-grid);
   --radius-menu-item: max(
@@ -817,38 +820,10 @@
   contain: layout style;
   inset-inline: max(var(--sheet-island-gap), var(--safe-area-inset-left))
     max(var(--sheet-island-gap), var(--safe-area-inset-right));
-  /* The keyboard lift moves on the GPU only what the focused field needs;
-     keeping `bottom: 0` avoids a layout snap if `--safe-area-inset-bottom`
-     collapses when the keyboard opens, and the island's height never shrinks
-     for the keyboard. */
   bottom: 0;
-  translate: 0
-    calc(
-      -1 *
-        (
-          max(
-              var(--sheet-island-gap),
-              var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-            ) +
-            var(--sheet-keyboard-lift, 0px)
-        )
-    );
-  /* Subtracting the lift keeps a lifted island's top bar at or below
-     minSheetTop even when inline errors or expanded sections grow the
-     card past its natural height. */
-  max-height: max(
-    0px,
-    calc(
-      100dvh - var(--sheet-top-gap) -
-        max(
-          var(--sheet-island-gap),
-          var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-        ) -
-        var(--safe-area-inset-top, env(safe-area-inset-top)) -
-        var(--sheet-keyboard-lift, 0px)
-    )
-  );
+  max-height: var(--island-max-h);
   border-radius: var(--radius-overlay);
+  translate: 0 calc(-1 * var(--island-rise));
 }
 
 /* The current value under a top bar title. */
@@ -888,13 +863,8 @@
    scrolling, and focus scrolling lands clear of the keys. */
 .ui-field-sheet-scroll {
   overflow-x: hidden;
-  scrollbar-width: none;
   padding-bottom: var(--sheet-keyboard-pad, 0px);
   scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
-}
-
-.ui-field-sheet-scroll::-webkit-scrollbar {
-  display: none;
 }
 
 .ui-popover {
@@ -981,11 +951,6 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-
-.ui-dialog-body::-webkit-scrollbar {
-  display: none;
 }
 
 /* A dialog that renders a Close circle reserves its corner in the header. The
@@ -1127,11 +1092,6 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-
-.ui-compact-dialog::-webkit-scrollbar {
-  display: none;
 }
 
 .ui-compact-dialog-sm {
@@ -1180,7 +1140,6 @@
   overflow-x: hidden;
   overscroll-behavior: contain;
   contain: layout style;
-  scrollbar-width: none;
   /* Scroll edge to edge so focus outlines are never cut. */
   margin-inline: calc(-1 * var(--overlay-padding));
   padding-inline: var(--overlay-padding);
@@ -1190,9 +1149,6 @@
   scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
 }
 
-.ui-form-sheet-choice-scroll::-webkit-scrollbar {
-  display: none;
-}
 /* The island's own padding already closes the bottom edge. */
 .ui-form-sheet-choice .ui-field-sheet-body {
   padding-inline: 0;
@@ -1301,12 +1257,6 @@
   );
   overflow: hidden;
   padding: var(--calendar-padding);
-}
-
-/* The calendar hides its scrollbar rail on the viewport that scrolls it, so
-   the popover's own edge never moves. */
-.date-picker-popover > .ui-popup-scroll {
-  scrollbar-width: none;
 }
 
 .date-picker {
@@ -1662,39 +1612,16 @@
 }
 
 @media (width < 768px) {
-  .ui-form-dialog {
+  /* Their movement lives in sheet-motion.css. */
+  :is(.ui-form-dialog, .ui-alert-dialog) {
     top: auto;
     right: max(var(--sheet-island-gap), var(--safe-area-inset-right));
-    left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
-    /* The keyboard lift moves on the GPU only what the focused field needs;
-       keeping `bottom: 0` avoids a layout snap if `--safe-area-inset-bottom`
-       collapses when the keyboard opens. */
     bottom: 0;
+    left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
     width: auto;
-    translate: 0
-      calc(
-        -1 *
-          (
-            max(
-                var(--sheet-island-gap),
-                var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-              ) +
-              var(--sheet-keyboard-lift, 0px)
-          )
-      );
+    max-height: var(--island-max-h);
     border-radius: var(--radius-overlay);
-    max-height: max(
-      0px,
-      calc(
-        100dvh - var(--sheet-top-gap) -
-          max(
-            var(--sheet-island-gap),
-            var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-          ) -
-          var(--safe-area-inset-top, env(safe-area-inset-top)) -
-          var(--sheet-keyboard-lift, 0px)
-      )
-    );
+    translate: 0 calc(-1 * var(--island-rise));
   }
   .ui-form-dialog[data-choosing="true"]
     > :not([data-slot="form-sheet-choice"]) {
@@ -1713,51 +1640,16 @@
 }
 
 @media (width < 768px) {
-  /* The enter, exit, travel and keyboard lift of a phone island live in
-     sheet-motion.css. */
+  /* The alert island scrolls itself, clear of the keyboard. */
   .ui-alert-dialog {
-    top: auto;
-    right: max(var(--sheet-island-gap), var(--safe-area-inset-right));
-    left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
-    /* Same minimal keyboard lift as the other phone islands. */
-    bottom: 0;
-    width: auto;
-    max-height: max(
-      0px,
-      calc(
-        100dvh - var(--sheet-top-gap) -
-          max(
-            var(--sheet-island-gap),
-            var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-          ) -
-          var(--safe-area-inset-top, env(safe-area-inset-top)) -
-          var(--sheet-keyboard-lift, 0px)
-      )
-    );
-    translate: 0
-      calc(
-        -1 *
-          (
-            max(
-                var(--sheet-island-gap),
-                var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-              ) +
-              var(--sheet-keyboard-lift, 0px)
-          )
-      );
-    border-radius: var(--radius-overlay);
-    /* The alert island scrolls itself; the controller pads it the same way
-       the other islands pad their scrollers while the keyboard is up. */
     padding-bottom: calc(
       var(--overlay-padding) + var(--sheet-keyboard-pad, 0px)
     );
     scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
   }
 
-  /* One responsive footer for confirmations, compact sheets and other
-     bottom islands that opt in (.ui-responsive-footer). Buttons share the row
-     equally; the last action (the confirming or safe one) sits on the right
-     and stacks on top when narrow, enlarged or holding three or more. */
+  /* Buttons share the row equally, with the confirming one at the right. They
+     stack, that one on top, on a narrow phone, with large text or from three. */
   :is(
     .ui-alert-dialog-footer,
     .ui-compact-dialog [data-slot="dialog-footer"],
@@ -1773,34 +1665,22 @@
     )
     > * {
     min-inline-size: fit-content;
-    flex: 1 1 0;
+    flex: 1 1 var(--footer-button-basis, 0);
   }
 
   :is(
-      .ui-alert-dialog-footer,
-      .ui-compact-dialog [data-slot="dialog-footer"],
-      .ui-responsive-footer
-    ):has(> :nth-child(3))
-    > *,
-  :root[data-text-large]
-    :is(
-      .ui-alert-dialog-footer,
-      .ui-compact-dialog [data-slot="dialog-footer"],
-      .ui-responsive-footer
-    )
-    > * {
-    flex-basis: 100%;
+    .ui-alert-dialog-footer,
+    .ui-compact-dialog [data-slot="dialog-footer"],
+    .ui-responsive-footer
+  ):has(> :nth-child(3)),
+  :root[data-text-large] {
+    --footer-button-basis: 100%;
   }
 }
 
 @media (width <= 360px) {
-  :is(
-      .ui-alert-dialog-footer,
-      .ui-compact-dialog [data-slot="dialog-footer"],
-      .ui-responsive-footer
-    )
-    > * {
-    flex-basis: 100%;
+  :root {
+    --footer-button-basis: 100%;
   }
 }
 
@@ -1926,7 +1806,6 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-width: none;
   /* Scroll edge to edge so focus outlines are never cut, and so the fields
      run to the island's bottom edge. */
   margin-inline: calc(-1 * var(--row-sheet-scroll-room));
@@ -1943,20 +1822,11 @@
   );
 }
 
-.row-sheet-body::-webkit-scrollbar {
-  display: none;
-}
-
 @media (max-height: 640px) {
   .ui-form-dialog.row-sheet {
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
-    scrollbar-width: none;
-  }
-
-  .ui-form-dialog.row-sheet::-webkit-scrollbar {
-    display: none;
   }
 }
 

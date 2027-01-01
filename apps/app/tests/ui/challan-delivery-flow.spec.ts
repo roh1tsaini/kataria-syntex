@@ -149,6 +149,10 @@ async function createJobWorkAndReturn(
     `/api/job-work/lots/${lotId}/returns?company=${COMPANY}`,
     {
       method: "POST",
+      headers: {
+        "X-Operation-Id": crypto.randomUUID(),
+        "X-Operation-Created-At": new Date().toISOString(),
+      },
       body: JSON.stringify({
         date: "2026-12-23",
         cones: input.returnCones,

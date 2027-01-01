@@ -10,10 +10,9 @@ import {
   lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
-import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { RECYCLE_RETENTION_MS } from "@kataria-syntex/shared/recycle-bin";
-import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
 import {
@@ -37,16 +36,13 @@ import type {
 import { businessTransaction } from "../auth/permissions";
 import type { Actor } from "../auth/session";
 import {
-  colors,
-  companies,
   challanDrafts,
   deliveryLines,
   jobWorkLots,
   operationRecords,
   orders,
-  parties,
 } from "../db/schema";
-import type { Database, Db, Transaction } from "../lib/db";
+import type { Database, Transaction } from "../lib/db";
 import {
   containsWord,
   REGISTER_BATCH,
@@ -55,7 +51,12 @@ import {
   registerWords,
 } from "../lib/register-read";
 import { executeStockOperation, OperationError } from "../lib/stock-operation";
-import { validateDeliveryLocation, validateJobWorker } from "./job-work";
+import {
+  lockCompany,
+  validateColors,
+  validateDeliveryLocation,
+  validateJobWorker,
+} from "./job-work";
 import {
   assertCustomChallanStandalone,
   buildChallanRecord,
@@ -65,17 +66,14 @@ import type { OperationRecord } from "./operation-register-rules";
 import { challanChanges, challanHistory } from "./challan-history";
 import { lockDraftForConversion } from "./challan-drafts";
 import { claimChallanNumber } from "./challan-numbers";
-import { bumpReservedCounterPast, takeReservedCounter } from "./flow-counters";
+import { fillReservedNumbers } from "./flow-counters";
 import { historyActor, recordHistory, type HistoryRecord } from "./history";
 import { jobWorkHistory, jobWorkTitle } from "./job-work-history";
+import { syncJobWorkLotsDeletion } from "./job-work-flow";
 import {
-  assertJobWorkRecordDeletable,
-  recalculateOrderProgress,
-  reopenOrdersFinishedBy,
   syncChallanFinishedOrders,
   syncDeliveryLinesDeletion,
-  syncJobWorkLotsDeletion,
-} from "./job-work-flow";
+} from "./order-progress";
 
 type Row = typeof operationRecords.$inferSelect;
 
@@ -142,6 +140,71 @@ const challanSearchFields = [
   ].map(jsonList),
 ];
 
+const netKgExpr = sql<number>`cast(coalesce(nullif(${jsonText("$.totalNetKg")}, 'null'), 0) as double)`;
+
+/** The chips count the whole register; the totals only what matches. */
+async function countChallans(
+  db: Database,
+  all: SQL | undefined,
+  matching: SQL | undefined,
+): Promise<ChallanSummary> {
+  const typeIdExpr = jsonText("$.typeId");
+  const typeNameExpr = sql<string>`case when json_type(json_extract(${operationRecords.data}, '$.typeName')) = 'STRING' then ${jsonText("$.typeName")} else '' end`;
+  const seriesRows = db
+    .select({
+      typeId: sql<string>`${typeIdExpr}`.as("type_id"),
+      typeName: typeNameExpr.as("type_name"),
+      rn: sql<number>`row_number() over (partition by ${typeIdExpr} order by ${operationRecords.date} desc, ${operationRecords.id} desc)`.as(
+        "rn",
+      ),
+    })
+    .from(operationRecords)
+    .where(
+      and(
+        all,
+        sql`json_type(json_extract(${operationRecords.data}, '$.typeId')) = 'STRING'`,
+      ),
+    )
+    .as("series_rows");
+  const newestTypeName = sql<string>`coalesce(max(case when ${seriesRows.rn} = 1 then ${seriesRows.typeName} end), '')`;
+
+  const [totals, matched, typeCounts] = await Promise.all([
+    db.select({ total: count() }).from(operationRecords).where(all),
+    db
+      .select({
+        count: count(),
+        totalRows:
+          sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), json_extract(${operationRecords.data}, '$.totalBoxes'), 0) as signed)), 0)`.mapWith(
+            Number,
+          ),
+        totalNetKg:
+          sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(Number),
+      })
+      .from(operationRecords)
+      .where(matching),
+    db
+      .select({
+        typeId: seriesRows.typeId,
+        typeName: newestTypeName,
+        count: count(),
+      })
+      .from(seriesRows)
+      .groupBy(seriesRows.typeId)
+      .orderBy(asc(newestTypeName), asc(seriesRows.typeId)),
+  ]);
+  return {
+    total: totals[0]?.total ?? 0,
+    count: matched[0]?.count ?? 0,
+    totalRows: matched[0]?.totalRows ?? 0,
+    totalNetKg: matched[0]?.totalNetKg ?? 0,
+    types: typeCounts.map((entry) => ({
+      typeId: entry.typeId,
+      typeName: entry.typeName,
+      count: entry.count,
+    })),
+  };
+}
+
 /**
  * The one list of every challan. `kinds` holds the record kinds the person may
  * see. Yarn sent without a challan stays on the Job work page.
@@ -175,7 +238,6 @@ export async function listChallans(
       containsWord(word, ...challanSearchFields),
     ),
   );
-  const netKgExpr = sql<number>`cast(coalesce(nullif(${jsonText("$.totalNetKg")}, 'null'), 0) as double)`;
   const sortField =
     criteria.sort === "netKg"
       ? netKgExpr
@@ -205,27 +267,7 @@ export async function listChallans(
       )
     : undefined;
 
-  const typeIdExpr = jsonText("$.typeId");
-  const typeNameExpr = sql<string>`case when json_type(json_extract(${operationRecords.data}, '$.typeName')) = 'STRING' then ${jsonText("$.typeName")} else '' end`;
-  const seriesRows = db
-    .select({
-      typeId: sql<string>`${typeIdExpr}`.as("type_id"),
-      typeName: typeNameExpr.as("type_name"),
-      rn: sql<number>`row_number() over (partition by ${typeIdExpr} order by ${operationRecords.date} desc, ${operationRecords.id} desc)`.as(
-        "rn",
-      ),
-    })
-    .from(operationRecords)
-    .where(
-      and(
-        base,
-        sql`json_type(json_extract(${operationRecords.data}, '$.typeId')) = 'STRING'`,
-      ),
-    )
-    .as("series_rows");
-  const newestTypeName = sql<string>`coalesce(max(case when ${seriesRows.rn} = 1 then ${seriesRows.typeName} end), '')`;
-
-  const [rows, totals, matched, typeCounts] = await Promise.all([
+  const [rows, summary] = await Promise.all([
     db
       .select({
         row: operationRecords,
@@ -239,43 +281,11 @@ export async function listChallans(
         desc(operationRecords.id),
       )
       .limit(REGISTER_BATCH + 1),
-    db.select({ total: count() }).from(operationRecords).where(base),
-    db
-      .select({
-        count: count(),
-        totalRows:
-          sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), json_extract(${operationRecords.data}, '$.totalBoxes'), 0) as signed)), 0)`.mapWith(
-            Number,
-          ),
-        totalNetKg:
-          sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(Number),
-      })
-      .from(operationRecords)
-      .where(matching),
-    db
-      .select({
-        typeId: seriesRows.typeId,
-        typeName: newestTypeName,
-        count: count(),
-      })
-      .from(seriesRows)
-      .groupBy(seriesRows.typeId)
-      .orderBy(asc(newestTypeName), asc(seriesRows.typeId)),
+    cursor ? null : countChallans(db, base, matching),
   ]);
 
   const page = rows.slice(0, REGISTER_BATCH);
   const last = page.at(-1);
-  const summary: ChallanSummary = {
-    total: totals[0]?.total ?? 0,
-    count: matched[0]?.count ?? 0,
-    totalRows: matched[0]?.totalRows ?? 0,
-    totalNetKg: matched[0]?.totalNetKg ?? 0,
-    types: typeCounts.map((entry) => ({
-      typeId: entry.typeId,
-      typeName: entry.typeName,
-      count: entry.count,
-    })),
-  };
   return {
     records: page.flatMap((item): ChallanRegisterRecord[] => {
       if (item.row.kind === "job_work") {
@@ -298,82 +308,30 @@ export async function listChallans(
   };
 }
 
-async function getOperationRecord<K extends OperationKind>(
-  db: Db,
-  kind: K,
+export async function getChallanDetail(
+  db: Database,
   company: string,
   id: string,
-) {
+): Promise<{ record: ChallanRecord }> {
   const [row] = await db
-    .select()
+    .select({ data: operationRecords.data })
     .from(operationRecords)
     .where(
       and(
         eq(operationRecords.id, id),
-        eq(operationRecords.kind, kind),
+        eq(operationRecords.kind, "challan"),
         eq(operationRecords.companyId, company),
         isNull(operationRecords.deletedAt),
       ),
     )
     .limit(1);
   if (!row) throw new RegisterError("not_found", 404);
-  return decode(kind, row);
-}
-
-export async function getOperationRecordDetail<K extends OperationKind>(
-  db: Database,
-  kind: K,
-  company: string,
-  id: string,
-) {
-  const record: OperationRecord = await getOperationRecord(
-    db,
-    kind,
-    company,
-    id,
-  );
-  return {
-    record: record as OperationRecords[K],
-  };
-}
-
-type ReferenceOptions = {
-  allowDeletedParty?: boolean;
-  allowDeletedColors?: boolean;
-  allowedDeletedColorIds?: ReadonlySet<string>;
-};
-
-async function validateReferenceColors(
-  tx: Transaction,
-  colorIds: readonly (string | null)[],
-  options: ReferenceOptions = {},
-) {
-  const ids = [...new Set(colorIds.flatMap((id) => (id ? [id] : [])))].sort();
-  if (!ids.length) return;
-  const rows = await tx
-    .select({ id: colors.id, deletedAt: colors.deletedAt })
-    .from(colors)
-    .where(inArray(colors.id, ids))
-    .orderBy(asc(colors.id))
-    .for("update");
-  const deletedAtById = new Map(rows.map((row) => [row.id, row.deletedAt]));
-  if (
-    ids.some((id) => {
-      if (!deletedAtById.has(id)) return true;
-      const deletedAt = deletedAtById.get(id);
-      if (deletedAt == null) return false;
-      if (options.allowDeletedColors) return false;
-      return !options.allowedDeletedColorIds?.has(id);
-    })
-  ) {
-    throw new RegisterError("invalid_request", 400);
-  }
+  return { record: decode("challan", row) };
 }
 
 /**
- * Reference locks follow one order on every save and restore path, matching
- * reference validation: colors first (sorted by id inside the helper), then
- * every party sorted by id, then locations.
+ * Reference locks follow one order on every save and restore: colors, then the
+ * party, then its address.
  */
 async function validateChallanReferences(
   tx: Transaction,
@@ -381,37 +339,21 @@ async function validateChallanReferences(
     ChallanSave["fields"],
     "partyId" | "deliveryLocationId" | "rows"
   >,
-  options: ReferenceOptions & {
-    allowMissingLocation?: boolean;
+  options: {
+    allowDeletedParty: boolean;
+    allowedDeletedColors: ReadonlySet<string> | "any";
+    allowMissingLocation: boolean;
     fallbackLocationLabel?: string;
-  } = {},
+  },
 ) {
-  const colorIds = fields.rows.flatMap((row) =>
-    row.colorId ? [row.colorId] : [],
+  await validateColors(
+    tx,
+    fields.rows.map((row) => row.colorId),
+    options.allowedDeletedColors,
   );
-  await validateReferenceColors(tx, colorIds, options);
-
-  const partyIds = [fields.partyId];
-  const partyRows = await tx
-    .select({
-      id: parties.id,
-      name: parties.name,
-    })
-    .from(parties)
-    .where(
-      options.allowDeletedParty
-        ? inArray(parties.id, partyIds)
-        : and(inArray(parties.id, partyIds), isNull(parties.deletedAt)),
-    )
-    .orderBy(asc(parties.id))
-    .for("update");
-  if (partyRows.length !== partyIds.length) {
-    throw new RegisterError("invalid_request", 400);
-  }
-  const partyById = new Map(partyRows.map((row) => [row.id, row]));
-  const party = partyById.get(fields.partyId);
-  if (!party) throw new RegisterError("invalid_request", 400);
-
+  const partyName = await validateJobWorker(tx, fields.partyId, {
+    allowDeleted: options.allowDeletedParty,
+  });
   const location = await validateDeliveryLocation(
     tx,
     fields.partyId,
@@ -421,14 +363,87 @@ async function validateChallanReferences(
       fallbackLabel: options.fallbackLocationLabel,
     },
   );
-
-  return {
-    partyName: party.name,
-    deliveryLocationLabel: location.address,
-  };
+  return { partyName, deliveryLocationLabel: location.address };
 }
 
-type Save = { kind: "challan"; input: ChallanSave };
+/** Numbers for the lines left blank, and the orders and lots lines name. */
+async function settleRows(
+  tx: Transaction,
+  fields: ChallanSave["fields"],
+  orderNames: Map<string, string>,
+) {
+  const company = fields.companyId;
+  const unique = (ids: (string | null | undefined)[]) => [
+    ...new Set(ids.flatMap((id) => id ?? [])),
+  ];
+  const orderIds = unique(fields.rows.map((row) => row.orderId));
+  if (orderIds.length) {
+    const found = await tx
+      .select({ id: orders.id, orderNo: orders.orderNo })
+      .from(orders)
+      .where(
+        and(
+          inArray(orders.id, orderIds),
+          eq(orders.companyId, company),
+          eq(orders.partyId, fields.partyId),
+          isNull(orders.deletedAt),
+        ),
+      );
+    if (found.length !== orderIds.length)
+      throw new RegisterError("invalid_request", 400);
+    for (const order of found) orderNames.set(order.id, order.orderNo);
+  }
+  const lotIds = unique(fields.rows.map((row) => row.lotId));
+  const lotNos = new Map<string, string>();
+  if (lotIds.length) {
+    const found = await tx
+      .select({ id: jobWorkLots.id, lotNo: jobWorkLots.lotNo })
+      .from(jobWorkLots)
+      .where(
+        and(
+          inArray(jobWorkLots.id, lotIds),
+          eq(jobWorkLots.companyId, company),
+          isNull(jobWorkLots.deletedAt),
+        ),
+      );
+    if (found.length !== lotIds.length)
+      throw new RegisterError("invalid_request", 400);
+    for (const lot of found) lotNos.set(lot.id, lot.lotNo);
+  }
+  // A line of a tracked lot carries that lot's number. Blank lines sharing a
+  // lot key share one new number.
+  const wanted: string[] = [];
+  const shared = new Map<string, number>();
+  const slots = fields.rows.map((row) => {
+    const typed = row.lotNo.trim();
+    const own = typed ? undefined : lotNos.get(row.lotId ?? "");
+    if (own !== undefined) return own;
+    const key = typed ? undefined : row.lotKey?.trim() || undefined;
+    const slot =
+      (key === undefined ? undefined : shared.get(key)) ??
+      wanted.push(typed) - 1;
+    if (key !== undefined) shared.set(key, slot);
+    return slot;
+  });
+  const newLotNos = await fillReservedNumbers(tx, company, LOT_COUNTER, wanted);
+  const boxNos = await fillReservedNumbers(
+    tx,
+    company,
+    DC_BOX_COUNTER,
+    fields.rows.map((row) => row.boxNo),
+  );
+  return fields.rows.map((row, index) => {
+    const slot = slots[index];
+    return {
+      ...row,
+      boxNo: boxNos[index],
+      lotNo: typeof slot === "number" ? newLotNos[slot] : slot,
+      orderId: row.orderId ?? null,
+      lotId: row.lotId ?? null,
+      lotKey: null,
+    };
+  });
+}
 
 /** Names for order links the edit removed, which the save did not read. */
 async function addMissingOrderNames(
@@ -452,296 +467,133 @@ async function addMissingOrderNames(
   }
 }
 
-async function lockOperationCompany(tx: Transaction, company: string) {
-  const [knownCompany] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(and(eq(companies.id, company), isNull(companies.deletedAt)))
-    .limit(1)
-    .for("update");
-  if (!knownCompany) throw new RegisterError("not_found", 404);
-}
-
-export function saveOperationRecord(
+/** Saves a Delivery or print-only challan. */
+export function saveChallan(
   db: Database,
   auth: Actor,
-  save: Save,
+  input: ChallanSave,
   id: string | null,
   operation: StockOperationReference,
 ) {
-  const { kind, input } = save;
+  const save = async (tx: Transaction) => {
+    const { fields, typedNumber } = input;
+    const company = fields.companyId;
+    const draftId = input.draftId ?? null;
+    // A draft has no number of its own, so it always takes the next one.
+    if (
+      (id === null) !== (input.revision === null) ||
+      (draftId && (id !== null || typedNumber))
+    )
+      throw new RegisterError("invalid_request", 400);
+    await lockCompany(tx, company);
+    if (draftId) await lockDraftForConversion(tx, company, draftId, "challan");
+    const current = id ? await lockRecord(tx, "challan", id, company) : null;
+    if (current?.deletedAt) throw new RegisterError("not_found", 404);
+    const old = current ? decode("challan", current) : null;
+    if (old && old.revision !== input.revision)
+      throw new RegisterError("operation_revision_changed");
+    const recordId = id ?? crypto.randomUUID();
+    const now = new Date().toISOString();
+    assertCustomChallanStandalone(fields);
+    const sameParty = old?.partyId === fields.partyId;
+    const resolved = await validateChallanReferences(tx, fields, {
+      allowDeletedParty: sameParty,
+      allowMissingLocation:
+        sameParty && old?.deliveryLocationId === fields.deliveryLocationId,
+      fallbackLocationLabel: old?.deliveryLocationLabel,
+      allowedDeletedColors: new Set(
+        old?.rows.flatMap((row) => row.colorId ?? []),
+      ),
+    });
+    const orderNames = new Map<string, string>();
+    const rows = await settleRows(tx, fields, orderNames);
+    // What a saved challan does and which type it is stay fixed.
+    if (old && old.typeId !== fields.typeId)
+      throw new RegisterError("operation_challan_reason_required", 400);
+    const numbered = await claimChallanNumber(tx, {
+      company,
+      recordId,
+      typeId: fields.typeId,
+      challanType: fields.challanType,
+      date: fields.date,
+      typed: typedNumber,
+      previous: old,
+    });
+    const record = buildChallanRecord(
+      { ...input, fields: { ...fields, ...resolved, rows } },
+      old,
+      recordId,
+      now,
+      numbered,
+    );
+    if (old) await addMissingOrderNames(tx, old.rows, orderNames);
+    const history: HistoryRecord[] = [
+      challanHistory(
+        old ? "edited" : "added",
+        record,
+        old ? challanChanges(old, record, orderNames) : undefined,
+      ),
+    ];
+    const values = {
+      date: record.date,
+      data: JSON.stringify(record),
+      updatedAt: now,
+    };
+    if (old)
+      await tx
+        .update(operationRecords)
+        .set(values)
+        .where(eq(operationRecords.id, recordId));
+    else
+      await tx.insert(operationRecords).values({
+        ...values,
+        id: recordId,
+        companyId: company,
+        kind: "challan",
+      });
+    if (fields.challanType === "delivery") {
+      if (old)
+        await tx
+          .delete(deliveryLines)
+          .where(eq(deliveryLines.recordId, recordId));
+      await tx.insert(deliveryLines).values(
+        rows.map((row) => ({
+          id: crypto.randomUUID(),
+          recordId,
+          companyId: company,
+          orderId: row.orderId,
+          lotId: row.lotId,
+          cones: row.cones ? Number(row.cones) : null,
+          netKg: challanRowWeights(row, fields.tareItems).netKg,
+        })),
+      );
+      history.push(
+        ...(await syncChallanFinishedOrders(
+          tx,
+          company,
+          recordId,
+          input.finishOrderIds ?? [],
+          [...(old?.rows ?? []), ...rows].map((row) => row.orderId ?? null),
+          now,
+        )),
+      );
+    }
+    if (draftId)
+      await tx.delete(challanDrafts).where(eq(challanDrafts.id, draftId));
+    await recordHistory(tx, historyActor(auth), history);
+    return { id: recordId };
+  };
   return businessTransaction(db, auth, (tx) =>
     executeStockOperation(
       tx,
       {
         ...operation,
         userId: auth.userId,
-        scope: `${kind}.save`,
+        scope: "challan.save",
         payload: { id, input },
       },
       operationRequestResultSchema,
-      async () => {
-        if ((id === null) !== (input.revision === null)) {
-          throw new RegisterError("invalid_request", 400);
-        }
-        const company = input.fields.companyId;
-        await lockOperationCompany(tx, company);
-        const draftId = save.input.draftId ?? null;
-        // A draft has no number of its own, so it always takes the next one.
-        if (draftId && (id !== null || input.typedNumber)) {
-          throw new RegisterError("invalid_request", 400);
-        }
-        const draft = draftId
-          ? await lockDraftForConversion(tx, company, draftId, kind)
-          : null;
-        const current = id ? await lockRecord(tx, kind, id, company) : null;
-        const previous = current ? decode(kind, current) : null;
-        if (current?.deletedAt) throw new RegisterError("not_found", 404);
-        if (previous && previous.revision !== input.revision) {
-          throw new RegisterError("operation_revision_changed");
-        }
-        const recordId = id ?? crypto.randomUUID();
-        const now = new Date().toISOString();
-        let record: OperationRecord;
-        let pendingDeliveryRows: (typeof deliveryLines.$inferInsert)[] | null =
-          null;
-        let pendingFinishOrderIds: string[] | null = null;
-        const history: HistoryRecord[] = [];
-        const old = previous;
-        const fields = save.input.fields;
-        assertCustomChallanStandalone(fields);
-        const resolved = await validateChallanReferences(tx, fields, {
-          allowDeletedParty: old?.partyId === fields.partyId,
-          allowMissingLocation:
-            old !== null &&
-            old.partyId === fields.partyId &&
-            fields.deliveryLocationId !== null &&
-            old.deliveryLocationId === fields.deliveryLocationId,
-          fallbackLocationLabel: old?.deliveryLocationLabel,
-          allowedDeletedColorIds: old
-            ? new Set(
-                old.rows.flatMap((row) => (row.colorId ? [row.colorId] : [])),
-              )
-            : new Set(),
-        });
-
-        const rowOrderIds = [
-          ...new Set(
-            fields.rows.flatMap((row) => (row.orderId ? [row.orderId] : [])),
-          ),
-        ];
-        const rowLotIds = [
-          ...new Set(
-            fields.rows.flatMap((row) => (row.lotId ? [row.lotId] : [])),
-          ),
-        ];
-        const orderPartyMap = new Map<string, string>();
-        const orderNames = new Map<string, string>();
-        if (rowOrderIds.length) {
-          const orderRows = await tx
-            .select({
-              id: orders.id,
-              partyId: orders.partyId,
-              orderNo: orders.orderNo,
-            })
-            .from(orders)
-            .where(
-              and(
-                inArray(orders.id, rowOrderIds),
-                eq(orders.companyId, company),
-                isNull(orders.deletedAt),
-              ),
-            );
-          if (orderRows.length !== rowOrderIds.length) {
-            throw new RegisterError("invalid_request", 400);
-          }
-          for (const o of orderRows) {
-            if (o.partyId !== fields.partyId) {
-              throw new RegisterError("invalid_request", 400);
-            }
-            orderPartyMap.set(o.id, o.partyId);
-            orderNames.set(o.id, o.orderNo);
-          }
-        }
-        const lotNoMap = new Map<string, string>();
-        if (rowLotIds.length) {
-          const lotRows = await tx
-            .select({ id: jobWorkLots.id, lotNo: jobWorkLots.lotNo })
-            .from(jobWorkLots)
-            .where(
-              and(
-                inArray(jobWorkLots.id, rowLotIds),
-                eq(jobWorkLots.companyId, company),
-                isNull(jobWorkLots.deletedAt),
-              ),
-            );
-          if (lotRows.length !== rowLotIds.length) {
-            throw new RegisterError("invalid_request", 400);
-          }
-          for (const l of lotRows) lotNoMap.set(l.id, l.lotNo);
-        }
-
-        const numberedRows = [];
-        const autoLotByKey = new Map<string, string>();
-        for (const row of fields.rows) {
-          const orderId = row.orderId ?? null;
-          const lotId = row.lotId ?? null;
-          if (orderId && !orderPartyMap.has(orderId)) {
-            throw new RegisterError("invalid_request", 400);
-          }
-          let lotNo = row.lotNo.trim();
-          if (!lotNo) {
-            if (lotId && lotNoMap.has(lotId)) {
-              lotNo = lotNoMap.get(lotId) ?? "";
-            } else {
-              const lotKey = row.lotKey?.trim() || null;
-              const shared = lotKey ? autoLotByKey.get(lotKey) : undefined;
-              if (shared) {
-                lotNo = shared;
-              } else {
-                lotNo = String(
-                  await takeReservedCounter(tx, company, LOT_COUNTER, 1),
-                );
-                if (lotKey) autoLotByKey.set(lotKey, lotNo);
-              }
-            }
-          } else {
-            await bumpReservedCounterPast(tx, company, LOT_COUNTER, lotNo);
-          }
-          let boxNo = row.boxNo.trim();
-          if (!boxNo) {
-            boxNo = String(
-              await takeReservedCounter(tx, company, DC_BOX_COUNTER, 1),
-            );
-          } else {
-            await bumpReservedCounterPast(tx, company, DC_BOX_COUNTER, boxNo);
-          }
-          numberedRows.push({
-            ...row,
-            boxNo,
-            lotNo,
-            orderId,
-            lotId,
-            lotKey: null,
-          });
-        }
-
-        // What a saved challan does and which type it is stay fixed.
-        if (old && old.typeId !== fields.typeId)
-          throw new RegisterError("operation_challan_reason_required", 400);
-        const numbered = await claimChallanNumber(tx, {
-          company,
-          recordId,
-          typeId: fields.typeId,
-          challanType: fields.challanType,
-          date: fields.date,
-          typed: input.typedNumber,
-          previous: old,
-        });
-        record = buildChallanRecord(
-          {
-            ...save.input,
-            fields: {
-              ...fields,
-              ...resolved,
-              rows: numberedRows,
-            },
-          },
-          old,
-          recordId,
-          now,
-          numbered,
-        );
-        if (old) await addMissingOrderNames(tx, old.rows, orderNames);
-        history.push(
-          challanHistory(
-            old ? "edited" : "added",
-            record,
-            old ? challanChanges(old, record, orderNames) : undefined,
-          ),
-        );
-        if (fields.challanType === "delivery") {
-          const computedWeights = numberedRows.map((row) =>
-            challanRowWeights(row, fields.tareItems),
-          );
-          pendingDeliveryRows = numberedRows.map((row, idx) => ({
-            id: crypto.randomUUID(),
-            recordId,
-            companyId: company,
-            orderId: row.orderId,
-            lotId: row.lotId,
-            cones: row.cones ? Number(row.cones) : null,
-            netKg: computedWeights[idx]?.netKg ?? 0,
-            deletedAt: null,
-          }));
-          pendingFinishOrderIds = save.input.finishOrderIds ?? [];
-        }
-        const values = {
-          date: record.date,
-          data: JSON.stringify(record),
-          updatedAt: now,
-        };
-        if (id) {
-          await tx
-            .update(operationRecords)
-            .set(values)
-            .where(eq(operationRecords.id, id));
-        } else {
-          await tx
-            .insert(operationRecords)
-            .values({ ...values, id: recordId, companyId: company, kind });
-        }
-        if (pendingDeliveryRows !== null) {
-          const prevDeliveryRows = id
-            ? await tx
-                .select({ orderId: deliveryLines.orderId })
-                .from(deliveryLines)
-                .where(eq(deliveryLines.recordId, recordId))
-            : [];
-          await tx
-            .delete(deliveryLines)
-            .where(eq(deliveryLines.recordId, recordId));
-          if (pendingDeliveryRows.length) {
-            await tx.insert(deliveryLines).values(pendingDeliveryRows);
-          }
-          const deliveryOrderIds = [
-            ...new Set([
-              ...prevDeliveryRows.flatMap((row) =>
-                row.orderId ? [row.orderId] : [],
-              ),
-              ...pendingDeliveryRows.flatMap((row) =>
-                row.orderId ? [row.orderId] : [],
-              ),
-            ]),
-          ];
-          if (deliveryOrderIds.length) {
-            await recalculateOrderProgress(tx, company, deliveryOrderIds, now);
-          }
-        }
-        if (pendingFinishOrderIds !== null) {
-          history.push(
-            ...(await syncChallanFinishedOrders(
-              tx,
-              company,
-              recordId,
-              pendingFinishOrderIds,
-              now,
-            )),
-          );
-        }
-        if (draft) {
-          await tx
-            .delete(challanDrafts)
-            .where(
-              and(
-                eq(challanDrafts.id, draft.id),
-                eq(challanDrafts.companyId, company),
-              ),
-            );
-        }
-        await recordHistory(tx, historyActor(auth), history);
-        return { id: recordId };
-      },
+      () => save(tx),
     ),
   );
 }
@@ -768,134 +620,86 @@ async function lockRecord(
   return row;
 }
 
+/** The restored record, with the names its party and address have now. */
+async function restoredRecord(
+  tx: Transaction,
+  record: OperationRecord,
+): Promise<OperationRecord> {
+  if ("challanType" in record) {
+    assertCustomChallanStandalone(record);
+    return {
+      ...record,
+      ...(await validateChallanReferences(tx, record, {
+        allowDeletedParty: true,
+        allowedDeletedColors: "any",
+        allowMissingLocation: true,
+        fallbackLocationLabel: record.deliveryLocationLabel,
+      })),
+    };
+  }
+  const jobWorkerName = await validateJobWorker(tx, record.jobWorkerId, {
+    allowDeleted: true,
+  });
+  const location = await validateDeliveryLocation(
+    tx,
+    record.jobWorkerId,
+    record.deliveryLocationId,
+    { allowMissing: true, fallbackLabel: record.deliveryLocationLabel },
+  );
+  return { ...record, jobWorkerName, deliveryLocationLabel: location.address };
+}
+
+/** Deletes a record at the revision seen, or restores one when it is null. */
 export function changeOperationDeletion(
   db: Database,
   auth: Actor,
   kind: OperationKind,
+  company: string,
   id: string,
-  edit: { revision: number; company: string } | null,
-  restoreCompany?: string,
+  revision: number | null,
 ) {
   return businessTransaction(db, auth, async (tx) => {
-    const company = edit?.company ?? restoreCompany;
-    if (!company) throw new RegisterError("not_found", 404);
-    await lockOperationCompany(tx, company);
+    await lockCompany(tx, company);
     const row = await lockRecord(tx, kind, id, company);
-    const previous = decode(kind, row);
-    if (
-      edit
-        ? Boolean(row.deletedAt)
-        : !row.deletedAt ||
-          row.deletedAt <=
-            new Date(Date.now() - RECYCLE_RETENTION_MS).toISOString()
-    ) {
-      throw new RegisterError("not_found", 404);
-    }
-    if (edit && previous.revision !== edit.revision) {
-      throw new RegisterError("operation_revision_changed");
-    }
+    const previous: OperationRecord = decode(kind, row);
+    const deleting = revision !== null;
     const now = new Date().toISOString();
-    if (edit && kind === "job_work") {
-      await assertJobWorkRecordDeletable(tx, id, company);
-    }
-    let record: OperationRecord;
-    if (edit) {
-      record = {
-        ...previous,
-        revision: previous.revision + 1,
-        updatedAt: now,
-      };
-    } else if ("challanType" in previous) {
-      assertCustomChallanStandalone(previous);
-      const resolved = await validateChallanReferences(tx, previous, {
-        allowDeletedParty: true,
-        allowDeletedColors: true,
-        allowMissingLocation: true,
-        fallbackLocationLabel: previous.deliveryLocationLabel,
-      });
-      record = {
-        ...previous,
-        ...resolved,
-        revision: previous.revision + 1,
-        updatedAt: now,
-      };
-    } else {
-      const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId, {
-        allowDeleted: true,
-      });
-      const location = await validateDeliveryLocation(
-        tx,
-        previous.jobWorkerId,
-        previous.deliveryLocationId,
-        {
-          allowMissing: true,
-          fallbackLabel: previous.deliveryLocationLabel,
-        },
-      );
-      record = {
-        ...previous,
-        jobWorkerName,
-        deliveryLocationLabel: location.address,
-        revision: previous.revision + 1,
-        updatedAt: now,
-      };
-    }
+    if (
+      deleting
+        ? row.deletedAt
+        : !row.deletedAt ||
+          Date.parse(row.deletedAt) + RECYCLE_RETENTION_MS <= Date.parse(now)
+    )
+      throw new RegisterError("not_found", 404);
+    if (deleting && previous.revision !== revision)
+      throw new RegisterError("operation_revision_changed");
+    const record = {
+      ...(deleting ? previous : await restoredRecord(tx, previous)),
+      revision: previous.revision + 1,
+      updatedAt: now,
+    };
+    const deletedAt = deleting ? now : null;
     await tx
       .update(operationRecords)
-      .set({
-        deletedAt: edit ? now : null,
-        updatedAt: now,
-        data: JSON.stringify(record),
-      })
+      .set({ deletedAt, updatedAt: now, data: JSON.stringify(record) })
       .where(eq(operationRecords.id, id));
-    const action = edit ? "deleted" : "restored";
-    const history: HistoryRecord[] = [
-      "challanType" in record
-        ? challanHistory(action, record)
-        : jobWorkHistory(action, {
-            id,
-            companyId: company,
-            title: jobWorkTitle(record),
-          }),
-    ];
-    if (kind === "job_work") {
-      await syncJobWorkLotsDeletion(tx, id, company, edit ? now : null, now);
-    } else if (kind === "challan") {
-      await syncDeliveryLinesDeletion(tx, id, company, edit ? now : null, now);
-      if (edit) {
-        history.push(...(await reopenOrdersFinishedBy(tx, company, id, now)));
-      }
+    const action = deleting ? "deleted" : "restored";
+    const history: HistoryRecord[] = [];
+    if ("challanType" in record) {
+      history.push(
+        challanHistory(action, record),
+        ...(await syncDeliveryLinesDeletion(tx, id, company, deletedAt, now)),
+      );
+    } else {
+      history.push(
+        jobWorkHistory(action, {
+          id,
+          companyId: company,
+          title: jobWorkTitle(record),
+        }),
+      );
+      await syncJobWorkLotsDeletion(tx, id, company, deletedAt, now);
     }
     await recordHistory(tx, historyActor(auth), history);
   });
-}
-
-export function operationBinItem(
-  row: Pick<Row, "id" | "kind" | "data" | "deletedAt"> & {
-    companyName: string | null;
-  },
-): RecycleItem | null {
-  // The recycle bin reads job-work rows through its own jobWorkBinItem, so
-  // only challan rows reach this helper.
-  if (!row.deletedAt || row.kind !== "challan") {
-    return null;
-  }
-  let record: OperationRecord;
-  try {
-    record = decode(row.kind, row);
-  } catch {
-    // Skip unreadable rows so they never block the recycle bin list.
-    return null;
-  }
-  return {
-    entity: row.kind,
-    id: row.id,
-    title: `${record.challanNo} · ${record.partyName}`,
-    description: `${fmtDay(record.date)} · ${fmtKg(record.totalNetKg)} kg`,
-    companyName: row.companyName,
-    deletedAt: row.deletedAt,
-    purgeAt: new Date(
-      Date.parse(row.deletedAt) + RECYCLE_RETENTION_MS,
-    ).toISOString(),
-  };
 }

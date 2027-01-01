@@ -15,6 +15,7 @@ import {
   botManager,
   botPerson,
   botPropose,
+  personRow,
   type BotContext,
 } from "./telegram-bot-common";
 import { telegramCompactId } from "./telegram-input";
@@ -31,8 +32,7 @@ import {
   userPatchSchema,
 } from "./users";
 
-export type UserAction =
-  "block" | "unblock" | "reset" | "code" | "admin" | "staff";
+type UserAction = "block" | "unblock" | "reset" | "code" | "admin" | "staff";
 
 export async function botUserAction(
   context: BotContext,
@@ -41,66 +41,29 @@ export async function botUserAction(
 ): Promise<void> {
   const change = kind === "reset" || kind === "code" ? "details" : "authority";
   const person = await botPerson(context, reference, change);
-  const payload = { userId: person.id };
-  const backRow = [
-    [
-      {
-        text: "⬅️ Back",
-        callback_data: `users:${telegramCompactId(person.id)}`,
-      },
-    ],
-  ];
-  switch (kind) {
-    case "block":
-      await botPropose(
-        context,
-        { kind: "user.block", payload },
-        proposals.block(person),
-        { extraRows: () => backRow },
-      );
-      return;
-    case "unblock":
-      await botPropose(
-        context,
-        { kind: "user.unblock", payload },
-        proposals.unblock(person),
-        { extraRows: () => backRow },
-      );
-      return;
-    case "reset":
-      await botPropose(
-        context,
-        { kind: "user.reset", payload },
-        proposals.reset(person),
-        { extraRows: () => backRow },
-      );
-      return;
-    case "code":
-      if (person.status === "disabled")
-        throw new AuthFlowError("user_blocked", 409);
-      // A developer still waiting for the first sign-in finishes setup first.
-      if (person.status === "pending")
-        throw new AuthFlowError("auth_not_ready", 503);
-      await botPropose(
-        context,
-        { kind: "user.code", payload },
-        proposals.code(person),
-        { extraRows: () => backRow },
-      );
-      return;
-    default:
-      await botPropose(
-        context,
-        {
-          kind: "user.update",
-          payload: { ...payload, patch: { role: kind } },
-        },
-        kind === "admin"
-          ? proposals.makeAdmin(person)
-          : proposals.makeStaff(person),
-        { extraRows: () => backRow },
-      );
+  if (kind === "code") {
+    if (person.status === "disabled")
+      throw new AuthFlowError("user_blocked", 409);
+    // A developer still waiting for the first sign-in finishes setup first.
+    if (person.status === "pending")
+      throw new AuthFlowError("auth_not_ready", 503);
   }
+  const payload = { userId: person.id };
+  await botPropose(
+    context,
+    kind === "admin" || kind === "staff"
+      ? { kind: "user.update", payload: { ...payload, patch: { role: kind } } }
+      : { kind: `user.${kind}`, payload },
+    {
+      block: proposals.block,
+      unblock: proposals.unblock,
+      reset: proposals.reset,
+      code: proposals.code,
+      admin: proposals.makeAdmin,
+      staff: proposals.makeStaff,
+    }[kind](person),
+    { extraRows: () => [personRow(person.id)] },
+  );
 }
 
 export async function botRemoveDevice(
@@ -158,15 +121,7 @@ export async function botExecuteAction(
   return {
     label,
     note,
-    keyboard: keyboard ?? [
-      [
-        {
-          text: "👤 Open person",
-          callback_data: `users:${telegramCompactId(userId)}`,
-        },
-      ],
-      BOT_HOME_ROW,
-    ],
+    keyboard: keyboard ?? [personRow(userId, "👤 Open person"), BOT_HOME_ROW],
   };
 }
 

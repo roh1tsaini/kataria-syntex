@@ -7,38 +7,24 @@ import {
   type ComponentProps,
   type CSSProperties,
 } from "react";
-import {
-  Camera,
-  CameraOff,
-  Check,
-  Flashlight,
-  ImagePlus,
-  RotateCw,
-} from "lucide-react";
+import { Camera, Check, Flashlight, ImagePlus } from "lucide-react";
 import { hapticSuccess } from "@/lib/platform";
 import {
-  YARN_COLOR_ADJUST_DEFAULT,
   YARN_COLOR_ADJUST_LIMITS,
   adjustYarnColor,
   detectYarnColorAuto,
   smoothYarnColorReading,
   type RgbaImage,
-  type YarnColorAdjust,
   type YarnColorAutoReading,
   type YarnPreviewMask,
 } from "@/lib/yarn-color-extract";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useCameraStream } from "@/ui/hooks/use-camera-stream";
-import {
-  CameraAccessPanel,
-  CameraSettingsButton,
-  useCameraAccess,
-  useRetryWhenCameraAllowed,
-} from "@/ui/components/android-permissions";
+import { useCameraAccess } from "@/ui/components/android-permissions";
+import { CameraStage } from "@/ui/components/camera-stage";
 import { BackButton } from "@/ui/components/icon-button";
 import { YarnSwatch } from "@/ui/components/yarn-swatch";
 import { Button } from "@/ui/components/ui/button";
-import { Spinner } from "@/ui/components/ui/spinner";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -64,10 +50,6 @@ const CAMERA_SAMPLE_SIZE = 120;
 const CAMERA_SAMPLE_INTERVAL_MS = 200;
 const PHOTO_MAX_DIMENSION = 1200;
 const LIGHTNESS_MAX = Math.round(YARN_COLOR_ADJUST_LIMITS.lightness * 100);
-
-function defaultAdjust(): YarnColorAdjust {
-  return { ...YARN_COLOR_ADJUST_DEFAULT };
-}
 
 function shadeGradient(baseHex: string): string {
   const limit = YARN_COLOR_ADJUST_LIMITS.lightness;
@@ -121,61 +103,49 @@ function PhotoMaskOverlay({ mask }: { mask: YarnPreviewMask }) {
     const edge = styles.getPropertyValue("--yarn-scan-edge").trim();
     const isCell = (x: number, y: number): boolean =>
       x >= 0 && y >= 0 && x < width && y < height && cells[y * width + x] === 1;
-    if (dim) {
-      context.fillStyle = dim;
-      for (let y = 0; y < height; y += 1) {
-        for (let x = 0; x < width; x += 1) {
-          if (!isCell(x, y)) context.fillRect(x, y, 1, 1);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        context.fillStyle = isCell(x, y) ? tint : dim;
+        context.fillRect(x, y, 1, 1);
+      }
+    }
+    context.strokeStyle = edge;
+    context.lineWidth = 0.36;
+    context.beginPath();
+    const inside = (x: number, y: number): boolean =>
+      x >= 0 && y >= 0 && x < width && y < height;
+    const maskNeighbors = (x: number, y: number): number => {
+      let count = 0;
+      if (isCell(x - 1, y)) count += 1;
+      if (isCell(x + 1, y)) count += 1;
+      if (isCell(x, y - 1)) count += 1;
+      if (isCell(x, y + 1)) count += 1;
+      return count;
+    };
+    const edgeVisible = (x: number, y: number): boolean =>
+      inside(x, y) && !isCell(x, y) && maskNeighbors(x, y) < 3;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (!isCell(x, y)) continue;
+        if (edgeVisible(x, y - 1)) {
+          context.moveTo(x, y);
+          context.lineTo(x + 1, y);
+        }
+        if (edgeVisible(x, y + 1)) {
+          context.moveTo(x, y + 1);
+          context.lineTo(x + 1, y + 1);
+        }
+        if (edgeVisible(x - 1, y)) {
+          context.moveTo(x, y);
+          context.lineTo(x, y + 1);
+        }
+        if (edgeVisible(x + 1, y)) {
+          context.moveTo(x + 1, y);
+          context.lineTo(x + 1, y + 1);
         }
       }
     }
-    if (tint) {
-      context.fillStyle = tint;
-      for (let y = 0; y < height; y += 1) {
-        for (let x = 0; x < width; x += 1) {
-          if (isCell(x, y)) context.fillRect(x, y, 1, 1);
-        }
-      }
-    }
-    if (edge) {
-      context.strokeStyle = edge;
-      context.lineWidth = 0.36;
-      context.beginPath();
-      const inside = (x: number, y: number): boolean =>
-        x >= 0 && y >= 0 && x < width && y < height;
-      const maskNeighbors = (x: number, y: number): number => {
-        let count = 0;
-        if (isCell(x - 1, y)) count += 1;
-        if (isCell(x + 1, y)) count += 1;
-        if (isCell(x, y - 1)) count += 1;
-        if (isCell(x, y + 1)) count += 1;
-        return count;
-      };
-      const edgeVisible = (x: number, y: number): boolean =>
-        inside(x, y) && !isCell(x, y) && maskNeighbors(x, y) < 3;
-      for (let y = 0; y < height; y += 1) {
-        for (let x = 0; x < width; x += 1) {
-          if (!isCell(x, y)) continue;
-          if (edgeVisible(x, y - 1)) {
-            context.moveTo(x, y);
-            context.lineTo(x + 1, y);
-          }
-          if (edgeVisible(x, y + 1)) {
-            context.moveTo(x, y + 1);
-            context.lineTo(x + 1, y + 1);
-          }
-          if (edgeVisible(x - 1, y)) {
-            context.moveTo(x, y);
-            context.lineTo(x, y + 1);
-          }
-          if (edgeVisible(x + 1, y)) {
-            context.moveTo(x + 1, y);
-            context.lineTo(x + 1, y + 1);
-          }
-        }
-      }
-      context.stroke();
-    }
+    context.stroke();
   }, [mask]);
 
   return (
@@ -206,7 +176,8 @@ export function YarnColorScannerDialog({
   const [result, setResult] = useState<YarnColorAutoReading | null>(null);
   const [photo, setPhoto] = useState<PhotoSource | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [adjust, setAdjust] = useState<YarnColorAdjust>(() => defaultAdjust());
+  /** Steps of one percent lightness around the automatic color. */
+  const [shade, setShade] = useState(0);
   const photoImageRef = useRef<RgbaImage | null>(null);
   const photoUrlRef = useRef<string | null>(null);
   const loadTokenRef = useRef(0);
@@ -267,9 +238,6 @@ export function YarnColorScannerDialog({
       );
     },
   });
-  const blocked =
-    camera.state.status === "error" && camera.state.kind === "blocked";
-  useRetryWhenCameraAllowed(access, blocked, camera.retry);
 
   useEffect(() => {
     return () => {
@@ -282,21 +250,13 @@ export function YarnColorScannerDialog({
 
   if (!scanSupported) return null;
 
-  const stageState = access.ready ? camera.state.status : "permission";
   const baseHex = result && result.sampleCount > 0 ? result.hex : null;
-  const adjustedHex = baseHex ? adjustYarnColor(baseHex, adjust) : null;
-  const canUse = adjustedHex !== null;
+  const adjustedHex = baseHex
+    ? adjustYarnColor(baseHex, { lightness: shade / 100 })
+    : null;
   const gradient = baseHex ? shadeGradient(baseHex) : undefined;
 
-  const openFilePicker = () => {
-    fileInputRef.current?.click();
-  };
-
-  const updateShade = (raw: string) => {
-    const steps = Number(raw);
-    if (!Number.isFinite(steps)) return;
-    setAdjust({ lightness: steps / 100 });
-  };
+  const openFilePicker = () => fileInputRef.current?.click();
 
   async function loadPhoto(file: File) {
     const token = ++loadTokenRef.current;
@@ -337,7 +297,7 @@ export function YarnColorScannerDialog({
       setPhoto({ url, width, height });
       setPhotoError(null);
       setResult(reading);
-      setAdjust(defaultAdjust());
+      setShade(0);
     } catch {
       if (token === loadTokenRef.current) {
         URL.revokeObjectURL(url);
@@ -354,8 +314,10 @@ export function YarnColorScannerDialog({
 
   const switchTab = (next: ScanTab) => {
     if (next === tab) return;
+    // A photo still opening must not replace the color the camera is reading.
+    loadTokenRef.current += 1;
     setTab(next);
-    setAdjust(defaultAdjust());
+    setShade(0);
     if (next === "photo") {
       const image = photoImageRef.current;
       setResult(image ? detectYarnColorAuto(image) : null);
@@ -366,21 +328,12 @@ export function YarnColorScannerDialog({
   };
 
   const useColor = () => {
-    if (!result || result.sampleCount === 0 || !adjustedHex) return;
+    if (!adjustedHex) return;
     hapticSuccess();
     onUseColor(adjustedHex.toLowerCase());
   };
 
-  const prompt =
-    tab === "camera"
-      ? camera.state.status === "ready"
-        ? "Point the box at one yarn strip."
-        : null
-      : !photo
-        ? "Choose a photo of the yarn."
-        : null;
-
-  const shadeSteps = Math.round(adjust.lightness * 100);
+  const aiming = tab === "camera" && camera.state.status === "ready";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -395,7 +348,7 @@ export function YarnColorScannerDialog({
             label="Back from color scanner"
             onClick={() => onOpenChange(false)}
           />
-          <DialogTitle>Scan yarn color</DialogTitle>
+          <DialogTitle>Scan color</DialogTitle>
         </header>
         <DialogDescription className="sr-only">
           Read one yarn strip color from the camera or a photo.
@@ -435,35 +388,14 @@ export function YarnColorScannerDialog({
         </div>
 
         {tab === "camera" ? (
-          <div
-            className="camera-scanner-stage yarn-scanner-stage"
-            data-camera-state={stageState}
+          <CameraStage
+            camera={camera}
+            access={access}
+            purpose="read the yarn color from a shade card"
+            className="yarn-scanner-stage"
+            guideClassName="yarn-scanner-guide"
           >
-            <video
-              ref={camera.videoRef}
-              playsInline
-              muted
-              autoPlay
-              className="camera-scanner-video"
-              aria-label="Live camera preview"
-            />
-            <div
-              ref={camera.guideRef}
-              className="camera-scanner-guide yarn-scanner-guide"
-              aria-hidden="true"
-            >
-              <span className="camera-scanner-corner" data-corner="top-left" />
-              <span className="camera-scanner-corner" data-corner="top-right" />
-              <span
-                className="camera-scanner-corner"
-                data-corner="bottom-left"
-              />
-              <span
-                className="camera-scanner-corner"
-                data-corner="bottom-right"
-              />
-            </div>
-            {camera.torch.supported && camera.state.status === "ready" && (
+            {camera.torch.supported && (
               <Button
                 type="button"
                 variant="outline"
@@ -479,47 +411,7 @@ export function YarnColorScannerDialog({
                 <Flashlight aria-hidden />
               </Button>
             )}
-            {!access.ready && (
-              <CameraAccessPanel
-                access={access}
-                purpose="read the yarn color from a shade card"
-              />
-            )}
-            {access.ready && camera.state.status !== "ready" && (
-              <div
-                className="camera-scanner-state"
-                role={camera.state.status === "error" ? "alert" : "status"}
-              >
-                {camera.state.status === "starting" ? (
-                  <Spinner className="size-6" />
-                ) : (
-                  <CameraOff className="size-7" aria-hidden />
-                )}
-                <h2>
-                  {camera.state.status === "starting"
-                    ? "Starting camera…"
-                    : camera.state.title}
-                </h2>
-                <p>
-                  {camera.state.status === "starting"
-                    ? "Allow camera access when asked."
-                    : camera.state.description}
-                </p>
-                {blocked && (
-                  <CameraSettingsButton
-                    access={access}
-                    onGranted={camera.retry}
-                  />
-                )}
-                {camera.state.status === "error" && (
-                  <Button variant="outline" size="lg" onClick={camera.retry}>
-                    <RotateCw aria-hidden />
-                    Try camera again
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
+          </CameraStage>
         ) : (
           <>
             <div className="camera-scanner-stage yarn-photo-stage">
@@ -553,10 +445,7 @@ export function YarnColorScannerDialog({
                 <div className="camera-scanner-state">
                   <ImagePlus className="size-7" aria-hidden />
                   <h2>Choose a photo</h2>
-                  <p>
-                    Pick or take a shade-card photo and the scanner finds the
-                    repeating yarn color automatically.
-                  </p>
+                  <p>The yarn and its color are found in the photo.</p>
                   <Button size="lg" onClick={openFilePicker}>
                     <ImagePlus aria-hidden />
                     Choose photo
@@ -588,7 +477,7 @@ export function YarnColorScannerDialog({
         )}
 
         <footer className="camera-scanner-footer yarn-scanner-footer">
-          {result && result.sampleCount > 0 && adjustedHex && baseHex ? (
+          {result && adjustedHex ? (
             <div className="yarn-scanner-result">
               <YarnSwatch
                 hex={adjustedHex}
@@ -596,43 +485,25 @@ export function YarnColorScannerDialog({
                 className="yarn-scanner-result-swatch"
               />
               <div className="yarn-scanner-adjust">
-                <div className="yarn-scanner-slider-field">
-                  <div className="yarn-scanner-shade-row">
-                    <label
-                      htmlFor={shadeId}
-                      className="yarn-scanner-adjust-label"
-                    >
-                      Shade
-                    </label>
-                  </div>
-                  <div className="yarn-scanner-slider-wrap">
-                    <input
-                      id={shadeId}
-                      type="range"
-                      className="yarn-scanner-slider"
-                      min={-LIGHTNESS_MAX}
-                      max={LIGHTNESS_MAX}
-                      step={1}
-                      value={shadeSteps}
-                      aria-label="Shade"
-                      aria-valuetext={shadeValueText(shadeSteps)}
-                      style={
-                        {
-                          "--slider-track": gradient,
-                        } as CSSProperties
-                      }
-                      onChange={(event) =>
-                        updateShade(event.currentTarget.value)
-                      }
-                    />
-                    <div
-                      className="yarn-scanner-slider-ends"
-                      aria-hidden="true"
-                    >
-                      <span>Darker</span>
-                      <span>Lighter</span>
-                    </div>
-                  </div>
+                <label htmlFor={shadeId} className="yarn-scanner-adjust-label">
+                  Shade
+                </label>
+                <input
+                  id={shadeId}
+                  type="range"
+                  className="yarn-scanner-slider"
+                  min={-LIGHTNESS_MAX}
+                  max={LIGHTNESS_MAX}
+                  value={shade}
+                  aria-valuetext={shadeValueText(shade)}
+                  style={{ "--slider-track": gradient } as CSSProperties}
+                  onChange={(event) =>
+                    setShade(Number(event.currentTarget.value))
+                  }
+                />
+                <div className="yarn-scanner-slider-ends" aria-hidden="true">
+                  <span>Darker</span>
+                  <span>Lighter</span>
                 </div>
               </div>
               <div className="yarn-scanner-result-meta">
@@ -645,14 +516,16 @@ export function YarnColorScannerDialog({
                 <span className="yarn-scanner-result-hex">{adjustedHex}</span>
               </div>
             </div>
-          ) : prompt ? (
-            <p className="yarn-scanner-prompt">{prompt}</p>
+          ) : aiming ? (
+            <p className="yarn-scanner-prompt">
+              Point the box at one yarn strip.
+            </p>
           ) : null}
           <Button
             type="button"
             size="lg"
             className="yarn-scanner-use"
-            disabled={!canUse}
+            disabled={!adjustedHex}
             onClick={useColor}
           >
             <Check aria-hidden />

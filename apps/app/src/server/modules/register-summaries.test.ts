@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/challan-core";
+import { listJobWorkLots } from "./job-work-flow";
 import { listChallans } from "./operation-records";
+import { listOrderRows } from "./orders";
 
 /**
  * Answers register reads by SQL shape. The generated SQL carries no column
@@ -159,12 +161,42 @@ describe("register summary aggregates", () => {
       { company: "c1", sort: "date", direction: "desc" },
       "s".repeat(43),
     );
-    expect(page.summary.types).toEqual([
+    expect(page.summary?.types).toEqual([
       { typeId: "jw1", typeName: "Job Work", count: 1 },
     ]);
     const grouped = queries.find((query) =>
       query.includes("row_number() over"),
     );
     expect(grouped).toContain("in ('job_work')");
+  });
+
+  test("the pages after the first count nothing again", async () => {
+    const { db, queries } = makeMockDb(() => ({ names: ["id"], rows: [] }));
+    const scope = "s".repeat(43);
+    const at = { scope, date: "2026-11-01", id: "last" };
+    const company = "c1";
+    const pages = await Promise.all([
+      listChallans(
+        db,
+        ["challan"],
+        { company, sort: "date", direction: "desc" },
+        scope,
+        at,
+      ),
+      listJobWorkLots(
+        db,
+        { company, state: "all", unassigned: false },
+        scope,
+        at,
+      ),
+      listOrderRows(
+        db,
+        { company, sort: "date", direction: "desc" },
+        scope,
+        at,
+      ),
+    ]);
+    expect(pages.map((page) => page.summary)).toEqual([null, null, null]);
+    expect(queries).toHaveLength(3);
   });
 });

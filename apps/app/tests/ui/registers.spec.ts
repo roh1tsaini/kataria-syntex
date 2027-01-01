@@ -16,7 +16,7 @@ const ORDERS = "/orders";
 /** Orders: single-line rows on wide, cards on phone / narrow. */
 function orderRows(page: Page) {
   return page.locator(
-    ".orders-list-line:not([aria-hidden]):visible, .orders-list-card:not([aria-hidden]):visible",
+    ".data-table tbody tr[data-index]:visible, .receipt-card:not(.register-loading-card):visible",
   );
 }
 
@@ -110,7 +110,7 @@ async function expectNoOverflow(page: Page) {
   const issues = () =>
     page
       .locator(
-        ".ui-register, .ui-register td, .orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden]), .register-toolbar, .register-filter-chip, .register-server-end, .register-filter-panel [data-slot=select-trigger]",
+        ".ui-register, .ui-register td, .data-table tbody tr[data-index], .receipt-card:not(.register-loading-card), .register-toolbar, .register-filter-chip, .register-server-end, .register-filter-panel [data-slot=select-trigger]",
       )
       .evaluateAll((elements) =>
         elements.flatMap((element) => {
@@ -1037,7 +1037,7 @@ test("no wide register scrolls sideways when its content fits", async ({
       await expect(
         page
           .locator(
-            ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden]), .register-table-scroll tbody tr[data-index]",
+            ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card), .register-table-scroll tbody tr[data-index]",
           )
           .first(),
       ).toBeVisible();
@@ -1049,7 +1049,7 @@ test("no wide register scrolls sideways when its content fits", async ({
                 [
                   document.documentElement,
                   ...document.querySelectorAll<HTMLElement>(
-                    ".register-table-scroll, .orders-list-frame",
+                    ".register-table-scroll",
                   ),
                 ].filter((node) => node.scrollWidth > node.clientWidth + 1)
                   .length,
@@ -1131,7 +1131,7 @@ test("phone section chips sit above the card and never clip a focused chip's rin
     await expect(
       page
         .locator(
-          ".receipt-card:not(.register-loading-card), .orders-list-card:not([aria-hidden]), button.jw-worker-card",
+          ".receipt-card:not(.register-loading-card), .receipt-card:not(.register-loading-card) button.receipt-title",
         )
         .first(),
     ).toBeVisible();

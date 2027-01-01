@@ -61,12 +61,8 @@ export type AuthVariables = {
 // Persistent browser cookies need a finite Max-Age, and 400 days is the most a
 // browser keeps (Hono refuses more). Activity renews it; server validity is
 // still governed by the session row and account/device revocation checks.
-const PERSISTENT_COOKIE_MAX_AGE_SECONDS = 400 * 86_400;
+export const SESSION_COOKIE_MAX_AGE_SECONDS = 400 * 86_400;
 const PRESENCE_INTERVAL_MS = 5 * 60 * 1000;
-
-export function sessionCookieMaxAgeSeconds(): number {
-  return PERSISTENT_COOKIE_MAX_AGE_SECONDS;
-}
 
 type SessionState = {
   userId: string;
@@ -179,7 +175,7 @@ export const requireAuth = createMiddleware<{
         secure: c.req.url.startsWith("https:"),
         sameSite: "Lax",
         path: "/",
-        maxAge: sessionCookieMaxAgeSeconds(),
+        maxAge: SESSION_COOKIE_MAX_AGE_SECONDS,
       });
     }
     const presence = db
@@ -236,10 +232,10 @@ export async function createSessionForUser(
   d: Db,
   userId: string,
   meta: DeviceMeta,
-  security?: {
-    approvedAt: string;
-  },
-  reserved?: ReservedDevice,
+  /** When the sign-in was approved; it must be newer than a device's removal. */
+  approval: { approvedAt: string },
+  /** The caller's locked read of this installation's device. */
+  reserved: ReservedDevice,
 ): Promise<{ token: string }> {
   const now = new Date();
   const nowIso = toIso(now);
@@ -258,34 +254,17 @@ export async function createSessionForUser(
   )
     throw new Error("invalid_installation_id");
   if (
-    reserved &&
-    (reserved.userId !== userId ||
-      reserved.installationId !== (installationId ?? null) ||
-      (reserved.device &&
-        (reserved.device.userId !== userId ||
-          reserved.device.installationId !== (installationId ?? null))))
+    reserved.userId !== userId ||
+    reserved.installationId !== (installationId ?? null) ||
+    (reserved.device &&
+      (reserved.device.userId !== userId ||
+        reserved.device.installationId !== (installationId ?? null)))
   )
     throw new Error("invalid_device_reservation");
-  const deviceRows = reserved
-    ? reserved.device
-      ? [reserved.device]
-      : []
-    : installationId
-      ? await d
-          .select()
-          .from(devices)
-          .where(
-            and(
-              eq(devices.userId, userId),
-              eq(devices.installationId, installationId),
-            ),
-          )
-          .limit(1)
-      : [];
-  let device = deviceRows[0];
+  let { device } = reserved;
   if (device?.revokedAt) {
     const revokedAt = Date.parse(device.revokedAt);
-    const approvedAt = security ? Date.parse(security.approvedAt) : NaN;
+    const approvedAt = Date.parse(approval.approvedAt);
     if (
       !Number.isFinite(revokedAt) ||
       !Number.isFinite(approvedAt) ||

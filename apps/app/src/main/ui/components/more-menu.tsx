@@ -60,7 +60,6 @@ export function MoreMenu({
   disabled = false,
   loading = false,
   quiet = false,
-  onPreload,
 }: {
   items: readonly MoreMenuItem[];
   label?: string;
@@ -70,7 +69,6 @@ export function MoreMenu({
   /** No resting edge, for a menu inside a Settings row. */
   quiet?: boolean;
   /** Warms a sibling chunk the menu can open. */
-  onPreload?: () => void;
 }) {
   const phone = useFormFactor();
   const [open, setOpen] = useState(false);
@@ -154,12 +152,10 @@ export function MoreMenu({
       onPointerEnter={(event) => {
         tooltip.onPointerEnter(event);
         preload();
-        onPreload?.();
       }}
       onFocus={(event) => {
         tooltip.onFocus(event);
         preload();
-        onPreload?.();
       }}
       onClick={toggle}
     />

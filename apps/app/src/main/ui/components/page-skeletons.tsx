@@ -7,31 +7,14 @@ import { NotFoundPage } from "@/ui/pages/not-found";
 import { lazyRoute } from "@/lib/lazy-route";
 import { likelyDownloadTarget } from "@/lib/likely-download-target";
 import { warmLater } from "@/lib/warm-code";
-import { lazy, Suspense, useContext, useRef } from "react";
+import { Suspense, useContext, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import {
-  ChevronRight,
-  CircleArrowUp,
-  Bot,
-  CircleUserRound,
-  Ellipsis,
-  Info,
-  MonitorSmartphone,
-  Paintbrush,
-  Plus,
-  Search,
-  ShieldCheck,
-  ToggleRight,
-  type LucideIcon,
-  Settings,
-} from "lucide-react";
-
+import { Info, Plus, Search, Settings } from "lucide-react";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import type { DateRange } from "@kataria-syntex/app-core/date-range";
-import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
-import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
+import { SectionChips } from "@/ui/components/register-sections";
 import { PageLayout } from "@/ui/components/page-layout";
 import { keptView } from "@/lib/restart-views";
 import { WorkTabIdContext } from "@/ui/lib/tab-work-state";
@@ -48,10 +31,9 @@ import {
   HistoryRowsSkeleton,
   HomeLaneChipsSkeleton,
   HomeLanesSkeleton,
-  JobWorkChipsSkeleton,
+  JobWorkChips,
   JobWorkPhoneSearchSkeleton,
-  JobWorkersSkeleton,
-  OrdersListSkeleton,
+  JOB_WORKERS_LIST,
   RejectRowsSkeleton,
   homeLaneKey,
   jobWorkListKey,
@@ -63,13 +45,11 @@ import {
 import {
   CHALLAN_CHIP_IN_USE,
   CHALLAN_CHIPS_LIST,
-  PendingChallanChips,
   challanListKey,
 } from "@/ui/components/challan-chips";
 import { loadedLabels, loadingRows } from "@/ui/lib/loaded-shape";
 import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
 import {
-  ChipCount,
   RegisterCard,
   PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
@@ -80,11 +60,15 @@ import {
   masterListRowLayout,
 } from "@/ui/components/register-loading";
 import { ColorRecipeViewControl } from "@/ui/components/color-recipe-view-control";
-import { SettingsTile } from "@/ui/components/settings-group";
-import { SettingsPaneSkeleton } from "@/ui/components/settings-rows-skeleton";
+import {
+  SettingsPaneSkeleton,
+  SettingsSectionList,
+  settingsSectionLabel,
+  useSettingsSections,
+  type SettingsSection,
+} from "@/ui/components/settings-rows-skeleton";
 import { Kbd } from "@/ui/components/ui/kbd";
 import { Button } from "@/ui/components/ui/button";
-import { DotsButton } from "@/ui/components/dots-button";
 import { Card } from "@/ui/components/ui/card";
 import {
   AndroidGlyph,
@@ -95,13 +79,14 @@ import {
 import { Download } from "lucide-react";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
-// The skeleton's classes live in the shell's own stylesheets, which load
-// with the lazy app-shell and page chunks. Self-importing them keeps the
-// boot skeleton styled from its first paint instead of flashing unstyled.
 import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
 import "@/ui/styles/download.css";
+
+// The skeleton's classes live in the shell's own stylesheets, which load
+// with the lazy app-shell and page chunks. Self-importing them keeps the
+// boot skeleton styled from its first paint instead of flashing unstyled.
 export {
   ConnectAiSkeleton,
   ScanApproveSkeleton,
@@ -114,21 +99,6 @@ export {
  * Each skeleton copies the loaded screen's first frame (its real wrappers,
  * headings and control shapes), so the handoff never shifts geometry.
  */
-
-/** The Settings section ids the URL may deep-link to, in the loaded page's
- *  own section order. Permissions exists only where the device exposes
- *  permission bridges. */
-const SETTINGS_SECTION_IDS = [
-  "appearance",
-  "controls",
-  "updates",
-  "permissions",
-  "devices",
-  "ai",
-  "account",
-] as const;
-
-type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 
 /**
  * The page header every route skeleton renders for real: the loaded page's
@@ -219,58 +189,6 @@ function StaticPageHeader({
   );
 }
 
-/**
- * The Settings sections' copy, mirroring the loaded page's SECTION_META
- * (which stays in the settings chunk; the boot frame only needs the labels
- * and icons).
- */
-const SETTINGS_SECTION_META: Record<
-  SettingsSectionId,
-  { label: string; icon: LucideIcon }
-> = {
-  appearance: {
-    label: "Appearance",
-    icon: Paintbrush,
-  },
-  controls: {
-    label: "Controls",
-    icon: ToggleRight,
-  },
-  updates: {
-    label: "Updates",
-    icon: CircleArrowUp,
-  },
-  permissions: {
-    label: "Permissions",
-    icon: ShieldCheck,
-  },
-  devices: {
-    label: "Connected devices",
-    icon: MonitorSmartphone,
-  },
-  ai: {
-    label: "AI connections",
-    icon: Bot,
-  },
-  account: {
-    label: "Account",
-    icon: CircleUserRound,
-  },
-};
-
-/** The quiet category headings the phone index groups its section rows under,
- *  mirroring the loaded page's SECTION_CATEGORIES. */
-const SETTINGS_CATEGORIES: {
-  label: string;
-  sections: SettingsSectionId[];
-}[] = [
-  { label: "Account", sections: ["account", "devices", "ai"] },
-  {
-    label: "App",
-    sections: ["appearance", "controls", "updates", "permissions"],
-  },
-];
-
 /** Masters' per-list search copy, mirroring the loaded page's own map. */
 const MASTER_SEARCH: Record<MasterKind, string> = {
   company: "Search companies",
@@ -320,7 +238,6 @@ function HomeSkeleton() {
           <>
             <PendingRegisterToolbar
               title="Home"
-              srOnlyTitle
               searchLabel="Search orders"
               placeholder="Search party, order, denier, color"
               sortLabel="Date: oldest first"
@@ -375,8 +292,8 @@ function SettingsWindowSkeleton({
   sections,
   selected,
 }: {
-  sections: SettingsSectionId[];
-  selected: SettingsSectionId;
+  sections: SettingsSection[];
+  selected: SettingsSection;
 }) {
   useWindowHandoff("loading");
   return (
@@ -404,7 +321,7 @@ function SettingsWindowSkeleton({
             id="settings-section-title"
             className="settings-dialog-section-title"
           >
-            {SETTINGS_SECTION_META[selected].label}
+            {settingsSectionLabel(selected)}
           </h1>
           <CloseButton
             label="Close settings"
@@ -431,32 +348,18 @@ function SettingsWindowSkeleton({
               />
               <Kbd aria-hidden="true">/</Kbd>
             </div>
-            <div className="settings-nav-list">
-              {SETTINGS_CATEGORIES.map((category) => {
-                const ids = category.sections.filter((id) =>
-                  sections.includes(id),
-                );
-                if (ids.length === 0) return null;
-                return (
-                  <div key={category.label} className="settings-nav-group">
-                    <p className="settings-nav-category">{category.label}</p>
-                    {ids.map((id) => {
-                      const { icon: Icon, label } = SETTINGS_SECTION_META[id];
-                      return (
-                        <div
-                          key={id}
-                          className="settings-nav-item"
-                          aria-current={id === selected ? "page" : undefined}
-                        >
-                          <Icon aria-hidden />
-                          <span>{label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
+            <SettingsSectionList
+              sections={sections}
+              row={(id, content) => (
+                <div
+                  key={id}
+                  className="settings-nav-item"
+                  aria-current={id === selected ? "page" : undefined}
+                >
+                  {content}
+                </div>
+              )}
+            />
           </nav>
           <div className="settings-dialog-main">
             <section
@@ -480,7 +383,7 @@ function SettingsWindowSkeleton({
 function SettingsSectionPageSkeleton({
   section,
 }: {
-  section: SettingsSectionId;
+  section: SettingsSection;
 }) {
   const [, setParams] = useSearchParams();
   // The phone header shows Back, not the menu, from the first paint.
@@ -506,10 +409,7 @@ function SettingsSectionPageSkeleton({
             disabled
           />
         </nav>
-        <PageHeader
-          title={SETTINGS_SECTION_META[section].label}
-          path="Settings"
-        />
+        <PageHeader title={settingsSectionLabel(section)} path="Settings" />
       </div>
       <SettingsPaneSkeleton pane={section} />
     </PageLayout>
@@ -518,16 +418,8 @@ function SettingsSectionPageSkeleton({
 
 function SettingsSkeleton() {
   const phone = useFormFactor();
-  const permissionsSupported = useDevicePermissionsSupported();
-  const manager = useIsManager();
   const [params] = useSearchParams();
-  // Settings opens the same sections the shell reports: the Android permission
-  // section exists only where the device exposes permission bridges.
-  const sections = SETTINGS_SECTION_IDS.filter(
-    (id) =>
-      (id !== "permissions" || permissionsSupported) &&
-      (id !== "ai" || manager),
-  );
+  const sections = useSettingsSections();
   // A deep link names one section; an unknown id resolves exactly as the
   // loaded page does: wide keeps Appearance selected, phone shows the index.
   const active = sections.find((id) => id === params.get("section")) ?? null;
@@ -553,41 +445,15 @@ function SettingsSkeleton() {
         <PageHeader title="Settings" />
       </div>
       <nav className="settings-page-navigation" aria-label="Settings sections">
-        {SETTINGS_CATEGORIES.map((category, index) => {
-          const ids = category.sections.filter((id) => sections.includes(id));
-          if (ids.length === 0) return null;
-          return (
-            <section
-              key={category.label}
-              className="settings-nav-group"
-              aria-labelledby={`settings-group-${index}`}
-            >
-              <h2
-                id={`settings-group-${index}`}
-                className="settings-nav-category"
-              >
-                {category.label}
-              </h2>
-              <div className="settings-nav-list">
-                {ids.map((id) => {
-                  const { icon: Icon, label } = SETTINGS_SECTION_META[id];
-                  return (
-                    <div key={id} className="settings-nav-item">
-                      <SettingsTile>
-                        <Icon />
-                      </SettingsTile>
-                      <span>{label}</span>
-                      <ChevronRight
-                        className="settings-row-chevron"
-                        aria-hidden
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+        <SettingsSectionList
+          phone
+          sections={sections}
+          row={(id, content) => (
+            <div key={id} className="settings-nav-item">
+              {content}
+            </div>
+          )}
+        />
       </nav>
     </PageLayout>
   );
@@ -602,7 +468,6 @@ function RecycleBinSkeleton() {
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Deleted records"
-          srOnlyTitle
           searchLabel="Search deleted records"
           placeholder="Search deleted records"
           range={{ label: "Deleted date", value: range }}
@@ -638,7 +503,6 @@ function HistorySkeleton() {
         <PendingRegisterToolbar
           showSort={false}
           title="Logs"
-          srOnlyTitle
           searchLabel="Search logs"
           placeholder="Search what changed or who"
           range={{ label: "Date", value: range }}
@@ -661,7 +525,6 @@ function UsersSkeleton() {
         <PendingRegisterToolbar
           showFilters={false}
           title="Users"
-          srOnlyTitle
           searchLabel="Search users"
           placeholder="Search name, phone or email"
           sortLabel="Name: A to Z"
@@ -724,7 +587,6 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
 
 function OrdersSkeleton() {
   const wide = useWideLayout();
-  const compactDesktop = useCompactDesktopList();
   const tabId = useContext(WorkTabIdContext);
   const orders = useAccess("orders").edit;
   const settings = orders ? "Order settings" : undefined;
@@ -737,7 +599,6 @@ function OrdersSkeleton() {
       ? rawStatus
       : "open";
   const range = keptView<DateRange>(tabId, "/orders:range", "all");
-  const statusChipsRef = useSectionChipsScroll(activeStatus);
   const actions =
     wide && newOrder ? (
       <StaticPageActions settings={settings} action={newOrder} />
@@ -753,34 +614,29 @@ function OrdersSkeleton() {
         <PendingRegisterToolbar
           actions={actions}
           title="Orders"
-          srOnlyTitle
           searchLabel="Search orders"
           placeholder="Search orders"
           range={{ label: "Order date", value: range }}
           sortChars={"Order number: Z to A".length}
           lead={
-            <div
-              ref={statusChipsRef}
-              className="section-chips register-section-chips"
-            >
-              {[
+            <SectionChips
+              label="Order sections"
+              value={activeStatus}
+              chips={[
                 { id: "open", label: "Open" },
                 { id: "completed", label: "Completed" },
                 { id: "cancelled", label: "Cancelled" },
-              ].map(({ id, label }) => (
-                <span
-                  key={id}
-                  className="section-chip"
-                  aria-current={id === activeStatus ? "page" : undefined}
-                >
-                  {label}
-                  <ChipCount />
-                </span>
-              ))}
-            </div>
+              ]}
+            />
           }
         />
-        <OrdersListSkeleton lines={compactDesktop} showActions={orders} />
+        <RegisterCard>
+          <RegisterRowsSkeleton
+            kind={orders ? "orders" : "ordersReadOnly"}
+            list="Orders"
+            label="Loading orders…"
+          />
+        </RegisterCard>
       </section>
     </PageLayout>
   );
@@ -814,7 +670,6 @@ function JobWorkSkeleton() {
       <section className="register-section jw-page" aria-hidden>
         <PendingRegisterToolbar
           title="Job work"
-          srOnlyTitle
           showFilters={showFilters}
           range={showFilters ? { label: "Sent date", value: range } : undefined}
           showSort={false}
@@ -825,7 +680,7 @@ function JobWorkSkeleton() {
               <StaticPageActions action={newChallan} />
             ) : undefined
           }
-          lead={<JobWorkChipsSkeleton tab={effectiveTab} />}
+          lead={<JobWorkChips value={effectiveTab} />}
           figures={phone ? <JobWorkPhoneSearchSkeleton /> : undefined}
         />
         {hasWorker ? (
@@ -839,13 +694,13 @@ function JobWorkSkeleton() {
         ) : effectiveTab === "rejected" ? (
           <RejectRowsSkeleton canEdit={canEdit} />
         ) : effectiveTab === "workers" ? (
-          phone ? (
-            <JobWorkersSkeleton />
-          ) : (
-            <RegisterCard>
-              <JobWorkersSkeleton />
-            </RegisterCard>
-          )
+          <RegisterCard>
+            <RegisterRowsSkeleton
+              kind="workers"
+              list={JOB_WORKERS_LIST}
+              label="Loading job workers…"
+            />
+          </RegisterCard>
         ) : (
           <RegisterCard>
             <RegisterRowsSkeleton
@@ -896,7 +751,6 @@ function ChallansSkeleton() {
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Challans"
-          srOnlyTitle
           showFilters={false}
           range={{ label: "Challan date", value: range }}
           searchLabel={isDrafts ? "Search drafts" : "Search challan entries"}
@@ -920,10 +774,13 @@ function ChallansSkeleton() {
           }
           lead={
             hasChips ? (
-              <PendingChallanChips
-                series={series}
-                canMake={canEdit}
-                active={activeList}
+              <SectionChips
+                label="Challan lists"
+                value={activeList}
+                chips={[
+                  ...(canEdit ? [{ id: "drafts", label: "Drafts" }] : []),
+                  ...series,
+                ]}
               />
             ) : undefined
           }
@@ -958,7 +815,6 @@ function ColorRecipesSkeleton() {
         <PendingRegisterToolbar
           showFilters={false}
           title="Color recipes"
-          srOnlyTitle
           searchLabel="Search color recipes"
           placeholder="Search denier, color or note"
           sortLabel="Denier: A to Z"
@@ -1027,7 +883,6 @@ function MastersSkeleton() {
         <PendingRegisterToolbar
           showFilters={false}
           title={list.label}
-          srOnlyTitle
           searchLabel={MASTER_SEARCH[list.kind]}
           placeholder={MASTER_SEARCH[list.kind]}
           sortLabel="Name: A to Z"

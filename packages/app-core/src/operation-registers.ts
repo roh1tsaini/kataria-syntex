@@ -22,18 +22,19 @@ import { api } from "./api";
 export type { OperationCursor };
 
 /** The save body each operation kind writes. */
-export type OperationSave = {
+type OperationSave = {
   challan: ChallanSave;
   job_work: JobWorkSave;
 };
 
-export type ChallanPage = {
+type ChallanPage = {
   records: ChallanRegisterRecord[];
   next: OperationCursor | null;
-  summary: ChallanSummary;
+  /** Counted for the first page only. */
+  summary: ChallanSummary | null;
 };
 
-export type OperationRecordDetail<K extends OperationKind> = {
+type OperationRecordDetail<K extends OperationKind> = {
   record: OperationRecords[K];
 };
 
@@ -162,11 +163,12 @@ export function saveChallanDraft(
   company: string,
   body: ChallanDraftSave,
   id: string | null,
+  operation: StockOperationReference,
 ) {
   const params = scope(company);
   return api<{ id: string; draft: ChallanDraftRecord }>(
     `/challans/drafts${id ? `/${encodeURIComponent(id)}` : ""}?${params.toString()}`,
-    { method: id ? "PUT" : "POST", body },
+    { method: id ? "PUT" : "POST", body, operation },
   );
 }
 

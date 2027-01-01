@@ -4,6 +4,8 @@ import { drizzle } from "drizzle-orm/tidb-serverless";
 import { recycleBinCriteriaSchema } from "@kataria-syntex/shared/recycle-bin";
 import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
 import { RECYCLE_BIN_ENTITIES } from "@kataria-syntex/shared/recycle-bin";
+import { testFirm } from "../db/firm-fixture";
+import { changeOperationDeletion } from "./operation-records";
 import { listRecycleBinPage } from "./recycle-bin";
 
 type SqlRecord = Record<string, string | number | null>;
@@ -98,12 +100,10 @@ describe("listRecycleBinPage", () => {
     const now = new Date("2026-11-26T12:00:00.000Z");
     const orderRows: SqlRecord[] = Array.from({ length: 30 }, (_, index) => ({
       id: `ord-${String(index + 1).padStart(3, "0")}`,
-      orderNo: `ORD-${100 + index}`,
-      denier: "150/48",
-      colorName: null,
-      partyName: "Kataria Client",
+      title: `ORD-${100 + index} · Kataria Client`,
+      text: "150/48",
+      day: "2026-11-21",
       companyName: "Kataria Syntex",
-      date: "2026-11-21",
       deletedAt: `2026-11-25T10:${String(59 - index).padStart(2, "0")}:00.000Z`,
     }));
     const operationRows: SqlRecord[] = Array.from(
@@ -164,8 +164,7 @@ describe("listRecycleBinPage", () => {
           id: record.id,
           kind: "job_work",
           companyName: "Kataria Syntex",
-          date: record.date,
-          data: JSON.stringify(record),
+          text: JSON.stringify(record),
           deletedAt: `2026-11-25T09:${String(59 - index).padStart(2, "0")}:00.000Z`,
         };
       },
@@ -320,7 +319,7 @@ describe("job work recycle items", () => {
             id: "jw-1",
             kind: "job_work",
             companyName: "Kataria Syntex",
-            data: JSON.stringify(jw),
+            text: JSON.stringify(jw),
             deletedAt: "2026-11-25T08:00:00.000Z",
             total: 1,
             count: 1,
@@ -358,17 +357,15 @@ describe("color recipe recycle items", () => {
     const recipeRows: SqlRecord[] = [
       {
         id: "rec-1",
-        denier: "150/48",
-        colorName: "Maroon",
-        note: "",
+        title: "150/48 · Maroon",
+        text: "",
         swatchHex: "#7a1e2e",
         deletedAt: "2026-11-25T10:00:00.000Z",
       },
       {
         id: "rec-2",
-        denier: "300/96",
-        colorName: "SKY",
-        note: "Light sky shade",
+        title: "300/96 · SKY",
+        text: "Light sky shade",
         swatchHex: "#2f89c5",
         deletedAt: "2026-11-24T10:00:00.000Z",
       },
@@ -521,26 +518,23 @@ describe("firm scoping in the recycle bin", () => {
     });
     const orderRow: SqlRecord = {
       id: "order-a",
-      orderNo: "ORD-7",
-      denier: "150/48",
-      colorName: null,
-      partyName: "Firm A Party",
+      title: "ORD-7 · Firm A Party",
+      text: "150/48",
+      day: "2026-11-21",
       companyName: "Firm A",
-      date: "2026-11-21",
       deletedAt: "2026-11-25T10:00:00.000Z",
     };
     const operationRow: SqlRecord = {
       id: "send-a",
       kind: "job_work",
       companyName: "Firm A",
-      data: JSON.stringify(send),
+      text: JSON.stringify(send),
       deletedAt: "2026-11-25T09:00:00.000Z",
     };
     const recipeRow: SqlRecord = {
       id: "rec-shared",
-      denier: "150/48",
-      colorName: "Maroon",
-      note: "Shared recipe",
+      title: "150/48 · Maroon",
+      text: "Shared recipe",
       swatchHex: "#7a1e2e",
       deletedAt: "2026-11-25T08:00:00.000Z",
     };
@@ -612,40 +606,40 @@ describe("master recycle items", () => {
       companies: [
         {
           id: "comp-1",
-          name: "Deleted Co",
-          description: "Surat",
+          title: "Deleted Co",
+          text: "Surat",
           deletedAt: "2026-11-25T10:00:00.000Z",
         },
       ],
       parties: [
         {
           id: "party-1",
-          name: "Deleted Party",
-          description: "Surat, Gujarat",
+          title: "Deleted Party",
+          text: "Surat, Gujarat",
           deletedAt: "2026-11-25T09:00:00.000Z",
         },
       ],
       qualities: [
         {
           id: "quality-1",
-          name: "150/48",
-          description: "Master record",
+          title: "150/48",
+          text: "Master record",
           deletedAt: "2026-11-25T08:00:00.000Z",
         },
       ],
       colors: [
         {
           id: "color-1",
-          name: "Maroon",
-          description: "Master record",
+          title: "Maroon",
+          text: "Master record",
           deletedAt: "2026-11-25T07:00:00.000Z",
         },
       ],
       tare_items: [
         {
           id: "tare-1",
-          name: "Paper tube",
-          description: "0.025 kg · Per cone",
+          title: "Paper tube",
+          text: "0.025 kg · Per cone",
           deletedAt: "2026-11-25T06:00:00.000Z",
         },
       ],
@@ -707,5 +701,53 @@ describe("master recycle items", () => {
     expect(tareQuery).toContain("'Per cone'");
     const tareItem = page.items.find((item) => item.entity === "tare_item");
     expect(tareItem?.description).toBe("0.025 kg · Per cone");
+  });
+});
+
+describe("the bin in a real database", () => {
+  test("pages forward and back through several tables without a gap", async () => {
+    const { db, auth, all, insert, order, lot, send } = testFirm();
+    const sent = await send(lot(10));
+    await changeOperationDeletion(db, auth, "job_work", "firm", sent.id, 1);
+    await order({});
+    const at = new Date().toISOString();
+    all("update orders set deleted_at = ?", at);
+    const stamps = { created_at: at, updated_at: at, deleted_at: at };
+    insert(
+      "colors",
+      // Equal titles fall back to their ids.
+      ...Array.from({ length: 68 }, (_, index) => ({
+        id: `c${String(index).padStart(2, "0")}`,
+        name: `Shade ${Math.floor(index / 2)}`,
+        ...stamps,
+      })),
+    );
+    for (const sort of ["title", "deletedAt", "purgeAt"] as const)
+      for (const direction of ["asc", "desc"] as const) {
+        const read = (cursor?: Parameters<typeof listRecycleBinPage>[4]) =>
+          listRecycleBinPage(
+            db,
+            ["order", "job_work", "color"],
+            recycleBinCriteriaSchema.parse({
+              company: "firm",
+              sort,
+              direction,
+            }),
+            "s".repeat(43),
+            cursor,
+          );
+        const first = await read();
+        const second = await read(first.nextCursor ?? undefined);
+        expect(first.summary).toEqual({ count: 70, total: 70 });
+        expect([first.items.length, second.items.length]).toEqual([50, 20]);
+        expect(
+          new Set([...first.items, ...second.items].map((item) => item.id))
+            .size,
+        ).toBe(70);
+        expect(second.nextCursor).toBeNull();
+        const back = await read(second.prevCursor ?? undefined);
+        expect(back.items).toEqual(first.items);
+        expect(back.prevCursor).toBeNull();
+      }
   });
 });

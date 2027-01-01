@@ -11,7 +11,7 @@ import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { apiError } from "../lib/api-error";
 
 import {
-  sessionCookieMaxAgeSeconds,
+  SESSION_COOKIE_MAX_AGE_SECONDS,
   type AuthVariables,
   type DeviceMeta,
 } from "../auth/session";
@@ -74,7 +74,7 @@ export function setSessionCookie(c: AuthCtx, token: string) {
     secure: isHttpsRequest(c),
     sameSite: "Lax",
     path: "/",
-    maxAge: sessionCookieMaxAgeSeconds(),
+    maxAge: SESSION_COOKIE_MAX_AGE_SECONDS,
   });
 }
 

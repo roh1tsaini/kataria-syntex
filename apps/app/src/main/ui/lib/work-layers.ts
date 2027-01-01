@@ -19,14 +19,6 @@ import { wideLayoutNow } from "@/ui/hooks/use-form-factor";
 
 export { WORK_LAYER_PARAM };
 
-/**
- * A floating overlay that mirrors its open state in the URL uses this
- * parameter instead of `WORK_LAYER_PARAM`. It is not a page layer, so opening
- * or closing one never counts as a page transition, and closing one never
- * truncates an open work layer underneath.
- */
-export const OVERLAY_SHEET_PARAM = "sheet";
-
 /** A layer stack beyond this is malformed; the extras are dropped. */
 const MAX_LAYERS = 3;
 
@@ -64,35 +56,6 @@ export function createWorkLayers<Layer>(
   }
 
   return { parse, withLayers };
-}
-
-/**
- * One floating sheet in the URL, for an overlay that deep-links and dismisses
- * with Back without opening a page. `withSheet` edits only
- * `OVERLAY_SHEET_PARAM`, so the work layers and every other parameter survive
- * a sheet opening or closing.
- */
-export function createOverlaySheet<Sheet>(
-  decode: (part: string) => Sheet | null,
-  encode: (sheet: Sheet) => string,
-) {
-  function parse(param: string | null): Sheet | null {
-    if (!param) return null;
-    return decode(param.trim());
-  }
-
-  /** Applies a sheet change to an existing params object. */
-  function withSheet(
-    params: URLSearchParams,
-    sheet: Sheet | null,
-  ): URLSearchParams {
-    const next = new URLSearchParams(params);
-    if (sheet === null) next.delete(OVERLAY_SHEET_PARAM);
-    else next.set(OVERLAY_SHEET_PARAM, encode(sheet));
-    return next;
-  }
-
-  return { parse, withSheet };
 }
 
 /**
@@ -373,7 +336,6 @@ function useLayerScrollMemory(
   const previousDepth = useRef(0);
   const depthRef = useRef(depth);
   depthRef.current = depth;
-  const liveRef = useRef(false);
   const restoreRef = useRef<{
     cancel: () => void;
     active: boolean;
@@ -383,23 +345,16 @@ function useLayerScrollMemory(
     active: false,
     restoredTop: null,
   });
-  useLayoutEffect(
-    () => () => {
-      restoreRef.current.cancel();
-      restoreRef.current.cancel = () => {};
-      restoreRef.current.active = false;
-      restoreRef.current.restoredTop = null;
-    },
-    [],
-  );
+  const dropRestore = useCallback(() => {
+    restoreRef.current.cancel();
+    restoreRef.current = { cancel: () => {}, active: false, restoredTop: null };
+  }, []);
+  useLayoutEffect(() => dropRestore, [dropRestore]);
   useLayoutEffect(() => {
     const previous = previousDepth.current;
     previousDepth.current = depth;
     if (depth === previous) return;
-    restoreRef.current.cancel();
-    restoreRef.current.cancel = () => {};
-    restoreRef.current.active = false;
-    restoreRef.current.restoredTop = null;
+    dropRestore();
     const container = nearestScrollContainer(rootRef.current);
     if (depth > previous) {
       for (let slot = previous; slot < depth; slot += 1) {
@@ -436,35 +391,23 @@ function useLayerScrollMemory(
         },
       },
     );
-  }, [rootRef, depth]);
+  }, [rootRef, depth, dropRestore]);
 
   useLayoutEffect(() => {
     const container = nearestScrollContainer(rootRef.current);
     if (!container) return;
     let active = true;
-    liveRef.current = true;
     // Resolve the visible layer node once per depth so scroll frames never
     // walk the DOM or force layout with getClientRects().
-    let visiblePage: HTMLElement | null =
-      depth === 0
-        ? rootRef.current
-        : (container.querySelector<HTMLElement>(
-            `[data-work-layer="${depth - 1}"]:not([hidden])`,
-          ) ??
-          container.querySelector<HTMLElement>(
-            `[data-work-layer="${depth - 1}"]`,
-          ));
+    let visiblePage: HTMLElement | null = null;
     const resolveVisiblePage = () => {
       if (visiblePage?.isConnected) return visiblePage;
+      const layer = `[data-work-layer="${depth - 1}"]`;
       visiblePage =
         depth === 0
           ? rootRef.current
-          : (container.querySelector<HTMLElement>(
-              `[data-work-layer="${depth - 1}"]:not([hidden])`,
-            ) ??
-            container.querySelector<HTMLElement>(
-              `[data-work-layer="${depth - 1}"]`,
-            ));
+          : (container.querySelector<HTMLElement>(`${layer}:not([hidden])`) ??
+            container.querySelector<HTMLElement>(layer));
       return visiblePage;
     };
     const retainedHost = container.closest<HTMLElement>(
@@ -473,7 +416,6 @@ function useLayerScrollMemory(
     const isSurfaceLive = () => {
       if (
         !active ||
-        !liveRef.current ||
         container.hidden ||
         container.hasAttribute("inert") ||
         retainedHost?.hidden ||
@@ -506,7 +448,7 @@ function useLayerScrollMemory(
       isSurfaceLive() &&
       !restoreRef.current.active &&
       container.closest("[hidden]") === null &&
-      (visiblePage?.getClientRects().length ?? 0) > 0
+      (resolveVisiblePage()?.getClientRects().length ?? 0) > 0
     ) {
       scrollMemory.current[depth] = container.scrollTop;
     }
@@ -516,7 +458,6 @@ function useLayerScrollMemory(
     window.addEventListener("popstate", rememberOnPopstate);
     return () => {
       active = false;
-      liveRef.current = false;
       container.removeEventListener("scroll", rememberOnScroll);
       container.removeEventListener("pointerdown", rememberOnScroll, true);
       container.removeEventListener("keydown", rememberOnScroll, true);

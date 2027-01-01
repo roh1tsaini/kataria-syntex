@@ -121,13 +121,14 @@ export function createJobWorkReturn(
   company: string,
   lotId: string,
   input: Omit<JobWorkReturnCreate, "company">,
+  operation: StockOperationReference,
 ) {
   return api<{
     return: JobWorkReturnRecord;
     lot: JobWorkLotStateRecord;
   }>(
     `/job-work/lots/${encodeURIComponent(lotId)}/returns?${companyScope(company).toString()}`,
-    { method: "POST", body: input },
+    { method: "POST", body: input, operation },
   );
 }
 
@@ -184,10 +185,11 @@ export function removeJobWorkRejects(
   company: string,
   lotId: string,
   input: Omit<JobWorkRejectRemove, "company">,
+  operation: StockOperationReference,
 ) {
   return api<{ lot: JobWorkLotStateRecord }>(
     `/job-work/lots/${encodeURIComponent(lotId)}/rejects/remove?${companyScope(company).toString()}`,
-    { method: "POST", body: input },
+    { method: "POST", body: input, operation },
   );
 }
 

@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   DEFAULT_ORDER_PREFIX,
   ORDER_CREATE_OPERATION_SCOPE,
-  challanRowWeights,
   fmtDay,
   typedDay,
   formatOperationNumber,
@@ -15,7 +14,6 @@ import {
   orderStatusActionSchema,
   orderUpdateInputSchema,
   readOperationNumber,
-  roundKg,
   type OrderFields,
   type OrderLinkedRecord,
   type OrderNumbering,
@@ -29,19 +27,21 @@ import {
 } from "@kataria-syntex/shared/flow-core";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import { financialYearKey } from "@kataria-syntex/shared/print-format";
+import {
+  linkedRecord,
+  RegisterError,
+} from "../../src/server/modules/operation-register-rules.ts";
+import { binItem } from "../../src/server/modules/recycle-bin-rules.ts";
 import type { DevOrderNumbering } from "./state-store.ts";
 import type { DevRecords } from "./records.ts";
+import { createDevSaves } from "./save-once.ts";
 import type { devOperationRegisters } from "./operation-registers.ts";
 
 type DevOrder = {
   order: OrderRecord;
   deletedAt: string | null;
 };
-type Data = DevRecords;
 type Operations = ReturnType<typeof devOperationRegisters>;
-type MasterLookup = {
-  findMaster: (id: string) => MasterRecord | null;
-};
 const day = 86_400_000;
 const MAX_SEQUENCE = 2_147_483_647;
 const yearKey = (reset: boolean, date: string) =>
@@ -53,68 +53,31 @@ const defaultNumbering = (): DevOrderNumbering => ({
   resetOnFinancialYear: false,
 });
 
-const emptyOrderProgress = (
-  orderedCones: number | null,
-  orderedKg: number | null,
-): OrderRowProgress => ({
-  orderedCones,
-  orderedKg,
-  sentCones: 0,
-  sentKg: 0,
-  toSendCones: orderedCones !== null && orderedCones > 0 ? orderedCones : null,
-  toSendKg: orderedKg !== null && orderedKg > 0 ? orderedKg : null,
-  pendingCones: 0,
-  pendingKg: 0,
-  goodCones: 0,
-  goodKg: 0,
-  readyCones: 0,
-  readyKg: 0,
-  rejectedCones: 0,
-  rejectedOpenCones: 0,
-  lostCones: 0,
-  lostKg: 0,
-  deliveredCones: 0,
-  deliveredKg: 0,
-  counted: true,
-  hasReturn: false,
-  hasOpenLot: false,
-});
-
-export function devOrdersApi(
-  data: Data,
-  registers: Operations,
-  masters?: MasterLookup,
-  getOrderProgress?: (
+type OrderFlow = {
+  orderProgressFor: (order: OrderRecord) => OrderRowProgress;
+  orderWeightDiffKg: (companyId: string, orderId: string) => number | null;
+  orderLinkedJobWork: (
     companyId: string,
     orderId: string,
-    status: string,
-    targetCones: number | null,
-    targetKg: number | null,
-  ) => OrderRowProgress,
-  getOrderWeightDiffKg?: (companyId: string, orderId: string) => number | null,
-  getFlowAccess?: () => {
-    orderLinkedJobWork: (
-      companyId: string,
-      orderId: string,
-    ) => OrderLinkedRecord[];
-  } | null,
+  ) => OrderLinkedRecord[];
+};
+
+export function devOrdersApi(
+  data: DevRecords,
+  registers: Operations,
+  findMaster: (id: string) => MasterRecord | null,
+  getFlow: () => OrderFlow,
 ) {
-  const findMaster =
-    masters?.findMaster ??
-    ((id: string) => data.masters.find((master) => master.id === id) ?? null);
   const app = new Hono();
+  app.onError((error, c) => {
+    if (error instanceof RegisterError)
+      return c.json({ error: error.code }, error.status);
+    throw error;
+  });
   const orders: DevOrder[] = [];
   const numbering = new Map<string, DevOrderNumbering>();
   const counters = new Map<string, number>();
-  const operations = new Map<
-    string,
-    {
-      createdAt: string;
-      payload: string;
-      result: { orders: OrderRecord[] };
-      expiresAt: number;
-    }
-  >();
+  const saves = createDevSaves();
 
   const counterKey = (companyId: string, year: string) =>
     `${companyId}|${year}`;
@@ -298,71 +261,16 @@ export function devOrdersApi(
       (r) => r.order.id === id && r.order.companyId === company && !r.deletedAt,
     );
 
-  function orderProgress(order: OrderRecord): OrderRowProgress {
-    if (getOrderProgress) {
-      return getOrderProgress(
-        order.companyId,
-        order.id,
-        order.status,
-        order.targetCones,
-        order.targetKg,
-      );
-    }
-    const challans = registers
-      .listActiveRecords("challan", order.companyId)
-      .filter((row) => row.challanType === "delivery");
-    let deliveredKg = 0;
-    let deliveredCones = 0;
-    for (const challan of challans) {
-      for (const row of challan.rows) {
-        if (row.orderId !== order.id) continue;
-        deliveredKg += challanRowWeights(row, challan.tareItems).netKg;
-        deliveredCones += Number(row.cones) || 0;
-      }
-    }
-    const base = emptyOrderProgress(order.targetCones, order.targetKg);
-    const deliveredKgRounded = roundKg(deliveredKg);
-    const deliveredConesRounded = Math.round(deliveredCones);
-    return {
-      ...base,
-      toSendCones:
-        order.targetCones !== null && order.targetCones > 0
-          ? Math.max(0, order.targetCones - deliveredConesRounded)
-          : null,
-      toSendKg:
-        order.targetKg !== null && order.targetKg > 0
-          ? roundKg(Math.max(0, order.targetKg - deliveredKgRounded))
-          : null,
-      deliveredCones: deliveredConesRounded,
-      deliveredKg: deliveredKgRounded,
-    };
-  }
-
   function orderLinkedRecords(order: OrderRecord): OrderLinkedRecord[] {
-    const flow = getFlowAccess?.() ?? null;
-    const jobWork = flow
-      ? flow.orderLinkedJobWork(order.companyId, order.id)
-      : [];
+    const jobWork = getFlow().orderLinkedJobWork(order.companyId, order.id);
     const challans = registers
-      .listActiveRecords("challan", order.companyId)
+      .listActiveRecords(order.companyId)
       .filter(
         (row) =>
           row.challanType === "delivery" &&
           row.rows.some((line) => line.orderId === order.id),
       );
-    const out: OrderLinkedRecord[] = [
-      ...jobWork,
-      ...challans.map((row) => ({
-        kind: "challan" as const,
-        id: row.id,
-        number: row.challanNo,
-        date: row.date,
-        partyName: row.partyName,
-        netKg: row.totalNetKg,
-        cones: row.totalCones,
-        status: row.challanType,
-      })),
-    ];
+    const out = [...jobWork, ...challans.map(linkedRecord)];
     return out.sort(
       (a, b) =>
         b.date.localeCompare(a.date) || b.number.localeCompare(a.number),
@@ -370,30 +278,19 @@ export function devOrdersApi(
   }
 
   const orderView = (order: OrderRecord): OrderRecord => {
-    const progress = orderProgress(order);
+    const flow = getFlow();
+    const progress = flow.orderProgressFor(order);
     return {
       ...order,
       progress,
       stage: computeOrderRowStage(order.status, progress),
-      weightDiffKg: getOrderWeightDiffKg
-        ? getOrderWeightDiffKg(order.companyId, order.id)
-        : null,
+      weightDiffKg: flow.orderWeightDiffKg(order.companyId, order.id),
     };
   };
 
   const envelope = (order: OrderRecord) => ({
     order: orderView(order),
     linkedRecords: orderLinkedRecords(order),
-  });
-
-  const orderOption = (order: OrderRecord) => ({
-    id: order.id,
-    orderNo: order.orderNo,
-    partyId: order.partyId,
-    partyName: order.partyName,
-    denier: order.denier,
-    colorId: order.colorId,
-    colorName: order.colorName,
   });
 
   const presentNumbering = (
@@ -419,7 +316,7 @@ export function devOrdersApi(
     };
   };
 
-  const readOrders = (rawQuery: Record<string, string>, slim = false) => {
+  const readOrders = (rawQuery: Record<string, string | undefined>) => {
     const query = orderRegisterQuerySchema.safeParse(rawQuery);
     if (!query.success) return null;
     const {
@@ -525,9 +422,7 @@ export function devOrdersApi(
     const first = page[0];
     const last = page.at(-1);
     return {
-      orders: page.map((order) =>
-        slim ? orderOption(order) : orderView(order),
-      ),
+      orders: page.map((order) => orderView(order)),
       nextCursor:
         (reverse ? Boolean(last) : matching.length > 50 && Boolean(last)) &&
         last
@@ -539,7 +434,7 @@ export function devOrdersApi(
           : Boolean(beforeId && first)) && first
           ? makeCursor(first, "prev")
           : null,
-      ...(slim ? {} : { summary }),
+      summary,
     };
   };
 
@@ -599,12 +494,6 @@ export function devOrdersApi(
     return c.json(presentNumbering(company, today));
   });
 
-  app.get("/options", (c) => {
-    const result = readOrders(c.req.query(), true);
-    if (!result) return c.json({ error: "invalid_request" }, 400);
-    return c.json(result);
-  });
-
   app.get("/duplicate-check", (c) => {
     const company = c.req.query("company");
     const party = c.req.query("partyId");
@@ -638,14 +527,17 @@ export function devOrdersApi(
     const id = c.req.param("id");
     if (!z.uuid().safeParse(id).success || id !== id.toLowerCase())
       return c.json({ error: "invalid_request" }, 400);
-    const op = operations.get(id);
-    if (!op || op.expiresAt <= Date.now()) return c.json({ status: "unknown" });
-    return c.json({
-      status: "committed",
-      scope: ORDER_CREATE_OPERATION_SCOPE,
-      createdAt: op.createdAt,
-      result: op.result,
-    });
+    const found = saves.find(id);
+    return c.json(
+      found
+        ? {
+            status: "committed",
+            scope: found.scope,
+            createdAt: found.createdAt,
+            result: found.result,
+          }
+        : { status: "unknown" },
+    );
   });
 
   app.get("/:id", (c) => {
@@ -660,43 +552,21 @@ export function devOrdersApi(
   });
 
   app.post("/", async (c) => {
-    const id = c.req.header("x-operation-id");
-    const createdAt = c.req.header("x-operation-created-at");
-    if (
-      !id ||
-      !createdAt ||
-      !z.uuid().safeParse(id).success ||
-      id !== id.toLowerCase() ||
-      !Number.isFinite(Date.parse(createdAt)) ||
-      new Date(createdAt).toISOString() !== createdAt
-    )
-      return c.json({ error: "invalid_request" }, 400);
-    const time = Date.parse(createdAt);
-    const now = Date.now();
-    if (time < now - day || time > now + 60_000)
-      return c.json({ error: "operation_expired" }, 409);
-    const input = orderCreateInputSchema.safeParse(await c.req.json());
-    if (!input.success) return c.json({ error: "invalid_request" }, 400);
-    const payload = JSON.stringify(input.data);
-    const existing = operations.get(id);
-    if (existing && existing.expiresAt > now) {
-      if (existing.createdAt !== createdAt || existing.payload !== payload)
-        return c.json({ error: "operation_conflict" }, 409);
-      return c.json(existing.result, 201);
-    }
-    const created = createBatch(
-      input.data.companyId,
-      input.data.date,
-      input.data.orders,
+    const input = orderCreateInputSchema.safeParse(
+      await c.req.json().catch(() => null),
     );
-    if (!created) return c.json({ error: "invalid_request" }, 400);
-    const result = { orders: created.map((row) => orderView(row.order)) };
-    operations.set(id, {
-      createdAt,
-      payload,
-      result,
-      expiresAt: Math.max(time, now) + 30 * day,
-    });
+    if (!input.success) return c.json({ error: "invalid_request" }, 400);
+    const { companyId, date, orders: entries } = input.data;
+    const result = saves.once(
+      c.req.raw.headers,
+      ORDER_CREATE_OPERATION_SCOPE,
+      input.data,
+      () => {
+        const created = createBatch(companyId, date, entries);
+        if (!created) throw new RegisterError("invalid_request", 400);
+        return { orders: created.map((row) => orderView(row.order)) };
+      },
+    );
     return c.json(result, 201);
   });
 
@@ -770,17 +640,18 @@ export function devOrdersApi(
       Date.parse(deletedAt) > cutoff &&
       (company === undefined || order.companyId === company)
         ? [
-            {
-              entity: "order" as const,
-              id: order.id,
-              title: `${order.orderNo} · ${order.partyName}`,
-              description: `${[order.denier, order.colorName].filter(Boolean).join(" ")} · ordered ${fmtDay(order.date)}`,
-              companyName:
-                data.companies.find((company) => company.id === order.companyId)
-                  ?.name ?? null,
-              deletedAt,
-              purgeAt: new Date(Date.parse(deletedAt) + 30 * day).toISOString(),
-            },
+            binItem(
+              "order",
+              {
+                id: order.id,
+                deletedAt,
+                companyName:
+                  data.companies.find(({ id }) => id === order.companyId)
+                    ?.name ?? null,
+              },
+              `${order.orderNo} · ${order.partyName}`,
+              `${[order.denier, order.colorName].filter(Boolean).join(" ")} · ordered ${fmtDay(order.date)}`,
+            ),
           ]
         : [],
     );
@@ -841,8 +712,6 @@ export function devOrdersApi(
     app,
     recycleItems,
     restore,
-    orderProgress,
-    orderLinkedRecords,
     exportState,
     replaceState,
     findOrder: (id: string) => find(id)?.order ?? null,

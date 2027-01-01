@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type RefObject } from "react";
+import { Fragment, useEffect, useMemo, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/ui/components/ui/button";
 import { useTooltip } from "@/ui/components/ui/tooltip";
@@ -11,7 +11,7 @@ import {
   useBaseUiMenu,
   type BaseUiMenuModule,
 } from "@/ui/lib/lazy-menu";
-import type { RegisterAction } from "@/ui/components/register-card";
+import type { MenuPoint, RegisterAction } from "@/ui/components/register-card";
 
 // The wide menu chunk warms when this overlay chunk is preloaded on wide
 // layouts only; a phone never requests it because its branch renders the sheet.
@@ -87,6 +87,7 @@ function WideRegisterMenu({
   label,
   actions,
   anchorRef,
+  point,
   triggerId,
 }: {
   menu: BaseUiMenuModule["Menu"];
@@ -95,9 +96,17 @@ function WideRegisterMenu({
   label: string;
   actions: readonly RegisterAction[];
   anchorRef: RefObject<HTMLButtonElement | null>;
+  point: MenuPoint | null;
   triggerId: string;
 }) {
   const menuOpen = useDeferredOpen(open);
+  const pointAnchor = useMemo(
+    () =>
+      point && {
+        getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0),
+      },
+    [point],
+  );
   const dividerBefore = (index: number) =>
     index > 0 &&
     Boolean(actions[index].destructive) &&
@@ -120,10 +129,10 @@ function WideRegisterMenu({
     >
       <menu.Portal>
         <menu.Positioner
-          anchor={anchorRef}
+          anchor={pointAnchor ?? anchorRef}
           side="bottom"
-          align="end"
-          sideOffset={6}
+          align={point ? "start" : "end"}
+          sideOffset={point ? 0 : 6}
           collisionPadding={12}
           className="isolate z-(--z-popover)"
         >
@@ -162,6 +171,7 @@ export function RegisterMoreMenu({
   open,
   onOpenChange,
   anchorRef,
+  point,
   triggerId,
 }: {
   record: string;
@@ -169,6 +179,8 @@ export function RegisterMoreMenu({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchorRef: RefObject<HTMLButtonElement | null>;
+  /** Where a right-click asked for the menu, instead of at the button. */
+  point: MenuPoint | null;
   triggerId: string;
 }) {
   const phone = useFormFactor();
@@ -234,6 +246,7 @@ export function RegisterMoreMenu({
       label={label}
       actions={actions}
       anchorRef={anchorRef}
+      point={point}
       triggerId={triggerId}
     />
   );

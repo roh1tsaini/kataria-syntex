@@ -8,7 +8,7 @@ import {
 } from "@/ui/components/work-layer-skeleton";
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, SearchX, UserRoundX, Users } from "lucide-react";
+import { Plus, UserRoundX, Users } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -39,7 +39,6 @@ import {
   RegisterRowsSkeleton,
   registerTableStyle,
 } from "@/ui/components/register-loading";
-import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -49,6 +48,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { UserDetailsPage } from "@/ui/components/users/user-details";
 import { UserFormPage } from "@/ui/components/users/user-form";
 import { useUserActions } from "@/ui/components/users/use-user-actions";
@@ -307,27 +307,30 @@ export function UsersPage() {
                       title="User"
                       onBack={back}
                     >
-                      <Empty>
-                        <EmptyHeader>
-                          <EmptyMedia variant="icon">
-                            {query.isError ? (
-                              <SearchX aria-hidden />
-                            ) : (
+                      {query.isError ? (
+                        <LoadErrorNotice
+                          message={friendlyError(
+                            query.error,
+                            "Could not load this user.",
+                          )}
+                          busy={query.isFetching}
+                          onRetry={() => void query.refetch()}
+                        />
+                      ) : (
+                        <Empty>
+                          <EmptyHeader>
+                            <EmptyMedia variant="icon">
                               <UserRoundX aria-hidden />
-                            )}
-                          </EmptyMedia>
-                          <EmptyTitle>
-                            {query.isError
-                              ? "Could not load this user"
-                              : "User not found"}
-                          </EmptyTitle>
-                        </EmptyHeader>
-                        <EmptyContent>
-                          <Button variant="outline" onClick={back}>
-                            Back to users
-                          </Button>
-                        </EmptyContent>
-                      </Empty>
+                            </EmptyMedia>
+                            <EmptyTitle>User not found</EmptyTitle>
+                          </EmptyHeader>
+                          <EmptyContent>
+                            <Button variant="outline" onClick={back}>
+                              Back to users
+                            </Button>
+                          </EmptyContent>
+                        </Empty>
+                      )}
                     </WorkPage>
                   )
                 ) : layer.kind === "view" ? (
@@ -350,7 +353,6 @@ export function UsersPage() {
           <PageHeader title="Users" action={wide ? undefined : addAction} />
           <section className="register-section">
             <RegisterToolbar
-              srOnlyTitle
               title="Users"
               loading={!query.data && !query.isError}
               error={query.isError && !query.data}
@@ -372,20 +374,14 @@ export function UsersPage() {
             <RegisterCard>
               {query.isError && !query.data ? (
                 <div className="m-3 md:m-4">
-                  <ScreenNotice
-                    tone="error"
-                    action={
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void query.refetch()}
-                      >
-                        Try again
-                      </Button>
-                    }
-                  >
-                    {friendlyError(query.error, "Could not load the users.")}
-                  </ScreenNotice>
+                  <LoadErrorNotice
+                    message={friendlyError(
+                      query.error,
+                      "Could not load the users.",
+                    )}
+                    busy={query.isFetching}
+                    onRetry={() => void query.refetch()}
+                  />
                 </div>
               ) : !query.data ? (
                 <RegisterRowsSkeleton

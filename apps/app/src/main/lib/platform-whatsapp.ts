@@ -21,8 +21,6 @@ import type {
   WhatsAppTabPresentation,
 } from "../../../electron/whatsapp/types";
 
-// ── Desktop WhatsApp sharing (spec.md "Desktop: WhatsApp sharing") ──────────
-
 /** The WhatsApp tab's geometry contract lives with the Electron host; pages
  *  import it from here so no shell detail leaks past this module. */
 export type {

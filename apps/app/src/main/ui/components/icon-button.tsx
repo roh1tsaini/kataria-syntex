@@ -21,12 +21,9 @@ const CIRCLE_SURFACE = {
 
 type CircleButtonProps = Omit<
   ButtonPrimitive.Props,
-  "children" | "aria-label"
+  "children" | "aria-label" | "title"
 > & {
-  /**
-   * Accessible name. It is also the styled tooltip label; a caller that
-   * passes its own `title` keeps the browser's tooltip instead.
-   */
+  /** Accessible name and tooltip. */
   label: string;
   surface?: CircleSurface;
 };
@@ -35,20 +32,16 @@ type CircleButtonProps = Omit<
 export function BackButton({
   label,
   surface = "page",
-  title,
   ...props
 }: CircleButtonProps) {
   const family = CIRCLE_SURFACE[surface];
-  // The styled label replaces the browser's own tooltip, so the native
-  // `title` is only kept for a caller that writes its own one.
-  const tooltip = useTooltip(title === undefined ? label : null);
+  const tooltip = useTooltip(label);
   return (
     <Button
       variant={family.variant}
       size={family.size}
       shape="circle"
       aria-label={label}
-      title={title}
       data-circle-surface={surface}
       {...tooltip}
       {...props}
@@ -66,18 +59,16 @@ export function BackButton({
 export function CloseButton({
   label = "Close",
   surface = "overlay",
-  title,
   ...props
 }: Omit<CircleButtonProps, "label"> & { label?: string }) {
   const family = CIRCLE_SURFACE[surface];
-  const tooltip = useTooltip(title === undefined ? label : null);
+  const tooltip = useTooltip(label);
   return (
     <Button
       variant={family.variant}
       size={family.size}
       shape="circle"
       aria-label={label}
-      title={title}
       data-circle-surface={surface}
       {...tooltip}
       {...props}
@@ -95,7 +86,7 @@ export function CloseButton({
 export function ViewSizeButton({
   expanded,
   ...props
-}: Omit<CircleButtonProps, "label" | "surface" | "title"> & {
+}: Omit<CircleButtonProps, "label" | "surface"> & {
   expanded: boolean;
 }) {
   const label = expanded ? "Collapse to window" : "Expand to full page";

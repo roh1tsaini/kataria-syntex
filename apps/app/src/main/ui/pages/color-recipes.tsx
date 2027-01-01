@@ -7,10 +7,9 @@ import {
   useRef,
   useSyncExternalStore,
   type CSSProperties,
-  type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Palette, PencilLine, Plus, SearchX, Trash } from "lucide-react";
+import { Palette, PencilLine, Plus, Trash } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -50,21 +49,13 @@ import { RegisterCard } from "@/ui/components/register-chrome";
 import {
   RegisterNoMatches,
   RegisterToolbar,
-  useRegisterReveal,
-  useRegisterRevealEnd,
   useRegisterWindow,
   type RegisterSortOption,
+  RegisterError,
+  RegisterEmpty,
 } from "@/ui/components/register-controls";
 import { ColorRecipeGridSkeleton } from "@/ui/components/register-loading";
-import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 import { WorkPage } from "@/ui/components/work-page";
 import {
@@ -83,6 +74,7 @@ import {
   useWorkLayers,
   WORK_LAYER_PARAM,
 } from "@/ui/lib/work-layers";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import "@/ui/styles/color-recipes.css";
 
 type RecipeLayer = { kind: "new" } | { kind: "view" | "edit"; id: string };
@@ -230,7 +222,6 @@ const ColorRecipeGrid = memo(function ColorRecipeGrid({
   windowKey,
   onOpen,
   actionsFor,
-  footer,
 }: {
   records: readonly ColorRecipeRecord[];
   view: ColorRecipeView;
@@ -238,7 +229,6 @@ const ColorRecipeGrid = memo(function ColorRecipeGrid({
   windowKey: string;
   onOpen: (record: ColorRecipeRecord) => void;
   actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
-  footer: ReactNode;
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const rowColumns = view === "list" ? 1 : columns;
@@ -250,54 +240,51 @@ const ColorRecipeGrid = memo(function ColorRecipeGrid({
     rows,
     listRef,
     recipeRowEstimate(view, columns),
-    { enabled: true, anchorIsList: true, windowKey },
+    { windowKey },
   );
   const items = gridWindow.getVirtualItems();
   const height = gridWindow.getTotalSize();
   return (
-    <>
-      <div
-        ref={listRef}
-        className="color-recipe-grid register-virtual-list"
-        data-view={view}
-        role="list"
-        aria-label="Color recipes"
-        style={{ height }}
-      >
-        {items.map((virtualRow) => {
-          const row = rows[virtualRow.index];
-          if (!row) return null;
-          return (
-            <div
-              key={row.id}
-              className="color-recipe-grid-row"
-              role="none"
-              data-index={virtualRow.index}
-              data-last={
-                virtualRow.index === rows.length - 1 ? "true" : undefined
-              }
-              ref={gridWindow.measureElement}
-              style={
-                {
-                  transform: `translateY(${virtualRow.start}px)`,
-                  "--color-recipe-columns": rowColumns,
-                } as CSSProperties
-              }
-            >
-              {row.records.map((record) => (
-                <ColorRecipeTile
-                  key={record.id}
-                  record={record}
-                  onOpen={onOpen}
-                  actionsFor={actionsFor}
-                />
-              ))}
-            </div>
-          );
-        })}
-      </div>
-      {footer}
-    </>
+    <div
+      ref={listRef}
+      className="color-recipe-grid register-virtual-list"
+      data-view={view}
+      role="list"
+      aria-label="Color recipes"
+      style={{ height }}
+    >
+      {items.map((virtualRow) => {
+        const row = rows[virtualRow.index];
+        if (!row) return null;
+        return (
+          <div
+            key={row.id}
+            className="color-recipe-grid-row"
+            role="none"
+            data-index={virtualRow.index}
+            data-last={
+              virtualRow.index === rows.length - 1 ? "true" : undefined
+            }
+            ref={gridWindow.measureElement}
+            style={
+              {
+                transform: `translateY(${virtualRow.start}px)`,
+                "--color-recipe-columns": rowColumns,
+              } as CSSProperties
+            }
+          >
+            {row.records.map((record) => (
+              <ColorRecipeTile
+                key={record.id}
+                record={record}
+                onOpen={onOpen}
+                actionsFor={actionsFor}
+              />
+            ))}
+          </div>
+        );
+      })}
+    </div>
   );
 });
 
@@ -362,8 +349,6 @@ export function ColorRecipesPage() {
     () => JSON.stringify([account, deferredSearch, sort]),
     [account, deferredSearch, sort],
   );
-  const reveal = useRegisterReveal(filtered, viewKey, "cards");
-  const revealEnd = useRegisterRevealEnd(reveal);
   const gridKey = `${viewKey}|${view}|${columns}`;
 
   const [params, setParams] = useLiveSearchParams();
@@ -510,27 +495,23 @@ export function ColorRecipesPage() {
                     title="Color recipe"
                     onBack={back}
                   >
-                    <Empty>
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          {recipesQuery.isError ? (
-                            <SearchX aria-hidden />
-                          ) : (
-                            <Palette aria-hidden />
-                          )}
-                        </EmptyMedia>
-                        <EmptyTitle>
-                          {recipesQuery.isError
-                            ? "Could not load this color recipe"
-                            : "Color recipe not found"}
-                        </EmptyTitle>
-                      </EmptyHeader>
-                      <EmptyContent>
+                    {recipesQuery.isError ? (
+                      <LoadErrorNotice
+                        message="Could not load this color recipe."
+                        busy={recipesQuery.isFetching}
+                        onRetry={() => void recipesQuery.refetch()}
+                      />
+                    ) : (
+                      <RegisterEmpty
+                        icon={Palette}
+                        title="Color recipe not found"
+                        description="It was deleted, or the link is old."
+                      >
                         <Button variant="outline" onClick={back}>
                           Back to color recipes
                         </Button>
-                      </EmptyContent>
-                    </Empty>
+                      </RegisterEmpty>
+                    )}
                   </WorkPage>
                 )
               ) : layer.kind === "view" ? (
@@ -561,7 +542,6 @@ export function ColorRecipesPage() {
 
           <section className="register-section">
             <RegisterToolbar
-              srOnlyTitle
               title="Color recipes"
               loading={loading && !failed}
               error={failed}
@@ -574,8 +554,6 @@ export function ColorRecipesPage() {
               sort={sort}
               sortOptions={SORTS}
               onSortChange={setSort}
-              filters={[]}
-              onClearFilters={() => undefined}
               onClearAll={() => setSearch("")}
               viewControl={
                 <ColorRecipeViewControl value={view} onChange={setView} />
@@ -593,23 +571,11 @@ export function ColorRecipesPage() {
 
             <RegisterCard>
               {failed ? (
-                <div className="m-3 md:m-4">
-                  <ScreenNotice
-                    tone="error"
-                    action={
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void recipesQuery.refetch()}
-                      >
-                        Try again
-                      </Button>
-                    }
-                  >
-                    Could not load saved color recipes. Check the connection and
-                    try again.
-                  </ScreenNotice>
-                </div>
+                <RegisterError
+                  message="Could not load color recipes. Check your connection and try again."
+                  busy={recipesQuery.isFetching}
+                  onRetry={() => void recipesQuery.refetch()}
+                />
               ) : loading ? (
                 <ColorRecipeGridSkeleton
                   view={view}
@@ -617,25 +583,17 @@ export function ColorRecipesPage() {
                   label="Loading color recipes…"
                 />
               ) : items.length === 0 ? (
-                <Empty className="register-empty">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <Palette aria-hidden />
-                    </EmptyMedia>
-                    <EmptyTitle>No color recipes yet</EmptyTitle>
-                  </EmptyHeader>
-                </Empty>
+                <RegisterEmpty icon={Palette} title="No color recipes yet" />
               ) : filtered.length === 0 ? (
                 <RegisterNoMatches onClear={() => setSearch("")} />
               ) : (
                 <ColorRecipeGrid
-                  records={reveal.rows}
+                  records={filtered}
                   view={view}
                   columns={columns}
                   windowKey={gridKey}
                   onOpen={openView}
                   actionsFor={actionsFor}
-                  footer={revealEnd}
                 />
               )}
             </RegisterCard>

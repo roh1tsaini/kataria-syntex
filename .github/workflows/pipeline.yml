@@ -5,17 +5,9 @@ name: Pipeline
 # gate -> deploy-web
 # [gate, desktop, android] -> publish-releases -> deploy-app
 #
-# The plan job reads the changed paths and decides which lanes run, so a push
-# that only touches the website never waits for Android, and a pull request
-# skips deploys entirely. `gate` fails when a planned lane did not run or an
-# unplanned lane did, so routing can never hide a broken target. Packaging runs
-# beside the tests, but every deploy and publication keeps `gate` as an
-# ancestor: nothing reaches Cloudflare or R2 with a failed lane.
-# Routine main pushes deploy the app without publication; a version release
-# publishes a web bundle and desktop installers, and Android packaging runs
-# only for native Android changes, the initial release or explicit native
-# targets. A planned release deploys the app only after publication succeeds.
-# See DEPLOY.md Section 4.
+# The plan decides which lanes run, `gate` fails when a lane and the plan
+# disagree, and nothing reaches Cloudflare or R2 without it. Packaging runs
+# beside the tests. Rules: DEPLOY.md Section 4.
 
 on:
   workflow_dispatch:
@@ -92,7 +84,6 @@ jobs:
       upload_app_electron: ${{ steps.plan.outputs.upload_app_electron }}
       deploy_web: ${{ steps.plan.outputs.deploy_web }}
       deploy_app: ${{ steps.plan.outputs.deploy_app }}
-      is_release: ${{ steps.plan.outputs.is_release }}
       run_desktop: ${{ steps.plan.outputs.run_desktop }}
       run_android: ${{ steps.plan.outputs.run_android }}
       publish_releases: ${{ steps.plan.outputs.publish_releases }}
@@ -106,8 +97,9 @@ jobs:
       # Full history so the planner can diff a push or pull request against
       # its base commit. Zero is written as an integer: a `x && 0 || 1`
       # expression would fall through to 1 because 0 is falsy.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       # The planner is a plain script, so it runs without a dependency install.
@@ -149,7 +141,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # The full workspace install keeps root prettier, eslint and turbo
       # available; the unified Bun cache makes it a few seconds.
@@ -193,18 +187,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if compgen -G "scripts/ci/*.test.ts" >/dev/null; then
-            bun test scripts/ci
-          else
-            echo "No scripts/ci tests to run."
-          fi
+          bun test scripts/ci
           bunx eslint scripts
           bun scripts/ci/check-workflow-yaml.ts
 
       # The guard reads every tracked file, so it runs before the format steps
       # and fails the job when any file carries the em dash (U+2014).
       - name: Check text for the em dash character
-        shell: bash
         run: bun run check:text
 
       - name: Check repository formatting
@@ -228,7 +217,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -275,7 +266,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -303,7 +296,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -356,7 +351,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -483,7 +480,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -571,7 +570,9 @@ jobs:
             builder_args: --linux --arm64
             bundle_path: apps/app/release/*-arm64.AppImage
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Resolve packaging tool versions
         id: pkg_versions
@@ -643,7 +644,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Download shared app renderer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -675,10 +678,7 @@ jobs:
             exit 1
           fi
           echo "$ANDROID_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.p12"
-          # printf '%s' writes each value verbatim as a plain argument. An
-          # unquoted heredoc puts its text through shell expansion, where $,
-          # backticks and backslashes are special, so the properties file would
-          # depend on expansion order instead of being written as data.
+          # printf writes each value as data; a heredoc would expand it.
           {
             printf '%s\n' "storeFile=$RUNNER_TEMP/keystore.p12"
             printf '%s\n' "storePassword=$ANDROID_KEY_PASSWORD"
@@ -693,7 +693,7 @@ jobs:
           java-version: "21"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -743,48 +743,29 @@ jobs:
       - name: Build signed release APK
         working-directory: apps/android/android
         env:
-          APP_URL: ${{ vars.APP_URL }}
+          APP_ORIGIN: ${{ needs.plan.outputs.app_origin }}
           UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
           UPDATE_KEY_ID: ${{ vars.UPDATE_KEY_ID }}
         run: |
-          # APP_URL may carry a scheme, a port or a path (https://host:8443/x):
-          # the manifest's android:host placeholder and BuildConfig.APP_HOST
-          # (the origin the installer plugin will accept) both need the bare
-          # FQDN, so strip all three here. build.gradle rejects any APP_HOST
-          # containing a colon, slash or whitespace, and a scheme-carrying
-          # APP_HOST made every APK download fail the plugin's host check,
-          # locking stale clients behind the 426 dialog forever.
-          APP_HOST="${APP_URL#*://}"
+          # The manifest's host and the address the installer accepts are the
+          # bare name, without scheme or port.
+          APP_HOST="${APP_ORIGIN#https://}"
           APP_HOST="${APP_HOST%%:*}"
-          APP_HOST="${APP_HOST%%/*}"
           ./gradlew assembleRelease \
             -PAPP_HOST="$APP_HOST" \
             -PUPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY" \
             -PUPDATE_KEY_ID="$UPDATE_KEY_ID"
 
-      - name: Verify the release APK is signed
+      # An unsigned APK installs nowhere, so it fails here. The version comes
+      # from the APK itself: native Android has its own, and publish-releases
+      # writes it into the release manifest.
+      - name: Verify the release APK and write its version
         working-directory: apps/android/android
         run: |
           set -euo pipefail
-          # find -print -quit stops at the first match, so no pipe closes early
-          # on a producer and kills the step with SIGPIPE (exit 141) under
-          # pipefail. The empty check fails loudly when no APK was built.
           APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
           test -n "$APK" || { echo "::error::No release APK found under app/build/outputs/apk/release" >&2; exit 1; }
-          # Without keystore.properties assembleRelease emits an unsigned APK
-          # that installs nowhere. Fail here, before publish-releases can
-          # advertise it, instead of shipping a file every phone rejects.
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
-
-      # Read the native versionName and versionCode from the built APK itself.
-      # Native Android versions are independent of the app/web version, and
-      # publish-releases writes these values into the release manifest.
-      - name: Write Android release metadata
-        working-directory: apps/android/android
-        run: |
-          set -euo pipefail
-          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
-          test -n "$APK" || { echo "::error::No release APK found under app/build/outputs/apk/release" >&2; exit 1; }
           BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")
           VERSION_NAME=$(printf '%s\n' "$BADGING" | grep -o "versionName='[^']*'" | head -n 1 | cut -d"'" -f2)
           VERSION_CODE=$(printf '%s\n' "$BADGING" | grep -o "versionCode='[0-9]*'" | head -n 1 | tr -dc '0-9')
@@ -808,13 +789,10 @@ jobs:
 
   publish-releases:
     name: "Publish releases to R2"
-    # The only writer of release state. A release always publishes the web
-    # bundle and desktop installers; the APK is optional and required only
-    # when the plan selected the Android lane. Every planned packaging lane
-    # must succeed before publication starts. Routine pushes where the plan
-    # saw no new version skip this job; manual all/native runs publish.
+    # The only writer of release state. Every release has desktop installers; an
+    # APK only when the plan selected the Android lane.
     needs: [plan, gate, desktop, android]
-    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.publish_releases == 'true' && (needs.plan.outputs.run_desktop != 'true' || needs.desktop.result == 'success') && (needs.plan.outputs.run_android != 'true' || needs.android.result == 'success') }}
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.publish_releases == 'true' && needs.desktop.result == 'success' && (needs.plan.outputs.run_android != 'true' || needs.android.result == 'success') }}
     # Writers of release state take their own fixed group per ref: web-only
     # and native publications serialize here, and a queued publication must
     # never sit in the same group as `deploy-app`, because a later run's
@@ -825,15 +803,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
         with:
           workspace: "@kataria-syntex/threads"
 
-      # The publisher PUTs into this bucket. deploy-app ensures it too, but
-      # only after this job completes, so the two ensures never overlap.
       - name: Ensure R2 release bucket exists
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -841,7 +819,6 @@ jobs:
         run: bun scripts/ci/ensure-r2-bucket.ts
 
       - name: Download release installers only
-        if: ${{ needs.plan.outputs.run_desktop == 'true' || needs.plan.outputs.run_android == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: threads-installer-*
@@ -856,10 +833,6 @@ jobs:
           name: threads-renderer
           path: renderer
 
-      # latest.json is written last inside the script: a failed artifact,
-      # feed or signed-envelope check never moves it, and a cancel before the
-      # write leaves the previous release live. Once it is written the
-      # release is complete and prune is best effort.
       - name: Generate release info, signed web bundle and Electron feeds, publish to R2
         working-directory: apps/app
         env:
@@ -870,9 +843,7 @@ jobs:
           DIST_DIR: ${{ github.workspace }}/dist
           RENDERER_DIR: ${{ github.workspace }}/renderer
           RELEASES_ORIGIN: ${{ vars.APP_URL }}
-          PUBLISH_DESKTOP: ${{ needs.plan.outputs.run_desktop == 'true' && '1' || '0' }}
           PUBLISH_ANDROID: ${{ needs.plan.outputs.run_android == 'true' && '1' || '0' }}
-          MIN_NATIVE_VERSION_CODE: ${{ vars.MIN_NATIVE_VERSION_CODE }}
           ONLY_IF_VERSION_CHANGED: ${{ github.event_name == 'push' && '1' || '0' }}
           UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
           UPDATE_KEY_ID: ${{ vars.UPDATE_KEY_ID }}
@@ -895,7 +866,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -916,7 +889,6 @@ jobs:
       - name: Validate deploy environment
         shell: bash
         env:
-          APP_URL: ${{ vars.APP_URL }}
           APP_TURNSTILE_SITE_KEY: ${{ vars.APP_TURNSTILE_SITE_KEY }}
           APP_TURNSTILE_SECRET_KEY: ${{ secrets.APP_TURNSTILE_SECRET_KEY }}
           TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
@@ -927,19 +899,9 @@ jobs:
           DATABASE_URL: ${{ secrets.TIDB_DATABASE_URL }}
         run: |
           set -euo pipefail
-          [ -n "${APP_URL:-}" ] || { echo "::error::APP_URL is not set"; exit 1; }
           [ -n "${DATABASE_URL:-}" ] || { echo "::error::TIDB_DATABASE_URL secret is not set"; exit 1; }
           if [ -z "${APP_TURNSTILE_SITE_KEY:-}" ] || [ -z "${APP_TURNSTILE_SECRET_KEY:-}" ]; then
             echo "::warning::APP_TURNSTILE_SITE_KEY and APP_TURNSTILE_SECRET_KEY must both be set. Browser sign-in stays closed until both are set."
-          fi
-          case "$APP_URL" in
-            https://*) APP_ORIGIN="${APP_URL%/}" ;;
-            http://*) echo "::error::APP_URL must use HTTPS"; exit 1 ;;
-            *) APP_ORIGIN="https://${APP_URL%/}" ;;
-          esac
-          if [[ ! "$APP_ORIGIN" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
-            echo "::error::APP_URL must be an HTTPS origin or bare hostname" >&2
-            exit 1
           fi
           [ -n "${TELEGRAM_ADMIN_ID:-}" ] || { echo "::error::TELEGRAM_ADMIN_ID secret is not set (Settings > Secrets and variables > Actions > Secrets)"; exit 1; }
           [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,15}$ ]] && [ "$TELEGRAM_ADMIN_ID" -le 9007199254740991 ] || { echo "::error::TELEGRAM_ADMIN_ID must be a safe positive numeric Telegram user ID"; exit 1; }
@@ -959,12 +921,12 @@ jobs:
             exit 1
           fi
 
-      # Publication has already finished. Check the live floor directly rather
-      # than waiting ten minutes for a job that can no longer be running.
+      # A manual app deploy does not compare versions in the plan, so a floor
+      # above the live release would lock every installed app out.
       - name: Verify live release satisfies minAppVersion
         shell: bash
         env:
-          APP_URL: ${{ vars.APP_URL }}
+          APP_ORIGIN: ${{ needs.plan.outputs.app_origin }}
         run: |
           set -euo pipefail
           MIN=$(jq -r '.minAppVersion // "0.0"' apps/app/package.json)
@@ -972,8 +934,7 @@ jobs:
             echo "No minimum installable version is required."
             exit 0
           fi
-          APP_ORIGIN="https://${APP_URL#https://}"
-          MANIFEST="${APP_ORIGIN%/}/releases/app/android/latest.json"
+          MANIFEST="$APP_ORIGIN/releases/app/android/latest.json"
           MANIFEST_FILE="$RUNNER_TEMP/live-release.json"
           # Without --fail, curl still retries 5xx answers and reports the status.
           STATUS=$(curl -sS --retry 2 --retry-delay 3 --max-time 10 \
@@ -1000,13 +961,7 @@ jobs:
           fi
           echo "minAppVersion $MIN is satisfied by live release $LIVE."
 
-      # Auto-provisions the R2 release bucket (installers + update manifests,
-      # served at /releases/*) that the deployed worker binds. The API token
-      # needs "Workers R2 Storage Edit". A token without it fails here with
-      # Cloudflare's 403, loudly. publish-releases runs first when it runs and
-      # ensures the bucket itself; this copy covers routine pushes where
-      # publish is skipped. needs serializes the jobs, and the ensure script
-      # treats a duplicate create as success, so the loser never fails.
+      # The Worker binds the bucket, and a routine push skips publish-releases.
       - name: Ensure R2 release bucket exists
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -1087,14 +1042,10 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
-          APP_URL: ${{ vars.APP_URL }}
+          APP_ORIGIN: ${{ needs.plan.outputs.app_origin }}
         run: |
           set -euo pipefail
-          case "$APP_URL" in
-            https://*) APP_ORIGIN="${APP_URL%/}" ;;
-            *) APP_ORIGIN="https://${APP_URL%/}" ;;
-          esac
-          WEBHOOK_URL="${APP_ORIGIN}/api/telegram/webhook"
+          WEBHOOK_URL="$APP_ORIGIN/api/telegram/webhook"
           RESPONSE=$(curl -fsS --max-time 20 -X POST \
             "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
             -H 'Content-Type: application/json' \
@@ -1132,7 +1083,9 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Delete artifacts after all consumers finish
         if: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}

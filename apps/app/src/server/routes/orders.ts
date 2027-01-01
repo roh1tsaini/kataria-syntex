@@ -24,12 +24,11 @@ import { readScopedCursor, registerScope } from "../lib/register-read";
 import { getStockOperation, OperationError } from "../lib/stock-operation";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { readJson } from "../lib/validate";
-import { listOrderRows } from "../modules/job-work-flow";
 import {
   checkDuplicateOrders,
   getOrder,
   getOrderNumbering,
-  listOrderOptions,
+  listOrderRows,
   listOrders,
   OrderError,
 } from "../modules/orders";
@@ -56,33 +55,10 @@ const duplicateQuerySchema = object({
 });
 const revisionSchema = coerce.number().int().positive().safe();
 
-const emptyOrderRowSummary = (): OrderRowPage["summary"] => ({
-  total: 0,
-  count: 0,
-  activeCount: 0,
-  openTotal: 0,
-  toSendCount: 0,
-  atWorkerCount: 0,
-  readyCount: 0,
-  finishedCount: 0,
-  cancelledCount: 0,
-});
-
 export const ordersRoute = new Hono<AuthEnv>();
 ordersRoute.use("*", requireAuth);
 ordersRoute.onError((error, c) => {
-  if (
-    error instanceof OrderError &&
-    (error.status === 400 ||
-      error.status === 401 ||
-      error.status === 403 ||
-      error.status === 404 ||
-      error.status === 409 ||
-      error.status === 426 ||
-      error.status === 429 ||
-      error.status === 500 ||
-      error.status === 502)
-  )
+  if (error instanceof OrderError)
     return apiError(
       c,
       error.code,
@@ -145,26 +121,11 @@ ordersRoute.get(
     const scope = await registerScope(c.get("auth"), "orders:rows", criteria);
     const cursor = readScopedCursor(rawCursor, scope, orderRowCursorSchema);
     if (cursor === null) return apiError(c, "invalid_request", 400);
-    const page = await listOrderRows(getDb(c.env), criteria, scope, cursor);
     return c.json(
-      orderViewer ? page : { ...page, summary: emptyOrderRowSummary() },
+      await listOrderRows(getDb(c.env), criteria, scope, cursor, orderViewer),
     );
   },
 );
-ordersRoute.get("/options", requireView("orders"), async (c) => {
-  const query = orderRegisterQuerySchema.safeParse(c.req.query());
-  if (!query.success) return apiError(c, "invalid_request", 400);
-  const { company, party, beforeValue, ...rest } = query.data;
-  const cursorValue = orderRegisterCursorValue(rest.sort, beforeValue);
-  return c.json(
-    await listOrderOptions(getDb(c.env), {
-      companyId: company,
-      partyId: party,
-      beforeValue: cursorValue?.value,
-      ...rest,
-    }),
-  );
-});
 ordersRoute.get("/duplicate-check", requireView("orders"), async (c) => {
   const query = duplicateQuerySchema.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request", 400);

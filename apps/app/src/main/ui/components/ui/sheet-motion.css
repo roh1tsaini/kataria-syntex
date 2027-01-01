@@ -17,15 +17,7 @@
  */
 
 [data-sheet-surface] {
-  --sheet-travel: calc(
-    100% +
-      max(
-        var(--sheet-island-gap),
-        var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-      ) +
-      var(--sheet-keyboard-lift, 0px)
-  );
-  transform-origin: center bottom;
+  --sheet-travel: calc(100% + var(--island-rise));
 }
 
 /* Two attributes beat the shared overlay timing without depending on the
@@ -68,20 +60,4 @@
     [data-closed]
   ) {
   transform: translateY(var(--sheet-travel));
-}
-
-/* A height morph re-lays out the island every frame, so a scroller can flash
-   a transient scrollbar. Hide it for the glide only; scroll positions stay. */
-[data-sheet-surface][data-sheet-morphing="true"]
-  :is(.ui-field-sheet-scroll, .row-sheet-body, .ui-form-sheet-choice-scroll) {
-  scrollbar-width: none;
-}
-
-[data-sheet-surface][data-sheet-morphing="true"]
-  :is(
-    .ui-field-sheet-scroll,
-    .row-sheet-body,
-    .ui-form-sheet-choice-scroll
-  )::-webkit-scrollbar {
-  display: none;
 }

@@ -8,7 +8,11 @@ import {
 } from "../fixtures/sample-api";
 
 const json = (body: unknown) => ({
-  headers: { "Content-Type": "application/json" },
+  headers: {
+    "Content-Type": "application/json",
+    "X-Operation-Id": crypto.randomUUID(),
+    "X-Operation-Created-At": new Date().toISOString(),
+  },
   body: JSON.stringify(body),
 });
 
@@ -1143,14 +1147,6 @@ describe("job work flow end-to-end (test API)", () => {
 
   test("order rows page cleanly across boundaries with flat ids", async () => {
     const api = createSampleApi();
-    const json = (body: unknown) => ({
-      headers: {
-        "Content-Type": "application/json",
-        "X-Operation-Id": crypto.randomUUID(),
-        "X-Operation-Created-At": new Date().toISOString(),
-      },
-      body: JSON.stringify(body),
-    });
     const compId = "test-company";
     const partyId = "test-owner";
     const batch = Array.from({ length: 52 }, (_, i) => ({

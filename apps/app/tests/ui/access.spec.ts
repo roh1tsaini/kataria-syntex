@@ -94,7 +94,7 @@ test.describe("staff who may only view Orders", () => {
     await expect(
       page
         .getByRole("list", { name: "Orders" })
-        .or(page.getByRole("table", { name: "Orders" })),
+        .or(page.getByRole("region", { name: "Orders" })),
     ).toBeVisible();
     await expect(
       page.getByRole("columnheader", { name: "Actions" }),

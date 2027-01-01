@@ -574,7 +574,7 @@ class InstallerPlugin : Plugin() {
             if (!verifySha256(partial, expectedSha)) {
                 throw InstallerFailure(CODE_INTEGRITY_FAILED)
             }
-            val stagedVersion = apkVersionName(partial)
+            val stagedVersion = ownApkVersion(partial)
             synchronized(stagingLock) {
                 // rename replaces the previous release in one step on the
                 // Android filesystem; if it refuses, drop the old file once
@@ -595,7 +595,7 @@ class InstallerPlugin : Plugin() {
                 // is the verified release before handing it on.
                 try {
                     marker.writeText(
-                        listOf(stagedVersion.orEmpty(), expectedSha, written.toString())
+                        listOf(stagedVersion, expectedSha, written.toString())
                             .joinToString("\n"),
                     )
                 } catch (e: IOException) {
@@ -799,20 +799,16 @@ class InstallerPlugin : Plugin() {
     }
 
     /**
-     * Version name inside a downloaded APK. Used only for cleanup, so a parse
-     * failure is not fatal - without a marker the file is simply kept.
+     * The version inside a downloaded APK, which must be this very app. Android
+     * demands the same signing key only when it replaces an installed app: an
+     * APK under another name would install beside this one with any key.
      */
-    @Suppress("DEPRECATION")
-    private fun apkVersionName(apk: File): String? {
-        return try {
-            context.packageManager
-                .getPackageArchiveInfo(apk.absolutePath, 0)
-                ?.versionName
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-        } catch (_: Exception) {
-            null
+    private fun ownApkVersion(apk: File): String {
+        val info = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+        if (info == null || info.packageName != context.packageName) {
+            throw InstallerFailure(CODE_INTEGRITY_FAILED)
         }
+        return info.versionName?.trim().orEmpty()
     }
 
     private fun emitProgress(bytes: Long, total: Long) {

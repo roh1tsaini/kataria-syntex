@@ -1,13 +1,7 @@
 # Deployment and maintenance
 
-## Scope
-
-- Owns setup, CI, release publication, signing and backups.
-- Hosting policy and free budget: [AGENTS.md](AGENTS.md) Section 4.2.
-- Version bump rules: [AGENTS.md](AGENTS.md) Section 4.0.1.
-- Approval and secret-file rules: [AGENTS.md](AGENTS.md) Sections 4.1 and 5.
-- Website bindings: [APP.md](apps/web/APP.md) Section 8.
-- Rebuild gate: confirmed rules in [spec.md](apps/app/spec.md) are the contract. Deployment, provisioning and live migration stay paused until authorized and the open auth and Telegram control launch checks are reviewed.
+- Setup, secrets, CI, releases, signing and backups. Hosting policy and budget: [AGENTS.md](AGENTS.md) Section 4.2. Version numbers: Section 4.0.1. Website bindings: [APP.md](apps/web/APP.md) Section 8.
+- Provisioning, live migrations and live launch checks wait for Rohit's go-ahead. What is still open: [backlog.md](apps/app/backlog.md#tidb-launch-work).
 
 ## 1. Cloudflare access
 
@@ -34,18 +28,11 @@
 
 ### App sign-in Turnstile
 
-Browser login and wide QR start on the app origin use their own Turnstile widget, separate from the website widget above; website keys do not work for the app host. Sign-in behavior: [spec.md](apps/app/spec.md#sign-in-otp-and-anti-abuse-security).
+Browser sign-in and the PC's QR code use a second widget of their own; website keys do not work for the app host. Rules: [spec.md](apps/app/spec.md#sign-in-otp-and-anti-abuse-security).
 
-- GitHub Actions variable `APP_TURNSTILE_SITE_KEY` reaches the app Worker as the `TURNSTILE_SITE_KEY` var, and GitHub Actions secret `APP_TURNSTILE_SECRET_KEY` reaches it as the `TURNSTILE_SECRET_KEY` secret.
-- Deploy injects both bindings only when both values are non-empty, and the deploy run warns while either is unset.
-- Website Turnstile settings remain separate: repository variable `TURNSTILE_SITE_KEY` and the website Worker `TURNSTILE_SECRET_KEY` secret (Website inquiry security above).
-
-Quick setup:
-
-1. In the Cloudflare dashboard, open **Turnstile** and add a widget for the app origin. Copy its site key and secret key.
-2. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and add the variable `APP_TURNSTILE_SITE_KEY` with the site key.
-3. Under **Settings > Secrets and variables > Actions > Secrets**, add the secret `APP_TURNSTILE_SECRET_KEY` with the secret key.
-4. Push to `main`; the deploy run picks up both values and warns while either is missing.
+1. In the Cloudflare dashboard, open **Turnstile** and add a widget for the app origin.
+2. In GitHub, add its site key as the variable `APP_TURNSTILE_SITE_KEY` and its secret key as the secret `APP_TURNSTILE_SECRET_KEY`.
+3. Push to `main`. Deploy hands both to the app Worker as `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`, and warns while either is missing: browser sign-in stays closed until both are set.
 
 ## 2. Origins
 
@@ -55,7 +42,6 @@ Quick setup:
 - CI normalizes `APP_URL` to HTTPS and passes its bare host to Android Gradle as `APP_HOST`. A malformed `APP_HOST` fails the build.
 - AI apps connect to the same origin: `/mcp`, `/oauth/*` and `/.well-known/oauth-*` run the Worker first ([wrangler.jsonc](apps/app/wrangler.jsonc)). They need no new secret or paid service: `TOTP_ENCRYPTION_KEY` signs what they use, so replacing it ends unused codes and makes every AI app register again.
 - Native builds bake the API origin into the shared renderer as `VITE_API_URL`; Electron main/preload builds also bake `APP_URL` into `KC_API_ORIGIN`.
-- Android deep links and installer downloads use that host.
 - Website origin resolution: [APP.md](apps/web/APP.md) Section 8.
 
 ## 3. Telegram and OTP setup
@@ -80,57 +66,45 @@ Quick setup:
 - Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it invalidates active sign-in and QR admission tickets and waiting created codes; users request or are given a fresh code.
 - Telegram turns a group into a supergroup when some settings change (for example making history visible to new members), and the chat ID changes. Update `TELEGRAM_GROUP_ID` and deploy again; until then the group has no control and receives no codes.
 - Store local Worker credentials in `apps/app/.dev.vars`, outside version control.
-- Behavior: [sign-in, OTP and anti-abuse security](apps/app/spec.md#sign-in-otp-and-anti-abuse-security), [QR code sign-in](apps/app/spec.md#qr-code-sign-in) and [People, access and Telegram control](apps/app/spec.md#people-access-and-telegram-control).
-- Never copy sign-in codes into deployment or diagnostic logs.
-- Pre-rollout checks: verify developer codes reaching only the private chat; staff and admin codes reaching the group, or the private chat when no group is set; group commands from a member posting as themselves and the refusal of anonymous posts; Turnstile on plain-browser login and wide QR start; request and claim of an 8-character code and of a created code; the 16-character QR code with 10-minute expiry, signed ticket and last-4-character confirmation; blocked and revoked rejection; persistent sign-in; and single-use 5-minute Telegram confirmations.
+- Never copy a sign-in code into a deployment or diagnostic log.
+- Rules: [sign-in](apps/app/spec.md#sign-in-otp-and-anti-abuse-security), [QR sign-in](apps/app/spec.md#qr-code-sign-in) and [people and Telegram](apps/app/spec.md#people-access-and-telegram-control). Checks before launch: [backlog.md](apps/app/backlog.md#tidb-launch-work).
 
 ## 4. Pipeline
 
-- Workflow: `.github/workflows/pipeline.yml`.
-- A push to `main` is compared with the last push whose run succeeded, so work from a failed run is tested, deployed and published by the next push.
-- `scripts/ci/plan-pipeline.ts` decides every lane from the event and the changed paths. It runs on the pinned Bun with no dependency install, writes the `plan` job outputs and appends the plan summary to the run.
-- Authorized pushes to `main` deploy through the pipeline. Pull request runs execute the same validation lanes without publishing.
+[pipeline.yml](.github/workflows/pipeline.yml) runs on every push to `main`, every pull request and by hand. [plan-pipeline.ts](scripts/ci/plan-pipeline.ts) reads the changed files and decides which jobs run.
 
-| Job                 | Dependency                               | Work                                                                                                 |
-| ------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `plan`              | Checkout with full git history           | Resolve changed paths, versions, cache keys and the live release into lane flags                     |
-| `checks`            | `plan`                                   | Typecheck and lint affected packages, lint `packages`, check hook scripts, CI scripts and formatting |
-| `web-ci`            | `plan`                                   | Build the website static export, run its tests and keep the export for the deploy                    |
-| `app-tests`         | `plan`                                   | Unit, API and database contracts with coverage                                                       |
-| `app-build`         | `plan`                                   | Build the shared renderer and, when releasing, the Electron bundles                                  |
-| `browser`           | `plan`                                   | Ten concurrent Playwright shards covering all three viewports                                        |
-| `gate`              | All validation lanes                     | Fail unless every planned lane succeeded and every unplanned lane was skipped; write the run summary |
-| `deploy-web`        | `gate`                                   | Download the tested export, ensure the inquiry DB, migrate, deploy the Worker                        |
-| `desktop`           | `app-build`, planned release             | Five concurrent installer targets from the shared renderer and Electron bundles                      |
-| `android`           | `app-build`, planned native release      | Sync the shared renderer, sign the APK, verify its signature and record its native version metadata  |
-| `publish-releases`  | `gate`, planned desktop and Android jobs | Publish the signed web bundle, installers, feeds and manifest to R2                                  |
-| `deploy-app`        | `gate`, publication finished or skipped  | Check the version floor, set Worker secrets, migrate TiDB, deploy the Worker, register the webhook   |
-| `cleanup-artifacts` | All artifact consumers                   | Delete a successful run's handoff artifacts; keep the latest 5 runs and the last successful push run |
+```mermaid
+flowchart LR
+  plan --> checks & web-ci & app-tests & app-build & browser
+  checks & web-ci & app-tests & app-build & browser --> gate
+  app-build --> desktop & android
+  gate --> deploy-web
+  gate & desktop & android --> publish-releases --> deploy-app
+```
 
-- Pushes that change only Markdown, `design-compare/`, `apps/web/design-compare/`, `.gitignore`, `.gitattributes` or `LICENSE` start no run. Pull requests keep every path so the required `gate` check always resolves. `scripts/ci/plan-pipeline.test.ts` fails when that trigger list and the planner's ignored paths disagree, so neither side can drift.
-- A push runs only the lanes its paths reach: `apps/web` builds and deploys the website, app and shared-package changes run the app lanes, and dependency or lockfile changes run everything. `turbo_filters` carries the matching Turbo filters for `checks`.
-- `checks` also lints `packages` (no Turbo scripts live there), checks the hook scripts with `sh -n`, runs the `scripts/ci` tests, lints them, rejects the em dash (U+2014) with `bun run check:text`, parses every workflow and action definition with `scripts/ci/check-workflow-yaml.ts` (it reads the directories, so a new definition is covered without editing a list), and format-checks the changed files with `scripts/ci/format-changed.ts` unless the plan asks for a full repository format check.
-- Validation lanes run concurrently after `plan`. `gate` compares each lane's planned state with its result: a planned lane that did not succeed, or an unplanned lane that ran, fails the run. Keep `gate`'s check name unchanged for branch protection.
-- Concurrency has two layers. Pushes to `main` share one group and run one at a time, in order, so an older run never goes live over a newer one and no two runs package the same version. Only the newest push waits, and its plan covers every push it replaced. Manual runs keep their own group, and each pull request cancels its superseded runs. Live writes then serialize on fixed per-ref groups with `cancel-in-progress: false`: `deploy-web-*`, `release-publish-*` and `deploy-app-*`. `publish-releases` and `deploy-app` deliberately hold separate groups, so a later run's deploy can never evict a queued publication; inside one run, `needs` still orders publication strictly before the deploy.
-- `.github/actions/setup-workspace/action.yml` centralizes pinned Bun setup, frozen installs (`HUSKY=0`) and one content-addressed package cache keyed by platform and lockfile (on Windows it sits on the faster checkout drive); `node_modules` is never cached.
-- `.github/actions/setup-playwright/action.yml` caches `~/.cache/ms-playwright` by the pinned `@playwright/test` version and installs only the shared libraries the runner image lacks.
-- Caches follow what each lane actually writes. `checks` restores a `.turbo` cache whose key is a tree hash of every workspace from the plan. `web-ci` caches `apps/web/.next/cache`. `setup-playwright` caches `~/.cache/ms-playwright`. `desktop` caches the Electron toolchains and `android` caches Gradle and the Android SDK components. `app-build` runs the workspace Vite build directly and caches nothing.
-- Desktop and Android packaging starts after `app-build`, beside the tests, and `publish-releases` waits for both packaging and `gate`. A failed run keeps its handoff artifacts for a day, so **Re-run failed jobs** repeats only what failed.
-- `web-ci` and `app-build` build once and upload `ks-web-out`, `threads-renderer` and `threads-electron`; the deploy jobs download those artifacts and never rebuild.
-- `threads-renderer` is built once with the normalized API origin and reused by the desktop matrix, the Android APK and the deployed app Worker. `threads-electron` is compiled once and reused across the desktop matrix.
-- `deploy-web` runs after `gate`, applies D1 migrations and deploys the Worker with `bunx wrangler deploy` from the downloaded export.
-- Each browser shard uses three workers and the built Dev mode bundle that `apps/app/tests/ui/serve.ts` serves. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation.
-- Test artifacts retain for 1 day, including failed PRs. `threads-test-results-unit` contains coverage and JUnit results. Each `threads-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `threads-test-results` prefix until expiry or run-history cleanup.
-- Desktop packaging runs on a planned release and matching manual dispatch targets, not routine pushes or PRs. Android packaging runs only for a release that changes `apps/android/`, the initial release (live manifest returns 404) or explicit `native` and `all` targets; an ordinary app/UI version release publishes its web bundle and desktop installers without forcing an APK. Publication downloads `threads-installer-*` installers when desktop or Android ran and `threads-renderer` for the web bundle.
-- A planned release deploys the app Worker only after successful `publish-releases`. A routine push deploys it with publication skipped. A failed release or publication never deploys a newer app Worker.
-- Before app migration and deployment, `deploy-app` checks that the live manifest satisfies `minAppVersion` (cache bypassed, two transient-error retries, passes when no release exists yet, fails on invalid or insufficient version).
-- `deploy-app` writes the four Worker secrets in one `wrangler secret bulk` call built by `jq` in the pipeline, so no secret reaches a log line or a file on disk.
-- Only `publish-releases` writes R2 release state. Order: upload versioned immutable artifacts (web bundle zip, APK and desktop installers), run artifact smoke checks (stored sizes and GET SHA-256 for the zip and APK), upload Electron feeds and run feed smoke checks, upload the signed web-bundle envelope and verify its signature and payload with `UPDATE_PUBLIC_KEY`, write `latest.json` (activates release), prune old objects (best effort). A failed check leaves the previous manifest live; failures during activation restore the previous feeds, signed envelope and manifest. Windows apps download only changed blocks, so retention keeps the block maps of the latest 60 Windows versions. It also keeps the active signed envelope, its referenced bundle, and every artifact referenced by the active manifest (including a carried-forward APK or desktop build) and their blockmaps.
-- `release-publish-*` serializes web-only and native publication so one release cannot overwrite another's metadata or retention; `deploy-app-*` holds a separate fixed group ordered after publication by `needs`.
-- Jobs have explicit timeouts. Temporary handoff artifacts retain for 1 day as a cleanup fallback; R2 remains release distribution.
-- Planned release safeguards:
-  - R2 budget: verify account-wide free allowance headroom, bound publication storage/operations (including release overlap and failed-upload cleanup) and refuse over-budget publication while preserving the last working release. Evidence and allowances: [S16](SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance).
-  - Signed update metadata: keep signing access separate from R2 credentials and reject invalid releases before activation. Setup: Update signing below. Requirements: [backlog.md](apps/app/backlog.md).
+| Job                 | Runs for                            | Work                                                                                         |
+| ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| `plan`              | Every run                           | Changed paths, versions, cache keys and the live release                                     |
+| `checks`            | Any code or Markdown                | Typecheck, lint, formatting, text guard, hook and CI scripts, native lock                    |
+| `web-ci`            | Website and shared packages         | Build the static export and test it                                                          |
+| `app-tests`         | App and shared packages             | Unit, API and database contracts with coverage                                               |
+| `app-build`         | App code                            | One renderer for web, desktop and Android, plus the Electron bundles                         |
+| `browser`           | App screens                         | Ten Playwright shards over all three viewports; a pass on retry fails                        |
+| `gate`              | Every run                           | Fails when a planned job did not pass or an unplanned one ran                                |
+| `deploy-web`        | Website changes on `main`           | Inquiry database, its migrations, the website Worker                                         |
+| `desktop`           | A release                           | Five installers                                                                              |
+| `android`           | A release with native changes       | Sign the APK, verify it and read its version                                                 |
+| `publish-releases`  | A release                           | The only writer of release files on R2                                                       |
+| `deploy-app`        | App changes on `main`               | Check settings and the version floor, secrets, TiDB migrations, app Worker, Telegram webhook |
+| `cleanup-artifacts` | Runs that passed files between jobs | Delete a successful run's files; keep the latest 5 runs and the last successful push         |
+
+- **What a push covers:** everything since the last push whose run succeeded, so work from a failed run is picked up by the next push. An unknown base runs everything.
+- **No run at all:** a push of only Markdown, scratch folders, `.gitignore`, `.gitattributes` or `LICENSE`. Pull requests always run, because the required `gate` check must answer; keep its name.
+- **Order:** pushes to `main` run one at a time and only the newest waits. Each live write also holds its own lock: `deploy-web-*`, `release-publish-*` and `deploy-app-*`. Publication and deploy keep separate locks, so a later deploy cannot push out a waiting publication.
+- **Built once:** deploys and packaging use the files the tested build uploaded, and never build again.
+- **Migrations go first,** then the Worker that needs them. A migration must therefore leave the running Worker able to work for the minute in between, or ship when nobody is saving.
+- **Files between jobs** and test reports stay one day. A failed run keeps its files, so **Re-run failed jobs** repeats only what failed.
+- **By hand** (`targets`): `auto` follows the changed files; `web` and `app` build and deploy that one; `desktop` and `android` only package; `native` makes a full release with the APK; `all` does everything; `validate` checks everything and deploys nothing. `web`, `app`, `native` and `all` run only from `main`.
 
 ## 5. Android signing
 
@@ -174,8 +148,7 @@ openssl pkcs8 -topk8 -nocrypt -in update-signing-key.pem -out update-signing-key
 openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 ```
 
-- CI signs the exact UTF-8 `payload` JSON string with ECDSA P-256 and SHA-256, encodes the DER signature as base64, and verifies the result with `UPDATE_PUBLIC_KEY` before activation. The Android job passes `UPDATE_PUBLIC_KEY` and `UPDATE_KEY_ID` to Gradle as build properties so the APK pins the same verification key. The private key never reaches a log line, shell argument echo or committed file.
-- Cross-runtime verification: before rollout, verify one CI-produced envelope and a fixed test vector in Node (`crypto.verify("sha256", payloadBytes, { key, dsaEncoding: "der" }, signature)`), OpenSSL (`openssl dgst -sha256 -verify update-public-key.pem -signature signature.der payload.json`) and Android (`Signature.getInstance("SHA256withECDSA")` over the exact UTF-8 payload bytes, DER signature). Keep the public key pinned in native builds; never trust a key fetched only from release hosting.
+- CI signs the exact UTF-8 `payload` text with SHA-256, stores the DER signature as base64 and refuses to publish when `UPDATE_PUBLIC_KEY` cannot verify it. Gradle bakes the public key and its id into the APK. Never trust a key fetched from the release address.
 
 ## Database setup
 
@@ -186,14 +159,9 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 5. For local API work, set `DATABASE_URL` in `apps/app/.dev.vars`. For local migration commands, set the development URL privately in your shell's `DATABASE_URL` environment variable (`migrate-db.ts` does not read `.dev.vars`).
 
 - Connection transport: the Worker uses TiDB's HTTPS SQL gateway; `migrate-db.ts` uses MySQL over TLS with certificate verification. Ensure the owner's machine and CI runner have network access to the instance.
-- Start empty: there is no live business data and no backward-compatibility requirement. Initial setup runs through the developer's private `/start` (or `/setup`) button flow on an empty database ([spec.md](apps/app/spec.md#people-access-and-telegram-control)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements).
-- Scheduled maintenance: the app Worker runs a daily cron (`30 20 * * *`, 02:00 India time) for diagnostics retention, auth state cleanup, stock operation cleanup and Logs entries and Recycle bin records older than 30 days. Keep it daily: each run wakes TiDB, which spends request units while awake.
-- Diagnostics D1 setup (live operation, paused until the owner authorizes the rollout): the prepared schema is `apps/app/diagnostics-migrations/0001_diagnostics.sql`, and the optional `DIAGNOSTICS_DB` binding stays unprovisioned until then.
-- Pre-production live verification (after authorized setup):
-  - TiDB HTTP interactive transactions are marked experimental; local contract tests do not prove live database correctness.
-  - Verify developer setup through the private Telegram chat, user management commands and confirmations from both chats, code delivery routing, QR self-sign-in, automatic code request/claim and concurrent single-use claims, reset/revocation, strict budgets, stock transactions and rollback ([spec.md](apps/app/spec.md#people-access-and-telegram-control), [spec.md](apps/app/spec.md#sign-in-otp-and-anti-abuse-security), [spec.md](apps/app/spec.md#qr-code-sign-in)).
-  - Verify save deduplication and scoped cursor lists across all shells.
-  - Verify diagnostics access limited to the developer, admins and the trusted group, redaction, expiry, row/byte/write caps, inquiry headroom and failure isolation (stock saves must succeed and never replay if D1 or Telegram fails).
+- The first setup runs through the developer's private `/start` or `/setup` buttons on an empty database ([spec.md](apps/app/spec.md#people-access-and-telegram-control)).
+- The app Worker runs one daily cron (`30 20 * * *`, 02:00 India time) that clears expired sign-in state, old save receipts, diagnostics, and Logs entries and Recycle bin records older than 30 days. Keep it daily: each run wakes TiDB, which spends the free allowance while awake.
+- Diagnostics D1 is prepared but not set up: schema `apps/app/diagnostics-migrations/0001_diagnostics.sql`, optional binding `DIAGNOSTICS_DB`.
 
 ## Database changes
 
@@ -203,38 +171,32 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 
 - Keep `--> statement-breakpoint` between SQL statements in every migration (`migrate-db.ts` disables multi-statements), avoid `DROP PRIMARY KEY` or unguarded `MODIFY COLUMN` on foreign-key columns for TiDB Serverless compatibility, and keep `bunx drizzle-kit check` and `bun run db:generate` clean.
 - MySQL DDL commits statement by statement. After a failed migration, inspect and repair the partial schema before retrying; the script never resets or drops the database.
-- App deployments apply TiDB migrations before publishing the Worker.
-- Website deployments apply D1 migrations before deploying the Worker so `wrangler.jsonc` carries the real DB ID.
-- `apps/app/drizzle/` keeps its applied initial migration intact. Every schema change adds its own new migration generated with `bun run db:generate`; never edit or regenerate an already applied migration.
+- Every schema change adds a new migration in `apps/app/drizzle/`. Never edit or regenerate an applied one.
 
 ## Backups
 
-- Published TiDB Starter Free MySQL behavior (checked 29 October 2026): automatic daily snapshots, one-day retention and a provider-fixed backup time. Snapshots stay with TiDB and restore to a new instance; they are not an independent portable copy. Account behavior and a restore have not been verified. [TiDB backup policy](https://docs.pingcap.com/tidbcloud/backup-and-restore-serverless/).
-- Business data relies on TiDB's built-in snapshots until the independent daily backup is designed ([backlog.md](apps/app/backlog.md#open-owner-questions)). Website D1 uses no custom backup pipeline.
-- Limitation: no independent copy outside the provider, no history beyond provider retention and no guarantee against losing recent work between snapshots.
-- Portable SQL export remains available on explicit owner request ([TiDB SQL export](https://docs.pingcap.com/tidbcloud/serverless-export/)).
-- Provider recovery verification is tracked in [backlog.md](apps/app/backlog.md).
+- TiDB Starter Free takes a daily snapshot, keeps it one day and restores it to a new instance ([policy](https://docs.pingcap.com/tidbcloud/backup-and-restore-serverless/), checked 29 October 2026). A restore has not been tried.
+- There is no copy outside the provider and no longer history, so work since the last snapshot can be lost. An independent daily copy is an open decision ([backlog.md](apps/app/backlog.md#open-decisions)). A [SQL export](https://docs.pingcap.com/tidbcloud/serverless-export/) can be made when Rohit asks. Website inquiries have no backup.
 
 ## Releases
 
-- Version bumps and pushes follow [AGENTS.md](AGENTS.md) Section 4.0.1.
-- Pushing to `main` with a version above the live manifest, or when the live manifest returns HTTP 404 (first release), plans a release and then deploys the app Worker. An ordinary app/UI version release publishes the signed web bundle and desktop installers without forcing Android packaging; a release that changes `apps/android/`, the initial release and explicit `native` or `all` targets also package and publish the APK.
-- A transient network error, an exhausted retry, or a manifest error that is not a 404 fails the plan instead of guessing a release, so a broken version check never publishes a downgrade or a duplicate.
-- An unchanged version skips desktop, Android and web-bundle publication and records the reason in the plan summary; the rest of the plan still runs, so app changes deploy the app Worker without rebuilding installers. Bump `apps/app` version to publish a release.
-- A version below the live release fails the plan as a downgrade. Publication also refuses an app/web downgrade and an Android `versionCode` below the live manifest.
-- Web bundle and native Android versions are independent. `apps/app` `version` is the app/web version and the top-level manifest `version`; the APK's own `versionName` and `versionCode`, read from the built APK into `android-meta.json`, are published as `android.version` and `android.versionCode`. A web-only release carries forward the previous `android` metadata and APK so phones keep the latest native build.
-- Every web bundle declares `minNativeVersionCode`, read from `minNativeVersionCode` in `apps/app/package.json` (or `MIN_NATIVE_VERSION_CODE` when set). It must be a positive Android versionCode; publication fails when it is missing. Never edit it by hand: `scripts/ci/native-lock.ts` keeps it at the last version that changed native Android code. The pre-commit hook updates it with `apps/android/native-lock.json`, and the `checks` job refuses a native change without it.
-- R2 layout and manifest contract:
-  - `app/android/latest.json`: `version` (app/web), `releasedAt`, `web.manifest` (`/releases/app/android/bundles/latest.json`), optional `android` with `apk`, `sha256`, `size`, `version` and numeric `versionCode`, and `desktop` installer paths. A platform key appears only when published or carried forward from the active manifest.
-  - `app/android/bundles/Threads-<version>.zip`: deterministic zip of the built `apps/app/dist` renderer, including `index.html` and `assets`, served immutable with `application/zip`.
-  - `app/android/bundles/latest.json`: signed envelope `{ "schema": 1, "keyId": "...", "payload": "...", "signature": "..." }`. `payload` is the exact UTF-8 JSON string signed with ECDSA P-256 SHA-256; `signature` is base64 DER. Payload JSON is `{ "schema": 1, "version": "...", "releasedAt": "...", "bundle": "/releases/app/android/bundles/Threads-<version>.zip", "sha256": "...", "size": 123, "minNativeVersionCode": 11000000 }`.
-  - `app/android/Threads-<nativeVersion>.apk`: CI-signed private APK, published only for native Android releases.
-- Manual dispatch `targets`: `auto` applies the same path routing as a push, `web` and `app` build and deploy that target, `desktop` and `android` package that platform only, `native` packages desktop and Android, publishes the web bundle, installers and APK and deploys the app, `all` runs every lane with full checks and deploys every target, and `validate` runs every validation lane without deploying. `web`, `app`, `native` and `all` must run from `main`.
-- Manual `targets: desktop` or `targets: android` builds that target only without publishing a combined release; cleanup removes the temporary artifacts at run end.
-- Windows and Linux packaged installs require `resources/app-update.yml` and a baked feed URL; missing feed config reports `update_feed_missing`.
+- **When:** a push to `main` whose `apps/app` version is above the live one, or any push while nothing is live. The same version only deploys the Worker. A lower version, or a live version that cannot be read, stops the run.
+- **What:** every release publishes the signed web bundle and five desktop installers. The APK is built only when `apps/android/` changed, on the first release, and for `native` and `all`; otherwise the last APK stays offered.
+- **Order** ([publish-releases.ts](apps/app/scripts/publish-releases.ts)): upload the versioned files, read them back from the public address (size for installers, hash for the APK and web bundle), then replace the desktop feeds, the signed envelope and last `latest.json`, which makes the release live. A failure puts back what was replaced. The app Worker deploys only after that.
+- **Clean-up** keeps the live release, the offered APK and the block maps of the latest 60 Windows versions, which partial updates need.
+- **Versions:** the web bundle carries the app version. The APK has its own name and code, read from the built file. `minNativeVersionCode` in `apps/app/package.json` is the APK a bundle needs; [native-lock.ts](scripts/ci/native-lock.ts) sets it from the pre-commit hook whenever native Android code changes, and CI refuses a mismatch.
 
-## Monitoring and upgrades
+| R2 object                             | Holds                                                                                                                                    |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/android/latest.json`             | The release: version, date, installer paths, `web.manifest`, and the APK's path, hash, size and version                                  |
+| `app/android/bundles/latest.json`     | Signed envelope: `schema`, `keyId`, `payload`, `signature`. The payload names the bundle, its hash and size, and the APK it needs        |
+| `app/android/bundles/Threads-<v>.zip` | The renderer; the same build always gives the same bytes                                                                                 |
+| `app/android/Threads-<v>.apk`         | The signed APK                                                                                                                           |
+| `app/desktop/{win,linux,mac}/`        | Installers, Windows and macOS block maps, and the feeds `latest.yml`, `latest-linux.yml` and `latest-linux-arm64.yml`. macOS has no feed |
 
-- Worker observability: Cloudflare dashboard > **Workers & Pages** > **threads** > **Observability**. Console logs are enabled; invocation logs are disabled in `apps/app/wrangler.jsonc`.
-- Liveness: `GET /api/health`. Pipeline failures: GitHub Actions.
-- Dependency policy and update checks: [AGENTS.md](AGENTS.md) Section 4. Use Bun and required verification gates for authorized dependency changes, and check official release notes before claiming a version is current.
+The types are in [releases.ts](packages/shared/src/releases.ts). R2 budget: [S16](SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance).
+
+## Monitoring
+
+- Worker logs: Cloudflare dashboard > **Workers & Pages** > **threads** > **Observability**. Console logs are on, invocation logs off.
+- Alive: `GET /api/health`. Pipeline failures: GitHub Actions.

@@ -18,19 +18,25 @@ export function useCameraScanner(
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
 
+  const closeDecoder = () => {
+    decoderRef.current?.dispose();
+    decoderRef.current = undefined;
+  };
+  // Detection and the fallback worker start together with the camera prompt,
+  // so the first frame is never wasted.
+  const openDecoder = () => {
+    closeDecoder();
+    decoderRef.current = createQrDecoder();
+    decoderRef.current.preload();
+  };
+
   useEffect(() => {
     if (!active) return;
     unrecognizedRef.current = false;
     setUnrecognized(false);
-    // Detection and the fallback worker start now, in parallel with the
-    // camera permission prompt, so the first frame is never wasted.
-    const decoder = createQrDecoder();
-    decoderRef.current = decoder;
-    decoder.preload();
-    return () => {
-      decoderRef.current?.dispose();
-      decoderRef.current = undefined;
-    };
+    openDecoder();
+    return closeDecoder;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- both only touch the ref.
   }, [active]);
 
   const camera = useCameraStream({
@@ -63,21 +69,9 @@ export function useCameraScanner(
   // retrying the camera also starts a fresh decoder; the thrown failure
   // itself lands in the stream's error state with its alternative copy.
   const retry = () => {
-    decoderRef.current?.dispose();
-    decoderRef.current = undefined;
-    if (active) {
-      const decoder = createQrDecoder();
-      decoderRef.current = decoder;
-      decoder.preload();
-    }
+    if (active) openDecoder();
     camera.retry();
   };
 
-  return {
-    videoRef: camera.videoRef,
-    guideRef: camera.guideRef,
-    state: camera.state,
-    unrecognized,
-    retry,
-  };
+  return { ...camera, unrecognized, retry };
 }

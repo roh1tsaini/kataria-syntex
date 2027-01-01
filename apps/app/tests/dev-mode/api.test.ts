@@ -6,8 +6,6 @@ import viteConfig from "../../vite.config.ts";
 import { addChallanType, createSampleApi } from "../fixtures/sample-api";
 import { createSampleRecords } from "../fixtures/sample-records";
 import { DEV_CODE, DEV_LOGIN } from "../../scripts/dev-mode/records";
-import { createDevChallanTypes } from "../../scripts/dev-mode/challan-types";
-import { devOperationRegisters } from "../../scripts/dev-mode/operation-registers";
 
 const jsonHeaders = { "Content-Type": "application/json" };
 const postJson = (
@@ -738,13 +736,10 @@ describe("test job work and linked operations", () => {
         orderId: "0a000000-0000-4000-8000-000000000001",
       })),
     };
-    const operations = devOperationRegisters(
-      data,
-      createDevChallanTypes(data.challanTypes),
-    );
+    const { app } = createDevInstance(data);
     const id = custom.record.id;
-    const deleted = await operations.app.request(
-      `/challans/${id}?company=test-company`,
+    const deleted = await app.request(
+      `/api/challans/${id}?company=test-company`,
       {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
@@ -752,14 +747,14 @@ describe("test job work and linked operations", () => {
       },
     );
     expect(deleted.status).toBe(204);
-    const restored = await operations.app.request(
-      `/recycle-bin/challan/${id}/restore?company=test-company`,
+    const restored = await app.request(
+      `/api/recycle-bin/challan/${id}/restore?company=test-company`,
       { method: "POST" },
     );
     expect(restored.status).toBe(400);
     expect(await restored.json()).toEqual({ error: "invalid_request" });
-    const detail = await operations.app.request(
-      `/challans/${id}?company=test-company`,
+    const detail = await app.request(
+      `/api/challans/${id}?company=test-company`,
     );
     expect(detail.status).toBe(404);
   });

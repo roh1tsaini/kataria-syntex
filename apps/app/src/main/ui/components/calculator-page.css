@@ -1,19 +1,8 @@
-/* Calculator as a page of the shell. It mounts inside `.app-shell-col`, never in
-   a portal, so the workspace below keeps its mount, its drafts and its scroll
-   position while this page owns the screen: a half typed receipt is still there,
-   at the same scroll position, the moment the page recedes.
-
-   Motion is attributes here and timings in CSS. Both form factors share one
-   contract: the page emerges from slightly below its own centre at ninety-six
-   percent scale, fading and drawing up over `--duration-morph-open` with
-   `--ease-surface`, then recedes faster over `--duration-morph-exit` with
-   `--ease-exit`. Nothing slides in from an edge and no scrim dims the workspace,
-   which matches the phone Search page.
-   `calculator-page.tsx` owns the phase machine, so an interrupted open or close
-   reverses from where the page really is. */
+/* Calculator as a page of the shell, over a workspace that stays mounted.
+   calculator-page.tsx sets the phase; an interrupted open or close reverses
+   from where the page really is. */
 
 .calculator-page {
-  container: calculator-page / inline-size;
   position: absolute;
   inset: 0;
   z-index: var(--z-calculator-page);
@@ -21,21 +10,10 @@
   min-block-size: 0;
   min-inline-size: 0;
   flex-direction: column;
-  /* One opaque canvas, edge to edge: no glass, no border, no floating shell and
-     no rule anywhere. */
   background: var(--background);
   color: var(--foreground);
-  /* The wide top bar's real height, written by this page when it opens, so the
-     page edge follows the tabs, the window chrome and the pointer instead of a
-     copied value. Phone never reads it. */
-  --calculator-page-top: 0px;
-  /* One motion contract for both form factors: the page starts slightly below
-     its own centre at ninety-six percent scale, then fades and draws up into
-     place. The exit reverses it on the faster exit curve, and visibility waits
-     for that exit to end so the page paints every frame of it. */
   opacity: 0;
   transform: translate3d(0, var(--space-3), 0) scale(0.96);
-  transform-origin: center center;
   visibility: hidden;
   transition:
     opacity var(--duration-morph-exit) var(--ease-exit),
@@ -43,9 +21,6 @@
     visibility 0s var(--duration-morph-exit);
 }
 
-/* Open, or on its way in: painted from the first frame and travelling on the
-   roomier open curve. Visibility turns on at once, so the fade is what the eye
-   follows instead of a delayed paint. */
 .calculator-page[data-state="open"] {
   visibility: visible;
   transition:
@@ -54,20 +29,9 @@
     visibility 0s;
 }
 
-/* The settled open state. Leaving it is what starts the exit, so an interrupted
-   open reverses from wherever the page really is. */
 .calculator-page[data-phase="open"] {
   opacity: 1;
   transform: none;
-}
-
-/* Leaving is quicker than arriving: the same properties on the exit curve, with
-   visibility held until the last frame. */
-.calculator-page[data-state="closing"] {
-  transition:
-    opacity var(--duration-morph-exit) var(--ease-exit),
-    transform var(--duration-morph-exit) var(--ease-exit),
-    visibility 0s var(--duration-morph-exit);
 }
 
 /* The page takes programmatic focus on open, so it draws no box of its own. */
@@ -107,10 +71,7 @@
   --calc-readout-max: min(7dvh, calc(var(--text-page) * 1.7));
 }
 
-/* The phone page keeps its full-window mount, while its canvas wears the same
-   outer chrome and rounded sheet as the workspace below it. The header height
-   tracks both the app bar and a text-scaled circle so enlarged text cannot
-   overlap the tape. */
+/* On a phone the same header band and rounded sheet as the workspace below. */
 .calculator-page[data-phone="true"] {
   --calculator-phone-header-h: calc(
     max(var(--app-bar-h), calc(var(--control-h) + var(--space-3) * 2)) +
@@ -143,13 +104,11 @@
   }
 }
 
+/* Wide (Android): under the content top bar, whose real height the page
+   follows. */
 .calculator-page[data-phone="false"] {
-  /* Below the content top bar when shown, flush with the flat work side. */
   inset-block-start: var(--calculator-page-top, 0px);
-  inset-block-end: 0;
-  inset-inline: 0;
   overflow: clip;
-  padding-block-start: 0;
 }
 
 @media (width >= 768px) {
@@ -157,8 +116,7 @@
     border-top: var(--border-w) solid var(--border);
   }
 
-  /* Closed, the calculator page expands left beside the icon rail with the
-     work side it covers. */
+  /* With the sidebar closed the page covers the work side up to the rail. */
   .app-shell-root[data-sidebar="closed"] .calculator-page[data-phone="false"] {
     inset-inline-start: calc(
       var(--sidebar-collapsed-w) - var(--sidebar-closed-w)
@@ -166,13 +124,8 @@
   }
 }
 
-/* The page's own top bar: a blank cell where the sidebar toggle already sits,
-   the page's pill on the centre line and the close circle at the end. The bar
-   keeps the page gutter on all four sides, so the close circle sits the same
-   distance from the top and right edges. It draws no rule under itself. */
 .calculator-page-header {
   display: grid;
-  min-block-size: var(--control-h);
   flex: none;
   align-items: center;
   gap: var(--space-inline);
@@ -180,48 +133,14 @@
   padding: var(--gutter);
 }
 
-/* The same capsule the phone header floats when a title scrolls away: a solid
-   `--card` fill on a hairline, the same opaque surface every card paints. It
-   sits on the page's own canvas here, so it reads as one flat solid pill. */
-.calculator-page-title-pill {
-  display: flex;
-  max-inline-size: 100%;
-  min-block-size: var(--control-h);
-  align-items: center;
-  justify-content: center;
-  justify-self: center;
+.calculator-page-title {
+  grid-column: 2;
   overflow: hidden;
-  padding-inline: var(--space-4);
-  border: var(--border-w) solid var(--navigation-control-border);
-  border-radius: var(--radius-full);
-  background: var(--card);
-  background-clip: padding-box;
-  color: var(--foreground);
-  font-family: var(--font-heading);
-  font-size: var(--text-body);
-  font-weight: 600;
-  /* The pill names the page it stands over, so it takes the page rung. */
-  letter-spacing: var(--tracking-page);
-  white-space: nowrap;
-}
-
-.calculator-page-title-label {
-  min-inline-size: 0;
-  overflow: hidden;
+  font-size: var(--text-section);
+  letter-spacing: var(--tracking-section);
+  text-align: center;
   text-overflow: ellipsis;
-}
-
-.calculator-page-close {
-  justify-self: end;
-}
-
-/* Reduced motion swaps the page in and out, keeping only the paint. */
-@media (prefers-reduced-motion: reduce) {
-  .calculator-page,
-  .calculator-page[data-state="open"],
-  .calculator-page[data-state="closing"] {
-    transition: none;
-  }
+  white-space: nowrap;
 }
 
 @media print {

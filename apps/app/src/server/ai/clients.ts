@@ -13,7 +13,7 @@ const detailsSchema = object({
   name: string().max(80),
   redirects: array(string().max(500)).min(1).max(MAX_REDIRECTS),
 });
-export type AiClient = { name: string; redirects: string[] };
+type AiClient = { name: string; redirects: string[] };
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -76,7 +76,7 @@ const decode = (text: string) =>
 const seal = (secret: string | undefined, body: string) =>
   keyedCodeHash(secret, `ai-client:${body}`);
 
-export async function issueClientId(
+async function issueClientId(
   secret: string | undefined,
   client: AiClient,
 ): Promise<string> {

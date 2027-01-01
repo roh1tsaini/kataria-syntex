@@ -1,7 +1,7 @@
 import { INDIA_TIME_ZONE, indiaDay } from "@kataria-syntex/shared/india-time";
 
 /** The part of the working day a greeting speaks of. There is no night. */
-export type DayPart = "morning" | "afternoon" | "evening";
+type DayPart = "morning" | "afternoon" | "evening";
 
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat("en-IN", {
   timeZone: "UTC",

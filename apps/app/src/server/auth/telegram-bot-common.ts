@@ -211,3 +211,11 @@ export const BOT_MAIN_KEYBOARD: TelegramInlineButton[][] = [
 export const BOT_HOME_ROW: TelegramInlineButton[] = [
   { text: "🏠 Main menu", callback_data: "menu:main" },
 ];
+
+/** A button that opens one person. */
+export const personRow = (
+  userId: string,
+  text = "⬅️ Back",
+): TelegramInlineButton[] => [
+  { text, callback_data: `users:${telegramCompactId(userId)}` },
+];

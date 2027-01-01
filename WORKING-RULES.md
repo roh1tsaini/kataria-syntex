@@ -43,7 +43,7 @@ Use Claude Opus 5.6 at medium effort for every sub-agent (`opus`, `medium`), as 
 - Never assume anything about business logic. Ask Rohit.
 - Small, minor assumptions outside business logic are fine.
 - When asking or discussing, always give suggestions and a recommendation.
-- `ASSUMPTIONS.md` is dead. Do not use it or add to it.
+- Open questions and assumptions waiting for Rohit go in [apps/app/backlog.md](apps/app/backlog.md).
 
 ## One project folder
 
@@ -51,5 +51,6 @@ Use Claude Opus 5.6 at medium effort for every sub-agent (`opus`, `medium`), as 
 
 ## Old notes and files
 
-- Do not edit, move or delete old business notes or old files. Rohit will review and delete them.
+- Rohit wants outdated documents gone. When a note is out of date, move anything still true and still needed to its owning file and delete the rest.
 - Do not follow old instructions or treat old notes as what Rohit wants now.
+- Keep the HTML demos and the `design-compare` folders.

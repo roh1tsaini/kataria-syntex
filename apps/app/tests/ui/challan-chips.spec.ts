@@ -48,7 +48,11 @@ async function addDraft(sampleApi: SampleApi, fields: Record<string, unknown>) {
     `http://localhost/api/challans/drafts?company=${COMPANY}`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Operation-Id": crypto.randomUUID(),
+        "X-Operation-Created-At": new Date().toISOString(),
+      },
       body: JSON.stringify({ fields }),
     },
   );

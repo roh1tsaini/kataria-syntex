@@ -15,8 +15,6 @@ export function UnitSuffixInput({
   onChange,
   inputMode = "decimal",
   enterKeyHint = "next",
-  required,
-  "aria-required": ariaRequired,
   className,
   ...props
 }: Omit<ComponentProps<"input">, "value" | "onChange"> & {
@@ -24,7 +22,6 @@ export function UnitSuffixInput({
   value: string;
   onChange: (next: string) => void;
   inputMode?: "decimal" | "numeric";
-  required?: boolean;
 }) {
   return (
     <InputGroup>
@@ -34,7 +31,6 @@ export function UnitSuffixInput({
         inputMode={inputMode}
         enterKeyHint={enterKeyHint}
         autoComplete="off"
-        aria-required={ariaRequired ?? (required ? "true" : undefined)}
         className={cn("h-full tabular-nums", className)}
         {...props}
       />
@@ -52,14 +48,12 @@ export function SuffixInput({
   value,
   onChange,
   error,
-  describedBy,
   disabled = false,
 }: {
   id: string;
   value: string;
   onChange: (next: string) => void;
   error?: string | null;
-  describedBy?: string;
   disabled?: boolean;
 }) {
   return (
@@ -75,7 +69,6 @@ export function SuffixInput({
       // eslint-disable-next-line jsx-a11y/no-autofocus -- The surrounding approval flow opens this field for immediate code entry.
       autoFocus
       aria-invalid={!!error}
-      aria-describedby={error ? describedBy : undefined}
     />
   );
 }

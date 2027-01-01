@@ -5,7 +5,7 @@
  * Host detection stays in `platform.ts`; this module imports it.
  */
 import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
-import { capacitorCore, detectHost, loadOnce } from "./platform";
+import { androidPlugin, detectHost } from "./platform";
 
 // ── Android bundle self-heal ─────────────────────────────────────────────────
 
@@ -38,7 +38,7 @@ function markHealAttempted(nativeVersion: string): void {
 export async function readNativeAndroidVersion(): Promise<string | null> {
   if (detectHost() !== "android") return null;
   try {
-    const plugin = await installer();
+    const { plugin } = await installer();
     const { version } = await plugin.getInstalledVersion();
     return version || null;
   } catch {
@@ -74,10 +74,7 @@ export async function reloadOnStaleAndroidBundle(): Promise<void> {
 
 type ApkProgress = { bytes: number; total: number };
 
-/** Minimal shape of the app's Installer plugin (registered in MainActivity,
- *  not an npm package). Declared locally so browsers never import
- *  @capacitor/core eagerly. */
-type InstallerPlugin = {
+const installer = androidPlugin<{
   downloadApk(options: {
     url: string;
     filename?: string;
@@ -90,7 +87,7 @@ type InstallerPlugin = {
     event: "progress",
     listener: (progress: ApkProgress) => void,
   ): Promise<{ remove: () => Promise<void> }>;
-};
+}>("Installer");
 
 /** Staged APK filename: one slot in app-private cache, shared by the native
  *  side (InstallerPlugin.DEFAULT_FILENAME) and every caller below. */
@@ -155,26 +152,6 @@ export function pluginErrorCode(error: unknown): string | null {
   return error instanceof Error ? error.message : null;
 }
 
-/** Every custom plugin is reached through the Capacitor proxy object. The
- *  proxy answers every property (including `then`) with a plugin-method
- *  wrapper, so awaiting or returning the proxy itself makes the runtime treat
- *  it as a thenable whose `then` never settles: the call hangs and whatever
- *  awaited it never completes (on Android, the auth boot splash never
- *  resolved). Hand back bound methods, because calling one returns the real
- *  native promise. Each plugin registers once: Capacitor warns on every
- *  repeat. */
-const installer = loadOnce(() =>
-  capacitorCore().then(({ registerPlugin }): InstallerPlugin => {
-    const plugin = registerPlugin<InstallerPlugin>("Installer");
-    return {
-      downloadApk: (options) => plugin.downloadApk(options),
-      installApk: (options) => plugin.installApk(options),
-      getInstalledVersion: () => plugin.getInstalledVersion(),
-      addListener: (event, listener) => plugin.addListener(event, listener),
-    };
-  }),
-);
-
 function apkUrl(apiBase: string, manifest: ReleaseManifest): string {
   const apk = manifest.android?.apk;
   if (typeof apk !== "string" || !apk.startsWith("/releases/")) {
@@ -210,7 +187,7 @@ export async function ensureAndroidStaging(
   const url = apkUrl(apiBase, manifest);
   const sha256 = manifest.android?.sha256;
   const size = manifest.android?.size;
-  const plugin = await installer();
+  const { plugin } = await installer();
   const handle = await plugin.addListener("progress", onProgress);
   try {
     await plugin.downloadApk({
@@ -236,6 +213,6 @@ export async function ensureAndroidStaging(
  */
 export async function installStagedAndroidApk(): Promise<void> {
   if (detectHost() !== "android") throw new Error("android_only");
-  const plugin = await installer();
+  const { plugin } = await installer();
   await plugin.installApk({ filename: STAGED_APK_FILENAME });
 }

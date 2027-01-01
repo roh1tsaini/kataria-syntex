@@ -360,7 +360,7 @@ test("phone: the More circle stays clear of the Filter circle in the boot frame 
   );
   await page.goto("/challans");
   await expect(page.getByRole("alert")).toContainText(
-    "Could not load the register. Check your connection and try again.",
+    "Could not load the challans. Check your connection and try again.",
   );
   await waitForFloatingFabs(page, { requireFilterEnabled: false });
   geometry = await fabGeometry(page);
@@ -394,7 +394,7 @@ test("wide to phone resize keeps the shell and page mounted and the drawer works
   await expect(page.locator(".shell-tab-pane")).toHaveCount(1);
   // Scroll the loaded rows, never the loading frame they replace.
   await expect(
-    page.locator(".orders-list-line:not([aria-hidden])").first(),
+    page.locator(".data-table tbody tr[data-index]").first(),
   ).toBeVisible();
   const scrolled = await page.evaluate(async () => {
     const root = document.querySelector<HTMLElement>(".app-shell-root");
@@ -481,7 +481,7 @@ test("wide to phone resize keeps the page content mounted and work tabs working"
   await expect(search).toBeVisible();
   await search.fill("ORD-1");
   await expect(
-    page.locator(".orders-list-line:not([aria-hidden])").first(),
+    page.locator(".data-table tbody tr[data-index]").first(),
   ).toContainText("ORD-1");
   await page.evaluate(() => {
     const pageNode = document.querySelector<HTMLElement>(

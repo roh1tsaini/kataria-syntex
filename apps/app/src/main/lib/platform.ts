@@ -37,10 +37,20 @@ export function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
     }));
 }
 
-export const capacitorCore = loadOnce(() => import("@capacitor/core"));
+const capacitorCore = loadOnce(() => import("@capacitor/core"));
 export const capacitorApp = loadOnce(() => import("@capacitor/app"));
 const capacitorNetwork = loadOnce(() => import("@capacitor/network"));
 const capacitorPreferences = loadOnce(() => import("@capacitor/preferences"));
+
+/** One of the app's own Kotlin plugins, registered once. The Capacitor proxy
+ *  answers every property, `then` included, so a promise must never resolve to
+ *  the proxy itself: awaiting it would hang. It travels inside an object. */
+export function androidPlugin<T>(name: string): () => Promise<{ plugin: T }> {
+  return loadOnce(async () => {
+    const { registerPlugin } = await capacitorCore();
+    return { plugin: registerPlugin<T>(name) };
+  });
+}
 
 /** The Electron IPC bridge (see electron/preload.ts). Null on web.
  * Everything that touches window.desktop outside this file goes through
@@ -57,18 +67,9 @@ export function supportsAttachedCalculator(): boolean {
   return host === "web" || host === "electron";
 }
 
-type AppAppearancePlugin = {
+const appAppearance = androidPlugin<{
   setTheme(options: { light: boolean; background: string }): Promise<void>;
-};
-
-const appAppearance = loadOnce(() =>
-  capacitorCore().then(({ registerPlugin }): AppAppearancePlugin => {
-    const plugin = registerPlugin<AppAppearancePlugin>("AppAppearance");
-    // Bound methods: the Capacitor proxy itself must never be awaited (see
-    // installer below).
-    return { setTheme: (options) => plugin.setTheme(options) };
-  }),
-);
+}>("AppAppearance");
 
 /** Colors the native shells already take as-is: opaque hex, and `rgb()` with
  *  whole components. Both skip the canvas parse below. */
@@ -123,14 +124,8 @@ export function normalizeColorHex(value: string): string | undefined {
 }
 
 /** The appearance a native shell already has: an identical sync must never
- *  reach the Capacitor bridge or the Electron IPC channel again. */
-type NativeAppearance = {
-  light: boolean;
-  background: string;
-  card?: string;
-  preference?: "light" | "dark" | "system";
-};
-let lastNativeAppearance: NativeAppearance | null = null;
+ *  cross the bridge again. */
+let sentAppearance = "";
 
 /** Save the desktop canvas (and the card color behind WhatsApp) and keep
  *  Android's system bars readable. */
@@ -140,68 +135,28 @@ export function syncNativeAppearance(
   card?: string,
   preference?: "light" | "dark" | "system",
 ): void {
-  const light = theme === "light";
   const host = detectHost();
-  // Both shells take strict `#rrggbb` hex only (CSS serializes registered
-  // colors as rgb(), which Android's Color.parseColor rejects and Electron
-  // may throw on): an unreadable background syncs nothing, and an
-  // unreadable card syncs as absent rather than reaching main unvalidated.
+  const desktop = desktopBridge();
+  if (host === "web") return;
+  const light = theme === "light";
+  // Both shells take strict `#rrggbb` only. An unreadable background syncs
+  // nothing; an unreadable card syncs as absent.
   const hexBackground = normalizeColorHex(background);
   if (!hexBackground) return;
   const hexCard = card === undefined ? undefined : normalizeColorHex(card);
-  if (host === "electron") {
-    const desktop = window.desktop;
-    if (!desktop) return;
-    const next: NativeAppearance = {
-      light,
-      background: hexBackground,
-      card: hexCard,
-      preference,
-    };
-    const sent = lastNativeAppearance;
-    if (
-      sent &&
-      sent.light === next.light &&
-      sent.background === next.background &&
-      sent.card === next.card &&
-      sent.preference === next.preference
-    ) {
-      return;
-    }
-    lastNativeAppearance = next;
-    void desktop
-      .setThemeBackground(hexBackground, hexCard, preference)
-      .catch(() => {
-        // Keep the renderer theme if the window is closing.
-        if (lastNativeAppearance === next) lastNativeAppearance = null;
-      });
-  } else if (host === "android") {
-    const next: NativeAppearance = {
-      light,
-      background: hexBackground,
-      card: hexCard,
-    };
-    const sent = lastNativeAppearance;
-    if (
-      sent &&
-      sent.light === next.light &&
-      sent.background === next.background &&
-      sent.card === next.card
-    ) {
-      return;
-    }
-    lastNativeAppearance = next;
-    void appAppearance()
-      .then((plugin) => plugin.setTheme({ light, background: hexBackground }))
-      .catch(() => {
-        // A failed native call keeps the current system bar appearance.
-        if (lastNativeAppearance === next) lastNativeAppearance = null;
-      });
-  }
+  const next = [light, hexBackground, hexCard, desktop && preference].join();
+  if (next === sentAppearance) return;
+  sentAppearance = next;
+  const sent = desktop
+    ? desktop.setThemeBackground(hexBackground, hexCard, preference)
+    : appAppearance().then(({ plugin }) =>
+        plugin.setTheme({ light, background: hexBackground }),
+      );
+  // A failed call keeps the shell as it was, and the next sync tries again.
+  sent.catch(() => {
+    if (sentAppearance === next) sentAppearance = "";
+  });
 }
-
-/** True outside plain browsers, which means the Electron and Android shells. */
-export const isNative = () => detectHost() !== "web";
 
 /** True only in a plain browser tab: not Electron, not Android. Gates the
  * install/download surface: the native shells ARE the app. (No installed-PWA
@@ -303,6 +258,12 @@ function androidStorage(): CoreStorage {
   };
 }
 
+/** LocalCachePlugin.kt reads every Preferences entry in one bridge call on a
+ *  background thread, so start-up never waits on one call per key. */
+const localCache = androidPlugin<{
+  readAll(): Promise<{ entries: Record<string, unknown> }>;
+}>("LocalCache");
+
 /** Loads the persisted offline KV into the session map. Awaited once from
  *  main.tsx before the first render on Android only, where the offline engine
  *  reads synchronously, so an unhydrated map would look like a fresh install
@@ -310,12 +271,7 @@ function androidStorage(): CoreStorage {
 export async function hydrateAndroidStorage(): Promise<void> {
   if (detectHost() !== "android") return;
   try {
-    // LocalCachePlugin.kt reads every Preferences entry in one bridge call on
-    // a background thread, so start-up never waits on one call per key.
-    const { registerPlugin } = await capacitorCore();
-    const plugin = registerPlugin<{
-      readAll(): Promise<{ entries: Record<string, unknown> }>;
-    }>("LocalCache");
+    const { plugin } = await localCache();
     const { entries } = await plugin.readAll();
     for (const [key, value] of Object.entries(entries)) {
       if (
@@ -343,7 +299,7 @@ type NativeListenerHandle = {
  *  window listeners when the plugin is missing. The adapter contract is
  *  synchronous, so the native subscription resolves in the background while
  *  the caller already holds a working unsubscribe. */
-function nativeListener(
+export function nativeListener(
   subscribe: () => Promise<NativeListenerHandle>,
   fallback: () => () => void,
 ): () => void {
@@ -386,6 +342,20 @@ function windowNetworkListener(
   };
 }
 
+/** Online and offline on this shell. */
+function watchNetwork(onChange: (online: boolean) => void): () => void {
+  if (detectHost() !== "android") return windowNetworkListener(onChange);
+  return nativeListener(
+    () =>
+      capacitorNetwork().then(({ Network }) =>
+        Network.addListener("networkStatusChange", ({ connected }) =>
+          onChange(connected),
+        ),
+      ),
+    () => windowNetworkListener(onChange),
+  );
+}
+
 /** A refocus fires visibilitychange and focus back to back, so foreground
  *  triggers closer than this share one update check. */
 const FOREGROUND_DEDUPE_MS = 1_000;
@@ -399,9 +369,6 @@ export function watchUpdateCheckTriggers(
   let foreground = document.visibilityState === "visible";
   let online = navigator.onLine;
   let timer: number | null = null;
-  /** A refocus fires visibilitychange and focus back to back, so the shared
-   *  foreground path runs once per window instead of fetching twice. 0 keeps
-   *  the first genuine check. */
   let lastForegroundCheck = 0;
 
   const clearTimer = () => {
@@ -445,30 +412,19 @@ export function watchUpdateCheckTriggers(
     foregroundCheck();
   };
   if (host === "web") window.addEventListener("focus", onFocus);
-  let removeNetworkListener: () => void;
-  let removeAppListener = () => {};
-  if (host === "android") {
-    removeNetworkListener = nativeListener(
-      () =>
-        capacitorNetwork().then(({ Network }) =>
-          Network.addListener("networkStatusChange", ({ connected }) =>
-            onNetworkChange(connected),
-          ),
-        ),
-      () => windowNetworkListener(onNetworkChange),
-    );
-    removeAppListener = nativeListener(
-      () =>
-        capacitorApp().then(({ App }) =>
-          App.addListener("appStateChange", ({ isActive }) =>
-            setForeground(isActive, isActive),
-          ),
-        ),
-      () => () => {},
-    );
-  } else {
-    removeNetworkListener = windowNetworkListener(onNetworkChange);
-  }
+  const removeNetworkListener = watchNetwork(onNetworkChange);
+  const removeAppListener =
+    host === "android"
+      ? nativeListener(
+          () =>
+            capacitorApp().then(({ App }) =>
+              App.addListener("appStateChange", ({ isActive }) =>
+                setForeground(isActive, isActive),
+              ),
+            ),
+          () => () => {},
+        )
+      : () => {};
 
   schedule();
   return () => {
@@ -493,22 +449,20 @@ export function androidResumeVersion(): number {
  *  bundle previewed in a browser with no native bridge. */
 export function watchAndroidResume(onResume: () => void): () => void {
   if (detectHost() !== "android") return () => {};
+  const resumed = () => {
+    androidResumeCount += 1;
+    onResume();
+  };
   return nativeListener(
     () =>
       capacitorApp().then(({ App }) =>
         App.addListener("appStateChange", ({ isActive }) => {
-          if (isActive) {
-            androidResumeCount += 1;
-            onResume();
-          }
+          if (isActive) resumed();
         }),
       ),
     () => {
       const onVisibility = () => {
-        if (document.visibilityState === "visible") {
-          androidResumeCount += 1;
-          onResume();
-        }
+        if (document.visibilityState === "visible") resumed();
       };
       document.addEventListener("visibilitychange", onVisibility);
       return () =>
@@ -517,500 +471,7 @@ export function watchAndroidResume(onResume: () => void): () => void {
   );
 }
 
-// ── Keyboard insets (soft keyboard occlusion) ─────────────────────────────────
-
-/** One keyboard observation from the host: how much of the layout viewport
- *  the soft keyboard covers once it settles, and where the visible area ends
- *  in layout viewport CSS px. Android also reports the system bar safe areas. */
-export type KeyboardInsetSample = {
-  inset: number;
-  visibleBottom: number;
-  /** Bottom of the real fixed containing block in layout CSS px. */
-  fixedBottom: number;
-  /** True while the keyboard is open, even when the layout already shrank
-   *  for it and `inset` reads 0. */
-  keyboardOpen?: boolean;
-  safeInsets?: { top: number; right: number; bottom: number; left: number };
-};
-
-/** The state KeyboardInsetsPlugin (apps/android) reports: the IME occlusion
- *  plus the safe areas, in CSS px. */
-type KeyboardInsetsState = {
-  inset: number;
-  /** API 30+: the WebView keeps its full height under the keyboard. */
-  animated: boolean;
-  safeTop: number;
-  safeRight: number;
-  safeBottom: number;
-  safeLeft: number;
-};
-
-type KeyboardInsetsPlugin = {
-  get(): Promise<KeyboardInsetsState>;
-  addListener(
-    event: "inset",
-    listener: (state: KeyboardInsetsState) => void,
-  ): Promise<NativeListenerHandle>;
-};
-
-const keyboardInsets = loadOnce(() =>
-  capacitorCore().then(({ registerPlugin }): KeyboardInsetsPlugin => {
-    const plugin = registerPlugin<KeyboardInsetsPlugin>("KeyboardInsets");
-    return {
-      get: () => plugin.get(),
-      addListener: (event, listener) => plugin.addListener(event, listener),
-    };
-  }),
-);
-
-/** A soft keyboard never shrinks the layout viewport by less than this: it
- *  clears combined browser chrome (Brave's URL bar plus bottom toolbar reach
- *  about 104px) and stays well below every phone keyboard. */
-const KEYBOARD_RESIZE_MIN_PX = 120;
-
-/** One web keyboard observation, resolved without touching the DOM so the
- *  layout-resize rule stays unit-testable. */
-type WebKeyboardInput = {
-  /** The visual viewport, or null where the engine has none. */
-  viewport: { height: number; offsetTop: number; scale: number } | null;
-  /** Bottom of the real fixed containing block, read from the probe. */
-  fixedBottom: number;
-  /** Layout bottom recorded while no editable was focused. */
-  baselineFixedBottom: number;
-  /** Window width recorded with the baseline. */
-  baselineWidth: number;
-  innerWidth: number;
-  editableFocused: boolean;
-  /** A phone-width or touch-first context: only there can a layout shrink be
-   *  the soft keyboard, never a dragged desktop window or browser chrome. */
-  touchOrPhone: boolean;
-  /** True while a width change landed under an open keyboard: the layout is
-   *  mid-transition, so the keyboard stays reported open until it settles. */
-  layoutKeyboardLatch?: boolean;
-};
-
-type WebKeyboardReading = {
-  inset: number;
-  visibleBottom: number;
-  keyboardOpen: boolean;
-  /** True when the layout viewport itself already shrank for the keyboard. */
-  layoutResized: boolean;
-};
-
-/**
- * Resolves one web keyboard observation.
- *
- * A browser may resize the layout viewport for the keyboard
- * (`interactive-widget=resizes-content`) instead of only the visual one.
- * Then every fixed bottom surface already sits above the keys, and the
- * visual viewport can still subtract browser chrome the keyboard hid
- * (Brave's bottom toolbar, bug 60074), so trusting it would add a phantom
- * gap. A layout that shrank by a keyboard-sized amount under an editable
- * focus reports an open keyboard with a zero inset instead.
- *
- * Only a phone-width or touch context takes that branch: on a wide desktop
- * window, dragging the window shorter under a focused field is not a
- * keyboard. While `layoutKeyboardLatch` holds (a width change under an open
- * keyboard), the geometry is mid-transition, so the keyboard stays open and
- * the visual viewport answers the inset.
- */
-export function resolveWebKeyboard(
-  input: WebKeyboardInput,
-): WebKeyboardReading {
-  const { viewport, fixedBottom } = input;
-  const latched = input.layoutKeyboardLatch === true;
-  const layoutResized =
-    !latched &&
-    input.editableFocused &&
-    input.touchOrPhone &&
-    input.baselineWidth === input.innerWidth &&
-    input.baselineFixedBottom - fixedBottom >= KEYBOARD_RESIZE_MIN_PX &&
-    (!viewport || viewport.scale <= 1.01);
-  if (layoutResized) {
-    return {
-      inset: 0,
-      visibleBottom: fixedBottom,
-      keyboardOpen: true,
-      layoutResized: true,
-    };
-  }
-  if (!viewport || viewport.scale > 1.01) {
-    return {
-      inset: 0,
-      visibleBottom: fixedBottom,
-      keyboardOpen: latched,
-      layoutResized: false,
-    };
-  }
-  const visibleBottom = Math.round(viewport.offsetTop + viewport.height);
-  const inset = Math.max(0, Math.round(fixedBottom - visibleBottom));
-  return {
-    inset,
-    visibleBottom,
-    keyboardOpen: latched || inset > 0,
-    layoutResized: false,
-  };
-}
-
-/** One web baseline observation: the listener's carried state plus the
- *  current geometry. */
-type WebKeyboardBaselineInput = {
-  fixedBottom: number;
-  innerWidth: number;
-  editableFocused: boolean;
-  /** The keyboard was open on the previous sample. */
-  keyboardWasOpen: boolean;
-  baselineFixedBottom: number;
-  baselineWidth: number;
-  /** Bottom recorded when a width change landed under an open keyboard. */
-  latchedFixedBottom: number | null;
-};
-
-type WebKeyboardBaseline = {
-  baselineFixedBottom: number;
-  baselineWidth: number;
-  latchedFixedBottom: number | null;
-};
-
-/**
- * Folds one observation into the web keyboard baseline.
- *
- * A width change under an open keyboard (rotation, split screen) leaves the
- * layout mid-transition: adopting its shrunken bottom would make every later
- * sample read the keyboard as closed, so the old baseline is kept and the
- * keyboard stays latched open until focus leaves or the layout grows back by
- * a keyboard's minimum. While no keyboard is open the baseline simply
- * follows the window in both directions, so an idle desktop resize never
- * leaves a stale tall value behind.
- */
-export function trackWebKeyboardBaseline(
-  input: WebKeyboardBaselineInput,
-): WebKeyboardBaseline {
-  let baselineFixedBottom = input.baselineFixedBottom;
-  let latchedFixedBottom = input.latchedFixedBottom;
-  if (input.innerWidth !== input.baselineWidth) {
-    if (input.editableFocused && input.keyboardWasOpen) {
-      latchedFixedBottom = input.fixedBottom;
-    } else {
-      latchedFixedBottom = null;
-      baselineFixedBottom = input.fixedBottom;
-    }
-  }
-  if (latchedFixedBottom !== null) {
-    if (
-      !input.editableFocused ||
-      input.fixedBottom - latchedFixedBottom >= KEYBOARD_RESIZE_MIN_PX
-    ) {
-      latchedFixedBottom = null;
-      baselineFixedBottom = input.fixedBottom;
-    }
-  } else if (!input.editableFocused) {
-    if (!input.keyboardWasOpen) {
-      baselineFixedBottom = input.fixedBottom;
-    } else if (input.fixedBottom >= baselineFixedBottom - 60) {
-      // The keyboard finished closing: settle on the real bottom.
-      baselineFixedBottom = Math.max(baselineFixedBottom, input.fixedBottom);
-    }
-  } else if (input.fixedBottom > baselineFixedBottom) {
-    // The window grew or browser chrome hid: the full bottom rose.
-    baselineFixedBottom = input.fixedBottom;
-  }
-  return {
-    baselineFixedBottom,
-    baselineWidth: input.innerWidth,
-    latchedFixedBottom,
-  };
-}
-
-/** One Android keyboard observation, resolved without touching the DOM. */
-type AndroidKeyboardInput = {
-  /** The occlusion KeyboardInsetsPlugin reports. */
-  reportedInset: number;
-  fixedBottom: number;
-  baselineFixedBottom: number;
-  baselineWidth: number;
-  innerWidth: number;
-  /** True on API 30+, where the plugin hands the WebView zeroed IME
-   *  insets, so the WebView layout never shrinks for the keyboard. */
-  animated?: boolean;
-};
-
-type AndroidKeyboardReading = {
-  inset: number;
-  visibleBottom: number;
-  keyboardOpen: boolean;
-};
-
-/**
- * Resolves one Android observation.
- *
- * API 30+ (`animated`) keeps the WebView full height and reports the whole
- * keyboard, so the reported inset is already exact and no layout shrink is
- * ever subtracted, even across a rotation where the height changes by more
- * than the IME reports. An older WebView can also resize for the IME
- * (adjustResize), which would subtract the same keyboard twice: the layout
- * shrink measured from the closed-keyboard baseline is removed from the
- * reported inset, never below zero.
- */
-export function resolveAndroidKeyboard(
-  input: AndroidKeyboardInput,
-): AndroidKeyboardReading {
-  const layoutShrink =
-    !input.animated &&
-    input.reportedInset > 0 &&
-    input.baselineWidth === input.innerWidth
-      ? Math.max(0, input.baselineFixedBottom - input.fixedBottom)
-      : 0;
-  const inset = Math.max(0, input.reportedInset - layoutShrink);
-  return {
-    inset,
-    visibleBottom: Math.max(0, input.fixedBottom - inset),
-    keyboardOpen: input.reportedInset > 0,
-  };
-}
-
-/** One Android baseline observation: the carried baseline plus the plugin's
- *  current state. */
-type AndroidKeyboardBaselineInput = {
-  fixedBottom: number;
-  baselineFixedBottom: number;
-  baselineWidth: number;
-  innerWidth: number;
-  reportedInset: number;
-};
-
-/**
- * Folds one observation into the Android closed-keyboard baseline.
- *
- * The baseline is the layout's full bottom, so it follows the window only
- * while the IME is closed. While the IME is open nothing is adopted: a
- * rotation changes the width and height together, and adopting either half
- * would let the double-subtraction guard compare a portrait height against a
- * landscape one on API 24-29. Once the IME closes, both refresh together.
- */
-export function trackAndroidKeyboardBaseline(
-  input: AndroidKeyboardBaselineInput,
-): { baselineFixedBottom: number; baselineWidth: number } {
-  if (input.reportedInset > 0) {
-    return {
-      baselineFixedBottom: input.baselineFixedBottom,
-      baselineWidth: input.baselineWidth,
-    };
-  }
-  return {
-    baselineFixedBottom: input.fixedBottom,
-    baselineWidth: input.innerWidth,
-  };
-}
-
-type FixedBottomProbe = {
-  read: () => number;
-  remove: () => void;
-};
-
-/**
- * A zero-size element pinned to the bottom of the fixed containing block:
- * its rect is the real edge every `position: fixed; bottom: 0` surface sits
- * on, where `window.innerHeight` can disagree after a layout resize or inside
- * an embedded WebView. Guarded for the unit stub, which has no document.
- */
-function createFixedBottomProbe(): FixedBottomProbe {
-  if (typeof document === "undefined" || !document.body) {
-    return { read: () => window.innerHeight, remove: () => {} };
-  }
-  const probe = document.createElement("div");
-  probe.setAttribute("aria-hidden", "true");
-  probe.style.cssText =
-    "position: fixed; left: 0; bottom: 0; width: 0; height: 0; visibility: hidden; pointer-events: none; contain: strict;";
-  document.body.append(probe);
-  return {
-    read: () => Math.round(probe.getBoundingClientRect().bottom),
-    remove: () => probe.remove(),
-  };
-}
-
-/** True while the focused element can raise the soft keyboard. */
-function editableFocused(): boolean {
-  if (typeof document === "undefined") return false;
-  const active = document.activeElement;
-  return (
-    active instanceof HTMLInputElement ||
-    active instanceof HTMLTextAreaElement ||
-    (active instanceof HTMLElement && active.isContentEditable)
-  );
-}
-
-/** Web and desktop source of truth: the visual viewport carries the keyboard,
- *  so it shrinks (and pans) while the layout viewport stays put, or the
- *  layout viewport shrinks too under `resizes-content`. Pinch zoom shrinks
- *  the visual viewport as well, so a zoomed page reads as "no keyboard". */
-function visualViewportKeyboardListener(
-  onChange: (sample: KeyboardInsetSample) => void,
-): () => void {
-  const probe = createFixedBottomProbe();
-  let baselineFixedBottom = probe.read();
-  let baselineWidth = window.innerWidth;
-  let latchedFixedBottom: number | null = null;
-  // The keyboard was open on the previous sample: a width change under it
-  // (rotation, split screen) must not read the momentary geometry as closed.
-  let keyboardWasOpen = false;
-  // Read once: a matchMedia per frame would allocate a query every sample.
-  const coarsePointer =
-    typeof window.matchMedia === "function"
-      ? window.matchMedia("(pointer: coarse)")
-      : null;
-  const touchOrPhone = () =>
-    window.innerWidth < 768 || coarsePointer?.matches === true;
-  const sample = (): KeyboardInsetSample => {
-    const fixedBottom = probe.read();
-    const focused = editableFocused();
-    const tracked = trackWebKeyboardBaseline({
-      fixedBottom,
-      innerWidth: window.innerWidth,
-      editableFocused: focused,
-      keyboardWasOpen,
-      baselineFixedBottom,
-      baselineWidth,
-      latchedFixedBottom,
-    });
-    baselineFixedBottom = tracked.baselineFixedBottom;
-    baselineWidth = tracked.baselineWidth;
-    latchedFixedBottom = tracked.latchedFixedBottom;
-    const viewport = window.visualViewport;
-    const reading = resolveWebKeyboard({
-      viewport: viewport
-        ? {
-            height: viewport.height,
-            offsetTop: viewport.offsetTop,
-            scale: viewport.scale,
-          }
-        : null,
-      fixedBottom,
-      baselineFixedBottom,
-      baselineWidth,
-      innerWidth: window.innerWidth,
-      editableFocused: focused,
-      touchOrPhone: touchOrPhone(),
-      layoutKeyboardLatch: latchedFixedBottom !== null,
-    });
-    keyboardWasOpen = reading.keyboardOpen;
-    return {
-      inset: reading.inset,
-      visibleBottom: reading.visibleBottom,
-      fixedBottom,
-      keyboardOpen: reading.keyboardOpen,
-    };
-  };
-  // Resize and scroll often fire together; one publish per frame is enough.
-  let frame = 0;
-  const publish = () => {
-    frame = 0;
-    onChange(sample());
-  };
-  const schedule = () => {
-    if (frame) return;
-    frame = requestAnimationFrame(publish);
-  };
-  // Focus changes move the keyboard in or out; a sample on each one keeps the
-  // layout baseline honest and reveals the newly focused field.
-  const onFocusChange = () => schedule();
-  window.addEventListener("resize", schedule);
-  window.visualViewport?.addEventListener("resize", schedule);
-  window.visualViewport?.addEventListener("scroll", schedule);
-  document.addEventListener("focusin", onFocusChange);
-  document.addEventListener("focusout", onFocusChange);
-  publish();
-  return () => {
-    if (frame) cancelAnimationFrame(frame);
-    window.removeEventListener("resize", schedule);
-    window.visualViewport?.removeEventListener("resize", schedule);
-    window.visualViewport?.removeEventListener("scroll", schedule);
-    document.removeEventListener("focusin", onFocusChange);
-    document.removeEventListener("focusout", onFocusChange);
-    probe.remove();
-  };
-}
-
-/** Subscribes to soft keyboard occlusion on this host. Android reads the
- *  native KeyboardInsets plugin; web and desktop read the visual viewport. */
-export function subscribeKeyboardInset(
-  onChange: (sample: KeyboardInsetSample) => void,
-): () => void {
-  if (detectHost() !== "android") {
-    return visualViewportKeyboardListener(onChange);
-  }
-  const probe = createFixedBottomProbe();
-  // On API 30+ the keyboard never changes this WebView's layout, so the read
-  // is cached and refreshed on window resize. An older report or a closed
-  // keyboard still reads it, which keeps the double-subtraction guard exact.
-  let cachedFixedBottom = probe.read();
-  const refreshFixedBottom = () => {
-    cachedFixedBottom = probe.read();
-  };
-  window.addEventListener("resize", refreshFixedBottom, { passive: true });
-  let baselineFixedBottom = cachedFixedBottom;
-  let baselineWidth = window.innerWidth;
-  const sample = (state: KeyboardInsetsState): KeyboardInsetSample => {
-    if (state.inset === 0 || !state.animated) refreshFixedBottom();
-    const fixedBottom = cachedFixedBottom;
-    const baseline = trackAndroidKeyboardBaseline({
-      fixedBottom,
-      baselineFixedBottom,
-      baselineWidth,
-      innerWidth: window.innerWidth,
-      reportedInset: state.inset,
-    });
-    baselineFixedBottom = baseline.baselineFixedBottom;
-    baselineWidth = baseline.baselineWidth;
-    const reading = resolveAndroidKeyboard({
-      reportedInset: state.inset,
-      fixedBottom,
-      baselineFixedBottom,
-      baselineWidth,
-      innerWidth: window.innerWidth,
-      animated: state.animated,
-    });
-    return {
-      inset: reading.inset,
-      visibleBottom: reading.visibleBottom,
-      fixedBottom,
-      keyboardOpen: reading.keyboardOpen,
-      safeInsets: {
-        top: state.safeTop,
-        right: state.safeRight,
-        bottom: state.safeBottom,
-        left: state.safeLeft,
-      },
-    };
-  };
-  // Unsubscribing must also cancel the late writes the async plugin calls
-  // below can still deliver.
-  let active = true;
-  const unsubscribe = nativeListener(
-    () =>
-      keyboardInsets().then(async (plugin) => {
-        const handle = await plugin.addListener("inset", (state) => {
-          if (active) onChange(sample(state));
-        });
-        // Sync the state the keyboard already had when the page (re)loaded;
-        // listener events cover every change from the subscription onward.
-        try {
-          const state = await plugin.get();
-          if (active) onChange(sample(state));
-        } catch {
-          // The listener above still reports every change.
-        }
-        return handle;
-      }),
-    () => visualViewportKeyboardListener(onChange),
-  );
-  return () => {
-    active = false;
-    unsubscribe();
-    window.removeEventListener("resize", refreshFixedBottom);
-    probe.remove();
-  };
-}
+// ── Android permissions ─────────────────────────────────────────────────────
 
 export type DevicePermissionKey = "camera" | "install_packages";
 export type DevicePermissionStatus =
@@ -1022,54 +483,34 @@ export type DevicePermissionsMap = Record<
 
 export type DevicePermissionsBridge = {
   checkAll(): Promise<DevicePermissionsMap>;
-  check(permission: DevicePermissionKey): Promise<DevicePermissionStatus>;
   request(permission: DevicePermissionKey): Promise<DevicePermissionStatus>;
   openSettings(permission?: DevicePermissionKey): Promise<DevicePermissionsMap>;
   watchResume(listener: () => void): () => void;
 };
 
-type PermissionResult = {
-  permission: DevicePermissionKey;
-  status: DevicePermissionStatus;
-};
-
-type PermissionOptions = { permission: DevicePermissionKey };
-
-type PermissionsPlugin = {
+const androidPermissionsPlugin = androidPlugin<{
   checkAll(): Promise<{ permissions: DevicePermissionsMap }>;
-  check(options: PermissionOptions): Promise<PermissionResult>;
-  request(options: PermissionOptions): Promise<PermissionResult>;
+  request(options: {
+    permission: DevicePermissionKey;
+  }): Promise<{ status: DevicePermissionStatus }>;
   openSettings(options: {
     permission?: DevicePermissionKey;
   }): Promise<{ permissions: DevicePermissionsMap }>;
-};
-
-const androidPermissionsPlugin = loadOnce(() =>
-  capacitorCore().then(({ registerPlugin }): PermissionsPlugin => {
-    const plugin = registerPlugin<PermissionsPlugin>("Permissions");
-    // An async return of the Capacitor proxy would be treated as a thenable.
-    return {
-      checkAll: () => plugin.checkAll(),
-      check: (options) => plugin.check(options),
-      request: (options) => plugin.request(options),
-      openSettings: (options) => plugin.openSettings(options),
-    };
-  }),
-);
+}>("Permissions");
 
 const androidPermissions: DevicePermissionsBridge = {
-  checkAll: async () =>
-    (await (await androidPermissionsPlugin()).checkAll()).permissions,
-  check: async (permission) =>
-    (await (await androidPermissionsPlugin()).check({ permission })).status,
-  request: async (permission) =>
-    (await (await androidPermissionsPlugin()).request({ permission })).status,
-  openSettings: async (permission) =>
-    (
-      await (
-        await androidPermissionsPlugin()
-      ).openSettings(permission ? { permission } : {})
-    ).permissions,
+  async checkAll() {
+    const { plugin } = await androidPermissionsPlugin();
+    return (await plugin.checkAll()).permissions;
+  },
+  async request(permission) {
+    const { plugin } = await androidPermissionsPlugin();
+    return (await plugin.request({ permission })).status;
+  },
+  async openSettings(permission) {
+    const { plugin } = await androidPermissionsPlugin();
+    return (await plugin.openSettings({ permission })).permissions;
+  },
   watchResume: watchAndroidResume,
 };
 
@@ -1173,7 +614,6 @@ function previewDevicePermissions(): DevicePermissionsBridge | null {
       }
       return Promise.resolve({ ...statuses });
     },
-    check: (permission) => Promise.resolve(statuses[permission]),
     request: (permission) => {
       if (statuses[permission] !== "unavailable") {
         statuses[permission] = "granted";
@@ -1300,23 +740,10 @@ export function configureWebCore(appVersion: string): void {
       return { "X-Platform": "web" };
     },
     async readToken() {
-      // The host is resolved once per adapter (see configureWebCore) instead
-      // of re-detecting it on every request.
-      if (host === "electron") {
-        // Main attaches the bearer in kc:api and keeps the token out of
-        // renderer script, so the desktop adapter has no local copy to report.
-        return null;
-      }
-      if (host === "android") {
-        // Keystore-encrypted at rest, and read once per run: the decrypt is
-        // slow enough to feel on every request, and writeToken below is the
-        // only thing that changes the stored value. No plaintext fallback on
-        // purpose: a secure store that quietly degrades to a readable file is
-        // the bug this replaced, so an unreachable store means the user signs
-        // in again instead of their token sitting in a file.
-        return readAndroidToken();
-      }
-      return null;
+      // Main attaches the desktop token and a browser sends its cookie, so only
+      // Android holds one here. Its store never degrades to a readable file:
+      // an unreachable keystore means signing in again.
+      return host === "android" ? readAndroidToken() : null;
     },
     async writeToken(token) {
       if (host === "electron") {
@@ -1331,7 +758,8 @@ export function configureWebCore(appVersion: string): void {
         try {
           // An empty string is the plugin's clear signal: the session token
           // is never the empty string.
-          await (await secureToken()).writeToken({ token: token ?? "" });
+          const { plugin } = await secureToken();
+          await plugin.writeToken({ token: token ?? "" });
           // The store now holds this value, so the next request needs no
           // decrypt and a sign-out cannot be undone by a stale cached token.
           // The version bump also retires any read still in flight, and the
@@ -1346,18 +774,7 @@ export function configureWebCore(appVersion: string): void {
         }
       }
     },
-    onNetworkChange(onChange) {
-      if (host !== "android") return windowNetworkListener(onChange);
-      return nativeListener(
-        () =>
-          capacitorNetwork().then(({ Network }) =>
-            Network.addListener("networkStatusChange", (status) =>
-              onChange(status.connected),
-            ),
-          ),
-        () => windowNetworkListener(onChange),
-      );
-    },
+    onNetworkChange: watchNetwork,
   };
   if (host === "electron" && desktop) {
     adapter.transport = (path, init) => desktop.api(path, init);
@@ -1367,82 +784,39 @@ export function configureWebCore(appVersion: string): void {
 
 // ── Android deep links ────────────────────────────────────────────────────────
 
-/**
- * The QR-login payload is a URL whose last path segment is the request id
- * (see use-camera-scanner.ts: the scan side accepts the same shape). Both the
- * custom scheme and the release origin's https form carry it, so this parses
- * either. Returns null for anything that isn't a scan route: the link must
- * not route the app off somewhere unrelated.
- */
-function parseScanUrl(url: string): string | null {
-  // One shared parse (next-path.ts) for both shells: it matches the full
-  // `/login/scan/<id>` path in either the custom-scheme or the https form,
-  // decodes safely (a malformed `%` escape yields null instead of throwing
-  // URIError into the deep-link listener), and accepts only id-shaped
-  // values, case preserved.
-  return parseQrScanId(url);
-}
-
-/**
- * Routes a URL Android handed the app. Only the QR-login scan route is
- * claimed; anything else is ignored so a link can't navigate the app to an
- * arbitrary page. Navigation mirrors the notification-tap path: push the path
- * and let the router's popstate listener pick it up.
- */
+/** Opens the approval page of a sign-in QR link (parseQrScanId reads both the
+ *  threads:// and the https form). Any other link is ignored, so a link can
+ *  never send the app to a page of its choosing. */
 function routeDeepLink(url: string): void {
-  const id = parseScanUrl(url);
+  const id = parseQrScanId(url);
   if (!id) return;
-  try {
-    window.history.pushState(null, "", `/login/scan/${encodeURIComponent(id)}`);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  } catch {
-    // Navigation failed, so leave the app where it is; the approve page can
-    // also be opened by typing the link on any browser.
-  }
+  window.history.pushState(null, "", `/login/scan/${encodeURIComponent(id)}`);
+  window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
 let deepLinksWired = false;
 
-/**
- * Subscribes to native URL-open events and routes them. Android delivers
- * appUrlOpen when the app was launched (or resumed) by an intent filter the
- * manifest claims: the threads:// scheme and the release origin's
- * /login/scan/<id> path (see AndroidManifest.xml). Wired once at boot by
- * main.tsx; returns the unsubscribe, which the app never calls, because the
- * subscription lives as long as the process.
- */
+/** Routes links Android hands the app, at launch or while it runs. Called once
+ *  by main.tsx; the subscription lives as long as the process. */
 export async function initAndroidDeepLinks(): Promise<void> {
   if (detectHost() !== "android" || deepLinksWired) return;
   deepLinksWired = true;
   try {
     const { App } = await capacitorApp();
-    // A cold start hands the launch URL immediately; a warm resume fires it
-    // when the user taps a link from another app. Both route the same way.
     await App.addListener("appUrlOpen", (event) => {
       if (typeof event?.url === "string") routeDeepLink(event.url);
     });
   } catch {
-    // Plugin unavailable (bundle previewed in a browser), so deep links simply
-    // don't route, the app still opens on its last route.
+    // No plugin: links do not route, and the app opens on its last page.
   }
 }
 
 /** Native session-token store (SecureTokenPlugin.kt), AES-GCM under a
  *  non-exportable Android Keystore key. */
-type SecureTokenPlugin = {
+const secureToken = androidPlugin<{
   readToken(): Promise<{ token: string | null }>;
   writeToken(options: { token: string }): Promise<void>;
-};
-
-const secureToken = loadOnce(() =>
-  capacitorCore().then(({ registerPlugin }): SecureTokenPlugin => {
-    const plugin = registerPlugin<SecureTokenPlugin>("SecureToken");
-    return {
-      readToken: () => plugin.readToken(),
-      writeToken: (options) => plugin.writeToken(options),
-    };
-  }),
-);
+}>("SecureToken");
 
 // ── Android session token, read once ────────────────────────────────────────
 
@@ -1468,7 +842,8 @@ function readAndroidToken(): Promise<string | null> {
   const version = androidTokenVersion;
   const flight = (async () => {
     try {
-      const { token } = await (await secureToken()).readToken();
+      const { plugin } = await secureToken();
+      const { token } = await plugin.readToken();
       const value = token || null;
       // A write landed while the bridge was still decrypting, so its value is
       // newer than this answer and this one must not undo it.

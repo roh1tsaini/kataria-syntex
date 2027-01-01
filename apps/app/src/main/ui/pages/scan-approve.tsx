@@ -259,7 +259,7 @@ export function ScanApprovePage() {
                           loading={busy}
                           className="w-full"
                         >
-                          Approve login
+                          Approve device
                         </LoadingButton>
                       </form>
                     )}

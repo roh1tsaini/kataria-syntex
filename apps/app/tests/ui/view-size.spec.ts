@@ -53,7 +53,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const)
       .poll(async () => (await order.boundingBox())?.width)
       .toBe(window?.width);
     // The list is back in view behind the window.
-    await expect(page.locator(".orders-list-frame")).toBeVisible();
+    await expect(page.locator(".register-table-scroll")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(order).toHaveCount(0);
   });

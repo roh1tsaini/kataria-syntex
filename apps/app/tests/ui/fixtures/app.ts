@@ -209,7 +209,7 @@ export async function newOrder(page: Page, cones?: string) {
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first(),
   ).toBeVisible();

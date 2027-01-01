@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import type { Database, Transaction } from "../lib/db";
 import {
   aiConnections,
@@ -8,83 +8,42 @@ import {
   users,
 } from "../db/schema";
 import { AI_SWITCH_KEY } from "../ai/switch";
-import {
-  authenticatedIdentity,
-  type AiActor,
-  type AuthContext,
-} from "./session";
+import type { AiActor, AuthContext } from "./session";
 import { AuthorizationError } from "./errors";
 
 export { AuthorizationError } from "./errors";
 
-/** Lock order for business writes: user, device, session, then business rows. */
+/**
+ * Locks the writer's user, device and session rows and rechecks all three in
+ * one read, so a sign-out, block or access change cannot pass a write.
+ */
 async function assertBusinessWriteAccess(
   tx: Transaction,
   auth: AuthContext,
 ): Promise<void> {
-  const user = (
-    await tx
-      .select({
-        id: users.id,
-        name: users.name,
-        phone: users.phone,
-        email: users.email,
-        status: users.status,
-        authVersion: users.authVersion,
-      })
-      .from(users)
-      .where(eq(users.id, auth.userId))
-      .limit(1)
-      .for("update")
-  )[0];
-  const device = (
-    await tx
-      .select({
-        id: devices.id,
-        revokedAt: devices.revokedAt,
-        lastSeenAt: devices.lastSeenAt,
-      })
-      .from(devices)
-      .where(
-        and(eq(devices.id, auth.deviceId), eq(devices.userId, auth.userId)),
-      )
-      .limit(1)
-      .for("update")
-  )[0];
-  const session = (
-    await tx
-      .select({
-        id: sessions.id,
-        revokedAt: sessions.revokedAt,
-        expiresAt: sessions.expiresAt,
-      })
-      .from(sessions)
-      .where(
-        and(
-          eq(sessions.id, auth.sessionId),
-          eq(sessions.deviceId, auth.deviceId),
+  const [allowed] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .innerJoin(devices, eq(devices.userId, users.id))
+    .innerJoin(sessions, eq(sessions.deviceId, devices.id))
+    .where(
+      and(
+        eq(users.id, auth.userId),
+        eq(users.status, "active"),
+        eq(users.authVersion, auth.authVersion),
+        eq(devices.id, auth.deviceId),
+        isNull(devices.revokedAt),
+        eq(sessions.id, auth.sessionId),
+        isNull(sessions.revokedAt),
+        or(
+          isNull(sessions.expiresAt),
+          gt(sessions.expiresAt, new Date().toISOString()),
         ),
-      )
-      .limit(1)
-      .for("update")
-  )[0];
-  if (!user || !device || !session) throw new AuthorizationError();
-  const current = authenticatedIdentity(
-    {
-      userId: user.id,
-      sessionId: session.id,
-      deviceId: device.id,
-      status: user.status,
-      authVersion: user.authVersion,
-      sessionRevokedAt: session.revokedAt,
-      deviceRevokedAt: device.revokedAt,
-      expiresAt: session.expiresAt,
-      lastSeenAt: device.lastSeenAt,
-    },
-    new Date(),
-  );
-  if (!current || current.authVersion !== auth.authVersion)
-    throw new AuthorizationError();
+      ),
+    )
+    .limit(1)
+    .for("update");
+  if (!allowed) throw new AuthorizationError();
 }
 
 /** A connection switched off or removed while its change was on the way. */
@@ -107,14 +66,22 @@ async function assertAiWriteAccess(
     throw new AuthorizationError();
 }
 
+/**
+ * Every business write runs here. Read committed: a write that waited for the
+ * firm's lock must then see what the write before it saved, where a repeatable
+ * read would keep showing the rows as they were when it began.
+ */
 export async function businessTransaction<T>(
   db: Database,
   auth: AuthContext | AiActor,
   write: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (tx) => {
-    if ("connectionId" in auth) await assertAiWriteAccess(tx, auth);
-    else await assertBusinessWriteAccess(tx, auth);
-    return write(tx);
-  });
+  return db.transaction(
+    async (tx) => {
+      if ("connectionId" in auth) await assertAiWriteAccess(tx, auth);
+      else await assertBusinessWriteAccess(tx, auth);
+      return write(tx);
+    },
+    { isolationLevel: "read committed" },
+  );
 }

@@ -178,7 +178,7 @@ export function AuthSkeleton() {
                 <div className="auth-pane-inner">
                   <header className="auth-pane-head">
                     <h2 className="auth-title auth-title-section">
-                      Log in via QR
+                      Sign in with QR code
                     </h2>
                     <p className="auth-subtitle">
                       Scan with a device that is already signed in.

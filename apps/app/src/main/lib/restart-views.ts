@@ -1,3 +1,5 @@
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
+
 /**
  * What each open page was showing: its search, filters, sort and scroll place.
  * Pages write here as they change. An update restart saves the open tabs'
@@ -68,3 +70,6 @@ export function clearViews(): void {
   live.clear();
   kept.clear();
 }
+
+// What one person searched for is not the next person's business.
+registerDataCache(clearViews);

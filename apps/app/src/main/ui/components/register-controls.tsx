@@ -10,13 +10,14 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import {
   ArrowDownUp,
+  Building2,
   ChevronDown,
   ChevronsUpDown,
   ChevronUp,
@@ -24,6 +25,7 @@ import {
   Search,
   SearchX,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { lazyRoute } from "@/lib/lazy-route";
 import {
@@ -38,20 +40,20 @@ import {
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { rangeDays, type DateRange } from "@kataria-syntex/app-core/date-range";
 import { fmtInt } from "@kataria-syntex/shared/format";
-
 import {
   PhoneFilterActionHostContext,
   useAnchorVisible,
 } from "@/ui/components/phone-bottom-search";
 import { DateRangePicker } from "@/ui/components/date-range-picker";
 import { rememberRowHeights, rememberLoadedRows } from "@/ui/lib/loaded-shape";
-import { CountSkeleton } from "@/ui/components/register-chrome";
+import { CountSkeleton, RegisterCard } from "@/ui/components/register-chrome";
 import {
   RegisterFilterMenuFieldContext,
   type RegisterFilterMenuFieldProps,
 } from "@/ui/components/register-filter-menu-context";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { Button } from "@/ui/components/ui/button";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import {
@@ -70,15 +72,16 @@ import {
 import {
   Empty,
   EmptyContent,
+  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { useIsManager } from "@/ui/hooks/use-access";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 import { cn } from "@/ui/lib/cn";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
-import { getMotionTiming } from "@/ui/lib/motion";
 
 const RegisterFilterMenu = lazyRoute(() =>
   import("./register-filter-menu").then((module) => ({
@@ -229,32 +232,6 @@ export function RegisterFilterField<Value extends string>({
 /** What a register counts, in the words of its own page. */
 export type RegisterNoun = { one: string; many: string };
 
-/** The register heading: title, optional scope line and page actions. */
-function RegisterHeading({
-  title,
-  description,
-  srOnlyTitle = false,
-  actions,
-}: {
-  title: string;
-  description?: string;
-  srOnlyTitle?: boolean;
-  actions?: ReactNode;
-}) {
-  return (
-    <div
-      className="register-heading"
-      data-title-hidden={srOnlyTitle ? "true" : undefined}
-    >
-      <h2>{title}</h2>
-      {actions && <div className="register-heading-actions">{actions}</div>}
-      {description && (
-        <p className="register-heading-description">{description}</p>
-      )}
-    </div>
-  );
-}
-
 /**
  * The one line directly above a register's rows: how many there are, in the
  * page's own words, then every active filter. It keeps to a single line and
@@ -274,7 +251,6 @@ export function RegisterStatusLine({
   onSearchChange,
   filters,
   onClearAll,
-  chipsRef,
   narrowed = false,
   pinned,
 }: {
@@ -297,7 +273,6 @@ export function RegisterStatusLine({
   onSearchChange?: (value: string) => void;
   filters: readonly RegisterActiveFilter[];
   onClearAll: () => void;
-  chipsRef?: RefObject<HTMLDivElement | null>;
   /** The list is narrowed by a control that draws no chip, such as the date
    *  range: the line still reads X of Y and offers Clear all. */
   narrowed?: boolean;
@@ -350,13 +325,11 @@ export function RegisterStatusLine({
         {active && (
           <div
             className="register-filter-chips"
-            ref={chipsRef}
             role="group"
             aria-label="Active filters"
           >
             {words.length > 0 && onSearchChange && (
               <RegisterFilterChip
-                chipKey="__search__"
                 label={`Search: ${words}`}
                 onRemove={() => onSearchChange("")}
               />
@@ -364,7 +337,6 @@ export function RegisterStatusLine({
             {filters.map((filter) => (
               <RegisterFilterChip
                 key={filter.key}
-                chipKey={filter.key}
                 label={filter.label}
                 onRemove={filter.onRemove}
               />
@@ -373,7 +345,7 @@ export function RegisterStatusLine({
               <Button
                 variant="ghost"
                 size="sm"
-                data-filter-chip="__clear_all__"
+                className="register-clear-all"
                 onClick={onClearAll}
               >
                 Clear all
@@ -399,90 +371,12 @@ export type RegisterActiveFilter = {
   onRemove: () => void;
 };
 
-/** Where one filter chip or the Clear all button rested in the last snapshot. */
-type RegisterFlipSpot = { left: number; top: number };
-
-/**
- * The toolbar's last settled geometry, recorded only when the filter chips
- * change. `height` is the toolbar's own height rather than the chip row's,
- * because it carries the row and the gap above it: that total is exactly how
- * far the rows below have to travel.
- */
-type RegisterFlipSnapshot = {
-  signature: string;
-  width: number;
-  height: number;
-  chips: Map<string, RegisterFlipSpot>;
-};
-
-/** The translate a computed transform still paints, `0` when it paints none. */
-function paintedShift(element: HTMLElement): { x: number; y: number } {
-  const transform = getComputedStyle(element).transform;
-  if (!transform || transform === "none") return { x: 0, y: 0 };
-  const values = transform
-    .slice(transform.indexOf("(") + 1, transform.lastIndexOf(")"))
-    .split(",");
-  // `matrix()` reaches the translate at its fifth and sixth numbers,
-  // `matrix3d()` at the thirteenth and fourteenth of its sixteen.
-  const translate = transform.startsWith("matrix3d") ? 12 : 4;
-  const x = Number(values[translate]);
-  const y = Number(values[translate + 1]);
-  return {
-    x: Number.isFinite(x) ? x : 0,
-    y: Number.isFinite(y) ? y : 0,
-  };
-}
-
-/**
- * Stops a FLIP that is still in flight and reports the shift it was painting,
- * so a rapid toggle starts the next one from where the element is drawn.
- */
-function takePaintedShift(
-  element: HTMLElement,
-  motions: Map<HTMLElement, Animation>,
-): { x: number; y: number } {
-  const motion = motions.get(element);
-  if (!motion) return { x: 0, y: 0 };
-  const painted = paintedShift(element);
-  motion.cancel();
-  motions.delete(element);
-  return painted;
-}
-
-/**
- * One GPU-only FLIP: the element starts at the shift it lost and glides to its
- * new place on the compositor. The keyframes end on a zero translate and carry
- * no fill, so nothing keeps a resting transform once the travel ends and the
- * sticky register header, its scroll timeline and hit testing stay unbroken.
- */
-function animateFlip(
-  element: HTMLElement,
-  from: { x: number; y: number },
-  timing: { duration: number; easing: string },
-  motions: Map<HTMLElement, Animation>,
-) {
-  if (typeof element.animate !== "function") return;
-  const motion = element.animate(
-    [
-      { transform: `translate3d(${from.x}px, ${from.y}px, 0)` },
-      { transform: "translate3d(0, 0, 0)" },
-    ],
-    { duration: timing.duration, easing: timing.easing },
-  );
-  motions.set(element, motion);
-  const forget = () => {
-    if (motions.get(element) === motion) motions.delete(element);
-  };
-  void motion.finished.then(forget, forget);
-}
-
 const NO_FILTERS: RegisterActiveFilter[] = [];
 const keepFilters = () => {};
 
 export function RegisterToolbar<Key extends string>({
   title,
   list = title,
-  description,
   count,
   total,
   noun,
@@ -490,7 +384,6 @@ export function RegisterToolbar<Key extends string>({
   loading = false,
   knownCount,
   error = false,
-  srOnlyTitle = false,
   search,
   onSearchChange,
   searchLabel,
@@ -515,8 +408,6 @@ export function RegisterToolbar<Key extends string>({
   /** Names this list where one title covers several, so each keeps its own
    *  row count for its next loading frame. */
   list?: string;
-  /** One quiet scope line under the title, for a register that needs it. */
-  description?: string;
   count?: number;
   /** Every record the filters choose from. */
   total?: number;
@@ -534,11 +425,6 @@ export function RegisterToolbar<Key extends string>({
   loading?: boolean;
   /** True when the initial load failed, so no false zero or skeleton shows. */
   error?: boolean;
-  /**
-   * True when the page header or active tab already names the screen. The h2
-   * stays mounted for assistive technology and is clipped to a 1px box.
-   */
-  srOnlyTitle?: boolean;
   search: string;
   onSearchChange: (value: string) => void;
   searchLabel: string;
@@ -636,21 +522,6 @@ export function RegisterToolbar<Key extends string>({
       setFiltersMounted(true);
     }
   };
-  // The filter chip row mounts, unmounts and re-wraps in one frame, which
-  // moves every row below it by a row height. These hold the resting geometry
-  // and the motions in flight, so that travel becomes a GPU FLIP.
-  const toolsRef = useRef<HTMLDivElement>(null);
-  const chipsRef = useRef<HTMLDivElement>(null);
-  const flipMotions = useRef<Map<HTMLElement, Animation>>(new Map());
-  const flipSnapshot = useRef<RegisterFlipSnapshot | null>(null);
-  // Keyed on the filter composition - each key with the label it shows, so
-  // swapping a filter's value for one whose label wraps refreshes the snapshot
-  // - plus whether `Clear all` is mounted (`count !== 0`): the things that
-  // change the toolbar's height. Scrolling, resizing and routine data refreshes
-  // must never start a FLIP.
-  const filterSignature = `${filters
-    .map((filter) => `${filter.key}=${filter.label}`)
-    .join("\u0000")}|${String(count !== 0)}`;
   const rangeActive = range !== undefined && rangeDays(range.value) !== null;
   // A register whose counts have not arrived is still loading, so the toolbar
   // never unmounts for the wait and pops back in when the data lands.
@@ -817,83 +688,17 @@ export function RegisterToolbar<Key extends string>({
       )}
     </div>
   );
-  useLayoutEffect(() => {
-    const tools = toolsRef.current;
-    if (!tools) return;
-    const chips = chipsRef.current;
-    const bounds = tools.getBoundingClientRect();
-    const chipElements = chips
-      ? Array.from(chips.querySelectorAll<HTMLElement>("[data-filter-chip]"))
-      : [];
-    const measured = chipElements.map((element) => ({
-      element,
-      key: element.dataset.filterChip ?? "",
-      // Layout offsets rather than painted rects: a chip still gliding from the
-      // last FLIP reports where it belongs, and its own shift is read apart.
-      spot: { left: element.offsetLeft, top: element.offsetTop },
-    }));
-    const prev = flipSnapshot.current;
-    flipSnapshot.current = {
-      signature: filterSignature,
-      width: bounds.width,
-      height: bounds.height,
-      chips: new Map(measured.map(({ key, spot }) => [key, spot])),
-    };
-    // The first snapshot is simply the resting layout.
-    if (!prev || prev.signature === filterSignature) return;
-    // A width change is a window or breakpoint resize: the new layout stands.
-    if (Math.abs(bounds.width - prev.width) > 1) return;
-    const deltaY = prev.height - bounds.height;
-    if (Math.abs(deltaY) >= 1) {
-      // Growing content enters, shrinking content leaves. Reduced motion
-      // resolves both to a zero duration, so neither starts.
-      const timing = getMotionTiming(deltaY < 0 ? "enter" : "exit");
-      // Everything after the toolbar in the same column travels with the row.
-      const below: HTMLElement[] = [];
-      let passed = false;
-      for (const sibling of tools.parentElement?.children ?? []) {
-        if (sibling === tools) passed = true;
-        else if (passed && sibling instanceof HTMLElement) below.push(sibling);
-      }
-      for (const sibling of below) {
-        const painted = takePaintedShift(sibling, flipMotions.current);
-        if (timing.duration === 0) continue;
-        animateFlip(
-          sibling,
-          { x: 0, y: deltaY + painted.y },
-          timing,
-          flipMotions.current,
-        );
-      }
-    }
-    // Chips that survive move when a neighbour arrives or leaves.
-    const chipTiming = getMotionTiming("enter");
-    for (const { element, key, spot } of measured) {
-      const before = prev.chips.get(key);
-      if (!before) continue;
-      const painted = takePaintedShift(element, flipMotions.current);
-      if (chipTiming.duration === 0) continue;
-      const dx = before.left - spot.left + painted.x;
-      const dy = before.top - spot.top + painted.y;
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-      animateFlip(element, { x: dx, y: dy }, chipTiming, flipMotions.current);
-    }
-  }, [filterSignature]);
   return (
     <div
       className="register-tools"
-      ref={toolsRef}
-      data-title-hidden={srOnlyTitle ? "true" : undefined}
       data-has-actions={actions ? "true" : undefined}
       data-has-lead={lead ? "true" : undefined}
     >
       {lead && <div className="register-lead">{lead}</div>}
-      <RegisterHeading
-        title={title}
-        description={description}
-        srOnlyTitle={srOnlyTitle}
-        actions={actions}
-      />
+      <div className="register-heading">
+        <h2>{title}</h2>
+        {actions && <div className="register-heading-actions">{actions}</div>}
+      </div>
       <>
         {phone ? (
           hasControls ? (
@@ -1023,7 +828,6 @@ export function RegisterToolbar<Key extends string>({
           onSearchChange={onSearchChange}
           filters={filters}
           onClearAll={onClearAll}
-          chipsRef={chipsRef}
           narrowed={rangeActive}
           pinned={phone ? rangeControl : undefined}
         />
@@ -1032,77 +836,21 @@ export function RegisterToolbar<Key extends string>({
   );
 }
 
-/**
- * A chip fades and shrinks out before the removal drops it, so the chips
- * beside it move once instead of jumping. Returns at once under reduced motion
- * or when the exit timing is zero.
- */
-async function animateFilterChipExit(element: HTMLElement): Promise<void> {
-  if (typeof element.animate !== "function") return;
-  // Reduced motion resolves this to a zero duration, so no motion starts.
-  const { duration, easing } = getMotionTiming("exit");
-  if (duration === 0) return;
-  // A FLIP may still be gliding this chip. The chip's enter animation and that
-  // FLIP both own `transform`, so both are dropped, and the exit starts from
-  // the shift the chip was painting instead of snapping it sideways first.
-  const painted = paintedShift(element);
-  for (const running of element.getAnimations()) running.cancel();
-  try {
-    await element.animate(
-      [
-        {
-          opacity: 1,
-          transform: `translate3d(${painted.x}px, ${painted.y}px, 0) scale(1)`,
-        },
-        {
-          opacity: 0,
-          transform: `translate3d(${painted.x}px, ${painted.y}px, 0) scale(0.95)`,
-        },
-      ],
-      // Hold the faded chip until the state update removes it.
-      { duration, easing, fill: "forwards" },
-    ).finished;
-  } catch {
-    // A cancelled animation means the chip already left; nothing to wait for.
-  }
-}
-
-/**
- * Removes an applied filter chip after its exit motion, so the chip does not
- * vanish while the chips beside it jump. Focus is left where the browser puts
- * it today, and a second click during the exit is ignored.
- */
 function RegisterFilterChip({
-  chipKey,
   label,
   onRemove,
 }: {
-  chipKey: string;
   label: string;
   onRemove: () => void;
 }) {
-  const leaving = useRef(false);
-  const handleRemove = (event: MouseEvent<HTMLButtonElement>) => {
-    if (leaving.current) return;
-    leaving.current = true;
-    const element = event.currentTarget;
-    void (async () => {
-      await animateFilterChipExit(element);
-      // `Clear all` can unmount this chip during its own exit, and a removed
-      // chip must never fire the filter state change after the row it belonged
-      // to is already gone.
-      if (element.isConnected) onRemove();
-    })();
-  };
   return (
     <Button
       variant="outline"
       size="sm"
       shape="capsule"
       className="register-filter-chip"
-      data-filter-chip={chipKey}
       aria-label={`Remove ${label} filter`}
-      onClick={handleRemove}
+      onClick={onRemove}
     >
       <span>{label}</span>
       <X aria-hidden />
@@ -1217,155 +965,79 @@ export function SortableHeading<Key extends string>({
 /** One zero-match state for every register. */
 export function RegisterNoMatches({ onClear }: { onClear: () => void }) {
   return (
+    <RegisterEmpty icon={SearchX} title="No matching records">
+      <Button variant="outline" onClick={onClear}>
+        Clear all
+      </Button>
+    </RegisterEmpty>
+  );
+}
+
+/** A list whose first read failed, inside the card its rows would fill. */
+export function RegisterError({
+  message,
+  busy = false,
+  onRetry,
+}: {
+  message: string;
+  busy?: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="m-3 md:m-4">
+      <LoadErrorNotice message={message} busy={busy} onRetry={onRetry} />
+    </div>
+  );
+}
+
+/** A list that holds nothing. */
+export function RegisterEmpty({
+  icon: Icon,
+  title,
+  description,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  /** What to do about it, when this page can do it. */
+  children?: ReactNode;
+}) {
+  return (
     <Empty className="register-empty">
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          <SearchX aria-hidden />
+          <Icon aria-hidden />
         </EmptyMedia>
-        <EmptyTitle>No matching records</EmptyTitle>
+        <EmptyTitle>{title}</EmptyTitle>
+        {description && <EmptyDescription>{description}</EmptyDescription>}
       </EmptyHeader>
-      <EmptyContent>
-        <Button variant="outline" onClick={onClear}>
-          Clear all
-        </Button>
-      </EmptyContent>
+      {children && <EmptyContent>{children}</EmptyContent>}
     </Empty>
   );
 }
 
-const REVEAL_STEP = 25;
-
-/**
- * Reveal a fetched register list near the end of its scroll area. Every
- * matching record stays available for filtering, sorting and totals; this
- * only controls how many rows mount. Pass a viewKey that changes with the
- * company, search, filters and sort; revealing resets to the first batch
- * then, and keeps the mounted rows and scroll position in between.
- */
-export function useRegisterReveal<T>(
-  records: readonly T[],
-  viewKey: string,
-  presentation: "table" | "cards",
-) {
-  const step = REVEAL_STEP;
-  const [state, setState] = useState({ key: viewKey, shown: step });
-  // Records the reset so clearing criteria cannot revive an older slice.
-  if (state.key !== viewKey) {
-    setState({ key: viewKey, shown: step });
-  }
-  const shown =
-    state.key === viewKey
-      ? Math.min(state.shown, records.length)
-      : Math.min(step, records.length);
-  const allShown = shown >= records.length;
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const viewKeyRef = useRef(viewKey);
-  viewKeyRef.current = viewKey;
-  const recordsLengthRef = useRef(records.length);
-  recordsLengthRef.current = records.length;
-  const observerRef = useRef<IntersectionObserver | null>(null);
-  const armedRef = useRef(false);
-
-  useEffect(() => {
-    if (allShown) return;
-    const node = sentinelRef.current;
-    if (!node) return;
-    const root = nearestScrollContainer(node);
-    let observer: IntersectionObserver | null = null;
-    let frame: number | null = null;
-    const start = () => {
-      if (observer) return;
-      observer = new IntersectionObserver(
-        (entries) => {
-          // Hidden retained registers report empty rootBounds or no client rects;
-          // check IO geometry first and fall back to getClientRects() only when
-          // the sentinel is a zero-size box inside an intersecting container.
-          const visible = entries.some(
-            (entry) =>
-              entry.isIntersecting &&
-              (entry.rootBounds === null ||
-                (entry.rootBounds.width > 0 && entry.rootBounds.height > 0)) &&
-              (entry.boundingClientRect.width > 0 ||
-                entry.boundingClientRect.height > 0 ||
-                node.getClientRects().length > 0),
-          );
-          if (visible) {
-            const key = viewKeyRef.current;
-            const total = recordsLengthRef.current;
-            setState((current) => {
-              const currentShown = current.key === key ? current.shown : step;
-              const nextShown = Math.min(currentShown + step, total);
-              if (current.key === key && nextShown === current.shown) {
-                return current;
-              }
-              return { key, shown: nextShown };
-            });
-          }
-        },
-        // Reveal the next batch before the end of the list reaches the edge.
-        { root, rootMargin: "0px 0px 600px 0px" },
-      );
-      observerRef.current = observer;
-      armedRef.current = false;
-      // A criteria change first updates the virtual window. Observe its
-      // settled geometry rather than the briefly collapsed retained list.
-      frame = requestAnimationFrame(() => {
-        frame = null;
-        armedRef.current = true;
-        observer?.observe(node);
-      });
-    };
-    const stop = () => {
-      armedRef.current = false;
-      observerRef.current = null;
-      observer?.disconnect();
-      observer = null;
-      if (frame !== null) cancelAnimationFrame(frame);
-      frame = null;
-    };
-    // A hidden tab or an offline device delivers no useful intersections;
-    // pause rather than reveal stale batches.
-    const sync = () => {
-      if (document.visibilityState === "visible" && navigator.onLine) start();
-      else stop();
-    };
-    sync();
-    document.addEventListener("visibilitychange", sync);
-    window.addEventListener("online", sync);
-    window.addEventListener("offline", sync);
-    return () => {
-      stop();
-      document.removeEventListener("visibilitychange", sync);
-      window.removeEventListener("online", sync);
-      window.removeEventListener("offline", sync);
-    };
-  }, [allShown, viewKey, presentation, step]);
-
-  // If a revealed batch leaves the sentinel inside the 600px margin (short rows
-  // or tall viewport), re-evaluate intersection without recreating the observer.
-  useEffect(() => {
-    if (!armedRef.current || allShown) return;
-    const observer = observerRef.current;
-    const node = sentinelRef.current;
-    if (!observer || !node) return;
-    const frame = requestAnimationFrame(() => {
-      if (!armedRef.current || observerRef.current !== observer) return;
-      observer.unobserve(node);
-      observer.observe(node);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [allShown, shown, records.length]);
-
-  return {
-    rows: useMemo(
-      () => (allShown ? records : records.slice(0, shown)),
-      [allShown, records, shown],
-    ),
-    shown,
-    total: records.length,
-    allShown,
-    sentinelRef,
-  };
+/** A company's page before there is a company. */
+export function CompanyNeeded() {
+  const manager = useIsManager();
+  return (
+    <RegisterCard>
+      <RegisterEmpty
+        icon={Building2}
+        title="Add a company first"
+        description={manager ? undefined : "An admin needs to add a company."}
+      >
+        {manager && (
+          <Button
+            nativeButton={false}
+            render={<Link to="/masters?list=company" />}
+          >
+            Add company
+          </Button>
+        )}
+      </RegisterEmpty>
+    </RegisterCard>
+  );
 }
 
 /**
@@ -1542,16 +1214,14 @@ export function keepRegisterRead<T>(
  */
 export function useRegisterWindow<T extends { id: string }>(
   rows: readonly T[],
-  sentinelRef: RefObject<HTMLElement | null>,
+  listRef: RefObject<HTMLElement | null>,
   estimateSize: number,
   {
     enabled = true,
-    anchorIsList = false,
     windowKey,
     list: listName,
   }: {
     enabled?: boolean;
-    anchorIsList?: boolean;
     windowKey?: string;
     /** The name its loading frame goes by, to remember its rows' heights. */
     list?: string;
@@ -1591,10 +1261,8 @@ export function useRegisterWindow<T extends { id: string }>(
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const measuredSizes = useRef(new WeakMap<Element, number>());
   const observedRef = useRef<{
-    anchor: HTMLElement;
-    anchorIsList: boolean;
-    register: Element;
     list: HTMLElement;
+    register: Element;
     root: HTMLElement;
     cleanup: () => void;
   } | null>(null);
@@ -1607,30 +1275,20 @@ export function useRegisterWindow<T extends { id: string }>(
   );
   const resolveGeometry = useCallback(() => {
     const observed = observedRef.current;
-    const anchor = enabled ? sentinelRef.current : null;
+    const list = enabled ? listRef.current : null;
     if (
       observed &&
-      anchor === observed.anchor &&
-      anchorIsList === observed.anchorIsList &&
+      observed.list === list &&
       observed.root.isConnected &&
       observed.list.isConnected &&
       observed.register.isConnected
     ) {
       return;
     }
-    const register = anchor
-      ? anchorIsList
-        ? (anchor.closest(".ui-register") ?? anchor.parentElement)
-        : anchor.closest(".ui-register")
+    const register = list
+      ? (list.closest(".ui-register") ?? list.parentElement)
       : null;
-    const list = anchor
-      ? anchorIsList
-        ? anchor
-        : (register?.querySelector<HTMLElement>(
-            ".register-virtual-list, tbody",
-          ) ?? null)
-      : null;
-    const root = anchor ? nearestScrollContainer(anchor) : null;
+    const root = list ? nearestScrollContainer(list) : null;
     if (
       observed &&
       observed.register === register &&
@@ -1641,7 +1299,7 @@ export function useRegisterWindow<T extends { id: string }>(
     }
     observed?.cleanup();
     observedRef.current = null;
-    if (!anchor || !root || !list || !register) {
+    if (!root || !list || !register) {
       updateGeometry(null, null, 0);
       return;
     }
@@ -1657,15 +1315,8 @@ export function useRegisterWindow<T extends { id: string }>(
     };
     measure();
     const cleanup = observeScrollMargin(list, root, measure);
-    observedRef.current = {
-      anchor,
-      anchorIsList,
-      register,
-      list,
-      root,
-      cleanup,
-    };
-  }, [enabled, anchorIsList, sentinelRef, updateGeometry]);
+    observedRef.current = { register, list, root, cleanup };
+  }, [enabled, listRef, updateGeometry]);
   // Re-resolve when the list's inputs or rows change so a sentinel mounted
   // after initial loading attaches before paint without re-running on every
   // virtualized scroll render. A post-commit effect catches a sibling sentinel
@@ -1674,10 +1325,10 @@ export function useRegisterWindow<T extends { id: string }>(
     resolveGeometry();
   }, [resolveGeometry, windowRows, windowKey]);
   useEffect(() => {
-    if (enabled && !observedRef.current && sentinelRef.current) {
+    if (enabled && !observedRef.current && listRef.current) {
       resolveGeometry();
     }
-  }, [enabled, resolveGeometry, sentinelRef, windowKey, windowRows]);
+  }, [enabled, resolveGeometry, listRef, windowKey, windowRows]);
   useEffect(
     () => () => {
       observedRef.current?.cleanup();
@@ -1847,14 +1498,14 @@ export function useRegisterWindow<T extends { id: string }>(
   // The rows mount one pass after the list has found its scroller.
   const drawn = virtualizer.getVirtualItems().length > 0;
   useLayoutEffect(() => {
-    const body = sentinelRef.current;
+    const body = listRef.current;
     if (listName && body)
       rememberRowHeights(
         listName,
         phone,
         body.querySelectorAll(":scope > [data-index]"),
       );
-  }, [listName, phone, sentinelRef, windowRows, drawn]);
+  }, [listName, phone, listRef, windowRows, drawn]);
   return {
     getTotalSize: virtualizer.getTotalSize,
     measureElement: virtualizer.measureElement,
@@ -1908,58 +1559,5 @@ export function RegisterVirtualSpacer({
     >
       <td colSpan={colSpan} />
     </tr>
-  );
-}
-
-/**
- * The end band as one element for as long as its own inputs stay the same.
- *
- * A register list is memoized, and memo compares every prop by identity, so a
- * freshly built `<RegisterRevealEnd />` in a page body makes the whole list
- * re-render on any page render: a keystroke in the search field included. The
- * band draws nothing and reads three stable inputs, so holding its element
- * keeps the list still while the person types.
- */
-export function useRegisterRevealEnd(reveal: {
-  shown: number;
-  total: number;
-  sentinelRef: RefObject<HTMLDivElement | null>;
-}) {
-  const { shown, total, sentinelRef } = reveal;
-  return useMemo(
-    () => (
-      <RegisterRevealEnd
-        shown={shown}
-        total={total}
-        sentinelRef={sentinelRef}
-      />
-    ),
-    [sentinelRef, shown, total],
-  );
-}
-
-/**
- * End-of-list anchor for register lists. Revealing is synchronous, so the
- * register states no total here: the heading count pill owns it. The empty box
- * keeps the virtual window's scroll anchor and this list's reveal trigger, and
- * draws nothing.
- */
-function RegisterRevealEnd({
-  shown,
-  total,
-  sentinelRef,
-}: {
-  shown: number;
-  total: number;
-  sentinelRef: RefObject<HTMLDivElement | null>;
-}) {
-  return (
-    <div
-      ref={sentinelRef}
-      aria-hidden="true"
-      className="register-server-end"
-      data-shown={shown}
-      data-total={total}
-    />
   );
 }

@@ -95,7 +95,7 @@ flowchart LR
 
 - A separate analysis section.
 - Improve the design and app flow step by step.
-- After the app is made: an MCP server, so an AI assistant can use the app with full access. It can make entries and challans, read and write data, and analyse it.
+- After the app is made: an MCP server, so an AI assistant can use the app with full access. It can make entries and challans, read and write data, and analyse it. Built for Masters so far: [AI connections](spec.md#ai-connections).
 
 ## Agreed from the sample screens
 

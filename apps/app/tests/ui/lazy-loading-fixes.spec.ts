@@ -82,7 +82,7 @@ test("wide Settings opens with the Appearance pane already settled", async ({
   page.on("request", (request) => requests.push(request.url()));
   await page.goto("/orders");
   await expect(
-    page.locator(".orders-list-line:not([aria-hidden])").first(),
+    page.locator(".data-table tbody tr[data-index]").first(),
   ).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
@@ -163,7 +163,7 @@ test("challans failure shows one register notice and one Try again", async ({
   const notices = page.locator(".screen-notice");
   await expect(notices).toHaveCount(1);
   await expect(notices).toContainText(
-    "Could not load the register. Check your connection and try again.",
+    "Could not load the challans. Check your connection and try again.",
   );
   await expect(
     page.getByRole("button", { name: "Try again", exact: true }),

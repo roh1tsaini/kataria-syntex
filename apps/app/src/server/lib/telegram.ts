@@ -19,7 +19,7 @@ export type TelegramInlineButton = {
   callback_data: string;
 };
 
-export type TelegramReplyButton = {
+type TelegramReplyButton = {
   text: string;
   request_contact?: boolean;
 };

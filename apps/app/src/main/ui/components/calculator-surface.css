@@ -239,7 +239,7 @@
   padding: 0;
   border: var(--border-w) solid transparent;
   border-radius: var(--radius-capsule);
-  background: var(--card);
+  background: var(--calc-key-rest);
   color: var(--foreground);
   font-family: var(--font-heading);
   font-size: var(--calc-key-font);
@@ -249,8 +249,9 @@
   font-variant-numeric: tabular-nums lining-nums;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  /* Each tier names the fill a typed key flashes with, so the echo matches the
-     press a finger or a mouse would show on the same key. */
+  /* Digits are cards; each other tier names its own three fills below. */
+  --calc-key-rest: var(--card);
+  --calc-key-hover: var(--surface-hover);
   --calc-key-pressed: var(--surface-active);
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -258,18 +259,11 @@
     color var(--duration-fast) var(--ease-out);
 }
 
-/* The contrast outline rides the key's own border, which every key already
-   carries as `--border-w` of transparent: it draws nothing at the default look,
-   where the fill carries the key, and turns into a crisp edge the moment a
-   contrast step raises the border mix. It is declared before the waiting
-   operator's edge below, so that armed key keeps the primary edge at the same
-   specificity. */
-:root[data-contrast] .calculator-key {
+/* Raised contrast draws the edge every key already keeps room for. Before the
+   waiting operator, which keeps its own. */
+:where(:root[data-contrast]) .calculator-key {
   border-color: var(--border);
 }
-
-/* The OS high contrast floor draws the same edge, on both modes and every skin,
-   in exactly the scopes `globals.css` raises it for. */
 @media (prefers-contrast: more) {
   .calculator-key {
     border-color: var(--border);
@@ -286,122 +280,75 @@
   outline-offset: var(--focus-outline-offset);
 }
 
-/* Digit tier: the elevated reading surface on the canvas. */
-.calculator-key[data-key-role="digit"] {
-  background: var(--card);
-}
-
 @media (hover: hover) {
-  .calculator-key[data-key-role="digit"]:hover {
-    background: var(--surface-hover);
+  .calculator-key:hover {
+    background: var(--calc-key-hover);
   }
 }
 
-.calculator-key[data-key-role="digit"]:active {
-  background: var(--surface-active);
+.calculator-key:is(:active, [aria-pressed="true"]) {
+  background: var(--calc-key-pressed);
 }
 
-/* Utility tier: a calm recessed neutral, clearly apart from the elevated digits
-   in every theme. */
 .calculator-key[data-key-role="utility"] {
+  --calc-key-ink: var(--foreground);
+  --calc-key-mix: var(--calc-utility);
+}
+
+.calculator-key[data-key-role="operator"] {
+  --calc-key-ink: var(--primary);
+  --calc-key-mix: var(--calc-operator);
+  color: color-mix(in srgb, var(--accent-foreground) 60%, var(--foreground));
+}
+
+.calculator-key:is([data-key-role="utility"], [data-key-role="operator"]) {
+  --calc-key-rest: color-mix(
+    in srgb,
+    var(--calc-key-ink) var(--calc-key-mix),
+    var(--card)
+  );
+  --calc-key-hover: color-mix(
+    in srgb,
+    var(--calc-key-ink) calc(var(--calc-key-mix) + var(--hover-step)),
+    var(--card)
+  );
   --calc-key-pressed: color-mix(
     in srgb,
-    var(--foreground) calc(var(--calc-utility) + var(--press-step)),
+    var(--calc-key-ink) calc(var(--calc-key-mix) + var(--press-step)),
     var(--card)
   );
-  background: color-mix(
-    in srgb,
-    var(--foreground) var(--calc-utility),
-    var(--card)
-  );
+}
+
+/* Equals is the one solid primary action in the instrument. */
+.calculator-key[data-key-role="equals"] {
+  --calc-key-rest: var(--primary);
+  --calc-key-hover: var(--primary-hover);
+  --calc-key-pressed: var(--primary-active);
+  color: var(--primary-foreground);
 }
 
 .calculator-key[data-key-value="clear"] {
   font-weight: 600;
 }
 
-/* Sign and percent are glyphs of their own weight rather than letters, so they
-   take the operator's own optical size inside the utility tier. */
-.calculator-key[data-key-value="sign"] {
+/* Signs are glyphs of their own weight rather than letters. */
+.calculator-key:is(
+  [data-key-role="operator"],
+  [data-key-role="equals"],
+  [data-key-value="sign"],
+  [data-key-value="%"]
+) {
   font-size: var(--calc-key-operator-font);
   font-weight: 600;
 }
 
 .calculator-key[data-key-value="%"] {
   font-size: calc(var(--calc-key-operator-font) * 0.92);
-  font-weight: 600;
 }
 
-@media (hover: hover) {
-  .calculator-key[data-key-role="utility"]:hover {
-    background: color-mix(
-      in srgb,
-      var(--foreground) calc(var(--calc-utility) + var(--hover-step)),
-      var(--card)
-    );
-  }
-}
-
-.calculator-key[data-key-role="utility"]:active {
-  background: var(--calc-key-pressed);
-}
-
-/* Operator tier: the theme's own accent fill and ink, with its two states. */
-.calculator-key[data-key-role="operator"] {
-  --calc-key-pressed: color-mix(
-    in srgb,
-    var(--primary) calc(var(--calc-operator) + var(--press-step)),
-    var(--card)
-  );
-  background: color-mix(
-    in srgb,
-    var(--primary) var(--calc-operator),
-    var(--card)
-  );
-  color: color-mix(in srgb, var(--accent-foreground) 60%, var(--foreground));
-  font-size: var(--calc-key-operator-font);
-  font-weight: 600;
-}
-
-@media (hover: hover) {
-  .calculator-key[data-key-role="operator"]:hover {
-    background: color-mix(
-      in srgb,
-      var(--primary) calc(var(--calc-operator) + var(--hover-step)),
-      var(--card)
-    );
-  }
-}
-
-.calculator-key[data-key-role="operator"]:active {
-  background: var(--calc-key-pressed);
-}
-
-/* The waiting operator is unmistakable: the pressed accent fill and the app's
-   own pressed-toggle edge, with no ring inside the key that would read as a
-   keyboard focus outline. Weight stays steady from the base operator rule. */
-.calculator-key[data-key-role="operator"][aria-pressed="true"] {
+/* The waiting operator keeps its pressed fill and a pressed toggle's edge. */
+.calculator-key[aria-pressed="true"] {
   border-color: var(--primary);
-  background: var(--calc-key-pressed);
-}
-
-/* Equals is the one solid primary action in the instrument. */
-.calculator-key[data-key-role="equals"] {
-  --calc-key-pressed: var(--primary-active);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: var(--calc-key-operator-font);
-  font-weight: 600;
-}
-
-@media (hover: hover) {
-  .calculator-key[data-key-role="equals"]:hover {
-    background: var(--primary-hover);
-  }
-}
-
-.calculator-key[data-key-role="equals"]:active {
-  background: var(--primary-active);
 }
 
 /* A typed key echoes its press on the button. Two names restart the animation
@@ -414,15 +361,6 @@
 @keyframes calculator-key-flash {
   from {
     background-color: var(--calc-key-pressed);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .calculator-key,
-  .calculator-key[data-flash],
-  .calculator-history-row {
-    animation: none;
-    transition: none;
   }
 }
 

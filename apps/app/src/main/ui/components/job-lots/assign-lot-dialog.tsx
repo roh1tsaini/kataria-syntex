@@ -160,7 +160,7 @@ export function AssignLotDialog({
         colorId,
         allocations: nextAllocations,
       });
-      await invalidateFlowQueries(companyId);
+      void invalidateFlowQueries(companyId);
       toast.success(`${lotLabel(lot.lotNo)} updated`);
       onAssigned?.(result.lot);
       onClose();

@@ -6,24 +6,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Building2, House, Lock, Plus } from "lucide-react";
+import { House, Lock, Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
-import { listJobWorkLots } from "@kataria-syntex/app-core/job-work-flow";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import { ACCESS_AREAS, canView } from "@kataria-syntex/shared/access";
 import type {
   OrderRowItem,
   OrderRowSortKey,
 } from "@kataria-syntex/shared/job-work-flow";
-import { changeOrderStatus, fetchOrder } from "@/lib/business-api";
+import { fetchOrder } from "@/lib/business-api";
 import {
   homeLaneQuery,
   invalidateFlowQueries,
+  type HomeLaneFilters,
 } from "@/lib/job-work-flow-queries";
 import { masterListQuery } from "@/lib/masters-api";
-import { appQueryClient, keepRowsWhen, registerAccountKey } from "@/lib/query";
+import { keepRowsWhen, registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { newChallanHref } from "@/ui/lib/challan-handoff";
 import { loadingRows } from "@/ui/lib/loaded-shape";
@@ -32,13 +32,8 @@ import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
-import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
-import { useConfirm } from "@/ui/components/confirm-dialog";
 import { HomeGreeting } from "@/ui/components/home-greeting";
 import {
-  HOME_LANES,
-  HomeLaneChipsSkeleton,
-  HomeLanesSkeleton,
   homeLaneKey,
   useBoardThreeColumns,
   type HomeLaneId,
@@ -67,16 +62,11 @@ import {
 } from "@/ui/components/process-overview";
 import { RegisterCard } from "@/ui/components/register-card";
 import {
-  ChipCount,
-  PendingRegisterToolbar,
-} from "@/ui/components/register-chrome";
-import {
   RegisterFilterField,
   RegisterToolbar,
   type RegisterSortOption,
+  CompanyNeeded,
 } from "@/ui/components/register-controls";
-import { ScreenNotice } from "@/ui/components/screen-notice";
-import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
@@ -94,6 +84,10 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { SectionChips } from "@/ui/components/register-sections";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
+import { useOrderStatus } from "@/ui/hooks/use-order-status";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 
 const BOARD_SORT_OPTIONS: RegisterSortOption<OrderRowSortKey>[] = [
   { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
@@ -143,18 +137,106 @@ function PageShortcuts() {
   );
 }
 
+const LANES: Record<
+  HomeLaneId,
+  {
+    title: string;
+    total: "toSendCount" | "atWorkerCount" | "readyCount";
+    empty: string;
+    failed: string;
+  }
+> = {
+  to_send: {
+    title: "Not sent",
+    total: "toSendCount",
+    empty: "Nothing waiting to send.",
+    failed: "Could not load orders to send.",
+  },
+  at_worker: {
+    title: "With job worker",
+    total: "atWorkerCount",
+    empty: "Nothing with a job worker.",
+    failed: "Could not load orders with a job worker.",
+  },
+  ready: {
+    title: "Ready to deliver",
+    total: "readyCount",
+    empty: "Nothing ready to deliver.",
+    failed: "Could not load orders ready to deliver.",
+  },
+};
+
+/** One column of the board, read for the filters all three share. */
+function useHomeLane(
+  id: HomeLaneId,
+  account: string | null,
+  companyId: string,
+  filters: HomeLaneFilters,
+  enabled: boolean,
+  canAct: boolean,
+): HomeLaneData {
+  const query = useInfiniteQuery({
+    ...homeLaneQuery(account, companyId, id, filters),
+    enabled,
+    placeholderData: keepRowsWhen(
+      ([dataset, owner, firm, kind, criteria]) =>
+        dataset === "orders" &&
+        owner === account &&
+        firm === companyId &&
+        kind === "rows" &&
+        typeof criteria === "object" &&
+        criteria !== null &&
+        (criteria as { needs?: string }).needs === id,
+    ),
+  });
+  const { data, error, isPending, hasNextPage, isFetchingNextPage } = query;
+  const { isFetchNextPageError, fetchNextPage, refetch } = query;
+  return useMemo(() => {
+    const { title, total, empty, failed } = LANES[id];
+    const rows = new Map(
+      data?.pages.flatMap((page) => page.rows).map((row) => [row.id, row]),
+    );
+    return {
+      id,
+      title,
+      canAct,
+      count: data?.pages[0]?.summary?.[total] ?? 0,
+      rows: [...rows.values()],
+      loading: isPending,
+      // A next page that fails keeps the cards and says so at their end.
+      error:
+        error && !isFetchNextPageError ? friendlyError(error, failed) : null,
+      onRetry: () => void refetch(),
+      emptyText: empty,
+      hasNextPage,
+      isFetchingNextPage,
+      fetchNextPageError: isFetchNextPageError ? error : null,
+      onLoadMore: fetchNextPage,
+    };
+  }, [
+    id,
+    canAct,
+    data,
+    error,
+    isPending,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+    refetch,
+  ]);
+}
+
 export function HomePage() {
   const user = useAuth((state) => state.user);
   const accountKey = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId);
-  const companies = useMasters((state) => state.companies);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const parties = useMasters((state) => state.parties);
   const qualities = useMasters((state) => state.qualities);
   const navigate = useNavigate();
   const phone = useFormFactor();
   const threeColumns = useBoardThreeColumns();
-  const { confirm, dialog } = useConfirm();
 
   const orders = useAccess("orders");
   const jobWork = useAccess("job_work");
@@ -212,7 +294,6 @@ export function HomePage() {
   const [masterError, setMasterError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [returningRowId, setReturningRowId] = useState<string | null>(null);
-  const [rowBusy, setRowBusy] = useState(false);
   const [returnOrderIds, setReturnOrderIds] = useState<string[] | null>(null);
   const [workerQueue, setWorkerQueue] = useState<{
     missingWorker: OrderRowItem[];
@@ -275,97 +356,47 @@ export function HomePage() {
   );
   const activeCompany = companyId ?? "";
 
-  const toSendQuery = useInfiniteQuery({
-    ...homeLaneQuery(accountKey, activeCompany, "to_send", boardFilters),
+  const toSend = useHomeLane(
+    "to_send",
+    accountKey,
+    activeCompany,
+    boardFilters,
     enabled,
-    placeholderData: keepRowsWhen(
-      ([dataset, owner, firm, kind, queryCriteria]) =>
-        dataset === "orders" &&
-        owner === accountKey &&
-        firm === activeCompany &&
-        kind === "rows" &&
-        typeof queryCriteria === "object" &&
-        queryCriteria !== null &&
-        (queryCriteria as { needs?: string }).needs === "to_send",
-    ),
-  });
-  const atWorkerQuery = useInfiniteQuery({
-    ...homeLaneQuery(accountKey, activeCompany, "at_worker", boardFilters),
-    enabled,
-    placeholderData: keepRowsWhen(
-      ([dataset, owner, firm, kind, queryCriteria]) =>
-        dataset === "orders" &&
-        owner === accountKey &&
-        firm === activeCompany &&
-        kind === "rows" &&
-        typeof queryCriteria === "object" &&
-        queryCriteria !== null &&
-        (queryCriteria as { needs?: string }).needs === "at_worker",
-    ),
-  });
-  const readyQuery = useInfiniteQuery({
-    ...homeLaneQuery(accountKey, activeCompany, "ready", boardFilters),
-    enabled,
-    placeholderData: keepRowsWhen(
-      ([dataset, owner, firm, kind, queryCriteria]) =>
-        dataset === "orders" &&
-        owner === accountKey &&
-        firm === activeCompany &&
-        kind === "rows" &&
-        typeof queryCriteria === "object" &&
-        queryCriteria !== null &&
-        (queryCriteria as { needs?: string }).needs === "ready",
-    ),
-  });
-
-  const rowsOf = (
-    data: { pages: readonly { rows: readonly OrderRowItem[] }[] } | undefined,
-  ): OrderRowItem[] => {
-    if (!data) return [];
-    const seen = new Set<string>();
-    const out: OrderRowItem[] = [];
-    for (const page of data.pages) {
-      for (const row of page.rows) {
-        if (seen.has(row.id)) continue;
-        seen.add(row.id);
-        out.push(row);
-      }
-    }
-    return out;
-  };
-
-  const toSendRows = useMemo(
-    () => rowsOf(toSendQuery.data),
-    [toSendQuery.data],
+    jobWork.edit,
   );
-  const atWorkerRows = useMemo(
-    () => rowsOf(atWorkerQuery.data),
-    [atWorkerQuery.data],
+  const atWorker = useHomeLane(
+    "at_worker",
+    accountKey,
+    activeCompany,
+    boardFilters,
+    enabled,
+    jobWork.edit,
   );
-  const readyRows = useMemo(() => rowsOf(readyQuery.data), [readyQuery.data]);
-
-  const rowsByLane = useMemo(
-    () => ({
-      to_send: toSendRows,
-      at_worker: atWorkerRows,
-      ready: readyRows,
-    }),
-    [toSendRows, atWorkerRows, readyRows],
+  const ready = useHomeLane(
+    "ready",
+    accountKey,
+    activeCompany,
+    boardFilters,
+    enabled,
+    challans.edit,
+  );
+  const lanes = useMemo(
+    () => [toSend, atWorker, ready],
+    [toSend, atWorker, ready],
   );
 
-  // Deduplicate selected rows so a part-sent row shown in two columns counts once.
-  const selectedRows = useMemo(() => {
-    if (selectedIds.size === 0) return [];
-    const map = new Map<string, OrderRowItem>();
-    for (const list of [toSendRows, atWorkerRows, readyRows]) {
-      for (const row of list) {
-        if (selectedIds.has(row.id) && !map.has(row.id)) {
-          map.set(row.id, row);
-        }
-      }
-    }
-    return [...map.values()];
-  }, [selectedIds, toSendRows, atWorkerRows, readyRows]);
+  // A part-sent order stands in two columns and counts once.
+  const selectedRows = useMemo(
+    () => [
+      ...new Map(
+        lanes
+          .flatMap((lane) => lane.rows)
+          .filter((row) => selectedIds.has(row.id))
+          .map((row) => [row.id, row]),
+      ).values(),
+    ],
+    [lanes, selectedIds],
+  );
 
   const selectionActive = phone
     ? phoneSelectMode || selectedIds.size > 0
@@ -405,79 +436,43 @@ export function HomePage() {
     clearFilters();
   }, [setSearch, clearFilters]);
 
-  const handleMarkReturnedRow = useCallback(
-    async (row: OrderRowItem) => {
-      if (!companyId || returningRowId) return;
-      setReturningRowId(row.id);
+  const { markReturned, isPending: returning } = quickReturn;
+  const markRowsReturned = useCallback(
+    async (rows: readonly OrderRowItem[]) => {
+      if (!companyId || !rows.length || returningRowId || returning) return;
+      setReturningRowId(rows[0].id);
       try {
-        const res = await listJobWorkLots({
-          company: companyId,
-          order: row.id,
-          state: "out",
-          unassigned: false,
-        });
-        const lotIds = res.lots
-          .filter((lot) => lot.state !== "returned")
-          .map((lot) => lot.id);
+        const lotIds = await findOpenLotIdsForOrders(
+          companyId,
+          rows.map((row) => row.id),
+        );
         if (!lotIds.length) {
-          navigate("/job-work");
+          toastError(
+            rows.length === 1
+              ? "No open lot for this order"
+              : "No open lots for these orders",
+          );
+          refresh();
           return;
         }
-        await quickReturn.markReturned(lotIds, {
-          label:
-            lotIds.length === 1 && res.lots[0]?.lotNo
-              ? `Lot ${res.lots[0].lotNo}`
-              : undefined,
-          onReturned: () => {
-            clearSelection();
-            refresh();
-          },
+        await markReturned(lotIds, {
+          label: rows.length === 1 ? orderRowHeadline(rows[0]) : undefined,
+          onReturned: clearSelection,
         });
-      } catch (error) {
-        toast.error("Could not mark returned", {
-          description: friendlyError(error),
-        });
+      } catch (cause) {
+        toastError("Could not mark returned", friendlyError(cause));
       } finally {
         setReturningRowId(null);
       }
     },
-    [companyId, returningRowId, navigate, quickReturn, clearSelection, refresh],
-  );
-
-  const handleMarkReturnedOrderIds = useCallback(
-    async (orderIds: readonly string[], label?: string) => {
-      if (!companyId || orderIds.length === 0 || quickReturn.isPending) return;
-      try {
-        const lotIds = await findOpenLotIdsForOrders(companyId, orderIds);
-        if (lotIds.length === 0) {
-          toastError("No open lots for these orders");
-          return;
-        }
-        await quickReturn.markReturned(lotIds, {
-          label,
-          onReturned: () => {
-            clearSelection();
-            refresh();
-          },
-        });
-      } catch (cause) {
-        toastError(friendlyError(cause, "Could not mark returned."));
-      }
-    },
-    [companyId, quickReturn, clearSelection, refresh],
-  );
-
-  const handleMarkReturnedRows = useCallback(
-    (targetRows: readonly OrderRowItem[]) => {
-      if (targetRows.length === 0) return;
-      const label =
-        targetRows.length === 1 ? orderRowHeadline(targetRows[0]) : undefined;
-      void handleMarkReturnedOrderIds(
-        targetRows.map((row) => row.id),
-        label,
-      );
-    },
-    [handleMarkReturnedOrderIds],
+    [
+      clearSelection,
+      companyId,
+      markReturned,
+      refresh,
+      returning,
+      returningRowId,
+    ],
   );
 
   const handleSendRows = useCallback(
@@ -505,31 +500,19 @@ export function HomePage() {
     [navigate],
   );
 
-  const applyOrderStatus = useCallback(
-    async (
-      row: OrderRowItem,
-      nextStatus: "open" | "completed" | "cancelled",
-      successMessage: string,
-    ) => {
-      if (!companyId || rowBusy) return;
-      setRowBusy(true);
+  const orderStatus = useOrderStatus({ onChanged: refresh, onFailed: refresh });
+  const changeStatus = orderStatus.change;
+  // A card holds no revision, so the order is read before it is changed.
+  const changeRowStatus = useCallback(
+    async (row: OrderRowItem, status: OrderStatus) => {
+      if (!companyId) return;
       try {
-        const latest = await fetchOrder(companyId, row.id);
-        await changeOrderStatus(companyId, row.id, {
-          status: nextStatus,
-          reason: null,
-          revision: latest.revision,
-        });
-        toastSuccess(successMessage);
-        refresh();
+        changeStatus(await fetchOrder(companyId, row.id), status);
       } catch (cause) {
         toastError(friendlyError(cause, "Could not update the order."));
-        refresh();
-      } finally {
-        setRowBusy(false);
       }
     },
-    [companyId, rowBusy, refresh],
+    [changeStatus, companyId],
   );
 
   const onOpenOrder = useCallback(
@@ -549,46 +532,21 @@ export function HomePage() {
   const actionHandlers = useMemo(
     () => ({
       onSend: (row: OrderRowItem) => handleSendRows([row]),
-      onMarkReturned: (row: OrderRowItem) => void handleMarkReturnedRow(row),
+      onMarkReturned: (row: OrderRowItem) => void markRowsReturned([row]),
       onReturnWithCount: (row: OrderRowItem) => setReturnOrderIds([row.id]),
       onDeliver: (row: OrderRowItem) => handleDeliverRows([row]),
       onOpenOrder,
       onEditOrder,
-      onFinishRow: (row: OrderRowItem) =>
-        void applyOrderStatus(
-          row,
-          "completed",
-          `${orderRowHeadline(row)} finished.`,
-        ),
-      onReopenRow: (row: OrderRowItem) =>
-        void applyOrderStatus(
-          row,
-          "open",
-          `${orderRowHeadline(row)} reopened.`,
-        ),
-      onCancelRow: (row: OrderRowItem) => {
-        void confirm({
-          title: `Cancel ${orderRowHeadline(row)}?`,
-          description: `${row.orderNo} for ${row.partyName} will stop counting as ordered or pending. You can reopen it later.`,
-          confirmLabel: "Cancel order",
-          destructive: true,
-          onConfirm: () =>
-            applyOrderStatus(
-              row,
-              "cancelled",
-              `${orderRowHeadline(row)} cancelled.`,
-            ),
-        });
-      },
+      onStatus: (row: OrderRowItem, status: OrderStatus) =>
+        void changeRowStatus(row, status),
     }),
     [
+      changeRowStatus,
       handleSendRows,
-      handleMarkReturnedRow,
       handleDeliverRows,
+      markRowsReturned,
       onOpenOrder,
       onEditOrder,
-      applyOrderStatus,
-      confirm,
     ],
   );
 
@@ -604,7 +562,7 @@ export function HomePage() {
       index: number,
       shiftKey: boolean,
     ) => {
-      const list = rowsByLane[laneId];
+      const list = lanes.find((lane) => lane.id === laneId)?.rows ?? [];
       setSelectedIds((prev) => {
         const next = new Set(prev);
         const last =
@@ -626,7 +584,7 @@ export function HomePage() {
       });
       lastClicked.current = { laneId, index };
     },
-    [rowsByLane],
+    [lanes],
   );
 
   const handleLongPressSelect = useCallback(
@@ -640,84 +598,6 @@ export function HomePage() {
       lastClicked.current = { laneId, index };
     },
     [],
-  );
-
-  const lanes = useMemo<readonly HomeLaneData[]>(
-    () => [
-      {
-        canAct: jobWork.edit,
-        id: "to_send",
-        title: "Not sent",
-        count: toSendQuery.data?.pages[0]?.summary.toSendCount ?? 0,
-        rows: toSendRows,
-        loading: toSendQuery.isPending && !toSendQuery.data,
-        error: toSendQuery.isError
-          ? friendlyError(toSendQuery.error, "Could not load rows to send.")
-          : null,
-        onRetry: () => void toSendQuery.refetch(),
-        emptyText: "Nothing waiting to send.",
-        hasNextPage: toSendQuery.hasNextPage,
-        isFetchingNextPage: toSendQuery.isFetchingNextPage,
-        fetchNextPageError: toSendQuery.isFetchNextPageError
-          ? (toSendQuery.error as Error)
-          : null,
-        onLoadMore: () => void toSendQuery.fetchNextPage(),
-      },
-      {
-        canAct: jobWork.edit,
-        id: "at_worker",
-        title: "With job worker",
-        count: atWorkerQuery.data?.pages[0]?.summary.atWorkerCount ?? 0,
-        rows: atWorkerRows,
-        loading: atWorkerQuery.isPending && !atWorkerQuery.data,
-        error: atWorkerQuery.isError
-          ? friendlyError(
-              atWorkerQuery.error,
-              "Could not load rows with job worker.",
-            )
-          : null,
-        onRetry: () => void atWorkerQuery.refetch(),
-        emptyText: "Nothing with job worker.",
-        hasNextPage: atWorkerQuery.hasNextPage,
-        isFetchingNextPage: atWorkerQuery.isFetchingNextPage,
-        fetchNextPageError: atWorkerQuery.isFetchNextPageError
-          ? (atWorkerQuery.error as Error)
-          : null,
-        onLoadMore: () => void atWorkerQuery.fetchNextPage(),
-      },
-      {
-        canAct: challans.edit,
-        id: "ready",
-        title: "Ready to deliver",
-        count: readyQuery.data?.pages[0]?.summary.readyCount ?? 0,
-        rows: readyRows,
-        loading: readyQuery.isPending && !readyQuery.data,
-        error: readyQuery.isError
-          ? friendlyError(
-              readyQuery.error,
-              "Could not load rows ready to deliver.",
-            )
-          : null,
-        onRetry: () => void readyQuery.refetch(),
-        emptyText: "Nothing ready to deliver.",
-        hasNextPage: readyQuery.hasNextPage,
-        isFetchingNextPage: readyQuery.isFetchingNextPage,
-        fetchNextPageError: readyQuery.isFetchNextPageError
-          ? (readyQuery.error as Error)
-          : null,
-        onLoadMore: () => void readyQuery.fetchNextPage(),
-      },
-    ],
-    [
-      toSendQuery,
-      atWorkerQuery,
-      readyQuery,
-      toSendRows,
-      atWorkerRows,
-      readyRows,
-      jobWork.edit,
-      challans.edit,
-    ],
   );
 
   const partyOptions = useMemo(
@@ -749,106 +629,42 @@ export function HomePage() {
     [colors],
   );
 
-  const activeFilters = useMemo(
-    () => [
-      ...(party
-        ? [
-            {
-              key: "party",
-              label: `Party: ${parties.find((p) => p.id === party)?.name ?? party}`,
-              onRemove: () => setParty(""),
-            },
-          ]
-        : []),
-      ...(worker
-        ? [
-            {
-              key: "worker",
-              label: `Job worker: ${parties.find((p) => p.id === worker)?.name ?? worker}`,
-              onRemove: () => setWorker(""),
-            },
-          ]
-        : []),
-      ...(denier
-        ? [
-            {
-              key: "denier",
-              label: `Denier: ${denier}`,
-              onRemove: () => setDenier(""),
-            },
-          ]
-        : []),
-      ...(color
-        ? [
-            {
-              key: "color",
-              label: `Color: ${colors.find((c) => c.id === color)?.name ?? color}`,
-              onRemove: () => setColor(""),
-            },
-          ]
-        : []),
-    ],
-    [
-      party,
-      parties,
-      worker,
-      denier,
-      color,
-      colors,
-      setParty,
-      setWorker,
-      setDenier,
-      setColor,
-    ],
-  );
+  const activeFilters = useMemo(() => {
+    const named = (list: readonly { id: string; name: string }[], id: string) =>
+      list.find((item) => item.id === id)?.name ?? id;
+    return [
+      {
+        label: "Party",
+        value: party && named(parties, party),
+        clear: setParty,
+      },
+      {
+        label: "Job worker",
+        value: worker && named(parties, worker),
+        clear: setWorker,
+      },
+      { label: "Denier", value: denier, clear: setDenier },
+      { label: "Color", value: color && named(colors, color), clear: setColor },
+    ]
+      .filter(({ value }) => value)
+      .map(({ label, value, clear }) => ({
+        key: label,
+        label: `${label}: ${value}`,
+        onRemove: () => clear(""),
+      }));
+  }, [
+    party,
+    parties,
+    worker,
+    denier,
+    color,
+    colors,
+    setParty,
+    setWorker,
+    setDenier,
+    setColor,
+  ]);
 
-  const activeLaneUnfilteredTotal = (() => {
-    if (threeColumns || !hasFilterCriteria || !accountKey || !activeCompany) {
-      return undefined;
-    }
-    const cached = appQueryClient.getQueriesData<{
-      pages?: readonly {
-        summary: {
-          toSendCount: number;
-          atWorkerCount: number;
-          readyCount: number;
-        };
-      }[];
-    }>({ queryKey: ["orders", accountKey, activeCompany, "rows"] });
-    for (const [key, data] of cached) {
-      const qc = key[4] as
-        | {
-            needs?: string;
-            party?: string;
-            worker?: string;
-            denier?: string;
-            color?: string;
-            q?: string;
-          }
-        | undefined;
-      if (
-        qc &&
-        qc.needs === activeLane &&
-        !qc.party &&
-        !qc.worker &&
-        !qc.denier &&
-        !qc.color &&
-        !qc.q
-      ) {
-        const s = data?.pages?.[0]?.summary;
-        if (s) {
-          return activeLane === "to_send"
-            ? s.toSendCount
-            : activeLane === "at_worker"
-              ? s.atWorkerCount
-              : s.readyCount;
-        }
-      }
-    }
-    return undefined;
-  })();
-
-  const noCompany = companiesLoaded && companies.length === 0;
   const anyLoading = lanes.some((lane) => lane.loading);
   const anyError = lanes.some((lane) => Boolean(lane.error));
   const allLoaded = lanes.every((lane) => !lane.loading);
@@ -856,12 +672,25 @@ export function HomePage() {
   const activeLaneData =
     lanes.find((lane) => lane.id === activeLane) ?? lanes[0];
   const activeLaneRows = activeLaneData.rows;
-  const chipsRef = useSectionChipsScroll(activeLane);
+  // While a filter stands, the line still says how many orders it picks from.
+  const scope = `${accountKey ?? ""}|${activeCompany}`;
+  const [unfiltered, setUnfiltered] = useState<{
+    scope: string;
+    counts: readonly number[];
+  } | null>(null);
+  const laneCounts = lanes.map((lane) => lane.count);
+  if (
+    allLoaded &&
+    !anyError &&
+    !hasFilterCriteria &&
+    (unfiltered?.scope !== scope ||
+      laneCounts.some((count, index) => count !== unfiltered.counts[index]))
+  )
+    setUnfiltered({ scope, counts: laneCounts });
+  const unfilteredCounts =
+    unfiltered?.scope === scope ? unfiltered.counts : undefined;
 
-  const showBoard =
-    !noAccess && !noCompany && orders.view && Boolean(companyId);
-  const showPendingBoard =
-    !noAccess && !noCompany && orders.view && !companyId && !companiesLoaded;
+  const showBoard = !noAccess && orders.view && Boolean(companyId);
 
   const selectButton =
     selectable &&
@@ -887,30 +716,16 @@ export function HomePage() {
     ) : null;
 
   const laneChips = !threeColumns ? (
-    <div
-      ref={chipsRef}
-      className="section-chips register-section-chips"
-      role="group"
-      aria-label="Board columns"
-    >
-      {HOME_LANES.map((def) => {
-        const lane = lanes.find((item) => item.id === def.id);
-        const count =
-          lane && !lane.loading && !lane.error ? lane.count : undefined;
-        return (
-          <button
-            key={def.id}
-            type="button"
-            className="section-chip"
-            aria-pressed={activeLane === def.id}
-            onClick={() => setActiveLane(def.id)}
-          >
-            <span>{def.title}</span>
-            <ChipCount value={count} />
-          </button>
-        );
-      })}
-    </div>
+    <SectionChips
+      label="Board columns"
+      value={activeLane}
+      onChange={setActiveLane}
+      chips={lanes.map(({ id, title, loading, error, count }) => ({
+        id,
+        label: title,
+        count: loading || error ? undefined : count,
+      }))}
+    />
   ) : undefined;
 
   return (
@@ -918,14 +733,13 @@ export function HomePage() {
       <div className="work-page-host">
         <PageLayout
           width="wide"
-          className={
-            showBoard || showPendingBoard ? "home-board-layout" : undefined
-          }
+          className={showBoard ? "home-board-layout" : undefined}
         >
           <PageHeader
             title="Home"
             action={
-              noCompany &&
+              !companyId &&
+              !noAccess &&
               manager && (
                 <PagePrimaryAction
                   onClick={() =>
@@ -939,20 +753,11 @@ export function HomePage() {
           />
           <HomeGreeting />
           {masterError && (
-            <ScreenNotice
-              tone="error"
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setTick((value) => value + 1)}
-                >
-                  Try again
-                </Button>
-              }
-            >
-              {masterError}
-            </ScreenNotice>
+            <LoadErrorNotice
+              message={masterError}
+              busy={false}
+              onRetry={() => setTick((value) => value + 1)}
+            />
           )}
           {noAccess ? (
             <RegisterCard>
@@ -969,82 +774,15 @@ export function HomePage() {
                 </EmptyHeader>
               </Empty>
             </RegisterCard>
-          ) : noCompany ? (
-            <RegisterCard>
-              <Empty className="register-empty">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <Building2 aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle>
-                    {manager ? "Add a company first" : "No company yet"}
-                  </EmptyTitle>
-                  {!manager && (
-                    <EmptyDescription>
-                      An admin needs to add a company.
-                    </EmptyDescription>
-                  )}
-                </EmptyHeader>
-              </Empty>
-            </RegisterCard>
+          ) : !companyId ? (
+            <CompanyNeeded />
           ) : !orders.view ? (
             <PageShortcuts />
-          ) : !companyId ? (
-            companiesLoaded ? (
-              <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
-            ) : (
-              <>
-                <PendingRegisterToolbar
-                  title="Home"
-                  srOnlyTitle
-                  searchLabel="Search orders"
-                  placeholder="Search party, order, denier, color"
-                  sortLabel="Date: oldest first"
-                  sortChars={"Date: oldest first".length}
-                  hideCount={threeColumns}
-                  lead={
-                    !threeColumns ? (
-                      <HomeLaneChipsSkeleton active={activeLane} />
-                    ) : undefined
-                  }
-                  countEnd={
-                    phone &&
-                    selectable &&
-                    loadingRows(homeLaneKey(activeLane), 3, 5) > 0 ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled
-                      >
-                        Select
-                      </Button>
-                    ) : undefined
-                  }
-                />
-                <HomeLanesSkeleton
-                  canAct={{
-                    to_send: jobWork.edit,
-                    at_worker: jobWork.edit,
-                    ready: challans.edit,
-                  }}
-                  selectable={selectable}
-                  activeLane={activeLane}
-                  threeColumns={threeColumns}
-                  start={{
-                    addParty: masters.edit,
-                    addDenier: masters.edit,
-                    makeOrder: orders.edit,
-                  }}
-                />
-              </>
-            )
           ) : (
             <>
               <RegisterToolbar
                 loading={anyLoading}
                 error={anyError && !allLoaded}
-                srOnlyTitle
                 title="Home"
                 rememberShape={false}
                 hideCount={threeColumns}
@@ -1060,7 +798,7 @@ export function HomePage() {
                 total={
                   !threeColumns
                     ? hasFilterCriteria
-                      ? activeLaneUnfilteredTotal
+                      ? unfilteredCounts?.[lanes.indexOf(activeLaneData)]
                       : activeLaneData.count
                     : allLoaded
                       ? totalCount
@@ -1125,8 +863,8 @@ export function HomePage() {
                 }}
                 returningRowId={returningRowId}
                 actionsFor={actionsFor}
-                onMarkReturnedRow={(row) => void handleMarkReturnedRow(row)}
-                onMarkReturnedRows={handleMarkReturnedRows}
+                onMarkReturnedRow={(row) => void markRowsReturned([row])}
+                onMarkReturnedRows={(rows) => void markRowsReturned(rows)}
                 onSendRows={handleSendRows}
                 onDeliverRows={handleDeliverRows}
                 onToggleSelect={handleToggleSelect}
@@ -1146,7 +884,6 @@ export function HomePage() {
           onReturned={() => {
             setReturnOrderIds(null);
             clearSelection();
-            refresh();
           }}
         />
       )}
@@ -1236,7 +973,7 @@ export function HomePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {dialog}
+      {orderStatus.dialog}
     </>
   );
 }

@@ -226,7 +226,9 @@ test("send form: keyboard entry copies cones and tare, focuses gross, saves with
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".jw-page")).toBeVisible();
   await page
-    .locator(".jw-worker-row, button.jw-worker-card")
+    .locator(
+      ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card) button.receipt-title",
+    )
     .filter({ hasText: workerA.name })
     .first()
     .click();
@@ -287,7 +289,9 @@ test("returns: one-tap mark returned with undo and add count editing same return
 
   await openJobWork(page);
   await page
-    .locator(".jw-worker-row, button.jw-worker-card")
+    .locator(
+      ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card) button.receipt-title",
+    )
     .filter({ hasText: workerA.name })
     .first()
     .click();
@@ -418,7 +422,9 @@ test("return with count menu opens sheet directly with shortage choice", async (
 
   await openJobWork(page);
   await page
-    .locator(".jw-worker-row, button.jw-worker-card")
+    .locator(
+      ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card) button.receipt-title",
+    )
     .filter({ hasText: workerA.name })
     .first()
     .click();
@@ -445,6 +451,40 @@ test("return with count menu opens sheet directly with shortage choice", async (
   await expect(
     page.locator(".toast-title").filter({ hasText: "Lot 502 return saved" }),
   ).toBeVisible();
+
+  // Editing that return, even only its note, keeps the loss and stays closed.
+  await page
+    .getByRole("group", { name: "Filter job work" })
+    .getByRole("button", { name: /^Returned/ })
+    .click();
+  await page
+    .locator("tr, .receipt-card")
+    .filter({ hasText: "Lot 502" })
+    .locator(".record-link, button.receipt-title")
+    .first()
+    .click();
+  const record = page.locator('[data-work-page="job-work-detail"]');
+  await record
+    .getByLabel("Returns", { exact: true })
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  await expect(countDialog.getByLabel("Cones back")).toHaveValue("97");
+  await expect(
+    countDialog.getByRole("radio", { name: "3 lost" }),
+  ).toBeChecked();
+  await countDialog.getByText("More", { exact: true }).click();
+  await countDialog.getByLabel("Note").fill("Checked again");
+  await countDialog.getByRole("button", { name: "Save return" }).click();
+  await expect(
+    page.locator(".toast-title").filter({ hasText: "Lot 502 count saved" }),
+  ).toBeVisible();
+  const { lots } = await apiJson<{
+    lots: { lotNo: string; state: string; lostCones: number }[];
+  }>(sampleApi, `/api/job-work/lots?company=${companyId}&state=returned`);
+  expect(lots.find((lot) => lot.lotNo === "502")).toMatchObject({
+    state: "returned",
+    lostCones: 3,
+  });
 });
 
 test("rejects list, remove with undo, and re-dye chain in both directions", async ({
@@ -512,6 +552,7 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
       rejectedCones: 20,
       rest: "close",
     },
+    opHeaders(),
   );
 
   await openJobWork(page);
@@ -745,6 +786,7 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
       `/api/job-work/lots/${detail.lotStates[0].id}/returns?company=${companyId}`,
       "POST",
       { date: "2026-12-26", cones: 50, rejectedCones: 0, rest: "close" },
+      opHeaders(),
     );
   }
   expect(linked.id).toBeTruthy();
@@ -769,14 +811,18 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
   await search.fill("");
   await expect(
     page
-      .locator(".jw-worker-row, button.jw-worker-card")
+      .locator(
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card) button.receipt-title",
+      )
       .filter({ hasText: workerA.name })
       .first(),
   ).toBeVisible();
 
   // Open worker -> ?worker=<id>, removable tag, both lots visible.
   await page
-    .locator(".jw-worker-row, button.jw-worker-card")
+    .locator(
+      ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card) button.receipt-title",
+    )
     .filter({ hasText: workerA.name })
     .first()
     .click();
@@ -819,7 +865,9 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
   await expect(page).not.toHaveURL(/\?worker=/);
   await expect(
     page
-      .locator(".jw-worker-row, button.jw-worker-card")
+      .locator(
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card) button.receipt-title",
+      )
       .filter({ hasText: workerA.name })
       .first(),
   ).toBeVisible();
@@ -831,7 +879,9 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
   await expect(page).not.toHaveURL(/\?worker=/);
   await expect(
     page
-      .locator(".jw-worker-row, button.jw-worker-card")
+      .locator(
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card) button.receipt-title",
+      )
       .filter({ hasText: workerA.name })
       .first(),
   ).toBeVisible();
@@ -839,7 +889,7 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
   // Phone header Back returns to Job workers too.
   if (isMobile) {
     await page
-      .locator("button.jw-worker-card")
+      .locator(".receipt-card:not(.register-loading-card) button.receipt-title")
       .filter({ hasText: workerA.name })
       .first()
       .click();
@@ -848,7 +898,9 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
     await expect(page).not.toHaveURL(/\?worker=/);
     await expect(
       page
-        .locator("button.jw-worker-card")
+        .locator(
+          ".receipt-card:not(.register-loading-card) button.receipt-title",
+        )
         .filter({ hasText: workerA.name })
         .first(),
     ).toBeVisible();

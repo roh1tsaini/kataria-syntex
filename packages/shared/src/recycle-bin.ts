@@ -55,9 +55,9 @@ export const recycleBinItemSchema = object({
   swatchHex: string().regex(SWATCH_HEX_REGEX).nullable().optional(),
 }) satisfies ZodType<RecycleItem>;
 
-export const recycleBinSortSchema = zEnum(["deletedAt", "title", "purgeAt"]);
+const recycleBinSortSchema = zEnum(["deletedAt", "title", "purgeAt"]);
 
-export const recycleBinDeadlineSchema = zEnum(["all", "week"]);
+const recycleBinDeadlineSchema = zEnum(["all", "week"]);
 
 export const recycleBinCriteriaSchema = object({
   /**

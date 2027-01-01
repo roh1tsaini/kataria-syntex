@@ -175,10 +175,6 @@ export function noticeContent(notice: Notice): {
   }
 }
 
-export function noticeMessage(notice: Notice): Markup {
-  return noticeContent(notice).message;
-}
-
 // ── Operations alerts ───────────────────────────────────────────────────────
 
 export function burstAlertMessage(

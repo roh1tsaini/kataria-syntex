@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@/ui/lib/cn";
 // Cards appear on public skeletons; their shared rules load with the component.
 import "./primitives.css";
 

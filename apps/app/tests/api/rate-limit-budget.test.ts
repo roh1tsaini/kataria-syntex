@@ -233,7 +233,7 @@ describe("durable sign-in budget", () => {
   });
 });
 
-describe("durable QR status budget", () => {
+describe("QR status budget", () => {
   const code = "ABCD-EFGH-JKMN-PQRS";
   const claimSecret = "B".repeat(43);
   const installationId = headers["X-Device-Fingerprint"];
@@ -257,58 +257,13 @@ describe("durable QR status budget", () => {
     );
   }
 
-  test("polls consume durable per-code and per-IP minute budgets", async () => {
+  test("a waiting screen is limited without writing to the database", async () => {
     const { statements } = budgetTransport();
-    const response = await poll(await ticket());
-    expect(response.status).toBe(200);
-    const budget = rateLimitStatements(statements);
-    expect(budget).toHaveLength(4);
-    const updates = budget.filter((query) =>
-      /^update `rate_limits`/.test(query),
-    );
-    expect(updates).toHaveLength(2);
-    const maxByKey = new Map(
-      updates.map((query) => [
-        literal(query, /`rate_limits`\.`key` = '([^']*)'/),
-        Number(literal(query, /`count` < (\d+)/)),
-      ]),
-    );
-    const keys = [...maxByKey.keys()];
-    expect(keys.some((key) => key.startsWith("qr:status:ip:"))).toBe(true);
-    expect(keys.some((key) => key.startsWith("qr:status:code:"))).toBe(true);
-    for (const query of updates) {
-      const key = literal(query, /`rate_limits`\.`key` = '([^']*)'/);
-      expect(maxByKey.get(key)).toBe(
-        key.startsWith("qr:status:ip:") ? 180 : 60,
-      );
-      const cutoff = literal(query, /`window_start` > '([^']*)'/);
-      const nowIso = literal(
-        query,
-        /then '([^']*)' else `rate_limits`\.`window_start`/,
-      );
-      expect(Date.parse(nowIso) - Date.parse(cutoff)).toBe(60_000);
-    }
-  });
-
-  test("the sixtieth poll for one code is allowed and the next is refused", async () => {
-    const { rows, statements } = budgetTransport();
     const value = await ticket();
-    for (let i = 0; i < 60; i++) {
-      const response = await poll(value);
-      expect(response.status).not.toBe(429);
-    }
-    const keys = [
-      ...new Set(
-        rateLimitStatements(statements)
-          .filter((query) => /^update `rate_limits`/.test(query))
-          .map((query) => literal(query, /`rate_limits`\.`key` = '([^']*)'/)),
-      ),
-    ];
-    const codeKey = keys.find((key) => key.startsWith("qr:status:code:"));
-    if (!codeKey) throw new Error("missing code budget key");
-    expect(rows.get(codeKey)?.count).toBe(60);
+    for (let i = 0; i < 90; i++) expect((await poll(value)).status).toBe(200);
     const refused = await poll(value);
     expect(refused.status).toBe(429);
     expect(await refused.json()).toEqual({ error: "qr_rate_limited" });
+    expect(rateLimitStatements(statements)).toEqual([]);
   });
 });

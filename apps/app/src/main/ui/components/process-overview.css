@@ -197,10 +197,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.home-lane-scroll {
-  min-width: 0;
-}
-
 .home-lane-virtual-list {
   position: relative;
   width: 100%;
@@ -238,7 +234,7 @@
 .board-card {
   display: grid;
   gap: var(--space-1-5);
-  padding: var(--space-3) var(--space-3-5, var(--space-3));
+  padding: var(--space-3) var(--space-3);
   min-width: 0;
   align-content: space-between;
   border: var(--border-w) solid var(--border);
@@ -442,7 +438,7 @@
 
 .board-selection-bar {
   flex: none;
-  z-index: calc(var(--z-floating) + 2);
+  z-index: calc(var(--z-fab) + 2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -503,14 +499,6 @@
 
 .board-selection-spacer {
   height: 220px;
-}
-
-/* Right-click context menu on PC: the shared menu surface, placed at the pointer. */
-.board-context-menu {
-  position: fixed;
-  z-index: var(--z-popover);
-  min-width: 220px;
-  max-width: 280px;
 }
 
 @media (forced-colors: active) {

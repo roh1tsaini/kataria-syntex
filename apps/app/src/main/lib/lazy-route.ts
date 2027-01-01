@@ -16,6 +16,7 @@ import {
   type ComponentProps,
   type ComponentType,
 } from "react";
+import { hasUnsavedWork } from "@/ui/lib/update-hold";
 
 /** Per-tab-session marker: survives the reload, dies with the tab. */
 const RELOAD_KEY = "routes.chunkReloadFor";
@@ -43,9 +44,10 @@ function failedAssetUrl(error: unknown): string | null {
 }
 
 /** Reload once for a failed chunk. Returns false when this failure already
- *  spent its reload, so the caller can surface the error instead of looping. */
+ *  spent its reload, or when a reload would throw away a half-filled form, so
+ *  the caller shows the error instead. */
 export function reloadOnStaleChunk(error?: unknown): boolean {
-  if (reloadPending) return false;
+  if (reloadPending || hasUnsavedWork()) return false;
   const url = failedAssetUrl(error);
   const key = url ?? FALLBACK_KEY;
   try {

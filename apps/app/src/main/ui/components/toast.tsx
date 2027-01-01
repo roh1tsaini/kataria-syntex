@@ -21,10 +21,11 @@ import { Button } from "@/ui/components/ui/button";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { SpinnerIcon } from "@/ui/components/ui/spinner";
-import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
+import { getMotionTiming } from "@/ui/lib/motion";
 import {
   dismissNewestToast,
   finishToastExit,
+  KIND_LABELS,
   MAX_VISIBLE_TOASTS,
   setToastPaused,
   toast,
@@ -49,15 +50,6 @@ const ICONS: Record<ToastKind, ToastIconComponent> = {
   info: Info,
   update: PencilLine,
   loading: SpinnerIcon,
-};
-// Read before the title so a screen reader says what kind of notice it is.
-const KIND_LABELS: Record<ToastKind, string> = {
-  success: "Success",
-  error: "Error",
-  warning: "Warning",
-  info: "Information",
-  update: "Updated",
-  loading: "In progress",
 };
 
 /** Moving this far, or flicking this fast, to the right dismisses a notice. */
@@ -152,7 +144,6 @@ function runAction(notice: ToastNotice, action: ToastAction) {
 type CardProps = {
   notice: ToastNotice;
   docked: boolean;
-  reduced: boolean;
   tier: Tier;
   /** Other notices were already up when this one arrived. */
   joins: boolean;
@@ -163,7 +154,6 @@ type CardProps = {
 const ToastCard = memo(function ToastCard({
   notice,
   docked,
-  reduced,
   tier,
   joins,
   zIndex,
@@ -177,7 +167,6 @@ const ToastCard = memo(function ToastCard({
     y: number;
     at: number;
     active: boolean;
-    moved: boolean;
   } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   // Stable, so a re-render never looks like the slot left and came back.
@@ -246,7 +235,6 @@ const ToastCard = memo(function ToastCard({
         y: touch.clientY,
         at: event.timeStamp,
         active: false,
-        moved: false,
       };
     };
     const onTouchMove = (event: TouchEvent) => {
@@ -263,7 +251,6 @@ const ToastCard = memo(function ToastCard({
       }
       // Pulling left meets resistance; only the dismiss direction moves freely.
       const x = dx > 0 ? dx : dx * 0.15;
-      gesture.moved = true;
       card.style.translate = `${x}px 0`;
       card.style.opacity = String(1 - Math.min(Math.max(x, 0) / 240, 0.6));
     };
@@ -284,22 +271,15 @@ const ToastCard = memo(function ToastCard({
         toast.dismiss(notice.id);
         return;
       }
-      if (gesture.moved && !reduced) {
-        const timing = getMotionTiming("enter");
-        if (timing.duration > 0) {
-          card
-            .animate(
-              [
-                {
-                  translate: card.style.translate,
-                  opacity: card.style.opacity,
-                },
-                { translate: "0 0", opacity: "1" },
-              ],
-              { duration: timing.duration, easing: timing.easing },
-            )
-            .finished.catch(() => {});
-        }
+      const timing = getMotionTiming("enter");
+      if (timing.duration > 0) {
+        card.animate(
+          [
+            { translate: card.style.translate, opacity: card.style.opacity },
+            { translate: "0 0", opacity: "1" },
+          ],
+          timing,
+        );
       }
       card.style.translate = "";
       card.style.opacity = "";
@@ -324,7 +304,7 @@ const ToastCard = memo(function ToastCard({
       }
       swipe.current = null;
     };
-  }, [tier, notice.closing, notice.id, reduced]);
+  }, [tier, notice.closing, notice.id]);
 
   // A docked notice cuts every line to one, so its full words ride the app's
   // own tooltip on hover, never the browser's native bubble. The card passes
@@ -415,7 +395,6 @@ const ToastCard = memo(function ToastCard({
 
 export const Toaster = memo(function Toaster() {
   const { items, paused, polite, assertive, docked } = useToastState();
-  const reduced = useLiveReducedMotion();
   const wide = useWideLayout();
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -431,7 +410,7 @@ export const Toaster = memo(function Toaster() {
   const placedRef = useRef<readonly Placed[]>([]);
   const observer = useRef<ResizeObserver | null>(null);
   const returnFocus = useRef<Element | null>(null);
-  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
   // A tap's compatibility mouse events arrive right after its touchend. An
@@ -443,9 +422,6 @@ export const Toaster = memo(function Toaster() {
   // pointer events, so this is read from the window instead of from `:hover`.
   const hoverInside = useRef(false);
   const lastMouse = useRef<{ x: number; y: number } | null>(null);
-  const enterTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
 
   const live = items.filter((notice) => !notice.closing);
   const hasDeck = live.length > MAX_VISIBLE_TOASTS;
@@ -458,11 +434,8 @@ export const Toaster = memo(function Toaster() {
     !foldedByUser &&
     (pinned || (!docked && (focus || (hover && wide))));
   const placed = place(items, expanded);
-  const hiddenCount = Math.max(live.length - MAX_VISIBLE_TOASTS, 0);
-  const hiddenErrors = [...live]
-    .reverse()
-    .slice(MAX_VISIBLE_TOASTS)
-    .filter((notice) => notice.kind === "error").length;
+  const folded = live.slice(0, -MAX_VISIBLE_TOASTS);
+  const hiddenErrors = folded.filter(({ kind }) => kind === "error").length;
 
   // The hold is two stores (this component's own flag and the toast store's
   // timer), so both are written where the state changes. Through an effect the
@@ -471,6 +444,19 @@ export const Toaster = memo(function Toaster() {
     setHover(next);
     setToastPaused("pointer", next);
   }, []);
+  /** The pointer came over the stack or left it; the hold follows a beat later. */
+  const setInside = useCallback(
+    (inside: boolean) => {
+      if (inside === hoverInside.current) return;
+      hoverInside.current = inside;
+      clearTimeout(hoverTimer.current);
+      hoverTimer.current = setTimeout(
+        () => holdPointer(inside),
+        inside ? ENTER_DELAY : LEAVE_DELAY,
+      );
+    },
+    [holdPointer],
+  );
   const holdFocus = useCallback((next: boolean) => {
     setFocus(next);
     setToastPaused("focus", next);
@@ -499,8 +485,7 @@ export const Toaster = memo(function Toaster() {
   // Never leave a hold behind if the stack unmounts mid-hover.
   useEffect(
     () => () => {
-      clearTimeout(leaveTimer.current);
-      clearTimeout(enterTimer.current);
+      clearTimeout(hoverTimer.current);
       (["pointer", "focus", "pinned", "drag"] as const).forEach((reason) =>
         setToastPaused(reason, false),
       );
@@ -520,28 +505,11 @@ export const Toaster = memo(function Toaster() {
       lastMouse.current = { x: event.clientX, y: event.clientY };
       return pointerOverStack();
     };
-    const release = () => {
-      hoverInside.current = false;
-      clearTimeout(enterTimer.current);
-      clearTimeout(leaveTimer.current);
-      leaveTimer.current = setTimeout(() => holdPointer(false), LEAVE_DELAY);
-    };
-    const onPointerMove = (event: PointerEvent) => {
-      const next = over(event);
-      if (next === hoverInside.current) return;
-      hoverInside.current = next;
-      clearTimeout(enterTimer.current);
-      clearTimeout(leaveTimer.current);
-      if (next) {
-        enterTimer.current = setTimeout(() => holdPointer(true), ENTER_DELAY);
-        return;
-      }
-      leaveTimer.current = setTimeout(() => holdPointer(false), LEAVE_DELAY);
-    };
+    const onPointerMove = (event: PointerEvent) => setInside(over(event));
     // A pointer that leaves the window sends no further move, so the one event
     // with no related target ends the hold instead of leaving it stuck on.
     const onPointerOut = (event: PointerEvent) => {
-      if (event.relatedTarget === null && hoverInside.current) release();
+      if (event.relatedTarget === null) setInside(false);
     };
     window.addEventListener("pointermove", onPointerMove, true);
     window.addEventListener("pointerout", onPointerOut);
@@ -549,7 +517,7 @@ export const Toaster = memo(function Toaster() {
       window.removeEventListener("pointermove", onPointerMove, true);
       window.removeEventListener("pointerout", onPointerOut);
     };
-  }, [items.length, holdPointer, pointerOverStack]);
+  }, [items.length, setInside, pointerOverStack]);
 
   // Removing the element under the pointer or focus sends no leave or blur
   // event, so a hold would stay on forever. Check the real state after changes.
@@ -566,7 +534,7 @@ export const Toaster = memo(function Toaster() {
     }
     if (items.length === 0) {
       hoverInside.current = false;
-      clearTimeout(enterTimer.current);
+      clearTimeout(hoverTimer.current);
       holdPointer(false);
       holdFocus(false);
       holdPinned(false);
@@ -575,12 +543,7 @@ export const Toaster = memo(function Toaster() {
     if (focus && !region?.contains(document.activeElement)) holdFocus(false);
     // Dismissing notices one by one shrinks the open list away from a mouse
     // that has not moved, so no move event ends the hold.
-    if (hoverInside.current && !pointerOverStack()) {
-      hoverInside.current = false;
-      clearTimeout(enterTimer.current);
-      clearTimeout(leaveTimer.current);
-      leaveTimer.current = setTimeout(() => holdPointer(false), LEAVE_DELAY);
-    }
+    if (!pointerOverStack()) setInside(false);
   }, [
     items,
     expanded,
@@ -589,6 +552,7 @@ export const Toaster = memo(function Toaster() {
     holdPointer,
     holdFocus,
     holdPinned,
+    setInside,
     pointerOverStack,
   ]);
   // A modal dialog marks everything outside its portal aria-hidden, including
@@ -672,7 +636,7 @@ export const Toaster = memo(function Toaster() {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
-    const [, next] = [...live].reverse();
+    const next = live.at(-2);
     dismissNewestToast();
     // Keep keyboard focus useful: the next notice, else back where it came from.
     const target = next
@@ -788,7 +752,6 @@ export const Toaster = memo(function Toaster() {
                   key={notice.id}
                   notice={notice}
                   docked={docked}
-                  reduced={reduced}
                   tier={tier}
                   joins={live.length > 1}
                   zIndex={placed.length - index}
@@ -827,14 +790,14 @@ export const Toaster = memo(function Toaster() {
                     size="xs"
                     variant="outline"
                     aria-expanded="false"
-                    aria-label={`Show ${hiddenCount} more notifications${
+                    aria-label={`Show ${folded.length} more notifications${
                       hiddenErrors > 0
                         ? `, including ${hiddenErrors} ${hiddenErrors === 1 ? "error" : "errors"}`
                         : ""
                     }`}
                     onClick={showMore}
                   >
-                    +{hiddenCount} more
+                    +{folded.length} more
                     {hiddenErrors > 0 && (
                       <span className="toast-more-dot" aria-hidden="true" />
                     )}

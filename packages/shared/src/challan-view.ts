@@ -33,7 +33,7 @@ export function firmFromMaster(
   };
 }
 
-export function partyFromMaster(
+function partyFromMaster(
   party: MasterRecord | null | undefined,
   savedName: string,
   chosenAddress = "",
@@ -51,7 +51,7 @@ export function partyFromMaster(
  * Shade name for a challan row: the saved label when present, otherwise the
  * color master's name.
  */
-export function shadeText(
+function shadeText(
   colorId: string | null,
   label: string,
   colors: ReadonlyMap<string, ColorMaster>,
@@ -107,7 +107,7 @@ function challanViewRows(
   });
 }
 
-export type ChallanPrintSources = {
+type ChallanPrintSources = {
   company: MasterRecord | null | undefined;
   companyName: string;
   party: MasterRecord | null | undefined;
@@ -160,7 +160,7 @@ export function deliveryChallanView(
   };
 }
 
-export type JobWorkPrintSources = {
+type JobWorkPrintSources = {
   company: MasterRecord | null | undefined;
   companyName: string;
   jobWorker: MasterRecord | null | undefined;

@@ -106,7 +106,6 @@ import {
 import { refreshWhatsAppStill } from "@/ui/lib/whatsapp-still";
 import {
   clearWorkLayerScrollOffsets,
-  OVERLAY_SHEET_PARAM,
   useWorkLayerScrollHandoff,
   WORK_LAYER_PARAM,
 } from "@/ui/lib/work-layers";
@@ -115,10 +114,15 @@ import {
   type WorkShortcut,
 } from "@/ui/lib/work-shortcuts";
 import {
+  setBoolAttr,
   useDocumentShellMounted,
   useDocumentTabbed,
 } from "@/ui/lib/document-tabbed";
-import { hasOpenDialog, hasVisibleWorkPage } from "@/ui/lib/overlay-registry";
+import {
+  hasOpenDialog,
+  hasOpenWorkDialog,
+  hasVisibleWorkPage,
+} from "@/ui/lib/overlay-registry";
 import {
   blockWorkNavigation,
   hasPendingSave,
@@ -142,7 +146,6 @@ import {
   WorkTabBar,
   WorkTabPages,
   endWorkspace,
-  hasOpenWorkDialog,
   useCurrentWorkTabs,
 } from "./work-tabs";
 import "./shell.css";
@@ -548,17 +551,10 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     // previous session's place.
     clearWorkLayerScrollOffsets();
     const params = new URLSearchParams(location.search);
-    // Page layers and a floating sheet belong to the previous company or
-    // account, so a scope change closes them together.
-    if (
-      !params.has(WORK_LAYER_PARAM) &&
-      !params.has("entry") &&
-      !params.has(OVERLAY_SHEET_PARAM)
-    )
-      return;
+    // Page layers belong to the previous company or account.
+    if (!params.has(WORK_LAYER_PARAM) && !params.has("entry")) return;
     params.delete(WORK_LAYER_PARAM);
     params.delete("entry");
-    params.delete(OVERLAY_SHEET_PARAM);
     const search = params.size ? `?${params.toString()}` : "";
     navigate(`${location.pathname}${search}${location.hash}`, {
       replace: true,
@@ -608,6 +604,8 @@ export function AppShell({ children, renderPage }: AppShellProps) {
                 companySwitches={company.switches}
                 workspacePhone={workspacePhone}
                 renderPage={renderPage}
+                primaryActionHost={primaryActionHost}
+                filterActionHost={filterActionHost}
                 primaryActionHostRef={setPrimaryActionHost}
                 filterActionHostRef={setFilterActionHost}
                 calculatorOpen={calculatorOpen}
@@ -748,9 +746,8 @@ function PhoneNavigationTriggerHost({
     <div
       className="mobile-nav-host"
       style={noDragStyle}
-      data-search-open={searchOpen ? "true" : undefined}
-      inert={searchOpen || undefined}
-      aria-hidden={searchOpen ? "true" : undefined}
+      data-search-open={searchOpen || undefined}
+      inert={searchOpen}
     >
       {drawer && handle ? (
         <drawer.Drawer.Trigger
@@ -794,20 +791,16 @@ function PhoneNavigationTriggerHost({
  * `PhoneNavigationTriggerHost` owns the navigation circle from the shell layer.
  */
 function PhoneHeaderStartSlot({
-  backRef,
   forceMenu,
 }: {
-  /** The Back circle that owns the corner the navigation circle leaves. */
-  backRef: RefObject<HTMLButtonElement | null>;
   /** The Calculator page takes that corner over, so this slot stays empty. */
   forceMenu: boolean;
 }) {
   const backAction = useShellBack();
   return backAction && !forceMenu ? (
     <BackButton
-      ref={backRef}
       label={backAction.label}
-      className="mobile-shell-circle"
+      className="mobile-shell-circle mobile-back-circle"
       disabled={backAction.disabled}
       onClick={backAction.onBack}
     />
@@ -860,88 +853,39 @@ function LeavingGlyphLayer({ leaving }: { leaving: LeavingGlyph | null }) {
  * for a render before its own CSS animation has finished. */
 const LEAVING_GLYPH_SLACK_MS = 60;
 
-/**
- * Keeps one leaving glyph on screen for the swap that just happened, and
- * retires it on the frame its animation ends. The timer is the fallback for a
- * window that never reports the animation end.
- */
-function useLeavingGlyph(): {
-  leaving: LeavingGlyph | null;
-  show: (glyph: LeavingGlyph["glyph"], edge: LeavingGlyph["edge"]) => void;
-} {
-  const [leaving, setLeaving] = useState<LeavingGlyph | null>(null);
-  const sequence = useRef(0);
-  const timer = useRef(0);
-  const show = useCallback(
-    (glyph: LeavingGlyph["glyph"], edge: LeavingGlyph["edge"]) => {
-      sequence.current += 1;
-      setLeaving({ glyph, edge, id: sequence.current });
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(
-        () => setLeaving(null),
-        // The glyph's own leave animation runs on the shared enter timing, so
-        // the fallback follows that token instead of a second hardcoded number
-        // that drifts from it. Under reduced motion the animation is gone and
-        // the glyph retires on the slack alone.
-        getMotionTiming("enter").duration + LEAVING_GLYPH_SLACK_MS,
-      );
-    },
-    [],
-  );
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  return { leaving, show };
-}
+const CORNER_GLYPH = {
+  start: ":is(.mobile-nav-trigger, .mobile-back-circle) svg",
+  end: ".mobile-calculator-trigger svg",
+};
 
 /**
- * The phone's top-left corner wears one circle at a time: the navigation
- * button on the register and the top-level pages, and a work page's Back
- * button inside a page or a Settings section. Both real buttons keep their
- * name, their `aria-expanded` and their focus treatment, and exactly one of
- * them is ever mounted; this cross-morphs the pair, so the swap reads as one
- * control changing shape instead of two teleporting. It lives in its own
- * component so the Back action never re-renders the shell for it.
+ * Cross-fades a phone corner circle's glyph when its job changes. Only one real
+ * button is ever mounted; the glyph that left stays painted for the same beat,
+ * so the circle is never empty. A first mount, a crossing of 768px (`glyph` is
+ * null) and reduced motion all cut straight to the new glyph.
  */
-function PhoneStartGlyphMorph({
-  phone,
-  menuRef,
-  backRef,
-  forceMenu,
+function GlyphSwap({
+  glyph,
+  edge,
+  travel = 0,
 }: {
-  phone: boolean;
-  menuRef: RefObject<HTMLButtonElement | null>;
-  backRef: RefObject<HTMLButtonElement | null>;
-  forceMenu: boolean;
+  glyph: LeavingGlyph["glyph"] | null;
+  edge: LeavingGlyph["edge"];
+  /** Sideways pixels the new glyph arrives from. */
+  travel?: number;
 }) {
-  const backAction = useShellBack();
-  const kind: "menu" | "back" | null = !phone
-    ? null
-    : backAction && !forceMenu
-      ? "back"
-      : "menu";
-  const shown = useRef<"menu" | "back" | null>(null);
-  const glyphRef = useRef<Animation | null>(null);
-  const { leaving, show } = useLeavingGlyph();
+  const shown = useRef<LeavingGlyph["glyph"] | null>(null);
+  const sequence = useRef(0);
+  const [leaving, setLeaving] = useState<LeavingGlyph | null>(null);
   useLayoutEffect(() => {
     const previous = shown.current;
-    shown.current = kind;
-    // A first mount, a page that arrives with no corner to hand over and a
-    // crossing of the 768px breakpoint all start from `null`: none of them is
-    // a swap between the two circles, so none of them animates a glyph.
-    if (previous === null || kind === null || previous === kind) return;
-    const incoming = (
-      kind === "back" ? backRef : menuRef
-    ).current?.querySelector("svg");
+    shown.current = glyph;
+    if (previous === null || glyph === null || previous === glyph) return;
     const timing = getMotionTiming("enter");
-    // Reduced motion reports a zero duration, which leaves a straight cut.
+    const incoming = document.querySelector(CORNER_GLYPH[edge]);
     if (!incoming || timing.duration === 0) return;
-    if (typeof incoming.animate !== "function") return;
-    glyphRef.current?.cancel();
-    // The outgoing glyph stays painted under the incoming one for the same
-    // beat, so the circle never shows an empty centre mid-swap.
-    show(previous, "start");
-    // The glyph arrives from the side it came from: a Back circle slides in
-    // from the end of the row, the navigation circle from the start of it.
-    const travel = kind === "back" ? 4 : -4;
+    sequence.current += 1;
+    setLeaving({ glyph: previous, edge, id: sequence.current });
     const motion = incoming.animate(
       [
         { opacity: 0, transform: `translate3d(${travel}px, 0, 0) scale(0.76)` },
@@ -949,534 +893,225 @@ function PhoneStartGlyphMorph({
       ],
       timing,
     );
-    glyphRef.current = motion;
-    const clear = () => {
-      if (glyphRef.current === motion) glyphRef.current = null;
+    const timer = window.setTimeout(
+      () => setLeaving(null),
+      timing.duration + LEAVING_GLYPH_SLACK_MS,
+    );
+    return () => {
+      window.clearTimeout(timer);
+      motion.cancel();
     };
-    void motion.finished.then(clear, clear);
-  }, [kind, backRef, menuRef, show]);
-  // No `fill: forwards` anywhere: the glyph settles on its own resting
-  // transform and the circle's frame never carries one, while the chevron's
-  // optical shift rides `translate` rather than `transform` and stays intact.
-  useLayoutEffect(
-    () => () => {
-      glyphRef.current?.cancel();
-      glyphRef.current = null;
-    },
-    [],
-  );
+  }, [glyph, edge, travel]);
   return <LeavingGlyphLayer leaving={leaving} />;
 }
 
-/**
- * The phone's top-right circle keeps one steady frame while the glyph inside it
- * changes hands: `Calculator` while the page is closed, `X` while it is open.
- * Both glyphs take the swap together, so the circle a thumb is already on never
- * moves and never empties, and a first mount, a breakpoint switch or reduced
- * motion cuts straight to it.
- */
-function CalculatorTriggerGlyphMorph({
+/** The navigation and Back pair in the top-left corner. It reads the Back
+ *  action here so a work page never re-renders the shell for it. */
+function StartGlyphSwap({
   phone,
-  open,
-  triggerRef,
+  forceMenu,
 }: {
   phone: boolean;
-  open: boolean;
-  triggerRef: RefObject<HTMLButtonElement | null>;
+  forceMenu: boolean;
 }) {
-  const shown = useRef<boolean | null>(null);
-  const glyphRef = useRef<Animation | null>(null);
-  const { leaving, show } = useLeavingGlyph();
-  useLayoutEffect(() => {
-    const previous = shown.current;
-    shown.current = open;
-    if (!phone || previous === null || previous === open) return;
-    const incoming = triggerRef.current?.querySelector("svg");
-    const timing = getMotionTiming("enter");
-    // Reduced motion reports a zero duration, which leaves a straight cut.
-    if (!incoming || timing.duration === 0) return;
-    if (typeof incoming.animate !== "function") return;
-    glyphRef.current?.cancel();
-    show(previous ? "close" : "calculator", "end");
-    // Both glyphs cross-fade in place, so the pair reads as one control
-    // changing purpose without a sideways slide.
-    const motion = incoming.animate(
-      [
-        { opacity: 0, transform: "scale(0.76)" },
-        { opacity: 1, transform: "scale(1)" },
-      ],
-      timing,
-    );
-    glyphRef.current = motion;
-    const clear = () => {
-      if (glyphRef.current === motion) glyphRef.current = null;
-    };
-    void motion.finished.then(clear, clear);
-  }, [phone, open, triggerRef, show]);
-  useLayoutEffect(
-    () => () => {
-      glyphRef.current?.cancel();
-      glyphRef.current = null;
-    },
-    [],
+  const back = useShellBack() !== null && !forceMenu;
+  return (
+    <GlyphSwap
+      glyph={phone ? (back ? "back" : "menu") : null}
+      edge="start"
+      travel={back ? 4 : -4}
+    />
   );
-  return <LeavingGlyphLayer leaving={leaving} />;
 }
 
-function setBoolAttr(element: HTMLElement | null, name: string, on: boolean) {
-  if (!element) return;
-  if (on) {
-    if (element.getAttribute(name) !== "true")
-      element.setAttribute(name, "true");
-  } else if (element.hasAttribute(name)) {
-    element.removeAttribute(name);
-  }
-}
-
-/** The first visible sticky action bar a phone page holds, if any. */
-function visibleWorkPageActions(
-  container: HTMLElement | null,
-): HTMLElement | null {
-  if (!container) return null;
-  for (const bar of container.querySelectorAll<HTMLElement>(
-    ".work-page-actions",
-  )) {
-    if (bar.closest("[hidden], [inert], .shell-page-exit") === null) return bar;
-  }
-  return null;
-}
-
-/** The first visible wide heading whose own actions make it sticky. */
-function visibleWorkPageHeading(
-  container: HTMLElement | null,
-): HTMLElement | null {
-  if (!container) return null;
-  for (const heading of container.querySelectorAll<HTMLElement>(
-    '.work-page-heading[data-work-page-actions="true"]',
-  )) {
-    if (heading.closest("[hidden], [inert], .shell-page-exit") === null)
-      return heading;
-  }
+/** The first match in the page that is not hidden, covered or leaving. */
+function visibleInPage(container: HTMLElement, selector: string) {
+  for (const element of container.querySelectorAll<HTMLElement>(selector))
+    if (element.closest("[hidden], [inert], .shell-page-exit") === null)
+      return element;
   return null;
 }
 
 /** How close to the bottom edge a docked action bar has to sit. */
 const WORK_ACTIONS_PINNED_SLACK = 8;
 
-/** Tells the shell, and the notices outside it, how tall the heading row of a
- *  whole-page task is, or that there is none. */
-function publishWorkHeading(root: HTMLElement, heading: HTMLElement | null) {
+/** Tells the page and the notices how tall the heading row of a whole-page task
+ *  is, or that there is none. */
+function publishWorkHeading(heading: HTMLElement | null) {
   const page = document.documentElement;
   setBoolAttr(page, "data-work-heading", heading !== null);
-  for (const target of [root, page]) {
-    if (heading)
-      target.style.setProperty(
-        "--work-heading-h",
-        `${heading.getBoundingClientRect().height}px`,
-      );
-    else target.style.removeProperty("--work-heading-h");
-  }
+  if (heading)
+    page.style.setProperty(
+      "--work-heading-h",
+      `${heading.getBoundingClientRect().height}px`,
+    );
+  else page.style.removeProperty("--work-heading-h");
 }
 
 /**
- * Mirrors the visible page's sticky action bar onto the shell: on phone, one
- * attribute on `.app-shell-col` and the shell root says a bar is on screen, and
- * one says whether it is really docked at the bottom edge, which is what makes
- * it collide with the floating Search circle. On wide, a ResizeObserver follows
- * the visible action-bearing heading and publishes its border-box height as
- * `--work-heading-h`, which every wide scroller reads for its top clearance.
- * The component lives outside the page tree, so page navigation never
- * re-renders `Shell`, and no ancestor `:has()` sweep is needed.
+ * Mirrors the visible page's sticky chrome onto the document: on a phone,
+ * whether an action bar is on screen and docked at the bottom edge, and on wide
+ * the height of the heading row, which every scroller reads for its clearance.
+ * It lives outside the page tree, so page navigation never re-renders `Shell`
+ * and no ancestor `:has()` sweep is needed.
  */
-function PhoneWorkActionsSync({
+function WorkActionsSync({
   phone,
-  tabbed,
   rootRef,
-  pageRef,
   scrollRef,
   href,
   companySwitches,
 }: {
   phone: boolean;
-  tabbed: boolean;
   rootRef: RefObject<HTMLDivElement | null>;
-  pageRef: RefObject<HTMLDivElement | null>;
   scrollRef: RefObject<HTMLDivElement | null>;
   href: string;
   companySwitches: number;
 }) {
-  // Run synchronous sync before paint on client navigation when the shell refs
-  // are already attached, avoiding a 1-frame flash of the bottom search circle.
+  // Before paint, so a new page never shows one frame of the old bottom bar.
   useLayoutEffect(() => {
-    const root = rootRef.current;
-    const column = pageRef.current;
-    const container = scrollRef.current;
-    if (!root || !column || !container) return;
-    const bar = visibleWorkPageActions(container);
-    if (phone) {
-      publishWorkHeading(root, null);
-      setBoolAttr(column, "data-work-actions", bar !== null);
-      setBoolAttr(root, "data-work-actions", bar !== null);
-      setBoolAttr(column, "data-register", pageHasRegister(href));
-    } else {
-      const heading = visibleWorkPageHeading(container);
-      if (heading) {
-        publishWorkHeading(root, heading);
-      } else publishWorkHeading(root, null);
-      if (!tabbed) setBoolAttr(container, "data-work-actions", bar !== null);
-    }
-  }, [phone, tabbed, rootRef, href, companySwitches, pageRef, scrollRef]);
-
-  // Attach observers after mount commit. An outer Suspense boundary can leave
-  // the refs unset during the first effect pass, so retry only that attachment
-  // on the next frame instead of leaving the sticky heading unmeasured.
-  useEffect(() => {
-    let attachFrame: number | null = null;
+    let attachFrame = 0;
     let disconnect: (() => void) | null = null;
     const attach = () => {
       const root = rootRef.current;
-      const column = pageRef.current;
       const container = scrollRef.current;
-      if (!root || !column || !container) {
+      // An outer Suspense boundary can leave the refs unset on the first pass.
+      if (!root || !container) {
         attachFrame = requestAnimationFrame(attach);
         return;
       }
-      attachFrame = null;
-      let bar: HTMLElement | null = null;
-      let heading: HTMLElement | null = null;
-      const measureHeading = () => {
-        if (
-          phone ||
-          heading === null ||
-          !heading.isConnected ||
-          heading.closest("[hidden], [inert], .shell-page-exit") !== null
-        ) {
-          publishWorkHeading(root, null);
-          return;
-        }
-        publishWorkHeading(root, heading);
-      };
-      const syncHeading = () => {
-        const next = phone ? null : visibleWorkPageHeading(container);
-        if (next !== heading) {
-          headingResize.disconnect();
-          heading = next;
-          if (heading) headingResize.observe(heading);
-        }
-        measureHeading();
-      };
-      const headingResize = new ResizeObserver(measureHeading);
-      // One rect read per coalesced frame, and only while a bar exists: the bar
-      // is sticky, so its own edge is the answer for both the docked state and
-      // the bottom padding the page reserves for it. The keyboard's visible edge
-      // comes from the shared store, because a keyboard that resized the layout
-      // keeps `--keyboard-inset` at 0 while moving the visible bottom up.
-      const pinnedFrame = createLayoutFrame(() => {
-        // Mid-glide the bar's rect is a passing place; the store reports again
-        // once it has landed.
-        if (isKeyboardGliding()) return;
-        const pinned =
-          bar !== null &&
-          bar.getBoundingClientRect().bottom >=
-            getKeyboardInsetState().visibleBottom - WORK_ACTIONS_PINNED_SLACK;
-        setBoolAttr(column, "data-work-actions-pinned", pinned);
-        // The floating Search circle is a sibling of the page column, so the one
-        // attribute it answers to is written on the shell root instead of an
-        // ancestor `:has()` scan.
-        setBoolAttr(root, "data-work-actions-pinned", pinned);
-      });
-      const sync = () => {
-        bar = visibleWorkPageActions(container);
-        if (phone) {
-          setBoolAttr(column, "data-work-actions", bar !== null);
-          // The Search circle and the floating action are siblings of the page
-          // column, so the one attribute they answer to is written on the shell
-          // root as well, and no ancestor `:has()` scan is needed.
-          setBoolAttr(root, "data-work-actions", bar !== null);
-          setBoolAttr(column, "data-register", pageHasRegister(href));
-          pinnedFrame.schedule();
-        } else {
-          if (!tabbed)
-            setBoolAttr(container, "data-work-actions", bar !== null);
-        }
-        syncHeading();
-      };
-      sync();
-      // A work page can reveal its action bar once async record data loads,
-      // which resizes `.shell-main` / `.shell-page-stage` before paint while
-      // keeping register scrolling free of observer callbacks.
-      const resize = new ResizeObserver(sync);
-      const main = container.firstElementChild;
-      if (main) resize.observe(main);
-      const stage = container.querySelector(".shell-page-stage");
-      if (stage && stage !== main) resize.observe(stage);
-      // Fixed-height tab stages do not resize when their lazy work page mounts.
-      // Watch DOM insertions only, never scroll or style mutations. Matching a
-      // replacement heading also matters when loading resolves to a real record.
-      // `sync` is a no-op whenever the visible heading has not changed.
-      const headingMount = phone
-        ? null
-        : new MutationObserver(() => {
-            if (visibleWorkPageHeading(container) === heading) return;
-            sync();
-          });
-      headingMount?.observe(stage ?? container, {
-        childList: true,
-        subtree: true,
-      });
-      // The docked state moves with the scroll, so it is sampled through the
-      // shared layout frame instead of inside the scroll event.
-      if (phone) {
-        container.addEventListener("scroll", pinnedFrame.schedule, {
-          passive: true,
-        });
-      }
-      // The keyboard moves the visible bottom without a scroll or a resize of
-      // the page column, so the pinned check follows the shared store too.
-      const unsubscribeKeyboard = phone
-        ? subscribeKeyboardInsetState(pinnedFrame.schedule)
-        : null;
-      disconnect = () => {
-        resize.disconnect();
-        headingResize.disconnect();
-        headingMount?.disconnect();
-        publishWorkHeading(root, null);
-        container.removeEventListener("scroll", pinnedFrame.schedule);
-        pinnedFrame.cancel();
-        unsubscribeKeyboard?.();
-        if (phone) {
-          delete column.dataset.workActions;
-          delete column.dataset.workActionsPinned;
-          delete column.dataset.register;
-          delete root.dataset.workActions;
-          delete root.dataset.workActionsPinned;
-        }
-        delete container.dataset.workActions;
-      };
+      const stage = container.querySelector(".shell-page-stage") ?? container;
+      disconnect = phone
+        ? trackPhoneActions(root, container, stage, href)
+        : trackWideHeading(container, stage);
     };
     attach();
     return () => {
-      if (attachFrame !== null) cancelAnimationFrame(attachFrame);
+      cancelAnimationFrame(attachFrame);
       disconnect?.();
     };
-  }, [phone, tabbed, rootRef, href, companySwitches, pageRef, scrollRef]);
+  }, [phone, rootRef, scrollRef, href, companySwitches]);
   return null;
 }
 
-/**
- * Mirrors the phone floating action's presence onto the page column.
- *
- * The action portals into `.mobile-primary-action-host`, a slot that follows the
- * column so the drawer's transform never carries it, which also means no rule
- * below the column can select the action and its page together. The shell
- * states the fact on the column as `data-page-action`, beside the `data-work-`
- * attributes it already writes there, and the page's own clearance rule in
- * `shell.css` reads it instead of a sibling `:has()` sweep. The slot gains and
- * loses its child in its own commit, so the attribute follows a child-list
- * observer on that one node rather than a render dependency.
- */
-function PhonePageActionSync({
-  phone,
-  rootRef,
-  pageRef,
-}: {
-  phone: boolean;
-  rootRef: RefObject<HTMLDivElement | null>;
-  pageRef: RefObject<HTMLDivElement | null>;
-}) {
-  /** The slot and column the observer watches, once both refs are attached. */
-  const tracked = useRef<{
-    host: HTMLElement;
-    column: HTMLElement;
-    observer: MutationObserver;
-  } | null>(null);
-  const attach = useCallback(() => {
-    const root = rootRef.current;
-    const column = pageRef.current;
-    if (!phone || !root || !column) return;
-    const host = root.querySelector<HTMLElement>(".mobile-primary-action-host");
-    if (!host) return;
-    const publish = () => {
-      setBoolAttr(column, "data-page-action", host.childElementCount > 0);
-    };
-    publish();
-    const current = tracked.current;
-    if (current?.host === host && current.column === column) return;
-    current?.observer.disconnect();
-    const observer = new MutationObserver(publish);
-    observer.observe(host, { childList: true });
-    tracked.current = { host, column, observer };
-  }, [phone, rootRef, pageRef]);
-  // The layout pass covers a client navigation, where the refs are attached by
-  // the time the shell's effects run. A shell that boots behind an outer
-  // Suspense boundary still has them empty here, so the mount effect below
-  // attaches on the commit that fills them.
-  useLayoutEffect(attach);
-  useEffect(attach, [attach]);
-  // The observer never outlives the shell that attached it.
-  useLayoutEffect(
-    () => () => {
-      tracked.current?.observer.disconnect();
-      tracked.current = null;
-    },
-    [],
-  );
-  return null;
+function trackPhoneActions(
+  root: HTMLElement,
+  container: HTMLElement,
+  stage: Element,
+  href: string,
+) {
+  let bar: HTMLElement | null = null;
+  const pinnedFrame = createLayoutFrame(() => {
+    // Mid-glide the bar's rect is a passing place; the store reports again once
+    // it has landed.
+    if (isKeyboardGliding()) return;
+    setBoolAttr(
+      root,
+      "data-work-actions-pinned",
+      bar !== null &&
+        bar.getBoundingClientRect().bottom >=
+          getKeyboardInsetState().visibleBottom - WORK_ACTIONS_PINNED_SLACK,
+    );
+  });
+  const sync = () => {
+    bar = visibleInPage(container, ".work-page-actions");
+    setBoolAttr(root, "data-work-actions", bar !== null);
+    pinnedFrame.schedule();
+  };
+  setBoolAttr(root, "data-register", pageHasRegister(href));
+  sync();
+  // A bar that arrives with its record resizes the stage before paint.
+  const resize = new ResizeObserver(sync);
+  resize.observe(stage);
+  container.addEventListener("scroll", pinnedFrame.schedule, {
+    passive: true,
+  });
+  const unsubscribeKeyboard = subscribeKeyboardInsetState(pinnedFrame.schedule);
+  return () => {
+    resize.disconnect();
+    container.removeEventListener("scroll", pinnedFrame.schedule);
+    unsubscribeKeyboard();
+    pinnedFrame.cancel();
+    delete root.dataset.register;
+    delete root.dataset.workActions;
+    delete root.dataset.workActionsPinned;
+  };
+}
+
+function trackWideHeading(container: HTMLElement, stage: Element) {
+  let heading: HTMLElement | null = null;
+  const resize = new ResizeObserver(() => sync());
+  const sync = () => {
+    const next = visibleInPage(
+      container,
+      '.work-page-heading[data-work-page-actions="true"]',
+    );
+    if (next !== heading) {
+      if (heading) resize.unobserve(heading);
+      heading = next;
+      if (heading) resize.observe(heading);
+    }
+    publishWorkHeading(heading);
+  };
+  sync();
+  resize.observe(stage);
+  // A tab's stage has a fixed height, so a heading that mounts inside it, or
+  // replaces its loading copy, is found by the insertion instead of a resize.
+  const mounts = new MutationObserver(() => {
+    const next = visibleInPage(
+      container,
+      '.work-page-heading[data-work-page-actions="true"]',
+    );
+    if (next !== heading) sync();
+  });
+  mounts.observe(stage, { childList: true, subtree: true });
+  return () => {
+    resize.disconnect();
+    mounts.disconnect();
+    publishWorkHeading(null);
+  };
 }
 
 /**
- * Mirrors the phone Filter / Sort circle's presence onto the shell root and
- * the page column, the same way `PhonePageActionSync` mirrors the floating
- * action.
- *
- * The circle portals into `.mobile-filter-action-host`, a slot that follows
- * the column so the drawer's transform never carries it, which also means no
- * rule below the column can select the circle and its page together. The shell
- * states the fact as `data-filter-action` on both the root and the column, and
- * `screens.css` reads it to reserve room for the bottom-left Filter / Sort
- * circle in the floating action's `--fab-max-w`, so the expanded capsule never
- * slides under it. Screens with no register (Home) never mount a circle and
- * keep the full-width capsule formula. The slot gains and loses its
- * child in its own commit, so the attribute follows a child-list observer on
- * that one node rather than a render dependency.
+ * States on the shell root which floating controls the phone page has. They
+ * portal into two slots that follow the page column, so no rule can select a
+ * control and its page together: the page's end room and the primary action's
+ * widest state read these attributes instead.
  */
-function PhoneFilterActionSync({
+function PhoneActionSync({
   phone,
   rootRef,
-  pageRef,
+  primaryHost,
+  filterHost,
 }: {
   phone: boolean;
   rootRef: RefObject<HTMLDivElement | null>;
-  pageRef: RefObject<HTMLDivElement | null>;
+  primaryHost: HTMLElement | null;
+  filterHost: HTMLElement | null;
 }) {
-  /** The slot, root and column the observer watches, once refs are attached. */
-  const tracked = useRef<{
-    host: HTMLElement;
-    root: HTMLElement;
-    column: HTMLElement;
-    observer: MutationObserver;
-  } | null>(null);
-  const attach = useCallback(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current;
-    const column = pageRef.current;
-    if (!phone || !root || !column) {
-      // A phone-to-wide resize or a detached ref must not leave the observer
-      // or its attributes behind on the wide shell.
-      const current = tracked.current;
-      if (current) {
-        current.observer.disconnect();
-        tracked.current = null;
-        setBoolAttr(current.root, "data-filter-action", false);
-        setBoolAttr(current.column, "data-filter-action", false);
-      }
-      return;
-    }
-    const host = root.querySelector<HTMLElement>(".mobile-filter-action-host");
-    if (!host) return;
+    if (!phone || !root || !primaryHost || !filterHost) return;
     const publish = () => {
-      const present = host.childElementCount > 0;
-      setBoolAttr(root, "data-filter-action", present);
-      setBoolAttr(column, "data-filter-action", present);
+      setBoolAttr(root, "data-page-action", primaryHost.childElementCount > 0);
+      setBoolAttr(root, "data-filter-action", filterHost.childElementCount > 0);
+      setBoolAttr(
+        root,
+        "data-more-action",
+        primaryHost.querySelector(".more-menu-fab") !== null,
+      );
     };
     publish();
-    const current = tracked.current;
-    if (
-      current?.host === host &&
-      current.root === root &&
-      current.column === column
-    ) {
-      return;
-    }
-    current?.observer.disconnect();
     const observer = new MutationObserver(publish);
-    observer.observe(host, { childList: true });
-    tracked.current = { host, root, column, observer };
-  }, [phone, rootRef, pageRef]);
-  // The layout pass covers a client navigation, where the refs are attached by
-  // the time the shell's effects run. A shell that boots behind an outer
-  // Suspense boundary still has them empty here, so the mount effect below
-  // attaches on the commit that fills them.
-  useLayoutEffect(attach);
-  useEffect(attach, [attach]);
-  // The observer never outlives the shell that attached it.
-  useLayoutEffect(
-    () => () => {
-      tracked.current?.observer.disconnect();
-      tracked.current = null;
-    },
-    [],
-  );
-  return null;
-}
-
-/**
- * Mirrors the phone More circle's presence onto the shell root and the page
- * column, the same way `PhoneFilterActionSync` mirrors the Filter / Sort
- * circle. `screens.css` reads `data-more-action` to reserve room for the More
- * circle in the floating action's `--fab-max-w`, so a long capsule label can
- * never push More onto the Filter circle. The More circle portals into
- * `.mobile-primary-action-host` beside the capsule, so the attribute follows a
- * child-list observer on that one node and covers both the real More menu and
- * the boot frame's disabled More circle.
- */
-function PhoneMoreActionSync({
-  phone,
-  rootRef,
-  pageRef,
-}: {
-  phone: boolean;
-  rootRef: RefObject<HTMLDivElement | null>;
-  pageRef: RefObject<HTMLDivElement | null>;
-}) {
-  const tracked = useRef<{
-    host: HTMLElement;
-    root: HTMLElement;
-    column: HTMLElement;
-    observer: MutationObserver;
-  } | null>(null);
-  const attach = useCallback(() => {
-    const root = rootRef.current;
-    const column = pageRef.current;
-    if (!phone || !root || !column) {
-      const current = tracked.current;
-      if (current) {
-        current.observer.disconnect();
-        tracked.current = null;
-        setBoolAttr(current.root, "data-more-action", false);
-        setBoolAttr(current.column, "data-more-action", false);
-      }
-      return;
-    }
-    const host = root.querySelector<HTMLElement>(".mobile-primary-action-host");
-    if (!host) return;
-    const publish = () => {
-      const present = host.querySelector(".more-menu-fab") !== null;
-      setBoolAttr(root, "data-more-action", present);
-      setBoolAttr(column, "data-more-action", present);
+    observer.observe(primaryHost, { childList: true });
+    observer.observe(filterHost, { childList: true });
+    return () => {
+      observer.disconnect();
+      delete root.dataset.pageAction;
+      delete root.dataset.filterAction;
+      delete root.dataset.moreAction;
     };
-    publish();
-    const current = tracked.current;
-    if (
-      current?.host === host &&
-      current.root === root &&
-      current.column === column
-    ) {
-      return;
-    }
-    current?.observer.disconnect();
-    const observer = new MutationObserver(publish);
-    observer.observe(host, { childList: true });
-    tracked.current = { host, root, column, observer };
-  }, [phone, rootRef, pageRef]);
-  useLayoutEffect(attach);
-  useEffect(attach, [attach]);
-  useLayoutEffect(
-    () => () => {
-      tracked.current?.observer.disconnect();
-      tracked.current = null;
-    },
-    [],
-  );
+  }, [phone, rootRef, primaryHost, filterHost]);
   return null;
 }
 
@@ -1667,6 +1302,8 @@ function NavigationSwipeArea({
 function Shell({
   children,
   renderPage,
+  primaryActionHost,
+  filterActionHost,
   primaryActionHostRef,
   filterActionHostRef,
   workspacePhone,
@@ -1674,6 +1311,8 @@ function Shell({
   calculatorOpen,
   onCalculatorOpenChange,
 }: AppShellProps & {
+  primaryActionHost: HTMLDivElement | null;
+  filterActionHost: HTMLDivElement | null;
   /** Receives the slot that holds the floating phone primary action. */
   primaryActionHostRef: (node: HTMLDivElement | null) => void;
   /** Receives the slot that holds the phone Filter / Sort circle. */
@@ -1702,7 +1341,6 @@ function Shell({
   const calculatorOpenRef = useRef(false);
   calculatorOpenRef.current = calculatorOpen;
   const calculatorOpenerRef = useRef<HTMLElement | null>(null);
-  const calculatorTriggerRef = useRef<HTMLButtonElement>(null);
   const calculatorDockRef = useRef<HTMLElement>(null);
   // Wide web and desktop attach the calculator column to either side from
   // 768px up. Phone, Android at every width, and a wide shell held below
@@ -1800,30 +1438,8 @@ function Shell({
       toastError(OPEN_WORK_PAGE_BLOCK_COPY);
       return;
     }
-    const fallbackTrigger = () => {
-      if (trigger) return trigger;
-      // Phone returns focus to the Menu circle; wide keeps its sidebar trigger.
-      const candidates = [
-        document.querySelector<HTMLElement>(".shell-search-trigger"),
-        document.querySelector<HTMLElement>(
-          '.mobile-shell-circle[aria-label="Open navigation"]',
-        ),
-      ];
-      return (
-        trigger ??
-        candidates.find(
-          (element) =>
-            element instanceof HTMLElement &&
-            element.isConnected &&
-            element.getClientRects().length > 0 &&
-            element.closest("[hidden], [inert]") === null &&
-            getComputedStyle(element).visibility !== "hidden",
-        ) ??
-        null
-      );
-    };
     choice.openChoice({
-      trigger: fallbackTrigger(),
+      trigger,
       title: "Search",
       onChoose: (row, close) => {
         // A pending save or another visible work page must block leaving.
@@ -2042,8 +1658,6 @@ function Shell({
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   /** True while the menu's last close came from a swipe. */
   const closedBySwipeRef = useRef(false);
-  /** The phone Back circle that takes the pinned corner inside a work page. */
-  const backCircleRef = useRef<HTMLButtonElement>(null);
   /**
    * Closes the calculator, whichever presentation is up. Escape, the X and Back
    * all land here; a route change closes it without pulling focus back to a
@@ -2175,81 +1789,10 @@ function Shell({
     // page under that same slot.
   }, [phone, workspaceKey, workspaceHref, companySwitches]);
 
-  const [phoneScrolled, setPhoneScrolled] = useState(false);
-  useEffect(() => {
-    if (!phone) {
-      setPhoneScrolled(false);
-      return;
-    }
-    const page = pageRef.current;
-    const defaultScroller = scrollRef.current;
-    let activeScroller: HTMLElement | null = null;
-    const sync = () => {
-      const next = (activeScroller?.scrollTop ?? 0) > 2;
-      setPhoneScrolled((prev) => (prev === next ? prev : next));
-    };
-    const attach = (target: HTMLElement | null) => {
-      if (activeScroller === target) {
-        sync();
-        return;
-      }
-      activeScroller?.removeEventListener("scroll", sync);
-      activeScroller = target;
-      activeScroller?.addEventListener("scroll", sync, { passive: true });
-      sync();
-    };
-
-    if (!calculatorPageOpen) {
-      attach(defaultScroller);
-      return () => {
-        activeScroller?.removeEventListener("scroll", sync);
-      };
-    }
-
-    // Calculator lazy-loads inside `.app-shell-col`, so watch until its
-    // `.calculator-page-stage` mounts if not yet in the DOM.
-    const findCalculatorScroller = () =>
-      page?.querySelector<HTMLElement>(".calculator-page-stage") ?? null;
-    attach(findCalculatorScroller());
-    if (activeScroller || !page) {
-      return () => {
-        activeScroller?.removeEventListener("scroll", sync);
-      };
-    }
-    const observer = new MutationObserver(() => {
-      const stage = findCalculatorScroller();
-      if (!stage) return;
-      attach(stage);
-      observer.disconnect();
-    });
-    observer.observe(page, { childList: true, subtree: true });
-    return () => {
-      observer.disconnect();
-      activeScroller?.removeEventListener("scroll", sync);
-    };
-  }, [phone, calculatorPageOpen, currentHref, companySwitches]);
-
-  // The Calculator page is on screen from its first entry frame until its own
-  // exit reports back. One attribute on the column says so, which is how the
-  // phone hides the floating action and the bottom-left search circle without a
-  // document-wide `:has()` scan. The attached column never sets it, because
-  // the workspace beside it stays on screen and stays interactive.
+  // True from the page's first entry frame until its own exit reports back, so
+  // the floating controls stay away while it is on screen. The attached column
+  // leaves the page beside it usable and never sets it.
   const calculatorPageMounted = calculatorMounted && !attachedCalculator;
-  useLayoutEffect(() => {
-    setBoolAttr(
-      pageRef.current,
-      "data-calculator-page-open",
-      calculatorPageMounted,
-    );
-    // The floating action and the bottom-left search circle sit beside the page
-    // column, so the same flag is mirrored on the shell root they do descend
-    // from.
-    setBoolAttr(
-      rootRef.current,
-      "data-calculator-page-open",
-      calculatorPageMounted,
-    );
-  }, [calculatorPageMounted, workspaceKey]);
 
   /** Leaving for another page never pulls focus back to a trigger. */
   const closeCalculatorForNavigation = useCallback(() => {
@@ -2388,254 +1931,212 @@ function Shell({
     [],
   );
 
+  const calculatorDock = calculatorMounted && attachedCalculator && (
+    <LazyLoadBoundary fallback={null} onError={calculatorLoadFailed}>
+      <Suspense fallback={null}>
+        <CalculatorDock
+          ref={calculatorDockRef}
+          side={calculatorSide}
+          hasTopbar={hasTopbar}
+          open={calculatorOpen}
+          onMoveSide={moveCalculatorSide}
+          onClose={() => closeCalculator()}
+          shouldKeepJoined={shouldKeepJoined}
+        />
+      </Suspense>
+    </LazyLoadBoundary>
+  );
+  const searchOpen = phone && choice.current !== null;
+  /** A full-screen phone page stands over the floating controls. */
+  const phoneCovered = searchOpen || (phone && calculatorPageOpen);
+
   return (
     <ShellContext.Provider value={true}>
       <SettingsReturnContext.Provider value={lastWorkHref.current}>
-        <>
-          <div
-            ref={rootRef}
-            data-sidebar={sidebarOpen ? "open" : "closed"}
-            data-calculator-docked={calculatorJoined || undefined}
-            data-calculator-side={calculatorSide}
-            className="app-shell-root"
-          >
-            <a href="#main-content" className="shell-skip-link">
-              Skip to main content
-            </a>
-            <div className="shell-body">
-              <aside
-                id="desktop-sidebar"
-                className="shell-sidebar"
-                aria-label="Sidebar"
-              >
-                {/* Phone never shows the wide sidebar, so its links and
+        <div
+          ref={rootRef}
+          data-sidebar={sidebarOpen ? "open" : "closed"}
+          data-calculator-docked={calculatorJoined || undefined}
+          data-calculator-side={calculatorSide}
+          data-calculator-page-open={calculatorPageMounted || undefined}
+          className="app-shell-root"
+        >
+          <a href="#main-content" className="shell-skip-link">
+            Skip to main content
+          </a>
+          <div className="shell-body">
+            <aside
+              id="desktop-sidebar"
+              className="shell-sidebar"
+              aria-label="Sidebar"
+            >
+              {/* Phone never shows the wide sidebar, so its links and
                     company picker are not mounted there: the drawer has its
                     own, and the hidden copies would re-render on every route
                     change. */}
-                {!phone && (
-                  <div className="shell-sidebar-panel">
-                    {/* The wordmark, Search icon and toggle sit on the outer
+              {!phone && (
+                <div className="shell-sidebar-panel">
+                  {/* The wordmark, Search icon and toggle sit on the outer
                         `--sidebar` frame and never move. Closing the sidebar
                         hides only the panel below this top row. */}
-                    <div className="shell-sidebar-top">
-                      <div className="shell-brand-row" style={dragStyle}>
-                        <div className="shell-brand-wordmark">
-                          <ThreadsWordmark />
-                        </div>
-                      </div>
-                      <div
-                        className="shell-sidebar-actions"
-                        style={noDragStyle}
-                      >
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          shape="control"
-                          className="shell-search-trigger"
-                          {...searchTooltip}
-                          onClick={(event) => openSearch(event.currentTarget)}
-                          onPointerEnter={(event) => {
-                            preloadSearchDialog();
-                            searchTooltip.onPointerEnter(event);
-                          }}
-                          onFocus={(event) => {
-                            preloadSearchDialog();
-                            searchTooltip.onFocus(event);
-                          }}
-                          aria-label="Search"
-                        >
-                          <Search aria-hidden />
-                        </Button>
-                        <CalculatorTopButton
-                          open={calculatorOpen}
-                          attached={attachedCalculator}
-                          onOpen={(trigger) =>
-                            attachedCalculator && calculatorOpen
-                              ? closeCalculator()
-                              : openCalculator(trigger)
-                          }
-                        />
-                        <Button
-                          ref={sidebarToggleRef}
-                          variant="ghost"
-                          size="icon"
-                          shape="control"
-                          className="shell-sidebar-toggle"
-                          aria-label={
-                            sidebarOpen ? "Close sidebar" : "Open sidebar"
-                          }
-                          {...sidebarToggleTooltip}
-                          aria-expanded={sidebarOpen}
-                          aria-controls="desktop-sidebar"
-                          onClick={() => toggleWideSidebar(false)}
-                        >
-                          <SidebarIcon open={sidebarOpen} />
-                        </Button>
+                  <div className="shell-sidebar-top">
+                    <div className="shell-brand-row" style={dragStyle}>
+                      <div className="shell-brand-wordmark">
+                        <ThreadsWordmark />
                       </div>
                     </div>
-                    <div className="shell-sidebar-content">
-                      <div className="shell-company-row">
-                        <div
-                          className="shell-company-control"
-                          style={noDragStyle}
-                        >
-                          <CompanySwitcher
-                            variant={sidebarOpen ? "sidebar" : "rail"}
-                          />
-                        </div>
-                      </div>
-                      <Navigation
-                        id="desktop-navigation"
-                        collapsed={!sidebarOpen}
-                        whatsapp={supportsWhatsAppTab()}
-                        downloads
-                        onNavigate={closeCalculatorForNavigation}
+                    <div className="shell-sidebar-actions" style={noDragStyle}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        shape="control"
+                        className="shell-search-trigger"
+                        {...searchTooltip}
+                        onClick={(event) => openSearch(event.currentTarget)}
+                        onPointerEnter={(event) => {
+                          preloadSearchDialog();
+                          searchTooltip.onPointerEnter(event);
+                        }}
+                        onFocus={(event) => {
+                          preloadSearchDialog();
+                          searchTooltip.onFocus(event);
+                        }}
+                        aria-label="Search"
+                      >
+                        <Search aria-hidden />
+                      </Button>
+                      <CalculatorTopButton
+                        open={calculatorOpen}
+                        attached={attachedCalculator}
+                        onOpen={(trigger) =>
+                          attachedCalculator && calculatorOpen
+                            ? closeCalculator()
+                            : openCalculator(trigger)
+                        }
                       />
-                      <div className="shell-sidebar-footer">
-                        <UpdateSlot collapsed={!sidebarOpen} />
-                        <RouteLinks
-                          routes={settingsLinks}
-                          collapsed={!sidebarOpen}
-                          onNavigate={closeCalculatorForNavigation}
-                        />
-                      </div>
+                      <Button
+                        ref={sidebarToggleRef}
+                        variant="ghost"
+                        size="icon"
+                        shape="control"
+                        className="shell-sidebar-toggle"
+                        aria-label={
+                          sidebarOpen ? "Close sidebar" : "Open sidebar"
+                        }
+                        {...sidebarToggleTooltip}
+                        aria-expanded={sidebarOpen}
+                        aria-controls="desktop-sidebar"
+                        onClick={() => toggleWideSidebar(false)}
+                      >
+                        <SidebarIcon open={sidebarOpen} />
+                      </Button>
                     </div>
                   </div>
-                )}
-              </aside>
-              {calculatorMounted &&
-                attachedCalculator &&
-                calculatorSide === "left" && (
-                  <LazyLoadBoundary
-                    fallback={null}
-                    onError={calculatorLoadFailed}
-                  >
-                    <Suspense fallback={null}>
-                      <CalculatorDock
-                        ref={calculatorDockRef}
-                        side="left"
-                        hasTopbar={hasTopbar}
-                        open={calculatorOpen}
-                        onMoveSide={moveCalculatorSide}
-                        onClose={() => closeCalculator()}
-                        shouldKeepJoined={shouldKeepJoined}
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                )}
-              {/* Outside the page column so its slide never carries the copy:
-                  it paints the glyph that just left the corner under the one
-                  that arrived, so no frame of the swap shows an empty circle. */}
-              <PhoneStartGlyphMorph
-                phone={phone}
-                menuRef={menuRef}
-                backRef={backCircleRef}
-                forceMenu={calculatorPageOpen}
-              />
-              {/* The top-right circle's pair uses the same layer and the same
-                  enter timing. */}
-              <CalculatorTriggerGlyphMorph
-                phone={phone}
-                open={calculatorPageOpen}
-                triggerRef={calculatorTriggerRef}
-              />
-              <div
-                ref={pageRef}
-                className="app-shell-col"
-                data-topbar={hasTopbar ? "true" : undefined}
-              >
-                {/* First in the page column, so it is the first Tab stop. */}
-                <PhoneNavigationTriggerHost
-                  phone={phone}
-                  drawer={drawerModule}
-                  handle={navigationHandle}
-                  menuRef={menuRef}
-                  searchOpen={phone && Boolean(choice.current)}
-                  forceMenu={calculatorPageOpen}
-                  onOpen={openDrawer}
-                />
-                <PhoneWorkActionsSync
-                  phone={phone}
-                  tabbed={tabbed}
-                  rootRef={rootRef}
-                  pageRef={pageRef}
-                  scrollRef={scrollRef}
-                  href={workspaceHref}
-                  companySwitches={companySwitches}
-                />
-                <PhonePageActionSync
-                  phone={phone}
-                  rootRef={rootRef}
-                  pageRef={pageRef}
-                />
-                <PhoneFilterActionSync
-                  phone={phone}
-                  rootRef={rootRef}
-                  pageRef={pageRef}
-                />
-                <PhoneMoreActionSync
-                  phone={phone}
-                  rootRef={rootRef}
-                  pageRef={pageRef}
-                />
-                <WorkspaceRegion
-                  key={workspaceKey}
-                  enabled={workTabsSupported}
-                  wide={!workspacePhone}
-                >
-                  {(workTabs) => (
-                    <>
-                      {hasTopbar && (
-                        <header
-                          className={cn(
-                            "shell-topbar",
-                            tabbedBar && "shell-topbar-tabbed",
-                          )}
-                          style={dragStyle}
-                        >
-                          {tabbed && (
-                            <WorkTabBar
-                              tabs={workTabs.tabs}
-                              activeId={workTabs.activeId}
-                            />
-                          )}
-                        </header>
-                      )}
-                      <OfflineBanner />
-                      <header
-                        className="mobile-shell-header"
+                  <div className="shell-sidebar-content">
+                    <div className="shell-company-row">
+                      <div
+                        className="shell-company-control"
                         style={noDragStyle}
-                        data-scrolled={
-                          phone && phoneScrolled ? "true" : "false"
-                        }
-                        data-search-open={
-                          phone && choice.current ? "true" : undefined
-                        }
                       >
-                        <div
-                          className="mobile-shell-header-backdrop"
-                          aria-hidden="true"
+                        <CompanySwitcher
+                          variant={sidebarOpen ? "sidebar" : "rail"}
                         />
-                        <div
-                          className="mobile-header-controls"
-                          inert={phone && Boolean(choice.current)}
-                          aria-hidden={
-                            phone && Boolean(choice.current)
-                              ? "true"
-                              : undefined
-                          }
-                        >
-                          <PhoneHeaderStartSlot
-                            backRef={backCircleRef}
-                            forceMenu={calculatorPageOpen}
+                      </div>
+                    </div>
+                    <Navigation
+                      id="desktop-navigation"
+                      collapsed={!sidebarOpen}
+                      whatsapp={supportsWhatsAppTab()}
+                      downloads
+                      onNavigate={closeCalculatorForNavigation}
+                    />
+                    <div className="shell-sidebar-footer">
+                      <UpdateSlot collapsed={!sidebarOpen} />
+                      <RouteLinks
+                        routes={settingsLinks}
+                        collapsed={!sidebarOpen}
+                        onNavigate={closeCalculatorForNavigation}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </aside>
+            {calculatorSide === "left" && calculatorDock}
+            <StartGlyphSwap phone={phone} forceMenu={calculatorPageOpen} />
+            <GlyphSwap
+              glyph={
+                phone ? (calculatorPageOpen ? "close" : "calculator") : null
+              }
+              edge="end"
+            />
+            <div
+              ref={pageRef}
+              className="app-shell-col"
+              data-topbar={hasTopbar ? "true" : undefined}
+            >
+              {/* First in the page column, so it is the first Tab stop. */}
+              <PhoneNavigationTriggerHost
+                phone={phone}
+                drawer={drawerModule}
+                handle={navigationHandle}
+                menuRef={menuRef}
+                searchOpen={searchOpen}
+                forceMenu={calculatorPageOpen}
+                onOpen={openDrawer}
+              />
+              <WorkActionsSync
+                phone={phone}
+                rootRef={rootRef}
+                scrollRef={scrollRef}
+                href={workspaceHref}
+                companySwitches={companySwitches}
+              />
+              <PhoneActionSync
+                phone={phone}
+                rootRef={rootRef}
+                primaryHost={primaryActionHost}
+                filterHost={filterActionHost}
+              />
+              <WorkspaceRegion
+                key={workspaceKey}
+                enabled={workTabsSupported}
+                wide={!workspacePhone}
+              >
+                {(workTabs) => (
+                  <>
+                    {hasTopbar && (
+                      <header
+                        className={cn(
+                          "shell-topbar",
+                          tabbedBar && "shell-topbar-tabbed",
+                        )}
+                        style={dragStyle}
+                      >
+                        {tabbed && (
+                          <WorkTabBar
+                            tabs={workTabs.tabs}
+                            activeId={workTabs.activeId}
                           />
-                          <ScrolledPageTitle
-                            active={phone}
-                            pinnedTitle={
-                              calculatorPageOpen ? "Calculator" : null
-                            }
-                          />
-                          {/* The top-right slot mirrors the top-left circle on
+                        )}
+                      </header>
+                    )}
+                    <OfflineBanner />
+                    <header
+                      className="mobile-shell-header"
+                      style={noDragStyle}
+                      data-search-open={searchOpen || undefined}
+                    >
+                      <div
+                        className="mobile-header-controls"
+                        inert={searchOpen}
+                      >
+                        <PhoneHeaderStartSlot forceMenu={calculatorPageOpen} />
+                        <ScrolledPageTitle
+                          active={phone}
+                          pinnedTitle={calculatorPageOpen ? "Calculator" : null}
+                        />
+                        {/* The top-right slot mirrors the top-left circle on
                               phone, so Calculator opens over the page from
                               here. It is the page's own toggle rather than a
                               popup trigger, and the circle keeps its solid
@@ -2643,344 +2144,290 @@ function Shell({
                               glyph inside changes hands. Wide layouts keep
                               the empty spacer and reach Calculator from the
                               sidebar. */}
-                          {phone ? (
-                            <Button
-                              ref={calculatorTriggerRef}
-                              variant="outline"
-                              size="icon"
-                              shape="circle"
-                              className="mobile-shell-circle mobile-calculator-trigger"
-                              {...calculatorTooltip}
-                              aria-label={
-                                calculatorPageOpen
-                                  ? "Close calculator"
-                                  : "Calculator"
-                              }
-                              aria-expanded={calculatorPageOpen}
-                              // The warm-up runs beside the label instead of
-                              // replacing it, so the circle keeps its tooltip.
-                              onPointerEnter={(event) => {
-                                prefetchCalculatorPage();
-                                calculatorTooltip.onPointerEnter(event);
-                              }}
-                              onFocus={(event) => {
-                                prefetchCalculatorPage();
-                                calculatorTooltip.onFocus(event);
-                              }}
-                              onClick={(event) =>
-                                calculatorPageOpen
-                                  ? closeCalculator()
-                                  : openCalculator(event.currentTarget)
-                              }
-                            >
-                              {calculatorPageOpen ? (
-                                <X aria-hidden />
-                              ) : (
-                                <Calculator aria-hidden />
-                              )}
-                            </Button>
-                          ) : (
-                            <span aria-hidden="true" />
-                          )}
-                        </div>
-                      </header>
-                      <div
-                        ref={scrollRef}
-                        // The page under the Calculator and the Search pages
-                        // keeps its mount, its drafts and its scroll position;
-                        // it only stops answering pointers and keys.
-                        inert={
-                          calculatorPageMounted ||
-                          (phone && Boolean(choice.current))
-                        }
-                        aria-hidden={
-                          calculatorPageMounted || (phone && choice.current)
-                            ? "true"
-                            : undefined
-                        }
-                        className={tabbed ? "shell-workspace" : "shell-scroll"}
+                        {phone ? (
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            shape="circle"
+                            className="mobile-shell-circle mobile-calculator-trigger"
+                            {...calculatorTooltip}
+                            aria-label={
+                              calculatorPageOpen
+                                ? "Close calculator"
+                                : "Calculator"
+                            }
+                            aria-expanded={calculatorPageOpen}
+                            // The warm-up runs beside the label instead of
+                            // replacing it, so the circle keeps its tooltip.
+                            onPointerEnter={(event) => {
+                              prefetchCalculatorPage();
+                              calculatorTooltip.onPointerEnter(event);
+                            }}
+                            onFocus={(event) => {
+                              prefetchCalculatorPage();
+                              calculatorTooltip.onFocus(event);
+                            }}
+                            onClick={(event) =>
+                              calculatorPageOpen
+                                ? closeCalculator()
+                                : openCalculator(event.currentTarget)
+                            }
+                          >
+                            {calculatorPageOpen ? (
+                              <X aria-hidden />
+                            ) : (
+                              <Calculator aria-hidden />
+                            )}
+                          </Button>
+                        ) : (
+                          <span aria-hidden="true" />
+                        )}
+                      </div>
+                    </header>
+                    <div
+                      ref={scrollRef}
+                      // The page under the Calculator and the Search pages
+                      // keeps its mount, its drafts and its scroll position;
+                      // it only stops answering pointers and keys.
+                      inert={calculatorPageMounted || searchOpen}
+                      className={tabbed ? "shell-workspace" : "shell-scroll"}
+                    >
+                      <main
+                        id="main-content"
+                        tabIndex={-1}
+                        className={cn(
+                          "shell-main",
+                          tabbed && "shell-main-tabbed",
+                        )}
                       >
-                        <main
-                          id="main-content"
-                          tabIndex={-1}
-                          className={cn(
-                            "shell-main",
-                            tabbed && "shell-main-tabbed",
-                          )}
-                        >
-                          <div className="shell-page-stage">
-                            <div
-                              key={companySwitches}
-                              className={
-                                tabbed
-                                  ? "settings-retained-workspace"
-                                  : undefined
-                              }
-                              inert={
-                                tabbed && workspaceOccluded ? true : undefined
-                              }
-                              aria-hidden={
-                                tabbed && workspaceOccluded ? "true" : undefined
-                              }
-                            >
-                              {workTabsSupported &&
-                              renderPage &&
-                              (tabbed || workspacePhone) ? (
-                                <WorkTabPagesHost
-                                  workTabs={workTabs}
-                                  workspacePhone={workspacePhone}
-                                  currentHref={currentHref}
-                                  pathname={location.pathname}
-                                  renderPage={renderPage}
-                                  occluded={workspaceOccluded}
+                        <div className="shell-page-stage">
+                          <div
+                            key={companySwitches}
+                            className={
+                              tabbed ? "settings-retained-workspace" : undefined
+                            }
+                            inert={
+                              tabbed && workspaceOccluded ? true : undefined
+                            }
+                          >
+                            {workTabsSupported &&
+                            renderPage &&
+                            (tabbed || workspacePhone) ? (
+                              <WorkTabPagesHost
+                                workTabs={workTabs}
+                                workspacePhone={workspacePhone}
+                                currentHref={currentHref}
+                                pathname={location.pathname}
+                                renderPage={renderPage}
+                                occluded={workspaceOccluded}
+                                scrollRef={scrollRef}
+                              />
+                            ) : (
+                              <Suspense
+                                fallback={routeSkeleton(location.pathname)}
+                              >
+                                <PageTransitionStage
+                                  phone={phone}
+                                  href={workspaceHref}
                                   scrollRef={scrollRef}
-                                />
-                              ) : (
-                                <Suspense
-                                  fallback={routeSkeleton(location.pathname)}
                                 >
-                                  <PageTransitionStage
-                                    phone={phone}
-                                    href={workspaceHref}
-                                    scrollRef={scrollRef}
-                                  >
-                                    {renderPage
-                                      ? renderPage(workspaceHref)
-                                      : (children ?? outlet)}
-                                  </PageTransitionStage>
-                                </Suspense>
-                              )}
-                            </div>
-                            {/* Settings opens over the workspace as its own
-                                window, and so does its loading window. */}
-                            {settingsWide && (
-                              <Suspense fallback={routeSkeleton("/settings")}>
-                                {children ?? outlet}
+                                  {renderPage
+                                    ? renderPage(workspaceHref)
+                                    : (children ?? outlet)}
+                                </PageTransitionStage>
                               </Suspense>
                             )}
                           </div>
-                        </main>
-                      </div>
-                    </>
-                  )}
-                </WorkspaceRegion>
-                {/* The page mounts inside the column it covers, never in a
+                          {/* Settings opens over the workspace as its own
+                                window, and so does its loading window. */}
+                          {settingsWide && (
+                            <Suspense fallback={routeSkeleton("/settings")}>
+                              {children ?? outlet}
+                            </Suspense>
+                          )}
+                        </div>
+                      </main>
+                    </div>
+                  </>
+                )}
+              </WorkspaceRegion>
+              {/* The page mounts inside the column it covers, never in a
                     portal: the workspace below keeps its mount, its drafts and
                     its scroll position, and the shell keeps one stacking
                     context for its header circles, its drawer and this page. */}
-                {calculatorPageMounted && (
-                  <LazyLoadBoundary
-                    fallback={null}
-                    onError={calculatorLoadFailed}
-                  >
-                    <Suspense fallback={null}>
-                      <CalculatorPage
-                        open={calculatorOpen}
-                        phone={phone}
-                        onClose={closeCalculator}
-                        onExited={calculatorExited}
-                        isBlocked={() =>
-                          drawerOpenRef.current || choice.current !== null
-                        }
-                        drawerBlocked={() => drawerOpenRef.current}
-                        onBlockedBack={closeDrawerForBack}
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                )}
-                {/* Floating phone controls live in the page column so the
+              {calculatorPageMounted && (
+                <LazyLoadBoundary
+                  fallback={null}
+                  onError={calculatorLoadFailed}
+                >
+                  <Suspense fallback={null}>
+                    <CalculatorPage
+                      open={calculatorOpen}
+                      phone={phone}
+                      onClose={closeCalculator}
+                      onExited={calculatorExited}
+                      isBlocked={() =>
+                        drawerOpenRef.current || choice.current !== null
+                      }
+                      drawerBlocked={() => drawerOpenRef.current}
+                      onBlockedBack={closeDrawerForBack}
+                    />
+                  </Suspense>
+                </LazyLoadBoundary>
+              )}
+              {/* Floating phone controls live in the page column so the
                     shell keeps one stacking context. Their order is the
                     keyboard's: Filter / Sort, then the primary action host. */}
-                <div
-                  ref={filterActionHostRef}
-                  className="mobile-filter-action-host"
-                  data-occluded={
-                    phone && (Boolean(choice.current) || calculatorPageOpen)
-                      ? "true"
-                      : undefined
-                  }
-                  inert={
-                    phone && (Boolean(choice.current) || calculatorPageOpen)
-                  }
-                  aria-hidden={
-                    phone && (Boolean(choice.current) || calculatorPageOpen)
-                      ? "true"
-                      : undefined
-                  }
-                />
-                <div
-                  ref={primaryActionHostRef}
-                  className="mobile-primary-action-host"
-                  data-search-open={
-                    phone && Boolean(choice.current) ? "true" : undefined
-                  }
-                  inert={
-                    phone && (Boolean(choice.current) || calculatorPageOpen)
-                  }
-                  aria-hidden={
-                    phone && (Boolean(choice.current) || calculatorPageOpen)
-                      ? "true"
-                      : undefined
-                  }
-                />
-              </div>
-              {/* Outside the page column, whose `z-index: 31` would trap the
+              <div
+                ref={filterActionHostRef}
+                className="mobile-filter-action-host"
+                data-occluded={phoneCovered || undefined}
+                inert={phoneCovered}
+              />
+              <div
+                ref={primaryActionHostRef}
+                className="mobile-primary-action-host"
+                data-search-open={searchOpen || undefined}
+                inert={phoneCovered}
+              />
+            </div>
+            {/* Outside the page column, whose `z-index: 31` would trap the
                   phone Search page inside its stacking context and paint it
                   under the pinned circle (33) while the two morph past each
                   other. It reads only the choice scope and the stores, so the
                   shell body is as close to the page as it needs to be. */}
-              <PageLauncher />
-              {calculatorMounted &&
-                attachedCalculator &&
-                calculatorSide === "right" && (
-                  <LazyLoadBoundary
-                    fallback={null}
-                    onError={calculatorLoadFailed}
-                  >
-                    <Suspense fallback={null}>
-                      <CalculatorDock
-                        ref={calculatorDockRef}
-                        side="right"
-                        hasTopbar={hasTopbar}
-                        open={calculatorOpen}
-                        onMoveSide={moveCalculatorSide}
-                        onClose={() => closeCalculator()}
-                        shouldKeepJoined={shouldKeepJoined}
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                )}
-            </div>
-            {phone && drawerModule && navigationHandle && (
-              <drawerModule.Drawer.Provider>
-                <drawerModule.Drawer.Root
-                  handle={navigationHandle}
-                  actionsRef={navigationActionsRef}
-                  modal={drawerModal}
-                  swipeDirection="left"
-                  onOpenChange={(open, details) => {
-                    closedBySwipeRef.current =
-                      !open && details.reason === "swipe";
-                    const wasOpen = drawerOpenRef.current;
-                    drawerOpenRef.current = open;
-                    if (wasOpen !== open) hapticTap();
-                    if (open) {
-                      choiceOpeningRef.current = false;
-                      setBoolAttr(
-                        drawerRef.current,
-                        "data-swipe-open",
-                        details.reason === "swipe",
-                      );
-                      if (details.reason === "swipe")
-                        holdUntilSwiped(drawerRef.current, scrimRef.current);
-                    } else {
-                      setBoolAttr(drawerRef.current, "data-swipe-open", false);
-                    }
-                  }}
-                >
-                  <NavigationSwipeArea
-                    drawer={drawerModule}
-                    modal={drawerModal}
-                    areaRef={swipeAreaRef}
-                  />
-                  <PageSwipe
-                    pageRef={pageRef}
-                    areaRef={swipeAreaRef}
-                    isOpenRef={drawerOpenRef}
-                  />
-                  <drawerModule.Drawer.Portal keepMounted>
-                    <drawerModule.Drawer.Viewport className="shell-nav-viewport">
-                      <drawerModule.Drawer.Backdrop
-                        ref={scrimRef}
-                        className="shell-drawer-scrim"
-                      />
-                      <drawerModule.Drawer.Popup
-                        ref={drawerRef}
-                        id="mobile-navigation"
-                        className="shell-nav-drawer"
-                        finalFocus={() => {
-                          // A finger never asked for focus, so no ring appears
-                          // on the Menu circle after a swipe.
-                          if (closedBySwipeRef.current) return false;
-                          if (choiceOpeningRef.current) {
-                            choiceOpeningRef.current = false;
-                            return false;
-                          }
-                          // The Calculator page is a page, so the drawer hands
-                          // focus back to its own Menu circle exactly as it does
-                          // on every other page. Only a Search page or a work
-                          // dialog above it keeps that focus.
-                          if (choice.current !== null || hasOpenWorkDialog()) {
-                            return false;
-                          }
-                          const active = document.activeElement;
-                          const drawerEl = drawerRef.current;
-                          if (
-                            active &&
-                            active !== document.body &&
-                            drawerEl &&
-                            !drawerEl.contains(active)
-                          ) {
-                            return false;
-                          }
-                          return menuRef.current;
-                        }}
-                        aria-describedby={undefined}
-                        style={noDragStyle}
-                      >
-                        <drawerModule.Drawer.Title className="sr-only">
-                          Main navigation
-                        </drawerModule.Drawer.Title>
-                        <div className="shell-drawer-header">
-                          <ThreadsWordmark />
-                        </div>
-                        <div className="shell-drawer-company">
-                          <CompanySwitcher
-                            variant="drawer"
-                            note={<DrawerAccount />}
-                            onNavigate={closeNavigation}
-                          />
-                        </div>
-                        <div className="shell-drawer-scroll">
-                          <Navigation
-                            id="phone-navigation"
-                            onNavigate={closeNavigation}
-                          />
-                        </div>
-                        <div className="shell-drawer-bottom">
-                          <RouteLinks
-                            routes={settingsLinks}
-                            circle
-                            onNavigate={closeNavigation}
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            shape="capsule"
-                            className="shell-drawer-search"
-                            onClick={() => {
-                              choiceOpeningRef.current = true;
-                              closeNavigation();
-                              openSearch();
-                            }}
-                          >
-                            <Search aria-hidden />
-                            <span>Search</span>
-                          </Button>
-                        </div>
-                        {/* Tapping the dimmed page, swiping or Back closes the
-                          menu; this is the same way out for a screen reader. */}
-                        <drawerModule.Drawer.Close className="sr-only">
-                          Close navigation
-                        </drawerModule.Drawer.Close>
-                      </drawerModule.Drawer.Popup>
-                    </drawerModule.Drawer.Viewport>
-                  </drawerModule.Drawer.Portal>
-                </drawerModule.Drawer.Root>
-              </drawerModule.Drawer.Provider>
-            )}
+            <PageLauncher />
+            {calculatorSide === "right" && calculatorDock}
           </div>
-        </>
+          {phone && drawerModule && navigationHandle && (
+            <drawerModule.Drawer.Provider>
+              <drawerModule.Drawer.Root
+                handle={navigationHandle}
+                actionsRef={navigationActionsRef}
+                modal={drawerModal}
+                swipeDirection="left"
+                onOpenChange={(open, details) => {
+                  closedBySwipeRef.current =
+                    !open && details.reason === "swipe";
+                  const wasOpen = drawerOpenRef.current;
+                  drawerOpenRef.current = open;
+                  if (wasOpen !== open) hapticTap();
+                  if (open) {
+                    choiceOpeningRef.current = false;
+                    setBoolAttr(
+                      drawerRef.current,
+                      "data-swipe-open",
+                      details.reason === "swipe",
+                    );
+                    if (details.reason === "swipe")
+                      holdUntilSwiped(drawerRef.current, scrimRef.current);
+                  } else {
+                    setBoolAttr(drawerRef.current, "data-swipe-open", false);
+                  }
+                }}
+              >
+                <NavigationSwipeArea
+                  drawer={drawerModule}
+                  modal={drawerModal}
+                  areaRef={swipeAreaRef}
+                />
+                <PageSwipe
+                  pageRef={pageRef}
+                  areaRef={swipeAreaRef}
+                  isOpenRef={drawerOpenRef}
+                />
+                <drawerModule.Drawer.Portal keepMounted>
+                  <drawerModule.Drawer.Viewport className="shell-nav-viewport">
+                    <drawerModule.Drawer.Backdrop
+                      ref={scrimRef}
+                      className="shell-drawer-scrim"
+                    />
+                    <drawerModule.Drawer.Popup
+                      ref={drawerRef}
+                      id="mobile-navigation"
+                      className="shell-nav-drawer"
+                      finalFocus={() => {
+                        // A finger never asked for focus, so no ring appears
+                        // on the Menu circle after a swipe.
+                        if (closedBySwipeRef.current) return false;
+                        if (choiceOpeningRef.current) {
+                          choiceOpeningRef.current = false;
+                          return false;
+                        }
+                        // The Calculator page is a page, so the drawer hands
+                        // focus back to its own Menu circle exactly as it does
+                        // on every other page. Only a Search page or a work
+                        // dialog above it keeps that focus.
+                        if (choice.current !== null || hasOpenWorkDialog()) {
+                          return false;
+                        }
+                        const active = document.activeElement;
+                        const drawerEl = drawerRef.current;
+                        if (
+                          active &&
+                          active !== document.body &&
+                          drawerEl &&
+                          !drawerEl.contains(active)
+                        ) {
+                          return false;
+                        }
+                        return menuRef.current;
+                      }}
+                      aria-describedby={undefined}
+                      style={noDragStyle}
+                    >
+                      <drawerModule.Drawer.Title className="sr-only">
+                        Main navigation
+                      </drawerModule.Drawer.Title>
+                      <div className="shell-drawer-header">
+                        <ThreadsWordmark />
+                      </div>
+                      <div className="shell-drawer-company">
+                        <CompanySwitcher
+                          variant="drawer"
+                          note={<DrawerAccount />}
+                          onNavigate={closeNavigation}
+                        />
+                      </div>
+                      <div className="shell-drawer-scroll">
+                        <Navigation
+                          id="phone-navigation"
+                          onNavigate={closeNavigation}
+                        />
+                      </div>
+                      <div className="shell-drawer-bottom">
+                        <RouteLinks
+                          routes={settingsLinks}
+                          circle
+                          onNavigate={closeNavigation}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          shape="capsule"
+                          className="shell-drawer-search"
+                          onClick={() => {
+                            choiceOpeningRef.current = true;
+                            closeNavigation();
+                            openSearch();
+                          }}
+                        >
+                          <Search aria-hidden />
+                          <span>Search</span>
+                        </Button>
+                      </div>
+                      {/* Tapping the dimmed page, swiping or Back closes the
+                          menu; this is the same way out for a screen reader. */}
+                      <drawerModule.Drawer.Close className="sr-only">
+                        Close navigation
+                      </drawerModule.Drawer.Close>
+                    </drawerModule.Drawer.Popup>
+                  </drawerModule.Drawer.Viewport>
+                </drawerModule.Drawer.Portal>
+              </drawerModule.Drawer.Root>
+            </drawerModule.Drawer.Provider>
+          )}
+        </div>
       </SettingsReturnContext.Provider>
     </ShellContext.Provider>
   );

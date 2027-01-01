@@ -249,7 +249,7 @@ test("a keyboard focus in a travelling cell stops clear of the pinned action col
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/job-work");
     await page
-      .locator(".jw-worker-row button.jw-worker-name-btn")
+      .locator(".data-table tbody tr[data-index] .record-link")
       .first()
       .click();
     await openWideSidebar(page);
@@ -423,7 +423,7 @@ test("scroll-edge fades follow scroll position, stay on under reduced motion, tu
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first(),
   ).toBeVisible();
@@ -618,7 +618,7 @@ test("scroll-edge fades follow scroll position, stay on under reduced motion, tu
   await page.setViewportSize({ width: 900, height: 900 });
   await page.goto("/job-work");
   await page
-    .locator(".jw-worker-row button.jw-worker-name-btn")
+    .locator(".data-table tbody tr[data-index] .record-link")
     .first()
     .click();
   await openWideSidebar(page);

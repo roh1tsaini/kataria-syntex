@@ -10,7 +10,8 @@
   );
   --toast-bleed: var(--space-3);
   --toast-gap: var(--space-3);
-  --toast-peek: var(--space-2);
+  --toast-peek: var(--space-2-5);
+  --toast-tile: calc(40px * var(--text-scale));
   --toast-close-size: 28px;
   --toast-close-out: var(--space-1-5);
   position: fixed;
@@ -24,6 +25,7 @@
 
 @media (width >= 768px) {
   .toast-region {
+    --toast-close-size: 24px;
     /* Wide: just under the tab row, clear of every tab and native window
        button, and above a list page's main button. */
     --toast-top: calc(
@@ -35,7 +37,6 @@
     );
     right: var(--toast-edge);
     left: auto;
-    translate: none;
     width: min(var(--toast-w), calc(100vw - var(--gutter) * 2));
     transition: right var(--duration-navigation) var(--ease-surface);
   }
@@ -90,16 +91,11 @@
 }
 
 @media (width < 768px) {
-  /* A phone keeps the stack at the top middle: centered horizontally, one
-     inline gap below the floating header circles, and clear of the status bar,
-     the bottom floating pair, a sticky save bar and the soft keyboard. The
-     column grows downward, so a new notice never moves the page. */
+  /* Top middle, one inline gap below the floating header circles. */
   .toast-region {
     --toast-top: calc(
       var(--shell-header-padding-top) + var(--control-h) + var(--space-inline)
     );
-    top: var(--toast-top);
-    bottom: auto;
     left: 50%;
     right: auto;
     translate: -50% 0;
@@ -212,11 +208,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2-5);
+  gap: var(--space-3) var(--space-2-5);
   /* The right side keeps the words clear of the corner circle. */
-  padding: var(--space-3)
-    calc(var(--toast-close-size) - var(--toast-close-out) + var(--space-1))
-    var(--space-3) var(--space-3);
+  padding: var(--space-4);
+  padding-inline-end: calc(
+    var(--toast-close-size) - var(--toast-close-out) + var(--space-1)
+  );
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--popover);
@@ -251,21 +248,28 @@
   --toast-accent: var(--primary);
 }
 
-/* The icon leads, and the title and detail share one left edge beside it. */
+/* The same build as the app's own rows and cards: a status tile leads, and the
+   title and detail share one left edge beside it. */
 .toast-body {
   display: grid;
   min-width: 0;
+  min-height: var(--toast-tile);
   flex: 1 1 100%;
   grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-2);
-  row-gap: var(--space-1);
+  align-content: center;
+  align-items: center;
+  gap: var(--space-0-5) var(--space-3);
 }
 
-/* As tall as one line of the title, so it stays on the first line. */
 .toast-icon {
   display: grid;
-  height: calc(var(--text-body) * var(--leading-heading));
+  width: var(--toast-tile);
+  height: var(--toast-tile);
+  grid-row: 1 / span 2;
+  align-self: start;
   place-items: center;
+  border-radius: var(--shape-md);
+  background: color-mix(in srgb, var(--toast-accent) 14%, var(--popover));
   color: var(--toast-accent);
 }
 
@@ -302,10 +306,13 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-  font-size: var(--text-body);
+  font-size: var(--text-section);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-section);
   line-height: var(--leading-heading);
+}
+.toast-title:last-child {
+  grid-row: 1 / span 2;
 }
 
 .toast-description {
@@ -315,58 +322,29 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  letter-spacing: var(--tracking-heading);
-  line-height: 1.35;
+  font-size: var(--text-sm);
+  line-height: 1.4;
 }
 
+/* Below the words on a phone, beside them on a PC until they no longer fit. */
 .toast-actions {
   display: flex;
   max-width: 100%;
   flex-wrap: wrap;
   gap: var(--space-2);
+  padding-inline-start: calc(var(--toast-tile) + var(--space-3));
 }
-
-/* The same build as the app's own rows and cards, on every width. A status tile
-   leads, the words sit beside it at reading size. A docked notice keeps to its
-   toolbar row instead. */
-.toast-region:not([data-docked]) {
-  --toast-tile: calc(40px * var(--text-scale));
-  --toast-peek: var(--space-2-5);
+@media (width >= 768px) {
   .toast-card {
-    row-gap: var(--space-3);
-    padding-block: var(--space-4);
-    padding-inline-start: var(--space-4);
+    padding-block: var(--space-3);
+    padding-inline-start: var(--space-3);
   }
   .toast-body {
-    min-height: var(--toast-tile);
-    align-content: center;
-    align-items: center;
-    column-gap: var(--space-3);
-    row-gap: var(--space-0-5);
-  }
-  .toast-icon {
-    width: var(--toast-tile);
-    height: var(--toast-tile);
-    grid-row: 1 / span 2;
-    align-self: start;
-    border-radius: var(--shape-md);
-    background: color-mix(in srgb, var(--toast-accent) 14%, var(--popover));
-  }
-  .toast-title {
-    font-size: var(--text-section);
-    letter-spacing: var(--tracking-section);
-  }
-  .toast-title:last-child {
-    grid-row: 1 / span 2;
-  }
-  .toast-description {
-    font-size: var(--text-sm);
-    letter-spacing: normal;
-    line-height: 1.4;
+    flex-basis: 160px;
   }
   .toast-actions {
-    padding-inline-start: calc(var(--toast-tile) + var(--space-3));
+    margin-inline-start: auto;
+    padding-inline-start: 0;
   }
 }
 
@@ -404,27 +382,6 @@
     width: 44px;
     height: 44px;
     content: "";
-  }
-}
-
-/* Wide: a mouse needs less room, and the actions stand beside the words until
-   they no longer fit. */
-@media (width >= 768px) {
-  .toast-region {
-    --toast-close-size: 24px;
-  }
-  .toast-region:not([data-docked]) {
-    .toast-card {
-      padding-block: var(--space-3);
-      padding-inline-start: var(--space-3);
-    }
-    .toast-body {
-      flex-basis: 160px;
-    }
-    .toast-actions {
-      margin-inline-start: auto;
-      padding-inline-start: 0;
-    }
   }
 }
 
@@ -484,11 +441,9 @@
       )
   );
   --toast-peek: var(--space-1);
+  /* One line of the title tall, and no tile behind it. */
+  --toast-tile: calc(var(--text-body) * var(--leading-heading));
   right: var(--toast-dock-right);
-  left: auto;
-  /* A docked notice sits in the toolbar slot its pane measured, so it undoes
-     the wide stack's centering and takes that slot exactly. */
-  translate: none;
   width: var(--toast-dock-width, var(--toast-dock-max-w));
 }
 .toast-region[data-docked] .toast-stack:not([data-expanded="true"]) {
@@ -516,22 +471,24 @@
   overflow-wrap: normal;
 }
 .toast-region[data-docked] .toast-body {
+  min-height: 0;
   flex: 1 1 0;
-  align-items: center;
-  row-gap: 0;
+  gap: 0 var(--space-2);
 }
 .toast-region[data-docked] .toast-icon {
-  grid-row: 1 / span 2;
+  width: auto;
+  align-self: center;
+  background: none;
 }
 .toast-region[data-docked] :is(.toast-title, .toast-description) {
   display: block;
-  grid-column: 2;
+  font-size: var(--text-meta);
   line-height: var(--leading-heading);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.toast-region[data-docked] .toast-title:last-child {
-  grid-row: 1 / span 2;
+.toast-region[data-docked] .toast-title {
+  font-size: var(--text-body);
 }
 .toast-region[data-docked] .toast-actions {
   flex: none;
@@ -546,13 +503,10 @@
 @media (prefers-contrast: more) {
   .toast-card {
     border-color: var(--toast-accent);
-    background: var(--popover);
   }
 }
-/* The app's own raised contrast matches the device one. */
 :root[data-contrast] .toast-card {
   border-color: var(--toast-accent);
-  background: var(--popover);
 }
 
 @media (forced-colors: active) {

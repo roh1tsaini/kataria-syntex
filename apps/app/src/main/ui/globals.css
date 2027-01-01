@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "shadcn/tailwind.css";
 @import "./styles/scroll-fade.css";
 
 /* Native palette interpolation keeps each surface and glyph as live UI.
@@ -186,7 +185,6 @@
   --space-6: 24px;
   --space-7: 28px;
   --space-8: 32px;
-  --space-10: 40px;
   --space-12: 48px;
   --space-16: 64px;
   --space-unit: var(--space-1);
@@ -215,11 +213,6 @@
   /* Keycaps: one shared face for every shortcut hint. The box follows the
      text size setting so a 12px glyph never crowds its edge at 20px text. */
   --keycap-h: calc(20px * var(--text-scale));
-  --keycap-min-w: calc(20px * var(--text-scale));
-  --keycap-px: calc(4px * var(--text-scale));
-  --keycap-radius: var(--shape-sm);
-  --keycap-border-w: var(--border-w);
-  --keycap-edge-w: 2px;
   --radius-none: 0px;
   /* The wide shell is two flat sides, so its corners stay crisp. The phone
      block below keeps the softer touch set. */
@@ -269,16 +262,7 @@
   --sheet-island-gap: 12px;
   --approval-dialog-w: 480px;
   --toast-w: 384px;
-  /* A docked notice: a title line and a description line, or one row of
-     small buttons, whichever is taller. Grows with the text size setting. */
   --toast-dock-max-w: 480px;
-  --toast-dock-h: calc(
-    max(
-        var(--control-h-sm),
-        var(--text-body) * 1.35 + var(--text-meta) * 1.45
-      ) +
-      2 * var(--space-1-5) + 2 * var(--border-w)
-  );
   --scanner-frame-size: 288px;
   --scanner-corner-size: 36px;
   --scanner-corner-width: 4px;
@@ -653,7 +637,6 @@
   --keycap-bg: color-mix(in srgb, var(--foreground) 8%, var(--card));
   --keycap-border: color-mix(in srgb, var(--input) 55%, var(--border));
   --keycap-edge: color-mix(in srgb, var(--input) 85%, var(--border));
-  --keycap-fg: var(--foreground);
   /* A soft badge keeps a hairline of its own ink, so the fill still reads as a
      status chip on a white card instead of a pale smudge. */
   --badge-border-mix: 28%;
@@ -755,11 +738,9 @@
   --qr-canvas: #ffffff;
   --qr-ink: #1b1d27;
   --sliding-thumb: var(--card);
-  --phone-bar-surface: var(--background);
   --scrim: rgb(16 16 18 / 42%);
   /* Overlays and the phone menu paint this flat dim with no blur behind it. */
-  --overlay-scrim: var(--overlay-scrim-solid);
-  --overlay-scrim-solid: rgb(16 16 18 / 46%);
+  --overlay-scrim: rgb(16 16 18 / 46%);
   --wc-icon: var(--muted-foreground);
   --wc-hover: var(--sidebar-hover);
   --wc-active: var(--sidebar-pressed);
@@ -804,7 +785,7 @@
   /* A dark dialog needs a deeper dim than the light one: the canvas is already
      quiet, so only a strong scrim pulls the eye into the raised card. */
   --scrim: rgb(0 0 0 / 68%);
-  --overlay-scrim-solid: rgb(0 0 0 / 72%);
+  --overlay-scrim: rgb(0 0 0 / 72%);
 }
 
 /* The themes. Each one is an accent pair; everything else derives from it. */
@@ -1006,7 +987,6 @@
   --font-heading: "Inter Variable", "Inter Fallback", sans-serif;
   --font-brand:
     "Comfortaa Variable", "Inter Variable", "Inter Fallback", sans-serif;
-  --font-mono: var(--font-code);
   --animate-spin: spin var(--duration-loading) var(--ease-linear) infinite;
   --animate-pulse: pulse var(--duration-skeleton) var(--ease-pulse) infinite;
   /* Tailwind's own 4px step is the app's spacing unit, so one scale serves the
@@ -1143,11 +1123,6 @@
     font-size: var(--text-body);
     font-weight: 400;
     line-height: var(--leading-body);
-    font-optical-sizing: auto;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
     /* Figures line up in every row, card and total, and `ss01` opens the
        digits 4, 6 and 9. Inter keeps its own double-story `a`: `cv11` would
        swap it for a single-story geometric one, which reads as another face
@@ -1232,7 +1207,7 @@
     stroke-width: var(--icon-stroke);
   }
   /* Codes and IDs: system monospace, fixed-width digits, slashed zero. */
-  :is(code, kbd, samp, pre, .font-mono) {
+  :is(code, kbd, samp, pre) {
     font-family: var(--font-code);
     font-feature-settings: normal;
     font-variant-numeric: tabular-nums slashed-zero;
@@ -1341,18 +1316,17 @@
 .ui-kbd {
   display: inline-flex;
   box-sizing: border-box;
-  min-width: var(--keycap-min-w);
+  min-width: var(--keycap-h);
   min-height: var(--keycap-h);
   flex: none;
   align-items: center;
   justify-content: center;
-  padding: 0 var(--keycap-px);
-  border: var(--keycap-border-w) solid var(--keycap-border);
-  border-block-end-width: var(--keycap-edge-w);
-  border-block-end-color: var(--keycap-edge);
-  border-radius: var(--keycap-radius);
+  padding: 0 calc(4px * var(--text-scale));
+  border: var(--border-w) solid var(--keycap-border);
+  border-block-end: 2px solid var(--keycap-edge);
+  border-radius: var(--shape-sm);
   background: var(--keycap-bg);
-  color: var(--keycap-fg);
+  color: var(--foreground);
   font-family: var(--font-sans);
   font-size: var(--text-xs);
   font-feature-settings: normal;

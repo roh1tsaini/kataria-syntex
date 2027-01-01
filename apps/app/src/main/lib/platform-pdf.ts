@@ -8,14 +8,14 @@ import type {
   PdfShareResult,
   PdfShareTarget,
 } from "@kataria-syntex/app-core/adapter";
-import { capacitorCore, desktopBridge, detectHost, loadOnce } from "./platform";
+import { androidPlugin, desktopBridge, detectHost } from "./platform";
 
 /** How long a print may take to open before the caller hears that it failed. */
 const PRINT_TIMEOUT_MS = 120_000;
 /** A browser reads a saved or opened file after the click has returned. */
 const RELEASE_AFTER_MS = 60_000;
 
-type DocumentPrintPlugin = {
+const documentPrint = androidPlugin<{
   printPdf(options: {
     data: string;
     title: string;
@@ -26,17 +26,7 @@ type DocumentPrintPlugin = {
     title: string;
     fileName: string;
   }): Promise<void>;
-};
-
-const documentPrint = loadOnce(() =>
-  capacitorCore().then(({ registerPlugin }): DocumentPrintPlugin => {
-    const plugin = registerPlugin<DocumentPrintPlugin>("DocumentPrint");
-    return {
-      printPdf: (options) => plugin.printPdf(options),
-      sharePdf: (options) => plugin.sharePdf(options),
-    };
-  }),
-);
+}>("DocumentPrint");
 
 /** The native bridge carries text only. Read in pieces, because one call with
  *  every byte as an argument overflows the stack. */
@@ -172,9 +162,8 @@ export async function printPdfInHost(file: HostPdf): Promise<void> {
     return;
   }
   if (detectHost() === "android") {
-    await (
-      await documentPrint()
-    ).printPdf({
+    const { plugin } = await documentPrint();
+    await plugin.printPdf({
       data: pdfBase64(file.bytes),
       title: file.title,
       paper: file.paper,
@@ -202,9 +191,8 @@ export async function sharePdfInHost(
       : "cancelled";
   }
   if (detectHost() === "android") {
-    await (
-      await documentPrint()
-    ).sharePdf({ data: pdfBase64(bytes), title, fileName });
+    const { plugin } = await documentPrint();
+    await plugin.sharePdf({ data: pdfBase64(bytes), title, fileName });
     return "done";
   }
   if (target === "system") return shareInBrowser(file);

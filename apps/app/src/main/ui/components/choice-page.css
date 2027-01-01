@@ -381,18 +381,8 @@
   display: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .command-palette-search-icon,
-  .command-palette-close-btn,
-  .command-palette-clear {
-    transition: none;
-  }
-}
-
 /* The results pane owns vertical scrolling with no scrollbar rail and never
-   scrolls sideways. A partially exposed end row is clipped as one complete
-   box by the layout effect in choice-page.tsx, so the footer never cuts
-   through a glyph. */
+   scrolls sideways. */
 .page-launcher .search-results-pane {
   flex: 1 1 auto;
   min-height: min(calc(var(--row-h-data) * 3), 36dvh);
@@ -524,12 +514,6 @@
   .search-badge {
   background: var(--card);
   color: var(--foreground);
-}
-
-.page-launcher
-  :is(.choice-option, .search-group-heading)[data-edge-clipped="true"] {
-  clip-path: inset(0 0 100% 0);
-  pointer-events: none;
 }
 
 /* Wide palette matches the sidebar's bare 16px icons with no bordered tile;

@@ -2,7 +2,7 @@
  * Companies, parties and the denier list: the shared reference data every
  * entry form picks from. Loaded once per visit and kept
  * across pages; the active company is a per-account preference, wiped with
- * every account reset (spec.md Section 13).
+ * every account reset.
  */
 import { setLoadedShapeCompany } from "@/ui/lib/loaded-shape";
 import { create } from "zustand";

@@ -662,7 +662,7 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     page,
     page.getByRole("searchbox", { name: "Search orders" }),
     page.locator(
-      ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+      ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
     ),
     num,
   );
@@ -759,10 +759,7 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     .getByRole("group", { name: "Order sections" })
     .getByRole("button", { name: /^Open/ })
     .click();
-  await openRowMenu();
-  await expect(rowAction(`Change status for ${num}`)).toBeVisible();
-  await rowAction(`Change status for ${num}`).first().click();
-  await page.getByRole("button", { name: "Cancel order", exact: true }).click();
+  await chooseRowAction(`Cancel ${num}`);
   const cancelConfirm = page.getByRole("alertdialog");
   await expect(cancelConfirm).toContainText(
     /kg is still pending on this order\. You can still cancel it\./,

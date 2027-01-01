@@ -36,7 +36,7 @@ export type Manager =
     };
 
 /** What a manager is, for the who-may-touch-whom rule. */
-export type ManagerRank =
+type ManagerRank =
   | { source: "app"; role: UserRole }
   | { source: "telegram"; trust: TelegramTrust };
 
@@ -68,14 +68,14 @@ export function mayManage(
   return rank.trust === "developer" && change !== "authority";
 }
 
-export type Authority = Readonly<{
+type Authority = Readonly<{
   history: HistoryActor;
   /** The target, every active admin and, in the app, the manager: all locked. */
   users: ReadonlyMap<string, LockedUser>;
   assert: (target: { role: UserRole }, change: UserChange) => void;
 }>;
 
-export const telegramHistoryActor = (actor: TelegramActor): HistoryActor => ({
+const telegramHistoryActor = (actor: TelegramActor): HistoryActor => ({
   id: `telegram:${actor.actorId}`,
   name: `${actor.firstName} (Telegram)`,
 });
@@ -104,7 +104,7 @@ export async function managedTransaction<T>(
   targetId: string | null,
   write: (tx: Transaction, authority: Authority) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (tx) => {
+  const run = async (tx: Transaction) => {
     const lockOptions = { activeAdmins: targetId !== null };
     if (manager.source === "app") {
       const { auth } = manager;
@@ -140,5 +140,6 @@ export async function managedTransaction<T>(
         users,
       ),
     );
-  });
+  };
+  return db.transaction(run, { isolationLevel: "read committed" });
 }

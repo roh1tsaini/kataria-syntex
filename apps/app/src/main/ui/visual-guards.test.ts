@@ -85,13 +85,9 @@ test("page transitions never start a visible frame from transparent", () => {
   expect(source).not.toContain('fill: "backwards"');
   expect(source).not.toContain("delay:");
 
-  const keyframes = [
-    ...source.matchAll(/(?:frame|content)\.animate\(\s*(\[[\s\S]*?\])/g),
-  ].map((match) => match[1]);
-  expect(keyframes.length).toBeGreaterThan(0);
-  for (const frames of keyframes) {
-    expect(frames).not.toMatch(/opacity:\s*0(?!\.\d)/);
-  }
+  // Only the dim over the leaving page fades. The pages themselves slide solid.
+  expect(source.match(/opacity: 0/g)).toHaveLength(1);
+  expect(source).toMatch(/dim\.animate\(\[\{ opacity: 0 \}/);
 });
 
 /** Every component and page source under `ui/`. */
@@ -149,7 +145,7 @@ test("nothing on a page plays an entrance when it mounts", () => {
   // A mount animation plays again on every tab return and every reload. Popups,
   // notices of the toast stack and a freshly opened tab are the only arrivals.
   const allowed =
-    /toast|code-caret|view-size|work-tab|whatsapp|wa-|perm-|approval|auth-|spinner|progress|skeleton|pulse|scroll-fade|register-head|entry-actions|calculator|settings-anchor|mobile-glyph|ui-enter-scale|ui-error/;
+    /toast|code-caret|view-size|work-tab|whatsapp|wa-|perm-|approval|auth-|spinner|progress|skeleton|pulse|scroll-fade|register-head|entry-actions|calculator|settings-anchor|mobile-glyph|page-topic|ui-enter-scale|ui-error/;
   const found = stylesheets(here).flatMap((path) =>
     [...readFileSync(path, "utf8").matchAll(/@keyframes\s+([\w-]+)/g)]
       .map(([, name = ""]) => name)
@@ -303,13 +299,9 @@ test("only phone-field.tsx renders a raw phone input or the India flag", () => {
 });
 
 test("no page reads today or a time from the device's own clock zone", () => {
-  // The app runs on India time (shared/india-time.ts). The calendar widget and
-  // typed-date checks only do arithmetic on a chosen day.
-  const calendarMath = [
-    "ui/components/ui/calendar.tsx",
-    "ui/components/ui/date-field.tsx",
-    "ui/components/ui/indian-date-input.tsx",
-  ];
+  // The app runs on India time (shared/india-time.ts). The calendar and the
+  // date helpers only do arithmetic on a chosen day.
+  const calendarMath = ["ui/components/ui/calendar.tsx", "ui/lib/date-iso.ts"];
   const offenders = sources(MAIN_DIR)
     .filter((path) =>
       /\.get(?:FullYear|Month|Date|Hours|Day)\(\)|toLocale(?:Date|Time)String/.test(

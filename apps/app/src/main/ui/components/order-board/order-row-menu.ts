@@ -8,6 +8,7 @@ import {
   Send,
   Undo2,
 } from "lucide-react";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import type { RegisterAction } from "@/ui/components/register-card";
 
@@ -38,14 +39,11 @@ type OrderRowActionHandlers = {
   onDeliver: (row: OrderRowItem) => void;
   onOpenOrder: (orderId: string) => void;
   onEditOrder: (orderId: string) => void;
-  onFinishRow: (row: OrderRowItem) => void;
-  onReopenRow: (row: OrderRowItem) => void;
-  onCancelRow: (row: OrderRowItem) => void;
+  onStatus: (row: OrderRowItem, status: OrderStatus) => void;
 };
 
 /**
- * One unified list of row actions shared by the three-dot menu (phone and PC)
- * and the right-click context menu (PC).
+ * What the three-dot menu of a board card offers.
  */
 export function buildOrderRowActions(
   row: OrderRowItem,
@@ -108,14 +106,14 @@ export function buildOrderRowActions(
       label: "Reopen order",
       name: `Reopen ${rowName}`,
       icon: RotateCcw,
-      onSelect: () => handlers.onReopenRow(row),
+      onSelect: () => handlers.onStatus(row, "open"),
     });
   } else {
     actions.push({
       label: "Complete order",
-      name: `Finish ${rowName}`,
+      name: `Complete ${rowName}`,
       icon: Check,
-      onSelect: () => handlers.onFinishRow(row),
+      onSelect: () => handlers.onStatus(row, "completed"),
     });
   }
 
@@ -125,7 +123,7 @@ export function buildOrderRowActions(
       name: `Cancel ${rowName}`,
       icon: Ban,
       destructive: true,
-      onSelect: () => handlers.onCancelRow(row),
+      onSelect: () => handlers.onStatus(row, "cancelled"),
     });
   }
 

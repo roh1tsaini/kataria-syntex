@@ -90,9 +90,9 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
       db,
       c.get("auth"),
       entity.data,
+      company.data.company,
       id,
       null,
-      company.data.company,
     );
     return c.json({ status: "restored" });
   }

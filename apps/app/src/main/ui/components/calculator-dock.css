@@ -237,14 +237,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .calculator-dock,
-  .calculator-dock[inert],
-  .calculator-dock[inert] .calculator-dock-body {
-    transition: none;
-  }
-}
-
 @media print {
   .calculator-dock {
     display: none;

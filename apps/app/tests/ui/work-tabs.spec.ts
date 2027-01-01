@@ -1107,8 +1107,8 @@ test("a tab dragged again while it settles measures its resting slot", async ({
   if (!initial || !home)
     throw new Error("The work tabs are outside the viewport.");
   // Hold the drop glide long enough to grab the tab again mid-way.
-  await strip.evaluate((element) =>
-    element.style.setProperty("--duration-tab-reorder", "4s"),
+  await page.evaluate(() =>
+    document.documentElement.style.setProperty("--duration-tab-reorder", "4s"),
   );
   const first = await beginPointerDrag(page, masters);
   await page.mouse.move(first.x + home.x - initial.x - 60, first.y, {

@@ -41,13 +41,11 @@ export function freshResume(
 
 const FILE = () => join(app.getPath("userData"), "desktop-state.json");
 
-/** A stored theme background is only trusted back in strict `#rrggbb` hex
- *  form so a hand-edited state file degrades to the default instead of
- *  throwing at startup. */
-const STRICT_HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
-function strictHexColor(value: unknown): string | undefined {
-  return typeof value === "string" && STRICT_HEX_COLOR.test(value)
+/** A color in the one form Electron accepts and this shell stores: strict
+ *  `#rrggbb` hex, lowercased. Anything else is refused rather than handed to a
+ *  native call that may throw or misread it. */
+export function strictHexColor(value: unknown): string | undefined {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)
     ? value.toLowerCase()
     : undefined;
 }
@@ -79,26 +77,25 @@ let pendingWrite: Promise<void> = Promise.resolve();
 /** How long a failed replace waits before its one retry. */
 const RENAME_RETRY_MS = 50;
 
-/** Replaces the file atomically: a crash mid-write leaves the previous state
- *  file intact instead of a truncated one that reads as "first launch". */
-async function writeState(json: string): Promise<void> {
-  const file = FILE();
+/** Replaces a file whole: a crash mid-write leaves the previous one intact
+ *  instead of a cut-off one. */
+export async function replaceFile(
+  file: string,
+  text: string,
+  mode?: number,
+): Promise<void> {
   const temp = `${file}.tmp`;
-  await writeFile(temp, json, "utf8");
+  await writeFile(temp, text, { encoding: "utf8", mode });
   try {
-    await rename(temp, file);
-  } catch (first) {
-    // Windows can hold the target for a moment: antivirus, an indexer, or a
-    // reader of the old file all make the replace fail transiently. One short
-    // retry wins those; anything else still fails, and the temp file is
-    // cleared so it never outlives the write that made it.
-    await new Promise((resolve) => setTimeout(resolve, RENAME_RETRY_MS));
-    try {
+    // Windows can hold the target for a moment (antivirus, an indexer), and
+    // one short retry wins that.
+    await rename(temp, file).catch(async () => {
+      await new Promise((resolve) => setTimeout(resolve, RENAME_RETRY_MS));
       await rename(temp, file);
-    } catch {
-      await rm(temp, { force: true }).catch(() => {});
-      throw first;
-    }
+    });
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {});
+    throw error;
   }
 }
 
@@ -109,7 +106,9 @@ export function saveDesktopState(patch: Partial<DesktopState>): void {
   if ("backgroundColor" in sanitized)
     sanitized.backgroundColor = strictHexColor(sanitized.backgroundColor);
   cache = { ...(cache ?? {}), ...sanitized };
-  const next = pendingWrite.then(() => writeState(JSON.stringify(cache)));
+  const next = pendingWrite.then(() =>
+    replaceFile(FILE(), JSON.stringify(cache)),
+  );
   // A failed write must not poison the queue for the next one.
   pendingWrite = next.catch(() => {});
 }

@@ -21,6 +21,12 @@ const UNESCAPED: Record<string, string> = {
 
 /** MySQL text literals become bound parameters; the few dialect words are mapped. */
 function translate(query: string) {
+  query = query
+    .replace(/\bleft\((`[^ ]+`), (\d+)\)/gi, "substr($1, 1, $2)")
+    .replace(/\bright\((`[^ ]+`), (\d+)\)/gi, "substr($1, length($1) - $2 + 1)")
+    .replace(/\bchar_length\(/gi, "length(")
+    // SQLite has no regexp. Only the running number test uses one.
+    .replace(/ regexp '[^']+'/gi, " not glob '*[^0-9]*'");
   const params: SQLQueryBindings[] = [];
   let sql = "";
   for (let index = 0; index < query.length; index++) {
@@ -38,14 +44,16 @@ function translate(query: string) {
     sql += "?";
     params.push(value);
   }
-  sql = sql.replace(/ for update$/i, "");
-  const upsert = / on duplicate key update .*$/i.exec(sql);
-  if (upsert) {
-    params.length -= upsert[0].split("?").length - 1;
-    sql = sql
-      .slice(0, upsert.index)
-      .replace(/^insert into/i, "insert or ignore into");
-  }
+  sql = sql
+    .replace(/ for update$/i, "")
+    .replace(/ on duplicate key update (.*)$/i, (_match, set: string) => {
+      const changes = set.replace(/\bvalues\((`\w+`)\)/gi, "excluded.$1");
+      return ` on conflict do update set ${changes}`;
+    })
+    .replace(/\bgreatest\(/gi, "max(")
+    // SQLite's json_extract already answers plain text.
+    .replace(/\bjson_unquote\(/gi, "(")
+    .replace(/ as signed\)/gi, " as integer)");
   // MySQL writes an omitted column as `default`; the table default applies.
   if (/^insert /i.test(sql)) sql = sql.replace(/\bdefault\b/gi, "null");
   return { sql, params };

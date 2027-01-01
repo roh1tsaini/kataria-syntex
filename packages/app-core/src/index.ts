@@ -45,7 +45,7 @@ export { useAuth, type Device } from "./store/auth";
 export { useSync, probeServer } from "./offline/sync-state";
 export { useNetworkState } from "./network";
 
-// Page-level module caches (spec.md Section 13): a page module registers its
+// Page-level module caches: a page module registers its
 // cache clear here once, and every account reset invokes it.
 export { invalidateDataCaches, registerDataCache } from "./data-caches";
 

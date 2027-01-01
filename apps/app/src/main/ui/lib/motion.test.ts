@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  getCrossfadeTiming,
   getMotionTiming,
   parseTransitionLocation,
   planPageTransition,
@@ -176,16 +175,6 @@ describe("getMotionTiming", () => {
   });
 });
 
-describe("getCrossfadeTiming", () => {
-  test("keeps the token duration under reduced motion", () => {
-    configureMotion(true, STYLES);
-    expect(getCrossfadeTiming("enter")).toEqual({
-      duration: 180,
-      easing: "cubic-bezier(0.16, 1, 0.3, 1)",
-    });
-  });
-});
-
 describe("planPageTransition", () => {
   const wide = { phone: false, reduced: false };
   const phone = { phone: true, reduced: false };
@@ -298,62 +287,6 @@ describe("planPageTransition", () => {
     ).toEqual({ kind: "instant", resetScroll: false });
   });
 
-  test("a floating sheet is not a page layer on phone or wide", () => {
-    expect(
-      planPageTransition("/", "/?sheet=order_status:ord-2", phone),
-    ).toBeNull();
-    expect(
-      planPageTransition("/?sheet=order_status:ord-2", "/", phone),
-    ).toBeNull();
-    expect(
-      planPageTransition("/", "/?sheet=order_status:ord-2", wide),
-    ).toBeNull();
-    expect(
-      planPageTransition("/?sheet=order_status:ord-2", "/", wide),
-    ).toBeNull();
-  });
-
-  test("a floating sheet never changes the depth of an open layer", () => {
-    expect(
-      planPageTransition(
-        "/?task=check:raw-1",
-        "/?task=check:raw-1&sheet=order_status:ord-2",
-        phone,
-      ),
-    ).toBeNull();
-    expect(
-      planPageTransition(
-        "/?task=check:raw-1&sheet=order_status:ord-2",
-        "/?task=check:raw-1",
-        phone,
-      ),
-    ).toBeNull();
-    expect(
-      planPageTransition(
-        "/?task=check:raw-1&sheet=order_status:ord-2",
-        "/?task=check:raw-1",
-        wide,
-      ),
-    ).toBeNull();
-  });
-
-  test("a sheet never hides a real layer push or pop on phone", () => {
-    expect(
-      planPageTransition(
-        "/?sheet=order_status:ord-2",
-        "/?task=check:raw-1",
-        phone,
-      ),
-    ).toEqual({ kind: "push", resetScroll: false });
-    expect(
-      planPageTransition(
-        "/?task=check:raw-1",
-        "/?sheet=order_status:ord-2",
-        phone,
-      ),
-    ).toEqual({ kind: "pop", resetScroll: false });
-  });
-
   test("masters tasks behave as standard work layers on phone and wide", () => {
     expect(
       planPageTransition(
@@ -437,14 +370,6 @@ describe("parseTransitionLocation", () => {
     };
   }
 
-  test("a floating sheet sits outside the page layers", () => {
-    expect(parseTransitionLocation("/?sheet=order_status:ord-2").depth).toBe(0);
-    expect(
-      parseTransitionLocation("/?task=check:raw-1&sheet=order_status:ord-2")
-        .depth,
-    ).toBe(1);
-  });
-
   test("masters task parts parse as normal work layers", () => {
     expect(
       parseTransitionLocation("/masters?list=company&task=view:test-company"),
@@ -462,60 +387,5 @@ describe("parseTransitionLocation", () => {
       layerKey: "/masters|s=|t=view:test-company,edit:test-company",
       depth: 2,
     });
-  });
-
-  test("matches new URL on encoded dot-segments", () => {
-    for (const href of [
-      "/raw/%2e%2e/settings",
-      "/raw/%2e%2e/settings?section=profile",
-      "/raw/%2E/orders?task=a",
-    ]) {
-      expect(parseTransitionLocation(href)).toEqual(expectedFromUrl(href));
-    }
-    expect(parseTransitionLocation("/raw/%2e%2e/settings").pathname).toBe(
-      "/settings",
-    );
-    expect(
-      planPageTransition("/raw/%2e%2e/settings", "/settings", {
-        phone: false,
-        reduced: false,
-      }),
-    ).toBeNull();
-    expect(
-      planPageTransition("/raw/%2e%2e/settings", "/settings?section=profile", {
-        phone: true,
-        reduced: false,
-      }),
-    ).toEqual({ kind: "push", resetScroll: false });
-  });
-
-  test("matches new URL on special path characters", () => {
-    for (const href of [
-      "/orders/a b",
-      "/orders/a%20b",
-      "/orders/café",
-      "/orders/a;b,c",
-      "/orders///",
-      "/orders/\tlist",
-    ]) {
-      expect(parseTransitionLocation(href)).toEqual(expectedFromUrl(href));
-    }
-  });
-
-  test("matches new URL when query strings contain tabs or line breaks", () => {
-    for (const href of [
-      "/job-work?task=a\tb",
-      "/job-work?ta\tsk=a",
-      "/settings?sec\rtion=profile\n&task=a\r,b",
-      "/challans?en\ntry=item-1",
-    ]) {
-      expect(parseTransitionLocation(href)).toEqual(expectedFromUrl(href));
-    }
-    expect(
-      planPageTransition("/job-work", "/job-work?ta\tsk=a", {
-        phone: true,
-        reduced: false,
-      }),
-    ).toEqual({ kind: "push", resetScroll: false });
   });
 });

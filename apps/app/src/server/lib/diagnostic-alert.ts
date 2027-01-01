@@ -1,6 +1,7 @@
 import { diagnosticAlertMessage } from "../auth/telegram-messages";
 import type { Env } from "../env";
 import {
+  DIAGNOSTIC_ROUTES,
   diagnosticFrames,
   recordDiagnostic,
   type DiagnosticInput,
@@ -47,22 +48,9 @@ export async function sendDiagnosticAlert(
   await sendGroupMessage(env, diagnosticAlertMessage(alert));
 }
 
+/** The area a request was for. Nothing else of its address is kept. */
 export function diagnosticRoute(path: string): DiagnosticInput["route"] {
-  if (path.startsWith("/api/orders")) return "/api/orders";
-  if (path.startsWith("/api/challans")) return "/api/challans";
-  if (path.startsWith("/api/job-work")) return "/api/job-work";
-  if (path.startsWith("/api/search")) return "/api/search";
-  if (path.startsWith("/api/color-recipes")) return "/api/color-recipes";
-  if (path.startsWith("/api/recycle-bin")) return "/api/recycle-bin";
-  if (path.startsWith("/api/masters")) return "/api/masters";
-  if (path.startsWith("/api/parties")) return "/api/parties";
-  if (path.startsWith("/api/qualities")) return "/api/qualities";
-  if (path.startsWith("/api/companies")) return "/api/companies";
-  if (path.startsWith("/api/health")) return "/api/health";
-  if (path.startsWith("/api/diagnostics")) return "/api/diagnostics";
-  if (path.startsWith("/api/telegram")) return "/api/telegram";
-  if (path.startsWith("/api/users")) return "/api/users";
-  if (path.startsWith("/api/history")) return "/api/history";
-  if (path.startsWith("/api/auth")) return "/auth";
-  return "unknown";
+  const area = /^\/api\/[a-z-]+/.exec(path)?.[0];
+  if (area === "/api/auth") return "/auth";
+  return DIAGNOSTIC_ROUTES.find((route) => route === area) ?? "unknown";
 }

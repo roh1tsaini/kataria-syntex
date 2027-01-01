@@ -125,14 +125,6 @@ let typeaheadTimer = 0;
 
 const itemId = (index: number) => `wa-menu-${seq}-${index}`;
 
-function firstIndex(): number {
-  return items.length > 0 ? 0 : -1;
-}
-
-function lastIndex(): number {
-  return items.length - 1;
-}
-
 function setActive(index: number, highlight: boolean) {
   const item = items[index];
   if (!item) return;
@@ -194,16 +186,16 @@ function onKeyDown(event: KeyboardEvent) {
       return;
     case "Home":
       event.preventDefault();
-      setActive(firstIndex(), true);
+      setActive(0, true);
       return;
     case "End":
       event.preventDefault();
-      setActive(lastIndex(), true);
+      setActive(items.length - 1, true);
       return;
     case "Enter":
     case " ":
       event.preventDefault();
-      activate(activeIndex >= 0 ? activeIndex : firstIndex());
+      activate(activeIndex >= 0 ? activeIndex : 0);
       return;
   }
   if (event.key.length === 1) {
@@ -245,6 +237,12 @@ function buildItem(entry: MenuItemEntry, index: number): HTMLElement {
   return item;
 }
 
+/** How much room menu.css may use. */
+function setRoom(menu: HTMLElement, width: number, height: number) {
+  menu.style.setProperty("--available-width", `${Math.floor(width)}px`);
+  menu.style.setProperty("--available-height", `${Math.floor(height)}px`);
+}
+
 function renderMenu(render: WhatsAppMenuRender) {
   if (!mount || !bridge) return;
   seq = render.seq;
@@ -255,33 +253,23 @@ function renderMenu(render: WhatsAppMenuRender) {
   items = [];
   mount.replaceChildren();
 
-  const model = request.model;
-  const zoom = render.zoom > 0 ? render.zoom : 1;
-  const pad = request.collisionPadding ?? 12;
-  const availableWidth = Math.max(
-    0,
-    Math.floor((request.viewport.width - 2 * pad) * zoom),
-  );
-  const availableHeight = Math.max(
-    0,
-    Math.floor((request.viewport.height - 2 * pad) * zoom),
-  );
+  // The view starts at some old size, so the menu measures itself against the
+  // window it will open in.
   const menu = el("div", {
     class: "ui-menu wa-menu",
     "data-slot": "menu-content",
-    "data-kind": model.kind,
     role: "menu",
-    "aria-label": model.ariaLabel,
+    "aria-label": request.label,
     tabindex: "-1",
   });
-  menu.style.setProperty("--available-width", `${availableWidth}px`);
-  menu.style.setProperty("--available-height", `${availableHeight}px`);
-  menu.style.setProperty("--anchor-width", `${request.anchor.width * zoom}px`);
-  menu.style.setProperty("--transform-origin", "top left");
-  menu.style.setProperty("--popup-viewport-inline-size", `${availableWidth}px`);
+  setRoom(
+    menu,
+    request.viewport.width * render.zoom,
+    request.viewport.height * render.zoom,
+  );
 
   let index = 0;
-  for (const entry of model.entries) {
+  for (const entry of request.entries) {
     if (entry.type === "group-label") {
       menu.append(
         el(
@@ -301,8 +289,7 @@ function renderMenu(render: WhatsAppMenuRender) {
   mount.append(menu);
   menuEl = menu;
 
-  const initial = firstIndex();
-  if (initial >= 0) setActive(initial, false);
+  setActive(0, false);
 
   const report = () => {
     if (seq !== render.seq || !menuEl) return;
@@ -319,18 +306,8 @@ function applyPlacement(placement: WhatsAppMenuPlacement) {
   if (placement.seq !== seq || !menuEl) return;
   const menu = menuEl;
   menu.style.width = `${placement.width}px`;
-  menu.style.minWidth = "0";
-  menu.style.maxWidth = `${placement.width}px`;
-  menu.style.maxHeight = `${placement.height}px`;
-  menu.style.setProperty("--available-width", `${placement.availableWidth}px`);
-  menu.style.setProperty("--available-height", `${placement.height}px`);
+  setRoom(menu, placement.width, placement.height);
   menu.style.setProperty("--transform-origin", placement.transformOrigin);
-  menu.style.setProperty(
-    "--popup-viewport-inline-size",
-    `${placement.availableWidth}px`,
-  );
-  menu.dataset.side = placement.side;
-  menu.dataset.align = placement.align;
   menu.focus({ preventScroll: true });
   requestAnimationFrame(() => {
     if (seq === placement.seq) menu.removeAttribute("data-starting-style");

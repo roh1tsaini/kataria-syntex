@@ -32,7 +32,7 @@ import {
 } from "./orders-core";
 export * from "./orders-core";
 
-export const orderStatusSchema = zEnum(ORDER_STATUSES);
+const orderStatusSchema = zEnum(ORDER_STATUSES);
 const id = string().trim().min(1).max(36);
 const optionalId = id.nullish().transform((value) => value ?? null);
 const note = (max: number) =>
@@ -142,13 +142,13 @@ export const orderRecordSchema = strictObject({
   updatedAt: string(),
 });
 export type OrderRecord = ZodOutput<typeof orderRecordSchema>;
-export const orderSummarySchema = strictObject({
+const orderSummarySchema = strictObject({
   totalMatching: number().int().nonnegative(),
   openCount: number().int().nonnegative(),
   completedCount: number().int().nonnegative(),
   cancelledCount: number().int().nonnegative(),
 });
-export const orderSortKeySchema = zEnum(["date", "party", "number"]);
+const orderSortKeySchema = zEnum(["date", "party", "number"]);
 export type OrderSortKey = ZodOutput<typeof orderSortKeySchema>;
 
 /**
@@ -201,29 +201,13 @@ export const orderRegisterQuerySchema = object({
     orderRegisterCursorValue(query.sort, query.beforeValue) !== null
   );
 });
-export const orderCursorSchema = strictObject({
+const orderCursorSchema = strictObject({
   date: iso.date(),
   id,
   value: union([string().max(250), number(), zNull()]).optional(),
   edge: zEnum(["next", "prev"]).optional(),
 });
 export type OrderCursor = ZodOutput<typeof orderCursorSchema>;
-export const orderOptionSchema = strictObject({
-  id,
-  orderNo: string().min(1),
-  partyId: id,
-  partyName: string(),
-  denier: string(),
-  colorId: nullableString,
-  colorName: nullableString,
-});
-export type OrderOption = ZodOutput<typeof orderOptionSchema>;
-export const orderOptionsPageSchema = strictObject({
-  orders: array(orderOptionSchema),
-  nextCursor: orderCursorSchema.nullable(),
-  prevCursor: orderCursorSchema.nullable(),
-});
-export type OrderOptionsPage = ZodOutput<typeof orderOptionsPageSchema>;
 export const orderPageSchema = strictObject({
   orders: array(orderRecordSchema),
   nextCursor: orderCursorSchema.nullable(),
@@ -250,7 +234,7 @@ export const orderCreateOperationLookupSchema = discriminatedUnion("status", [
     result: orderSaveResultSchema,
   }),
 ]);
-export const orderDuplicateMatchSchema = strictObject({
+const orderDuplicateMatchSchema = strictObject({
   orderId: id,
   orderNo: string().min(1),
   date: iso.date(),

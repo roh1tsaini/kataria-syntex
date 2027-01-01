@@ -6,6 +6,7 @@ import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
 } from "@/ui/components/ui/sliding-choice";
+import { hapticsHint } from "@/ui/components/settings-rows-skeleton";
 import { Stepper } from "@/ui/components/ui/stepper";
 import { Switch } from "@/ui/components/ui/switch";
 import { THEME_OPTIONS } from "@/ui/components/ui/theme-select";
@@ -149,13 +150,7 @@ export function HapticSettings() {
       id="setting-haptics"
       label="Haptic feedback"
       labelId={labelId}
-      hint={
-        !supported
-          ? "Not available in this browser or device."
-          : reducedMotion
-            ? "Light taps pause while the device asks for reduced motion; alerts still vibrate."
-            : "Vibrates on taps, scans and alerts."
-      }
+      hint={hapticsHint(supported, reducedMotion)}
     >
       <Switch
         aria-labelledby={labelId}

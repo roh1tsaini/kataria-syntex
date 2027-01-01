@@ -518,7 +518,7 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
   await form.getByRole("button", { name: "Scan color", exact: true }).click();
 
   const scanner = page.getByRole("dialog", {
-    name: "Scan yarn color",
+    name: "Scan color",
     exact: true,
   });
   await expect(scanner).toBeVisible();
@@ -649,7 +649,7 @@ test("phone color scanner auto-detects a multi-strip card and Change photo reads
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Scan color", exact: true }).click();
   const scanner = page.getByRole("dialog", {
-    name: "Scan yarn color",
+    name: "Scan color",
     exact: true,
   });
   await expect(scanner).toBeVisible();
@@ -784,7 +784,7 @@ test("phone yarn scanner keeps focus and zero overflow in light and dark", async
     const scan = form.getByRole("button", { name: "Scan color", exact: true });
     await scan.click();
     const scanner = page.getByRole("dialog", {
-      name: "Scan yarn color",
+      name: "Scan color",
       exact: true,
     });
     await expect(scanner).toBeVisible();
@@ -864,7 +864,7 @@ test("phone yarn scanner fits a 360 by 640 screen with the single shade slider",
     await expect(form).toBeVisible();
     await form.getByRole("button", { name: "Scan color", exact: true }).click();
     const scanner = page.getByRole("dialog", {
-      name: "Scan yarn color",
+      name: "Scan color",
       exact: true,
     });
     await expect(scanner).toBeVisible();
@@ -887,9 +887,6 @@ test("phone yarn scanner fits a 360 by 640 screen with the single shade slider",
         const adjust = element.querySelector<HTMLElement>(
           ".yarn-scanner-adjust",
         );
-        const shadeRow = element.querySelector<HTMLElement>(
-          ".yarn-scanner-shade-row",
-        );
         return {
           pageOverflow:
             document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -901,9 +898,6 @@ test("phone yarn scanner fits a 360 by 640 screen with the single shade slider",
           adjustOverflowX: adjust
             ? adjust.scrollWidth > adjust.clientWidth + 1
             : false,
-          shadeOverflowX: shadeRow
-            ? shadeRow.scrollWidth > shadeRow.clientWidth + 1
-            : false,
         };
       });
     const layout = await measure();
@@ -911,7 +905,6 @@ test("phone yarn scanner fits a 360 by 640 screen with the single shade slider",
     expect(layout.scannerOverflowX).toBe(false);
     expect(layout.scannerOverflowY).toBe(false);
     expect(layout.adjustOverflowX).toBe(false);
-    expect(layout.shadeOverflowX).toBe(false);
     expect(layout.stageHeight).toBeGreaterThan(120);
     expect(layout.frameWidth).toBeGreaterThan(80);
     expect(layout.frameHeight).toBeGreaterThan(80);
@@ -940,7 +933,7 @@ test("phone yarn scanner reads a live fake camera feed and stays steady in light
     await expect(form).toBeVisible();
     await form.getByRole("button", { name: "Scan color", exact: true }).click();
     const scanner = page.getByRole("dialog", {
-      name: "Scan yarn color",
+      name: "Scan color",
       exact: true,
     });
     await expect(scanner).toBeVisible();
@@ -979,7 +972,7 @@ async function fits(page: Page) {
   const overflow = await page
     .locator(
       // The list switcher scrolls sideways on phone by design.
-      ".master-field-grid, .master-subsection, .master-table td, .receipt-card, .color-recipe-tile, .work-page-form",
+      ".master-field-grid, .master-subsection, .data-table td, .receipt-card, .color-recipe-tile, .work-page-form",
     )
     .evaluateAll((elements) =>
       elements
@@ -1599,7 +1592,7 @@ test("wide masters puts the chips above one row of search, sort and Add; phone k
   ).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Master lists" });
   const chips = page.locator(".master-list-nav");
-  const card = page.locator(".master-register");
+  const card = page.locator(".ui-register");
   if (isMobile) {
     // Phone keeps its own layout: no inline toolbar, the floating Sort circle
     // beside Search and the floating Add action, with the chips above the card.
@@ -2072,7 +2065,7 @@ test("wide masters lists fill the page and the first tab keeps its whole focus r
   ).toBeVisible();
   const tabs = page.locator(".master-list-nav");
   const [card, row, frame] = await Promise.all([
-    page.locator(".master-register").boundingBox(),
+    page.locator(".ui-register").boundingBox(),
     tabs.boundingBox(),
     page.locator(".shell-page-frame").boundingBox(),
   ]);

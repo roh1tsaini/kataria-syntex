@@ -6,6 +6,10 @@ import { useId, useState } from "react";
 import { Trash } from "lucide-react";
 import { removeJobWorkRejects } from "@kataria-syntex/app-core/job-work-flow";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
+import {
+  createSaveOnce,
+  newSaveReference,
+} from "@kataria-syntex/app-core/save-once";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import type { JobWorkRejectItem } from "@kataria-syntex/shared/job-work-flow";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
@@ -36,6 +40,7 @@ export function RemoveRejectsDialog({
 }) {
   const [conesText, setConesText] = useState(String(item.availableCones));
   const [saving, setSaving] = useState(false);
+  const [saveOnce] = useState(createSaveOnce);
   const inputId = useId();
 
   const handleRemove = async () => {
@@ -53,8 +58,15 @@ export function RemoveRejectsDialog({
     }
     setSaving(true);
     try {
-      await removeJobWorkRejects(companyId, item.lotId, { cones: count });
-      await invalidateFlowQueries(companyId);
+      await saveOnce((reference) =>
+        removeJobWorkRejects(
+          companyId,
+          item.lotId,
+          { cones: count },
+          reference,
+        ),
+      );
+      void invalidateFlowQueries(companyId);
       const lotText = lotLabel(item.lotNo);
       toast.success(
         `${fmtInt(count)} rejected ${count === 1 ? "cone" : "cones"} removed`,
@@ -63,11 +75,14 @@ export function RemoveRejectsDialog({
           action: {
             label: "Undo",
             onClick: () => {
-              void removeJobWorkRejects(companyId, item.lotId, {
-                cones: -count,
-              })
+              void removeJobWorkRejects(
+                companyId,
+                item.lotId,
+                { cones: -count },
+                newSaveReference(),
+              )
                 .then(async () => {
-                  await invalidateFlowQueries(companyId);
+                  void invalidateFlowQueries(companyId);
                   toast.success(
                     `${fmtInt(count)} rejected ${count === 1 ? "cone" : "cones"} put back`,
                   );
@@ -83,6 +98,7 @@ export function RemoveRejectsDialog({
       );
       onClose();
     } catch (error) {
+      void invalidateFlowQueries(companyId);
       toast.error("Could not remove the rejected cones", {
         description: friendlyError(error),
       });

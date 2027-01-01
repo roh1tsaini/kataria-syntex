@@ -5,6 +5,7 @@ type MotionKind =
   | "enter"
   | "exit"
   | "navigation"
+  | "reorder"
   | "theme"
   | "loading"
   | "sheet"
@@ -25,6 +26,8 @@ const MOTION_TOKENS: Record<
   // closing layer accelerates away instead of easing in like an entrance.
   exit: { duration: "--duration-morph-exit", easing: "--ease-exit" },
   navigation: { duration: "--duration-navigation", easing: "--ease-drawer" },
+  // A work tab gliding into its new slot.
+  reorder: { duration: "--duration-tab-reorder", easing: "--ease-out" },
   theme: { duration: "--duration-theme", easing: "--ease-theme" },
   loading: { duration: "--duration-loading", easing: "--ease-linear" },
   // A sheet leaves on its own longer step and the crisp exit curve, so a tall
@@ -170,15 +173,6 @@ export function getMotionTiming(kind: MotionKind): MotionTiming {
 }
 
 /**
- * Token timing for the one motion reduced motion keeps: a notice's in-place
- * opacity crossfade, which has no travel to remove and still has to say that a
- * message arrived.
- */
-export function getCrossfadeTiming(kind: MotionKind): MotionTiming {
-  return readTiming(kind);
-}
-
-/**
  * Covers the frame between a CSS exit transition ending and React removing
  * the element, so a timed handoff never unmounts mid-transition.
  */
@@ -211,159 +205,26 @@ type TransitionLocation = {
   depth: number;
 };
 
-function parseTransitionLocationFallback(href: string): TransitionLocation {
-  const url = new URL(href, "http://localhost");
-  const pathname = url.pathname.replace(/\/+$/, "") || "/";
-  const task = url.searchParams.get("task")?.trim() ?? "";
-  const entry = url.searchParams.get("entry")?.trim() ?? "";
-  const section =
-    pathname === "/settings"
-      ? (url.searchParams.get("section")?.trim() ?? "")
-      : "";
-  const taskDepth = task
-    ? task.split(",").filter(Boolean).length
-    : entry
-      ? 1
-      : 0;
-  const depth = taskDepth + (section ? 1 : 0);
-  return {
-    pathname,
-    layerKey: `${pathname}|s=${section}|t=${task || entry}`,
-    depth,
-  };
-}
-
-function isPlainAsciiPath(path: string): boolean {
-  for (let i = 0; i < path.length; i += 1) {
-    const code = path.charCodeAt(i);
-    if (code <= 32 || code >= 127) return false;
-    // Characters that URL() normalizes or percent-encodes fall back to URL semantics.
-    if (
-      code === 34 ||
-      code === 37 ||
-      code === 60 ||
-      code === 62 ||
-      code === 96 ||
-      code === 123 ||
-      code === 125
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function decodeQueryValue(raw: string): string {
-  const normalized = raw.includes("+") ? raw.replaceAll("+", " ") : raw;
-  return normalized.includes("%") ? decodeURIComponent(normalized) : normalized;
-}
-
-function countTaskLayers(task: string, entry: string): number {
-  if (!task) return entry ? 1 : 0;
-  let count = 0;
-  let start = 0;
-  for (let i = 0; i <= task.length; i += 1) {
-    if (i === task.length || task.charCodeAt(i) === 44) {
-      if (i > start) count += 1;
-      start = i + 1;
-    }
-  }
-  return count;
-}
-
 /**
  * Parses a shell href into the layers a page transition cares about: the
  * route, the open task/entry/section layer and its depth. `?task=` holds a
  * comma-separated stack of task ids, `?entry=` is one layer, and Settings
  * adds `?section=` as its own layer; on other routes `?section=` is an
- * ordinary query parameter. Floating overlays that mirror their state in the
- * URL use `?sheet=` instead (`work-layers.ts`): it is outside the page-layer
- * parameters, so opening or closing a sheet never changes the depth and never
- * runs a push, pop or any other transition behind it.
+ * ordinary query parameter.
  */
 export function parseTransitionLocation(href: string): TransitionLocation {
-  if (
-    href.charCodeAt(0) === 47 &&
-    href.charCodeAt(1) !== 47 &&
-    !href.includes("\\")
-  ) {
-    const hashIdx = href.indexOf("#");
-    const withoutHash = hashIdx === -1 ? href : href.slice(0, hashIdx);
-    const queryIdx = withoutHash.indexOf("?");
-    const rawPath =
-      queryIdx === -1 ? withoutHash : withoutHash.slice(0, queryIdx);
-    if (!rawPath.includes("/.") && isPlainAsciiPath(rawPath)) {
-      let pathEnd = rawPath.length;
-      while (pathEnd > 1 && rawPath.charCodeAt(pathEnd - 1) === 47) {
-        pathEnd -= 1;
-      }
-      const pathname =
-        pathEnd === rawPath.length ? rawPath : rawPath.slice(0, pathEnd);
-      const rawQuery = queryIdx === -1 ? "" : withoutHash.slice(queryIdx + 1);
-      if (/[\t\r\n]/.test(rawQuery)) {
-        return parseTransitionLocationFallback(href);
-      }
-      if (rawQuery.length === 0) {
-        return {
-          pathname,
-          layerKey: `${pathname}|s=|t=`,
-          depth: 0,
-        };
-      }
-      try {
-        const needSection = pathname === "/settings";
-        let task = "";
-        let entry = "";
-        let section = "";
-        let seenTask = false;
-        let seenEntry = false;
-        let seenSection = false;
-        let pos = 0;
-        while (pos <= rawQuery.length) {
-          const amp = rawQuery.indexOf("&", pos);
-          const end = amp === -1 ? rawQuery.length : amp;
-          if (end > pos) {
-            const eq = rawQuery.indexOf("=", pos);
-            const keyEnd = eq === -1 || eq > end ? end : eq;
-            const rawKey = rawQuery.slice(pos, keyEnd);
-            if (rawKey.includes("%") || rawKey.includes("+")) {
-              return parseTransitionLocationFallback(href);
-            }
-            if (rawKey === "task" && !seenTask) {
-              seenTask = true;
-              if (eq !== -1 && eq < end) {
-                task = decodeQueryValue(rawQuery.slice(eq + 1, end)).trim();
-              }
-            } else if (rawKey === "entry" && !seenEntry) {
-              seenEntry = true;
-              if (eq !== -1 && eq < end) {
-                entry = decodeQueryValue(rawQuery.slice(eq + 1, end)).trim();
-              }
-            } else if (needSection && rawKey === "section" && !seenSection) {
-              seenSection = true;
-              if (eq !== -1 && eq < end) {
-                section = decodeQueryValue(rawQuery.slice(eq + 1, end)).trim();
-              }
-            }
-            if (seenTask && seenEntry && (!needSection || seenSection)) {
-              break;
-            }
-          }
-          if (amp === -1) break;
-          pos = amp + 1;
-        }
-        const depth = countTaskLayers(task, entry) + (section ? 1 : 0);
-        return {
-          pathname,
-          layerKey: `${pathname}|s=${section}|t=${task || entry}`,
-          depth,
-        };
-      } catch {
-        // Malformed percent-encoding falls back to URLSearchParams semantics.
-      }
-    }
-  }
-  return parseTransitionLocationFallback(href);
+  const url = new URL(href, "http://localhost");
+  const param = (name: string) => url.searchParams.get(name)?.trim() ?? "";
+  const pathname = url.pathname.replace(/\/+$/, "") || "/";
+  const layer = param("task") || param("entry");
+  const section = pathname === "/settings" ? param("section") : "";
+  const layers = param("task").split(",").filter(Boolean).length;
+  return {
+    pathname,
+    layerKey: `${pathname}|s=${section}|t=${layer}`,
+    depth:
+      (param("task") ? layers : param("entry") ? 1 : 0) + (section ? 1 : 0),
+  };
 }
 
 /** A planned page transition: a swap, a quick arrival or a phone slide. */

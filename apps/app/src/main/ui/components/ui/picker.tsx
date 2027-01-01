@@ -382,7 +382,6 @@ export function PickerField({
   const sheet = Boolean(host) && phone;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
-  const previousValueRef = useRef(value);
   const inputRef = useRef<HTMLInputElement>(null);
   // True while the field's own focus came from a tap, so the whole name is
   // never selected out from under a finger that meant to place the caret.
@@ -396,7 +395,6 @@ export function PickerField({
   const optionIndex = getOptionIndex(options);
   const selected = value === null ? null : optionIndex.byId.get(value);
   const search = foldSearch(query?.trim() ?? "");
-  const visibleError = error;
 
   const clearOption = useMemo(
     () => ({ id: NONE_ID, name: clearLabel }),
@@ -464,8 +462,7 @@ export function PickerField({
   const handleOpenChange = (next: boolean) => {
     if (disabled && next) return;
     setOpen(next);
-    if (next) previousValueRef.current = value;
-    else setQuery(null);
+    if (!next) setQuery(null);
   };
 
   const listClassName = sheet ? "picker-sheet-list" : undefined;
@@ -544,7 +541,7 @@ export function PickerField({
 
   if (sheet) {
     return (
-      <Field data-invalid={visibleError ? true : undefined}>
+      <Field data-invalid={error ? true : undefined}>
         <FieldLabel
           htmlFor={fieldId}
           required={required}
@@ -562,7 +559,7 @@ export function PickerField({
           aria-expanded={open}
           aria-controls={open ? `${fieldId}-options` : undefined}
           aria-required={required ? "true" : undefined}
-          aria-invalid={visibleError ? true : undefined}
+          aria-invalid={error ? true : undefined}
           data-layout="field"
           data-placeholder={selected || optional ? undefined : ""}
           className={cn(SELECT_TRIGGER_CLASS, "w-full text-left")}
@@ -654,7 +651,7 @@ export function PickerField({
   }
 
   return (
-    <Field data-invalid={visibleError ? true : undefined}>
+    <Field data-invalid={error ? true : undefined}>
       <FieldLabel
         htmlFor={fieldId}
         required={required}
@@ -672,15 +669,9 @@ export function PickerField({
         disabled={disabled}
         open={open && !disabled}
         onItemHighlighted={highlight}
-        onOpenChange={(next, details) => {
-          // Closing without picking restores the value the field opened
-          // with, whatever dismissed the list; searching alone never clears
-          // it, so dependent defaults stay put while staff type.
-          if (!next && query !== null && details.reason !== "item-press") {
-            onChange(previousValueRef.current);
-          }
-          handleOpenChange(next);
-        }}
+        // Closing without picking leaves the value alone, so an address or
+        // another field that follows this one is never filled again.
+        onOpenChange={handleOpenChange}
         inputValue={query ?? oneLineName(selected?.name ?? defaultLabel ?? "")}
         onInputValueChange={(text, details) => {
           if (disabled) return;
@@ -710,7 +701,7 @@ export function PickerField({
           id={fieldId}
           aria-label={accessibleLabel ?? label}
           aria-required={required ? "true" : undefined}
-          aria-invalid={visibleError ? true : undefined}
+          aria-invalid={error ? true : undefined}
           placeholder={placeholder}
           triggerLabel={`Show ${label.toLowerCase()} options`}
           autoComplete="off"

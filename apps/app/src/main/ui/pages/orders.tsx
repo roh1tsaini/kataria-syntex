@@ -1,51 +1,37 @@
 import {
-  memo,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type MouseEvent,
   type ReactNode,
 } from "react";
-import { Link } from "react-router-dom";
 import {
-  ArrowLeftRight,
-  Building2,
+  Ban,
   Check,
   ClipboardList,
+  PencilLine,
   Plus,
   RotateCcw,
+  type LucideIcon,
 } from "lucide-react";
-import {
-  useInfiniteQuery,
-  useQueries,
-  type InfiniteData,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { fmtDay } from "@kataria-syntex/shared/format";
-import { type OrderStatus } from "@kataria-syntex/shared/orders-core";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { rangeDays, type DateRange } from "@kataria-syntex/app-core/date-range";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
+import { toastSuccess } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
-import {
-  OrderReopenedError,
-  orderLoadFailure,
-  orderStatusLabel,
-  undoOrderCompletion,
-  type OrderCompletionReasonDraft,
-} from "@/lib/order-details-helpers";
+import { orderLoadFailure } from "@/lib/order-details-helpers";
 import { appQueryClient, keepRowsWhen, registerAccountKey } from "@/lib/query";
-import { changeOrderStatus } from "@/lib/business-api";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
 import { useMasters } from "@/store/masters";
-import { orderPendingKg, orderPendingWarning } from "@/ui/lib/order-status";
+import { cn } from "@/ui/lib/cn";
 import { ORDER_NOUN } from "@/ui/lib/register-nouns";
 import {
   createWorkLayers,
@@ -53,18 +39,16 @@ import {
   useWorkLayers,
   WORK_LAYER_PARAM,
 } from "@/ui/lib/work-layers";
-import { useAccess, useIsManager } from "@/ui/hooks/use-access";
-import { useCompactDesktopList } from "@/ui/hooks/use-compact-desktop-list";
+import { useAccess } from "@/ui/hooks/use-access";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { useOrderStatus } from "@/ui/hooks/use-order-status";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
-import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
-import { useConfirm } from "@/ui/components/confirm-dialog";
-import { OrdersListSkeleton } from "@/ui/components/flow-skeletons";
 import { slashTitle } from "@/ui/components/heading-text";
+import { LazyWorkLayer, WorkLayerError } from "@/ui/components/lazy-work-layer";
 import {
   orderYarnLabel,
   orderTotalOrdered,
@@ -76,50 +60,37 @@ import { PageSettingsButton } from "@/ui/components/page-settings-button";
 import {
   RegisterActions,
   RegisterCard,
-  type RegisterAction,
+  RegisterCardActions,
+  RegisterCardFacts,
+  RegisterCardHeader,
 } from "@/ui/components/register-card";
-import { ChipCount } from "@/ui/components/register-chrome";
 import {
+  CompanyNeeded,
+  RegisterEmpty,
+  RegisterError,
   RegisterFilterField,
   RegisterNoMatches,
   RegisterToolbar,
-  useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
+import {
+  RegisterCardList,
+  RegisterTableList,
+} from "@/ui/components/register-list";
+import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { SectionChips } from "@/ui/components/register-sections";
 import {
   RegisterServerEnd,
   RegisterServerStart,
 } from "@/ui/components/register-server-end";
-import { ScreenNotice } from "@/ui/components/screen-notice";
-import { toast } from "@/ui/components/toast";
-import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
-import { Badge } from "@/ui/components/ui/badge";
-import { Button } from "@/ui/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
-import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import {
   FormLayerSkeleton,
   OrderDetailsPhoneSkeleton,
   OrderDetailsWindowSkeleton,
   OrderSettingsSkeleton,
-  WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
-import { WorkPage } from "@/ui/components/work-page";
-import "@/ui/styles/order-rows.css";
 
 const loadOrderForm = () =>
   import("@/ui/components/order-form").then((module) => ({
@@ -171,19 +142,15 @@ const stack = createWorkLayers<Layer>(
       : `${layer.kind}:${layer.id}`,
 );
 
-const ORDER_STATUS_DEFS: readonly { id: OrderStatus; label: string }[] = [
-  { id: "open", label: "Open" },
-  { id: "completed", label: "Completed" },
-  { id: "cancelled", label: "Cancelled" },
-] as const;
-
-const STATUS_EMPTY: Record<OrderStatus, string> = {
-  open: "No open orders",
-  completed: "No completed orders",
-  cancelled: "No cancelled orders",
-};
-
-const orderName = (row: OrderRecord) => row.orderNo;
+const STATUSES = [
+  { id: "open", label: "Open", empty: "No open orders" },
+  { id: "completed", label: "Completed", empty: "No completed orders" },
+  { id: "cancelled", label: "Cancelled", empty: "No cancelled orders" },
+] as const satisfies readonly {
+  id: OrderStatus;
+  label: string;
+  empty: string;
+}[];
 
 type SortKey = "date" | "party" | "number";
 const sortOptions: RegisterSortOption<SortKey>[] = [
@@ -195,255 +162,46 @@ const sortOptions: RegisterSortOption<SortKey>[] = [
   { label: "Order number: Z to A", sort: { key: "number", direction: "desc" } },
 ];
 
-function canTransitionOrder(order: OrderRecord, target: OrderStatus): boolean {
-  if (target === "completed") return order.status === "open";
-  if (target === "cancelled") return order.status !== "cancelled";
-  return order.status === "completed" || order.status === "cancelled";
+const TABLE_HEAD = (
+  <>
+    <th scope="col">Order / Party</th>
+    <th scope="col">Yarn</th>
+    <th scope="col">Date</th>
+    <th scope="col" className="text-right">
+      Ordered
+    </th>
+  </>
+);
+
+const TABLE_HEAD_ACTIONS = (
+  <>
+    {TABLE_HEAD}
+    <th scope="col" className="register-col-actions text-right">
+      Actions
+    </th>
+  </>
+);
+
+type OrderCounts = Record<`${OrderStatus}Count`, number>;
+
+/** The order as Home's board already holds it, to name it while it loads. */
+function boardOrder(
+  account: string | null,
+  companyId: string | null,
+  id: string,
+): OrderRowItem | undefined {
+  return appQueryClient
+    .getQueriesData<{ pages?: { rows: OrderRowItem[] }[] }>({
+      queryKey: ["orders", account, companyId, "rows"],
+    })
+    .flatMap(([, data]) => data?.pages ?? [])
+    .flatMap((page) => page.rows)
+    .find((row) => row.id === id);
 }
-
-function unsupportedOrderDropReason(target: OrderStatus): string {
-  if (target === "completed") return "Only open orders can be completed.";
-  if (target === "cancelled") return "This order is already cancelled.";
-  return "Only completed or cancelled orders can be reopened.";
-}
-
-function transitionActionLabel(target: OrderStatus): string {
-  if (target === "completed") return "Complete order";
-  if (target === "cancelled") return "Cancel order";
-  return "Reopen order";
-}
-
-function shouldOpenClickedRow(event: MouseEvent<HTMLElement>): boolean {
-  if (event.defaultPrevented || event.button !== 0) return false;
-  if (!(event.target instanceof Element)) return false;
-  if (
-    event.target.closest(
-      "a, button, input, select, textarea, label, [role='button'], [role='menuitem']",
-    )
-  ) {
-    return false;
-  }
-  return !window.getSelection()?.toString();
-}
-
-const OrdersCardList = memo(function OrdersCardList({
-  rows,
-  windowKey,
-  link,
-  open,
-  showActions,
-  actionsFor,
-  footer,
-}: {
-  rows: readonly OrderRecord[];
-  windowKey: string;
-  link: (row: OrderRecord) => ReactNode;
-  open: (id: string) => void;
-  showActions: boolean;
-  actionsFor: (row: OrderRecord) => readonly RegisterAction[];
-  footer: ReactNode;
-}) {
-  const listRef = useRef<HTMLUListElement | null>(null);
-  const cardsWindow = useRegisterWindow(rows, listRef, 96, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-  });
-  const items = cardsWindow.getVirtualItems();
-  const totalHeight = cardsWindow.getTotalSize();
-
-  return (
-    <>
-      <ul
-        ref={listRef}
-        className="orders-cards-virtual-list"
-        style={{ height: totalHeight }}
-        aria-label="Orders"
-      >
-        {items.map((virtualRow) => {
-          const row = rows[virtualRow.index];
-          if (!row) return null;
-          const ordered = orderTotalOrdered(row);
-          return (
-            <li
-              key={row.id}
-              className="orders-cards-virtual-item"
-              data-index={virtualRow.index}
-              data-last={virtualRow.index === rows.length - 1 ? "" : undefined}
-              ref={cardsWindow.measureElement}
-              style={{ transform: `translateY(${virtualRow.start}px)` }}
-            >
-              {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Pointer shortcut for the focusable order link button inside. */}
-              <article
-                className="orders-list-card"
-                data-cancelled={row.status === "cancelled" ? "true" : undefined}
-                data-opens-record=""
-                onClick={(event) => {
-                  if (shouldOpenClickedRow(event)) open(row.id);
-                }}
-              >
-                <div className="orders-card-top">
-                  <div className="orders-card-title">{link(row)}</div>
-                  <div className="orders-card-aside">
-                    <div className="orders-card-ordered">
-                      <span
-                        className="orders-list-ordered-primary"
-                        data-muted={ordered.muted ? "true" : undefined}
-                      >
-                        {ordered.primary}
-                      </span>
-                      {ordered.secondary && (
-                        <span className="orders-list-ordered-secondary">
-                          {ordered.secondary}
-                        </span>
-                      )}
-                    </div>
-                    {showActions && (
-                      <RegisterActions
-                        record={orderName(row)}
-                        actions={actionsFor(row)}
-                      />
-                    )}
-                  </div>
-                </div>
-                <p className="orders-card-items">{orderYarnLabel(row)}</p>
-                <p className="orders-card-meta">
-                  <span className="tabular-nums">{fmtDay(row.date)}</span>
-                </p>
-              </article>
-            </li>
-          );
-        })}
-      </ul>
-      {footer}
-    </>
-  );
-});
-
-const OrdersTableList = memo(function OrdersTableList({
-  rows,
-  windowKey,
-  link,
-  open,
-  showActions,
-  actionsFor,
-  footer,
-}: {
-  rows: readonly OrderRecord[];
-  windowKey: string;
-  link: (row: OrderRecord) => ReactNode;
-  open: (id: string) => void;
-  showActions: boolean;
-  actionsFor: (row: OrderRecord) => readonly RegisterAction[];
-  footer: ReactNode;
-}) {
-  const listRef = useRef<HTMLUListElement | null>(null);
-  const listWindow = useRegisterWindow(rows, listRef, 56, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-  });
-  const items = listWindow.getVirtualItems();
-  const totalHeight = listWindow.getTotalSize();
-
-  return (
-    <div
-      className="orders-list-frame"
-      role="table"
-      aria-label="Orders"
-      data-actionless={showActions ? undefined : ""}
-    >
-      <div className="orders-list-header-row" role="row">
-        <span role="columnheader">Order / party</span>
-        <span role="columnheader">Yarn</span>
-        <span role="columnheader">Date</span>
-        <span role="columnheader" className="orders-list-num">
-          Ordered
-        </span>
-        {showActions && (
-          <span role="columnheader" className="orders-list-num">
-            Actions
-          </span>
-        )}
-      </div>
-      <ul
-        ref={listRef}
-        className="orders-list-virtual-list"
-        style={{ height: totalHeight }}
-      >
-        {items.map((virtualRow) => {
-          const row = rows[virtualRow.index];
-          if (!row) return null;
-          const ordered = orderTotalOrdered(row);
-          return (
-            <li
-              key={row.id}
-              className="orders-list-virtual-item"
-              data-index={virtualRow.index}
-              data-last={virtualRow.index === rows.length - 1 ? "" : undefined}
-              ref={listWindow.measureElement}
-              style={{ transform: `translateY(${virtualRow.start}px)` }}
-            >
-              {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events -- Pointer shortcut for the focusable order link button inside. */}
-              <div
-                className="orders-list-line"
-                data-cancelled={row.status === "cancelled" ? "true" : undefined}
-                data-opens-record=""
-                role="row"
-                tabIndex={-1}
-                onClick={(event) => {
-                  if (shouldOpenClickedRow(event)) open(row.id);
-                }}
-              >
-                <div className="orders-list-cell-main" role="cell">
-                  {link(row)}
-                </div>
-                <div className="orders-list-cell-items" role="cell">
-                  {orderYarnLabel(row)}
-                </div>
-                <div className="orders-list-cell-dates" role="cell">
-                  <span className="tabular-nums">{fmtDay(row.date)}</span>
-                </div>
-                <div className="orders-list-cell-ordered" role="cell">
-                  <span
-                    className="orders-list-ordered-primary"
-                    data-muted={ordered.muted ? "true" : undefined}
-                  >
-                    {ordered.primary}
-                  </span>
-                  {ordered.secondary && (
-                    <span className="orders-list-ordered-secondary">
-                      {ordered.secondary}
-                    </span>
-                  )}
-                </div>
-                {showActions && (
-                  <div
-                    className="orders-list-cell-actions"
-                    data-actions=""
-                    role="cell"
-                  >
-                    <RegisterActions
-                      record={orderName(row)}
-                      actions={actionsFor(row)}
-                    />
-                  </div>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      {footer}
-    </div>
-  );
-});
 
 export function OrdersPage() {
   const user = useAuth((s) => s.user);
   const companyId = useMasters((s) => s.activeCompanyId);
-  const companiesLoaded = useMasters((s) => s.companiesLoaded);
-  const companies = useMasters((s) => s.companies);
   const parties = useMasters((s) => s.parties);
   const qualities = useMasters((s) => s.qualities);
   const partyOptions = useMemo(
@@ -469,18 +227,10 @@ export function OrdersPage() {
     stack,
     setParams,
   );
-  const suppressLayerFocusRef = useRef<() => boolean>(() => false);
-  const suppressLayerFocus = useCallback(
-    () => suppressLayerFocusRef.current(),
-    [],
-  );
   useIdlePreload(ORDER_LAYERS);
   const canEdit = useAccess("orders").edit;
-  const manager = useIsManager();
   const phone = useFormFactor();
-  const compactDesktop = useCompactDesktopList();
   const wide = useWideLayout();
-  const { confirm, dialog } = useConfirm();
   const [search, setSearch] = useRestartState("/orders:search", "");
   const query = useDebouncedValue(search).trim();
   const [savedStatus, setSavedStatus] = useRestartState<string>(
@@ -488,15 +238,7 @@ export function OrdersPage() {
     "open",
   );
   const status: OrderStatus =
-    savedStatus === "open" ||
-    savedStatus === "completed" ||
-    savedStatus === "cancelled"
-      ? savedStatus
-      : "open";
-  const setStatus = useCallback(
-    (next: OrderStatus) => setSavedStatus(next),
-    [setSavedStatus],
-  );
+    STATUSES.find(({ id }) => id === savedStatus)?.id ?? "open";
   const [party, setParty] = useRestartState("/orders:party", "");
   const [denier, setDenier] = useRestartState("/orders:denier", "");
   const [range, setRange] = useRestartState<DateRange>("/orders:range", "all");
@@ -506,12 +248,8 @@ export function OrdersPage() {
     sortOptions[0].sort,
   );
   const [mastersError, setMastersError] = useState<string | null>(null);
-  const [statusPickerOrder, setStatusPickerOrder] =
-    useState<OrderRecord | null>(null);
-  const [reasonDraft, setReasonDraft] =
-    useState<OrderCompletionReasonDraft | null>(null);
-  const consumeReasonDraft = useCallback(() => setReasonDraft(null), []);
-  const statusBusyRef = useRef(false);
+  /** The order whose notice was asked to add a reason. */
+  const [reasonId, setReasonId] = useState<string | null>(null);
 
   useEffect(() => {
     void useMasters
@@ -556,41 +294,6 @@ export function OrdersPage() {
   });
   const pages = register.data?.pages;
   const firstPage = pages?.[0];
-  const statusTotal = (() => {
-    if (!accountId || !companyId) return undefined;
-    if (!hasFilterCriteria && firstPage && !register.isPlaceholderData)
-      return firstPage.summary.totalMatching;
-    const cached = appQueryClient.getQueriesData<
-      InfiniteData<{ summary: { totalMatching: number } }>
-    >({
-      queryKey: ["orders", accountId, companyId, "list"],
-    });
-    for (const [key, data] of cached) {
-      const queryCriteria = key[4] as
-        | {
-            status?: string;
-            partyId?: string;
-            denier?: string;
-            q?: string;
-            first?: string;
-            last?: string;
-          }
-        | undefined;
-      if (
-        queryCriteria &&
-        queryCriteria.status === status &&
-        !queryCriteria.partyId &&
-        !queryCriteria.denier &&
-        !queryCriteria.q &&
-        !queryCriteria.first &&
-        !queryCriteria.last
-      ) {
-        const value = data?.pages[0]?.summary.totalMatching;
-        if (value !== undefined) return value;
-      }
-    }
-    return undefined;
-  })();
   const error =
     register.error &&
     !register.isFetchNextPageError &&
@@ -632,13 +335,6 @@ export function OrdersPage() {
     () => new Map(detailIds.map((id, index) => [id, detailQueries[index]])),
     [detailIds, detailQueries],
   );
-  const topLayer = layers[layers.length - 1];
-  const topDetail =
-    topLayer && (topLayer.kind === "detail" || topLayer.kind === "edit")
-      ? detailById.get(topLayer.id)?.data
-      : undefined;
-  const topRecord = topDetail?.companyId === companyId ? topDetail : undefined;
-
   const refresh = useCallback(() => {
     if (!companyId) {
       void useMasters
@@ -648,16 +344,8 @@ export function OrdersPage() {
         .catch((e: unknown) => setMastersError(friendlyError(e)));
       return;
     }
-    void (async () => {
-      await appQueryClient.cancelQueries({
-        queryKey: ["orders", accountId, companyId],
-      });
-      await appQueryClient.invalidateQueries({
-        queryKey: ["orders", accountId, companyId],
-      });
-      void invalidateFlowQueries(companyId);
-    })();
-  }, [accountId, companyId]);
+    void invalidateFlowQueries(companyId);
+  }, [companyId]);
 
   const cacheOrder = useCallback(
     (order: OrderRecord) => {
@@ -676,129 +364,19 @@ export function OrdersPage() {
     refresh();
   };
 
-  const recoverRowFocusRef = useRef<(id: string) => void>(() => undefined);
-
-  const undoCompletedOrder = useCallback(
-    async (completedOrder: OrderRecord) => {
-      if (statusBusyRef.current) return;
-      statusBusyRef.current = true;
-      try {
-        const reverted = await undoOrderCompletion(completedOrder);
-        cacheOrder(reverted);
-        if (reverted.status !== status) recoverRowFocusRef.current(reverted.id);
-        toastSuccess(
-          `${reverted.orderNo} marked ${orderStatusLabel(reverted.status).toLowerCase()}`,
-        );
-        refresh();
-      } catch (failure) {
-        toastError(
-          failure instanceof OrderReopenedError
-            ? failure.message
-            : friendlyError(failure, "Could not reopen the order."),
-        );
-        refresh();
-      } finally {
-        statusBusyRef.current = false;
-      }
+  // The notice can outlive the page it came from, so it asks what is open now.
+  const openLayers = useRef(layers);
+  openLayers.current = layers;
+  const addReason = useCallback(
+    (order: OrderRecord) => {
+      setReasonId(order.id);
+      const top = openLayers.current.at(-1);
+      if (top?.kind !== "detail" || top.id !== order.id)
+        appendLayer({ kind: "detail", id: order.id });
     },
-    [cacheOrder, refresh, status],
+    [appendLayer],
   );
-
-  const openCompletionReason = useCallback(
-    (completedOrder: OrderRecord) => {
-      cacheOrder(completedOrder);
-      setReasonDraft({ orderId: completedOrder.id });
-      const top = layers[layers.length - 1];
-      if (top?.kind !== "detail" || top.id !== completedOrder.id) {
-        appendLayer({ kind: "detail", id: completedOrder.id });
-      }
-    },
-    [appendLayer, cacheOrder, layers],
-  );
-
-  const applyOrderStatus = useCallback(
-    async (order: OrderRecord, target: OrderStatus) => {
-      if (statusBusyRef.current) return;
-      statusBusyRef.current = true;
-      try {
-        const updated = await changeOrderStatus(order.companyId, order.id, {
-          status: target,
-          revision: order.revision,
-          reason: null,
-        });
-        cacheOrder(updated);
-        if (target !== status) recoverRowFocusRef.current(order.id);
-        if (target === "completed") {
-          toast.success(`${updated.orderNo} marked completed`, {
-            action: {
-              label: "Undo",
-              onClick: () => {
-                void undoCompletedOrder(updated);
-              },
-            },
-            secondaryAction: {
-              label: "Add reason",
-              onClick: () => {
-                openCompletionReason(updated);
-              },
-            },
-          });
-        } else {
-          toastSuccess(
-            `${updated.orderNo} marked ${orderStatusLabel(updated.status).toLowerCase()}`,
-          );
-        }
-        refresh();
-      } catch (failure) {
-        toastError(friendlyError(failure, "Could not update the order."));
-        refresh();
-        throw failure;
-      } finally {
-        statusBusyRef.current = false;
-      }
-    },
-    [cacheOrder, openCompletionReason, refresh, status, undoCompletedOrder],
-  );
-
-  const requestStatusChange = useCallback(
-    (order: OrderRecord, target: OrderStatus) => {
-      if (!canTransitionOrder(order, target)) {
-        toastError(unsupportedOrderDropReason(target));
-        return;
-      }
-      const orderNo = order.orderNo;
-      const pendingKg = orderPendingKg(order);
-      if (target === "open") {
-        void applyOrderStatus(order, target).catch(() => undefined);
-        return;
-      }
-      if (target === "completed") {
-        if (pendingKg > 0) {
-          void confirm({
-            title: `Complete ${orderNo}?`,
-            description: orderPendingWarning(pendingKg, "complete"),
-            confirmLabel: "Complete order",
-            onConfirm: () => applyOrderStatus(order, target),
-          });
-          return;
-        }
-        void applyOrderStatus(order, target).catch(() => undefined);
-        return;
-      }
-      const description = `${orderNo} for ${order.partyName} will be cancelled.`;
-      void confirm({
-        title: `Cancel ${orderNo}?`,
-        description:
-          pendingKg > 0
-            ? `${description} ${orderPendingWarning(pendingKg, "cancel")}`
-            : description,
-        confirmLabel: "Cancel order",
-        destructive: true,
-        onConfirm: () => applyOrderStatus(order, "cancelled"),
-      });
-    },
-    [applyOrderStatus, confirm],
-  );
+  const reasonOpened = useCallback(() => setReasonId(null), []);
 
   const clear = useCallback(() => {
     setSearch("");
@@ -846,44 +424,53 @@ export function OrdersPage() {
     [pages],
   );
 
-  // The chips keep their counts while another chip's list loads.
-  const chipScope = `${accountId ?? ""}|${companyId ?? ""}`;
-  const [keptSummary, setKeptSummary] = useState<{
+  // The chips keep their counts while another chip's list loads, and a filter
+  // still says how many orders it picks from.
+  const scope = `${accountId ?? ""}|${companyId ?? ""}`;
+  const [kept, setKept] = useState<{
     scope: string;
-    summary: NonNullable<typeof firstPage>["summary"];
+    latest: OrderCounts;
+    unfiltered?: OrderCounts;
   } | null>(null);
+  const counts = kept?.scope === scope ? kept : null;
   if (
     firstPage &&
-    (keptSummary?.scope !== chipScope ||
-      keptSummary.summary !== firstPage.summary)
-  ) {
-    setKeptSummary({ scope: chipScope, summary: firstPage.summary });
-  }
-  const chipSummary =
-    firstPage?.summary ??
-    (keptSummary?.scope === chipScope ? keptSummary.summary : null);
-  const chipCounts: Record<OrderStatus, number> | null = chipSummary
-    ? {
-        open: chipSummary.openCount,
-        completed: chipSummary.completedCount,
-        cancelled: chipSummary.cancelledCount,
-      }
-    : null;
-  const totalAllStatuses = firstPage
-    ? firstPage.summary.openCount +
-      firstPage.summary.completedCount +
-      firstPage.summary.cancelledCount
-    : undefined;
+    !register.isPlaceholderData &&
+    counts?.latest !== firstPage.summary
+  )
+    setKept({
+      scope,
+      latest: firstPage.summary,
+      unfiltered: hasFilterCriteria ? counts?.unfiltered : firstPage.summary,
+    });
+  const chips = STATUSES.map(({ id, label }) => ({
+    id,
+    label,
+    count: counts?.latest[`${id}Count`],
+  }));
+  const noOrders =
+    counts !== null &&
+    STATUSES.every(({ id }) => counts.latest[`${id}Count`] === 0);
 
-  const chipsRef = useSectionChipsScroll(status);
   const registerSectionRef = useRef<HTMLElement>(null);
   const { recoverRowFocus, hasPendingRowFocus } = useRowFocusRecovery(
     rows,
     registerSectionRef,
     { paused: layers.length > 0 },
   );
-  suppressLayerFocusRef.current = hasPendingRowFocus;
-  recoverRowFocusRef.current = recoverRowFocus;
+  const orderStatus = useOrderStatus({
+    onChanged: useCallback(
+      (order: OrderRecord) => {
+        cacheOrder(order);
+        if (order.status !== status) recoverRowFocus(order.id);
+        refresh();
+      },
+      [cacheOrder, recoverRowFocus, refresh, status],
+    ),
+    onFailed: refresh,
+    onAddReason: addReason,
+  });
+  const changeStatus = orderStatus.change;
   const windowSentinel = useRef<HTMLDivElement>(null);
 
   const open = useCallback(
@@ -896,17 +483,17 @@ export function OrdersPage() {
   );
 
   const link = useCallback(
-    (row: OrderRecord) => (
+    (row: OrderRecord, className: string) => (
       <button
         type="button"
-        className="record-link"
+        className={className}
         data-opens-order={row.id}
         aria-label={`Details for ${row.orderNo} · ${row.partyName}`}
         onPointerEnter={preloadOrderDetails}
         onFocus={preloadOrderDetails}
         onClick={() => open(row.id)}
       >
-        <span className="record-id">{orderName(row)}</span>
+        <span className="record-id">{row.orderNo}</span>
         {" · "}
         {row.partyName}
       </button>
@@ -914,82 +501,102 @@ export function OrdersPage() {
     [open],
   );
 
-  const actionsFor = useCallback(
-    (row: OrderRecord): RegisterAction[] => {
-      const num = row.orderNo;
-      const list: RegisterAction[] = [];
-      if (!canEdit) return list;
-      if (row.status === "completed" || row.status === "cancelled") {
-        if (canTransitionOrder(row, "open")) {
-          list.push({
-            label: "Reopen",
-            name: `Reopen ${num}`,
-            icon: RotateCcw,
-            onSelect: () => requestStatusChange(row, "open"),
-          });
-        }
-      } else {
-        if (canTransitionOrder(row, "completed")) {
-          list.push({
-            label: "Complete",
-            name: `Complete ${num}`,
-            icon: Check,
-            onSelect: () => requestStatusChange(row, "completed"),
-          });
-        }
-        list.push({
-          label: "Change status",
-          name: `Change status for ${num}`,
-          icon: ArrowLeftRight,
-          onSelect: () => setStatusPickerOrder(row),
-        });
-      }
-      return list;
+  const menu = useCallback(
+    (row: OrderRecord) => {
+      const action = (status: OrderStatus, icon: LucideIcon) => {
+        const verb = {
+          open: "Reopen",
+          completed: "Complete",
+          cancelled: "Cancel",
+        }[status];
+        return {
+          label: `${verb} order`,
+          name: `${verb} ${row.orderNo}`,
+          icon,
+          destructive: status === "cancelled",
+          onSelect: () => changeStatus(row, status),
+        };
+      };
+      return (
+        <RegisterActions
+          record={row.orderNo}
+          actions={[
+            {
+              label: "Edit order",
+              name: `Edit ${row.orderNo}`,
+              icon: PencilLine,
+              onSelect: () => appendLayer({ kind: "edit", id: row.id }),
+            },
+            ...(row.status === "open"
+              ? [action("completed", Check), action("cancelled", Ban)]
+              : [action("open", RotateCcw)]),
+          ]}
+        />
+      );
     },
-    [requestStatusChange, canEdit],
+    [appendLayer, changeStatus],
   );
 
-  const pickerTransitions = useMemo(() => {
-    if (!statusPickerOrder) return [];
-    return ORDER_STATUS_DEFS.filter(
-      (item) =>
-        item.id !== statusPickerOrder.status &&
-        canTransitionOrder(statusPickerOrder, item.id),
-    );
-  }, [statusPickerOrder]);
+  const renderRow = useCallback(
+    (row: OrderRecord) => {
+      const ordered = orderTotalOrdered(row);
+      return (
+        <>
+          <td>{link(row, "record-link")}</td>
+          <td className="wrap-anywhere">{orderYarnLabel(row)}</td>
+          <td className="whitespace-nowrap tabular-nums text-muted-foreground">
+            {fmtDay(row.date)}
+          </td>
+          <td
+            className={cn(
+              "text-right tabular-nums",
+              ordered.muted
+                ? "text-muted-foreground"
+                : "font-semibold text-foreground",
+            )}
+          >
+            {ordered.primary}
+            {ordered.secondary && (
+              <div className="table-secondary font-normal">
+                {ordered.secondary}
+              </div>
+            )}
+          </td>
+          {canEdit && (
+            <td className="register-col-actions" data-actions="">
+              <div className="register-row-actions">{menu(row)}</div>
+            </td>
+          )}
+        </>
+      );
+    },
+    [canEdit, link, menu],
+  );
 
-  const statusPickerTitle = statusPickerOrder
-    ? slashTitle("Change status", statusPickerOrder.orderNo)
-    : "Change status";
-  const statusPickerOptions = statusPickerOrder ? (
-    <div className="action-sheet-options">
-      {pickerTransitions.map((item) => (
-        <Button
-          key={item.id}
-          type="button"
-          variant={item.id === "cancelled" ? "destructive-outline" : "outline"}
-          onClick={() => {
-            const target = statusPickerOrder;
-            setStatusPickerOrder(null);
-            requestStatusChange(target, item.id);
-          }}
-        >
-          {transitionActionLabel(item.id)}
-        </Button>
-      ))}
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => {
-          const id = statusPickerOrder.id;
-          setStatusPickerOrder(null);
-          open(id);
-        }}
-      >
-        Open order details
-      </Button>
-    </div>
-  ) : null;
+  const renderCard = useCallback(
+    (row: OrderRecord) => {
+      const ordered = orderTotalOrdered(row);
+      return (
+        <>
+          <RegisterCardHeader
+            quantity={
+              <div className="receipt-weight">
+                <span className="receipt-weight-value">{ordered.primary}</span>
+                {ordered.secondary && (
+                  <p className="receipt-weight-stock">{ordered.secondary}</p>
+                )}
+              </div>
+            }
+          >
+            {link(row, "receipt-title text-left")}
+          </RegisterCardHeader>
+          <RegisterCardFacts facts={[orderYarnLabel(row), fmtDay(row.date)]} />
+          {canEdit && <RegisterCardActions>{menu(row)}</RegisterCardActions>}
+        </>
+      );
+    },
+    [canEdit, link, menu],
+  );
 
   const listHeader = (
     <RegisterServerStart
@@ -1039,613 +646,280 @@ export function OrdersPage() {
     </>
   ) : undefined;
 
-  return (
-    <>
-      <WorkLayerStack
-        suppressFocus={suppressLayerFocus}
-        layers={layers.map((layer, index) => {
-          const visible = index === layers.length - 1;
-          const back = () => closeLayers(index);
-          if (layer.kind === "settings")
-            return {
-              key: `settings-${index}`,
-              content: (
-                <>
-                  {!companyId && error ? (
-                    <WorkPage
-                      id="order-settings-error"
-                      width="form"
-                      title="Order settings"
-                      onBack={back}
-                    >
-                      <ScreenNotice
-                        tone="error"
-                        action={
-                          <Button variant="outline" size="sm" onClick={refresh}>
-                            Try again
-                          </Button>
-                        }
-                      >
-                        {error}
-                      </ScreenNotice>
-                    </WorkPage>
-                  ) : !companyId ? (
-                    <OrderSettingsSkeleton onBack={back} />
-                  ) : (
-                    <LazyLoadBoundary
-                      fallback={
-                        <WorkPage
-                          id="order-settings-error"
-                          width="form"
-                          title="Order settings"
-                          onBack={back}
-                        >
-                          <ScreenNotice
-                            tone="error"
-                            action={
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={back}
-                              >
-                                Close
-                              </Button>
-                            }
-                          >
-                            This page could not load. Close it and try again.
-                          </ScreenNotice>
-                        </WorkPage>
-                      }
-                    >
-                      <Suspense
-                        fallback={<OrderSettingsSkeleton onBack={back} />}
-                      >
-                        <OrderSettingsPage
-                          companyId={companyId}
-                          onBack={back}
-                        />
-                      </Suspense>
-                    </LazyLoadBoundary>
-                  )}
-                </>
-              ),
-            };
-          if (layer.kind === "new")
-            return {
-              key: `new-${index}`,
-              content: (
-                <>
-                  {!companyId && error ? (
-                    <WorkPage id="order-error" title="New order" onBack={back}>
-                      <ScreenNotice
-                        tone="error"
-                        action={
-                          <Button variant="outline" size="sm" onClick={refresh}>
-                            Try again
-                          </Button>
-                        }
-                      >
-                        {error}
-                      </ScreenNotice>
-                    </WorkPage>
-                  ) : !companyId ? (
-                    <FormLayerSkeleton
-                      form="order"
-                      title="New order"
-                      onBack={back}
-                    />
-                  ) : (
-                    <LazyLoadBoundary
-                      fallback={
-                        <WorkPage
-                          id="order-form-error"
-                          width="wide"
-                          title="New order"
-                          onBack={back}
-                        >
-                          <ScreenNotice
-                            tone="error"
-                            action={
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={back}
-                              >
-                                Close
-                              </Button>
-                            }
-                          >
-                            This page could not load. Close it and try again.
-                          </ScreenNotice>
-                        </WorkPage>
-                      }
-                    >
-                      <Suspense
-                        fallback={
-                          <FormLayerSkeleton
-                            form="order"
-                            title="New order"
-                            onBack={back}
-                          />
-                        }
-                      >
-                        <OrderForm
-                          companyId={companyId}
-                          order={null}
-                          onBack={back}
-                          onSaved={saved}
-                        />
-                      </Suspense>
-                    </LazyLoadBoundary>
-                  )}
-                </>
-              ),
-            };
-          const detail = detailById.get(layer.id);
-          const detailData = detail?.data;
-          const record =
-            detailData?.companyId === companyId ? detailData : undefined;
-          const named = record ?? rows.find((row) => row.id === layer.id);
-          let cachedRowMatch: { orderNo: string; partyName: string } | null =
-            null;
-          if (!named && accountId && companyId) {
-            const rowEntries = appQueryClient.getQueriesData<{
-              pages?: { rows: OrderRowItem[] }[];
-            }>({ queryKey: ["orders", accountId, companyId, "rows"] });
-            for (const [, data] of rowEntries) {
-              for (const page of data?.pages ?? []) {
-                const match = page.rows.find((item) => item.id === layer.id);
-                if (match) {
-                  cachedRowMatch = {
-                    orderNo: match.orderNo,
-                    partyName: match.partyName,
-                  };
-                  break;
-                }
-              }
-              if (cachedRowMatch) break;
-            }
+  const layerContent = (layer: Layer, index: number): ReactNode => {
+    const back = () => closeLayers(index);
+    if (!companyId && error)
+      return (
+        <WorkLayerError
+          title={
+            layer.kind === "settings"
+              ? "Order settings"
+              : layer.kind === "new"
+                ? "New order"
+                : "Order"
           }
-          const orderNoLabel = named ? named.orderNo : cachedRowMatch?.orderNo;
-          const rowTitle = named
-            ? slashTitle(named.orderNo, named.partyName)
-            : cachedRowMatch
-              ? slashTitle(cachedRowMatch.orderNo, cachedRowMatch.partyName)
-              : undefined;
-          const editTitle = orderNoLabel
-            ? slashTitle(orderNoLabel, "Edit")
-            : undefined;
-          const recordFailure = detail?.error
-            ? orderLoadFailure(detail.error)
-            : null;
-          const recordMissing = recordFailure?.kind === "missing";
-          const recordError =
-            recordFailure?.kind === "error" ? recordFailure.message : null;
-          return {
-            key: `${layer.kind}-${layer.id}-${index}`,
-            content: (
-              <>
-                {!companyId && error && visible ? (
-                  <WorkPage id="order-error" title="Order" onBack={back}>
-                    <ScreenNotice
-                      tone="error"
-                      action={
-                        <Button variant="outline" size="sm" onClick={refresh}>
-                          Try again
-                        </Button>
-                      }
-                    >
-                      {error}
-                    </ScreenNotice>
-                  </WorkPage>
-                ) : recordMissing && visible ? (
-                  <LazyLoadBoundary
-                    fallback={
-                      <WorkPage
-                        id="order-error"
-                        width="compact"
-                        title="Order"
-                        onBack={back}
-                      >
-                        <ScreenNotice
-                          tone="error"
-                          action={
-                            <Button variant="outline" size="sm" onClick={back}>
-                              Close
-                            </Button>
-                          }
-                        >
-                          This page could not load. Close it and try again.
-                        </ScreenNotice>
-                      </WorkPage>
-                    }
-                  >
-                    <Suspense
-                      fallback={
-                        <WorkLayerSkeleton
-                          width="compact"
-                          title="Order"
-                          onBack={back}
-                        />
-                      }
-                    >
-                      <OrderNotAvailablePage onBack={back} />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                ) : recordError && visible ? (
-                  <WorkPage id="order-error" title="Order" onBack={back}>
-                    <ScreenNotice
-                      tone="error"
-                      action={
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => void detail?.refetch()}
-                        >
-                          Try again
-                        </Button>
-                      }
-                    >
-                      {recordError}
-                    </ScreenNotice>
-                  </WorkPage>
-                ) : !record || !companyId ? (
-                  layer.kind === "detail" ? (
-                    wide ? (
-                      <OrderDetailsWindowSkeleton title={rowTitle} />
-                    ) : (
-                      <OrderDetailsPhoneSkeleton
-                        title={rowTitle}
-                        onBack={back}
-                      />
-                    )
-                  ) : (
-                    <FormLayerSkeleton
-                      form="order"
-                      title={editTitle}
-                      editing
-                      onBack={back}
-                    />
-                  )
-                ) : layer.kind === "detail" ? (
-                  <LazyLoadBoundary
-                    fallback={
-                      <WorkPage
-                        id="order-error"
-                        width="compact"
-                        title="Order"
-                        onBack={back}
-                      >
-                        <ScreenNotice
-                          tone="error"
-                          action={
-                            <Button variant="outline" size="sm" onClick={back}>
-                              Close
-                            </Button>
-                          }
-                        >
-                          This page could not load. Close it and try again.
-                        </ScreenNotice>
-                      </WorkPage>
-                    }
-                  >
-                    <Suspense
-                      fallback={
-                        wide ? (
-                          <OrderDetailsWindowSkeleton title={rowTitle} />
-                        ) : (
-                          <OrderDetailsPhoneSkeleton
-                            title={rowTitle}
-                            onBack={back}
-                          />
-                        )
-                      }
-                    >
-                      <OrderDetailsPage
-                        order={record}
-                        onBack={back}
-                        onEdit={() =>
-                          appendLayer({ kind: "edit", id: layer.id })
-                        }
-                        onUpdated={(order) => {
-                          cacheOrder(order);
-                          refresh();
-                        }}
-                        initialReasonDraft={
-                          reasonDraft?.orderId === record.id
-                            ? reasonDraft
-                            : null
-                        }
-                        onConsumeReasonDraft={consumeReasonDraft}
-                        onUndoCompleted={undoCompletedOrder}
-                        onOpenReason={openCompletionReason}
-                        onDeleted={() => {
-                          recoverRowFocus(layer.id);
-                          appQueryClient.removeQueries({
-                            queryKey: orderDetailQuery(
-                              accountId,
-                              companyId,
-                              layer.id,
-                            ).queryKey,
-                          });
-                          closeLayers(0);
-                          refresh();
-                        }}
-                        onReload={async () => {
-                          await detail?.refetch();
-                        }}
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                ) : (
-                  <LazyLoadBoundary
-                    fallback={
-                      <WorkPage
-                        id="order-error"
-                        width="form"
-                        title="Order"
-                        onBack={back}
-                      >
-                        <ScreenNotice
-                          tone="error"
-                          action={
-                            <Button variant="outline" size="sm" onClick={back}>
-                              Close
-                            </Button>
-                          }
-                        >
-                          This page could not load. Close it and try again.
-                        </ScreenNotice>
-                      </WorkPage>
-                    }
-                  >
-                    <Suspense
-                      fallback={
-                        <FormLayerSkeleton
-                          form="order"
-                          title={editTitle}
-                          editing
-                          onBack={back}
-                        />
-                      }
-                    >
-                      <OrderForm
-                        companyId={companyId}
-                        order={record}
-                        onBack={back}
-                        onReloaded={cacheOrder}
-                        onSaved={saved}
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                )}
-              </>
-            ),
-          };
-        })}
-      >
-        <PageLayout>
-          <PageHeader
-            title="Orders"
-            action={wide && companyId ? undefined : orderActions}
+          width="form"
+          message={error}
+          onBack={back}
+          onRetry={refresh}
+        />
+      );
+    if (layer.kind === "settings") {
+      const skeleton = <OrderSettingsSkeleton onBack={back} />;
+      if (!companyId) return skeleton;
+      return (
+        <LazyWorkLayer
+          title="Order settings"
+          width="form"
+          skeleton={skeleton}
+          onBack={back}
+        >
+          <OrderSettingsPage companyId={companyId} onBack={back} />
+        </LazyWorkLayer>
+      );
+    }
+    if (layer.kind === "new") {
+      const skeleton = (
+        <FormLayerSkeleton form="order" title="New order" onBack={back} />
+      );
+      if (!companyId) return skeleton;
+      return (
+        <LazyWorkLayer
+          title="New order"
+          width="form"
+          skeleton={skeleton}
+          onBack={back}
+        >
+          <OrderForm
+            companyId={companyId}
+            order={null}
+            onBack={back}
+            onSaved={saved}
           />
-          {companiesLoaded && companies.length === 0 ? (
-            <RegisterCard>
-              <Empty className="register-empty">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <Building2 aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle>Add a company first</EmptyTitle>
-                  {!manager && (
-                    <EmptyDescription>
-                      An admin needs to add a company.
-                    </EmptyDescription>
-                  )}
-                </EmptyHeader>
-                {manager && (
-                  <EmptyContent>
-                    <Button
-                      nativeButton={false}
-                      render={<Link to="/masters?list=company" />}
-                    >
-                      Add company
-                    </Button>
-                  </EmptyContent>
-                )}
-              </Empty>
-            </RegisterCard>
-          ) : !companyId ? (
-            companiesLoaded ? (
-              <ScreenNotice tone="info">Choose a company first.</ScreenNotice>
-            ) : (
-              <OrdersListSkeleton
-                lines={compactDesktop}
-                showActions={canEdit}
+        </LazyWorkLayer>
+      );
+    }
+    const detail = detailById.get(layer.id);
+    const record =
+      detail?.data?.companyId === companyId ? detail?.data : undefined;
+    const named =
+      record ??
+      rows.find((row) => row.id === layer.id) ??
+      boardOrder(accountId, companyId, layer.id);
+    const viewTitle = named && slashTitle(named.orderNo, named.partyName);
+    const editTitle = named && slashTitle(named.orderNo, "Edit");
+    const DetailsSkeleton = wide
+      ? OrderDetailsWindowSkeleton
+      : OrderDetailsPhoneSkeleton;
+    const skeleton =
+      layer.kind === "detail" ? (
+        <DetailsSkeleton title={viewTitle} onBack={back} />
+      ) : (
+        <FormLayerSkeleton
+          form="order"
+          title={editTitle}
+          editing
+          onBack={back}
+        />
+      );
+    const failure = detail?.error ? orderLoadFailure(detail.error) : null;
+    if (failure?.kind === "error")
+      return (
+        <WorkLayerError
+          title={viewTitle ?? "Order"}
+          message={failure.message}
+          onBack={back}
+          onRetry={() => void detail?.refetch()}
+        />
+      );
+    if (!failure && (!record || !companyId)) return skeleton;
+    return (
+      <LazyWorkLayer
+        title={(layer.kind === "detail" ? viewTitle : editTitle) ?? "Order"}
+        width={layer.kind === "detail" ? "compact" : "form"}
+        skeleton={skeleton}
+        onBack={back}
+      >
+        {failure || !record || !companyId ? (
+          <OrderNotAvailablePage onBack={back} />
+        ) : layer.kind === "detail" ? (
+          <OrderDetailsPage
+            order={record}
+            onBack={back}
+            onEdit={() => appendLayer({ kind: "edit", id: layer.id })}
+            onUpdated={(order) => {
+              cacheOrder(order);
+              refresh();
+            }}
+            onStatus={changeStatus}
+            statusBusy={orderStatus.busy}
+            addingReason={reasonId === record.id}
+            onReasonOpened={reasonOpened}
+            onDeleted={() => {
+              recoverRowFocus(layer.id);
+              appQueryClient.removeQueries({
+                queryKey: orderDetailQuery(accountId, companyId, layer.id)
+                  .queryKey,
+              });
+              closeLayers(0);
+              refresh();
+            }}
+            onReload={async () => {
+              await detail?.refetch();
+            }}
+          />
+        ) : (
+          <OrderForm
+            companyId={companyId}
+            order={record}
+            onBack={back}
+            onReloaded={cacheOrder}
+            onSaved={saved}
+          />
+        )}
+      </LazyWorkLayer>
+    );
+  };
+
+  return (
+    <WorkLayerStack
+      suppressFocus={hasPendingRowFocus}
+      layers={layers.map((layer, index) => ({
+        key: `${layer.kind}-${"id" in layer ? `${layer.id}-` : ""}${index}`,
+        content: layerContent(layer, index),
+      }))}
+    >
+      <PageLayout>
+        <PageHeader
+          title="Orders"
+          action={wide && companyId ? undefined : orderActions}
+        />
+        {!companyId ? (
+          <CompanyNeeded />
+        ) : (
+          <>
+            {error && firstPage && (
+              <LoadErrorNotice
+                message={error}
+                busy={register.isFetching}
+                onRetry={refresh}
               />
-            )
-          ) : (
-            <>
-              {error && firstPage && (
-                <ScreenNotice
-                  tone="error"
-                  action={
-                    <Button variant="outline" size="sm" onClick={refresh}>
-                      Try again
-                    </Button>
-                  }
-                >
-                  {error}
-                </ScreenNotice>
-              )}
-              <section ref={registerSectionRef} className="register-section">
-                <RegisterToolbar
-                  loading={!firstPage && !error}
-                  knownCount={
-                    hasFilterCriteria ? undefined : chipCounts?.[status]
-                  }
-                  error={Boolean(error && !firstPage)}
-                  srOnlyTitle
-                  title="Orders"
-                  count={
-                    firstPage ? firstPage.summary.totalMatching : undefined
-                  }
-                  total={
-                    firstPage
-                      ? (statusTotal ??
-                        (hasFilterCriteria
-                          ? undefined
-                          : firstPage.summary.totalMatching))
-                      : undefined
-                  }
-                  search={search}
-                  onSearchChange={setSearch}
-                  searchLabel="Search orders"
-                  placeholder="Search orders"
-                  sort={sort}
-                  sortOptions={sortOptions}
-                  onSortChange={setSort}
-                  filters={filters}
-                  onClearFilters={clearFilters}
-                  onClearAll={clear}
-                  range={{
-                    label: "Order date",
-                    value: range,
-                    onChange: setRange,
-                  }}
-                  actions={wide ? orderActions : undefined}
-                  noun={ORDER_NOUN}
-                  lead={
-                    <div
-                      ref={chipsRef}
-                      className="section-chips register-section-chips"
-                      role="group"
-                      aria-label="Order sections"
-                    >
-                      {ORDER_STATUS_DEFS.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="section-chip"
-                          aria-pressed={status === item.id}
-                          onClick={() => setStatus(item.id)}
-                        >
-                          <span>{item.label}</span>
-                          <ChipCount value={chipCounts?.[item.id]} />
-                        </button>
-                      ))}
-                    </div>
-                  }
-                >
-                  <RegisterFilterField
-                    label="Party"
-                    value={party}
-                    options={partyOptions}
-                    onChange={setParty}
+            )}
+            <section ref={registerSectionRef} className="register-section">
+              <RegisterToolbar
+                loading={!firstPage && !error}
+                knownCount={
+                  hasFilterCriteria
+                    ? undefined
+                    : counts?.latest[`${status}Count`]
+                }
+                error={Boolean(error && !firstPage)}
+                title="Orders"
+                count={firstPage?.summary.totalMatching}
+                total={
+                  hasFilterCriteria
+                    ? counts?.unfiltered?.[`${status}Count`]
+                    : firstPage?.summary.totalMatching
+                }
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel="Search orders"
+                placeholder="Search orders"
+                sort={sort}
+                sortOptions={sortOptions}
+                onSortChange={setSort}
+                filters={filters}
+                onClearFilters={clearFilters}
+                onClearAll={clear}
+                range={{
+                  label: "Order date",
+                  value: range,
+                  onChange: setRange,
+                }}
+                actions={wide ? orderActions : undefined}
+                noun={ORDER_NOUN}
+                lead={
+                  <SectionChips
+                    label="Order sections"
+                    chips={chips}
+                    value={status}
+                    onChange={setSavedStatus}
                   />
-                  <RegisterFilterField
-                    label="Denier"
-                    value={denier}
-                    options={denierOptions}
-                    onChange={setDenier}
-                  />
-                </RegisterToolbar>
+                }
+              >
+                <RegisterFilterField
+                  label="Party"
+                  value={party}
+                  options={partyOptions}
+                  onChange={setParty}
+                />
+                <RegisterFilterField
+                  label="Denier"
+                  value={denier}
+                  options={denierOptions}
+                  onChange={setDenier}
+                />
+              </RegisterToolbar>
+              <RegisterCard>
                 {error && !firstPage ? (
-                  <RegisterCard>
-                    <div className="m-3 md:m-4">
-                      <ScreenNotice
-                        tone="error"
-                        action={
-                          <Button variant="outline" size="sm" onClick={refresh}>
-                            Try again
-                          </Button>
-                        }
-                      >
-                        {error}
-                      </ScreenNotice>
-                    </div>
-                  </RegisterCard>
+                  <RegisterError
+                    message={error}
+                    busy={register.isFetching}
+                    onRetry={refresh}
+                  />
                 ) : !firstPage ? (
-                  <OrdersListSkeleton
-                    lines={compactDesktop}
-                    showActions={canEdit}
+                  <RegisterRowsSkeleton
+                    kind={canEdit ? "orders" : "ordersReadOnly"}
+                    list="Orders"
+                    label="Loading orders…"
                   />
                 ) : rows.length === 0 ? (
-                  <RegisterCard>
-                    {filters.length || days || search ? (
-                      <RegisterNoMatches onClear={clear} />
-                    ) : (
-                      <Empty className="register-empty">
-                        <EmptyHeader>
-                          <EmptyMedia variant="icon">
-                            <ClipboardList aria-hidden />
-                          </EmptyMedia>
-                          <EmptyTitle>
-                            {totalAllStatuses === 0
-                              ? "No orders yet"
-                              : STATUS_EMPTY[status]}
-                          </EmptyTitle>
-                        </EmptyHeader>
-                      </Empty>
-                    )}
-                  </RegisterCard>
+                  hasFilterCriteria ? (
+                    <RegisterNoMatches onClear={clear} />
+                  ) : (
+                    <RegisterEmpty
+                      icon={ClipboardList}
+                      title={
+                        noOrders
+                          ? "No orders yet"
+                          : (STATUSES.find(({ id }) => id === status)?.empty ??
+                            "")
+                      }
+                    />
+                  )
                 ) : (
                   <>
                     {listHeader}
-                    {!compactDesktop ? (
-                      <OrdersCardList
+                    {phone ? (
+                      <RegisterCardList
                         rows={rows}
                         windowKey={windowKey}
-                        link={link}
-                        open={open}
-                        showActions={canEdit}
-                        actionsFor={actionsFor}
+                        list="Orders"
+                        label="Orders"
+                        estimate={72}
+                        render={renderCard}
                         footer={footer}
                       />
                     ) : (
-                      <OrdersTableList
+                      <RegisterTableList
                         rows={rows}
                         windowKey={windowKey}
-                        link={link}
-                        open={open}
-                        showActions={canEdit}
-                        actionsFor={actionsFor}
+                        list="Orders"
+                        label="Orders"
+                        kind={canEdit ? "orders" : "ordersReadOnly"}
+                        head={canEdit ? TABLE_HEAD_ACTIONS : TABLE_HEAD}
+                        render={renderRow}
                         footer={footer}
                       />
                     )}
                   </>
                 )}
-              </section>
-            </>
-          )}
-          {dialog}
-          {phone ? (
-            <FieldActionSheet
-              open={statusPickerOrder !== null}
-              onOpenChange={(next) => {
-                if (!next) setStatusPickerOrder(null);
-              }}
-              title={statusPickerTitle}
-            >
-              {statusPickerOptions}
-            </FieldActionSheet>
-          ) : (
-            <Dialog
-              open={statusPickerOrder !== null}
-              onOpenChange={(next) => {
-                if (!next) setStatusPickerOrder(null);
-              }}
-            >
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>{statusPickerTitle}</DialogTitle>
-                </DialogHeader>
-                {statusPickerOptions}
-              </DialogContent>
-            </Dialog>
-          )}
-        </PageLayout>
-      </WorkLayerStack>
-    </>
+              </RegisterCard>
+            </section>
+          </>
+        )}
+        {orderStatus.dialog}
+      </PageLayout>
+    </WorkLayerStack>
   );
 }

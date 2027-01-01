@@ -90,392 +90,13 @@
   }
 }
 
+/* Off under forced colors, a raised device contrast and print. */
 @supports (animation-timeline: scroll()) {
-  /* ── 1a. Masked vertical scrollers (no border, radius, fill or sticky) ── */
-  /* Keep each selector at its own specificity (0,1,0) via a plain list (never
+  @media screen and (forced-colors: none) and (not (prefers-contrast: more)) {
+    /* ── 1a. Masked vertical scrollers (no border, radius, fill or sticky) ── */
+    /* Keep each selector at its own specificity (0,1,0) via a plain list (never
      combining a high-specificity rule inside `:is()`) so it outranks the
      universal reduced-motion reset while `:root` overrides still win. */
-  .shell-navigation,
-  .shell-drawer-scroll,
-  .settings-dialog-navigation,
-  .ui-popup-scroll,
-  .ui-dialog:not(.settings-dialog, .page-launcher) > .ui-dialog-body,
-  .ui-form-sheet-choice-scroll,
-  .ui-field-sheet-scroll,
-  .row-sheet-body,
-  .master-dialog-body,
-  .device-approval-body,
-  .device-popup-body,
-  .jw-return-body,
-  .draft-pick-list,
-  .choice-options:not(.page-launcher .choice-options),
-  .page-launcher .search-results-pane,
-  .phone-search-results,
-  .calculator-history-list,
-  .calculator-page-stage,
-  .calculator-dock .calculator-surface,
-  .home-lane-scroll,
-  .toast-stack[data-expanded="true"] {
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      var(--scroll-fade-a1) calc(var(--scroll-fade-start) * 0.28),
-      var(--scroll-fade-a2) calc(var(--scroll-fade-start) * 0.64),
-      black var(--scroll-fade-start),
-      black calc(100% - var(--scroll-fade-end)),
-      var(--scroll-fade-a2) calc(100% - var(--scroll-fade-end) * 0.64),
-      var(--scroll-fade-a1) calc(100% - var(--scroll-fade-end) * 0.28),
-      transparent 100%
-    );
-    mask-repeat: no-repeat;
-    mask-size: 100% 100%;
-    animation-name: scroll-fade-y-start, scroll-fade-y-end !important;
-    animation-duration: auto, auto !important;
-    animation-timing-function: linear, linear !important;
-    animation-fill-mode: both, both !important;
-    animation-timeline: scroll(self block), scroll(self block) !important;
-    animation-range:
-      0px var(--scroll-fade-travel),
-      calc(100% - var(--scroll-fade-travel)) 100% !important;
-    scroll-padding-top: var(--scroll-fade-y);
-    scroll-padding-bottom: var(--scroll-fade-y);
-  }
-
-  /* Keep keyboard room on sheets whose existing scroll padding grows with the
-     on-screen keyboard, and keep `:root` specificity ahead of lazy chunks. */
-  :root
-    :is(
-      .ui-field-sheet-scroll,
-      .ui-form-sheet-choice-scroll,
-      .master-dialog-body
-    ) {
-    scroll-padding-bottom: max(
-      var(--scroll-fade-y),
-      var(--sheet-keyboard-pad, 0px)
-    );
-  }
-  :root .row-sheet-body {
-    scroll-padding-top: max(var(--scroll-fade-y), var(--space-grid));
-    scroll-padding-bottom: max(
-      var(--scroll-fade-y),
-      calc(var(--space-grid) + var(--sheet-keyboard-pad, 0px))
-    );
-  }
-  :root .toast-stack[data-expanded="true"] {
-    scroll-padding-top: max(var(--scroll-fade-y), var(--toast-bleed));
-    scroll-padding-bottom: max(var(--scroll-fade-y), var(--toast-bleed));
-  }
-
-  /* ── 1b. Masked horizontal scrollers (no border, radius, fill or sticky) ─ */
-  .work-tab-list:not([data-drag-unclipped="true"]),
-  .section-chips,
-  .register-status-line,
-  .work-page-actions[data-placement="header"],
-  .calculator-expression,
-  .calculator-readout {
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      var(--scroll-fade-a1) calc(var(--scroll-fade-start) * 0.28),
-      var(--scroll-fade-a2) calc(var(--scroll-fade-start) * 0.64),
-      black var(--scroll-fade-start),
-      black calc(100% - var(--scroll-fade-end)),
-      var(--scroll-fade-a2) calc(100% - var(--scroll-fade-end) * 0.64),
-      var(--scroll-fade-a1) calc(100% - var(--scroll-fade-end) * 0.28),
-      transparent 100%
-    );
-    mask-repeat: no-repeat;
-    mask-size: 100% 100%;
-    animation-name: scroll-fade-x-start, scroll-fade-x-end !important;
-    animation-duration: auto, auto !important;
-    animation-timing-function: linear, linear !important;
-    animation-fill-mode: both, both !important;
-    animation-timeline: scroll(self inline), scroll(self inline) !important;
-    animation-range:
-      0px var(--scroll-fade-travel),
-      calc(100% - var(--scroll-fade-travel)) 100% !important;
-    scroll-padding-inline: var(--scroll-fade-x);
-  }
-
-  :root .section-chips,
-  :root .section-chips.register-section-chips {
-    scroll-padding-inline: max(var(--scroll-fade-x), var(--gutter));
-  }
-
-  /* A wide chip row wraps and never scrolls, so it has nothing to fade, and a
-     mask would cut the focus ring off at the row's own edge. */
-  @media (width >= 768px) {
-    .section-chips.register-section-chips {
-      mask-image: none;
-    }
-  }
-
-  /* ── 2. Sticky opacity overlays on main page and settings scrollers ───── */
-  :root .shell-scroll:not(.shell-tab-pane-whatsapp) {
-    --scroll-fade-surface: var(--background);
-    scroll-padding-top: max(var(--scroll-fade-y), var(--work-heading-h, 0px));
-    scroll-padding-bottom: max(
-      var(--scroll-fade-y),
-      var(--safe-area-inset-bottom)
-    );
-  }
-
-  @media (width < 768px) {
-    :root .shell-scroll {
-      scroll-padding-top: max(var(--scroll-fade-y), var(--space-inline));
-      scroll-padding-bottom: max(
-        var(--scroll-fade-y),
-        calc(
-          max(var(--space-7), var(--safe-area-inset-bottom)) +
-            var(--keyboard-inset, 0px)
-        )
-      );
-    }
-    :root .app-shell-col[data-filter-action="true"] > .shell-scroll {
-      scroll-padding-bottom: max(
-        var(--scroll-fade-y),
-        var(--shell-float-clearance)
-      );
-    }
-    :root
-      .app-shell-col:is([data-page-action="true"], [data-register="true"])
-      > .shell-scroll {
-      scroll-padding-bottom: max(
-        var(--scroll-fade-y),
-        var(--shell-fab-clearance)
-      );
-    }
-    :root .app-shell-col[data-work-actions="true"] > .shell-scroll {
-      scroll-padding-bottom: max(
-        var(--scroll-fade-y),
-        calc(
-          var(--control-h) * 2 + var(--surface-padding) * 2 +
-            var(--space-grid) + var(--safe-area-inset-bottom) +
-            var(--keyboard-inset, 0px)
-        )
-      );
-    }
-    /* A phone work page's opaque sticky save bar owns the bottom edge. */
-    .app-shell-col[data-work-actions="true"] > .shell-scroll::after {
-      display: none;
-    }
-  }
-
-  .shell-scroll:not(.shell-tab-pane-whatsapp)::before,
-  .shell-scroll:not(.shell-tab-pane-whatsapp)::after,
-  .settings-dialog-pane::before,
-  .settings-dialog-pane::after {
-    content: "";
-    position: sticky;
-    z-index: calc(var(--z-sticky) - 1);
-    display: block;
-    flex-shrink: 0;
-    height: var(--scroll-fade-y);
-    contain: strict;
-    will-change: opacity;
-    pointer-events: none;
-    opacity: 0;
-    animation-duration: auto !important;
-    animation-timing-function: linear !important;
-    animation-fill-mode: both !important;
-    animation-timeline: scroll(nearest block) !important;
-  }
-
-  .shell-scroll:not(.shell-tab-pane-whatsapp)::before,
-  .settings-dialog-pane::before {
-    background: linear-gradient(
-      to bottom,
-      var(--scroll-fade-surface) 0%,
-      color-mix(in srgb, var(--scroll-fade-surface) 62%, transparent) 36%,
-      color-mix(in srgb, var(--scroll-fade-surface) 22%, transparent) 72%,
-      transparent 100%
-    );
-    animation-name: scroll-fade-in !important;
-    animation-range: 0px var(--scroll-fade-travel) !important;
-  }
-
-  .shell-scroll:not(.shell-tab-pane-whatsapp)::after,
-  .settings-dialog-pane::after {
-    background: linear-gradient(
-      to top,
-      var(--scroll-fade-surface) 0%,
-      color-mix(in srgb, var(--scroll-fade-surface) 62%, transparent) 36%,
-      color-mix(in srgb, var(--scroll-fade-surface) 22%, transparent) 72%,
-      transparent 100%
-    );
-    animation-name: scroll-fade-out !important;
-    animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
-  }
-
-  .shell-scroll:not(.shell-tab-pane-whatsapp)::before {
-    top: var(--work-heading-h, 0px);
-    margin-bottom: calc(-1 * var(--scroll-fade-y));
-  }
-
-  .shell-scroll:not(.shell-tab-pane-whatsapp)::after {
-    bottom: 0;
-    margin-top: calc(-1 * var(--scroll-fade-y));
-  }
-
-  /* A wide register pins its table header to the page's top edge, so the table
-     sits above the top strip and its header stays sharp. The bottom strip keeps
-     its place over the rows. */
-  @media (width >= 768px) {
-    .shell-scroll:not(.shell-tab-pane-whatsapp)::before {
-      z-index: var(--z-base);
-    }
-    .shell-scroll .register-table-frame {
-      z-index: calc(var(--z-base) + 1);
-    }
-  }
-
-  /* Settings and Order details panes sit on `--background` with
-     inner padding, so the sticky strips pull out to the pane edges with zero
-     added height or scroll range. */
-  .settings-dialog-pane {
-    --scroll-fade-surface: var(--background);
-    --scroll-fade-pane-pb: calc(var(--overlay-padding) + var(--space-8));
-    scroll-padding-top: var(--scroll-fade-y);
-    scroll-padding-bottom: max(var(--scroll-fade-y), var(--overlay-padding));
-  }
-
-  .settings-dialog-pane::before {
-    top: calc(-1 * var(--overlay-padding));
-    margin-top: calc(-1 * var(--overlay-padding));
-    margin-inline: calc(-1 * var(--overlay-padding));
-    margin-bottom: calc(var(--overlay-padding) - var(--scroll-fade-y));
-  }
-
-  .settings-dialog-pane::after {
-    bottom: calc(-1 * var(--scroll-fade-pane-pb));
-    margin-inline: calc(-1 * var(--overlay-padding));
-    margin-top: calc(var(--scroll-fade-pane-pb) - var(--scroll-fade-y));
-    margin-bottom: calc(-1 * var(--scroll-fade-pane-pb));
-  }
-
-  /* ── 3. Wide-table frame overlays (beside pinned columns, zero per-cell) ── */
-  .register-table-frame {
-    position: relative;
-    min-width: 0;
-    container: register-table-frame / inline-size;
-    timeline-scope: --register-table-x;
-  }
-
-  .register-table-frame > .register-table-scroll {
-    scroll-timeline: --register-table-x inline;
-  }
-
-  .entry-table-frame {
-    --entry-actions-w: calc(
-      var(--control-h-sm) + var(--space-2) * 2 + var(--border-w)
-    );
-    position: relative;
-    min-width: 0;
-    max-width: 100%;
-    timeline-scope: --entry-table-x;
-  }
-
-  .entry-table-frame:has(
-    .entry-table[data-actions="none"],
-    .entry-table.br-saved-table
-  ) {
-    --entry-actions-w: 0px;
-  }
-
-  .entry-table-frame > .entry-table-wrap {
-    scroll-timeline: --entry-table-x inline;
-  }
-
-  :is(.register-table-frame, .entry-table-frame)::before,
-  :is(.register-table-frame, .entry-table-frame)::after {
-    content: "";
-    position: absolute;
-    z-index: var(--z-base);
-    top: var(--border-w);
-    bottom: calc(var(--border-w) + 6px);
-    width: var(--scroll-fade-x);
-    pointer-events: none;
-    opacity: 0;
-    animation-duration: auto !important;
-    animation-timing-function: linear !important;
-    animation-fill-mode: both !important;
-  }
-
-  /* Match the table header tint and body fill with one overlay per side so
-     there is no seam where header cells travel past the edge. */
-  :is(.register-table-frame, .entry-table-frame)::before,
-  :is(.register-table-frame, .entry-table-frame)::after {
-    background: linear-gradient(
-      to bottom,
-      var(--table-head-surface) 0 var(--table-head-h),
-      var(--card) var(--table-head-h)
-    );
-  }
-  :is(.register-table-frame, .entry-table-frame)::before {
-    mask-image: linear-gradient(
-      to right,
-      black 0%,
-      var(--scroll-fade-a2) 36%,
-      var(--scroll-fade-a1) 72%,
-      transparent 100%
-    );
-  }
-
-  :is(.register-table-frame, .entry-table-frame)::after {
-    mask-image: linear-gradient(
-      to left,
-      black 0%,
-      var(--scroll-fade-a2) 36%,
-      var(--scroll-fade-a1) 72%,
-      transparent 100%
-    );
-  }
-
-  .register-table-frame::before,
-  .register-table-frame::after {
-    top: 0;
-    bottom: 6px;
-  }
-
-  .register-table-frame::before {
-    inset-inline-start: var(--register-identity-w, 0px);
-    animation-name: scroll-fade-in !important;
-    animation-timeline: --register-table-x !important;
-    animation-range: 0px var(--scroll-fade-travel) !important;
-  }
-
-  /* Below 40rem the identity column unpins, so the leading fade starts at 0. */
-  @container register-table-frame (width < 40rem) {
-    .register-table-frame::before {
-      inset-inline-start: 0;
-    }
-  }
-
-  .register-table-frame::after {
-    inset-inline-end: var(--register-actions-w, 0px);
-    animation-name: scroll-fade-out !important;
-    animation-timeline: --register-table-x !important;
-    animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
-  }
-
-  .entry-table-frame::before {
-    inset-inline-start: var(--border-w);
-    animation-name: scroll-fade-in !important;
-    animation-timeline: --entry-table-x !important;
-    animation-range: 0px var(--scroll-fade-travel) !important;
-  }
-
-  .entry-table-frame::after {
-    inset-inline-end: calc(var(--border-w) + var(--entry-actions-w));
-    animation-name: scroll-fade-out !important;
-    animation-timeline: --entry-table-x !important;
-    animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
-  }
-}
-
-/* ── Off under contrast modes, forced colors and print ──────────────────── */
-@media (forced-colors: active), (prefers-contrast: more), print {
-  :is(
     .shell-navigation,
     .shell-drawer-scroll,
     .settings-dialog-navigation,
@@ -496,35 +117,329 @@
     .calculator-page-stage,
     .calculator-dock .calculator-surface,
     .home-lane-scroll,
-    .toast-stack[data-expanded="true"],
-    .work-tab-list,
+    .toast-stack[data-expanded="true"] {
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        var(--scroll-fade-a1) calc(var(--scroll-fade-start) * 0.28),
+        var(--scroll-fade-a2) calc(var(--scroll-fade-start) * 0.64),
+        black var(--scroll-fade-start),
+        black calc(100% - var(--scroll-fade-end)),
+        var(--scroll-fade-a2) calc(100% - var(--scroll-fade-end) * 0.64),
+        var(--scroll-fade-a1) calc(100% - var(--scroll-fade-end) * 0.28),
+        transparent 100%
+      );
+      mask-repeat: no-repeat;
+      mask-size: 100% 100%;
+      animation-name: scroll-fade-y-start, scroll-fade-y-end !important;
+      animation-duration: auto, auto !important;
+      animation-timing-function: linear, linear !important;
+      animation-fill-mode: both, both !important;
+      animation-timeline: scroll(self block), scroll(self block) !important;
+      animation-range:
+        0px var(--scroll-fade-travel),
+        calc(100% - var(--scroll-fade-travel)) 100% !important;
+      scroll-padding-top: var(--scroll-fade-y);
+      scroll-padding-bottom: var(--scroll-fade-y);
+    }
+
+    /* Keep keyboard room on sheets whose existing scroll padding grows with the
+     on-screen keyboard, and keep `:root` specificity ahead of lazy chunks. */
+    :root
+      :is(
+        .ui-field-sheet-scroll,
+        .ui-form-sheet-choice-scroll,
+        .master-dialog-body
+      ) {
+      scroll-padding-bottom: max(
+        var(--scroll-fade-y),
+        var(--sheet-keyboard-pad, 0px)
+      );
+    }
+    :root .row-sheet-body {
+      scroll-padding-top: max(var(--scroll-fade-y), var(--space-grid));
+      scroll-padding-bottom: max(
+        var(--scroll-fade-y),
+        calc(var(--space-grid) + var(--sheet-keyboard-pad, 0px))
+      );
+    }
+    :root .toast-stack[data-expanded="true"] {
+      scroll-padding-top: max(var(--scroll-fade-y), var(--toast-bleed));
+      scroll-padding-bottom: max(var(--scroll-fade-y), var(--toast-bleed));
+    }
+
+    /* ── 1b. Masked horizontal scrollers (no border, radius, fill or sticky) ─ */
+    .work-tab-list:not([data-drag-unclipped="true"]),
     .section-chips,
     .register-status-line,
     .work-page-actions[data-placement="header"],
     .calculator-expression,
-    .calculator-readout
-  ) {
-    mask-image: none !important;
-    animation-name: none !important;
-  }
+    .calculator-readout {
+      mask-image: linear-gradient(
+        to right,
+        transparent 0,
+        var(--scroll-fade-a1) calc(var(--scroll-fade-start) * 0.28),
+        var(--scroll-fade-a2) calc(var(--scroll-fade-start) * 0.64),
+        black var(--scroll-fade-start),
+        black calc(100% - var(--scroll-fade-end)),
+        var(--scroll-fade-a2) calc(100% - var(--scroll-fade-end) * 0.64),
+        var(--scroll-fade-a1) calc(100% - var(--scroll-fade-end) * 0.28),
+        transparent 100%
+      );
+      mask-repeat: no-repeat;
+      mask-size: 100% 100%;
+      animation-name: scroll-fade-x-start, scroll-fade-x-end !important;
+      animation-duration: auto, auto !important;
+      animation-timing-function: linear, linear !important;
+      animation-fill-mode: both, both !important;
+      animation-timeline: scroll(self inline), scroll(self inline) !important;
+      animation-range:
+        0px var(--scroll-fade-travel),
+        calc(100% - var(--scroll-fade-travel)) 100% !important;
+      scroll-padding-inline: var(--scroll-fade-x);
+    }
 
-  :is(
-    .shell-scroll:not(.shell-tab-pane-whatsapp),
-    .settings-dialog-pane,
-    .register-table-frame,
-    .entry-table-frame
-  )::before,
-  :is(
-    .shell-scroll:not(.shell-tab-pane-whatsapp),
-    .settings-dialog-pane,
-    .register-table-frame,
-    .entry-table-frame
-  )::after {
-    display: none !important;
-    animation-name: none !important;
+    :root .section-chips,
+    :root .section-chips.register-section-chips {
+      scroll-padding-inline: max(var(--scroll-fade-x), var(--gutter));
+    }
+
+    /* A wide chip row wraps and never scrolls, so it has nothing to fade, and a
+     mask would cut the focus ring off at the row's own edge. */
+    @media (width >= 768px) {
+      .section-chips.register-section-chips {
+        mask-image: none;
+      }
+    }
+
+    /* ── 2. Sticky opacity overlays on main page and settings scrollers ───── */
+    :root .shell-scroll:not(.shell-tab-pane-whatsapp) {
+      --scroll-fade-surface: var(--background);
+    }
+
+    @media (width < 768px) {
+      /* A phone work page's opaque sticky save bar owns the bottom edge. */
+      .app-shell-root[data-work-actions="true"]
+        .app-shell-col
+        > .shell-scroll::after {
+        display: none;
+      }
+    }
+
+    .shell-scroll:not(.shell-tab-pane-whatsapp)::before,
+    .shell-scroll:not(.shell-tab-pane-whatsapp)::after,
+    .settings-dialog-pane::before,
+    .settings-dialog-pane::after {
+      content: "";
+      position: sticky;
+      z-index: calc(var(--z-sticky) - 1);
+      display: block;
+      flex-shrink: 0;
+      height: var(--scroll-fade-y);
+      contain: strict;
+      will-change: opacity;
+      pointer-events: none;
+      opacity: 0;
+      animation-duration: auto !important;
+      animation-timing-function: linear !important;
+      animation-fill-mode: both !important;
+      animation-timeline: scroll(nearest block) !important;
+    }
+
+    .shell-scroll:not(.shell-tab-pane-whatsapp)::before,
+    .settings-dialog-pane::before {
+      background: linear-gradient(
+        to bottom,
+        var(--scroll-fade-surface) 0%,
+        color-mix(in srgb, var(--scroll-fade-surface) 62%, transparent) 36%,
+        color-mix(in srgb, var(--scroll-fade-surface) 22%, transparent) 72%,
+        transparent 100%
+      );
+      animation-name: scroll-fade-in !important;
+      animation-range: 0px var(--scroll-fade-travel) !important;
+    }
+
+    .shell-scroll:not(.shell-tab-pane-whatsapp)::after,
+    .settings-dialog-pane::after {
+      background: linear-gradient(
+        to top,
+        var(--scroll-fade-surface) 0%,
+        color-mix(in srgb, var(--scroll-fade-surface) 62%, transparent) 36%,
+        color-mix(in srgb, var(--scroll-fade-surface) 22%, transparent) 72%,
+        transparent 100%
+      );
+      animation-name: scroll-fade-out !important;
+      animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
+    }
+
+    .shell-scroll:not(.shell-tab-pane-whatsapp)::before {
+      top: var(--work-heading-h, 0px);
+      margin-bottom: calc(-1 * var(--scroll-fade-y));
+    }
+
+    .shell-scroll:not(.shell-tab-pane-whatsapp)::after {
+      bottom: 0;
+      margin-top: calc(-1 * var(--scroll-fade-y));
+    }
+
+    /* A wide register pins its table header to the page's top edge, so the table
+     sits above the top strip and its header stays sharp. The bottom strip keeps
+     its place over the rows. */
+    @media (width >= 768px) {
+      .shell-scroll:not(.shell-tab-pane-whatsapp)::before {
+        z-index: var(--z-base);
+      }
+      .shell-scroll .register-table-frame {
+        z-index: calc(var(--z-base) + 1);
+      }
+    }
+
+    /* Settings and Order details panes sit on `--background` with
+     inner padding, so the sticky strips pull out to the pane edges with zero
+     added height or scroll range. */
+    .settings-dialog-pane {
+      --scroll-fade-surface: var(--background);
+      --scroll-fade-pane-pb: calc(var(--overlay-padding) + var(--space-8));
+      scroll-padding-top: var(--scroll-fade-y);
+      scroll-padding-bottom: max(var(--scroll-fade-y), var(--overlay-padding));
+    }
+
+    .settings-dialog-pane::before {
+      top: calc(-1 * var(--overlay-padding));
+      margin-top: calc(-1 * var(--overlay-padding));
+      margin-inline: calc(-1 * var(--overlay-padding));
+      margin-bottom: calc(var(--overlay-padding) - var(--scroll-fade-y));
+    }
+
+    .settings-dialog-pane::after {
+      bottom: calc(-1 * var(--scroll-fade-pane-pb));
+      margin-inline: calc(-1 * var(--overlay-padding));
+      margin-top: calc(var(--scroll-fade-pane-pb) - var(--scroll-fade-y));
+      margin-bottom: calc(-1 * var(--scroll-fade-pane-pb));
+    }
+
+    /* ── 3. Wide-table frame overlays (beside pinned columns, zero per-cell) ── */
+    .register-table-frame {
+      position: relative;
+      min-width: 0;
+      container: register-table-frame / inline-size;
+      timeline-scope: --register-table-x;
+    }
+
+    .register-table-frame > .register-table-scroll {
+      scroll-timeline: --register-table-x inline;
+    }
+
+    .entry-table-frame {
+      --entry-actions-w: calc(
+        var(--control-h-sm) + var(--space-2) * 2 + var(--border-w)
+      );
+      position: relative;
+      min-width: 0;
+      max-width: 100%;
+      timeline-scope: --entry-table-x;
+    }
+
+    .entry-table-frame:has(
+      .entry-table[data-actions="none"],
+      .entry-table.br-saved-table
+    ) {
+      --entry-actions-w: 0px;
+    }
+
+    .entry-table-frame > .entry-table-wrap {
+      scroll-timeline: --entry-table-x inline;
+    }
+
+    :is(.register-table-frame, .entry-table-frame)::before,
+    :is(.register-table-frame, .entry-table-frame)::after {
+      content: "";
+      position: absolute;
+      z-index: var(--z-base);
+      top: var(--border-w);
+      bottom: calc(var(--border-w) + 6px);
+      width: var(--scroll-fade-x);
+      pointer-events: none;
+      opacity: 0;
+      animation-duration: auto !important;
+      animation-timing-function: linear !important;
+      animation-fill-mode: both !important;
+    }
+
+    /* Match the table header tint and body fill with one overlay per side so
+     there is no seam where header cells travel past the edge. */
+    :is(.register-table-frame, .entry-table-frame)::before,
+    :is(.register-table-frame, .entry-table-frame)::after {
+      background: linear-gradient(
+        to bottom,
+        var(--table-head-surface) 0 var(--table-head-h),
+        var(--card) var(--table-head-h)
+      );
+    }
+    :is(.register-table-frame, .entry-table-frame)::before {
+      mask-image: linear-gradient(
+        to right,
+        black 0%,
+        var(--scroll-fade-a2) 36%,
+        var(--scroll-fade-a1) 72%,
+        transparent 100%
+      );
+    }
+
+    :is(.register-table-frame, .entry-table-frame)::after {
+      mask-image: linear-gradient(
+        to left,
+        black 0%,
+        var(--scroll-fade-a2) 36%,
+        var(--scroll-fade-a1) 72%,
+        transparent 100%
+      );
+    }
+
+    .register-table-frame::before,
+    .register-table-frame::after {
+      top: 0;
+      bottom: 6px;
+    }
+
+    .register-table-frame::before {
+      inset-inline-start: var(--register-identity-w, 0px);
+      animation-name: scroll-fade-in !important;
+      animation-timeline: --register-table-x !important;
+      animation-range: 0px var(--scroll-fade-travel) !important;
+    }
+
+    /* Below 40rem the identity column unpins, so the leading fade starts at 0. */
+    @container register-table-frame (width < 40rem) {
+      .register-table-frame::before {
+        inset-inline-start: 0;
+      }
+    }
+
+    .register-table-frame::after {
+      inset-inline-end: var(--register-actions-w, 0px);
+      animation-name: scroll-fade-out !important;
+      animation-timeline: --register-table-x !important;
+      animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
+    }
+
+    .entry-table-frame::before {
+      inset-inline-start: var(--border-w);
+      animation-name: scroll-fade-in !important;
+      animation-timeline: --entry-table-x !important;
+      animation-range: 0px var(--scroll-fade-travel) !important;
+    }
+
+    .entry-table-frame::after {
+      inset-inline-end: calc(var(--border-w) + var(--entry-actions-w));
+      animation-name: scroll-fade-out !important;
+      animation-timeline: --entry-table-x !important;
+      animation-range: calc(100% - var(--scroll-fade-travel)) 100% !important;
+    }
   }
 }
 
+/* Off under the app's own raised contrast. */
 :root[data-contrast]
   :is(
     .shell-navigation,

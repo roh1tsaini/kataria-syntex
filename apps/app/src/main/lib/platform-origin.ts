@@ -70,7 +70,7 @@ export function bakedApiOrigin(): string {
     // which reads its own origin at runtime, so the renderer base is unused.
     if (detectHost() !== "web" && !electronDev()) {
       throw new Error(
-        `VITE_API_URL is not baked into this ${detectHost()} build, so the app cannot reach the API. Rebuild with VITE_API_URL set (the Android step is bun run build:web:apk with the env exported; see apps/app/spec.md Section 5.1).`,
+        `VITE_API_URL is not baked into this ${detectHost()} build, so the app cannot reach the API. Rebuild with VITE_API_URL set (the Android step is bun run build:web:apk with the env exported).`,
       );
     }
     return "";

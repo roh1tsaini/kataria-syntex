@@ -227,7 +227,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   // Loaded rows mean the real shell has replaced the boot frame.
   await expect(
     page.locator(
-      ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+      ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
     ),
   ).not.toHaveCount(0);
 });

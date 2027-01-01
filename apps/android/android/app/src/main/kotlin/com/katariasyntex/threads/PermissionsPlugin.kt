@@ -56,12 +56,6 @@ class PermissionsPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun check(call: PluginCall) {
-        val permission = readPermission(call) ?: return
-        call.resolve(permissionResult(permission))
-    }
-
-    @PluginMethod
     fun request(call: PluginCall) {
         val permission = readPermission(call) ?: return
         launchPermissionAction(call) {

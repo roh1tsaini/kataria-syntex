@@ -72,7 +72,7 @@ export const telegramDrafts = mysqlTable(
   ],
 );
 
-export const TELEGRAM_DRAFT_TTL_MS = 15 * 60_000;
+const TELEGRAM_DRAFT_TTL_MS = 15 * 60_000;
 const MAX_DRAFT_BYTES = 8_192;
 
 export type TelegramDraftRow = {
@@ -88,7 +88,7 @@ export type TelegramDraftRow = {
   expiresAt: string;
 };
 
-export type ParsedTelegramDraft<T> = {
+type ParsedTelegramDraft<T> = {
   actorId: string;
   chatId: string;
   kind: string;
@@ -343,7 +343,7 @@ const TELEGRAM_ACTION_KINDS = [
   "device.revoke",
 ] as const;
 
-export type TelegramActionKind = (typeof TELEGRAM_ACTION_KINDS)[number];
+type TelegramActionKind = (typeof TELEGRAM_ACTION_KINDS)[number];
 
 export function isTelegramActionKind(
   value: unknown,

@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@/ui/lib/cn";
 import "./primitives.css";
 
 /* The handle moves the block axis only: a pulled textarea can grow taller in

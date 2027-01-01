@@ -1,5 +1,5 @@
 /**
- * Desktop-only WhatsApp tab (apps/app/spec.md "Desktop: WhatsApp sharing").
+ * Desktop-only WhatsApp tab (design.md "WhatsApp tab").
  *
  * The business renderer draws the tab's toolbar (account switcher, Reload)
  * and a rounded canvas frame. Main fills that canvas with native views:
@@ -13,20 +13,16 @@
  *   (ensureOverlay), never at launch.
  *
  * Accounts live in accounts.ts. Attaching uses the DevTools protocol on the
- * WhatsApp view only while the user's click is being handled: a trusted file
- * drop first, the document file input second. Selectors and probes live in
- * whatsapp-dom.ts.
+ * WhatsApp view only while the user's click is being handled (attach.ts).
  */
 import {
   app,
   BrowserWindow,
   clipboard,
-  ipcMain,
   Menu,
   session,
   shell,
   WebContentsView,
-  type Debugger,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type Session,
@@ -79,18 +75,16 @@ import {
   whatsAppUserAgent,
 } from "./policy";
 import {
-  ACTIVE_CHAT_KEY_EXPRESSION,
-  ATTACH_BUTTON_POINT_EXPRESSION,
-  CHAT_ELEMENT_EXPRESSIONS,
-  DOCUMENT_INPUT_EXPRESSION,
-  DOCUMENT_ITEM_POINT_EXPRESSION,
-  DROP_POINT_EXPRESSION,
+  activeChatKey,
+  dropFiles,
+  evaluate,
+  setInputFiles,
+  type AttachGuard,
+} from "./attach";
+import {
   PANE_STATE_EXPRESSION,
   PREVIEW_OPEN_EXPRESSION,
-  acceptsPdf,
   isPaneState,
-  isPoint,
-  type Point,
   type WhatsAppPageState,
 } from "./whatsapp-dom";
 import type {
@@ -236,7 +230,6 @@ let queueSeq = 0;
 let lastOverlayState: Omit<OverlayState, "seq"> | null = null;
 /** The state the toolbar was last sent. */
 let lastRendererState: WhatsAppState | null = null;
-let cardColor: string | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
 /** One pending layout while a resize burst runs; see scheduleLayout. */
 let layoutTimer: NodeJS.Timeout | null = null;
@@ -284,20 +277,6 @@ async function prepareShareRoot(): Promise<boolean> {
 function requireHost(): WhatsAppHost {
   if (!host) throw new Error("whatsapp_not_initialized");
   return host;
-}
-
-/** A canvas color in the one form `setBackgroundColor` accepts safely:
- *  strict `#rrggbb` hex, lowercased. Anything else is refused before it
- *  reaches a native call. */
-const STRICT_HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
-function strictHexColor(value: string): string | null {
-  return STRICT_HEX_COLOR.test(value) ? value.toLowerCase() : null;
-}
-
-function currentCardColor(): string {
-  const candidate = cardColor ?? requireHost().cardColor();
-  return strictHexColor(candidate) ?? "#ffffff";
 }
 
 // ── Sessions ────────────────────────────────────────────────────────────────
@@ -420,11 +399,12 @@ function hideView(s: Surfaces, view: WebContentsView): void {
     s.win.webContents.focus();
 }
 
-function createOverlay(): WebContentsView {
-  const h = requireHost();
+/** A transparent view on one of the app's own pages, with its own narrow
+ *  bridge: the attach card and the menu above WhatsApp. */
+function createAppView(h: WhatsAppHost, preload: string): WebContentsView {
   const view = new WebContentsView({
     webPreferences: {
-      preload: join(h.preloadDir, "overlay-preload.cjs"),
+      preload: join(h.preloadDir, preload),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -433,6 +413,7 @@ function createOverlay(): WebContentsView {
     },
   });
   view.setBackgroundColor("#00000000");
+  view.setVisible(false);
   const wc = view.webContents;
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
   wc.on("will-frame-navigate", (event) => event.preventDefault());
@@ -442,10 +423,25 @@ function createOverlay(): WebContentsView {
   return view;
 }
 
+/** Moves a view only when its rectangle changed: a window drag lays out every
+ *  frame, and an unchanged one must not cost a native call. */
+function moveView(view: WebContentsView, next: WhatsAppTabBounds): boolean {
+  const now = view.getBounds();
+  if (
+    next.x === now.x &&
+    next.y === now.y &&
+    next.width === now.width &&
+    next.height === now.height
+  )
+    return false;
+  view.setBounds(next);
+  return true;
+}
+
 /**
  * The floating attach card's view, created the first time it can be needed.
  *
- * The warm WhatsApp guest (spec.md:1037, preloadWhatsApp) deliberately stays,
+ * The warm WhatsApp guest (preloadWhatsApp) deliberately stays,
  * but the card is a second renderer plus a CSS parse that a launch which never
  * opens the WhatsApp tab must not pay for. Bounds, layering and behaviour are
  * unchanged once it exists: it is added above the account views, hidden, and
@@ -457,8 +453,7 @@ function ensureOverlay(s: Surfaces): WebContentsView | null {
     return existing;
   const h = host;
   if (!h || s.win.isDestroyed()) return null;
-  const overlay = createOverlay();
-  overlay.setVisible(false);
+  const overlay = createAppView(h, "overlay-preload.cjs");
   // Later children draw above earlier ones; account views go in at index 0.
   s.win.contentView.addChildView(overlay);
   s.overlay = overlay;
@@ -482,26 +477,13 @@ function ensureOverlay(s: Surfaces): WebContentsView | null {
   return overlay;
 }
 
-function createMenuView(): WebContentsView {
-  const h = requireHost();
-  const view = new WebContentsView({
-    webPreferences: {
-      preload: join(h.preloadDir, "menu-preload.cjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: false,
-      devTools: h.devTools,
-    },
-  });
-  view.setBackgroundColor("#00000000");
-  const wc = view.webContents;
-  wc.setWindowOpenHandler(() => ({ action: "deny" }));
-  wc.on("will-frame-navigate", (event) => event.preventDefault());
-  wc.on("will-redirect", (event) => event.preventDefault());
-  void wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
-  wc.on("zoom-changed", () => wc.setZoomLevel(0));
-  return view;
+/** Draws the open menu; the page answers with its size. */
+function renderMenu(s: Surfaces, request: WhatsAppMenuRequest): void {
+  s.menu?.webContents.send("kc:wa-menu:render", {
+    seq: s.menuSeq,
+    request,
+    zoom: s.win.webContents.getZoomFactor(),
+  } satisfies WhatsAppMenuRender);
 }
 
 /**
@@ -515,8 +497,7 @@ function ensureMenuView(s: Surfaces): WebContentsView | null {
     return existing;
   const h = host;
   if (!h || s.win.isDestroyed()) return null;
-  const menu = createMenuView();
-  menu.setVisible(false);
+  const menu = createAppView(h, "menu-preload.cjs");
   // Above the account views and the attach card.
   s.win.contentView.addChildView(menu);
   s.menu = menu;
@@ -530,16 +511,8 @@ function ensureMenuView(s: Surfaces): WebContentsView | null {
   menu.webContents.on("did-finish-load", () => {
     if (surfaces !== s || s.menu !== menu) return;
     s.menuReady = true;
-    const request = s.menuRequest;
-    if (!request) {
-      hideMenuView(s, false);
-      return;
-    }
-    menu.webContents.send("kc:wa-menu:render", {
-      seq: s.menuSeq,
-      request,
-      zoom: s.win.webContents.getZoomFactor(),
-    } satisfies WhatsAppMenuRender);
+    if (s.menuRequest) renderMenu(s, s.menuRequest);
+    else hideMenuView(s, false);
   });
   void menu.webContents.loadURL(h.appPageUrl(MENU_PAGE)).catch(() => {});
   return menu;
@@ -553,18 +526,11 @@ function showMenu(s: Surfaces, request: WhatsAppMenuRequest): boolean {
   s.menuRequest = request;
   s.menuSeq++;
   s.menuWindow = null;
-  const menu = ensureMenuView(s);
-  if (!menu) {
+  if (!ensureMenuView(s)) {
     s.menuRequest = null;
     return false;
   }
-  if (s.menuReady) {
-    menu.webContents.send("kc:wa-menu:render", {
-      seq: s.menuSeq,
-      request,
-      zoom: s.win.webContents.getZoomFactor(),
-    } satisfies WhatsAppMenuRender);
-  }
+  if (s.menuReady) renderMenu(s, request);
   return true;
 }
 
@@ -615,22 +581,15 @@ function sizeMenu(
     hideMenu(s, "hide");
     return;
   }
-  const previous = menu.getBounds();
-  const bounds = placement.bounds;
-  if (
-    bounds.x !== previous.x ||
-    bounds.y !== previous.y ||
-    bounds.width !== previous.width ||
-    bounds.height !== previous.height
-  ) {
-    menu.setBounds(bounds);
-  }
+  moveView(menu, placement.bounds);
   s.menuWindow = { width: content.width, height: content.height };
   if (!menu.getVisible()) menu.setVisible(true);
   menu.webContents.focus();
   menu.webContents.send("kc:wa-menu:placed", {
-    ...placement,
     seq,
+    width: placement.bounds.width,
+    height: placement.bounds.height,
+    transformOrigin: placement.transformOrigin,
   } satisfies WhatsAppMenuPlacement);
 }
 
@@ -682,18 +641,7 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
   });
   // Hidden on the card color until WhatsApp's first page has loaded.
   view.setVisible(false);
-  try {
-    view.setBackgroundColor(currentCardColor());
-  } catch {
-    // A color Electron rejects must never strand a created-but-untracked
-    // view: close it and report no view, exactly as a refused account does.
-    try {
-      view.webContents.close();
-    } catch {
-      // Already gone, nothing left to leak.
-    }
-    return null;
-  }
+  view.setBackgroundColor(h.cardColor());
   // Beneath the attach card, which stays the top child.
   s.win.contentView.addChildView(view, 0);
   const entry: AccountView = {
@@ -783,16 +731,7 @@ function layout(): void {
     s.bounds && fitTabBounds(s.bounds, s.win.getContentBounds(), zoom);
   if (entry && viewAlive(entry) && bounds) {
     // Sized even while loading, so the first paint already fits.
-    const previous = entry.view.getBounds();
-    if (
-      bounds.x !== previous.x ||
-      bounds.y !== previous.y ||
-      bounds.width !== previous.width ||
-      bounds.height !== previous.height
-    ) {
-      entry.boundsRevision++;
-      entry.view.setBounds(bounds);
-    }
+    if (moveView(entry.view, bounds)) entry.boundsRevision++;
     // A resize burst re-lays out every frame; only a changed radius is worth
     // another native call.
     const radius = fitTabRadius(s.radius, zoom);
@@ -945,18 +884,7 @@ function syncOverlay(s: Surfaces): void {
     hideOverlay(s);
     return;
   }
-  // A window drag re-lays out every frame: an unchanged rect or an already
-  // visible card must not cost another native call, the same rule the account
-  // view's bounds follow.
-  const previous = overlay.getBounds();
-  if (
-    bounds.x !== previous.x ||
-    bounds.y !== previous.y ||
-    bounds.width !== previous.width ||
-    bounds.height !== previous.height
-  ) {
-    overlay.setBounds(bounds);
-  }
+  moveView(overlay, bounds);
   if (!overlay.getVisible()) overlay.setVisible(true);
 }
 
@@ -1176,7 +1104,7 @@ function configureWhatsAppView(s: Surfaces, entry: AccountView): void {
     } else if (params.linkURL && isSafeExternalHttps(params.linkURL)) {
       template.push({
         label: "Copy link",
-        click: () => clipboard.writeText(params.linkURL),
+        click: () => void clipboard.writeText(params.linkURL).catch(() => {}),
       });
     } else {
       return;
@@ -1492,264 +1420,6 @@ async function share(raw: unknown): Promise<WhatsAppShareResult> {
 
 // ── Attaching ───────────────────────────────────────────────────────────────
 
-type EvaluateReply = {
-  result?: { value?: unknown; objectId?: string; subtype?: string };
-  exceptionDetails?: unknown;
-};
-
-function readReply(reply: unknown): EvaluateReply {
-  return reply !== null && typeof reply === "object"
-    ? (reply as EvaluateReply)
-    : {};
-}
-
-async function evaluate(dbg: Debugger, expression: string): Promise<unknown> {
-  const reply = readReply(
-    await dbg.sendCommand("Runtime.evaluate", {
-      expression,
-      returnByValue: true,
-    }),
-  );
-  return reply.exceptionDetails ? undefined : reply.result?.value;
-}
-
-async function evaluateObject(
-  dbg: Debugger,
-  expression: string,
-): Promise<string | null> {
-  const reply = readReply(
-    await dbg.sendCommand("Runtime.evaluate", { expression }),
-  );
-  if (reply.exceptionDetails || reply.result?.subtype === "null") return null;
-  return reply.result?.objectId ?? null;
-}
-
-/** Identifies the open chat: its title and identifiers plus the node
- *  identities of its page elements. Null when any part is missing, which
- *  stops the handoff. */
-async function activeChatKey(dbg: Debugger): Promise<string | null> {
-  const described = await evaluate(dbg, ACTIVE_CHAT_KEY_EXPRESSION);
-  if (typeof described !== "string" || described.length === 0) return null;
-  const nodes: number[] = [];
-  for (const expression of CHAT_ELEMENT_EXPRESSIONS) {
-    const objectId = await evaluateObject(dbg, expression);
-    if (!objectId) return null;
-    const reply: unknown = await dbg.sendCommand("DOM.describeNode", {
-      objectId,
-    });
-    const node =
-      reply !== null && typeof reply === "object" && "node" in reply
-        ? reply.node
-        : null;
-    const backendNodeId =
-      node !== null && typeof node === "object" && "backendNodeId" in node
-        ? node.backendNodeId
-        : null;
-    if (typeof backendNodeId !== "number") return null;
-    nodes.push(backendNodeId);
-  }
-  return JSON.stringify([described, nodes]);
-}
-
-async function waitForPreview(
-  dbg: Debugger,
-  ms: number,
-  signal: AbortSignal,
-): Promise<boolean> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    signal.throwIfAborted();
-    const open = await evaluate(dbg, PREVIEW_OPEN_EXPRESSION);
-    signal.throwIfAborted();
-    if (open === true) return true;
-    await wait(200, undefined, { signal });
-  }
-  return false;
-}
-
-/** Fallback: a trusted drag-and-drop of the real files onto the chat. */
-async function dropFiles(
-  dbg: Debugger,
-  paths: string[],
-  signal: AbortSignal,
-  verifyChat: () => Promise<void>,
-  verifyBounds: () => void,
-): Promise<boolean> {
-  verifyBounds();
-  const point = await evaluate(dbg, DROP_POINT_EXPRESSION);
-  if (!isPoint(point)) return false;
-  const data = { items: [], files: paths, dragOperationsMask: 1 };
-  for (const type of ["dragEnter", "dragOver", "dragOver", "drop"]) {
-    await verifyChat();
-    verifyBounds();
-    await dbg.sendCommand("Input.dispatchDragEvent", {
-      type,
-      x: point.x,
-      y: point.y,
-      data,
-    });
-    if (type === "dragOver") await wait(60, undefined, { signal });
-  }
-  return waitForPreview(dbg, 4_000, signal);
-}
-
-async function click(
-  dbg: Debugger,
-  point: Point,
-  verifyChat: () => Promise<void>,
-  verifyBounds: () => void,
-): Promise<void> {
-  const base = { x: point.x, y: point.y, button: "left", clickCount: 1 };
-  verifyBounds();
-  await dbg.sendCommand("Input.dispatchMouseEvent", {
-    type: "mouseMoved",
-    x: point.x,
-    y: point.y,
-  });
-  await verifyChat();
-  verifyBounds();
-  await dbg.sendCommand("Input.dispatchMouseEvent", {
-    type: "mousePressed",
-    ...base,
-  });
-  await verifyChat();
-  verifyBounds();
-  await dbg.sendCommand("Input.dispatchMouseEvent", {
-    type: "mouseReleased",
-    ...base,
-  });
-}
-
-async function pressEscape(dbg: Debugger): Promise<void> {
-  const key = {
-    key: "Escape",
-    code: "Escape",
-    windowsVirtualKeyCode: 27,
-    nativeVirtualKeyCode: 27,
-  };
-  await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", ...key });
-  await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", ...key });
-}
-
-type FileInputTarget = { objectId: string } | { backendNodeId: number };
-
-/** The input's `accept` value: the string when the attribute is present,
- *  null when a successful describe verifiably shows it absent, and
- *  undefined when the describe could not be read, and the caller fails
- *  closed on undefined instead of handing PDFs to an unverified input. */
-async function inputAccept(
-  dbg: Debugger,
-  target: FileInputTarget,
-): Promise<string | null | undefined> {
-  try {
-    const reply: unknown = await dbg.sendCommand("DOM.describeNode", target);
-    const node =
-      reply !== null && typeof reply === "object" && "node" in reply
-        ? reply.node
-        : null;
-    const attributes =
-      node !== null && typeof node === "object" && "attributes" in node
-        ? node.attributes
-        : null;
-    if (!Array.isArray(attributes)) return undefined;
-    const index = attributes.indexOf("accept");
-    if (index < 0) return null;
-    const value: unknown = attributes[index + 1];
-    return typeof value === "string" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Gives the files to a file input that can take a PDF, then waits for
- *  WhatsApp's preview. */
-async function handOver(
-  dbg: Debugger,
-  target: FileInputTarget,
-  paths: string[],
-  signal: AbortSignal,
-  verifyChat: () => Promise<void>,
-  verifyBounds: () => void,
-): Promise<boolean> {
-  if (!acceptsPdf(await inputAccept(dbg, target))) return false;
-  await verifyChat();
-  verifyBounds();
-  await dbg.sendCommand("DOM.setFileInputFiles", { files: paths, ...target });
-  return waitForPreview(dbg, 4_000, signal);
-}
-
-/** Primary: the same steps as staff, Attach then Document, with the file
- *  picker WhatsApp opens taken over so no system dialog appears. Works
- *  however WhatsApp mounts its input, as long as Document opens a picker;
- *  a document input WhatsApp already shows is the fallback. */
-async function setInputFiles(
-  dbg: Debugger,
-  paths: string[],
-  signal: AbortSignal,
-  verifyChat: () => Promise<void>,
-  verifyBounds: () => void,
-): Promise<boolean> {
-  let chooser: number | null = null;
-  const onMessage = (_event: unknown, method: string, params: unknown) => {
-    if (
-      method === "Page.fileChooserOpened" &&
-      params !== null &&
-      typeof params === "object" &&
-      "backendNodeId" in params &&
-      typeof params.backendNodeId === "number"
-    )
-      chooser = params.backendNodeId;
-  };
-  dbg.on("message", onMessage);
-  let menuOpen = false;
-  try {
-    await dbg.sendCommand("Page.enable");
-    await dbg.sendCommand("Page.setInterceptFileChooserDialog", {
-      enabled: true,
-    });
-    verifyBounds();
-    // A menu left open is used as is: pressing Attach again would close it.
-    let item: unknown = await evaluate(dbg, DOCUMENT_ITEM_POINT_EXPRESSION);
-    if (!isPoint(item)) {
-      const button = await evaluate(dbg, ATTACH_BUTTON_POINT_EXPRESSION);
-      if (!isPoint(button)) return false;
-      await verifyChat();
-      await click(dbg, button, verifyChat, verifyBounds);
-      menuOpen = true;
-      for (let i = 0; i < 15 && !isPoint(item); i++) {
-        await wait(100, undefined, { signal });
-        item = await evaluate(dbg, DOCUMENT_ITEM_POINT_EXPRESSION);
-      }
-    } else menuOpen = true;
-    if (!isPoint(item)) return false;
-    await click(dbg, item, verifyChat, verifyBounds);
-    // Picking an item closes the menu.
-    menuOpen = false;
-    for (let i = 0; i < 20 && chooser === null; i++)
-      await wait(100, undefined, { signal });
-    // An input left from an earlier attach may no longer be wired up, so
-    // it is used only when no picker opened.
-    const input =
-      chooser === null
-        ? await evaluateObject(dbg, DOCUMENT_INPUT_EXPRESSION)
-        : null;
-    const picked: FileInputTarget | null =
-      chooser !== null
-        ? { backendNodeId: chooser }
-        : input
-          ? { objectId: input }
-          : null;
-    if (!picked) return false;
-    return await handOver(dbg, picked, paths, signal, verifyChat, verifyBounds);
-  } finally {
-    dbg.removeListener("message", onMessage);
-    await dbg
-      .sendCommand("Page.setInterceptFileChooserDialog", { enabled: false })
-      .catch(() => {});
-    if (menuOpen && !signal.aborted) await pressEscape(dbg).catch(() => {});
-  }
-}
-
 async function attach(): Promise<void> {
   const s = surfaces;
   const current = queue;
@@ -1811,15 +1481,10 @@ async function attach(): Promise<void> {
           if (!matches || !canAttach()) controller.abort();
           signal.throwIfAborted();
         };
+        const guard: AttachGuard = { signal, verifyChat, verifyBounds };
         const paths = current.files.map((file) => file.path);
         await verifyChat();
-        attached = await setInputFiles(
-          dbg,
-          paths,
-          signal,
-          verifyChat,
-          verifyBounds,
-        ).catch(() => false);
+        attached = await setInputFiles(dbg, paths, guard).catch(() => false);
         // A preview that opened late still counts; dropping again would add
         // a second copy of the files.
         if (
@@ -1830,13 +1495,7 @@ async function attach(): Promise<void> {
           attached = true;
         if (!attached && !signal.aborted) {
           await verifyChat();
-          attached = await dropFiles(
-            dbg,
-            paths,
-            signal,
-            verifyChat,
-            verifyBounds,
-          );
+          attached = await dropFiles(dbg, paths, guard);
         }
         if (attached) next = "ready";
       }
@@ -2017,28 +1676,31 @@ async function reloadWhatsApp(): Promise<WhatsAppAccountResult> {
 
 // ── IPC ─────────────────────────────────────────────────────────────────────
 
-function fromOverlay(
+/** The sender's surfaces when it is the top frame of one of the app's
+ *  own pages drawn above WhatsApp. */
+function fromAppView(
   event: IpcMainInvokeEvent,
-  requireVisible = true,
+  kind: "overlay" | "menu",
+  requireVisible: boolean,
 ): Surfaces | null {
   const s = surfaces;
-  const h = host;
-  const overlay = s?.overlay;
-  if (!s || !h || !overlay || !alive(s)) return null;
-  if (
-    event.sender !== overlay.webContents ||
-    (requireVisible && !overlay.getVisible())
-  )
+  const view = s?.[kind];
+  if (!s || !view || !alive(s) || event.sender !== view.webContents)
     return null;
+  if (requireVisible && !view.getVisible()) return null;
   const frame = event.senderFrame;
-  if (
-    !frame ||
-    frame !== event.sender.mainFrame ||
-    frame.url !== h.appPageUrl(OVERLAY_PAGE)
-  )
-    return null;
-  return s;
+  const page = kind === "overlay" ? OVERLAY_PAGE : MENU_PAGE;
+  return frame &&
+    frame === event.sender.mainFrame &&
+    frame.url === requireHost().appPageUrl(page)
+    ? s
+    : null;
 }
+
+const fromOverlay = (event: IpcMainInvokeEvent, requireVisible = true) =>
+  fromAppView(event, "overlay", requireVisible);
+const fromMenuOverlay = (event: IpcMainInvokeEvent, requireVisible = true) =>
+  fromAppView(event, "menu", requireVisible);
 
 function fromCurrentCard(
   event: IpcMainInvokeEvent,
@@ -2048,32 +1710,8 @@ function fromCurrentCard(
   return s && revision === queueRevision && overlayWanted(s) ? s : null;
 }
 
-function fromMenuOverlay(
-  event: IpcMainInvokeEvent,
-  requireVisible = true,
-): Surfaces | null {
-  const s = surfaces;
-  const h = host;
-  const menu = s?.menu;
-  if (!s || !h || !menu || !alive(s)) return null;
-  if (
-    event.sender !== menu.webContents ||
-    (requireVisible && !menu.getVisible())
-  )
-    return null;
-  const frame = event.senderFrame;
-  if (
-    !frame ||
-    frame !== event.sender.mainFrame ||
-    frame.url !== h.appPageUrl(MENU_PAGE)
-  )
-    return null;
-  return s;
-}
-
-/** Builds this module's channel handlers. The shell registers the channels
- *  once and forwards to callWhatsAppIpc below, so ipcMain owns registration
- *  and this module can load on first use. */
+/** What each channel does. The shell registers the channels at launch and
+ *  forwards to callWhatsAppIpc, so this module can load on first use. */
 function buildIpc(h: WhatsAppHost): Map<string, IpcHandler> {
   const handlers = new Map<string, IpcHandler>();
   const on = (channel: string, handler: IpcHandler): void => {
@@ -2309,13 +1947,7 @@ export function initWhatsApp(next: WhatsAppHost): void {
     .finally(() => {
       accountsLoaded = true;
     });
-  // The channels this module owns. The shell registers forwarders at launch
-  // (so a tab can be presented before this module has loaded) and drops them
-  // right before this call; from here the module answers directly, and
-  // callWhatsAppIpc below serves any call that was already in flight.
   ipcHandlers = buildIpc(next);
-  for (const [channel, handler] of ipcHandlers)
-    ipcMain.handle(channel, handler);
   // Nothing can be in use at startup (single-instance lock): sweep leftovers.
   shareRootReady = prepareShareRoot();
 }
@@ -2330,32 +1962,20 @@ export function callWhatsAppIpc(
   return ipcHandlers.get(channel)?.(event, ...args);
 }
 
-/** Keeps the WhatsApp canvas backing in step with the app's `--card`. */
+/** Keeps the WhatsApp canvas backing in step with the app's `--card`. The
+ *  shell passes only a changed color, already in `#rrggbb` form. */
 export function setWhatsAppBackgroundColor(color: string): void {
-  // Only strict `#rrggbb` hex reaches `setBackgroundColor` or the stored
-  // canvas color; anything else leaves both untouched.
-  const hex = strictHexColor(color);
-  if (hex === null) return;
-  // The renderer reports on every appearance pass; repainting every guest on
-  // an unchanged color is pure bridge work.
-  if (cardColor === hex) return;
-  cardColor = hex;
   const s = surfaces;
   if (!s || s.win.isDestroyed()) return;
-  for (const entry of s.views.values()) {
-    if (!viewAlive(entry)) continue;
-    try {
-      entry.view.setBackgroundColor(hex);
-    } catch {
-      // Keep the previous color if Electron cannot apply the new value.
-    }
-  }
+  for (const entry of s.views.values())
+    if (viewAlive(entry)) entry.view.setBackgroundColor(color);
 }
 
-/** Schedules the warm guest for the quiet window: five seconds after the
- *  last API activity, capped so a busy start still warms within half a
- *  minute. Presenting the tab before then loads on demand as before. */
-function scheduleWarmGuest(): void {
+/** Loads the active account's WhatsApp hidden in the background, so sharing
+ *  opens an already-loaded tab. Call after the business app has loaded: the
+ *  guest starts five seconds after the last API activity, capped so a busy
+ *  start still warms within half a minute. */
+export function preloadWhatsApp(): void {
   if (surfaces) return;
   const now = Date.now();
   preloadDeadline ??= now + PRELOAD_MAX_WAIT_MS;
@@ -2371,19 +1991,12 @@ function scheduleWarmGuest(): void {
   }, delay);
 }
 
-/** Loads the active account's WhatsApp hidden in the background, so sharing
- *  opens an already-loaded tab. Call after the business app has loaded; the
- *  guest itself waits for an API-quiet window (see scheduleWarmGuest). */
-export function preloadWhatsApp(): void {
-  scheduleWarmGuest();
-}
-
 /** The shell reports every business-API call here, so the warm guest can
  *  wait for a quiet window instead of a fixed delay after launch. Only a
  *  pending warm guest reschedules; activity before any preload is ignored. */
 export function noteWhatsAppApiActivity(): void {
   if (preloadDeadline === null || surfaces) return;
-  scheduleWarmGuest();
+  preloadWhatsApp();
 }
 
 /** Files wait to be attached, or were attached moments ago and may still be

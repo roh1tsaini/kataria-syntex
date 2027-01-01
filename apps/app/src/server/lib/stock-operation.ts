@@ -2,13 +2,7 @@ import { and, eq, lte } from "drizzle-orm";
 import type { z } from "zod";
 import { string, uuid as zodUuid } from "zod";
 import { stockOperations } from "../db/stock-operations";
-import {
-  changedRows,
-  purgeInBatches,
-  type Database,
-  type Db,
-  type Transaction,
-} from "./db";
+import { purgeInBatches, type Database, type Db, type Transaction } from "./db";
 
 const MAX_BYTES = 128 * 1024;
 const DAY = 86_400_000;
@@ -119,12 +113,8 @@ function metadata(userId: string, id: string) {
   )
     throw new OperationError("operation_invalid");
 }
-function decode(text: string | null, version: number): unknown {
-  if (
-    version !== 1 ||
-    text === null ||
-    encoder.encode(text).byteLength > MAX_BYTES
-  )
+function decode(text: string): unknown {
+  if (encoder.encode(text).byteLength > MAX_BYTES)
     throw new OperationError("operation_corrupt", 500);
   try {
     const value: unknown = JSON.parse(text);
@@ -141,7 +131,12 @@ async function hash(text: string): Promise<string> {
   ).join("");
 }
 
-/** Caller must hold authoritative user, device and session locks from assertBusinessWriteAccess in this transaction. Errors must escape the transaction callback to roll back stock and the operation record together. */
+/**
+ * Runs a save once for its reference and answers a repeat with the saved
+ * result. Call inside `businessTransaction`: its lock on the user keeps two
+ * copies of one save apart, and an error must escape it so that the work and
+ * the operation record roll back together.
+ */
 export async function executeStockOperation<T>(
   tx: Transaction,
   intent: StockOperationIntent,
@@ -179,17 +174,15 @@ export async function executeStockOperation<T>(
       existing.requestHash !== requestHash
     )
       throw new OperationError("operation_conflict");
-    if (existing.state !== "committed")
-      throw new OperationError("operation_corrupt", 500);
-    const parsed = resultSchema.safeParse(
-      decode(existing.result, existing.resultVersion),
-    );
+    const parsed = resultSchema.safeParse(decode(existing.result));
     if (!parsed.success) throw new OperationError("operation_corrupt", 500);
     return parsed.data;
   }
   const now = Date.now();
   if (time < now - DAY || time > now + 60_000)
     throw new OperationError("operation_expired");
+  const parsed = resultSchema.safeParse(await run());
+  if (!parsed.success) throw new OperationError("operation_invalid");
   await tx.insert(stockOperations).values({
     userId: intent.userId,
     id: intent.id,
@@ -197,48 +190,34 @@ export async function executeStockOperation<T>(
     expiresAt: new Date(Math.max(now, time) + 30 * DAY).toISOString(),
     scope: intent.scope,
     requestHash,
-    state: "pending",
-    resultVersion: 1,
-    result: null,
+    result: canonical(parsed.data),
   });
-  const value = await run();
-  const parsed = resultSchema.safeParse(value);
-  if (!parsed.success) throw new OperationError("operation_invalid");
-  const encoded = canonical(parsed.data);
-  const updated = await tx
-    .update(stockOperations)
-    .set({ state: "committed", result: encoded })
-    .where(
-      and(
-        eq(stockOperations.userId, intent.userId),
-        eq(stockOperations.id, intent.id),
-        eq(stockOperations.state, "pending"),
-        eq(stockOperations.requestHash, requestHash),
-      ),
-    );
-  if (changedRows(updated) !== 1)
-    throw new OperationError("operation_corrupt", 500);
   return parsed.data;
 }
+
+type CommittedOperation = {
+  status: "committed";
+  scope: string;
+  result: unknown;
+  createdAt: string;
+};
 
 /** The caller must authorize the current user before looking up their own operation record. */
 export async function getStockOperation(
   db: Db,
   userId: string,
   id: string,
-): Promise<
-  | { status: "unknown" }
-  | { status: "committed"; scope: string; result: unknown; createdAt: string }
-> {
+  lock = false,
+): Promise<{ status: "unknown" } | CommittedOperation> {
   metadata(userId, id);
-  const [row] = await db
+  const query = db
     .select()
     .from(stockOperations)
     .where(and(eq(stockOperations.userId, userId), eq(stockOperations.id, id)))
     .limit(1);
-  if (!row || row.state === "pending") return { status: "unknown" };
+  const [row] = await (lock ? query.for("update") : query);
+  if (!row) return { status: "unknown" };
   if (
-    row.state !== "committed" ||
     !scopeSchema.safeParse(row.scope).success ||
     !Number.isFinite(Date.parse(row.createdAt)) ||
     new Date(row.createdAt).toISOString() !== row.createdAt
@@ -247,7 +226,7 @@ export async function getStockOperation(
   return {
     status: "committed",
     scope: row.scope,
-    result: decode(row.result, row.resultVersion),
+    result: decode(row.result),
     createdAt: row.createdAt,
   };
 }
@@ -263,7 +242,7 @@ export function isExpiredIntentResolutionWindow(
   return age > EXPIRED_INTENT_MIN_AGE_MS && age < EXPIRED_INTENT_MAX_AGE_MS;
 }
 
-/** Caller must already hold assertBusinessWriteAccess locks in this transaction so any in-flight create settles first. Never writes stock or operation records. */
+/** Call inside `businessTransaction`, so a save still on its way settles first. */
 export async function resolveStockOperationLookup(
   tx: Transaction,
   userId: string,
@@ -272,34 +251,13 @@ export async function resolveStockOperationLookup(
 ): Promise<
   | { status: "unknown" }
   | { status: "not_saved"; createdAt: string }
-  | { status: "committed"; scope: string; result: unknown; createdAt: string }
+  | CommittedOperation
 > {
-  metadata(userId, id);
-  if (!isExpiredIntentResolutionWindow(createdAt)) {
-    return getStockOperation(tx, userId, id);
-  }
-  // TiDB's snapshot can predate a create that committed while we waited for authority locks.
-  const [row] = await tx
-    .select()
-    .from(stockOperations)
-    .where(and(eq(stockOperations.userId, userId), eq(stockOperations.id, id)))
-    .limit(1)
-    .for("update");
-  if (!row) return { status: "not_saved", createdAt };
-  if (row.state === "pending") return { status: "unknown" };
-  if (
-    row.state !== "committed" ||
-    !scopeSchema.safeParse(row.scope).success ||
-    !Number.isFinite(Date.parse(row.createdAt)) ||
-    new Date(row.createdAt).toISOString() !== row.createdAt
-  )
-    throw new OperationError("operation_corrupt", 500);
-  return {
-    status: "committed",
-    scope: row.scope,
-    result: decode(row.result, row.resultVersion),
-    createdAt: row.createdAt,
-  };
+  const expired = isExpiredIntentResolutionWindow(createdAt);
+  const found = await getStockOperation(tx, userId, id, expired);
+  return expired && found.status === "unknown"
+    ? { status: "not_saved", createdAt }
+    : found;
 }
 
 /** Call only from scheduled maintenance, never from a request hot path. */

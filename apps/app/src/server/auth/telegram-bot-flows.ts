@@ -46,6 +46,7 @@ import {
   botShow,
   botToast,
   botTrust,
+  personRow,
   type BotContext,
 } from "./telegram-bot-common";
 import {
@@ -105,6 +106,8 @@ type AddDraft = {
   pendingNonce?: string;
 };
 
+type Draft = Parameters<typeof replaceTelegramDraft>[1];
+
 const EDIT_FIELDS = ["name", "phone", "email"] as const;
 type EditField = (typeof EDIT_FIELDS)[number];
 
@@ -113,6 +116,73 @@ function cleanName(value: string): string {
     .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
     .trim()
     .slice(0, 100);
+}
+
+// ── The actor's one draft in this chat ──────────────────────────────────────
+
+const readDraft = ({ db, actor }: BotContext) =>
+  readTelegramDraft(db, actor.actorId, actor.chatId);
+
+/** Removes the draft, or with `row` only while it is still at that step. */
+const dropDraft = ({ db, actor }: BotContext, row?: TelegramDraftRow) =>
+  deleteTelegramDraft(db, actor.actorId, actor.chatId, row?.revision);
+
+const startDraft = (
+  { db, actor }: BotContext,
+  kind: Draft["kind"],
+  step: string,
+  payload: Draft["payload"],
+) =>
+  replaceTelegramDraft(db, {
+    actorId: actor.actorId,
+    chatId: actor.chatId,
+    kind,
+    step,
+    payload,
+    updateId: actor.updateId,
+  });
+
+/** Null when another tap moved the draft first. */
+const moveDraft = (
+  { db, actor }: BotContext,
+  row: TelegramDraftRow,
+  step: string,
+  payload: Draft["payload"],
+) =>
+  advanceTelegramDraft(db, {
+    actorId: actor.actorId,
+    chatId: actor.chatId,
+    expectedRevision: row.revision,
+    expectedKind: row.kind,
+    expectedStep: row.step,
+    step,
+    payload,
+    updateId: actor.updateId,
+  });
+
+/** In the group only a reply to this message counts as the answer. */
+async function markQuestion(
+  { db, actor }: BotContext,
+  row: TelegramDraftRow,
+  messageId: number | null | undefined,
+) {
+  if (messageId)
+    await setTelegramDraftQuestion(
+      db,
+      actor.actorId,
+      actor.chatId,
+      row.revision,
+      messageId,
+    );
+}
+
+async function expireDraft(
+  context: BotContext,
+  row: TelegramDraftRow,
+): Promise<true> {
+  await dropDraft(context, row);
+  await botShow(context, replies.draftExpired, [BOT_HOME_ROW]);
+  return true;
 }
 
 function parseRevision(value: string | undefined): number | null {
@@ -251,29 +321,14 @@ export async function startSetupFlow(context: BotContext): Promise<void> {
     await botShow(context, replies.setupRefused, [BOT_HOME_ROW]);
     return;
   }
-  const row = await replaceTelegramDraft(context.db, {
-    actorId: context.actor.actorId,
-    chatId: context.actor.chatId,
-    kind: "setup",
-    step: "phone",
-    payload: {},
-    updateId: context.actor.updateId,
-  });
+  const row = await startDraft(context, "setup", "phone", {});
   if (!row) return;
   const sentId = await botSend(
     context,
     prompts.setupPhone(),
     SETUP_REPLY_KEYBOARD,
   );
-  if (sentId) {
-    await setTelegramDraftQuestion(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-      sentId,
-    );
-  }
+  await markQuestion(context, row, sentId);
 }
 
 // ── Add staff flow ──────────────────────────────────────────────────────────
@@ -354,15 +409,7 @@ async function promptAddStep(
     Boolean(draft.returnToReview),
   );
   const questionId = await botAsk(context, text, controls, placeholder);
-  if (questionId) {
-    await setTelegramDraftQuestion(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-      questionId,
-    );
-  }
+  await markQuestion(context, row, questionId);
 }
 
 async function showAddReview(
@@ -375,15 +422,11 @@ async function showAddReview(
   const email = draft.email ?? null;
   if (!name || (!phone && !email)) {
     const nextStep = !name ? "name" : !phone ? "phone" : "email";
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: draftRow.revision,
-      expectedKind: "add",
-      expectedStep: draftRow.step,
-      step: nextStep,
-      payload: { name, phone, email, returnToReview: false },
-      updateId: context.actor.updateId,
+    const moved = await moveDraft(context, draftRow, nextStep, {
+      name,
+      phone,
+      email,
+      returnToReview: false,
     });
     if (moved) {
       await promptAddStep(
@@ -429,21 +472,12 @@ async function showAddReview(
     },
   );
   if (!nonce) return;
-  await advanceTelegramDraft(context.db, {
-    actorId: context.actor.actorId,
-    chatId: context.actor.chatId,
-    expectedRevision: draftRow.revision,
-    expectedKind: "add",
-    expectedStep: draftRow.step,
-    step: "review",
-    payload: {
-      name,
-      phone,
-      email,
-      returnToReview: false,
-      pendingNonce: nonce,
-    },
-    updateId: context.actor.updateId,
+  await moveDraft(context, draftRow, "review", {
+    name,
+    phone,
+    email,
+    returnToReview: false,
+    pendingNonce: nonce,
   });
 }
 
@@ -453,14 +487,7 @@ export async function startAddStaffFlow(context: BotContext): Promise<void> {
     await botShow(context, replies.setupFirst, [BOT_HOME_ROW]);
     return;
   }
-  const row = await replaceTelegramDraft(context.db, {
-    actorId: context.actor.actorId,
-    chatId: context.actor.chatId,
-    kind: "add",
-    step: "name",
-    payload: {},
-    updateId: context.actor.updateId,
-  });
+  const row = await startDraft(context, "add", "name", {});
   if (!row) return;
   await promptAddStep(context, row, "name", {});
 }
@@ -498,14 +525,7 @@ export async function startEditFieldFlow(
     currentPhone: person.phone,
     currentEmail: person.email,
   };
-  const row = await replaceTelegramDraft(context.db, {
-    actorId: context.actor.actorId,
-    chatId: context.actor.chatId,
-    kind: "edit",
-    step: "value",
-    payload,
-    updateId: context.actor.updateId,
-  });
+  const row = await startDraft(context, "edit", "value", payload);
   if (!row) return;
   await promptEditStep(context, row, payload);
 }
@@ -555,55 +575,35 @@ async function promptEditStep(
     editStepControls(context, row.revision, canRemove),
     placeholder,
   );
-  if (questionId) {
-    await setTelegramDraftQuestion(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-      questionId,
-    );
-  }
+  await markQuestion(context, row, questionId);
 }
 
 // ── Find a person flow ──────────────────────────────────────────────────────
 
-export async function startFindPersonFlow(context: BotContext): Promise<void> {
-  botTrust(context);
-  const row = await replaceTelegramDraft(context.db, {
-    actorId: context.actor.actorId,
-    chatId: context.actor.chatId,
-    kind: "find",
-    step: "query",
-    payload: {},
-    updateId: context.actor.updateId,
-  });
-  if (!row) return;
-  const owner = ownerTag(context);
+async function askWhoToFind(
+  context: BotContext,
+  row: TelegramDraftRow,
+  error?: string,
+): Promise<void> {
   const questionId = await botAsk(
     context,
     prompts.findPerson(
       botTrust(context),
       context.actor.actorId,
       context.actor.firstName,
+      error,
     ),
-    [
-      [
-        { text: "⬅️ Back", callback_data: `f:b:${row.revision}:${owner}` },
-        { text: "Cancel", callback_data: `f:x:${row.revision}:${owner}` },
-      ],
-    ],
+    editStepControls(context, row.revision, false),
     "Name or phone number",
   );
-  if (questionId) {
-    await setTelegramDraftQuestion(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-      questionId,
-    );
-  }
+  await markQuestion(context, row, questionId);
+}
+
+export async function startFindPersonFlow(context: BotContext): Promise<void> {
+  botTrust(context);
+  const row = await startDraft(context, "find", "query", {});
+  if (!row) return;
+  await askWhoToFind(context, row);
 }
 
 // ── Access draft flow ───────────────────────────────────────────────────────
@@ -643,6 +643,19 @@ function accessOverviewKeyboard(
   return rows;
 }
 
+const showAccessOverview = (
+  context: BotContext,
+  row: TelegramDraftRow,
+  name: string,
+  before: StaffAccess,
+  after: StaffAccess,
+) =>
+  botShow(
+    context,
+    accessDraftMessage(name, before, after),
+    accessOverviewKeyboard(context, row.revision, before, after),
+  );
+
 export async function startAccessDraftFlow(
   context: BotContext,
   userId: string,
@@ -654,30 +667,21 @@ export async function startAccessDraftFlow(
     before: person.access,
     after: person.access,
   };
-  const row = await replaceTelegramDraft(context.db, {
-    actorId: context.actor.actorId,
-    chatId: context.actor.chatId,
-    kind: "access",
-    step: "overview",
-    payload,
-    updateId: context.actor.updateId,
-  });
+  const row = await startDraft(context, "access", "overview", payload);
   if (!row) return;
-  await botShow(
+  await showAccessOverview(
     context,
-    accessDraftMessage(person.name, person.access, person.access),
-    accessOverviewKeyboard(context, row.revision, person.access, person.access),
+    row,
+    person.name,
+    person.access,
+    person.access,
   );
 }
 
 // ── Draft cancellation & cleanup ────────────────────────────────────────────
 
 export async function cancelActiveDraft(context: BotContext): Promise<void> {
-  const row = await readTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-  );
+  const row = await readDraft(context);
   if (!row) {
     await botShow(context, replies.nothingOpen, [BOT_HOME_ROW]);
     return;
@@ -688,11 +692,7 @@ export async function cancelActiveDraft(context: BotContext): Promise<void> {
       await cancelDraftPending(context, parsed.payload.pendingNonce);
     }
   }
-  await deleteTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-  );
+  await dropDraft(context);
   if (row.kind === "setup") {
     await botSend(context, replies.setupKeyboardClosed, {
       type: "remove_keyboard",
@@ -713,11 +713,7 @@ export async function cancelActiveDraft(context: BotContext): Promise<void> {
  */
 export async function leaveDraft(context: BotContext): Promise<void> {
   try {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-    );
+    await dropDraft(context);
   } catch {
     // The menu still answers while the database is down.
   }
@@ -728,20 +724,11 @@ export async function clearDraftForPending(
   context: BotContext,
   nonce: string,
 ): Promise<void> {
-  const row = await readTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-  );
+  const row = await readDraft(context);
   if (!row || row.kind !== "add") return;
   const parsed = parseTelegramDraftPayload(row, addDraftSchema);
   if (parsed?.payload.pendingNonce === nonce) {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
+    await dropDraft(context, row);
   }
 }
 
@@ -769,42 +756,22 @@ export async function handleDraftCallback(
   return handleAccessButton(context, kind, p1, p2, p3, p4);
 }
 
+/** The draft a tapped button belongs to. An old button says so and does nothing. */
 async function loadActiveDraft(
   context: BotContext,
-  expectedKind: string,
-  expectedRev: number | null,
+  revision: number | null,
+  kind?: string,
 ): Promise<TelegramDraftRow | null> {
-  const row = await readTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-  );
-  if (!row) {
-    await botToast(context, toasts.staleStep);
-    return null;
-  }
-  if (isTelegramDraftExpired(row)) {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
+  const row = await readDraft(context);
+  if (row && isTelegramDraftExpired(row)) {
     await botToast(context);
-    await botShow(context, replies.draftExpired, [BOT_HOME_ROW]);
+    await expireDraft(context, row);
     return null;
   }
-  if (row.kind !== expectedKind) {
+  // Telegram sent the same tap again: the first one is already answered.
+  if (row?.lastUpdateId === context.actor.updateId) return null;
+  if (!row || row.revision !== revision || (kind && row.kind !== kind)) {
     await botToast(context, toasts.staleStep);
-    return null;
-  }
-  if (expectedRev !== null && row.revision !== expectedRev) {
-    if (row.lastUpdateId !== context.actor.updateId) {
-      await botToast(context, toasts.staleStep);
-    }
-    return null;
-  }
-  if (row.lastUpdateId === context.actor.updateId) {
     return null;
   }
   return row;
@@ -824,30 +791,8 @@ async function handleFlowButton(
     await botToast(context, toasts.staleStep);
     return true;
   }
-  const row = await readTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-  );
-  if (!row) {
-    await botToast(context, toasts.staleStep);
-    return true;
-  }
-  if (isTelegramDraftExpired(row)) {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
-    await botToast(context);
-    await botShow(context, replies.draftExpired, [BOT_HOME_ROW]);
-    return true;
-  }
-  if (row.lastUpdateId === context.actor.updateId || row.revision !== rev) {
-    await botToast(context, toasts.staleStep);
-    return true;
-  }
+  const row = await loadActiveDraft(context, rev);
+  if (!row) return true;
 
   if (action === "x") {
     if (row.kind === "add") {
@@ -856,47 +801,23 @@ async function handleFlowButton(
         await cancelDraftPending(context, parsed.payload.pendingNonce);
       }
     }
-    const deleted = await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
+    const deleted = await dropDraft(context, row);
     if (!deleted) return true;
     await botShow(context, replies.cancelled, [BOT_HOME_ROW]);
     return true;
   }
 
   if (row.kind === "find" && action === "b") {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
+    await dropDraft(context, row);
     await botUserList(context);
     return true;
   }
 
   if (row.kind === "edit") {
     const parsed = parseTelegramDraftPayload(row, editDraftSchema);
-    if (!parsed) {
-      await deleteTelegramDraft(
-        context.db,
-        context.actor.actorId,
-        context.actor.chatId,
-        row.revision,
-      );
-      await botShow(context, replies.draftExpired, [BOT_HOME_ROW]);
-      return true;
-    }
+    if (!parsed) return expireDraft(context, row);
     if (action === "b") {
-      await deleteTelegramDraft(
-        context.db,
-        context.actor.actorId,
-        context.actor.chatId,
-        row.revision,
-      );
+      await dropDraft(context, row);
       await botEditMenu(context, parsed.payload.userId);
       return true;
     }
@@ -915,12 +836,7 @@ async function handleFlowButton(
         );
         return true;
       }
-      const deleted = await deleteTelegramDraft(
-        context.db,
-        context.actor.actorId,
-        context.actor.chatId,
-        row.revision,
-      );
+      const deleted = await dropDraft(context, row);
       if (!deleted) return true;
       const patch: { phone: null } | { email: null } =
         parsed.payload.field === "phone" ? { phone: null } : { email: null };
@@ -930,14 +846,7 @@ async function handleFlowButton(
         { kind: "user.update", payload: { userId: person.id, patch } },
         proposals.edit(person, after, true),
         {
-          extraRows: () => [
-            [
-              {
-                text: "⬅️ Back",
-                callback_data: `users:${telegramCompactId(person.id)}`,
-              },
-            ],
-          ],
+          extraRows: () => [personRow(person.id)],
         },
       );
       return true;
@@ -949,16 +858,7 @@ async function handleFlowButton(
     return true;
   }
   const parsed = parseTelegramDraftPayload(row, addDraftSchema);
-  if (!parsed) {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
-    await botShow(context, replies.draftExpired, [BOT_HOME_ROW]);
-    return true;
-  }
+  if (!parsed) return expireDraft(context, row);
   const draft = parsed.payload;
 
   if (action === "k" && row.step === "review") {
@@ -968,16 +868,7 @@ async function handleFlowButton(
       phone: draft.phone ?? null,
       email: draft.email ?? null,
     };
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: row.revision,
-      expectedKind: "add",
-      expectedStep: "review",
-      step: "pick_change",
-      payload: nextDraft,
-      updateId: context.actor.updateId,
-    });
+    const moved = await moveDraft(context, row, "pick_change", nextDraft);
     if (!moved) return true;
     const owner = ownerTag(context);
     await botShow(
@@ -1018,16 +909,7 @@ async function handleFlowButton(
       email: draft.email ?? null,
       returnToReview: true,
     };
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: row.revision,
-      expectedKind: "add",
-      expectedStep: "pick_change",
-      step: field,
-      payload: nextDraft,
-      updateId: context.actor.updateId,
-    });
+    const moved = await moveDraft(context, row, field, nextDraft);
     if (!moved) return true;
     await promptAddStep(context, moved, field, nextDraft);
     return true;
@@ -1045,15 +927,9 @@ async function handleFlowButton(
       await botToast(context, toasts.staleStep);
       return true;
     }
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: row.revision,
-      expectedKind: "add",
-      expectedStep: row.step,
-      step: previous,
-      payload: { ...draft, returnToReview: false },
-      updateId: context.actor.updateId,
+    const moved = await moveDraft(context, row, previous, {
+      ...draft,
+      returnToReview: false,
     });
     if (!moved) return true;
     await promptAddStep(context, moved, previous, draft);
@@ -1077,16 +953,7 @@ async function handleFlowButton(
         await showAddReview(context, row, nextDraft);
         return true;
       }
-      const moved = await advanceTelegramDraft(context.db, {
-        actorId: context.actor.actorId,
-        chatId: context.actor.chatId,
-        expectedRevision: row.revision,
-        expectedKind: "add",
-        expectedStep: "phone",
-        step: "email",
-        payload: nextDraft,
-        updateId: context.actor.updateId,
-      });
+      const moved = await moveDraft(context, row, "email", nextDraft);
       if (!moved) return true;
       await promptAddStep(context, moved, "email", nextDraft);
       return true;
@@ -1121,35 +988,20 @@ async function handleAccessButton(
   const ownerEncoded = kind === "al" ? p4 : kind === "aa" ? p3 : p2;
   const rev = parseRevision(kind === "al" ? p3 : kind === "aa" ? p2 : p1);
   if (!(await checkDraftOwner(context, ownerEncoded))) return true;
-  const row = await loadActiveDraft(context, "access", rev);
+  const row = await loadActiveDraft(context, rev, "access");
   if (!row) return true;
   const parsed = parseTelegramDraftPayload(row, accessDraftSchema);
-  if (!parsed) {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
-    await botShow(context, replies.draftExpired, [BOT_HOME_ROW]);
-    return true;
-  }
+  if (!parsed) return expireDraft(context, row);
   const { userId, userName, before, after } = parsed.payload;
   // Recheck authority on every access draft step.
   await botStaff(context, userId);
 
   if (kind === "ax") {
-    const deleted = await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
+    const deleted = await dropDraft(context, row);
     if (!deleted) return true;
-    const id = telegramCompactId(userId);
     if (hasAccessChanges(before, after)) {
       await botShow(context, replies.leftWithoutSaving, [
-        [{ text: "👤 Open person", callback_data: `users:${id}` }],
+        personRow(userId, "👤 Open person"),
         BOT_HOME_ROW,
       ]);
     } else {
@@ -1159,22 +1011,9 @@ async function handleAccessButton(
   }
 
   if (kind === "ab") {
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: row.revision,
-      expectedKind: "access",
-      expectedStep: row.step,
-      step: "overview",
-      payload: parsed.payload,
-      updateId: context.actor.updateId,
-    });
-    if (!moved) return true;
-    await botShow(
-      context,
-      accessDraftMessage(userName, before, after),
-      accessOverviewKeyboard(context, moved.revision, before, after),
-    );
+    const moved = await moveDraft(context, row, "overview", parsed.payload);
+    if (moved)
+      await showAccessOverview(context, moved, userName, before, after);
     return true;
   }
 
@@ -1186,16 +1025,12 @@ async function handleAccessButton(
       await botToast(context, toasts.staleStep);
       return true;
     }
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: row.revision,
-      expectedKind: "access",
-      expectedStep: row.step,
-      step: `area:${areaIndex}`,
-      payload: parsed.payload,
-      updateId: context.actor.updateId,
-    });
+    const moved = await moveDraft(
+      context,
+      row,
+      `area:${areaIndex}`,
+      parsed.payload,
+    );
     if (!moved) return true;
     const owner = ownerTag(context);
     await botShow(
@@ -1228,61 +1063,31 @@ async function handleAccessButton(
       return true;
     }
     const nextAfter: StaffAccess = { ...after, [area]: level };
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: row.revision,
-      expectedKind: "access",
-      expectedStep: row.step,
-      step: "overview",
-      payload: { ...parsed.payload, after: nextAfter },
-      updateId: context.actor.updateId,
+    const moved = await moveDraft(context, row, "overview", {
+      ...parsed.payload,
+      after: nextAfter,
     });
-    if (!moved) return true;
-    await botShow(
-      context,
-      accessDraftMessage(userName, before, nextAfter),
-      accessOverviewKeyboard(context, moved.revision, before, nextAfter),
-    );
+    if (moved)
+      await showAccessOverview(context, moved, userName, before, nextAfter);
     return true;
   }
 
   if (kind === "ad") {
     const nextAfter: StaffAccess = { ...after, delete: !after.delete };
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: row.revision,
-      expectedKind: "access",
-      expectedStep: row.step,
-      step: "overview",
-      payload: { ...parsed.payload, after: nextAfter },
-      updateId: context.actor.updateId,
+    const moved = await moveDraft(context, row, "overview", {
+      ...parsed.payload,
+      after: nextAfter,
     });
-    if (!moved) return true;
-    await botShow(
-      context,
-      accessDraftMessage(userName, before, nextAfter),
-      accessOverviewKeyboard(context, moved.revision, before, nextAfter),
-    );
+    if (moved)
+      await showAccessOverview(context, moved, userName, before, nextAfter);
     return true;
   }
 
   // kind === "as": Save changes -> ONE confirmation for the whole diff.
   if (!hasAccessChanges(before, after)) {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
+    await dropDraft(context, row);
     await botShow(context, replies.noChanges, [
-      [
-        {
-          text: "👤 Open person",
-          callback_data: `users:${telegramCompactId(userId)}`,
-        },
-      ],
+      personRow(userId, "👤 Open person"),
       BOT_HOME_ROW,
     ]);
     return true;
@@ -1292,12 +1097,7 @@ async function handleAccessButton(
     if (before[area] !== after[area]) patch[area] = after[area];
   }
   if (before.delete !== after.delete) patch.delete = after.delete;
-  const deleted = await deleteTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-    row.revision,
-  );
+  const deleted = await dropDraft(context, row);
   if (!deleted) return true;
   await botPropose(
     context,
@@ -1307,14 +1107,7 @@ async function handleAccessButton(
     },
     proposals.accessChanges(userName, before, after),
     {
-      extraRows: () => [
-        [
-          {
-            text: "⬅️ Back",
-            callback_data: `users:${telegramCompactId(userId)}`,
-          },
-        ],
-      ],
+      extraRows: () => [personRow(userId)],
     },
   );
   return true;
@@ -1332,11 +1125,7 @@ export async function handleDraftMessage(
   message: NonNullable<TelegramUpdate["message"]>,
 ): Promise<boolean> {
   const trust = botTrust(context);
-  const row = await readTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-  );
+  const row = await readDraft(context);
   if (!row) return false;
   if (row.lastUpdateId === context.actor.updateId) return true;
   if (trust === "group") {
@@ -1351,12 +1140,7 @@ export async function handleDraftMessage(
     }
   }
   if (isTelegramDraftExpired(row)) {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
+    await dropDraft(context, row);
     if (row.kind === "setup") {
       await botSend(context, replies.draftExpired, { type: "remove_keyboard" });
     } else {
@@ -1388,12 +1172,7 @@ async function handleSetupAnswer(
   if (!parseTelegramDraftPayload(row, setupDraftSchema)) return false;
   const text = (message.text ?? "").trim();
   if (text.toLowerCase() === "cancel") {
-    await deleteTelegramDraft(
-      context.db,
-      context.actor.actorId,
-      context.actor.chatId,
-      row.revision,
-    );
+    await dropDraft(context, row);
     await botSend(context, replies.setupKeyboardClosed, {
       type: "remove_keyboard",
     });
@@ -1409,15 +1188,7 @@ async function handleSetupAnswer(
         prompts.setupContactWrongPerson(),
         SETUP_REPLY_KEYBOARD,
       );
-      if (sentId) {
-        await setTelegramDraftQuestion(
-          context.db,
-          context.actor.actorId,
-          context.actor.chatId,
-          row.revision,
-          sentId,
-        );
-      }
+      await markQuestion(context, row, sentId);
       return true;
     }
     // Telegram gives the whole number, sometimes without its plus.
@@ -1434,23 +1205,10 @@ async function handleSetupAnswer(
       ),
       SETUP_REPLY_KEYBOARD,
     );
-    if (sentId) {
-      await setTelegramDraftQuestion(
-        context.db,
-        context.actor.actorId,
-        context.actor.chatId,
-        row.revision,
-        sentId,
-      );
-    }
+    await markQuestion(context, row, sentId);
     return true;
   }
-  const deleted = await deleteTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-    row.revision,
-  );
+  const deleted = await dropDraft(context, row);
   if (!deleted) return true;
   await botSend(context, replies.setupKeyboardCleared(phone), {
     type: "remove_keyboard",
@@ -1493,16 +1251,7 @@ async function handleAddAnswer(
       await showAddReview(context, row, nextDraft);
       return true;
     }
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: row.revision,
-      expectedKind: "add",
-      expectedStep: "name",
-      step: "phone",
-      payload: nextDraft,
-      updateId: context.actor.updateId,
-    });
+    const moved = await moveDraft(context, row, "phone", nextDraft);
     if (!moved) return true;
     await promptAddStep(context, moved, "phone", nextDraft);
     return true;
@@ -1535,16 +1284,7 @@ async function handleAddAnswer(
       await showAddReview(context, row, nextDraft);
       return true;
     }
-    const moved = await advanceTelegramDraft(context.db, {
-      actorId: context.actor.actorId,
-      chatId: context.actor.chatId,
-      expectedRevision: row.revision,
-      expectedKind: "add",
-      expectedStep: "phone",
-      step: "email",
-      payload: nextDraft,
-      updateId: context.actor.updateId,
-    });
+    const moved = await moveDraft(context, row, "email", nextDraft);
     if (!moved) return true;
     await promptAddStep(context, moved, "email", nextDraft);
     return true;
@@ -1648,21 +1388,11 @@ async function handleEditAnswer(
     patch = { email };
   }
 
-  const deleted = await deleteTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-    row.revision,
-  );
+  const deleted = await dropDraft(context, row);
   if (!deleted) return true;
   if (same) {
     await botSend(context, replies.sameAsBefore, [
-      [
-        {
-          text: "⬅️ Back",
-          callback_data: `users:${telegramCompactId(person.id)}`,
-        },
-      ],
+      personRow(person.id),
       BOT_HOME_ROW,
     ]);
     return true;
@@ -1675,14 +1405,7 @@ async function handleEditAnswer(
     proposals.edit(person, after, signsOut),
     {
       sendNew: true,
-      extraRows: () => [
-        [
-          {
-            text: "⬅️ Back",
-            callback_data: `users:${telegramCompactId(person.id)}`,
-          },
-        ],
-      ],
+      extraRows: () => [personRow(person.id)],
     },
   );
   return true;
@@ -1696,40 +1419,14 @@ async function handleFindAnswer(
   if (!parseTelegramDraftPayload(row, findDraftSchema)) return false;
   const query = cleanName(rawText);
   if (!query) {
-    const owner = ownerTag(context);
-    const questionId = await botAsk(
+    await askWhoToFind(
       context,
-      prompts.findPerson(
-        botTrust(context),
-        context.actor.actorId,
-        context.actor.firstName,
-        "Please type at least one letter or digit.",
-      ),
-      [
-        [
-          { text: "⬅️ Back", callback_data: `f:b:${row.revision}:${owner}` },
-          { text: "Cancel", callback_data: `f:x:${row.revision}:${owner}` },
-        ],
-      ],
-      "Name or phone number",
+      row,
+      "Please type at least one letter or digit.",
     );
-    if (questionId) {
-      await setTelegramDraftQuestion(
-        context.db,
-        context.actor.actorId,
-        context.actor.chatId,
-        row.revision,
-        questionId,
-      );
-    }
     return true;
   }
-  const deleted = await deleteTelegramDraft(
-    context.db,
-    context.actor.actorId,
-    context.actor.chatId,
-    row.revision,
-  );
+  const deleted = await dropDraft(context, row);
   if (!deleted) return true;
   const roles =
     botTrust(context) === "developer"

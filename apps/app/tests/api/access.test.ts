@@ -95,11 +95,6 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
     view("orders", "job_work", "challans"),
   ],
   [
-    "GET /api/orders/options",
-    "/api/orders/options?company=firm",
-    view("orders"),
-  ],
-  [
     "GET /api/orders/duplicate-check",
     "/api/orders/duplicate-check",
     view("orders"),
@@ -475,7 +470,12 @@ async function call(
     {
       method,
       headers: body
-        ? { ...headers, "Content-Type": "application/json" }
+        ? {
+            ...headers,
+            "Content-Type": "application/json",
+            "X-Operation-Id": crypto.randomUUID(),
+            "X-Operation-Created-At": new Date().toISOString(),
+          }
         : headers,
       body: body ? JSON.stringify(body) : undefined,
     },
@@ -625,7 +625,9 @@ describe("one area's rights never reach the other area's records", () => {
     async (base, kind, owner) => {
       const read = await call(owner, "GET", `${base}/${id}?company=firm`);
       expect(read.response.status).toBe(404);
-      expect(read.queries.at(-1)).toContain(`\`kind\` = '${kind}'`);
+      const records = (queries: string[]) =>
+        queries.find((query) => query.includes("from `operation_records`"));
+      expect(records(read.queries)).toContain(`\`kind\` = '${kind}'`);
       const deleted = await call(
         owner,
         "DELETE",
@@ -635,11 +637,7 @@ describe("one area's rights never reach the other area's records", () => {
           /from `companies`/.test(query) ? rowReply({ id: "firm" }) : null,
       );
       expect(deleted.response.status).toBe(404);
-      expect(
-        deleted.queries.find((query) =>
-          query.includes("from `operation_records`"),
-        ),
-      ).toContain(`\`kind\` = '${kind}'`);
+      expect(records(deleted.queries)).toContain(`\`kind\` = '${kind}'`);
     },
   );
 
@@ -675,7 +673,7 @@ describe("lists carry only what the person may see", () => {
     const path = "/api/orders/rows?company=firm";
     const jobWork = await call(jobWorkStaff, "GET", path, undefined, counted);
     expect(await jobWork.response.json()).toMatchObject({
-      summary: { total: 0, count: 0, openTotal: 0, activeCount: 0 },
+      summary: null,
     });
     const orders = await call(
       staff({ orders: "view" }),
@@ -697,7 +695,7 @@ describe("lists carry only what the person may see", () => {
     const path = "/api/job-work/lots?company=firm";
     const challans = await call(challanStaff, "GET", path, undefined, counted);
     expect(await challans.response.json()).toMatchObject({
-      summary: { total: 0, openTotal: 0 },
+      summary: null,
     });
     const jobWork = await call(jobWorkStaff, "GET", path, undefined, counted);
     expect(await jobWork.response.json()).toMatchObject({

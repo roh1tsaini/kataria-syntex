@@ -13,7 +13,7 @@ import type { ChallanTypeSave } from "@kataria-syntex/shared/challan";
 import { financialYearKey } from "@kataria-syntex/shared/print-format";
 import { businessTransaction } from "../auth/permissions";
 import type { Actor } from "../auth/session";
-import { challanTypes, companies, operationSequences } from "../db/schema";
+import { challanTypes, operationSequences } from "../db/schema";
 import type { Database, Transaction } from "../lib/db";
 import { challanTypeHistory } from "./challan-history";
 import { isNumberUsed, renumberType, skipUsedNumbers } from "./challan-numbers";
@@ -23,6 +23,7 @@ import {
   setSeriesCounters,
 } from "./flow-counters";
 import { historyActor, recordHistory } from "./history";
+import { lockCompany } from "./job-work";
 import { RegisterError } from "./operation-register-rules";
 
 type TypeRow = typeof challanTypes.$inferSelect;
@@ -77,16 +78,6 @@ export async function listChallanTypes(
     ),
   );
   return rows.map((row) => presentType(row, free.get(row.id) ?? 1));
-}
-
-async function lockCompany(tx: Transaction, company: string) {
-  const [row] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(and(eq(companies.id, company), isNull(companies.deletedAt)))
-    .limit(1)
-    .for("update");
-  if (!row) throw new RegisterError("not_found", 404);
 }
 
 /** Adds a type, or changes one. What a type does is fixed once it is added. */

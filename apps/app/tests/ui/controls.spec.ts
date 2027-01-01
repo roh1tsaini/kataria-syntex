@@ -110,7 +110,7 @@ test("the order toolbar lines up on wide and phone floating controls never overl
   await expect(
     page
       .locator(
-        ".orders-list-line:not([aria-hidden]), .orders-list-card:not([aria-hidden])",
+        ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
       )
       .first(),
   ).toBeVisible();
@@ -328,7 +328,6 @@ test("company dropdown keeps every option after switching and keyboard selection
   await expect(
     menu.getByRole("button", { name: "Add company", exact: true }),
   ).toHaveCount(0);
-  await expect(menu.locator(".ui-menu-add-row")).toHaveCount(0);
   // Escape belongs to the menu only once the menu holds the focus.
   await expect(
     page

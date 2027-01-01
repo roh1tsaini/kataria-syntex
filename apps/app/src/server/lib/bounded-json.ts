@@ -76,8 +76,7 @@ export const boundedJson = createMiddleware(async (c, next) => {
       text += decoder.decode();
       const value: unknown = JSON.parse(text);
       if (tooDeep(value)) return c.json({ error: "invalid_request" }, 400);
-      // Hono exposes this cache; every route sees the same validated, bounded parse.
-      c.req.bodyCache.json = Promise.resolve(value);
+      // The stream is spent, so every route reads this validated, bounded parse.
       c.req.json = <T>() => Promise.resolve(value as T);
     }
   } catch {

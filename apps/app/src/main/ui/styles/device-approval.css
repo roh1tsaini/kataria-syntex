@@ -120,15 +120,11 @@
   flex-shrink: 0;
 }
 
-.device-approval-scanned,
-.device-approval-loading {
+.device-approval-scanned {
   display: flex;
   align-items: center;
   gap: var(--space-inline);
   font-size: var(--text-meta);
-}
-
-.device-approval-scanned {
   color: var(--success);
   font-weight: 500;
 }

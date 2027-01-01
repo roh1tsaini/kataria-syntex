@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { X } from "lucide-react";
 import { supportsAttachedCalculator } from "@/lib/platform";
 import { wideLayoutNow } from "@/ui/hooks/use-form-factor";
 import { hasOpenDialog } from "@/ui/lib/overlay-registry";
@@ -19,7 +18,7 @@ import {
   getMotionTiming,
   reducedMotionList,
 } from "@/ui/lib/motion";
-import { Button } from "./ui/button";
+import { CloseButton } from "./icon-button";
 import { CalculatorSurface } from "./calculator-surface";
 import "./calculator-page.css";
 
@@ -263,17 +262,6 @@ export function CalculatorPage({
     return () => window.removeEventListener("popstate", onPopState);
   }, [open, onClose, pushEntry]);
 
-  /**
-   * Closes from the page's own controls. Its entry leaves through the effect
-   * below, which every close path shares, so the next Back reaches the page
-   * this one was opened from instead of a dead entry that looks like the same
-   * screen.
-   */
-  const close = useCallback(
-    (options?: { restoreFocus?: boolean }) => onClose(options),
-    [onClose],
-  );
-
   // Whatever closed the page, its entry leaves with it: the shell's header
   // circle, Escape, the wide close button or the phone Back circle. Back
   // already took the entry itself, so there is nothing left for this to take,
@@ -302,13 +290,13 @@ export function CalculatorPage({
       // answers this Escape itself.
       if (hasOpenDialog() || blockedRef.current?.()) return;
       event.preventDefault();
-      close();
+      onClose();
     };
     // Captured, so the page is what Escape closes even when focus is on one of
     // its own capsules.
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, close]);
+  }, [open, onClose]);
 
   // Opening the page moves reading and typing into it: the heading takes focus
   // once, so a screen reader announces the page and the keypad answers at once.
@@ -366,32 +354,21 @@ export function CalculatorPage({
       data-phase={phase}
       // A page on its way out takes no focus and no taps, so the pointer and
       // the keyboard belong to the surface it is uncovering.
-      inert={!open || undefined}
+      inert={!open}
       tabIndex={-1}
       onClick={keepFocus}
     >
-      <h1 ref={headingRef} className="sr-only" tabIndex={-1}>
-        Calculator
-      </h1>
-      {!phone && (
+      {phone ? (
+        // The shell's header names the page on a phone.
+        <h1 ref={headingRef} className="sr-only" tabIndex={-1}>
+          Calculator
+        </h1>
+      ) : (
         <header className="calculator-page-header">
-          {/* The sidebar toggle already owns the page's start, so the title
-            stays on the page's own centre line against one blank cell. */}
-          <span aria-hidden="true" />
-          <p className="calculator-page-title-pill" aria-hidden="true">
-            <span className="calculator-page-title-label">Calculator</span>
-          </p>
-          <Button
-            variant="outline"
-            size="icon"
-            shape="circle"
-            className="calculator-page-close"
-            aria-label="Close calculator"
-            title="Close calculator"
-            onClick={() => close()}
-          >
-            <X aria-hidden />
-          </Button>
+          <h1 ref={headingRef} className="calculator-page-title" tabIndex={-1}>
+            Calculator
+          </h1>
+          <CloseButton label="Close calculator" onClick={() => onClose()} />
         </header>
       )}
       <div className="calculator-page-stage">

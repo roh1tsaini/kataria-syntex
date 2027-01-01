@@ -21,14 +21,10 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Pages above this many elements are not copied for a transition.
- * The snapshot is a synchronous deep clone of the outgoing subtree, so a big
- * page skips it and the incoming page carries the change at full opacity.
- * Phones get the tighter cap because the clone lands in the frame where the
- * new page should paint.
+ * Pages above this many elements are not copied for a slide: the clone is a
+ * synchronous deep copy in the frame where the new page should paint.
  */
-const SMALL_VIEW_NODES_PHONE = 400;
-const SMALL_VIEW_NODES_WIDE = 1500;
+const MAX_COPIED_NODES = 400;
 
 /**
  * The outgoing subtree copied for a transition, or null when it is at or
@@ -39,10 +35,7 @@ const SMALL_VIEW_NODES_WIDE = 1500;
  * so removing an action mid-pass cannot skip a later match.
  */
 function prepareGhostClone(source: HTMLElement): HTMLElement | null {
-  const limit = isPhonePresentation()
-    ? SMALL_VIEW_NODES_PHONE
-    : SMALL_VIEW_NODES_WIDE;
-  if (source.getElementsByTagName("*").length >= limit) return null;
+  if (source.getElementsByTagName("*").length >= MAX_COPIED_NODES) return null;
   const clone = source.cloneNode(true) as HTMLElement;
   clone.removeAttribute("id");
   clone.removeAttribute("data-work-page");
@@ -94,7 +87,7 @@ type PageTransitionStageProps = {
  *   a whole page reads as a flicker, so it has neither.
  * - `push` / `pop` (phone task or Settings section depth change): iOS slide
  *   with underlay shift and dim. A page at or above the element cap
- *   (`SMALL_VIEW_NODES_PHONE`) is not copied and slides in alone.
+ *   (`MAX_COPIED_NODES`) is not copied and slides in alone.
  */
 export class PageTransitionStage extends Component<PageTransitionStageProps> {
   private readonly stageRef = createRef<HTMLDivElement>();
@@ -193,30 +186,33 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     const ghostHost = this.ghostRef.current;
     if (!frame || !stage || typeof frame.animate !== "function") return;
 
-    // A large outgoing page was not copied: the incoming page slides in at
-    // full opacity, with no ghost under it. Fading it from transparent would
-    // flash the background and header through the page for the whole slide.
-    if (!snapshot.clone) {
-      const navTiming = getMotionTiming("navigation");
-      if (navTiming.duration <= 0) return;
-      const slideFrom =
-        snapshot.kind === "push"
-          ? "translate3d(18%, 0, 0)"
-          : "translate3d(-12%, 0, 0)";
-      const frameAnim = frame.animate(
-        [{ transform: slideFrom }, { transform: "translate3d(0, 0, 0)" }],
-        navTiming,
+    const timing = getMotionTiming("navigation");
+    if (timing.duration <= 0) return;
+    const push = snapshot.kind === "push";
+    const slide = (element: HTMLElement, from: string, to = "0") =>
+      element.animate(
+        [
+          { transform: `translate3d(${from}, 0, 0)` },
+          { transform: `translate3d(${to}, 0, 0)` },
+        ],
+        // The outgoing page holds its end place until the slide clears it.
+        element === frame ? timing : { ...timing, fill: "forwards" },
       );
-      this.animations.push(frameAnim);
-      frameAnim.onfinish = () => {
-        if (this.animations.includes(frameAnim)) {
-          this.clearTransition();
-        }
+    const play = (...animations: Animation[]) => {
+      this.animations = animations;
+      const last = animations.at(-1);
+      if (!last) return;
+      last.onfinish = () => {
+        if (this.animations.includes(last)) this.clearTransition();
       };
+    };
+
+    // A large outgoing page was not copied: the incoming page slides in alone,
+    // at full opacity, so the background never flashes through it.
+    if (!snapshot.clone || !ghostHost) {
+      play(slide(frame, push ? "18%" : "-12%"));
       return;
     }
-
-    if (!ghostHost) return;
 
     const scrollRect = scroll?.getBoundingClientRect();
     const stageRect = stage.getBoundingClientRect();
@@ -238,74 +234,29 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     this.activeGhost = ghost;
     ghostHost.appendChild(ghost);
 
-    const navTiming = getMotionTiming("navigation");
-    if (navTiming.duration <= 0) {
-      this.clearTransition();
-      return;
-    }
-
-    if (snapshot.kind === "push") {
+    if (push) {
       ghost.style.zIndex = "1";
       frame.style.zIndex = "2";
       frame.classList.add("shell-page-push-in");
-
       const dim = document.createElement("div");
       dim.className = "shell-transition-dim";
       ghost.appendChild(dim);
-
-      const ghostAnim = ghost.animate(
-        [
-          { transform: "translate3d(0, 0, 0)" },
-          { transform: "translate3d(-24%, 0, 0)" },
-        ],
-        // Hold the outgoing page until the transition clears it.
-        { ...navTiming, fill: "forwards" },
+      play(
+        slide(ghost, "0", "-24%"),
+        dim.animate([{ opacity: 0 }, { opacity: 1 }], {
+          ...timing,
+          fill: "forwards",
+        }),
+        slide(frame, "100%"),
       );
-      const dimAnim = dim.animate([{ opacity: 0 }, { opacity: 1 }], {
-        ...navTiming,
-        fill: "forwards",
-      });
-      const frameAnim = frame.animate(
-        [
-          { transform: "translate3d(100%, 0, 0)" },
-          { transform: "translate3d(0, 0, 0)" },
-        ],
-        navTiming,
-      );
-      this.animations.push(ghostAnim, dimAnim, frameAnim);
-      frameAnim.onfinish = () => {
-        if (this.animations.includes(frameAnim)) {
-          this.clearTransition();
-        }
-      };
       return;
     }
 
-    // Pop: outgoing top layer slides out right over the restored parent layer.
-    ghost.classList.add("shell-transition-ghost-top");
+    // Pop: the outgoing layer slides out right over the restored parent, which
+    // stays solid underneath.
     ghost.style.zIndex = "2";
     frame.style.zIndex = "1";
-
-    const ghostAnim = ghost.animate(
-      [
-        { transform: "translate3d(0, 0, 0)" },
-        { transform: "translate3d(100%, 0, 0)" },
-      ],
-      { ...navTiming, fill: "forwards" },
-    );
-    const frameAnim = frame.animate(
-      [
-        { transform: "translate3d(-24%, 0, 0)", opacity: 0.78 },
-        { transform: "translate3d(0, 0, 0)", opacity: 1 },
-      ],
-      navTiming,
-    );
-    this.animations.push(ghostAnim, frameAnim);
-    ghostAnim.onfinish = () => {
-      if (this.animations.includes(ghostAnim)) {
-        this.clearTransition();
-      }
-    };
+    play(slide(frame, "-24%"), slide(ghost, "0", "100%"));
   }
 
   override render() {
@@ -323,27 +274,6 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
       </div>
     );
   }
-}
-
-/**
- * The phone presentation applies below 768px, as CSS and `useFormFactor`
- * do. The query list is cached on the `matchMedia` reference, as
- * `reducedMotionList` does: this runs in the same commit as the clone, and
- * a fresh list per call is pure allocation.
- */
-let cachedMatchMediaFn: typeof window.matchMedia | null = null;
-let cachedPhoneList: MediaQueryList | null = null;
-
-function isPhonePresentation(): boolean {
-  const matchMedia =
-    typeof window === "undefined" || typeof window.matchMedia !== "function"
-      ? null
-      : window.matchMedia;
-  if (matchMedia !== cachedMatchMediaFn) {
-    cachedMatchMediaFn = matchMedia;
-    cachedPhoneList = matchMedia ? matchMedia("(min-width: 768px)") : null;
-  }
-  return cachedPhoneList ? !cachedPhoneList.matches : false;
 }
 
 /**
@@ -430,19 +360,6 @@ export function ExpandCollapse({
       data-settled={settled ? "true" : "false"}
       inert={!open}
       aria-hidden={!open || undefined}
-      onTransitionEnd={(event) => {
-        if (
-          event.target !== rootRef.current ||
-          event.propertyName !== "grid-template-rows"
-        ) {
-          return;
-        }
-        if (open) {
-          setSettled(true);
-        } else if (unmountWhenClosed) {
-          setMounted(false);
-        }
-      }}
       className={cn("ui-expand", className)}
     >
       <div className="ui-expand-inner">{children}</div>

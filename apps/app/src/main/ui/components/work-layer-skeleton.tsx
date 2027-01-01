@@ -14,15 +14,7 @@ import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { lotTitleText } from "@/ui/components/job-lots/job-work-format";
 import { useContext, type ReactNode } from "react";
-import {
-  Ellipsis,
-  PencilLine,
-  Plus,
-  Printer,
-  Trash,
-  Tag,
-  Check,
-} from "lucide-react";
+import { PencilLine, Plus, Printer, Trash, Tag, Check } from "lucide-react";
 import {
   ACCESS_AREAS,
   ACCESS_AREA_LABELS,
@@ -111,7 +103,6 @@ import "@/ui/components/settings-group.css";
 import "@/ui/components/job-lots/job-lots.css";
 import "@/ui/styles/draft-forms.css";
 import "@/ui/styles/job-work.css";
-import "@/ui/styles/order-rows.css";
 import "@/ui/styles/users.css";
 
 /** Shared plain-English descriptions shown on challan type form and skeleton. */
@@ -122,18 +113,12 @@ export const CHALLAN_TYPE_PURPOSE_HINTS: Readonly<Record<ChallanType, string>> =
     custom: "Prints a challan. Orders and job work stay as they are.",
   };
 
-/** A working Back while the record loads, so a slow or stalled load never traps staff. */
-function SkeletonBack({
-  onBack,
-  label,
-}: {
-  onBack: () => void;
-  label: string;
-}) {
+/** A working Back while the record loads, so a stalled load never traps staff. */
+function SkeletonBack({ onBack }: { onBack: () => void }) {
   const phone = useFormFactor();
-  useShellBackAction({ onBack, label });
+  useShellBackAction({ onBack, label: "Back" });
   return phone ? null : (
-    <BackButton label={label} className="work-page-back" onClick={onBack} />
+    <BackButton label="Back" className="work-page-back" onClick={onBack} />
   );
 }
 
@@ -252,31 +237,14 @@ export function ChallanTypeDetailsSkeleton({
       title={title}
       within="Challan settings"
       onBack={onBack}
-      actions={
-        access.edit ? (
-          <Button disabled>
-            <PencilLine aria-hidden />
-            Edit
-          </Button>
-        ) : undefined
-      }
-      danger={
-        access.remove ? (
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            Delete
-          </Button>
-        ) : undefined
-      }
+      actions={access.edit ? <EditButton /> : undefined}
+      danger={access.remove ? <DeleteButton /> : undefined}
     >
       <RecordFacts
         facts={[
-          { label: "Type", value: <TextBar className="w-20" /> },
-          { label: "Next number", value: <TextBar className="w-16" /> },
-          {
-            label: "Restarts every 1 April",
-            value: <TextBar className="w-8" />,
-          },
+          bar("Type", "w-20"),
+          bar("Next number", "w-16"),
+          bar("Restarts every 1 April", "w-8"),
         ]}
       />
     </WorkLayerFrame>
@@ -428,12 +396,35 @@ export function ChallanTypeFormSkeleton({
   );
 }
 
-/** A circle More trigger matching `MoreMenu` while a record loads. */
+/** A labelled value that is still on its way. */
+const bar = (label: string, width: string) => ({
+  label,
+  value: <TextBar className={width} />,
+});
+
+function EditButton() {
+  return (
+    <Button disabled>
+      <PencilLine aria-hidden />
+      Edit
+    </Button>
+  );
+}
+
+function DeleteButton({ label = "Delete" }: { label?: string }) {
+  return (
+    <Button variant="destructive-outline" disabled>
+      <Trash aria-hidden />
+      {label}
+    </Button>
+  );
+}
+
+/** The three-dot trigger of `MoreMenu` while a record loads. */
 function DisabledMoreButton({ label }: { label: string }) {
   return (
     <DotsButton
       place="bar"
-
       className="register-more-button"
       aria-label={label}
       disabled
@@ -504,8 +495,8 @@ function OrderDetailsBodySkeleton() {
       <RecordFacts
         facts={[
           { label: "Status", value: <LoadingBadge /> },
-          { label: "Order date", value: <TextBar className="w-20" /> },
-          { label: "Denier", value: <TextBar className="w-16" /> },
+          bar("Order date", "w-20"),
+          bar("Denier", "w-16"),
         ]}
       />
       <RecordSection title="History">
@@ -520,8 +511,8 @@ function OrderDetailsBodySkeleton() {
   );
 }
 
-/** Wide order details open inside `WorkWindow` matching `OrderDetailsPage`. */
-export function OrderDetailsWindowSkeleton({
+/** Order details placeholder matching `OrderDetailsPage`. */
+export function OrderDetailsSkeleton({
   title,
   onBack = () => undefined,
 }: {
@@ -539,14 +530,7 @@ export function OrderDetailsWindowSkeleton({
       title={title}
       onBack={onBack}
       actionsClassName="job-detail-footer"
-      danger={
-        orders.remove ? (
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            Delete order
-          </Button>
-        ) : undefined
-      }
+      danger={orders.remove ? <DeleteButton label="Delete order" /> : undefined}
       actions={
         hasActions ? (
           <>
@@ -563,47 +547,9 @@ export function OrderDetailsWindowSkeleton({
   );
 }
 
-/** Phone order details placeholder matching the loaded page and access. */
-export function OrderDetailsPhoneSkeleton({
-  title,
-  onBack,
-}: {
-  title?: string;
-  onBack: () => void;
-}) {
-  const orders = useAccess("orders");
-  const jobWork = useAccess("job_work");
-  const challans = useAccess("challans");
-  const hasActions = orders.edit || jobWork.edit || challans.edit;
-  return (
-    <WorkLayerFrame
-      width="compact"
-      title={title}
-      onBack={onBack}
-      actionsClassName="job-detail-footer"
-      danger={
-        orders.remove ? (
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            Delete order
-          </Button>
-        ) : undefined
-      }
-      actions={
-        hasActions ? (
-          <>
-            <DisabledMoreButton label="More order actions" />
-            <Button disabled>
-              <TextBar className="w-24" />
-            </Button>
-          </>
-        ) : undefined
-      }
-    >
-      <OrderDetailsBodySkeleton />
-    </WorkLayerFrame>
-  );
-}
+/** Until orders.tsx names the one skeleton. */
+export const OrderDetailsWindowSkeleton = OrderDetailsSkeleton;
+export const OrderDetailsPhoneSkeleton = OrderDetailsSkeleton;
 
 /** One lot of a saved record, as far as it is known. */
 type KnownLot = {
@@ -751,23 +697,13 @@ export function JobWorkDetailsSkeleton({
       onBack={onBack}
       actionsClassName="job-detail-footer"
       danger={
-        access.remove ? (
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            Delete job work
-          </Button>
-        ) : undefined
+        access.remove ? <DeleteButton label="Delete job work" /> : undefined
       }
       actions={
         access.edit || showMore ? (
           <>
             {showMore && <DisabledMoreButton label="More job work actions" />}
-            {access.edit && (
-              <Button disabled>
-                <PencilLine aria-hidden />
-                Edit
-              </Button>
-            )}
+            {access.edit && <EditButton />}
           </>
         ) : undefined
       }
@@ -794,15 +730,11 @@ export function JobWorkDetailsBodySkeleton({
     onlyLot?.allocations.length === 1 ? onlyLot.allocations[0] : undefined;
   const summaryFigures = weighed
     ? [
-        {
-          label: "Net weight",
-          value: <TextBar className="w-14" />,
-          unit: "kg",
-        },
-        { label: "Gross", value: <TextBar className="w-14" />, unit: "kg" },
-        { label: "Tare", value: <TextBar className="w-12" />, unit: "kg" },
-        { label: "Boxes", value: <TextBar className="w-8" /> },
-        { label: "Cones", value: <TextBar className="w-10" /> },
+        { ...bar("Net weight", "w-14"), unit: "kg" },
+        { ...bar("Gross", "w-14"), unit: "kg" },
+        { ...bar("Tare", "w-12"), unit: "kg" },
+        bar("Boxes", "w-8"),
+        bar("Cones", "w-10"),
       ]
     : [
         ...(record.totalLots > 1
@@ -988,7 +920,7 @@ export function MasterFormSkeleton({
                 </div>
               </div>
               <div className="master-phone-add">
-                <AddButton label="Add phone" size="sm" />
+                <AddButton label="Add phone" />
               </div>
             </Field>
             <div className="master-field-grid">
@@ -1015,7 +947,7 @@ export function MasterFormSkeleton({
                 <h3 className="sub-title">Addresses</h3>
               </div>
               <div className="entry-table-toolbar">
-                <AddButton label="Add address" size="sm" />
+                <AddButton label="Add address" />
               </div>
             </section>
           </>
@@ -1067,53 +999,29 @@ export function MasterDetailsSkeleton({
       width="compact"
       title={title}
       onBack={onBack}
-      actions={
-        canEdit ? (
-          <Button disabled>
-            <PencilLine aria-hidden />
-            Edit
-          </Button>
-        ) : undefined
-      }
-      danger={
-        canDelete ? (
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            Delete
-          </Button>
-        ) : undefined
-      }
+      actions={canEdit ? <EditButton /> : undefined}
+      danger={canDelete ? <DeleteButton /> : undefined}
     >
       {kind === "company" && (
         <RecordFacts
           facts={[
-            { label: "Phone", value: <TextBar className="w-28" /> },
-            { label: "Email", value: <TextBar className="w-36" /> },
-            { label: "Website", value: <TextBar className="w-32" /> },
-            { label: "GST number", value: <TextBar className="w-28" /> },
-            { label: "PAN number", value: <TextBar className="w-24" /> },
-            {
-              label: "Address",
-              value: <TextBar className="w-56" />,
-              wide: true,
-            },
+            bar("Phone", "w-28"),
+            bar("Email", "w-36"),
+            bar("Website", "w-32"),
+            bar("GST number", "w-28"),
+            bar("PAN number", "w-24"),
+            { ...bar("Address", "w-56"), wide: true },
           ]}
         />
       )}
       {kind === "party" && (
         <RecordFacts
-          facts={[
-            { label: "Phone", value: <TextBar className="w-28" /> },
-            { label: "GST number", value: <TextBar className="w-28" /> },
-          ]}
+          facts={[bar("Phone", "w-28"), bar("GST number", "w-28")]}
         />
       )}
       {kind === "tare_item" && (
         <RecordFacts
-          facts={[
-            { label: "Weight (kg)", value: <TextBar className="w-12" /> },
-            { label: "Applies to", value: <TextBar className="w-20" /> },
-          ]}
+          facts={[bar("Weight (kg)", "w-12"), bar("Applies to", "w-20")]}
         />
       )}
       {(kind === "color" || kind === "quality") && canViewRecipes && (
@@ -1138,22 +1046,8 @@ export function ColorRecipeDetailsSkeleton({ onBack }: { onBack: () => void }) {
       view
       width="compact"
       onBack={onBack}
-      actions={
-        access.edit ? (
-          <Button disabled>
-            <PencilLine aria-hidden />
-            Edit
-          </Button>
-        ) : undefined
-      }
-      danger={
-        access.remove ? (
-          <Button variant="destructive-outline" disabled>
-            <Trash aria-hidden />
-            Delete
-          </Button>
-        ) : undefined
-      }
+      actions={access.edit ? <EditButton /> : undefined}
+      danger={access.remove ? <DeleteButton /> : undefined}
     >
       <div className="record-card color-recipe-detail" data-has-swatch="true">
         <Skeleton className="color-recipe-detail-swatch" />
@@ -1273,10 +1167,7 @@ export function UserDetailsSkeleton({ onBack }: { onBack: () => void }) {
       actions={
         <>
           <DisabledMoreButton label="More user actions" />
-          <Button disabled>
-            <PencilLine aria-hidden />
-            Edit
-          </Button>
+          <EditButton />
         </>
       }
     >
@@ -1400,7 +1291,6 @@ type FrameProps = {
   within?: string;
   description?: ReactNode;
   onBack: () => void;
-  backLabel?: string;
   actions?: ReactNode;
   actionsClassName?: string;
   danger?: ReactNode;
@@ -1501,7 +1391,6 @@ function PageFrame({
   within,
   description,
   onBack,
-  backLabel = "Back",
   actions,
   actionsClassName,
   danger,
@@ -1534,7 +1423,7 @@ function PageFrame({
         data-work-page-actions={wide && renderedActions ? "true" : undefined}
       >
         <div className="work-page-topline settings-back-wide">
-          <SkeletonBack onBack={onBack} label={backLabel} />
+          <SkeletonBack onBack={onBack} />
         </div>
         <div className="page-header" aria-hidden>
           <div className="page-header-main">
@@ -1566,86 +1455,12 @@ function PageFrame({
   );
 }
 
-/** A record page while it loads: its summary card, then its list of rows. */
-export function WorkLayerSkeleton({
-  width = "compact",
-  hasDescription = false,
-  onBack,
-  title,
-  description,
-  actionLabel,
-  backLabel,
-}: {
-  width?: "form" | "compact" | "standard" | "wide";
-  /**
-   * The loaded work page shows a description line under its title. Pages
-   * without one keep the skeleton without it too, so the header never jumps
-   * when the real page paints.
-   */
-  hasDescription?: boolean;
-  /** A real Back for the layer being opened, wide and on phone hardware back. */
-  onBack: () => void;
-  /**
-   * Real static title when known upfront. Omit only when the loaded title
-   * itself is a fetched record name or number.
-   */
-  title?: string;
-  /** Real static description when known upfront. */
-  description?: string;
-  /** The page's one action, drawn disabled; a page without one omits it. */
-  actionLabel?: string;
-  /** Real static Back button label when known (defaults to "Back"). */
-  backLabel?: string;
-}) {
-  return (
-    <WorkLayerFrame
-      width={width}
-      title={title}
-      description={
-        description ?? (hasDescription ? <TextBar className="w-64" /> : null)
-      }
-      onBack={onBack}
-      backLabel={backLabel}
-      actions={actionLabel ? <Button disabled>{actionLabel}</Button> : null}
-    >
-      <RecordBodySkeleton />
-    </WorkLayerFrame>
-  );
-}
-
-/** A record's facts card and one section, matching every record view. */
-function RecordBodySkeleton() {
-  return (
-    <>
-      <RecordFacts
-        facts={[
-          { label: "Status", value: <LoadingBadge /> },
-          { label: "Date", value: <TextBar className="w-20" /> },
-          { label: "Party", value: <TextBar className="w-28" /> },
-        ]}
-      />
-      <section className="record-section">
-        <h2 className="section-title">
-          <TextBar className="w-20" />
-        </h2>
-        <div className="record-card p-(--space-grid)">
-          <div className="grid gap-(--space-2)">
-            <TextBar className="w-40" />
-            <TextBar className="w-56" />
-          </div>
-        </div>
-      </section>
-    </>
-  );
-}
-
 /** A field with its real label over an empty control of the real size. */
 function FieldSkeleton({
   label,
   area = false,
   required = false,
   value,
-  className,
 }: {
   label: string;
   /** What the field will hold, when it is already known. */
@@ -1653,10 +1468,9 @@ function FieldSkeleton({
   required?: boolean;
   /** A text box, and how many lines it stands tall. */
   area?: boolean | number;
-  className?: string;
 }) {
   return (
-    <Field className={className}>
+    <Field>
       <FieldLabel required={required}>{label}</FieldLabel>
       {area ? (
         <Textarea rows={area === true ? 2 : area} disabled />
@@ -1678,9 +1492,10 @@ function FieldSkeleton({
   );
 }
 
-type EntryColumn = { label: string; className?: string };
-
-const CUSTOM_CHALLAN_COLUMNS: readonly EntryColumn[] = [
+const CUSTOM_CHALLAN_COLUMNS: readonly {
+  label: string;
+  className?: string;
+}[] = [
   { label: "#" },
   { label: "Box / Bag", className: "entry-col-pack" },
   { label: "Box #", className: "entry-col-code" },
@@ -1732,6 +1547,15 @@ function savedLots(rows: readonly SavedLotRow[]): SavedLot[] {
       });
   }
   return [...lots.values()];
+}
+
+/** One cell of a row being entered: Box / Bag, or an empty field. */
+function BoxCell({ pack }: { pack: boolean }) {
+  return pack ? (
+    <PackSwitch value="box" label="row 1" disabled onChange={() => undefined} />
+  ) : (
+    <Skeleton shape="control" className="h-(--control-h) w-full" />
+  );
 }
 
 /** The lot and boxes a challan form opens with, on the real table's grid: one
@@ -1793,16 +1617,7 @@ function BoxTableSkeleton({ lot }: { lot?: SavedLot }) {
         <tr key={row}>
           {columns.map((column, index) => (
             <td key={column.label}>
-              {index === 0 ? (
-                <PackSwitch
-                  value="box"
-                  label="row 1"
-                  disabled
-                  onChange={() => undefined}
-                />
-              ) : (
-                <Skeleton shape="control" className="h-(--control-h) w-full" />
-              )}
+              <BoxCell pack={index === 0} />
             </td>
           ))}
           <td className="entry-cell-actions" />
@@ -1849,25 +1664,15 @@ function PhoneBoxCardSkeleton({ groupLabel }: { groupLabel: string }) {
   );
 }
 
-function EntryTableSkeleton({
-  columns,
-  className,
-  actions = true,
-}: {
-  columns: readonly EntryColumn[];
-  className: string;
-  actions?: boolean;
-}) {
+/** The first row of a custom challan's items. */
+function EntryTableSkeleton() {
   return (
     <div className="entry-table-frame">
       <div className="entry-table-wrap">
-        <table
-          className={cn("entry-table", className)}
-          data-actions={actions ? undefined : "none"}
-        >
+        <table className="entry-table challan-entry-table" data-actions="none">
           <thead>
             <tr>
-              {columns.map((column) => (
+              {CUSTOM_CHALLAN_COLUMNS.map((column) => (
                 <th key={column.label} scope="col" className={column.className}>
                   {column.label}
                 </th>
@@ -1877,26 +1682,12 @@ function EntryTableSkeleton({
           </thead>
           <tbody>
             <tr>
-              {columns.map((column) => (
+              {CUSTOM_CHALLAN_COLUMNS.map((column) => (
                 <td key={column.label}>
                   {column.label === "#" ? (
                     <div className="entry-row-index">1</div>
-                  ) : column.label === "No." ? (
-                    <div className="entry-row-index">
-                      <TextBar className="w-12" />
-                    </div>
-                  ) : column.label === "Box / Bag" ? (
-                    <PackSwitch
-                      value="box"
-                      label="row 1"
-                      disabled
-                      onChange={() => undefined}
-                    />
                   ) : (
-                    <Skeleton
-                      shape="control"
-                      className="h-(--control-h) w-full"
-                    />
+                    <BoxCell pack={column.label === "Box / Bag"} />
                   )}
                 </td>
               ))}
@@ -1909,21 +1700,13 @@ function EntryTableSkeleton({
   );
 }
 
-function AddButton({
-  label,
-  size,
-  className = "self-start",
-}: {
-  className?: string;
-  label: string;
-  size?: "sm" | "default";
-}) {
+function AddButton({ label }: { label: string }) {
   return (
     <Button
       type="button"
       variant="outline"
-      size={size}
-      className={className}
+      size="sm"
+      className="self-start"
       disabled
     >
       <Plus aria-hidden />
@@ -1967,7 +1750,6 @@ export function FormLayerSkeleton({
   const lots: readonly (SavedLot | undefined)[] = record?.rows.length
     ? savedLots(record.rows)
     : [undefined];
-  const save = editing ? "Save changes" : null;
   if (form === "order") {
     return (
       <WorkLayerFrame
@@ -2006,163 +1788,28 @@ export function FormLayerSkeleton({
   const titleNumber: TitleNumber | undefined = parts
     ? { part: editing ? "head" : "which", parts }
     : undefined;
-  const challanActions = (
+  const jobWork = form === "jobWork";
+  const head = (
     <>
-      {!editing && (
-        <Button variant="outline" disabled>
-          Save draft
-        </Button>
-      )}
-      {!(form === "jobWork" && noChallan) && (
-        <Button variant="outline" disabled>
-          <Printer aria-hidden />
-          Save &amp; print
-        </Button>
-      )}
-      <Button disabled>
-        {save ?? (form === "jobWork" && noChallan ? "Save" : "Save challan")}
-      </Button>
+      <FieldSkeleton label="Challan type" value={record?.typeName} />
+      <FieldSkeleton
+        label="Challan date"
+        value={record && fmtDay(record.date)}
+      />
     </>
   );
-  if (form === "custom") {
-    return (
-      <WorkLayerFrame
-        width="wide"
-        title={challanTitle}
-        titleNumber={titleNumber}
-        onBack={onBack}
-        actionsClassName="form-page-actions"
-        actions={challanActions}
-      >
-        <div className="work-page-form">
-          <div className="receipt-details-grid challan-header-grid">
-            <FieldSkeleton label="Challan type" />
-            <FieldSkeleton label="Challan date" />
-            <div className="party-address-pair">
-              <FieldSkeleton label="Party" />
-              <FieldSkeleton label="Address" />
-            </div>
-          </div>
-          <div className="job-section">
-            <h2 className="section-title">Challan items</h2>
-            <div className="tare-bar">
-              <AddButton label="Add tare" size="sm" />
-            </div>
-            {phone ? (
-              <>
-                {editing && (
-                  <div className="dc-group-card">
-                    <p className="dc-group-title">
-                      <TextBar className="w-20" />
-                    </p>
-                    <p className="dc-group-sub">
-                      <TextBar className="w-44" />
-                    </p>
-                  </div>
-                )}
-                <div className="flex flex-wrap items-center gap-(--space-inline) self-start">
-                  <AddButton label="Add item" size="sm" />
-                </div>
-              </>
-            ) : (
-              <>
-                <EntryTableSkeleton
-                  columns={CUSTOM_CHALLAN_COLUMNS}
-                  className="challan-entry-table"
-                  actions={false}
-                />
-                <div className="entry-table-toolbar">
-                  <AddButton label="Add item" size="sm" />
-                </div>
-              </>
-            )}
-          </div>
-          <ChallanFoot totals={EMPTY_CHALLAN_TOTALS}>
-            <FieldSkeleton label="Remarks" area={3} />
-            {editing && <FieldSkeleton label="Reason for changes" />}
-          </ChallanFoot>
-        </div>
-      </WorkLayerFrame>
-    );
-  }
-  if (form === "challan") {
-    return (
-      <WorkLayerFrame
-        width="wide"
-        title={challanTitle}
-        titleNumber={titleNumber}
-        onBack={onBack}
-        actionsClassName="form-page-actions"
-        actions={challanActions}
-      >
-        <div className="work-page-form">
-          <div className="receipt-details-grid challan-header-grid">
-            <FieldSkeleton label="Challan type" value={record?.typeName} />
-            <FieldSkeleton
-              label="Challan date"
-              value={record && fmtDay(record.date)}
-            />
-            <div className="party-address-pair">
-              <FieldSkeleton label="Party" />
-              <FieldSkeleton label="Address" />
-            </div>
-          </div>
-          <div className="job-section">
-            <h2 className="section-title">Yarn</h2>
-            <div className="tare-bar">
-              <AddButton label="Add tare" size="sm" />
-            </div>
-            {phone ? (
-              <div className="dc-groups">
-                {lots.map((lot, index) => (
-                  <section key={lot?.key ?? index} className="dc-group-card">
-                    {lot?.orderId ? (
-                      <div className="dc-group-head">
-                        <div className="dc-group-identity">
-                          <h3 className="dc-group-title">
-                            {[lot.denier, lot.colorLabel]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </h3>
-                          <p className="dc-group-sub">
-                            <TextBar className="w-40" />
-                            &nbsp;
-                          </p>
-                        </div>
-                        <div className="dc-group-head-end">
-                          <span className="dc-lot-pill">
-                            {lot.lotNo ? `Lot ${lot.lotNo}` : "Auto"}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="dc-group-fields">
-                        <FieldSkeleton label="Lot" />
-                        <FieldSkeleton label="Denier" />
-                        <FieldSkeleton label="Color" />
-                      </div>
-                    )}
-                    <PhoneBoxCardSkeleton groupLabel={`yarn ${index + 1}`} />
-                  </section>
-                ))}
-              </div>
-            ) : (
-              lots.map((lot, index) => (
-                <BoxTableSkeleton key={lot?.key ?? index} lot={lot} />
-              ))
-            )}
-            <div className="dc-groups-toolbar">
-              <AddButton label="Add yarn without an order" size="sm" />
-            </div>
-          </div>
-          <ChallanFoot totals={EMPTY_CHALLAN_TOTALS}>
-            <FieldSkeleton label="Remarks" area={3} />
-            {editing && <FieldSkeleton label="Reason for changes" />}
-          </ChallanFoot>
-        </div>
-      </WorkLayerFrame>
-    );
-  }
+  const typedLot = (
+    <div className="dc-group-fields">
+      <FieldSkeleton label="Lot" />
+      <FieldSkeleton label="Denier" />
+      <FieldSkeleton label="Color" />
+    </div>
+  );
+  const tareBar = (
+    <div className="tare-bar">
+      <AddButton label="Add tare" />
+    </div>
+  );
   return (
     <WorkLayerFrame
       width="wide"
@@ -2170,40 +1817,142 @@ export function FormLayerSkeleton({
       titleNumber={titleNumber}
       onBack={onBack}
       actionsClassName="form-page-actions"
-      actions={challanActions}
-    >
-      <div className="grid gap-(--space-4)">
-        <section className="jw-send-top">
-          <div className="jw-send-header">
-            <FieldSkeleton label="Challan type" />
-            <FieldSkeleton label="Challan date" />
-            <FieldSkeleton label="Job worker" />
-            <FieldSkeleton label="Address" />
-          </div>
-          {editing && <FieldSkeleton label="Edit note" />}
-        </section>
-        <section className="grid gap-(--space-3)">
-          <div className="tare-bar">
-            <AddButton label="Add tare" size="sm" />
-          </div>
-          {phone ? (
-            <div className="jw-lot-card">
-              <div className="dc-group-fields">
-                <FieldSkeleton label="Lot" />
-                <FieldSkeleton label="Denier" />
-                <FieldSkeleton label="Color" />
-              </div>
-              <PhoneBoxCardSkeleton groupLabel="lot 1" />
-            </div>
-          ) : (
-            <BoxTableSkeleton />
+      actions={
+        <>
+          {!editing && (
+            <Button variant="outline" disabled>
+              Save draft
+            </Button>
           )}
-          <div>
-            <AddButton label="Add lot" size="sm" />
-          </div>
-        </section>
+          {!(jobWork && noChallan) && (
+            <Button variant="outline" disabled>
+              <Printer aria-hidden />
+              Save &amp; print
+            </Button>
+          )}
+          <Button disabled>
+            {editing
+              ? "Save changes"
+              : jobWork && noChallan
+                ? "Save"
+                : "Save challan"}
+          </Button>
+        </>
+      }
+    >
+      <div className={jobWork ? "grid gap-(--space-4)" : "work-page-form"}>
+        {jobWork ? (
+          <>
+            <section className="jw-send-top">
+              <div className="jw-send-header">
+                {head}
+                <FieldSkeleton label="Job worker" />
+                <FieldSkeleton label="Address" />
+              </div>
+              {editing && <FieldSkeleton label="Edit note" />}
+            </section>
+            <section className="grid gap-(--space-3)">
+              {tareBar}
+              {phone ? (
+                <div className="jw-lot-card">
+                  {typedLot}
+                  <PhoneBoxCardSkeleton groupLabel="lot 1" />
+                </div>
+              ) : (
+                <BoxTableSkeleton />
+              )}
+              <div>
+                <AddButton label="Add lot" />
+              </div>
+            </section>
+          </>
+        ) : (
+          <>
+            <div className="receipt-details-grid challan-header-grid">
+              {head}
+              <div className="party-address-pair">
+                <FieldSkeleton label="Party" />
+                <FieldSkeleton label="Address" />
+              </div>
+            </div>
+            <div className="job-section">
+              <h2 className="section-title">
+                {form === "custom" ? "Challan items" : "Yarn"}
+              </h2>
+              {tareBar}
+              {form === "custom" ? (
+                <>
+                  {!phone ? (
+                    <EntryTableSkeleton />
+                  ) : (
+                    editing && (
+                      <div className="dc-group-card">
+                        <p className="dc-group-title">
+                          <TextBar className="w-20" />
+                        </p>
+                        <p className="dc-group-sub">
+                          <TextBar className="w-44" />
+                        </p>
+                      </div>
+                    )
+                  )}
+                  <div className="entry-table-toolbar">
+                    <AddButton label="Add item" />
+                  </div>
+                </>
+              ) : (
+                <>
+                  {phone ? (
+                    <div className="dc-groups">
+                      {lots.map((lot, index) => (
+                        <section
+                          key={lot?.key ?? index}
+                          className="dc-group-card"
+                        >
+                          {lot?.orderId ? (
+                            <div className="dc-group-head">
+                              <div className="dc-group-identity">
+                                <h3 className="dc-group-title">
+                                  {[lot.denier, lot.colorLabel]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </h3>
+                                <p className="dc-group-sub">
+                                  <TextBar className="w-40" />
+                                  &nbsp;
+                                </p>
+                              </div>
+                              <div className="dc-group-head-end">
+                                <span className="dc-lot-pill">
+                                  {lot.lotNo ? `Lot ${lot.lotNo}` : "Auto"}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            typedLot
+                          )}
+                          <PhoneBoxCardSkeleton
+                            groupLabel={`yarn ${index + 1}`}
+                          />
+                        </section>
+                      ))}
+                    </div>
+                  ) : (
+                    lots.map((lot, index) => (
+                      <BoxTableSkeleton key={lot?.key ?? index} lot={lot} />
+                    ))
+                  )}
+                  <div className="dc-groups-toolbar">
+                    <AddButton label="Add yarn without an order" />
+                  </div>
+                </>
+              )}
+            </div>
+          </>
+        )}
         <ChallanFoot totals={EMPTY_CHALLAN_TOTALS}>
           <FieldSkeleton label="Remarks" area={3} />
+          {editing && !jobWork && <FieldSkeleton label="Reason for changes" />}
         </ChallanFoot>
       </div>
     </WorkLayerFrame>

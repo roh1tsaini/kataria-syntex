@@ -169,7 +169,7 @@ export type TareRowInput = {
   skipTareIds?: readonly string[];
 };
 
-export type TareBreakdownItem = {
+type TareBreakdownItem = {
   id: string;
   label: string;
   weightKg: number;
@@ -249,5 +249,5 @@ export function boxNetKg(
   return tareBreakdown(row, tareItems).netKg;
 }
 
-export const OPERATION_KINDS = ["challan", "job_work"] as const;
+const OPERATION_KINDS = ["challan", "job_work"] as const;
 export type OperationKind = (typeof OPERATION_KINDS)[number];

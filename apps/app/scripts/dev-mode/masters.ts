@@ -21,6 +21,11 @@ import {
   registerScope,
   registerWords,
 } from "../../src/server/lib/register-read.ts";
+import {
+  masterInputsEqual,
+  normalizedMasterInput,
+} from "../../src/server/modules/master-equality.ts";
+import { binItem } from "../../src/server/modules/recycle-bin-rules.ts";
 
 class DevMasterError extends Error {
   constructor(
@@ -29,24 +34,6 @@ class DevMasterError extends Error {
   ) {
     super(code);
   }
-}
-
-/** The stored form of a master payload: schema parsing only. */
-function normalizedMasterInput(value: MasterInput): MasterInput {
-  return masterInputSchema.parse(value);
-}
-
-/** Canonical form for comparing two master payloads. */
-function canonicalMasterPayload(value: MasterInput): unknown {
-  return normalizedMasterInput(value);
-}
-
-function masterInputsEqual(a: MasterInput, b: MasterInput): boolean {
-  if (a.kind !== b.kind) return false;
-  return (
-    JSON.stringify(canonicalMasterPayload(a)) ===
-    JSON.stringify(canonicalMasterPayload(b))
-  );
 }
 
 function masterDescription(record: MasterRecord): string {
@@ -87,6 +74,7 @@ function masterSearchText(record: MasterRecord): string[] {
         ...record.locations.map((row) => row.address),
       ];
     case "color":
+    case "quality":
       return [record.name];
     case "tare_item":
       return [
@@ -94,9 +82,29 @@ function masterSearchText(record: MasterRecord): string[] {
         `${record.weightKg ?? 0} kg`,
         TARE_APPLIES_TO_LABELS[record.appliesTo],
       ];
-    case "quality":
-      return [record.name];
   }
+}
+
+/** Every word is in the record, or the whole search is its phone number. */
+export function masterMatches(
+  record: MasterRecord,
+  words: readonly string[],
+  search: string,
+): boolean {
+  const phone = phoneSearchTerm(search);
+  const phones =
+    record.kind === "company"
+      ? record.phones
+      : record.kind === "party"
+        ? [record.mobile]
+        : [];
+  if (
+    phone &&
+    phones.some((value) => value.replace(/[\s-]/g, "").includes(phone))
+  )
+    return true;
+  const text = masterSearchText(record).join(" ").toLowerCase();
+  return words.every((word) => text.includes(word));
 }
 
 export function devMastersApi(data: DevRecords) {
@@ -200,17 +208,14 @@ export function devMastersApi(data: DevRecords) {
     const items: RecycleItem[] = [];
     for (const { record, deletedAt } of deleted.values()) {
       if (Date.parse(deletedAt) + RECYCLE_RETENTION_MS <= now) continue;
-      items.push({
-        entity: record.kind,
-        id: record.id,
-        title: record.name,
-        description: masterDescription(record),
-        companyName: null,
-        deletedAt,
-        purgeAt: new Date(
-          Date.parse(deletedAt) + RECYCLE_RETENTION_MS,
-        ).toISOString(),
-      });
+      items.push(
+        binItem(
+          record.kind,
+          { id: record.id, deletedAt },
+          record.name,
+          masterDescription(record),
+        ),
+      );
     }
     return items;
   }
@@ -251,30 +256,9 @@ export function devMastersApi(data: DevRecords) {
     if (cursor === null) return c.json({ error: "invalid_request" }, 400);
     const all = records.filter((row) => row.kind === kind.data);
     const words = registerWords(criteria.data.q);
-    const phoneTerm =
-      kind.data === "company" || kind.data === "party"
-        ? phoneSearchTerm(criteria.data.q ?? "")
-        : null;
     const direction = criteria.data.direction === "asc" ? 1 : -1;
     const matching = all
-      .filter((row) => {
-        if (phoneTerm) {
-          const phones =
-            row.kind === "company"
-              ? row.phones
-              : row.kind === "party"
-                ? [row.mobile]
-                : [];
-          if (
-            phones.some((phone) =>
-              phone.replace(/[\s-]/g, "").includes(phoneTerm),
-            )
-          )
-            return true;
-        }
-        const text = masterSearchText(row).join(" ").toLowerCase();
-        return words.every((word) => text.includes(word));
-      })
+      .filter((row) => masterMatches(row, words, criteria.data.q ?? ""))
       .sort(
         (a, b) =>
           direction *

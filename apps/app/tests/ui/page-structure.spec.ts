@@ -322,14 +322,12 @@ test("Job work chips keep positions steady and opening a worker filters lots wit
 
   // Opening a job worker keeps Job workers pressed and filters with a removable tag.
   const firstWorker = page
-    .locator(".jw-worker-row button.jw-worker-name-btn, button.jw-worker-card")
+    .locator(
+      ".data-table tbody tr[data-index] .record-link, .receipt-card:not(.register-loading-card) button.receipt-title",
+    )
     .first();
   await expect(firstWorker).toBeVisible();
-  const workerName = isMobile
-    ? ((
-        await firstWorker.locator(".jw-worker-card-name").textContent()
-      )?.trim() ?? "")
-    : ((await firstWorker.textContent())?.trim() ?? "");
+  const workerName = (await firstWorker.textContent())?.trim() ?? "";
   await firstWorker.click();
   await expect(page).toHaveURL(/\?worker=/);
   await expect(

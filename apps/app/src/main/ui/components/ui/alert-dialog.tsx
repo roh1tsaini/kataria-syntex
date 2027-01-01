@@ -1,6 +1,6 @@
 import * as React from "react";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@/ui/lib/cn";
 import { useDeferredOpen } from "@/ui/hooks/use-deferred-open";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useDialogRef } from "@/ui/lib/overlay-registry";

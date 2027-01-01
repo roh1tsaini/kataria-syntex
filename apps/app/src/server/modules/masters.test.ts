@@ -340,7 +340,7 @@ describe("saveMaster no-change guard", () => {
       { query: /^select `key` from `app_settings`.*for update$/ },
       rowStep(/^select .*`companies`.*for update$/, { id: "comp-1" }),
       rowStep(/^select .*`companies`/, companyRow),
-      rowStep(/^select `id`, `name` from `companies`.*for update$/, {
+      rowStep(/^select `id`, `name` from `companies`/, {
         id: "comp-1",
         name: "Kataria Syntex",
       }),
@@ -1134,7 +1134,6 @@ describe("saveMaster quality concurrency lock", () => {
     );
     expect(lock).toBe(insert + 1);
     expect(scan).toBeGreaterThan(lock);
-    expect(queries[scan]).toContain("for update");
     const targetLock = queries.findIndex((query) =>
       /^select `id` from `qualities`.*for update$/.test(query),
     );
@@ -1206,7 +1205,7 @@ describe("master duplicate names, delete and restore", () => {
           name: "Kataria Syntex",
           updated_at: "2026-01-01T00:00:00.000Z",
         });
-      if (/^select `id` from `companies`.*for update$/.test(query))
+      if (/^select `id` from `companies`/.test(query))
         return rowStep(/./, { id: "comp-1" });
       return undefined;
     });
@@ -1226,9 +1225,8 @@ describe("master duplicate names, delete and restore", () => {
     );
     const scan = queries.findIndex(
       (query) =>
-        /^select `id` from `companies`.*`deleted_at` is null.*for update$/.test(
-          query,
-        ) && !query.includes("`id` ="),
+        /^select `id` from `companies`.*`deleted_at` is null/.test(query) &&
+        !query.includes("`id` ="),
     );
     expect(lock).toBeGreaterThan(-1);
     expect(target).toBeGreaterThan(lock);
@@ -1318,7 +1316,6 @@ describe("master duplicate names, delete and restore", () => {
     const duplicateScan = duplicateDb.queries.find((query) =>
       /^select `id`, `name` from `qualities`/.test(query),
     );
-    expect(duplicateScan).toContain("for update");
 
     const missingDb = restoreDb({ missing: true });
     await expect(
@@ -1342,7 +1339,7 @@ describe("master duplicate names, delete and restore", () => {
       ),
     );
     const restoreScan = restoredDb.queries.findIndex((query) =>
-      /^select `id`, `name` from `qualities`.*for update$/.test(query),
+      /^select `id`, `name` from `qualities`/.test(query),
     );
     expect(restoreLock).toBeGreaterThan(-1);
     expect(restoreTarget).toBeGreaterThan(restoreLock);

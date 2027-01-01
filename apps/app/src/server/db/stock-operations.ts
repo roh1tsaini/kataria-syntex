@@ -1,6 +1,5 @@
 import {
   index,
-  int,
   longtext,
   mysqlTable,
   primaryKey,
@@ -16,9 +15,7 @@ export const stockOperations = mysqlTable(
     expiresAt: varchar("expires_at", { length: 24 }).notNull(),
     scope: varchar("scope", { length: 64 }).notNull(),
     requestHash: varchar("request_hash", { length: 64 }).notNull(),
-    state: varchar("state", { length: 16 }).notNull(),
-    resultVersion: int("result_version").notNull(),
-    result: longtext("result"),
+    result: longtext("result").notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.id] }),

@@ -31,32 +31,10 @@ function rowReply(row: Record<string, string | number | null>) {
 }
 
 function authorityReply(query: string, userId: string): Response | null {
-  const authority = writeAuthority(userId);
-  for (const entry of authority) {
-    if (!entry.query.test(query)) continue;
-    const row = entry.row;
-    if (query.includes("from `users`"))
-      return rowReply({
-        id: row.id ?? null,
-        name: row.name ?? null,
-        phone: row.phone ?? null,
-        email: row.email ?? null,
-        status: row.status ?? null,
-        auth_version: row.auth_version ?? null,
-      });
-    if (query.includes("from `devices`"))
-      return rowReply({
-        id: row.id ?? null,
-        revoked_at: row.revoked_at ?? null,
-        last_seen_at: row.last_seen_at ?? null,
-      });
-    return rowReply({
-      id: row.id ?? null,
-      revoked_at: row.revoked_at ?? null,
-      expires_at: row.expires_at ?? null,
-    });
-  }
-  return null;
+  const locked = writeAuthority(userId).find(({ query: match }) =>
+    match.test(query),
+  );
+  return locked ? rowReply(locked.row) : null;
 }
 
 const SEND_ID = "d1000000-0000-4000-8000-000000000001";

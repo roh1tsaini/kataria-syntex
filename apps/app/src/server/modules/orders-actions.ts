@@ -1,5 +1,6 @@
-import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, between, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { formatOperationNumber } from "@kataria-syntex/shared/challan-core";
+import { computeOrderRowProgress } from "@kataria-syntex/shared/flow-core";
 import { RECYCLE_RETENTION_MS } from "@kataria-syntex/shared/recycle-bin";
 import { indiaToday } from "@kataria-syntex/shared/india-time";
 import {
@@ -38,18 +39,18 @@ import {
   ORDER_COUNTER,
   advanceSeriesCounters,
   counterYear,
-  highestFormattedNumber,
+  printedNumber,
   readSeriesCounter,
   setSeriesCounters,
 } from "./flow-counters";
 import { historyActor, recordHistory } from "./history";
-import { recalculateOrderProgress } from "./job-work-flow";
 import {
   orderChanges,
   orderHistory,
   orderNumberingHistory,
   orderStatusChanges,
 } from "./order-history";
+import { progressColumns, recalculateOrderProgress } from "./order-progress";
 import { hydrateOrders, OrderError, type OrderRow } from "./orders";
 
 async function lockCompany(tx: Transaction, companyId: string) {
@@ -62,53 +63,51 @@ async function lockCompany(tx: Transaction, companyId: string) {
   if (!company) throw new OrderError("invalid_request", 400, "companyId");
 }
 
-async function validateParties(
-  tx: Transaction,
-  partyIds: readonly string[],
-  allowedDeleted: ReadonlySet<string> = new Set(),
+/** Every id must exist, and a deleted one passes only where it already was. */
+function assertUsable(
+  rows: readonly { id: string; deletedAt: string | null }[],
+  ids: readonly string[],
+  kept: string | null | undefined,
   field: string,
 ) {
-  const ids = [...new Set(partyIds)];
+  const usable = new Set(
+    rows.flatMap((row) =>
+      row.deletedAt === null || row.id === kept ? [row.id] : [],
+    ),
+  );
+  if (ids.some((id) => !usable.has(id)))
+    throw new OrderError("invalid_request", 400, field);
+}
+
+async function validateParties(
+  tx: Transaction,
+  partyIds: readonly (string | null)[],
+  field: string,
+  kept?: string | null,
+) {
+  const ids = [...new Set(partyIds.flatMap((id) => id ?? []))];
   if (!ids.length) return;
   const rows = await tx
     .select({ id: parties.id, deletedAt: parties.deletedAt })
     .from(parties)
     .where(inArray(parties.id, ids))
     .for("update");
-  const deletedAtById = new Map(rows.map((row) => [row.id, row.deletedAt]));
-  if (
-    ids.some((id) => {
-      if (!deletedAtById.has(id)) return true;
-      const deletedAt = deletedAtById.get(id);
-      return deletedAt != null && !allowedDeleted.has(id);
-    })
-  ) {
-    throw new OrderError("invalid_request", 400, field);
-  }
+  assertUsable(rows, ids, kept, field);
 }
 
 async function validateColors(
   tx: Transaction,
   colorIds: readonly (string | null)[],
-  allowedDeleted: ReadonlySet<string> = new Set(),
-  field = "orders",
+  field: string,
+  kept?: string | null,
 ) {
-  const ids = [...new Set(colorIds.flatMap((id) => (id === null ? [] : [id])))];
+  const ids = [...new Set(colorIds.flatMap((id) => id ?? []))];
   if (!ids.length) return;
   const rows = await tx
     .select({ id: colors.id, deletedAt: colors.deletedAt })
     .from(colors)
     .where(inArray(colors.id, ids));
-  const deletedAtById = new Map(rows.map((row) => [row.id, row.deletedAt]));
-  if (
-    ids.some((id) => {
-      if (!deletedAtById.has(id)) return true;
-      const deletedAt = deletedAtById.get(id);
-      return deletedAt != null && !allowedDeleted.has(id);
-    })
-  ) {
-    throw new OrderError("invalid_request", 400, field);
-  }
+  assertUsable(rows, ids, kept, field);
 }
 
 async function validateDeniers(
@@ -186,12 +185,17 @@ async function resolveLocations(
   });
 }
 
+/**
+ * The order at the revision the person saw. The firm is locked first, so a
+ * return or challan saved at the same moment never works with an old order.
+ */
 async function lockedOrder(
   tx: Transaction,
   company: string,
   id: string,
-  revision?: number,
+  revision: number,
 ): Promise<OrderRow> {
+  await lockCompany(tx, company);
   const [row] = await tx
     .select()
     .from(orders)
@@ -204,7 +208,7 @@ async function lockedOrder(
     )
     .for("update");
   if (!row) throw new OrderError("not_found", 404);
-  if (revision !== undefined && row.revision !== revision)
+  if (row.revision !== revision)
     throw new OrderError("order_revision_conflict", 409);
   return row;
 }
@@ -327,12 +331,22 @@ export async function saveOrderNumbering(
         true,
       ));
     if (renumbered) {
-      const existingRows = await tx
-        .select({ number: orders.orderNo, date: orders.date })
+      // Only this financial year counts when the numbers restart each year.
+      const start = Number(year.slice(0, 4));
+      const [used] = await tx
+        .select({ id: orders.id })
         .from(orders)
-        .where(eq(orders.companyId, company));
-      if (highestFormattedNumber(existingRows, input, year) >= nextNumber)
-        throw new OrderError("order_number_used", 409);
+        .where(
+          and(
+            eq(orders.companyId, company),
+            sql`${printedNumber(orders.orderNo, input)} >= ${nextNumber}`,
+            input.resetOnFinancialYear
+              ? between(orders.date, `${start}-04-01`, `${start + 1}-03-31`)
+              : undefined,
+          ),
+        )
+        .limit(1);
+      if (used) throw new OrderError("order_number_used", 409);
     }
     const now = new Date().toISOString();
     const values = {
@@ -402,20 +416,17 @@ export async function createOrder(
       await validateParties(
         tx,
         input.orders.map((entry) => entry.partyId),
-        new Set(),
         "partyId",
       );
       await validateParties(
         tx,
-        input.orders.flatMap((entry) =>
-          entry.jobWorkerId ? [entry.jobWorkerId] : [],
-        ),
-        new Set(),
+        input.orders.map((entry) => entry.jobWorkerId),
         "orders",
       );
       await validateColors(
         tx,
         input.orders.map((entry) => entry.colorId),
+        "orders",
       );
       const addresses = await resolveLocations(tx, input.orders);
       const assigned = await takeOrderNumbers(
@@ -450,37 +461,17 @@ export async function createOrder(
           statusChangedAt: null,
           finishedBy: null,
           revision: 1,
-          sentCones: 0,
-          sentKg: 0,
-          toSendCones:
-            entry.targetCones !== null && entry.targetCones > 0
-              ? entry.targetCones
-              : null,
-          toSendKg:
-            entry.targetKg !== null && entry.targetKg > 0
-              ? entry.targetKg
-              : null,
-          pendingCones: 0,
-          pendingKg: 0,
-          goodCones: 0,
-          goodKg: 0,
-          readyCones: 0,
-          readyKg: 0,
-          rejectedCones: 0,
-          rejectedOpenCones: 0,
-          lostCones: 0,
-          lostKg: 0,
-          deliveredCones: 0,
-          deliveredKg: 0,
-          weighedSentKg: null,
-          weighedReturnedKg: null,
-          counted: 1,
-          hasReturn: 0,
-          hasOpenLot: 0,
-          needToSend: 1,
-          needAtWorker: 0,
-          needReady: 0,
-          stage: "not_sent",
+          ...progressColumns("open", {
+            progress: computeOrderRowProgress("", {
+              orderedCones: entry.targetCones,
+              orderedKg: entry.targetKg,
+              status: "open",
+              lots: [],
+              deliveries: [],
+            }),
+            weighedSentKg: null,
+            weighedReturnedKg: null,
+          }),
           createdBy: auth.userId,
           createdAt: now,
           updatedAt: now,
@@ -522,24 +513,14 @@ export async function updateOrder(
     const row = await lockedOrder(tx, company, id, input.revision);
     const before = await hydratedOne(tx, row);
     await validateDeniers(tx, [input.denier], row.denier, "denier");
+    await validateParties(tx, [input.partyId], "partyId", row.partyId);
     await validateParties(
       tx,
-      [input.partyId],
-      new Set([row.partyId]),
-      "partyId",
-    );
-    await validateParties(
-      tx,
-      input.jobWorkerId ? [input.jobWorkerId] : [],
-      row.jobWorkerId ? new Set([row.jobWorkerId]) : new Set(),
+      [input.jobWorkerId],
       "jobWorkerId",
+      row.jobWorkerId,
     );
-    await validateColors(
-      tx,
-      [input.colorId],
-      row.colorId ? new Set([row.colorId]) : new Set(),
-      "colorId",
-    );
+    await validateColors(tx, [input.colorId], "colorId", row.colorId);
     const [deliveryLocationAddress] = await resolveLocations(tx, [input], row);
     const now = new Date().toISOString();
     await tx
@@ -631,6 +612,7 @@ export async function restoreOrder(
   id: string,
 ): Promise<void> {
   await businessTransaction(db, auth, async (tx) => {
+    await lockCompany(tx, company);
     const [row] = await tx
       .select()
       .from(orders)
@@ -638,7 +620,6 @@ export async function restoreOrder(
         and(
           eq(orders.id, id),
           eq(orders.companyId, company),
-          isNotNull(orders.deletedAt),
           gt(
             orders.deletedAt,
             toIso(new Date(Date.now() - RECYCLE_RETENTION_MS)),
@@ -647,16 +628,14 @@ export async function restoreOrder(
       )
       .limit(1)
       .for("update");
-    if (
-      !row?.deletedAt ||
-      new Date(row.deletedAt).getTime() + RECYCLE_RETENTION_MS <= Date.now()
-    )
-      throw new OrderError("not_found", 404);
+    if (!row) throw new OrderError("not_found", 404);
     const now = toIso(new Date());
     await tx
       .update(orders)
       .set({ deletedAt: null, updatedAt: now, revision: row.revision + 1 })
       .where(eq(orders.id, id));
+    // Its lots and deliveries may have moved on while it was in the bin.
+    await recalculateOrderProgress(tx, company, [id], now);
     await recordHistory(tx, historyActor(auth), [
       orderHistory("restored", row),
     ]);

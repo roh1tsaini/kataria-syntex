@@ -11,14 +11,16 @@ import {
   readScopedCursor,
   registerScope,
   registerWords,
-  REGISTER_BATCH,
 } from "../../src/server/lib/register-read.ts";
+import { RegisterError } from "../../src/server/modules/operation-register-rules.ts";
+import {
+  compareRecycleItems,
+  recycleBinPage,
+} from "../../src/server/modules/recycle-bin-rules.ts";
 import { z } from "zod";
 import {
   recycleBinCriteriaSchema,
   recycleBinCursorSchema,
-  type RecycleBinCriteria,
-  type RecycleBinCursor,
   type QrLoginInfo,
   type RecycleItem,
   type AuthSessionPayload,
@@ -123,47 +125,10 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
       masters.findMaster,
       () => flowRef,
     );
-  const orders = devOrdersApi(
-    data,
-    operations,
-    masters,
-    (companyId, orderId, status, targetCones, targetKg) =>
-      flowRef
-        ? flowRef.orderProgressFor(
-            companyId,
-            orderId,
-            status,
-            targetCones,
-            targetKg,
-          )
-        : {
-            orderedCones: targetCones,
-            orderedKg: targetKg,
-            sentCones: 0,
-            sentKg: 0,
-            toSendCones:
-              targetCones !== null && targetCones > 0 ? targetCones : null,
-            toSendKg: targetKg !== null && targetKg > 0 ? targetKg : null,
-            pendingCones: 0,
-            pendingKg: 0,
-            goodCones: 0,
-            goodKg: 0,
-            readyCones: 0,
-            readyKg: 0,
-            rejectedCones: 0,
-            rejectedOpenCones: 0,
-            lostCones: 0,
-            lostKg: 0,
-            deliveredCones: 0,
-            deliveredKg: 0,
-            counted: true,
-            hasReturn: false,
-            hasOpenLot: false,
-          },
-    (companyId, orderId) =>
-      flowRef ? flowRef.orderWeightDiffKg(companyId, orderId) : null,
-    () => flowRef,
-  );
+  const orders = devOrdersApi(data, operations, masters.findMaster, () => {
+    if (!flowRef) throw new Error("Dev mode job work is not ready");
+    return flowRef;
+  });
   findOrder = (id) => {
     const order = orders.findOrder(id);
     return order
@@ -457,50 +422,26 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     });
 
     const words = registerWords(criteria.q);
-    const compare = (
-      a: RecycleItem,
-      b: RecycleItem,
-      sort: RecycleBinCriteria["sort"],
-      direction: RecycleBinCriteria["direction"],
-    ) => {
-      const dir = direction === "asc" ? 1 : -1;
-      let cmp = 0;
-      if (sort === "purgeAt") {
-        cmp = a.purgeAt.localeCompare(b.purgeAt);
-      } else if (sort === "title") {
-        cmp = a.title.toLowerCase().localeCompare(b.title.toLowerCase());
-      } else {
-        cmp = a.deletedAt.localeCompare(b.deletedAt);
+    const matching = allItems.filter((item) => {
+      if (criteria.deletedAfter && item.deletedAt < criteria.deletedAfter)
+        return false;
+      if (criteria.deletedBefore && item.deletedAt > criteria.deletedBefore)
+        return false;
+      if (
+        criteria.deadline === "week" &&
+        (Date.parse(item.deletedAt) <= cutoff ||
+          Date.parse(item.deletedAt) > weekUpper)
+      ) {
+        return false;
       }
-      return (
-        dir * cmp ||
-        b.deletedAt.localeCompare(a.deletedAt) ||
-        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-      );
-    };
+      if (words.length) {
+        const text = `${item.title} ${item.description}`.toLowerCase();
+        if (!words.every((word) => text.includes(word))) return false;
+      }
+      return true;
+    });
+    // The cursor stands for the item it was made from.
 
-    const matching = allItems
-      .filter((item) => {
-        if (criteria.deletedAfter && item.deletedAt < criteria.deletedAfter)
-          return false;
-        if (criteria.deletedBefore && item.deletedAt > criteria.deletedBefore)
-          return false;
-        if (
-          criteria.deadline === "week" &&
-          (Date.parse(item.deletedAt) <= cutoff ||
-            Date.parse(item.deletedAt) > weekUpper)
-        ) {
-          return false;
-        }
-        if (words.length) {
-          const text = `${item.title} ${item.description}`.toLowerCase();
-          if (!words.every((word) => text.includes(word))) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => compare(a, b, criteria.sort, criteria.direction));
-
-    const reverse = Boolean(cursor && cursor.edge === "prev");
     const cursorRef: RecycleItem | null = cursor
       ? {
           entity: cursor.entity,
@@ -512,62 +453,20 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
           purgeAt: typeof cursor.value === "string" ? cursor.value : "",
         }
       : null;
-    const windowItems = cursorRef
-      ? matching.filter((item) => {
-          const ord = compare(
-            item,
-            cursorRef,
-            criteria.sort,
-            criteria.direction,
-          );
-          return reverse ? ord < 0 : ord > 0;
-        })
-      : matching;
-    const sliced = reverse
-      ? windowItems.slice(-(REGISTER_BATCH + 1))
-      : windowItems.slice(0, REGISTER_BATCH + 1);
-    const hasMore = sliced.length > REGISTER_BATCH;
-    const items = reverse
-      ? sliced.slice(-REGISTER_BATCH)
-      : sliced.slice(0, REGISTER_BATCH);
-    const first = items[0];
-    const last = items.at(-1);
-    const makeCursor = (
-      item: RecycleItem,
-      edge?: "prev",
-    ): RecycleBinCursor => ({
-      scope,
-      entity: item.entity,
-      id: item.id,
-      deletedAt: item.deletedAt,
-      ...(criteria.sort === "deletedAt"
-        ? {}
-        : {
-            value:
-              criteria.sort === "title"
-                ? item.title.toLowerCase()
-                : item.purgeAt,
-          }),
-      ...(edge ? { edge } : {}),
+    const past = matching.filter((item) => {
+      if (!cursorRef) return true;
+      const order = compareRecycleItems(item, cursorRef, criteria);
+      return cursor?.edge === "prev" ? order < 0 : order > 0;
     });
-
-    return c.json({
-      items,
-      summary: {
-        count: matching.length,
-        total: allItems.length,
-      },
-      nextCursor:
-        (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
-          ? makeCursor(last)
-          : null,
-      prevCursor:
-        (reverse
-          ? hasMore && Boolean(first)
-          : Boolean(cursor) && Boolean(first)) && first
-          ? makeCursor(first, "prev")
-          : null,
-    });
+    return c.json(
+      recycleBinPage(
+        past,
+        { count: matching.length, total: allItems.length },
+        criteria,
+        scope,
+        cursor,
+      ),
+    );
   });
   app.post("/api/recycle-bin/job_work/:id/restore", (c) => {
     const company = z
@@ -581,16 +480,8 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
       if (!flow.restoreRecord(c.req.param("id"), company.data))
         return c.json({ error: "not_found" }, 404);
     } catch (error) {
-      if (
-        error &&
-        typeof error === "object" &&
-        "code" in error &&
-        "status" in error &&
-        typeof error.code === "string" &&
-        typeof error.status === "number"
-      ) {
-        return c.json({ error: error.code }, error.status as 400 | 404 | 409);
-      }
+      if (error instanceof RegisterError)
+        return c.json({ error: error.code }, error.status);
       throw error;
     }
     return c.json({ status: "restored" });

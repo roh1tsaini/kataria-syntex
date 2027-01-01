@@ -1,4 +1,3 @@
-import { todayIso } from "../../lib/date-iso";
 import {
   useEffect,
   useId,
@@ -9,7 +8,8 @@ import {
 } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
-import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
+import { localDate, todayDate } from "@/ui/lib/date-iso";
+import { getMotionTiming } from "@/ui/lib/motion";
 import { Button } from "@/ui/components/ui/button";
 
 type CalendarProps = {
@@ -46,11 +46,8 @@ const shortMonthLabelFormat = new Intl.DateTimeFormat("en-IN", {
 // and never read from a UTC-based key.
 const DAY_LABEL_CACHE_LIMIT = 512;
 const dayLabels = new Map<string, string>();
-function dayLabelKey(date: Date) {
-  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-}
 function dayLabel(date: Date) {
-  const key = dayLabelKey(date);
+  const key = date.toDateString();
   const cached = dayLabels.get(key);
   if (cached !== undefined) return cached;
   const label = dayLabelFormat.format(date);
@@ -58,16 +55,19 @@ function dayLabel(date: Date) {
   dayLabels.set(key, label);
   return label;
 }
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
   a.getMonth() === b.getMonth() &&
   a.getDate() === b.getDate();
-function localDate(year: number, month: number, day: number) {
-  const date = new Date(0);
-  date.setHours(0, 0, 0, 0);
-  date.setFullYear(year, month, day);
-  return date;
-}
 function shiftMonth(date: Date, offset: number) {
   const next = localDate(date.getFullYear(), date.getMonth() + offset, 1);
   next.setDate(
@@ -94,8 +94,7 @@ function Calendar({
   onSelect,
   className,
 }: CalendarProps) {
-  const [year0, month0, day0] = todayIso().split("-").map(Number);
-  const today = localDate(year0, month0 - 1, day0);
+  const today = todayDate();
   const headingId = useId();
   // The day the grid opens on: the one chosen, or the range's latest end.
   const chosen = selected ?? range?.last ?? range?.first;
@@ -143,25 +142,19 @@ function Calendar({
         ".calendar-week:not(.calendar-weekdays)",
       ) ?? [],
     );
-    if (rows.length === 0 || typeof rows[0].animate !== "function") return;
-    if (reducedMotionList()?.matches) return;
-    const { duration, easing } = getMotionTiming("enter");
-    if (duration === 0) return;
-    const shift =
-      getComputedStyle(document.documentElement)
-        .getPropertyValue("--space-2")
-        .trim() || "0px";
+    const timing = getMotionTiming("enter");
+    if (timing.duration === 0) return;
     for (const animation of monthSlide.current) animation.cancel();
     monthSlide.current = rows.map((row) =>
       row.animate(
         [
           {
             opacity: 0.4,
-            transform: `translateX(${direction > 0 ? shift : `-${shift}`})`,
+            transform: `translateX(calc(${direction} * var(--space-2)))`,
           },
           { opacity: 1, transform: "none" },
         ],
-        { duration, easing },
+        timing,
       ),
     );
   }, [monthKey]);
@@ -270,23 +263,9 @@ function Calendar({
         onPointerLeave={range ? () => setPointed(undefined) : undefined}
       >
         <div role="row" className="calendar-week calendar-weekdays">
-          {Array.from({ length: 7 }, (_, i) => (
-            <div
-              key={i}
-              role="columnheader"
-              aria-label={
-                [
-                  "Sunday",
-                  "Monday",
-                  "Tuesday",
-                  "Wednesday",
-                  "Thursday",
-                  "Friday",
-                  "Saturday",
-                ][i]
-              }
-            >
-              {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"][i]}
+          {WEEKDAYS.map((name) => (
+            <div key={name} role="columnheader" aria-label={name}>
+              {name.slice(0, 2)}
             </div>
           ))}
         </div>

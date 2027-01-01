@@ -42,8 +42,7 @@ export type ToastNotice = {
   closing: boolean;
 };
 
-type ToastPauseReason = "pointer" | "focus" | "pinned" | "drag";
-type PauseReason = ToastPauseReason | "hidden";
+type PauseReason = "pointer" | "focus" | "pinned" | "drag" | "hidden";
 
 type Announcement = { seq: number; text: string };
 type ToastState = {
@@ -73,6 +72,15 @@ const DEFAULT_DURATION: Record<ToastKind, number> = {
   warning: 6000,
   error: 8000,
   loading: Infinity,
+};
+/** Said before the title, so a screen reader hears what kind of notice it is. */
+export const KIND_LABELS: Record<ToastKind, string> = {
+  success: "Success",
+  error: "Error",
+  warning: "Warning",
+  info: "Information",
+  update: "Updated",
+  loading: "In progress",
 };
 /** Lower groups leave first when the store is full. Errors are kept longest. */
 const KEEP_PRIORITY: Record<ToastKind, number> = {
@@ -196,7 +204,8 @@ function syncTimers() {
   }
 }
 
-function setPaused(reason: PauseReason, on: boolean) {
+/** Hovering, focusing or touching the stack holds every countdown. */
+export function setToastPaused(reason: PauseReason, on: boolean) {
   const had = pauseReasons.size > 0;
   if (on) pauseReasons.add(reason);
   else pauseReasons.delete(reason);
@@ -213,17 +222,12 @@ export function setToastsDocked(docked: boolean) {
   commit({ docked });
 }
 
-/** Hovering, focusing or touching the stack holds every countdown. */
-export function setToastPaused(reason: ToastPauseReason, on: boolean) {
-  setPaused(reason, on);
-}
-
 if (typeof document !== "undefined") {
   // A hidden window would otherwise run its notices out unseen.
   if (document.hidden) pauseReasons.add("hidden");
   state = { ...state, paused: pauseReasons.size > 0 };
   document.addEventListener("visibilitychange", () =>
-    setPaused("hidden", document.hidden),
+    setToastPaused("hidden", document.hidden),
   );
 }
 
@@ -242,24 +246,22 @@ export function finishToastExit(id: ToastId) {
   if (notice?.closing) remove(id);
 }
 
-function close(ids: readonly ToastId[]) {
-  const live = state.items.filter(
-    (notice) => ids.includes(notice.id) && isLive(notice),
+/** The notice on its way out, gone for good once its exit has played. */
+function leaving(notice: ToastNotice): ToastNotice {
+  forgetTimer(notice.id);
+  closeTimers.set(
+    notice.id,
+    setTimeout(() => remove(notice.id), CLOSE_FALLBACK_MS),
   );
-  if (live.length === 0) return;
-  live.forEach((notice) => {
-    forgetTimer(notice.id);
-    closeTimers.set(
-      notice.id,
-      setTimeout(() => remove(notice.id), CLOSE_FALLBACK_MS),
-    );
-  });
-  const leaving = new Set(live.map((notice) => notice.id));
-  commit({
-    items: state.items.map((notice) =>
-      leaving.has(notice.id) ? { ...notice, closing: true } : notice,
-    ),
-  });
+  return { ...notice, closing: true };
+}
+
+function close(ids: readonly ToastId[]) {
+  const items = state.items.map((notice) =>
+    ids.includes(notice.id) && isLive(notice) ? leaving(notice) : notice,
+  );
+  if (items.every((notice, index) => notice === state.items[index])) return;
+  commit({ items });
   syncTimers();
 }
 
@@ -292,11 +294,7 @@ function clearAll() {
 function announce(notice: ToastNotice) {
   const urgent = notice.kind === "error" || notice.kind === "warning";
   const key = urgent ? "assertive" : "polite";
-  const label =
-    notice.kind === "update"
-      ? "Updated"
-      : notice.kind[0].toUpperCase() + notice.kind.slice(1);
-  const text = `${label}: ${[notice.title, notice.description].filter(Boolean).join(". ")}`;
+  const text = `${KIND_LABELS[notice.kind]}: ${[notice.title, notice.description].filter(Boolean).join(". ")}`;
   return { [key]: { seq: state[key].seq + 1, text } } as Pick<
     ToastState,
     typeof key
@@ -312,14 +310,7 @@ function evictOverflow(items: ToastNotice[]) {
       KEEP_PRIORITY[a.kind] - KEEP_PRIORITY[b.kind] ||
       items.indexOf(a) - items.indexOf(b),
   )[0];
-  forgetTimer(victim.id);
-  closeTimers.set(
-    victim.id,
-    setTimeout(() => remove(victim.id), CLOSE_FALLBACK_MS),
-  );
-  return items.map((notice) =>
-    notice === victim ? { ...notice, closing: true } : notice,
-  );
+  return items.map((notice) => (notice === victim ? leaving(notice) : notice));
 }
 
 function triggerToastHaptic(kind: ToastKind) {
@@ -397,12 +388,6 @@ type PromiseMessages<T> = {
   error: ToastMessage | ((reason: unknown) => ToastMessage);
 };
 
-function resolveMessage(message: ToastMessage): [string, ToastOptions] {
-  return typeof message === "string"
-    ? [message, {}]
-    : [message.title, { description: message.description }];
-}
-
 function promise<T>(
   work: Promise<T>,
   messages: PromiseMessages<T>,
@@ -410,27 +395,30 @@ function promise<T>(
 ): Promise<T> {
   const generation = accountGeneration;
   const id = ++nextId;
-  const [title, extra] = resolveMessage(messages.loading);
-  add("loading", title, { ...options, ...extra, id });
+  const say = (kind: ToastKind, message: ToastMessage) => {
+    if (generation !== accountGeneration) return;
+    const { title, description } =
+      typeof message === "string"
+        ? { title: message, description: undefined }
+        : message;
+    add(kind, title, { ...options, description, id });
+  };
+  say("loading", messages.loading);
   work.then(
-    (value) => {
-      if (generation !== accountGeneration) return;
-      const message =
+    (value) =>
+      say(
+        "success",
         typeof messages.success === "function"
           ? messages.success(value)
-          : messages.success;
-      const [text, content] = resolveMessage(message);
-      add("success", text, { ...options, ...content, id });
-    },
-    (reason: unknown) => {
-      if (generation !== accountGeneration) return;
-      const message =
+          : messages.success,
+      ),
+    (reason: unknown) =>
+      say(
+        "error",
         typeof messages.error === "function"
           ? messages.error(reason)
-          : messages.error;
-      const [text, content] = resolveMessage(message);
-      add("error", text, { ...options, ...content, id });
-    },
+          : messages.error,
+      ),
   );
   return work;
 }

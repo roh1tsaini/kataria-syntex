@@ -159,6 +159,8 @@ authQrRoute.post("/qr/status", async (c) => {
     ))
   )
     return badRequest(c, "invalid_code");
+  // The signed ticket already ties a poll to one request on one device, so the
+  // limits stay in memory: a waiting screen never writes to the database.
   if (
     !consumeFastBudget(`qr:status:ip:${clientIp(c)}`, 240, 60_000) ||
     !consumeFastBudget(`qr:poll:${code}:${clientIp(c)}`, 90, 60_000) ||
@@ -168,27 +170,6 @@ authQrRoute.post("/qr/status", async (c) => {
     return apiError(c, "qr_rate_limited", 429);
   }
   const db = getDb(c.env);
-  const [ipHash, codeHash] = await Promise.all([
-    sha256Hex(clientIp(c)),
-    sha256Hex(code),
-  ]);
-  if (
-    !(await consumeBudgetsStrict(db, [
-      {
-        key: `qr:status:ip:${ipHash}`,
-        max: 180,
-        windowMs: 60_000,
-      },
-      {
-        key: `qr:status:code:${codeHash}`,
-        max: 60,
-        windowMs: 60_000,
-      },
-    ]))
-  ) {
-    c.header("Retry-After", "10");
-    return apiError(c, "qr_rate_limited", 429);
-  }
   const result = await claimQrLogin(
     db,
     code,

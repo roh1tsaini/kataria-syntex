@@ -503,13 +503,13 @@ test("phone Orders keeps its filter chips and first card in place while the firs
       };
       return {
         chips: box(".register-section-chips"),
-        card: box(".orders-list-card"),
+        card: box(".receipt-card"),
       };
     });
   const before = await measure();
   release();
   await expect(
-    page.locator(".orders-list-card:not([aria-hidden])").first(),
+    page.locator(".receipt-card:not(.register-loading-card)").first(),
   ).toBeVisible();
   await expect(loading).toHaveCount(0);
   const after = await measure();

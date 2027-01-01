@@ -203,7 +203,7 @@ test("the QR scanner offers Try again when the camera check fails", async ({
   await failPermissionChecks(page);
   const scanner = await openScanner(page);
   await expect(
-    scanner.getByRole("heading", { name: "Couldn’t check camera access" }),
+    scanner.getByRole("heading", { name: "Could not check camera access" }),
   ).toBeVisible();
   await letPermissionChecksSucceed(page);
   await scanner.getByRole("button", { name: "Try again" }).click();

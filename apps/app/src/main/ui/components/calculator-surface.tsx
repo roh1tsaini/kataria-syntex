@@ -157,6 +157,12 @@ export function CalculatorSurface(): ReactNode {
   const display = formatCalculatorValue(state.value);
   const preview = state.error ? null : getCalculatorPreview(state);
 
+  // The key echoes the press, because a tap is over before `:active` shows.
+  const press = useCallback((key: CalculatorKey) => {
+    dispatchCalculator({ type: "key", key });
+    setFlash((previous) => ({ key, count: (previous?.count ?? 0) + 1 }));
+  }, []);
+
   const copyResult = useCallback(async () => {
     const source = getCalculatorState();
     if (source.error) return;
@@ -213,8 +219,7 @@ export function CalculatorSurface(): ReactNode {
       if (!key) return;
       event.preventDefault();
       event.stopPropagation();
-      dispatchCalculator({ type: "key", key });
-      setFlash((previous) => ({ key, count: (previous?.count ?? 0) + 1 }));
+      press(key);
     }
     // A pasted figure lands on the display instead of vanishing: a figure copied
     // from a challan, receipt or spreadsheet is what this instrument is for.
@@ -237,7 +242,7 @@ export function CalculatorSurface(): ReactNode {
       doc.removeEventListener("keydown", onKeyDown, true);
       doc.removeEventListener("paste", onPaste, true);
     };
-  }, [copyResult]);
+  }, [copyResult, press]);
 
   // A long expression clips its start, never its operator or equals, so the
   // display always ends on the operation that produced the result.
@@ -262,9 +267,6 @@ export function CalculatorSurface(): ReactNode {
     ...keyLabels,
     clear: state.phase === "typing" ? "C, clear entry" : "AC, clear all",
   };
-  const previewLine =
-    preview === null ? "" : `= ${formatCalculatorValue(preview)}`;
-
   return (
     <div ref={surfaceRef} className="calculator-surface">
       <CalculatorHistory
@@ -316,7 +318,7 @@ export function CalculatorSurface(): ReactNode {
             {feedback?.copied ? "Copied" : "Copy"}
           </Button>
           <span className="calculator-preview" data-calculator-preview>
-            {previewLine}
+            {preview !== null && `= ${formatCalculatorValue(preview)}`}
           </span>
         </div>
         <div
@@ -326,7 +328,7 @@ export function CalculatorSurface(): ReactNode {
           {feedback
             ? feedback.copied
               ? "Copied"
-              : "Couldn’t copy the result"
+              : "Could not copy the result"
             : ""}
         </div>
       </div>
@@ -361,13 +363,7 @@ export function CalculatorSurface(): ReactNode {
               onClick={() => {
                 if (key === "=" || key === "clear") hapticImpact();
                 else hapticTap();
-                dispatchCalculator({ type: "key", key });
-                // A tap is over in a moment, so the key echoes its press the
-                // same way a typed key does instead of relying on `:active`.
-                setFlash((previous) => ({
-                  key,
-                  count: (previous?.count ?? 0) + 1,
-                }));
+                press(key);
               }}
             >
               {key === "backspace" ? (

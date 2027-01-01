@@ -1,13 +1,12 @@
 import { Hono } from "hono";
 import { canView } from "@kataria-syntex/shared/access";
-import { phoneSearchTerm } from "@kataria-syntex/shared/phone";
 import {
   searchQuerySchema,
   searchResponseSchema,
-  TARE_APPLIES_TO_LABELS,
-  type MasterRecord,
   type SearchResponse,
 } from "@kataria-syntex/shared";
+import { registerWords } from "../../src/server/lib/register-read.ts";
+import { masterMatches } from "./masters.ts";
 import type { DevRecords } from "./records.ts";
 import type { devOrdersApi } from "./orders.ts";
 import type { devOperationRegisters } from "./operation-registers.ts";
@@ -22,21 +21,26 @@ export function devSearchApi({
   data: DevRecords;
   orders: ReturnType<typeof devOrdersApi>;
   operations: ReturnType<typeof devOperationRegisters>;
-  flow?: ReturnType<typeof createDevJobWorkFlow>;
+  flow: ReturnType<typeof createDevJobWorkFlow>;
 }) {
   const app = new Hono();
   app.get("/", (c) => {
     const parsed = searchQuerySchema.safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const { company, q, category } = parsed.data;
-    const query = q.toLowerCase();
+    const words = registerWords(q);
+    /** Every word is somewhere in these fields. */
     const match = (...values: (string | null | undefined)[]) =>
-      values.some((value) => value?.toLowerCase().includes(query));
-    const compactQuery = query.replace(/[\s-]/g, "");
-    const orderNumberQuery = /^(?:ord)?(\d+)$/.exec(compactQuery)?.[1] ?? null;
-    const numberMatch = (value: string) =>
-      compactQuery.length > 0 &&
-      value.toLowerCase().replace(/[\s-]/g, "").includes(compactQuery);
+      words.every((word) =>
+        values.some((value) => value?.toLowerCase().includes(word)),
+      );
+    const compact = q.toLowerCase().replace(/[\s-]/g, "");
+    const orderNumber = /^(?:ord)?(\d+)$/.exec(compact)?.[1];
+    const numberMatch = (...values: string[]) =>
+      compact.length > 0 &&
+      values.some((value) =>
+        value.toLowerCase().replace(/[\s-]/g, "").includes(compact),
+      );
     // Results only from areas the person may view, as the server does.
     const allowed = (name: keyof SearchResponse) =>
       (!category || category === name) && canView(data.user, name);
@@ -52,8 +56,7 @@ export function devSearchApi({
         .filter(
           (o) =>
             numberMatch(o.orderNo) ||
-            (orderNumberQuery !== null &&
-              String(o.number) === orderNumberQuery) ||
+            String(o.number) === orderNumber ||
             match(o.orderNo, o.partyName, o.denier, o.colorName, o.notes),
         )
         .sort(
@@ -78,10 +81,10 @@ export function devSearchApi({
         }));
     if (company && allowed("challans")) {
       result.challans = operations
-        .listActiveRecords("challan", company)
+        .listActiveRecords(company)
         .filter(
           (r) =>
-            numberMatch(r.challanNo) ||
+            numberMatch(r.challanNo, ...r.rows.map((row) => row.boxNo)) ||
             match(
               r.challanNo,
               r.financialYear,
@@ -89,11 +92,12 @@ export function devSearchApi({
               r.deliveryLocationLabel,
               r.typeName,
               r.remarks,
-            ) ||
-            r.rows.some(
-              (row) =>
-                numberMatch(row.boxNo) ||
-                match(row.boxNo, row.lotNo, row.denier, row.colorLabel),
+              ...r.rows.flatMap((row) => [
+                row.boxNo,
+                row.lotNo,
+                row.denier,
+                row.colorLabel,
+              ]),
             ),
         )
         .sort(
@@ -111,7 +115,7 @@ export function devSearchApi({
         }));
     }
     if (company && allowed("job_work")) {
-      result.job_work = (flow?.searchHits(company, q) ?? []).slice(0, 6);
+      result.job_work = flow.searchHits(company, q);
     }
     if (allowed("masters")) {
       const badgeFor = {
@@ -121,62 +125,8 @@ export function devSearchApi({
         quality: "Denier",
         tare_item: "Tare",
       } as const;
-      const queryWords = query.trim().split(/\s+/).filter(Boolean);
-      const phoneTerm = phoneSearchTerm(q);
-      const masterMatches = (master: MasterRecord) => {
-        if (!queryWords.length) return false;
-        if (phoneTerm) {
-          const phones =
-            master.kind === "company"
-              ? master.phones
-              : master.kind === "party"
-                ? [master.mobile]
-                : [];
-          if (
-            phones.some((phone) =>
-              phone.replace(/[\s-]/g, "").includes(phoneTerm),
-            )
-          )
-            return true;
-        }
-        const fields = (() => {
-          switch (master.kind) {
-            case "company":
-              return [
-                master.name,
-                master.gstin,
-                master.pan,
-                ...master.phones,
-                master.email,
-                master.website,
-              ];
-            case "party":
-              return [
-                master.name,
-                master.gstin,
-                master.mobile,
-                ...master.locations.map((row) => row.address),
-              ];
-            case "color":
-              return [master.name];
-            case "quality":
-              return [master.name];
-            case "tare_item":
-              return [
-                master.name,
-                `${master.weightKg ?? 0} kg`,
-                TARE_APPLIES_TO_LABELS[master.appliesTo],
-              ];
-          }
-        })()
-          .filter(Boolean)
-          .map((value) => value.toLowerCase());
-        return queryWords.every((word) =>
-          fields.some((field) => field.includes(word)),
-        );
-      };
       const matched = data.masters
-        .filter(masterMatches)
+        .filter((master) => masterMatches(master, words, q))
         .sort((a, b) => a.name.localeCompare(b.name));
       const buckets = (
         ["company", "party", "color", "quality", "tare_item"] as const

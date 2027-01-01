@@ -19,12 +19,12 @@ export const NO_CHALLAN_LABEL = "No challan";
 export const UNCOUNTED_RETURN_LABEL = "Returned, not counted";
 
 export const JOB_WORK_LOT_STATES = ["out", "partial", "returned"] as const;
-export type JobWorkLotState = (typeof JOB_WORK_LOT_STATES)[number];
+type JobWorkLotState = (typeof JOB_WORK_LOT_STATES)[number];
 
 export const RETURN_REST_MODES = ["close", "pending", "lost"] as const;
 export type ReturnRestMode = (typeof RETURN_REST_MODES)[number];
 
-export const SUGGEST_FINISHED_ACTIONS = ["finish", "ask", "keep"] as const;
+const SUGGEST_FINISHED_ACTIONS = ["finish", "ask", "keep"] as const;
 export type SuggestFinishedAction = (typeof SUGGEST_FINISHED_ACTIONS)[number];
 
 export const ORDER_ROW_STAGES = [
@@ -52,13 +52,13 @@ export type OrderRowNeeds = {
 };
 
 /** Shared lot-allocation reference. */
-export type LotAllocationInput = {
+type LotAllocationInput = {
   orderId: string;
   cones: number | null;
 };
 
 /** Stored lot inputs needed for state and progress calculations. */
-export type LotCalcInput = {
+type LotCalcInput = {
   id: string;
   sentCones: number | null;
   sentKg: number | null;
@@ -70,14 +70,14 @@ export type LotCalcInput = {
 };
 
 /** Stored return row inputs needed for state and progress calculations. */
-export type LotReturnInput = {
+type LotReturnInput = {
   cones: number | null;
   kg: number | null;
   rejectedCones: number;
   rejectedKg: number;
 };
 
-export type LotComputedState = {
+type LotComputedState = {
   state: JobWorkLotState;
   isClosed: boolean;
   hasReturn: boolean;
@@ -118,18 +118,18 @@ export type OrderRowProgress = {
   hasOpenLot: boolean;
 };
 
-export type LotForOrderRow = LotCalcInput & {
+type LotForOrderRow = LotCalcInput & {
   redyedFromCones?: number;
   returns: readonly LotReturnInput[];
   allocations: readonly LotAllocationInput[];
 };
 
-export type DeliveryForOrderRow = {
+type DeliveryForOrderRow = {
   cones: number | null;
   netKg: number;
 };
 
-export type OrderRowProgressInput = {
+type OrderRowProgressInput = {
   orderedCones: number | null;
   orderedKg: number | null;
   status: string;
@@ -137,7 +137,7 @@ export type OrderRowProgressInput = {
   deliveries: readonly DeliveryForOrderRow[];
 };
 
-export type OrderRowInputForLot = {
+type OrderRowInputForLot = {
   orderId: string;
   orderNo: string;
   partyName: string;
@@ -149,14 +149,14 @@ export type OrderRowInputForLot = {
   targetKg: number | null;
 };
 
-export type SuggestedLotAllocation = {
+type SuggestedLotAllocation = {
   orderId: string;
   orderNo: string;
   partyName: string;
   cones: number | null;
 };
 
-export type SuggestedLot = {
+type SuggestedLot = {
   denier: string;
   colorId: string | null;
   colorLabel: string;
@@ -344,12 +344,6 @@ export function computeLotState(
     weightDiffKg: computeWeightDiffKg(lot.sentKg, returnedKg),
   };
 }
-
-export type ReturnOutcome = {
-  close: boolean;
-  lostCones: number;
-  lostKg: number;
-};
 
 /**
  * Decides whether a new return closes the lot and how much missing quantity

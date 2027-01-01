@@ -29,7 +29,7 @@ export const masterKindSchema = zEnum([
   "tare_item",
 ]);
 /** The one master-name rule: the form field, this schema and the routes share it. */
-export const masterNameSchema = string()
+const masterNameSchema = string()
   .trim()
   .min(1, "Enter a name.")
   .max(MASTER_NAME_MAX_LENGTH);
@@ -78,7 +78,7 @@ export const companySchema = object({
       "Enter a 10-character PAN.",
     ),
 });
-export const partyLocationSchema = object({
+const partyLocationSchema = object({
   id: string().trim().min(1).max(36),
   address: string().trim().min(1, "Enter an address.").max(1000),
 });
@@ -118,7 +118,7 @@ const partySchema = object({
       });
     }),
 });
-export const colorMasterInputSchema = object({
+const colorMasterInputSchema = object({
   kind: literal("color"),
   name,
 });
@@ -158,8 +158,6 @@ export type MasterRecord = MasterInput & {
   id: string;
   activity?: RecordActivity;
 };
-/** A full Party payload, delivery locations included. */
-export type PartyMasterInput = ZodInfer<typeof partySchema>;
 
 export function newMaster(kind: MasterKind): MasterInput {
   if (kind === "company")

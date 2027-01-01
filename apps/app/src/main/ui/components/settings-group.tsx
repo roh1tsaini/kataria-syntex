@@ -9,14 +9,12 @@ export function SettingsGroup({
   id,
   title,
   hint,
-  action,
   className,
   children,
 }: {
   id?: string;
   title?: string;
   hint?: string;
-  action?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
@@ -32,7 +30,6 @@ export function SettingsGroup({
           <h2 id={titleId} className="settings-group-title">
             {title}
           </h2>
-          {action}
         </div>
       )}
       <div className="settings-list">{children}</div>

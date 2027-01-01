@@ -142,24 +142,16 @@ export type WhatsAppMenuEntry =
       icon?: WhatsAppMenuIconName;
     };
 
-export type WhatsAppMenuModel = {
-  kind: "new-tab";
-  ariaLabel: string;
-  entries: WhatsAppMenuEntry[];
-};
-
 /** The business renderer asks for a menu anchored to a trigger in viewport
  *  CSS pixels. `menuId` identifies this opening so a late close from an older
  *  menu never closes a newer one. */
 export type WhatsAppMenuRequest = {
   menuId: string;
-  model: WhatsAppMenuModel;
+  /** The menu's accessible name. */
+  label: string;
+  entries: WhatsAppMenuEntry[];
   anchor: WhatsAppTabBounds;
   viewport: { width: number; height: number };
-  side?: "bottom" | "top";
-  align?: "start" | "end";
-  sideOffset?: number;
-  collisionPadding?: number;
 };
 
 export type WhatsAppMenuRender = {
@@ -169,17 +161,11 @@ export type WhatsAppMenuRender = {
   zoom: number;
 };
 
-/** The host's final placement: the overlay view is sized to `bounds`, and the
- *  menu fills it. */
+/** The room the host gave the menu; the overlay view is exactly this size. */
 export type WhatsAppMenuPlacement = {
   seq: number;
-  bounds: WhatsAppTabBounds;
   width: number;
   height: number;
-  availableWidth: number;
-  availableHeight: number;
-  side: "bottom" | "top";
-  align: "start" | "end";
   transformOrigin: string;
 };
 

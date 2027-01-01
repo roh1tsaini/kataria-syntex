@@ -3,8 +3,6 @@ import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useIdlePreload } from "@/ui/hooks/use-idle-preload";
 import { MASTER_NOUNS } from "@/ui/lib/register-nouns";
 import {
-  memo,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -39,7 +37,6 @@ import {
   masterRegisterPageQuery,
 } from "@/lib/master-register-queries";
 import { useMasters } from "@/store/masters";
-import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
@@ -55,9 +52,7 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import {
-  RegisterColumns,
   RegisterRowsSkeleton,
-  registerTableStyle,
   masterListRowLayout,
 } from "@/ui/components/register-loading";
 import {
@@ -70,34 +65,28 @@ import {
   RegisterCard,
   RegisterCardFacts,
   RegisterCardHead,
-  RegisterTable,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
   RegisterNoMatches,
   RegisterToolbar,
-  RegisterVirtualSpacer,
-  RegisterWindowRows,
   SortableHeading,
-  TABLE_ROW_ESTIMATE,
-  useRegisterWindow,
   type RegisterSortOption,
+  RegisterError,
+  RegisterEmpty,
 } from "@/ui/components/register-controls";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
-import { ScreenNotice } from "@/ui/components/screen-notice";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import { Button } from "@/ui/components/ui/button";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
-import { WorkPage } from "@/ui/components/work-page";
+import { WorkLayerError, LazyWorkLayer } from "@/ui/components/lazy-work-layer";
 import {
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
+  RegisterCardList,
+  RegisterTableList,
+} from "@/ui/components/register-list";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import "@/ui/styles/masters.css";
 
 const MasterFormPage = lazyRoute(() =>
@@ -261,269 +250,7 @@ function renderMasterHeaders(kind: MasterKind) {
   }
 }
 
-const MasterRegisterRow = memo(function MasterRegisterRow({
-  record,
-  index,
-  isLast,
-  start,
-  measure,
-  onOpen,
-  onEdit,
-  onDelete,
-}: {
-  record: MasterRecord;
-  index: number;
-  isLast: boolean;
-  start?: number;
-  measure: (element: HTMLElement | null) => void;
-  onOpen: (record: MasterRecord) => void;
-  onEdit: ((record: MasterRecord) => void) | null;
-  onDelete: ((record: MasterRecord) => void) | null;
-}) {
-  const actions: RegisterAction[] = [];
-  if (onEdit)
-    actions.push({
-      label: "Edit",
-      name: `Edit ${record.name}`,
-      icon: PencilLine,
-      onSelect: () => onEdit(record),
-    });
-  if (onDelete)
-    actions.push({
-      label: "Delete",
-      name: `Delete ${record.name}`,
-      icon: Trash,
-      destructive: true,
-      onSelect: () => onDelete(record),
-    });
-  if (start !== undefined) {
-    const facts = cardFacts(record);
-    return (
-      <li
-        data-index={index}
-        data-last={isLast ? "" : undefined}
-        ref={measure}
-        className="receipt-card"
-        style={{
-          transform: `translateY(${start}px)`,
-        }}
-      >
-        <RegisterCardHead
-          actions={
-            actions.length > 0 ? (
-              <RegisterActions record={record.name} actions={actions} />
-            ) : null
-          }
-        >
-          <button
-            type="button"
-            className="receipt-title text-left"
-            onClick={() => onOpen(record)}
-          >
-            {record.name}
-          </button>
-          {facts.length > 0 && <RegisterCardFacts facts={facts} />}
-        </RegisterCardHead>
-      </li>
-    );
-  }
-  return (
-    <tr data-index={index} ref={measure} data-opens-record="">
-      <td>
-        <button
-          type="button"
-          className="record-link text-left"
-          onClick={() => onOpen(record)}
-        >
-          {record.name}
-        </button>
-      </td>
-      {renderMasterCells(record)}
-      {actions.length > 0 && (
-        <td className="register-col-actions text-right" data-actions="">
-          <div className="register-row-actions">
-            <RegisterActions record={record.name} actions={actions} />
-          </div>
-        </td>
-      )}
-    </tr>
-  );
-});
-
-/** Owns the phone card virtualizer so scrolling never re-renders MastersPage chrome. */
-const MasterCardList = memo(function MasterCardList({
-  records,
-  label,
-  windowKey,
-  onOpen,
-  onEdit,
-  onDelete,
-}: {
-  records: readonly MasterRecord[];
-  label: string;
-  windowKey: string;
-  onOpen: (record: MasterRecord) => void;
-  onEdit: ((record: MasterRecord) => void) | null;
-  onDelete: ((record: MasterRecord) => void) | null;
-}) {
-  const listRef = useRef<HTMLUListElement | null>(null);
-  const cardsWindow = useRegisterWindow(records, listRef, 112, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-    list: label,
-  });
-  const cardsItems = cardsWindow.getVirtualItems();
-  const cardsHeight = cardsWindow.getTotalSize();
-  return (
-    <ul
-      ref={listRef}
-      className="receipt-cards register-virtual-list"
-      style={{ height: cardsHeight }}
-    >
-      {cardsItems.map((virtualRow) => {
-        const record = records[virtualRow.index];
-        return (
-          <MasterRegisterRow
-            key={record.id}
-            record={record}
-            index={virtualRow.index}
-            isLast={virtualRow.index === records.length - 1}
-            start={virtualRow.start}
-            measure={cardsWindow.measureElement}
-            onOpen={onOpen}
-            onEdit={onEdit}
-            onDelete={onDelete}
-          />
-        );
-      })}
-    </ul>
-  );
-});
-
-/** Owns the wide table virtualizer so scrolling never re-renders MastersPage chrome. */
-const MasterTableList = memo(function MasterTableList({
-  kind,
-  records,
-  windowKey,
-  label,
-  sort,
-  onSortChange,
-  onOpen,
-  onEdit,
-  onDelete,
-  footer,
-}: {
-  kind: MasterKind;
-  records: readonly MasterRecord[];
-  windowKey: string;
-  label: string;
-  sort: RegisterSort<"name">;
-  onSortChange: (next: RegisterSort<"name">) => void;
-  onOpen: (record: MasterRecord) => void;
-  onEdit: ((record: MasterRecord) => void) | null;
-  onDelete: ((record: MasterRecord) => void) | null;
-  footer: ReactNode;
-}) {
-  const listRef = useRef<HTMLTableSectionElement | null>(null);
-  const tableWindow = useRegisterWindow(records, listRef, TABLE_ROW_ESTIMATE, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-    list: label,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const hasActions = Boolean(onEdit || onDelete);
-  const { skeletonKind } = masterListRowLayout(kind, hasActions);
-  const extraCols =
-    kind === "company" || kind === "party" ? 3 : kind === "tare_item" ? 2 : 0;
-  const columnCount = 1 + extraCols + (hasActions ? 1 : 0);
-  return (
-    <RegisterTable
-      label={`${label} records`}
-      criteriaKey={windowKey}
-      footer={footer}
-    >
-      <table
-        className="data-table master-table"
-        style={registerTableStyle(skeletonKind)}
-      >
-        <caption className="sr-only">{label}</caption>
-        <RegisterColumns kind={skeletonKind} />
-        <thead>
-          <tr>
-            <SortableHeading
-              column="name"
-              sort={sort}
-              onSortChange={onSortChange}
-            >
-              Name
-            </SortableHeading>
-            {renderMasterHeaders(kind)}
-            {hasActions && (
-              <th scope="col" className="register-col-actions text-right">
-                Actions
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody ref={listRef}>
-          <RegisterWindowRows
-            items={tableItems}
-            colSpan={columnCount}
-            renderRow={(virtualRow) => {
-              const record = records[virtualRow.index];
-              return (
-                <MasterRegisterRow
-                  key={record.id}
-                  record={record}
-                  index={virtualRow.index}
-                  isLast={virtualRow.index === records.length - 1}
-                  measure={tableWindow.measureElement}
-                  onOpen={onOpen}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                />
-              );
-            }}
-          />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={columnCount} />
-        </tbody>
-      </table>
-    </RegisterTable>
-  );
-});
-
-function MasterErrorPage({
-  title,
-  message,
-  onBack,
-  onRetry,
-  retryLabel = "Try again",
-}: {
-  title: string;
-  message: string;
-  onBack: () => void;
-  onRetry: () => void;
-  retryLabel?: string;
-}) {
-  return (
-    <WorkPage id="master-error" width="compact" title={title} onBack={onBack}>
-      <ScreenNotice
-        tone="error"
-        action={
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            {retryLabel}
-          </Button>
-        }
-      >
-        {message}
-      </ScreenNotice>
-    </WorkPage>
-  );
-}
+const EMPTY_RECORDS: readonly MasterRecord[] = [];
 
 export function MastersPage() {
   useIdlePreload(PAGE_LAYERS);
@@ -666,7 +393,7 @@ export function MastersPage() {
       );
   };
 
-  const filtered = records ?? [];
+  const filtered = records ?? EMPTY_RECORDS;
   const viewKey = useMemo(
     () => JSON.stringify([kind, searchQuery, sort]),
     [kind, searchQuery, sort],
@@ -769,6 +496,79 @@ export function MastersPage() {
     },
     [account, closeLayers, confirm, removeRecord],
   );
+  const menu = useCallback(
+    (record: MasterRecord) => {
+      const actions: RegisterAction[] = [];
+      if (canEdit)
+        actions.push({
+          label: "Edit",
+          name: `Edit ${record.name}`,
+          icon: PencilLine,
+          onSelect: () => openEdit(record),
+        });
+      if (canDelete)
+        actions.push({
+          label: "Delete",
+          name: `Delete ${record.name}`,
+          icon: Trash,
+          destructive: true,
+          onSelect: () => deleteRecord(record),
+        });
+      return <RegisterActions record={record.name} actions={actions} />;
+    },
+    [canDelete, canEdit, deleteRecord, openEdit],
+  );
+  const hasActions = canEdit || canDelete;
+  const renderRow = useCallback(
+    (record: MasterRecord) => (
+      <>
+        <td>
+          <button
+            type="button"
+            className="record-link"
+            onClick={() => openView(record)}
+          >
+            {record.name}
+          </button>
+        </td>
+        {renderMasterCells(record)}
+        {hasActions && (
+          <td className="register-col-actions" data-actions="">
+            <div className="register-row-actions">{menu(record)}</div>
+          </td>
+        )}
+      </>
+    ),
+    [hasActions, menu, openView],
+  );
+  const renderCard = useCallback(
+    (record: MasterRecord) => (
+      <RegisterCardHead actions={hasActions && menu(record)}>
+        <button
+          type="button"
+          className="receipt-title text-left"
+          onClick={() => openView(record)}
+        >
+          {record.name}
+        </button>
+        <RegisterCardFacts facts={cardFacts(record)} />
+      </RegisterCardHead>
+    ),
+    [hasActions, menu, openView],
+  );
+  const tableHead = (
+    <>
+      <SortableHeading column="name" sort={sort} onSortChange={setSort}>
+        Name
+      </SortableHeading>
+      {renderMasterHeaders(kind)}
+      {hasActions && (
+        <th scope="col" className="register-col-actions text-right">
+          Actions
+        </th>
+      )}
+    </>
+  );
   const addLabel = `Add ${list.singular}`;
   const addAction = canEdit && (
     <PagePrimaryAction
@@ -822,43 +622,32 @@ export function MastersPage() {
           let content: ReactNode;
           if (layer.kind === "new") {
             content = (
-              <LazyLoadBoundary
-                fallback={
-                  <MasterErrorPage
+              <LazyWorkLayer
+                title={addLabel}
+                width="form"
+                skeleton={
+                  <MasterFormSkeleton
+                    kind={kind}
                     title={addLabel}
-                    message="This form could not load. Close it and try again."
-                    retryLabel="Close"
                     onBack={back}
-                    onRetry={back}
                   />
                 }
+                onBack={back}
               >
-                <Suspense
-                  fallback={
-                    <MasterFormSkeleton
-                      kind={kind}
-                      title={addLabel}
-                      onBack={back}
-                    />
-                  }
-                >
-                  <MasterFormPage
-                    kind={kind}
-                    editing={null}
-                    onBack={back}
-                    onSaved={(savedRecord) =>
-                      formSaved(savedRecord, false, index)
-                    }
-                  />
-                </Suspense>
-              </LazyLoadBoundary>
+                <MasterFormPage
+                  kind={kind}
+                  editing={null}
+                  onBack={back}
+                  onSaved={(saved) => formSaved(saved, false, index)}
+                />
+              </LazyWorkLayer>
             );
           } else if (
             detail?.error &&
             !(detail.error instanceof ApiError && detail.error.status === 404)
           ) {
             content = (
-              <MasterErrorPage
+              <WorkLayerError
                 title={listedName ?? viewTitle}
                 message={friendlyError(detail.error)}
                 onBack={back}
@@ -894,37 +683,26 @@ export function MastersPage() {
             );
           } else {
             content = (
-              <LazyLoadBoundary
-                fallback={
-                  <MasterErrorPage
+              <LazyWorkLayer
+                title={slashTitle(record.name, "Edit")}
+                width="form"
+                skeleton={
+                  <MasterFormSkeleton
+                    kind={kind}
+                    editing
                     title={slashTitle(record.name, "Edit")}
-                    message="This form could not load. Close it and try again."
-                    retryLabel="Close"
                     onBack={back}
-                    onRetry={back}
                   />
                 }
+                onBack={back}
               >
-                <Suspense
-                  fallback={
-                    <MasterFormSkeleton
-                      kind={kind}
-                      editing
-                      title={slashTitle(record.name, "Edit")}
-                      onBack={back}
-                    />
-                  }
-                >
-                  <MasterFormPage
-                    kind={kind}
-                    editing={record}
-                    onBack={back}
-                    onSaved={(savedRecord) =>
-                      formSaved(savedRecord, true, index)
-                    }
-                  />
-                </Suspense>
-              </LazyLoadBoundary>
+                <MasterFormPage
+                  kind={kind}
+                  editing={record}
+                  onBack={back}
+                  onSaved={(saved) => formSaved(saved, true, index)}
+                />
+              </LazyWorkLayer>
             );
           }
           return { key, content };
@@ -937,28 +715,17 @@ export function MastersPage() {
             action={wide ? undefined : addAction}
           />
           {error && records !== null && (
-            <ScreenNotice
-              tone="error"
-              action={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void query.refetch()}
-                  disabled={query.isFetching}
-                >
-                  Try again
-                </Button>
-              }
-            >
-              {error}
-            </ScreenNotice>
+            <LoadErrorNotice
+              message={error}
+              busy={query.isFetching}
+              onRetry={() => void query.refetch()}
+            />
           )}
           <section
             className="register-section"
             inert={records === null && !error}
           >
             <RegisterToolbar
-              srOnlyTitle
               title={list.label}
               loading={records === null && !error}
               error={Boolean(error && records === null)}
@@ -971,32 +738,18 @@ export function MastersPage() {
               sort={sort}
               sortOptions={SORTS}
               onSortChange={setSort}
-              filters={[]}
-              onClearFilters={() => undefined}
               onClearAll={() => setSearch("")}
               actions={wide ? addAction : undefined}
               noun={MASTER_NOUNS[kind]}
               lead={listNav}
             />
-            <RegisterCard className="master-register">
+            <RegisterCard>
               {error && records === null ? (
-                <div className="m-3 md:m-4">
-                  <ScreenNotice
-                    tone="error"
-                    action={
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void query.refetch()}
-                        disabled={query.isFetching}
-                      >
-                        Try again
-                      </Button>
-                    }
-                  >
-                    {error}
-                  </ScreenNotice>
-                </div>
+                <RegisterError
+                  message={error}
+                  busy={query.isFetching}
+                  onRetry={() => void query.refetch()}
+                />
               ) : records === null ? (
                 <RegisterRowsSkeleton
                   kind={rowLayout.skeletonKind}
@@ -1004,44 +757,34 @@ export function MastersPage() {
                   label={`Loading ${list.label.toLowerCase()}…`}
                 />
               ) : firstPage?.total === 0 ? (
-                <Empty className="register-empty">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <NotebookTabs aria-hidden />
-                    </EmptyMedia>
-                    <EmptyTitle>{list.emptyTitle}</EmptyTitle>
-                  </EmptyHeader>
-                </Empty>
+                <RegisterEmpty icon={NotebookTabs} title={list.emptyTitle} />
               ) : filtered.length === 0 ? (
                 <RegisterNoMatches onClear={() => setSearch("")} />
               ) : (
                 <>
                   {revealStart}
-                  {!phone ? (
-                    <MasterTableList
-                      key={kind}
-                      kind={kind}
-                      records={filtered}
+                  {phone ? (
+                    <RegisterCardList
+                      rows={filtered}
                       windowKey={viewKey}
-                      label={list.label}
-                      sort={sort}
-                      onSortChange={setSort}
-                      onOpen={openView}
-                      onEdit={canEdit ? openEdit : null}
-                      onDelete={canDelete ? deleteRecord : null}
+                      list={list.label}
+                      estimate={64}
+                      render={renderCard}
                       footer={revealEnd}
                     />
                   ) : (
-                    <MasterCardList
-                      label={list.label}
-                      records={filtered}
+                    <RegisterTableList
+                      key={kind}
+                      rows={filtered}
                       windowKey={viewKey}
-                      onOpen={openView}
-                      onEdit={canEdit ? openEdit : null}
-                      onDelete={canDelete ? deleteRecord : null}
+                      list={list.label}
+                      label={`${list.label} records`}
+                      kind={rowLayout.skeletonKind}
+                      head={tableHead}
+                      render={renderRow}
+                      footer={revealEnd}
                     />
                   )}
-                  {phone && revealEnd}
                 </>
               )}
             </RegisterCard>

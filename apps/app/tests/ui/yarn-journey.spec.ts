@@ -298,7 +298,9 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   await page.goto("/job-work");
   await expect(page.locator(".jw-page")).toBeVisible();
   await page
-    .locator(".jw-worker-row, button.jw-worker-card")
+    .locator(
+      ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card) button.receipt-title",
+    )
     .filter({ hasText: fx.worker.name })
     .first()
     .click();
@@ -500,12 +502,17 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
     isMobile,
   );
   await finishMenu.filter({ hasText: "Complete order" }).first().click();
-  await expect(
-    page
-      .locator(".toast-title, .toast-description")
-      .filter({ hasText: /finished/i })
-      .first(),
-  ).toBeVisible();
+  const completed = page
+    .locator(".toast-title")
+    .filter({ hasText: /marked completed/ })
+    .first();
+  // Weight still pending on the order is asked about first.
+  const ask = page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Complete order", exact: true });
+  await expect(ask.or(completed)).toBeVisible();
+  if (await ask.isVisible()) await ask.click();
+  await expect(completed).toBeVisible();
 
   // 7. Re-dye the 10 rejects as a new lot.
   await page.goto("/job-work");

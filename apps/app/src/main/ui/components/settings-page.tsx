@@ -16,22 +16,7 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import {
-  ChevronRight,
-  CircleArrowUp,
-  Bot,
-  CircleUserRound,
-  LogOut,
-  MonitorSmartphone,
-  Paintbrush,
-  PencilLine,
-  RotateCw,
-  Search,
-  ShieldCheck,
-  ToggleRight,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { LogOut, PencilLine, RotateCw, Search, X } from "lucide-react";
 import { lazyRoute } from "@/lib/lazy-route";
 import { warmLater } from "@/lib/warm-code";
 import { desktopBridge, updateAction } from "@/lib/platform";
@@ -39,12 +24,9 @@ import type { DesktopStartupSettings } from "../../../../electron/startup";
 import {
   DEVICE_PERMISSIONS,
   useDevicePermissions,
-  useDevicePermissionsSupported,
 } from "@/lib/device-permissions";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
-import { formatPhone } from "@kataria-syntex/shared/phone";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import {
   UPDATE_ACTION_COPY,
@@ -53,7 +35,6 @@ import {
 } from "@/store/updates";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { useInstallUpdate } from "@/ui/hooks/use-install-update";
-import { useIsManager } from "@/ui/hooks/use-access";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
@@ -62,7 +43,12 @@ import {
   KeyboardShortcutsGroup,
   readRememberedStartup,
   SettingsPaneSkeleton,
+  SettingsSectionList,
+  accountFacts,
+  settingsSectionLabel,
   startupHint,
+  useSettingsSections,
+  type SettingsSection,
   writeRememberedStartup,
 } from "@/ui/components/settings-rows-skeleton";
 import {
@@ -73,8 +59,8 @@ import {
   SettingsActionRow,
   SettingsGroup,
   SettingsRow,
-  SettingsTile,
 } from "@/ui/components/settings-group";
+import { reducedMotionList } from "@/ui/lib/motion";
 import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 import { anyTabHasUnsavedWork } from "@/ui/lib/tab-work-state";
 import {
@@ -96,12 +82,10 @@ const PermissionsPane = lazyRoute(() =>
     default: m.PermissionsPane,
   })),
 );
-let permissionSheetLoaded = false;
 const PermissionPromptSheet = lazyRoute(() =>
-  import("@/ui/components/android-permissions").then((m) => {
-    permissionSheetLoaded = true;
-    return { default: m.PermissionPromptSheet };
-  }),
+  import("@/ui/components/android-permissions").then((m) => ({
+    default: m.PermissionPromptSheet,
+  })),
 );
 warmLater(PermissionPromptSheet.preload);
 // Warming the sheet's chunk on hover or focus of the install action keeps an
@@ -121,12 +105,10 @@ const ProfileDialog = lazyRoute(() =>
   })),
 );
 warmLater(ProfileDialog.preload);
-let qrApproveLoaded = false;
 const QrApproveDialog = lazyRoute(() =>
-  import("@/ui/components/qr-approve-dialog").then((m) => {
-    qrApproveLoaded = true;
-    return { default: m.QrApproveDialog };
-  }),
+  import("@/ui/components/qr-approve-dialog").then((m) => ({
+    default: m.QrApproveDialog,
+  })),
 );
 warmLater(QrApproveDialog.preload);
 const AiConnectionsPanel = lazyRoute(() =>
@@ -138,78 +120,32 @@ warmLater(AiConnectionsPanel.preload);
 const prefetchQrApproveDialog = () => {
   void QrApproveDialog.preload().catch(() => {});
 };
-type SectionId =
-  | "appearance"
-  | "controls"
-  | "updates"
-  | "permissions"
-  | "devices"
-  | "ai"
-  | "account";
-
-const SECTION_ORDER: SectionId[] = [
-  "appearance",
-  "controls",
-  "updates",
-  "devices",
-  "ai",
-  "account",
-];
-const ANDROID_SECTION_ORDER: SectionId[] = [
-  "appearance",
-  "controls",
-  "updates",
-  "permissions",
-  "devices",
-  "ai",
-  "account",
-];
-
-/** Permissions exists only where the shell reports Android permissions. */
-function useSectionOrder(): SectionId[] {
-  // One field only: the section list must not re-render on every permission
-  // status, busy or error update the store publishes.
-  const order = useDevicePermissionsSupported()
-    ? ANDROID_SECTION_ORDER
-    : SECTION_ORDER;
-  // Letting an AI app in is a manager's decision.
-  const manager = useIsManager();
-  return useMemo(
-    () => (manager ? order : order.filter((id) => id !== "ai")),
-    [manager, order],
-  );
+/** Opens a dialog from its own chunk: at once when it is loaded, else once it
+ *  arrives, with the button busy meanwhile. */
+function useLazyOpen(preload: () => Promise<unknown>, failure: string) {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const request = async () => {
+    if (pending) return;
+    setPending(true);
+    try {
+      await preload();
+      if (mounted.current) setOpen(true);
+    } catch {
+      if (mounted.current) toastError(failure, "Try again.");
+    } finally {
+      if (mounted.current) setPending(false);
+    }
+  };
+  return { open, setOpen, pending, request };
 }
-
-const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
-  appearance: {
-    label: "Appearance",
-    icon: Paintbrush,
-  },
-  controls: {
-    label: "Controls",
-    icon: ToggleRight,
-  },
-  updates: {
-    label: "Updates",
-    icon: CircleArrowUp,
-  },
-  permissions: {
-    label: "Permissions",
-    icon: ShieldCheck,
-  },
-  devices: {
-    label: "Connected devices",
-    icon: MonitorSmartphone,
-  },
-  ai: {
-    label: "AI connections",
-    icon: Bot,
-  },
-  account: {
-    label: "Account",
-    icon: CircleUserRound,
-  },
-};
 
 function DesktopStartupSettings() {
   const bridge = desktopBridge();
@@ -273,9 +209,10 @@ function DesktopStartupSettings() {
 }
 
 function ControlsPane() {
+  const phone = useFormFactor();
   return (
     <div className="settings-stack">
-      <SettingsGroup title="This device">
+      <SettingsGroup title={phone ? undefined : "This device"}>
         <DesktopStartupSettings />
         <HapticSettings />
       </SettingsGroup>
@@ -322,15 +259,10 @@ function UpdateRow() {
   // Once Android allows installs, the earlier blocked message is stale.
   const staleInstallBlock =
     failure === "install_blocked" && installAccess === "granted";
-  const [askInstall, setAskInstall] = useState(false);
-  const [askInstallPending, setAskInstallPending] = useState(false);
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const ask = useLazyOpen(
+    PermissionPromptSheet.preload,
+    "Could not start the update",
+  );
   const installable = latestVersion !== null && status === "ready";
   const downloading = status === "downloading";
   const installing = status === "installing";
@@ -370,25 +302,8 @@ function UpdateRow() {
     action === "reload" ? "Reload" : "Restart",
   );
   const install = () => {
-    if (needsInstallAccess && !busy) {
-      if (permissionSheetLoaded) {
-        setAskInstall(true);
-        return;
-      }
-      if (askInstallPending) return;
-      setAskInstallPending(true);
-      void PermissionPromptSheet.preload()
-        .then(() => {
-          if (mountedRef.current) setAskInstall(true);
-        })
-        .catch(() => {
-          if (mountedRef.current)
-            toastError("Could not start the update", "Try again.");
-        })
-        .finally(() => {
-          if (mountedRef.current) setAskInstallPending(false);
-        });
-    } else void installSafely();
+    if (needsInstallAccess && !busy) void ask.request();
+    else void installSafely();
   };
 
   return (
@@ -422,7 +337,7 @@ function UpdateRow() {
             <LoadingButton
               size="sm"
               onClick={install}
-              loading={busy || askInstallPending}
+              loading={busy || ask.pending}
               onPointerEnter={prefetchPermissionPromptSheet}
               onFocus={prefetchPermissionPromptSheet}
             >
@@ -445,12 +360,12 @@ function UpdateRow() {
         <InstallAccessRow />
       )}
       {unsavedDialog}
-      {askInstall && (
+      {ask.open && (
         <Suspense fallback={null}>
           <PermissionPromptSheet
             permission="install_packages"
-            open={askInstall}
-            onOpenChange={setAskInstall}
+            open={ask.open}
+            onOpenChange={ask.setOpen}
             onGranted={() => void installUpdate()}
           />
         </Suspense>
@@ -495,12 +410,6 @@ function AccountPane() {
   const [editing, setEditing] = useState(false);
   const { confirm, dialog } = useConfirm();
   if (!user) return null;
-  const details = [
-    ["Name", user.name],
-    ["Phone", user.phone ? formatPhone(user.phone) : null],
-    ["Email", user.email],
-    ["Role", USER_ROLE_LABELS[user.role]],
-  ].filter((detail): detail is [string, string] => Boolean(detail[1]));
   async function signOut() {
     if (signingOut) return;
     if (anyTabHasUnsavedWork()) {
@@ -525,7 +434,7 @@ function AccountPane() {
   return (
     <div className="settings-stack">
       <SettingsGroup id="setting-account">
-        {details.map(([label, value]) => (
+        {accountFacts(user).map(([label, value]) => (
           <SettingsRow key={label} label={label}>
             <span className="settings-row-value">{value}</span>
           </SettingsRow>
@@ -566,56 +475,31 @@ function AccountPane() {
  * signed-in user can approve their own new device.
  */
 function DevicesPane() {
-  const [qrApproveOpen, setQrApproveOpen] = useState(false);
-  const [qrApprovePending, setQrApprovePending] = useState(false);
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-  const openSignInDevice = () => {
-    if (qrApproveLoaded) {
-      setQrApproveOpen(true);
-      return;
-    }
-    if (qrApprovePending) return;
-    setQrApprovePending(true);
-    void QrApproveDialog.preload()
-      .then(() => {
-        if (mountedRef.current) setQrApproveOpen(true);
-      })
-      .catch(() => {
-        if (mountedRef.current)
-          toastError("Could not open device sign-in", "Try again.");
-      })
-      .finally(() => {
-        if (mountedRef.current) setQrApprovePending(false);
-      });
-  };
+  const approve = useLazyOpen(
+    QrApproveDialog.preload,
+    "Could not open device sign-in",
+  );
+  const [everOpened, setEverOpened] = useState(false);
+  if (approve.open && !everOpened) setEverOpened(true);
   return (
     <>
       <Suspense fallback={<SettingsPaneSkeleton pane="devices" />}>
         <DevicesPanel
-          onSignInDevice={openSignInDevice}
+          onSignInDevice={() => void approve.request()}
           onSignInDevicePreload={prefetchQrApproveDialog}
-          signInDeviceBusy={qrApprovePending}
+          signInDeviceBusy={approve.pending}
         />
       </Suspense>
-      {(qrApproveOpen || qrApproveLoaded) && (
+      {everOpened && (
         <Suspense fallback={null}>
-          <QrApproveDialog
-            open={qrApproveOpen}
-            onOpenChange={setQrApproveOpen}
-          />
+          <QrApproveDialog open={approve.open} onOpenChange={approve.setOpen} />
         </Suspense>
       )}
     </>
   );
 }
 
-function PaneBody({ id }: { id: SectionId }) {
+function PaneBody({ id }: { id: SettingsSection }) {
   switch (id) {
     case "appearance":
       return <AppearanceSettings />;
@@ -647,12 +531,15 @@ export function SettingsRoute() {
   return phone ? <SettingsPage /> : <SettingsWindow />;
 }
 
+/** How long a found setting stays marked; its tint fades sooner. */
+const FLASH_MS = 1_700;
+
 /** One real setting part the rail search can jump to. */
 type SettingEntry = {
   /** Anchor id inside the section pane. */
   id: string;
   title: string;
-  section: SectionId;
+  section: SettingsSection;
   /** Extra words a search still matches. */
   keywords?: string;
 };
@@ -740,41 +627,18 @@ const SETTING_CATALOG: SettingEntry[] = [
   },
 ];
 
-/** The quiet category headings the rail groups its section links under. */
-const SECTION_CATEGORIES: { label: string; sections: SectionId[] }[] = [
-  { label: "Account", sections: ["account", "devices", "ai"] },
-  {
-    label: "App",
-    sections: ["appearance", "controls", "updates", "permissions"],
-  },
-];
-
-/** True when a key press is meant as text, so a "/" shortcut must not steal it. */
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  if (tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (tag !== "INPUT") return false;
-  const type = (target as HTMLInputElement).type;
-  return ![
-    "button",
-    "checkbox",
-    "color",
-    "file",
-    "radio",
-    "range",
-    "reset",
-    "submit",
-  ].includes(type);
-}
+/** A key pressed in a field is text, so a "/" shortcut must not steal it. */
+const isTypingTarget = (target: Element) =>
+  target.matches(
+    "textarea, select, [contenteditable=true], input:not([type=radio], [type=checkbox], [type=range])",
+  );
 
 function SettingsWindow() {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const returnTo = useContext(SettingsReturnContext);
-  const sections = useSectionOrder();
+  const sections = useSettingsSections();
   const selected =
     sections.find((id) => id === params.get("section")) ?? "appearance";
   const [closing, setClosing] = useState(false);
@@ -797,7 +661,7 @@ function SettingsWindow() {
     return SETTING_CATALOG.filter((entry) => {
       if (!sections.includes(entry.section)) return false;
       const haystack =
-        `${entry.title} ${entry.keywords ?? ""} ${SECTION_META[entry.section].label}`.toLowerCase();
+        `${entry.title} ${entry.keywords ?? ""} ${settingsSectionLabel(entry.section)}`.toLowerCase();
       return haystack.includes(needle);
     });
   }, [query, sections]);
@@ -826,43 +690,17 @@ function SettingsWindow() {
       if (cancelled) return;
       const anchor = document.getElementById(pendingAnchor);
       if (anchor) {
-        const reduced = window.matchMedia(
-          "(prefers-reduced-motion: reduce)",
-        ).matches;
         anchor.scrollIntoView({
-          behavior: reduced ? "instant" : "smooth",
+          behavior: reducedMotionList()?.matches ? "instant" : "smooth",
           block: "start",
         });
         flashCleanupRef.current?.();
-        const durationText = getComputedStyle(anchor)
-          .getPropertyValue("--duration-settings-anchor-flash")
-          .trim();
-        const match = /^([0-9]+(?:\.[0-9]+)?)(ms|s)$/.exec(durationText);
-        const parsedDuration = match
-          ? Number(match[1]) * (match[2] === "s" ? 1000 : 1)
-          : Number.NaN;
-        const duration =
-          Number.isFinite(parsedDuration) && parsedDuration >= 0
-            ? parsedDuration
-            : 1600;
-        let flashTimer = 0;
-        const onAnimationEnd = (event: AnimationEvent) => {
-          if (
-            event.target === anchor &&
-            event.animationName === "settings-anchor-flash"
-          )
-            clearFlash();
-        };
         const clearFlash = () => {
+          window.clearTimeout(timer);
           anchor.classList.remove("settings-anchor-flash");
-          anchor.removeEventListener("animationend", onAnimationEnd);
-          window.clearTimeout(flashTimer);
-          if (flashCleanupRef.current === clearFlash)
-            flashCleanupRef.current = null;
         };
         anchor.classList.add("settings-anchor-flash");
-        anchor.addEventListener("animationend", onAnimationEnd);
-        flashTimer = window.setTimeout(clearFlash, duration + 100);
+        const timer = window.setTimeout(clearFlash, FLASH_MS);
         flashCleanupRef.current = clearFlash;
         setPendingAnchor(null);
         return;
@@ -903,185 +741,163 @@ function SettingsWindow() {
   }
 
   return (
-    <>
-      <Dialog
-        handoff="window"
-        open={!closing}
-        onOpenChange={(next) => {
-          if (!next && !hasPendingSave()) setClosing(true);
-        }}
-        onOpenChangeComplete={(next) => {
-          if (!next && closing) navigate(returnTo, { replace: true });
+    <Dialog
+      handoff="window"
+      open={!closing}
+      onOpenChange={(next) => {
+        if (!next && !hasPendingSave()) setClosing(true);
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next && closing) navigate(returnTo, { replace: true });
+      }}
+    >
+      <DialogContent
+        keepMounted
+        data-settings-dialog
+        showCloseButton={false}
+        className="settings-dialog"
+        style={noDragStyle}
+        initialFocus={titleRef}
+        finalFocus={restoreFocus}
+        aria-describedby={undefined}
+        onKeyDownCapture={(event) => {
+          // Keys from a nested portaled dialog (a confirm sheet) belong to
+          // that dialog, not to this one.
+          const target = event.target;
+          if (
+            !(target instanceof Element) ||
+            !event.currentTarget.contains(target)
+          )
+            return;
+          if (event.key === "Escape" && query !== "") {
+            // Escape clears a live search first; a second press closes.
+            event.preventDefault();
+            event.stopPropagation();
+            setQuery("");
+            return;
+          }
+          if (event.key === "/" && !isTypingTarget(target)) {
+            event.preventDefault();
+            searchRef.current?.focus();
+          }
         }}
       >
-        <DialogContent
-          keepMounted
-          data-settings-dialog
-          showCloseButton={false}
-          className="settings-dialog"
-          style={noDragStyle}
-          initialFocus={titleRef}
-          finalFocus={restoreFocus}
-          aria-describedby={undefined}
-          onKeyDownCapture={(event) => {
-            // Keys from a nested portaled dialog (a confirm sheet) belong to
-            // that dialog, not to this one.
-            const target = event.target;
-            if (
-              !(target instanceof Node) ||
-              !event.currentTarget.contains(target)
-            )
-              return;
-            if (event.key === "Escape" && query !== "") {
-              // Escape clears a live search first; a second press closes.
-              event.preventDefault();
-              event.stopPropagation();
-              setQuery("");
-              return;
+        <header className="settings-dialog-header">
+          <DialogTitle className="settings-dialog-title">Settings</DialogTitle>
+          <span className="settings-dialog-separator" aria-hidden="true">
+            /
+          </span>
+          <h1
+            id="settings-section-title"
+            ref={titleRef}
+            tabIndex={-1}
+            className="settings-dialog-section-title"
+          >
+            {settingsSectionLabel(selected)}
+          </h1>
+          <DialogClose
+            render={
+              <CloseButton
+                label="Close settings"
+                className="settings-dialog-close"
+              />
             }
-            if (event.key === "/" && !isTypingTarget(target)) {
-              event.preventDefault();
-              searchRef.current?.focus();
-            }
-          }}
-        >
-          <header className="settings-dialog-header">
-            <DialogTitle className="settings-dialog-title">
-              Settings
-            </DialogTitle>
-            <span className="settings-dialog-separator" aria-hidden="true">
-              /
-            </span>
-            <h1
-              id="settings-section-title"
-              ref={titleRef}
-              tabIndex={-1}
-              className="settings-dialog-section-title"
-            >
-              {SECTION_META[selected].label}
-            </h1>
-            <DialogClose
-              render={
-                <CloseButton
-                  label="Close settings"
-                  className="settings-dialog-close"
-                />
-              }
-            />
-          </header>
-          <div className="settings-dialog-body">
-            <nav
-              className="settings-dialog-navigation"
-              aria-label="Settings sections"
-            >
-              <div className="settings-search">
-                <Search
-                  aria-hidden
-                  className="settings-search-icon size-(--icon-size-sm) shrink-0"
-                />
-                <input
-                  ref={searchRef}
-                  type="search"
-                  aria-label="Search settings"
-                  placeholder="Search"
-                  autoComplete="off"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="settings-search-input"
-                />
-                {query === "" ? (
-                  <Kbd aria-hidden="true">/</Kbd>
-                ) : (
-                  <button
-                    type="button"
-                    className="settings-search-clear"
-                    aria-label="Clear search"
-                    onClick={() => {
-                      setQuery("");
-                      searchRef.current?.focus();
-                    }}
+          />
+        </header>
+        <div className="settings-dialog-body">
+          <nav
+            className="settings-dialog-navigation"
+            aria-label="Settings sections"
+          >
+            <div className="settings-search">
+              <Search
+                aria-hidden
+                className="settings-search-icon size-(--icon-size-sm) shrink-0"
+              />
+              <input
+                ref={searchRef}
+                type="search"
+                aria-label="Search settings"
+                placeholder="Search"
+                autoComplete="off"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="settings-search-input"
+              />
+              {query === "" ? (
+                <Kbd aria-hidden="true">/</Kbd>
+              ) : (
+                <button
+                  type="button"
+                  className="settings-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setQuery("");
+                    searchRef.current?.focus();
+                  }}
+                >
+                  <X aria-hidden className="size-(--icon-size-sm)" />
+                </button>
+              )}
+            </div>
+            {query.trim() === "" ? (
+              <SettingsSectionList
+                sections={sections}
+                row={(id, content) => (
+                  <Link
+                    key={id}
+                    id={`settings-nav-${id}`}
+                    to={`/settings?section=${id}`}
+                    state={location.state}
+                    aria-current={selected === id ? "page" : undefined}
+                    className="settings-nav-item"
                   >
-                    <X aria-hidden className="size-(--icon-size-sm)" />
-                  </button>
+                    {content}
+                  </Link>
+                )}
+              />
+            ) : (
+              <div className="settings-search-results">
+                {hits.map((entry) => {
+                  const category = settingsSectionLabel(entry.section);
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className="settings-search-hit"
+                      onClick={() => goToHit(entry)}
+                    >
+                      <span className="settings-search-hit-title">
+                        {entry.title}
+                      </span>
+                      {category !== entry.title && (
+                        <span className="settings-search-hit-category">
+                          {category}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {hits.length === 0 && (
+                  <p className="settings-search-empty">
+                    No settings match your search.
+                  </p>
                 )}
               </div>
-              {query.trim() === "" ? (
-                <div className="settings-nav-list">
-                  {SECTION_CATEGORIES.map((category) => {
-                    const ids = category.sections.filter((id) =>
-                      sections.includes(id),
-                    );
-                    if (ids.length === 0) return null;
-                    return (
-                      <div key={category.label} className="settings-nav-group">
-                        <p className="settings-nav-category">
-                          {category.label}
-                        </p>
-                        {ids.map((id) => {
-                          const Icon = SECTION_META[id].icon;
-                          return (
-                            <Link
-                              key={id}
-                              id={`settings-nav-${id}`}
-                              to={`/settings?section=${id}`}
-                              state={location.state}
-                              aria-current={
-                                selected === id ? "page" : undefined
-                              }
-                              className="settings-nav-item"
-                            >
-                              <Icon aria-hidden />
-                              <span>{SECTION_META[id].label}</span>
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="settings-search-results">
-                  {hits.map((entry) => {
-                    const category = SECTION_META[entry.section].label;
-                    return (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        className="settings-search-hit"
-                        onClick={() => goToHit(entry)}
-                      >
-                        <span className="settings-search-hit-title">
-                          {entry.title}
-                        </span>
-                        {category !== entry.title && (
-                          <span className="settings-search-hit-category">
-                            {category}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  {hits.length === 0 && (
-                    <p className="settings-search-empty">
-                      No settings match your search.
-                    </p>
-                  )}
-                </div>
-              )}
-            </nav>
-            <div className="settings-dialog-main">
-              <section
-                ref={paneRef}
-                className="settings-dialog-pane"
-                aria-labelledby="settings-section-title"
-              >
-                <PaneBody key={selected} id={selected} />
-              </section>
-            </div>
+            )}
+          </nav>
+          <div className="settings-dialog-main">
+            <section
+              ref={paneRef}
+              className="settings-dialog-pane"
+              aria-labelledby="settings-section-title"
+            >
+              <PaneBody key={selected} id={selected} />
+            </section>
           </div>
-        </DialogContent>
-      </Dialog>
-    </>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1089,11 +905,11 @@ function SettingsPage() {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const sections = useSectionOrder();
+  const sections = useSettingsSections();
   const active = sections.find((id) => id === params.get("section")) ?? null;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  const previousSection = useRef<SectionId | null>(null);
+  const previousSection = useRef<SettingsSection | null>(null);
   const state: unknown = location.state;
   const fromIndex =
     state !== null &&
@@ -1158,7 +974,7 @@ function SettingsPage() {
         )}
         <PageHeader
           titleRef={titleRef}
-          title={active ? SECTION_META[active].label : "Settings"}
+          title={active ? settingsSectionLabel(active) : "Settings"}
           path={active ? "Settings" : undefined}
         />
       </div>
@@ -1168,7 +984,7 @@ function SettingsPage() {
         // wide dialog's pane answers.
         <section
           className="settings-pane"
-          aria-label={SECTION_META[active].label}
+          aria-label={settingsSectionLabel(active)}
         >
           <PaneBody key={active} id={active} />
         </section>
@@ -1177,47 +993,21 @@ function SettingsPage() {
           aria-label="Settings sections"
           className="settings-page-navigation"
         >
-          {SECTION_CATEGORIES.map((category, index) => {
-            const ids = category.sections.filter((id) => sections.includes(id));
-            if (ids.length === 0) return null;
-            return (
-              <section
-                key={category.label}
-                className="settings-nav-group"
-                aria-labelledby={`settings-group-${index}`}
+          <SettingsSectionList
+            phone
+            sections={sections}
+            row={(id, content) => (
+              <Link
+                key={id}
+                id={`settings-nav-${id}`}
+                to={`/settings?section=${id}`}
+                state={{ settingsIndex: true }}
+                className="settings-nav-item"
               >
-                <h2
-                  id={`settings-group-${index}`}
-                  className="settings-nav-category"
-                >
-                  {category.label}
-                </h2>
-                <div className="settings-nav-list">
-                  {ids.map((id) => {
-                    const Icon = SECTION_META[id].icon;
-                    return (
-                      <Link
-                        key={id}
-                        id={`settings-nav-${id}`}
-                        to={`/settings?section=${id}`}
-                        state={{ settingsIndex: true }}
-                        className="settings-nav-item"
-                      >
-                        <SettingsTile>
-                          <Icon />
-                        </SettingsTile>
-                        <span>{SECTION_META[id].label}</span>
-                        <ChevronRight
-                          className="settings-row-chevron"
-                          aria-hidden
-                        />
-                      </Link>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
+                {content}
+              </Link>
+            )}
+          />
         </nav>
       )}
     </PageLayout>

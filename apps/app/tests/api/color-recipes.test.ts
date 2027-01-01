@@ -29,29 +29,7 @@ function reply(row?: Record<string, string | number | null>) {
 
 /** Ordered replies for one authenticated color recipe write transaction. */
 function writeReplies(writes: Response[]) {
-  return [
-    sessionReply(),
-    reply(),
-    reply({
-      id: "staff",
-      name: "Staff member",
-      phone: "+919987654321",
-      email: null,
-      status: "active",
-      auth_version: 1,
-    }),
-    reply({
-      id: "device",
-      revoked_at: null,
-      last_seen_at: new Date().toISOString(),
-    }),
-    reply({
-      id: "session",
-      revoked_at: null,
-      expires_at: "2099-01-01T00:00:00.000Z",
-    }),
-    ...writes,
-  ];
+  return [sessionReply(), reply(), reply({ id: "staff" }), ...writes];
 }
 
 /** Matches the list select order: id, quality_id, denier, color_id, color_name, note, swatch_hex, timestamps, deleted_at. */
@@ -228,7 +206,7 @@ describe("color recipe routes", () => {
       swatchHex: null,
     });
     expect(typeof body.item.id).toBe("string");
-    expect(transport).toHaveBeenCalledTimes(13);
+    expect(transport).toHaveBeenCalledTimes(11);
     const bodies = transport.mock.calls.map((call) =>
       String(call[1]?.body ?? ""),
     );
@@ -340,7 +318,7 @@ describe("color recipe routes", () => {
       note: "Updated trial",
       swatchHex: "#2f89c5",
     });
-    expect(transport).toHaveBeenCalledTimes(15);
+    expect(transport).toHaveBeenCalledTimes(13);
     const update = transport.mock.calls
       .map((call) => String(call[1]?.body ?? ""))
       .find((body) => body.includes("update `color_recipes`"));
@@ -426,7 +404,7 @@ describe("color recipe routes", () => {
     const response = await del("/api/color-recipes/rec-1");
     expect(response.status).toBe(204);
     expect(await response.text()).toBe("");
-    expect(transport).toHaveBeenCalledTimes(12);
+    expect(transport).toHaveBeenCalledTimes(10);
     const bodies = transport.mock.calls.map((call) =>
       String(call[1]?.body ?? ""),
     );

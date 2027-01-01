@@ -3,7 +3,7 @@
 ## How this file works
 
 - Only rules explicitly confirmed by Rohit live in this file.
-- Never assume unconfirmed rules or copy from old-spec.md; it is dead.
+- Never assume unconfirmed rules.
 - Every decision not yet confirmed is discussed with Rohit first.
 
 ## Working method
@@ -287,7 +287,7 @@ flowchart TD
 - **One editor per record.** A record or saved draft can be open for editing in only one work tab at a time. Trying to edit the same record in another tab returns to the existing editor tab and keeps the other tab's previous page. Separate new blank forms and different records may stay open in separate tabs. Server revision checks remain the final guard across windows and devices.
 - **Settings from a task.** On tabbed wide layouts, Settings opens while a task form or read-only task page is open and keeps all tabs and drafts. Closing Settings returns to the same task page and draft. A pending save or open modal dialog still blocks Settings.
 - **Protect all tabs.** Switching company is refused while any tab has unsaved work or a visible task page blocks navigation. Signing out asks before discarding unsaved work from any tab. Shrinking the window below the tabbed presentation keeps the wide workspace while any tab has unsaved work, so hidden drafts are not lost.
-- **Calculator and modal editors.** On a PC the calculator always attaches as a column on the left (default, joined to the sidebar) or right edge and moves the page across so nothing is covered. It never floats. A button moves it between the left and right sides, remembered on the device, while keeping the current sum, history and focus. Opening it closes the sidebar to its rail, and closing it brings the sidebar back as it was. From 1100 pixels wide the sidebar can also be opened beside it; from 768 to 1099 pixels wide, opening the sidebar closes the calculator (keeping its sums) and narrowing below 1100 pixels with both open keeps the calculator and drops the sidebar to its rail. When unsaved work holds the wide shell below 768 pixels, the calculator uses the full-screen page and returns to the attached column when widened. It stays open while pages change. Masters and Color recipes edit in modal dialogs, and an open modal dialog keeps tab changes blocked so its overlay and focus stay intact.
+- **Calculator.** On a PC the calculator always attaches as a column on the left (default, joined to the sidebar) or right edge and moves the page across so nothing is covered. It never floats. A button moves it between the left and right sides, remembered on the device, while keeping the current sum, history and focus. Opening it closes the sidebar to its rail, and closing it brings the sidebar back as it was. From 1100 pixels wide the sidebar can also be opened beside it; from 768 to 1099 pixels wide, opening the sidebar closes the calculator (keeping its sums) and narrowing below 1100 pixels with both open keeps the calculator and drops the sidebar to its rail. When unsaved work holds the wide shell below 768 pixels, the calculator uses the full-screen page and returns to the attached column when widened. It stays open while pages change. An open dialog keeps tab changes blocked.
 - **WhatsApp in the menu (Desktop only).** On Desktop wide layouts, WhatsApp appears in the wide sidebar menu and in the `+` new work tab menu. Either entry opens the single WhatsApp tab, or selects it when already open. Web, Android and phone layouts never show these entries.
 
 ### Dates on a list
@@ -340,13 +340,14 @@ flowchart LR
 
 ## Orders, Job work and Challans
 
+How yarn moves from an order to a job worker, back and out again is owned by [order-flow.md](order-flow.md). The rules here add to it.
+
 - Linking Orders to Job work or Challans stays optional.
-- Every form with a Party or Job worker field pairs it with a Delivery address field beside it: Order, Challan, Job Work Challan and Job Work Receive. The address list comes from the selected party's saved delivery addresses; Challan and Job Work forms also offer `Use party address`. A Job Work Challan prints its chosen delivery address as `Delivery At`.
-- An order has an optional job worker chosen from Parties. The choice is recorded only: it creates no Job Work Challan and has no stock effect.
-- Order progress tracks Ordered, Sent to job worker, Received and Dispatched. There is no Packed stage or Packed stock total.
-- Reject rows on a Job Work Receive are in-app information only: never printed on challans. Receive totals count good rows separately from rejects. The reject count is shown in-app even at zero, and reject net weight is shown alongside it when rejects are above zero.
-- Receiving more yarn than sent from a job worker is allowed. The app shows a clear warning banner, and the order's figures show `Received more than sent`.
-- Manual actions stay allowed even with pending weight remaining. On Orders, completing or cancelling an order with pending weight asks for confirmation showing that pending weight, while reopening moves the order back to Open directly without a pending-weight warning. On Job Work Challans, closing or reopening with pending weight asks for confirmation showing that pending weight. Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` warns inline when weight remains pending after that receive and asks for confirmation before closing them; saving without closing is unaffected.
+- Every form with a Party or Job worker field has a Delivery address field beside it: Order, Challan and Job Work Challan. Its list is the chosen party's saved addresses. A Job Work Challan prints the chosen address as `Delivery At`.
+- The job worker on an order is recorded only: it makes no Job Work Challan.
+- Rejected cones are information inside the app and never print on a challan. They are counted apart from good ones, and the count shows even at zero; the rejected weight shows when it is above zero.
+- More yarn may come back than was sent. The app shows a clear warning and allows it.
+- Completing or cancelling an order with weight still pending asks first and shows that weight. Reopening moves it straight back to Open.
 
 ### Orders
 
@@ -444,7 +445,7 @@ flowchart LR
 | Print only | Prints a challan. It never changes Orders or Job Work                                     |
 
 - Renaming a type, or changing its prefix, suffix or numbers, affects new challans only. Challans already made keep the name and number they were printed with.
-- Challan and Job Work Receive rows are entered directly. There is no Packaging workflow, screen, navigation entry, API, record kind, stock pool, carton sequence or import.
+- Challan rows are entered directly. There is no separate packing step and no packed stock.
 
 ### Challan drafts
 
@@ -459,7 +460,7 @@ flowchart LR
 - Drafts are stored on the server per firm, so a draft made on a phone shows on the PC.
 - Anyone who can enter challans can create and edit drafts. Only those allowed to make challans can turn a draft into a challan.
 - Draft rows capture the same details as the challan rows they become: weights, packing tare, cones, tare items, lot, box number, color and denier. They use the same automatic tare and net calculation as that challan type.
-- Box numbers are optional plain row details entered by the user. They have no automatic sequence, stock reservation or conflict check.
+- Lot and box numbers follow [their own rules](order-flow.md#lot-and-box-numbers).
 
 ```mermaid
 flowchart LR
@@ -592,5 +593,4 @@ flowchart LR
 
 ## Reference
 
-- old-spec.md is dead: never follow, edit or write to it.
 - Pending items and open decisions: [backlog.md](backlog.md).

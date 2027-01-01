@@ -38,7 +38,7 @@ export function orderHistory(
   };
 }
 
-export type OrderState = { status: string; statusReason: string | null };
+type OrderState = { status: string; statusReason: string | null };
 
 /** Status changes only: the order status and reason. */
 export function orderStatusChanges(before: OrderState, after: OrderState) {

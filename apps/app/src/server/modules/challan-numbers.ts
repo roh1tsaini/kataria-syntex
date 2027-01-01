@@ -9,7 +9,6 @@ import type { TypedChallanNumber } from "@kataria-syntex/shared/challan";
 import {
   firstFreeNumber,
   formatOperationNumber,
-  numberAffixes,
   readOperationNumber,
   type ChallanNumberCheck,
   type ChallanNumberHolder,
@@ -28,6 +27,7 @@ import {
   MAX_SEQUENCE,
   advanceSeriesCounters,
   counterYear,
+  printedNumber,
   readSeriesCounter,
 } from "./flow-counters";
 import {
@@ -347,16 +347,10 @@ export async function renumberType(
   typeId: string,
   format: { prefix: string; suffix: string },
 ) {
-  const { head, tail } = numberAffixes(format.prefix, format.suffix);
-  const printed = challanNumbers.challanNo;
-  // Counted as the database counts them, in whole characters.
-  const headSize = [...head].length;
-  const tailSize = [...tail].length;
-  const middle = sql`substring(${printed}, ${headSize + 1}, char_length(${printed}) - ${headSize + tailSize})`;
   await tx
     .update(challanNumbers)
     .set({
-      number: sql`case when left(${printed}, ${headSize}) = ${head} and right(${printed}, ${tailSize}) = ${tail} and ${middle} regexp '^[1-9][0-9]{0,8}$' then cast(${middle} as signed) else 0 end`,
+      number: printedNumber(challanNumbers.challanNo, format),
     })
     .where(
       and(

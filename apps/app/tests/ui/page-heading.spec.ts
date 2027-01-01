@@ -99,12 +99,10 @@ test("phone header keeps its centred title and controls on scroll", async ({
   ).toBeLessThanOrEqual(1.5);
   await expect(topic).toHaveText("Orders");
   await expect(topic).toBeVisible();
-  await expect(bar).toHaveAttribute("data-scrolled", "false");
 
   await scroll.evaluate((element) => {
     element.scrollTop = 200;
   });
-  await expect(bar).toHaveAttribute("data-scrolled", "true");
   await expect(topic).toBeVisible();
   await expectPhoneHeaderRow(page, topic);
 
@@ -131,13 +129,11 @@ test("phone header keeps its centred title and controls on scroll", async ({
   await scroll.evaluate((element) => {
     element.scrollTop = 0;
   });
-  await expect(bar).toHaveAttribute("data-scrolled", "false");
 
   // Opening a page from Search renames the header and starts it unscrolled.
   await scroll.evaluate((element) => {
     element.scrollTop = 450;
   });
-  await expect(bar).toHaveAttribute("data-scrolled", "true");
   await page.keyboard.press("Control+k");
   const launcher = page.getByRole("dialog", { name: "Search", exact: true });
   await expect(launcher).toBeVisible();
@@ -157,75 +153,22 @@ test("phone header keeps its centred title and controls on scroll", async ({
   ).toBeVisible();
   await expect(topic).toHaveText("SettingsConnected devices");
   await expect(topic).toBeVisible();
-  await expect(bar).toHaveAttribute("data-scrolled", "false");
   expect(await scroll.evaluate((element) => element.scrollTop)).toBe(0);
 });
 
-test("phone header scroll state respects reduced motion and layout changes", async ({
+test("crossing 768px keeps the page, its place and one visible title", async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/orders");
   await expect(pageFilterCircle(page)).toBeVisible();
-  const scroll = page.locator(".shell-scroll");
-  await scroll.evaluate((element) => {
-    const spacer = document.createElement("div");
-    spacer.style.height = "1400px";
-    element.querySelector(".shell-main")?.append(spacer);
-  });
-  const bar = page.locator(".mobile-shell-header");
-  const backdrop = bar.locator(".mobile-shell-header-backdrop");
-  const phoneTopic = bar.locator(".shell-page-topic");
-  const wideTopic = page.locator(".shell-topbar .shell-page-topic");
+  const phoneTopic = page.locator(".mobile-shell-header .shell-page-topic");
   await expect(phoneTopic).toBeVisible();
-  await expect(bar).toHaveAttribute("data-scrolled", "false");
-  await expect
-    .poll(() =>
-      scroll.evaluate((element) => element.scrollHeight - element.clientHeight),
-    )
-    .toBeGreaterThan(400);
-  // Opening the page returns the scroller to the top once, which can land after
-  // the first scroll here.
-  await expect(async () => {
-    await scroll.evaluate((element) => {
-      element.scrollTop = 400;
-    });
-    await expect(bar).toHaveAttribute("data-scrolled", "true", {
-      timeout: 1000,
-    });
-    expect(await scroll.evaluate((element) => element.scrollTop)).toBe(400);
-  }).toPass({ timeout: 15_000 });
-  expect(
-    await backdrop.evaluate((element) => element.getAnimations().length),
-    "reduced motion runs no header animation",
-  ).toBe(0);
-
   await page.setViewportSize({ width: 1024, height: 600 });
-  // The form factor rides the CSS and one media-list hook, so crossing the 768
-  // boundary keeps the page's mount and its scroll position instead of opening
-  // a fresh workspace (design.md Section 2.0). The phone header is hidden here
-  // only because the wide presentation paints no phone header.
-  await expect(wideTopic).toHaveCount(0);
   await expect(phoneTopic).toBeHidden();
   await page.setViewportSize({ width: 320, height: 600 });
-  await expect(wideTopic).toHaveCount(0);
   await expect(phoneTopic).toBeVisible();
-  // A presentation swap may clamp or restore the offset; either way the
-  // header must answer the offset the page really holds.
-  if ((await scroll.evaluate((element) => element.scrollTop)) === 0) {
-    await scroll.evaluate((element) => {
-      element.scrollTop = 400;
-    });
-  }
-  await expect
-    .poll(() => scroll.evaluate((element) => element.scrollTop))
-    .toBeGreaterThan(0);
-  await expect(bar).toHaveAttribute("data-scrolled", "true");
-  await scroll.evaluate((element) => {
-    element.scrollTop = 0;
-  });
-  await expect(bar).toHaveAttribute("data-scrolled", "false");
+  await expect(phoneTopic).toHaveText("Orders");
 });
 
 test("wide company and page controls remain visible while scrolling", async ({
@@ -294,7 +237,6 @@ test("phone settings use the open section title and clear it on Back", async ({
   ).toHaveCount(1);
   await expect(topic).toHaveText("Settings");
   await expect(topic).toBeVisible();
-  await expect(bar).toHaveAttribute("data-scrolled", "false");
   await page.getByRole("link", { name: /Appearance/ }).click();
   await expect(
     page.getByRole("heading", { name: "Appearance", exact: true }),
@@ -304,11 +246,9 @@ test("phone settings use the open section title and clear it on Back", async ({
   await page.locator(".shell-scroll").evaluate((element) => {
     element.scrollTop = 400;
   });
-  await expect(bar).toHaveAttribute("data-scrolled", "true");
   await page.goBack();
   await expect(topic).toHaveText("Settings");
   await expect(topic).toBeVisible();
-  await expect(bar).toHaveAttribute("data-scrolled", "false");
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toHaveCount(1);
@@ -354,7 +294,6 @@ test("centered phone title fits 390px and 320px including 150% text", async ({
         }),
       )
       .toBeGreaterThan(0);
-    await expect(bar).toHaveAttribute("data-scrolled", "true");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -476,7 +415,6 @@ test("phone: the 404 title appears centered in the phone header", async ({
   await page.locator(".shell-scroll").evaluate((element) => {
     element.scrollTop = 400;
   });
-  await expect(bar).toHaveAttribute("data-scrolled", "true");
   await expect(topic).toHaveText("Page not found");
 });
 

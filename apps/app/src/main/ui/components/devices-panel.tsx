@@ -238,18 +238,14 @@ export function DevicesPanel({
       if (pendingInfoId !== null) return;
       setPendingInfoId(deviceId);
       void DeviceInfoDialog.preload()
+        .catch(() => {
+          // The dialog's own error, with Try again, opens in its place.
+        })
         .then(() => {
           if (!mountedRef.current) return;
+          setPendingInfoId(null);
           setSelectedId(deviceId);
           setInfoOpen(true);
-        })
-        .catch(() => {
-          if (!mountedRef.current) return;
-          setSelectedId(deviceId);
-          setInfoOpen(true);
-        })
-        .finally(() => {
-          if (mountedRef.current) setPendingInfoId(null);
         });
     },
     [pendingInfoId],

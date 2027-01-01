@@ -39,9 +39,9 @@ import { readStockOperationReference } from "../lib/stock-operation-request";
 import { readJson } from "../lib/validate";
 import {
   changeOperationDeletion,
-  getOperationRecordDetail,
+  getChallanDetail,
   listChallans,
-  saveOperationRecord,
+  saveChallan,
 } from "../modules/operation-records";
 import {
   createChallanDraft,
@@ -265,6 +265,7 @@ export function operationRegisterRoute() {
     });
   });
   route.post("/drafts", draftEditor, async (c) => {
+    const reference = readStockOperationReference(c.req.raw.headers);
     const query = companyQuery.safeParse(c.req.query());
     const body = await readJson(c.req, challanDraftSaveSchema);
     if (!query.success || !body) return apiError(c, "invalid_request", 400);
@@ -273,6 +274,7 @@ export function operationRegisterRoute() {
       c.get("auth"),
       body,
       query.data.company,
+      reference,
     );
     return c.json({ id: draft.id, draft }, 201);
   });
@@ -313,12 +315,7 @@ export function operationRegisterRoute() {
       return apiError(c, "invalid_request", 400);
     }
     return c.json(
-      await getOperationRecordDetail(
-        getDb(c.env),
-        "challan",
-        query.data.company,
-        id.data,
-      ),
+      await getChallanDetail(getDb(c.env), query.data.company, id.data),
     );
   });
   route.on(
@@ -336,10 +333,10 @@ export function operationRegisterRoute() {
       const input = await readJson(c.req, challanSaveSchema);
       if (!input) return apiError(c, "invalid_request", 400);
       return c.json(
-        await saveOperationRecord(
+        await saveChallan(
           getDb(c.env),
           c.get("auth"),
-          { kind: "challan", input },
+          input,
           id.data,
           reference,
         ),
@@ -358,11 +355,9 @@ export function operationRegisterRoute() {
       getDb(c.env),
       c.get("auth"),
       "challan",
+      query.data.company,
       id.data,
-      {
-        revision: input.revision,
-        company: query.data.company,
-      },
+      input.revision,
     );
     return c.body(null, 204);
   });

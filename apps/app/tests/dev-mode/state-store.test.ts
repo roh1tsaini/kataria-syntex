@@ -36,7 +36,11 @@ function withTempDir(fn: (dir: string) => Promise<void> | void) {
 }
 
 const json = (body: unknown) => ({
-  headers: { "Content-Type": "application/json" },
+  headers: {
+    "Content-Type": "application/json",
+    "X-Operation-Id": crypto.randomUUID(),
+    "X-Operation-Created-At": new Date().toISOString(),
+  },
   body: JSON.stringify(body),
 });
 
@@ -609,10 +613,11 @@ describe("test dev state persistence", () => {
           ).json()) as {
             rows: { id: string }[];
             next: unknown;
-            summary: { total: number; count: number };
+            summary: object | null;
           };
-          expect(data.summary.total).toBe(120);
-          expect(data.summary.count).toBe(120);
+          // Only the first page counts.
+          if (cursor) expect(data.summary).toBeNull();
+          else expect(data.summary).toMatchObject({ total: 120, count: 120 });
           sizes.push(data.rows.length);
           seen.push(...data.rows.map((r) => r.id));
           cursor = data.next;
@@ -640,11 +645,15 @@ describe("test dev state persistence", () => {
         ).json()) as {
           lots: { id: string }[];
           next: unknown;
-          summary: { total: number; count: number; outCount: number };
+          summary: object | null;
         };
-        expect(data.summary.total).toBe(120);
-        expect(data.summary.count).toBe(120);
-        expect(data.summary.outCount).toBe(120);
+        if (cursor) expect(data.summary).toBeNull();
+        else
+          expect(data.summary).toMatchObject({
+            total: 120,
+            count: 120,
+            outCount: 120,
+          });
         sizes.push(data.lots.length);
         seen.push(...data.lots.map((l) => l.id));
         cursor = data.next;

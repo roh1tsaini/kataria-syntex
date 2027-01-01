@@ -33,8 +33,7 @@ import {
   useRegisterWindow,
 } from "@/ui/components/register-controls";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
-import { ScreenNotice } from "@/ui/components/screen-notice";
-import { LoadingButton } from "@/ui/components/loading-button";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { HistoryRowsSkeleton } from "@/ui/components/flow-skeletons";
 import { Badge } from "@/ui/components/ui/badge";
 import {
@@ -162,8 +161,6 @@ const HistoryList = memo(function HistoryList({
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
   const listWindow = useRegisterWindow(rows, listRef, 96, {
-    enabled: true,
-    anchorIsList: true,
     windowKey,
   });
   const items = listWindow.getVirtualItems();
@@ -274,7 +271,6 @@ export function HistoryPage() {
       <PageHeader title="Logs" />
       <section className="register-section">
         <RegisterToolbar
-          srOnlyTitle
           title="Logs"
           loading={history.isPending && !failed}
           error={failed}
@@ -316,21 +312,14 @@ export function HistoryPage() {
         <RegisterCard>
           {failed ? (
             <div className="m-3 md:m-4">
-              <ScreenNotice
-                tone="error"
-                action={
-                  <LoadingButton
-                    variant="outline"
-                    size="sm"
-                    loading={history.isRefetching}
-                    onClick={() => void history.refetch()}
-                  >
-                    Try again
-                  </LoadingButton>
-                }
-              >
-                {friendlyError(history.error, "Could not load the logs.")}
-              </ScreenNotice>
+              <LoadErrorNotice
+                message={friendlyError(
+                  history.error,
+                  "Could not load the logs.",
+                )}
+                busy={history.isRefetching}
+                onRetry={() => void history.refetch()}
+              />
             </div>
           ) : !loaded ? (
             <HistoryRowsSkeleton />

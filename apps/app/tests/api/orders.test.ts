@@ -64,31 +64,10 @@ function rowReply(row: Record<string, string | number | null>) {
 }
 
 function authorityReply(query: string, userId: string): Response | null {
-  for (const entry of writeAuthority(userId)) {
-    if (!entry.query.test(query)) continue;
-    const row = entry.row;
-    if (query.includes("from `users`"))
-      return rowReply({
-        id: row.id ?? null,
-        name: row.name ?? null,
-        phone: row.phone ?? null,
-        email: row.email ?? null,
-        status: row.status ?? null,
-        auth_version: row.auth_version ?? null,
-      });
-    if (query.includes("from `devices`"))
-      return rowReply({
-        id: row.id ?? null,
-        revoked_at: row.revoked_at ?? null,
-        last_seen_at: row.last_seen_at ?? null,
-      });
-    return rowReply({
-      id: row.id ?? null,
-      revoked_at: row.revoked_at ?? null,
-      expires_at: row.expires_at ?? null,
-    });
-  }
-  return null;
+  const locked = writeAuthority(userId).find(({ query: match }) =>
+    match.test(query),
+  );
+  return locked ? rowReply(locked.row) : null;
 }
 
 describe("orders route validation", () => {
@@ -186,65 +165,6 @@ describe("orders route validation", () => {
     expect(await corruptReceipt.json()).toEqual({
       error: "internal_server_error",
     });
-  });
-
-  test("reads slim picker options", async () => {
-    const transport = spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(sessionReply())
-      .mockResolvedValueOnce(
-        Response.json(
-          {
-            rows: [
-              [
-                "order-1",
-                "ORD-7",
-                "7",
-                "2026-11-22",
-                "party",
-                "Customer",
-                "75D",
-                "color-1",
-                "Red",
-              ],
-            ],
-            types: [
-              { name: "id", type: "VARCHAR" },
-              { name: "order_no", type: "VARCHAR" },
-              { name: "number", type: "INT" },
-              { name: "date", type: "VARCHAR" },
-              { name: "party_id", type: "VARCHAR" },
-              { name: "name", type: "VARCHAR" },
-              { name: "denier", type: "VARCHAR" },
-              { name: "color_id", type: "VARCHAR" },
-              { name: "color_name", type: "VARCHAR" },
-            ],
-            rowsAffected: 0,
-          },
-          { headers: { "TiDB-Session": "test-session" } },
-        ),
-      );
-    const response = await app.request(
-      "/api/orders/options?company=company",
-      { headers },
-      databaseEnv,
-    );
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      orders: [
-        {
-          id: "order-1",
-          orderNo: "ORD-7",
-          partyId: "party",
-          partyName: "Customer",
-          denier: "75D",
-          colorId: "color-1",
-          colorName: "Red",
-        },
-      ],
-      nextCursor: null,
-      prevCursor: null,
-    });
-    expect(transport).toHaveBeenCalledTimes(2);
   });
 
   test("reads order numbering with default prefix when unconfigured", async () => {
@@ -348,7 +268,6 @@ describe("orders route validation", () => {
     "/api/orders?company=company&sort=number&beforeDate=2026-11-22&beforeId=id&beforeValue=abc",
     "/api/orders?company=company&sort=due",
     "/api/orders?company=company&sort=party&beforeDate=2026-11-22&beforeId=id",
-    "/api/orders/options?company=company&beforeDate=2026-11-22",
   ])("rejects invalid cursor %s", async (path) => {
     const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
       sessionReply(),
@@ -420,8 +339,9 @@ describe("orders route firm scoping", () => {
           return sessionReply({ userId });
         const authority = authorityReply(query, userId);
         if (authority) return authority;
+        if (query.includes("from `companies`"))
+          return rowReply({ id: "firm-b" });
         if (query.includes("from `orders`")) return emptyReply();
-        if (query.includes("from `stock_operations`")) return emptyReply();
         throw new Error(`Unexpected query: ${query}`);
       }) as unknown as typeof fetch);
       const response = await app.request(

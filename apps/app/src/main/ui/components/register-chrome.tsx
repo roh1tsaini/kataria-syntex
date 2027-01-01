@@ -1,6 +1,5 @@
 import {
   useContext,
-  useLayoutEffect,
   useRef,
   type CSSProperties,
   type HTMLAttributes,
@@ -26,7 +25,6 @@ import {
 } from "@/ui/components/ui/input-group";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
-import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 
 export function RegisterCardHeader({
   children,
@@ -76,7 +74,7 @@ function factContent(fact: string): ReactNode {
 export function RegisterCardFacts({
   facts,
 }: {
-  facts: readonly (string | null | undefined)[];
+  facts: readonly (string | false | null | undefined)[];
 }) {
   // The first pass counts the facts and joins their full text for the
   // tooltip: a clamped meta line keeps every fact one hover away on the
@@ -168,14 +166,6 @@ export function RegisterCard({
   );
 }
 
-export function CountPill({ children }: { children: ReactNode }) {
-  return (
-    <span className="inline-flex min-h-(--space-5) items-center rounded-(--radius-full) bg-muted px-(--space-2) py-(--space-0-5) text-(length:--text-meta) font-medium tabular-nums text-muted-foreground">
-      {children}
-    </span>
-  );
-}
-
 /**
  * The figure on a tab or section chip. The pill stands from the first paint,
  * empty until the figure arrives, so a chip never widens and pushes the chips
@@ -212,9 +202,7 @@ export function PendingRegisterToolbar({
   viewControl,
   showFilters = true,
   showSort = true,
-  description,
   title,
-  srOnlyTitle = false,
   searchLabel = "Search records",
   placeholder = "Search",
   sortLabel = "Date: newest first",
@@ -231,14 +219,8 @@ export function PendingRegisterToolbar({
   showFilters?: boolean;
   /** False for a register with one fixed order, which draws no sort control. */
   showSort?: boolean;
-  description?: string;
   /** The route's real heading, rendered as the loaded toolbar's real h2. */
   title: string;
-  /**
-   * Mirrors the loaded toolbar's hidden-title layout, so the toolbar row keeps
-   * the same box when the data lands.
-   */
-  srOnlyTitle?: boolean;
   /** The loaded search input's accessible name. */
   searchLabel?: string;
   /** The loaded search input's placeholder copy. */
@@ -299,20 +281,13 @@ export function PendingRegisterToolbar({
     <div
       className="register-tools"
       aria-hidden
-      data-title-hidden={srOnlyTitle ? "true" : undefined}
       data-has-actions={actions ? "true" : undefined}
       data-has-lead={lead ? "true" : undefined}
     >
       {lead && <div className="register-lead">{lead}</div>}
-      <div
-        className="register-heading"
-        data-title-hidden={srOnlyTitle ? "true" : undefined}
-      >
+      <div className="register-heading">
         <h2>{title}</h2>
         {actions && <div className="register-heading-actions">{actions}</div>}
-        {description && (
-          <p className="register-heading-description">{description}</p>
-        )}
       </div>
       {phone && (
         <>

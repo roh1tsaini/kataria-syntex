@@ -313,7 +313,7 @@ describe("workspace search", () => {
     expect(body.challans).toHaveLength(1);
     expect(body.masters).toEqual([]);
   });
-  test("ascii searches use ILIKE without LOWER wrappers", async () => {
+  test("every word must be found, each in any field of the record", async () => {
     const queries: string[] = [];
     spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(session())
@@ -328,43 +328,14 @@ describe("workspace search", () => {
         return databaseReply();
       }) as unknown as typeof fetch);
     const response = await app.request(
-      "/api/search?q=yellow&company=company",
+      "/api/search?q=Yellow%20traders&company=company",
       { headers },
       databaseEnv,
     );
     expect(response.status).toBe(200);
     expect(queries.length).toBeGreaterThan(0);
-    for (const query of queries) {
-      expect(query).toContain("ILIKE");
-      expect(query).not.toContain("LOWER(");
-    }
-  });
-  test("non-ascii searches fall back to LOWER LIKE", async () => {
-    const queries: string[] = [];
-    spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(session())
-      .mockImplementation((async (
-        _url: string | URL | Request,
-        init?: RequestInit,
-      ) => {
-        const query = (
-          JSON.parse(String(init?.body ?? "{}")) as { query?: string }
-        ).query;
-        if (query) queries.push(query);
-        return databaseReply();
-      }) as unknown as typeof fetch);
-    const response = await app.request(
-      `/api/search?q=${encodeURIComponent("café")}&company=company`,
-      { headers },
-      databaseEnv,
-    );
-    expect(response.status).toBe(200);
-    expect(queries.length).toBeGreaterThan(0);
-    for (const query of queries) {
-      expect(query).toContain("LOWER(");
-      expect(query).toContain("LIKE");
-      expect(query).not.toContain("ILIKE");
-    }
+    for (const query of queries)
+      expect(query).toMatch(/'yellow'\) > 0.* and .*'traders'\) > 0/);
   });
   test("compact number matching replaces spacing and dashes once per field", async () => {
     const queries: string[] = [];
@@ -391,21 +362,15 @@ describe("workspace search", () => {
         query.includes("from `operation_records`") &&
         query.includes("'job_work'"),
     );
-    expect(jobWorkQuery).toContain("REPLACE(REPLACE(");
-    expect(jobWorkQuery).toContain("ILIKE");
-    expect(jobWorkQuery).not.toContain("LOWER(");
-    expect(jobWorkQuery?.split("'$.challanNo'").length).toBe(3);
+    expect(jobWorkQuery?.match(/replace\(replace\(/g)).toHaveLength(2);
+    expect(jobWorkQuery).toContain("'jw13') > 0");
     const challanQuery = queries.find(
       (query) =>
         query.includes("from `operation_records`") &&
         query.includes("'challan'") &&
         query.includes("'$.challanNo'"),
     );
-    expect(challanQuery).toContain("REPLACE(REPLACE(");
-    expect(challanQuery).toContain("ILIKE");
-    expect(challanQuery).not.toContain("LOWER(");
-    expect(challanQuery?.split("'$.challanNo'").length).toBe(3);
-    expect(challanQuery?.split("'$.rows[*].boxNo'").length).toBe(2);
+    expect(challanQuery?.match(/replace\(replace\(/g)).toHaveLength(2);
   });
   test("normalizes phone queries when searching companies and parties", async () => {
     for (const [input, expected] of [
@@ -440,9 +405,9 @@ describe("workspace search", () => {
         query.includes("from `parties`"),
       );
       expect(companySql, input).toContain("`companies`.`phones`");
-      expect(companySql, input).toContain(`%${expected}%`);
+      expect(companySql, input).toContain(`'${expected}') > 0`);
       expect(partySql, input).toContain("`parties`.`mobile`");
-      expect(partySql, input).toContain(`%${expected}%`);
+      expect(partySql, input).toContain(`'${expected}') > 0`);
       mock.restore();
     }
   });

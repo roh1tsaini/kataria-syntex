@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from "react";
 import { fmtDay, typedDay } from "@kataria-syntex/shared/format";
 
 import { Input } from "@/ui/components/ui/input";
+import { parseIso } from "@/ui/lib/date-iso";
 
 /** Parses a typed Indian day-month-year date into the stored ISO day. A phone's
  *  number keypad has no slash, so a dot, a dash or no mark at all reads too. */
@@ -10,17 +11,8 @@ function parseIndianDate(text: string): string | null {
     /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text.trim()) ??
     /^(\d{2})(\d{2})(\d{4})$/.exec(text.trim());
   if (!match) return null;
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  )
-    return null;
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const iso = `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+  return parseIso(iso) ? iso : null;
 }
 
 /** A compact date field: typed in numbers as DD/MM/YYYY, and shown like every

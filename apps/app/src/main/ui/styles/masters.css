@@ -35,11 +35,6 @@
   white-space: nowrap;
 }
 
-.master-dialog-close {
-  flex: none;
-  margin-inline-start: auto;
-}
-
 .master-dialog-body {
   display: flex;
   min-width: 0;

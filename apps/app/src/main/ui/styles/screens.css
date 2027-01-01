@@ -26,7 +26,6 @@
 /* Divider for lines inside one record (card footers, table rows); the
  * stronger --border still separates whole surfaces and records. Strong
  * border and app contrast settings raise --divider-mix to a full line. */
-.register-summary,
 .ui-register,
 .register-loading {
   --register-divider: color-mix(
@@ -89,40 +88,10 @@
   min-width: 0;
 }
 
-/* Record facts inside phone list cards: identity first, then
- * the recorded quantity, then quieter facts, each group separated by space. */
-.register-record {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-unit);
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  overflow-wrap: anywhere;
-}
-
-/* Reference lines use proportional figures: Inter's tabular hyphen spreads
- * "06-26" and "ORD-2" apart. */
-.register-record-secondary {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-variant-numeric: normal;
-  line-height: var(--leading-body);
-}
-
-.register-badges {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-unit);
-}
-
 /* Status badges are smaller and squarer than pill actions, and never drop below
  * --text-meta. A hairline edge in the badge's own ink keeps a soft fill crisp
  * on white. */
 .status-badge,
-.register-badges [data-slot="badge"],
 .receipt-status [data-slot="badge"] {
   border: var(--border-w) solid
     color-mix(in srgb, currentColor var(--badge-border-mix, 28%), transparent);
@@ -142,7 +111,6 @@
  * secondary action pill on the same row. The hairline edge mixes that quieter
  * ink, so it steps back with it. */
 .status-badge:is([data-status="cancelled"], [data-variant="secondary"]),
-.register-badges [data-slot="badge"][data-variant="secondary"],
 .receipt-status [data-slot="badge"][data-variant="secondary"] {
   color: var(--muted-foreground);
 }
@@ -303,19 +271,11 @@
 }
 
 .register-heading {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: var(--space-inline);
-}
-
-.register-heading {
   min-width: 0;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  /* Rows hold the title, its count and the scope line: the scope line reads
-   * as the title's own second line, at the shared record rhythm. */
-  column-gap: var(--space-inline);
-  row-gap: var(--space-unit);
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .register-heading-actions {
@@ -323,27 +283,6 @@
   flex: none;
   align-items: center;
   gap: var(--space-inline);
-}
-
-/* A register that explains its list keeps that line with the heading it
- * explains instead of stacking another block above the toolbar. */
-.register-heading-description {
-  max-width: 60ch;
-  flex-basis: 100%;
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-  overflow-wrap: anywhere;
-}
-
-.register-heading h2 {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: 600;
-  letter-spacing: var(--tracking-section);
-  line-height: var(--leading-heading);
 }
 
 /* The one line directly above a register's rows: the count in the page's own
@@ -403,7 +342,7 @@
   display: inline;
 }
 
-.register-status-line[data-flows] [data-filter-chip] {
+.register-status-line[data-flows] .register-clear-all {
   position: relative;
   min-height: 0;
   padding: 0;
@@ -417,7 +356,7 @@
 }
 
 /* A finger's room around the words. */
-.register-status-line[data-flows] [data-filter-chip]::after {
+.register-status-line[data-flows] .register-clear-all::after {
   position: absolute;
   inset: calc(-1 * var(--space-3));
   content: "";
@@ -458,40 +397,29 @@
   margin-block: 0;
 }
 
-/* A register whose title the page chrome already names keeps its h2 for
- * assistive technology, clipped to a 1px box instead of leaving an empty
- * heading line. Page actions, when there are any, sit at the toolbar's end. */
-.register-heading[data-title-hidden="true"] {
-  position: relative;
-  justify-content: flex-end;
-}
-
-.register-heading[data-title-hidden="true"] h2 {
+/* The page already names its list, so the h2 is for assistive technology only. */
+.register-heading h2 {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
   width: 1px;
   height: 1px;
-  margin: 0;
-  padding: 0;
-  border: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
 }
 
-.register-tools[data-title-hidden="true"] {
+.register-tools {
   position: relative;
   gap: var(--space-2);
 }
 
-.register-tools[data-title-hidden="true"]:not([data-has-actions])
-  > .register-heading {
+.register-tools:not([data-has-actions]) > .register-heading {
   display: contents;
 }
 
 @media (width >= 768px) {
-  .register-tools[data-title-hidden="true"] {
+  .register-tools {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -499,17 +427,17 @@
     row-gap: var(--surface-padding);
   }
 
-  .register-tools[data-title-hidden="true"] > .register-lead {
+  .register-tools > .register-lead {
     grid-column: 1 / -1;
     grid-row: 1;
   }
 
-  .register-tools[data-title-hidden="true"] > .register-toolbar {
+  .register-tools > .register-toolbar {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .register-tools[data-title-hidden="true"] > .register-heading {
+  .register-tools > .register-heading {
     grid-column: 2;
     grid-row: 1;
     /* On the first line of a toolbar that takes two. */
@@ -517,20 +445,16 @@
     justify-self: end;
   }
 
-  .register-tools[data-title-hidden="true"][data-has-lead="true"]
-    > .register-toolbar,
-  .register-tools[data-title-hidden="true"][data-has-lead="true"]
-    > .register-heading {
+  .register-tools[data-has-lead="true"] > .register-toolbar,
+  .register-tools[data-has-lead="true"] > .register-heading {
     grid-row: 2;
   }
 
-  .register-tools[data-title-hidden="true"]
-    > :is(.register-figures, .register-status-line) {
+  .register-tools > :is(.register-figures, .register-status-line) {
     grid-column: 1 / -1;
   }
 
-  .register-tools[data-title-hidden="true"]:not([data-has-actions])
-    > .register-toolbar {
+  .register-tools:not([data-has-actions]) > .register-toolbar {
     grid-column: 1 / -1;
   }
 }
@@ -539,34 +463,30 @@
    side by side, the actions sit above the full-width toolbar so no control
    has to wrap its label. Chips always lead and figures and count follow. */
 @container register-section (width < 36.25em) {
-  .register-tools[data-title-hidden="true"] {
+  .register-tools {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .register-tools[data-title-hidden="true"] > * {
+  .register-tools > * {
     grid-column: 1;
   }
 
-  .register-tools[data-title-hidden="true"][data-has-actions]
-    > .register-heading {
+  .register-tools[data-has-actions] > .register-heading {
     grid-column: 1;
     grid-row: 1;
     justify-self: end;
   }
 
-  .register-tools[data-title-hidden="true"][data-has-actions]
-    > .register-toolbar {
+  .register-tools[data-has-actions] > .register-toolbar {
     grid-column: 1;
     grid-row: 2;
   }
 
-  .register-tools[data-title-hidden="true"][data-has-lead="true"][data-has-actions]
-    > .register-heading {
+  .register-tools[data-has-lead="true"][data-has-actions] > .register-heading {
     grid-row: 2;
   }
 
-  .register-tools[data-title-hidden="true"][data-has-lead="true"][data-has-actions]
-    > .register-toolbar {
+  .register-tools[data-has-lead="true"][data-has-actions] > .register-toolbar {
     grid-row: 3;
   }
 }
@@ -1428,13 +1348,6 @@
   min-width: 9rem;
 }
 
-/* The orders items line reads as one sentence of figures. The column keeps
- * enough room that its line breaks fall on the spaces between facts, so a
- * separator dot never opens a line, and a longer summary clamps to two. */
-.register-col-items {
-  min-width: 11rem;
-}
-
 .register-col-weight {
   width: 9rem;
 }
@@ -1723,19 +1636,6 @@
 .data-table :is(td.numeric, td.tabular-nums) .table-secondary,
 .data-table .table-secondary.tabular-nums {
   font-variant-numeric: tabular-nums;
-}
-
-/* The orders items line breaks only at its spaces, so a separator dot never
- * opens a line, and it stops at two lines instead of inflating the row. The
- * text keeps its own dot group whole; this cell only decides where a line may
- * end, and it cuts the third line away rather than printing a clamp ellipsis
- * after a dot. */
-.data-table td.register-col-items > p {
-  display: block;
-  min-width: 0;
-  max-height: 2lh;
-  overflow: hidden;
-  overflow-wrap: break-word;
 }
 
 .data-table .receipt-weight-stock {
@@ -2372,7 +2272,7 @@ button.receipt-title {
   /* The phone count line sits on its own row above the chips or card,
      aligned with the page gutter, so it never shares a row with a chip
      strip or blocks the strip's horizontal scroll. */
-  .register-heading[data-title-hidden="true"] {
+  .register-heading {
     justify-content: flex-start;
   }
   .register-reveal-end {
@@ -2640,42 +2540,5 @@ button.receipt-title {
 @media print {
   .page-primary-action {
     display: none;
-  }
-}
-
-/* Challan type list rows. */
-.draft-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.draft-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-top: var(--border-w) solid var(--border);
-}
-
-.draft-row:first-child {
-  border-top: 0;
-}
-
-.draft-row-text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.draft-row-title {
-  align-self: flex-start;
-  font-weight: 600;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
-}
-
-@media (width <= 480px) {
-  .draft-row {
-    padding: var(--space-3);
   }
 }

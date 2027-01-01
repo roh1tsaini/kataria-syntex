@@ -121,9 +121,7 @@ test("Masters swaps lists without replacing the header, toolbar or register", as
     await expect(page).toHaveURL(/list=party$/);
     // Another list never shows the old one's rows while it waits.
     await expect(
-      page
-        .locator(".master-register")
-        .getByText("Kataria Syntex", { exact: true }),
+      page.locator(".ui-register").getByText("Kataria Syntex", { exact: true }),
     ).toHaveCount(0);
   } finally {
     parties.release();

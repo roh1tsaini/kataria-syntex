@@ -325,14 +325,93 @@ async function assertMasterNameAvailable(
   const rows = await tx
     .select({ id: table.id, name: table.name })
     .from(table)
-    .where(isNull(table.deletedAt))
-    .for("update");
+    .where(isNull(table.deletedAt));
   if (
     rows.some(
       (row) => row.id !== excludeId && normalizeMasterNameKey(row.name) === key,
     )
   )
     throw new MasterError("master_name_taken");
+}
+
+/** The columns a master's own form fills. */
+function masterColumns(input: MasterInput) {
+  switch (input.kind) {
+    case "company":
+      return {
+        name: input.name,
+        address: input.address,
+        gstin: input.gstin,
+        pan: input.pan,
+        phones: JSON.stringify(input.phones),
+        email: input.email,
+        website: input.website,
+      };
+    case "party":
+      return { name: input.name, gstin: input.gstin, mobile: input.mobile };
+    case "tare_item":
+      return {
+        name: input.name,
+        weightKg: input.weightKg,
+        appliesTo: input.appliesTo,
+      };
+    case "quality":
+    case "color":
+      return { name: input.name };
+  }
+}
+
+/** Only the addresses that changed are written, so the rest keep their ids. */
+async function saveLocations(
+  tx: Transaction,
+  recordId: string,
+  existingLocations: readonly PartyLocation[],
+  next: readonly PartyLocation[],
+): Promise<void> {
+  const existingById = new Map(
+    existingLocations.map((location, position) => [
+      location.id,
+      { address: location.address, position },
+    ]),
+  );
+  const submittedIds = new Set(next.map((location) => location.id));
+  const removedIds = existingLocations
+    .filter((location) => !submittedIds.has(location.id))
+    .map((location) => location.id);
+  if (removedIds.length)
+    await tx
+      .delete(locations)
+      .where(
+        and(eq(locations.partyId, recordId), inArray(locations.id, removedIds)),
+      );
+  const added = next.flatMap((location, position) =>
+    existingById.has(location.id) ? [] : [{ location, position }],
+  );
+  if (added.length)
+    await tx.insert(locations).values(
+      added.map(({ location, position }) => ({
+        id: location.id,
+        address: location.address,
+        position,
+        partyId: recordId,
+      })),
+    );
+  for (const [position, location] of next.entries()) {
+    const previous = existingById.get(location.id);
+    if (
+      previous !== undefined &&
+      (previous.address !== location.address || previous.position !== position)
+    )
+      await tx
+        .update(locations)
+        .set({
+          address: location.address,
+          position,
+        })
+        .where(
+          and(eq(locations.id, location.id), eq(locations.partyId, recordId)),
+        );
+  }
 }
 
 export async function saveMaster(
@@ -368,144 +447,19 @@ export async function saveMaster(
       return current;
     }
     await assertMasterNameAvailable(tx, input.kind, input.name, id);
-    const common = { name: input.name, updatedAt: now, updatedBy: by };
-    switch (input.kind) {
-      case "company": {
-        const values = {
-          name: input.name,
-          address: input.address,
-          gstin: input.gstin,
-          pan: input.pan,
-          phones: JSON.stringify(input.phones),
-          email: input.email,
-          website: input.website,
-        };
-        if (id)
-          await tx
-            .update(companies)
-            .set({ ...values, updatedAt: now, updatedBy: by })
-            .where(eq(companies.id, recordId));
-        else
-          await tx.insert(companies).values({
-            ...values,
-            id: recordId,
-            createdAt: now,
-            createdBy: by,
-            updatedAt: now,
-            updatedBy: by,
-          });
-        break;
-      }
-      case "party": {
-        const values = {
-          ...common,
-          gstin: input.gstin,
-          mobile: input.mobile,
-        };
-        if (id)
-          await tx.update(parties).set(values).where(eq(parties.id, recordId));
-        else
-          await tx
-            .insert(parties)
-            .values({ ...values, id: recordId, createdAt: now, createdBy: by });
-        const existingLocations =
-          current?.kind === "party" ? current.locations : [];
-        const existingById = new Map(
-          existingLocations.map((location, position) => [
-            location.id,
-            { address: location.address, position },
-          ]),
-        );
-        const submittedIds = new Set(
-          input.locations.map((location) => location.id),
-        );
-        const removedIds = existingLocations
-          .filter((location) => !submittedIds.has(location.id))
-          .map((location) => location.id);
-        if (removedIds.length)
-          await tx
-            .delete(locations)
-            .where(
-              and(
-                eq(locations.partyId, recordId),
-                inArray(locations.id, removedIds),
-              ),
-            );
-        const added = input.locations.flatMap((location, position) =>
-          existingById.has(location.id) ? [] : [{ location, position }],
-        );
-        if (added.length)
-          await tx.insert(locations).values(
-            added.map(({ location, position }) => ({
-              id: location.id,
-              address: location.address,
-              position,
-              partyId: recordId,
-            })),
-          );
-        for (const [position, location] of input.locations.entries()) {
-          const previous = existingById.get(location.id);
-          if (
-            previous !== undefined &&
-            (previous.address !== location.address ||
-              previous.position !== position)
-          )
-            await tx
-              .update(locations)
-              .set({
-                address: location.address,
-                position,
-              })
-              .where(
-                and(
-                  eq(locations.id, location.id),
-                  eq(locations.partyId, recordId),
-                ),
-              );
-        }
-        break;
-      }
-      case "quality": {
-        const values = { ...common };
-        if (id)
-          await tx
-            .update(qualities)
-            .set(values)
-            .where(eq(qualities.id, recordId));
-        else
-          await tx
-            .insert(qualities)
-            .values({ ...values, id: recordId, createdAt: now, createdBy: by });
-        break;
-      }
-      case "color": {
-        const values = { ...common };
-        if (id)
-          await tx.update(colors).set(values).where(eq(colors.id, recordId));
-        else
-          await tx
-            .insert(colors)
-            .values({ ...values, id: recordId, createdAt: now, createdBy: by });
-        break;
-      }
-      case "tare_item": {
-        const values = {
-          ...common,
-          weightKg: input.weightKg,
-          appliesTo: input.appliesTo,
-        };
-        if (id)
-          await tx
-            .update(tareItems)
-            .set(values)
-            .where(eq(tareItems.id, recordId));
-        else
-          await tx
-            .insert(tareItems)
-            .values({ ...values, id: recordId, createdAt: now, createdBy: by });
-        break;
-      }
-    }
+    const values = { ...masterColumns(input), updatedAt: now, updatedBy: by };
+    if (id) await tx.update(table).set(values).where(eq(table.id, recordId));
+    else
+      await tx
+        .insert(table)
+        .values({ ...values, id: recordId, createdAt: now, createdBy: by });
+    if (input.kind === "party")
+      await saveLocations(
+        tx,
+        recordId,
+        current?.kind === "party" ? current.locations : [],
+        input.locations,
+      );
     await recordHistory(tx, historyActor(auth), [
       masterHistory(
         current ? "edited" : "added",
@@ -557,47 +511,17 @@ export async function deleteMaster(
     if (readAt !== undefined && locked[0].updatedAt !== readAt)
       throw new MasterChangedError();
     if (kind === "company") {
-      // Lock every active company row so two deletes cannot both see two
-      // active companies and leave none behind.
+      // The kind's own lock keeps two deletes from both seeing two companies.
       const active = await tx
         .select({ id: companies.id })
         .from(companies)
-        .where(isNull(companies.deletedAt))
-        .for("update");
+        .where(isNull(companies.deletedAt));
       if (active.length <= 1) throw new MasterError("last_company_delete");
     }
-    switch (kind) {
-      case "company":
-        await tx
-          .update(companies)
-          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
-          .where(eq(companies.id, id));
-        break;
-      case "party":
-        await tx
-          .update(parties)
-          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
-          .where(eq(parties.id, id));
-        break;
-      case "quality":
-        await tx
-          .update(qualities)
-          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
-          .where(eq(qualities.id, id));
-        break;
-      case "color":
-        await tx
-          .update(colors)
-          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
-          .where(eq(colors.id, id));
-        break;
-      case "tare_item":
-        await tx
-          .update(tareItems)
-          .set({ deletedAt: now, updatedAt: now, updatedBy: by })
-          .where(eq(tareItems.id, id));
-        break;
-    }
+    await tx
+      .update(table)
+      .set({ deletedAt: now, updatedAt: now, updatedBy: by })
+      .where(eq(table.id, id));
     await recordHistory(tx, historyActor(auth), [
       masterHistory("deleted", kind, locked[0]),
     ]);
@@ -630,38 +554,10 @@ export async function restoreMaster(
     )
       throw new MasterError("not_found");
     await assertMasterNameAvailable(tx, kind, locked.name, id);
-    switch (kind) {
-      case "company":
-        await tx
-          .update(companies)
-          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
-          .where(eq(companies.id, id));
-        break;
-      case "party":
-        await tx
-          .update(parties)
-          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
-          .where(eq(parties.id, id));
-        break;
-      case "quality":
-        await tx
-          .update(qualities)
-          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
-          .where(eq(qualities.id, id));
-        break;
-      case "color":
-        await tx
-          .update(colors)
-          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
-          .where(eq(colors.id, id));
-        break;
-      case "tare_item":
-        await tx
-          .update(tareItems)
-          .set({ deletedAt: null, updatedAt: now, updatedBy: by })
-          .where(eq(tareItems.id, id));
-        break;
-    }
+    await tx
+      .update(table)
+      .set({ deletedAt: null, updatedAt: now, updatedBy: by })
+      .where(eq(table.id, id));
     const restored = (await listMasters(tx, kind, id))[0];
     if (!restored) throw new MasterError("not_found");
     await recordHistory(tx, historyActor(auth), [

@@ -16,32 +16,23 @@ import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
-import {
-  type OrderRecord,
-  type OrderStatusAction,
-} from "@kataria-syntex/shared/orders";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
   computeOrderRowStage,
   orderRowNeeds,
   type OrderRowProgress,
 } from "@kataria-syntex/shared/flow-core";
-import { changeOrderStatus, deleteOrder } from "@/lib/business-api";
-import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
+import { deleteOrder } from "@/lib/business-api";
 import {
   OrderReopenedError,
   orderStatusLabel,
-  saveOrderCompletionReason,
-  undoOrderCompletion,
-  type OrderCompletionReasonDraft,
+  saveOrderReason,
 } from "@/lib/order-details-helpers";
 import { orderEnvelopeQuery } from "@/lib/orders-queries";
 import { registerAccountKey } from "@/lib/query";
 import { newChallanHref } from "@/ui/lib/challan-handoff";
-import {
-  orderPendingKg,
-  orderPendingWarning,
-  orderStatusBadgeVariant,
-} from "@/ui/lib/order-status";
+import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { useAccess } from "@/ui/hooks/use-access";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useConfirm } from "./confirm-dialog";
@@ -90,7 +81,6 @@ import { Field, FieldLabel } from "./ui/field";
 import { Textarea } from "./ui/textarea";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
-import "@/ui/styles/order-rows.css";
 
 type OrderDetailsPageProps = {
   order: OrderRecord;
@@ -99,10 +89,11 @@ type OrderDetailsPageProps = {
   onUpdated: (order: OrderRecord) => void;
   onDeleted: () => void;
   onReload: () => Promise<void>;
-  initialReasonDraft?: OrderCompletionReasonDraft | null;
-  onConsumeReasonDraft?: () => void;
-  onUndoCompleted?: (completedOrder: OrderRecord) => Promise<void>;
-  onOpenReason?: (completedOrder: OrderRecord) => void;
+  onStatus: (order: OrderRecord, status: OrderStatus) => void;
+  statusBusy: boolean;
+  /** Opened by **Add reason** on the notice a closed order leaves. */
+  addingReason: boolean;
+  onReasonOpened: () => void;
 };
 
 /** Deleted or missing order: say what happened and offer the way back. */
@@ -133,17 +124,6 @@ export function OrderNotAvailablePage({ onBack }: { onBack: () => void }) {
     </WorkPage>
   );
 }
-
-type PendingAction =
-  | {
-      label: string;
-      target: "order";
-      status: "completed" | "cancelled";
-    }
-  | {
-      label: string;
-      target: "reason";
-    };
 
 function buildOrderFigure(
   label: string,
@@ -202,22 +182,22 @@ export function OrderDetailsPage({
   onUpdated,
   onDeleted,
   onReload,
-  initialReasonDraft = null,
-  onConsumeReasonDraft,
-  onUndoCompleted,
-  onOpenReason,
+  onStatus,
+  statusBusy,
+  addingReason,
+  onReasonOpened,
 }: OrderDetailsPageProps) {
   const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const busy = saving || statusBusy;
   const busyRef = useRef(false);
-  const mountedRef = useRef(true);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const [returnOrderIds, setReturnOrderIds] = useState<string[] | null>(null);
   const quickReturn = useMarkReturned(order.companyId);
 
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [reasonOpen, setReasonOpen] = useState(false);
   const [reason, setReason] = useState("");
   const { confirm, dialog } = useConfirm();
   const user = useAuth((state) => state.user);
@@ -235,7 +215,6 @@ export function OrderDetailsPage({
     ),
   );
   const freshOrder = linkedQuery.data?.order ?? order;
-  const pendingKg = orderPendingKg(freshOrder);
   const progress: OrderRowProgress =
     freshOrder.progress ??
     emptyOrderRowProgress(freshOrder.targetCones, freshOrder.targetKg);
@@ -243,32 +222,15 @@ export function OrderDetailsPage({
   const stage =
     freshOrder.stage ?? computeOrderRowStage(freshOrder.status, progress);
 
-  usePendingSaveGuard(busy);
+  usePendingSaveGuard(saving);
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+    if (!addingReason || order.status === "open") return;
+    setReason(order.statusReason ?? "");
+    setReasonOpen(true);
+    onReasonOpened();
+  }, [addingReason, onReasonOpened, order.status, order.statusReason]);
   useEffect(() => {
-    if (!initialReasonDraft || initialReasonDraft.orderId !== order.id) return;
-    if (order.status === "completed") {
-      setReason(order.statusReason ?? "");
-      setPending({
-        label: "Add completion reason",
-        target: "reason",
-      });
-    }
-    onConsumeReasonDraft?.();
-  }, [
-    initialReasonDraft,
-    onConsumeReasonDraft,
-    order.id,
-    order.status,
-    order.statusReason,
-  ]);
-  useEffect(() => {
-    if (pending?.target !== "reason") return;
+    if (!reasonOpen) return;
     const frame = requestAnimationFrame(() => {
       reasonRef.current?.focus({ preventScroll: true });
       reasonRef.current?.scrollIntoView({
@@ -277,13 +239,8 @@ export function OrderDetailsPage({
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [pending]);
-  useEffect(() => {
-    if (order.status !== "completed" && pending?.target === "reason") {
-      setPending(null);
-      setReason("");
-    }
-  }, [order.status, pending]);
+  }, [reasonOpen]);
+  if (reasonOpen && order.status === "open") setReasonOpen(false);
 
   const markOrderReturned = async () => {
     if (quickReturn.isPending) return;
@@ -295,11 +252,6 @@ export function OrderDetailsPage({
       }
       await quickReturn.markReturned(lotIds, {
         label: orderRowHeadline(freshOrder),
-        onReturned: () => {
-          void invalidateFlowQueries(order.companyId);
-          void linkedQuery.refetch();
-          void onReload().catch(() => undefined);
-        },
       });
     } catch (cause) {
       setError(friendlyError(cause, "Could not mark returned."));
@@ -315,31 +267,10 @@ export function OrderDetailsPage({
     } else setError(friendlyError(cause));
   };
 
-  const change = async (action: OrderStatusAction) => {
-    if (busyRef.current || conflict) return;
-    busyRef.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      const updated = await changeOrderStatus(
-        order.companyId,
-        order.id,
-        action,
-      );
-      setPending(null);
-      setReason("");
-      onUpdated(updated);
-    } catch (cause) {
-      report(cause);
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  };
-
-  const undoNow = async (completedOrder: OrderRecord) => {
-    if (!mountedRef.current) {
-      await onUndoCompleted?.(completedOrder);
+  const saveReason = async () => {
+    const text = reason.trim() || null;
+    if (!text && !order.statusReason) {
+      setReasonOpen(false);
       return;
     }
     if (busyRef.current || conflict) return;
@@ -347,147 +278,19 @@ export function OrderDetailsPage({
     setBusy(true);
     setError(null);
     try {
-      const reverted = await undoOrderCompletion(completedOrder);
-      setPending(null);
-      setReason("");
-      onUpdated(reverted);
-      toast.success(
-        `${reverted.orderNo} marked ${orderStatusLabel(reverted.status).toLowerCase()}`,
-      );
+      onUpdated(await saveOrderReason(order, text));
+      setReasonOpen(false);
+      toast.success("Reason saved");
     } catch (cause) {
       if (cause instanceof OrderReopenedError) {
+        setReasonOpen(false);
         setError(cause.message);
         void onReload().catch(() => undefined);
-      } else {
-        report(cause);
-      }
+      } else report(cause);
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
-  };
-
-  const completeOrderNow = async () => {
-    if (busyRef.current || conflict) return;
-    if (pendingKg > 0) {
-      const approved = await confirm({
-        title: `Complete ${order.orderNo}?`,
-        description: orderPendingWarning(pendingKg, "complete"),
-        confirmLabel: "Complete order",
-      });
-      if (!approved || busyRef.current) return;
-    }
-    busyRef.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      const updated = await changeOrderStatus(order.companyId, order.id, {
-        status: "completed",
-        reason: null,
-        revision: order.revision,
-      });
-      setPending(null);
-      setReason("");
-      onUpdated(updated);
-      toast.success(`${updated.orderNo} marked completed`, {
-        action: {
-          label: "Undo",
-          onClick: () => {
-            void undoNow(updated);
-          },
-        },
-        secondaryAction: {
-          label: "Add reason",
-          onClick: () => {
-            if (mountedRef.current) {
-              setReason(updated.statusReason ?? "");
-              setPending({
-                label: "Add completion reason",
-                target: "reason",
-              });
-            } else {
-              onOpenReason?.(updated);
-            }
-          },
-        },
-      });
-    } catch (cause) {
-      report(cause);
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  };
-
-  const start = (action: PendingAction) => {
-    const warnsPending =
-      action.target === "order" &&
-      (action.status === "cancelled" || action.status === "completed") &&
-      pendingKg > 0;
-    if (warnsPending) {
-      void confirm({
-        title:
-          action.status === "cancelled"
-            ? `Cancel ${order.orderNo}?`
-            : `Complete ${order.orderNo}?`,
-        description: orderPendingWarning(
-          pendingKg,
-          action.status === "cancelled" ? "cancel" : "complete",
-        ),
-        confirmLabel: action.label,
-        destructive: action.status === "cancelled",
-      }).then((approved) => {
-        if (!approved) return;
-        setReason("");
-        setPending(action);
-      });
-      return;
-    }
-    setReason("");
-    setPending(action);
-  };
-
-  const submit = () => {
-    if (!pending) return;
-    if (pending.target === "reason") {
-      const trimmed = reason.trim() || null;
-      if (!trimmed && !order.statusReason) {
-        setPending(null);
-        setReason("");
-        return;
-      }
-      if (busyRef.current || conflict) return;
-      busyRef.current = true;
-      setBusy(true);
-      setError(null);
-      void saveOrderCompletionReason(order, trimmed)
-        .then((updated) => {
-          setPending(null);
-          setReason("");
-          onUpdated(updated);
-          toast.success("Reason saved");
-        })
-        .catch((cause) => {
-          if (cause instanceof OrderReopenedError) {
-            setPending(null);
-            setReason("");
-            setError(cause.message);
-            void onReload().catch(() => undefined);
-          } else {
-            report(cause);
-          }
-        })
-        .finally(() => {
-          busyRef.current = false;
-          setBusy(false);
-        });
-      return;
-    }
-    void change({
-      status: pending.status,
-      reason: reason.trim() || null,
-      revision: order.revision,
-    });
   };
 
   const remove = async () => {
@@ -504,7 +307,7 @@ export function OrderDetailsPage({
     setBusy(true);
     setError(null);
     try {
-      await deleteOrder(order.companyId, order.id, order.revision);
+      await deleteOrder(order.companyId, order.id, freshOrder.revision);
       onDeleted();
     } catch (cause) {
       report(cause);
@@ -522,8 +325,7 @@ export function OrderDetailsPage({
       await onReload();
       setConflict(false);
       setError(null);
-      setPending(null);
-      setReason("");
+      setReasonOpen(false);
     } catch (cause) {
       setError(friendlyError(cause));
     } finally {
@@ -532,6 +334,7 @@ export function OrderDetailsPage({
     }
   };
 
+  const reasonTitle = `Add ${order.status === "cancelled" ? "cancellation" : "completion"} reason`;
   const disabled = busy || conflict;
   const linkedRecords = linkedQuery.data?.linkedRecords ?? [];
   const isOpen = freshOrder.status === "open";
@@ -563,11 +366,7 @@ export function OrderDetailsPage({
       navigate(newChallanHref("delivery", { rowIds: [order.id] }));
       return;
     }
-    void change({
-      status: "open",
-      reason: null,
-      revision: order.revision,
-    });
+    onStatus(freshOrder, "open");
   };
 
   const primary = canPrimaryStep ? (
@@ -578,21 +377,15 @@ export function OrderDetailsPage({
       {primaryStep.label}
     </Button>
   ) : !orders.edit ? null : isOpen ? (
-    <Button disabled={disabled} onClick={() => void completeOrderNow()}>
+    <Button
+      disabled={disabled}
+      onClick={() => onStatus(freshOrder, "completed")}
+    >
       <Check aria-hidden />
       Complete order
     </Button>
   ) : (
-    <Button
-      disabled={disabled}
-      onClick={() =>
-        void change({
-          status: "open",
-          reason: null,
-          revision: order.revision,
-        })
-      }
-    >
+    <Button disabled={disabled} onClick={() => onStatus(freshOrder, "open")}>
       <RotateCcw aria-hidden />
       Reopen order
     </Button>
@@ -654,7 +447,7 @@ export function OrderDetailsPage({
             label: "Complete order",
             icon: Check,
             disabled,
-            onSelect: () => void completeOrderNow(),
+            onSelect: () => onStatus(freshOrder, "completed"),
           },
         ]
       : []),
@@ -677,12 +470,7 @@ export function OrderDetailsPage({
             icon: Ban,
             destructive: true,
             disabled,
-            onSelect: () =>
-              start({
-                label: "Cancel order",
-                target: "order",
-                status: "cancelled",
-              }),
+            onSelect: () => onStatus(freshOrder, "cancelled"),
           },
         ]
       : []),
@@ -859,23 +647,12 @@ export function OrderDetailsPage({
 
       <RecordFacts facts={facts} />
 
-      {pending && (
+      {reasonOpen && (
         <section
           className="record-card grid gap-(--space-3) p-(--space-grid)"
-          aria-label={pending.label}
+          aria-label={reasonTitle}
         >
-          <h2 className="section-title">{pending.label}</h2>
-          {pending.target === "order" &&
-            (pending.status === "cancelled" ||
-              pending.status === "completed") &&
-            pendingKg > 0 && (
-              <ScreenNotice tone="warning">
-                {orderPendingWarning(
-                  pendingKg,
-                  pending.status === "cancelled" ? "cancel" : "complete",
-                )}
-              </ScreenNotice>
-            )}
+          <h2 className="section-title">{reasonTitle}</h2>
           <Field>
             <FieldLabel htmlFor="order-status-reason">Reason</FieldLabel>
             <Textarea
@@ -885,19 +662,22 @@ export function OrderDetailsPage({
               value={reason}
               disabled={busy}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="e.g. delivered 97 kg and party closed order"
             />
           </Field>
           <div className="job-inline-actions">
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => setPending(null)}
+              onClick={() => setReasonOpen(false)}
             >
               Cancel
             </Button>
-            <LoadingButton loading={busy} disabled={conflict} onClick={submit}>
-              {pending.target === "reason" ? "Save reason" : pending.label}
+            <LoadingButton
+              loading={saving}
+              disabled={conflict}
+              onClick={() => void saveReason()}
+            >
+              Save reason
             </LoadingButton>
           </div>
         </section>
@@ -919,12 +699,7 @@ export function OrderDetailsPage({
           companyId={order.companyId}
           orderIds={returnOrderIds}
           onClose={() => setReturnOrderIds(null)}
-          onReturned={() => {
-            setReturnOrderIds(null);
-            void invalidateFlowQueries(order.companyId);
-            void linkedQuery.refetch();
-            void onReload().catch(() => undefined);
-          }}
+          onReturned={() => setReturnOrderIds(null)}
         />
       ) : null}
       {dialog}

@@ -103,7 +103,7 @@ test("scan approval rejects a wrong suffix and preserves the typed value", async
   await page.goto(`/login/scan/${DEV_LOGIN.id}`);
   const suffix = page.getByLabel("Code ends in");
   await suffix.fill("ZZZZ");
-  await page.getByRole("button", { name: "Approve login" }).click();
+  await page.getByRole("button", { name: "Approve device" }).click();
   await expect(
     page.locator(".toast-slot", {
       hasText: "That code doesn't match",
@@ -112,7 +112,7 @@ test("scan approval rejects a wrong suffix and preserves the typed value", async
   await expect(suffix).toHaveAttribute("aria-invalid", "true");
   await expect(suffix).toHaveValue("ZZZZ");
   await suffix.fill(DEV_LOGIN.code.slice(-4));
-  await page.getByRole("button", { name: "Approve login" }).click();
+  await page.getByRole("button", { name: "Approve device" }).click();
   await expect(
     page.getByRole("heading", { name: "Approved", exact: true }),
   ).toBeVisible();
@@ -149,7 +149,7 @@ test("a pending request waits for the code suffix before it can be approved", as
     page.getByText("Waiting computer · Desktop app", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Test user", { exact: true })).toBeVisible();
-  const approve = page.getByRole("button", { name: "Approve login" });
+  const approve = page.getByRole("button", { name: "Approve device" });
   await expect(approve).toBeDisabled();
   // No separate verification state exists any more: the typed suffix is the
   // proof, so there is no Check verification again control.
@@ -182,9 +182,9 @@ test("expired request cannot be approved", async ({ page }) => {
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Approve login" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: "Approve device" }),
+  ).toHaveCount(0);
 });
 
 test("approve screen shows the waiting device details and approves the signed-in account", async ({
@@ -226,7 +226,7 @@ test("approve screen shows the waiting device details and approves the signed-in
   await expect(page.getByText("Test user", { exact: true })).toBeVisible();
   await expect(page.getByText("Expires", { exact: true })).toBeVisible();
   await page.getByLabel("Code ends in").fill(DEV_LOGIN.code.slice(-4));
-  await page.getByRole("button", { name: "Approve login" }).click();
+  await page.getByRole("button", { name: "Approve device" }).click();
   await expect(
     page.getByRole("heading", { name: "Approved", exact: true }),
   ).toBeVisible();
@@ -249,8 +249,8 @@ test("unavailable request details cannot be approved", async ({ page }) => {
   });
   await page.goto(`/login/scan/${DEV_LOGIN.id}`);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Approve login" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: "Approve device" }),
+  ).toHaveCount(0);
   expect(approvals).toBe(0);
 });

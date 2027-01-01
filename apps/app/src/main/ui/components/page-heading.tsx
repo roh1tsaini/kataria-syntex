@@ -18,7 +18,8 @@ import {
 } from "react";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useTooltip } from "@/ui/components/ui/tooltip";
-import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
+import { useLiveReducedMotion } from "@/ui/lib/motion";
+import { setBoolAttr } from "@/ui/lib/document-tabbed";
 
 /** The number the phone header boxes, and the change it offers. */
 type HeadingNumber = {
@@ -171,12 +172,12 @@ export function usePageHeading(
     if (!header) return;
     const action = header.querySelector(".page-header-action");
     const update = () => {
-      setHeaderFlag(
+      setBoolAttr(
         header,
         "data-has-action",
         hasVisibleHeaderAction(action, phone),
       );
-      setHeaderFlag(
+      setBoolAttr(
         header,
         "data-has-description",
         header.querySelector(".page-description") !== null,
@@ -229,16 +230,6 @@ export function usePageHeading(
   );
 }
 
-/** Writes one header flag only when it changed, so a repeated commit never
- *  rewrites an attribute the browser already holds. */
-function setHeaderFlag(header: HTMLElement, name: string, on: boolean) {
-  if (on) {
-    if (header.getAttribute(name) !== "true") header.setAttribute(name, "true");
-    return;
-  }
-  if (header.hasAttribute(name)) header.removeAttribute(name);
-}
-
 /**
  * The phone header's centered title, under a small line with the levels above
  * it when the page was opened from another. It stays visible whenever the active page
@@ -264,88 +255,29 @@ export function ScrolledPageTitle({
   const number = pinned || !visible ? undefined : heading?.number;
   const open = number?.open;
 
-  const [display, setDisplay] = useState<HeadingTitle>({ title, path });
-  const [crossfade, setCrossfade] = useState<{
-    leaving: HeadingTitle;
+  // A change keeps the old words for one crossfade, so the two never blink.
+  const [shown, setShown] = useState<{
+    title: string;
+    path: string;
+    leaving: HeadingTitle | null;
     gen: number;
-  } | null>(null);
-  const labelRef = useRef<HTMLSpanElement>(null);
-  const leavingRef = useRef<HTMLSpanElement>(null);
-  const previousRef = useRef({ active, title, path });
-  const crossfadeGenRef = useRef(0);
+  }>({ title, path, leaving: null, gen: 0 });
+  if (shown.title !== title || shown.path !== path)
+    setShown({
+      title,
+      path,
+      leaving:
+        active && !reduced && shown.title && title
+          ? { title: shown.title, path: shown.path }
+          : null,
+      gen: shown.gen + 1,
+    });
   // A long title truncates on one line in the header; the full words ride
   // the app's own tooltip on hover instead of the browser's native bubble.
   // The label is decorative here: the heading itself names the page.
   const topicTooltip = useTooltip(
-    [display.path, display.title].filter(Boolean).join(SLASH) || null,
+    [path, title].filter(Boolean).join(SLASH) || null,
   );
-
-  useLayoutEffect(() => {
-    const previous = previousRef.current;
-    previousRef.current = { active, title, path };
-    if (
-      reduced ||
-      !active ||
-      !previous.active ||
-      !previous.title ||
-      !title ||
-      (previous.title === title && previous.path === path)
-    ) {
-      setCrossfade(null);
-      setDisplay({ title, path });
-      return;
-    }
-    crossfadeGenRef.current += 1;
-    setDisplay({ title, path });
-    setCrossfade({
-      leaving: { title: previous.title, path: previous.path },
-      gen: crossfadeGenRef.current,
-    });
-  }, [active, title, path, reduced]);
-
-  // One crossfade at a time: a rapid page or Calculator toggle cancels the
-  // previous pair and its timer so the header settles on one label. Both labels
-  // use the same duration and easing, so their opacity blends to one.
-  useLayoutEffect(() => {
-    if (!crossfade) return;
-    const incoming = labelRef.current;
-    const leaving = leavingRef.current;
-    const open = getMotionTiming("enter");
-    const animations: Animation[] = [];
-    if (leaving && open.duration > 0 && typeof leaving.animate === "function") {
-      animations.push(
-        leaving.animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration: open.duration,
-          easing: open.easing,
-          fill: "forwards",
-        }),
-      );
-    }
-    if (
-      incoming &&
-      open.duration > 0 &&
-      typeof incoming.animate === "function"
-    ) {
-      animations.push(
-        incoming.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: open.duration,
-          easing: open.easing,
-          fill: "backwards",
-        }),
-      );
-    }
-    const timer = window.setTimeout(
-      () =>
-        setCrossfade((current) =>
-          current?.gen === crossfade.gen ? null : current,
-        ),
-      open.duration + 16,
-    );
-    return () => {
-      window.clearTimeout(timer);
-      for (const animation of animations) animation.cancel();
-    };
-  }, [crossfade]);
 
   return (
     <p
@@ -356,22 +288,25 @@ export function ScrolledPageTitle({
       aria-hidden={open ? undefined : "true"}
       {...topicTooltip}
     >
-      {crossfade && (
+      {shown.leaving && (
         <span
-          key={crossfade.gen}
-          ref={leavingRef}
+          key={`left-${shown.gen}`}
           className="shell-page-topic-label shell-page-topic-label-leaving"
           aria-hidden="true"
+          onAnimationEnd={() =>
+            setShown((current) => ({ ...current, leaving: null }))
+          }
         >
-          <TopicWords {...crossfade.leaving} number={number} />
+          <TopicWords {...shown.leaving} number={number} />
         </span>
       )}
       <span
-        ref={labelRef}
+        key={shown.leaving ? `in-${shown.gen}` : "label"}
         className="shell-page-topic-label"
+        data-arriving={shown.leaving ? "true" : undefined}
         aria-hidden="true"
       >
-        <TopicWords {...display} number={number} />
+        <TopicWords title={title} path={path} number={number} />
       </span>
       {/* The whole title is the target, so the number is easy to hit. */}
       {open && (

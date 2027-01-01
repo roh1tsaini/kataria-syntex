@@ -1,37 +1,25 @@
 /**
- * Plans the Pipeline lanes from the event and the changed files.
- *
- * The workflow asks this script what to run, so a push pays only for the lanes
- * its files touch. Routing lives in pure functions over the event, the changed
- * files and the live release version, so plan-pipeline.test.ts covers every
- * rule without git or network side effects.
+ * Plans the Pipeline lanes from the event and the changed files, so a push
+ * pays only for the lanes its files touch. Routing is pure, so
+ * plan-pipeline.test.ts covers it without git or the network.
  *
  * Usage: bun scripts/ci/plan-pipeline.ts
  *
  * Inputs (environment): EVENT_NAME, DISPATCH_TARGET, GITHUB_REF, PUSH_BEFORE,
  * PUSH_SHA, PR_BASE_SHA, APP_URL, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY.
+ * Outputs: see planOutputs().
  *
- * Outputs (GITHUB_OUTPUT): see planOutputs(). `turbo_filters` is "ALL" when
- * every workspace must run, empty when no build or check lane runs, and
- * otherwise a space-separated list of `--filter=...` flags, ready to word-split
- * onto `bunx turbo run typecheck lint "${filters[@]}"`. The plan keeps the bare
- * patterns in `plan.turboFilters`, so the flags exist only in the output.
- * `changed_files_json` is the raw changed-file list, so the format step must
- * pass `--ignore-unknown` and skip paths that no longer exist: hook scripts,
- * TOML files and deleted files have no Prettier parser.
- *
- * A release compares apps/app/package.json version with the version published
- * at /releases/app/android/latest.json on R2. An equal version skips native
- * packaging without failing the push: AGENTS.md 4.0.1 keeps agent work from
- * bumping versions, so a routine push must not fail on an unchanged version.
+ * A release compares the version in apps/app/package.json with the one live
+ * on R2. An equal version skips native packaging without failing the push.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, readFileSync, readdirSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "./script-utils";
 
-export type PipelineEvent = "push" | "pull_request" | "workflow_dispatch";
+const EVENT_NAMES = ["push", "pull_request", "workflow_dispatch"] as const;
+export type PipelineEvent = (typeof EVENT_NAMES)[number];
 
 export const DISPATCH_TARGETS = [
   "auto",
@@ -43,33 +31,40 @@ export const DISPATCH_TARGETS = [
   "all",
   "validate",
 ] as const;
-
 export type DispatchTarget = (typeof DISPATCH_TARGETS)[number];
 
 /** No live release (HTTP 404) or the version R2 serves for the app. */
 export type VersionedRelease =
   { kind: "missing" } | { kind: "live"; version: string };
 
-export type CacheKeyKind = "checks" | "web";
+export type CacheKeys = { checks: string; web: string };
 
-export type PlanFlags = {
-  runChecks: boolean;
-  checkPackages: boolean;
-  checkHooks: boolean;
-  checkCi: boolean;
-  formatFull: boolean;
-  runWeb: boolean;
-  runAppTests: boolean;
-  runAppBrowser: boolean;
-  runAppBuild: boolean;
-  runElectronBuild: boolean;
-  deployWeb: boolean;
-  deployApp: boolean;
-  isRelease: boolean;
-  runDesktop: boolean;
-  runAndroid: boolean;
-  publishReleases: boolean;
-};
+type Lane =
+  | "runChecks"
+  | "checkPackages"
+  | "checkHooks"
+  | "checkCi"
+  | "formatFull"
+  | "allWorkspaces"
+  | "runWeb"
+  | "runAppTests"
+  | "runAppBrowser"
+  | "runAppBuild"
+  | "runElectronBuild"
+  | "deployWeb"
+  | "deployApp"
+  | "isRelease"
+  | "runDesktop"
+  | "runAndroid"
+  | "publishReleases"
+  /** The push may be a release, so the live version has to be read. */
+  | "needsR2Check"
+  /** The Android shell itself changed, so a release needs a new APK. */
+  | "nativeAndroid";
+
+/** What the event and the changed paths ask for, before the branch decides
+ *  what may deploy. */
+type Draft = { on: Set<Lane>; filters: Set<string> };
 
 export type PlanInput = {
   event: PipelineEvent;
@@ -80,65 +75,28 @@ export type PlanInput = {
   minAppVersion: string;
   /** vars.APP_URL: an HTTPS origin or a bare hostname. */
   appUrl: string;
-  dispatchTarget?: DispatchTarget;
-  liveRelease?: VersionedRelease;
-  cacheKeys?: Record<CacheKeyKind, string>;
-  /** R2 fallback for the cache keys when git cannot resolve the trees. */
-  fallbackSha?: string;
-};
-
-export type PipelinePlan = PlanFlags & {
-  event: PipelineEvent;
   dispatchTarget: DispatchTarget;
-  ref: string;
-  turboFilters: string[];
-  allWorkspaces: boolean;
-  changedFiles: string[] | null;
-  changedFilesJson: string;
-  appOrigin: string;
-  appVersion: string;
-  minAppVersion: string;
-  cacheKeys: Record<CacheKeyKind, string>;
-  uploadAppRenderer: boolean;
-  uploadAppElectron: boolean;
-  usesHandoffArtifacts: boolean;
-  notices: string[];
-  /** One line for GITHUB_OUTPUT and the job log. */
-  summary: string;
-  /** Markdown for GITHUB_STEP_SUMMARY. */
-  stepSummary: string;
+  liveRelease?: VersionedRelease;
+  cacheKeys: CacheKeys;
 };
 
-export type ChangeEffects = {
-  runChecks: boolean;
-  checkPackages: boolean;
-  checkHooks: boolean;
-  checkCi: boolean;
-  formatFull: boolean;
-  allWorkspaces: boolean;
+export type PipelinePlan = Omit<PlanInput, "appUrl" | "liveRelease"> & {
+  on: ReadonlySet<Lane>;
   turboFilters: string[];
-  runWeb: boolean;
-  runAppTests: boolean;
-  runAppBrowser: boolean;
-  runAppBuild: boolean;
-  runElectronBuild: boolean;
-  deployWeb: boolean;
-  deployApp: boolean;
-  needsR2Check: boolean;
-  nativeAndroid: boolean;
+  appOrigin: string;
+  notices: string[];
 };
 
 /** A failure worth a `::error::` line and a non-zero exit, never a crash dump. */
 export class PlanError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "PlanError";
-  }
+  override name = "PlanError";
 }
 
-const WEB_FILTER = "@kataria-syntex/web...";
-const APP_FILTER = "@kataria-syntex/threads...";
-const ANDROID_FILTER = "@kataria-syntex/android...";
+const MAIN = "refs/heads/main";
+
+const WEB = "@kataria-syntex/web...";
+const APP = "@kataria-syntex/threads...";
+const ANDROID = "@kataria-syntex/android...";
 
 /** Past this many files the per-file Prettier list costs more than a full run. */
 const MAX_CHANGED_FILES = 200;
@@ -146,1297 +104,772 @@ const MAX_CHANGED_FILES = 200;
 const VERSION_PATTERN = /^[0-9]+\.[0-9]+$/;
 const ORIGIN_PATTERN = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?$/;
 
-const PRETTIER_CONFIG_FILES = new Set([
-  ".prettierrc",
-  ".prettierrc.json",
-  ".prettierignore",
-]);
+// ── Routing ─────────────────────────────────────────────────────────────────
 
-const DEPENDENCY_FILES = new Set(["package.json", "bun.lock"]);
-
-/** Paths Prettier skips, plus the docs and licence files it never rewrites. */
-const IGNORED_FILES = new Set([".gitignore", ".gitattributes", "LICENSE"]);
+const IGNORED_FILES = [".gitignore", ".gitattributes", "LICENSE"];
 const IGNORED_DIRECTORIES = ["design-compare/", "apps/web/design-compare/"];
 
-/** Dispatch targets that deploy or publish, so they need main. */
-const MAIN_ONLY_TARGETS = new Set<DispatchTarget>([
-  "all",
-  "native",
-  "web",
-  "app",
-]);
+/** The ignored paths as the workflow's `push` trigger lists them. YAML cannot
+ *  import this, so the test compares the two. */
+export const PUSH_IGNORE_PATHS = [
+  "**/*.md",
+  ...IGNORED_DIRECTORIES.map((directory) => `${directory}**`),
+  ...IGNORED_FILES,
+];
 
-export const CACHE_KEY_PATHS: Record<
-  Exclude<CacheKeyKind, "checks">,
-  string[]
-> = {
-  web: [
-    "bun.lock",
-    "turbo.json",
-    "packages/shared",
-    "packages/tsconfig",
-    "apps/web",
+/** A path ending in a slash covers everything below it. */
+function covers(path: string, file: string): boolean {
+  return path.endsWith("/") ? file.startsWith(path) : file === path;
+}
+
+const isScratch = (file: string) =>
+  IGNORED_DIRECTORIES.some((directory) => covers(directory, `${file}/`));
+
+const isIgnored = (file: string) =>
+  file.endsWith(".md") || IGNORED_FILES.includes(file) || isScratch(file);
+
+const APP_BUILDS: Lane[] = ["runAppTests", "runAppBuild", "runElectronBuild"];
+const APP_ALL: Lane[] = [
+  ...APP_BUILDS,
+  "runAppBrowser",
+  "deployApp",
+  "needsR2Check",
+];
+const WEB_ALL: Lane[] = ["runWeb", "deployWeb"];
+/** Lint, scripts, hooks and formatting of the whole repository. */
+const CHECKS_ALL: Lane[] = [
+  "checkPackages",
+  "checkHooks",
+  "checkCi",
+  "formatFull",
+  "allWorkspaces",
+];
+const EVERYTHING: Lane[] = [
+  ...CHECKS_ALL,
+  ...WEB_ALL,
+  ...APP_ALL,
+  "nativeAndroid",
+];
+
+type PathRule = [paths: string[], lanes: Lane[], filters?: string[]];
+
+/** The first rule that covers a changed file decides its lanes. */
+const PATH_RULES: PathRule[] = [
+  [[".prettierrc", ".prettierrc.json", ".prettierignore"], ["formatFull"]],
+  [[".husky/"], ["checkHooks"]],
+  // The website Worker creates its D1 database through this script.
+  [["scripts/ci/ensure-d1-database.ts"], ["checkCi", "runWeb"], [WEB]],
+  // Both the release publish and the app deploy ensure the bucket.
+  [["scripts/ci/ensure-r2-bucket.ts"], ["checkCi", "runAppTests"], [APP]],
+  [
+    [".github/actions/setup-playwright/"],
+    ["checkCi", "runWeb", "runAppBrowser"],
+    [WEB, APP],
   ],
+  // The pipeline itself changed: prove every lane still builds, without
+  // deploying unchanged Workers and without the browser shards.
+  [
+    [".github/workflows/pipeline.yml", ".github/actions/setup-workspace/"],
+    ["checkCi", "runWeb", ...APP_BUILDS],
+    [WEB, APP],
+  ],
+  [[".github/", "scripts/"], ["checkCi"]],
+  [["eslint.config.mjs"], ["allWorkspaces", "checkPackages"]],
+  [
+    ["turbo.json", "packages/tsconfig/"],
+    ["allWorkspaces", "runWeb", ...APP_BUILDS],
+  ],
+  [
+    ["package.json", "bun.lock"],
+    ["allWorkspaces", "checkPackages", "formatFull", ...WEB_ALL, ...APP_ALL],
+  ],
+  // app-core ships only into the business app, every other package into both.
+  [["packages/app-core/"], ["checkPackages", ...APP_ALL], [APP]],
+  [["packages/"], ["checkPackages", ...WEB_ALL, ...APP_ALL], [WEB, APP]],
+  [["apps/web/"], WEB_ALL, [WEB]],
+  [["apps/android/"], ["needsR2Check", "nativeAndroid"], [ANDROID]],
+  [["apps/app/eslint.config.mjs"], [], [APP]],
+  [["apps/app/tests/unit/", "apps/app/tests/api/"], ["runAppTests"], [APP]],
+  [
+    ["apps/app/tests/ui/", "apps/app/playwright.config.ts"],
+    ["runAppBrowser"],
+    [APP],
+  ],
+  // The Dev mode bundle feeds both the unit tests and the browser suite.
+  [["apps/app/scripts/dev-mode/"], ["runAppTests", "runAppBrowser"], [APP]],
+  [
+    [
+      "apps/app/electron/",
+      "apps/app/electron-builder.yml",
+      "apps/app/scripts/package-electron.ts",
+      "apps/app/scripts/skip-node-modules.cjs",
+      "apps/app/tsconfig.electron.json",
+    ],
+    [...APP_BUILDS, "needsR2Check"],
+    [APP],
+  ],
+  // Worker assets need the renderer build, but no browser shard.
+  [
+    [
+      "apps/app/src/server/",
+      "apps/app/drizzle/",
+      "apps/app/wrangler.jsonc",
+      "apps/app/scripts/migrate-db.ts",
+      "apps/app/tsconfig.server.json",
+    ],
+    ["runAppTests", "runAppBuild", "deployApp"],
+    [APP],
+  ],
+  [
+    ["apps/app/scripts/publish-releases.ts"],
+    ["runAppTests", "needsR2Check"],
+    [APP],
+  ],
+  [["apps/app/"], APP_ALL, [APP]],
+];
+
+const APP_SOURCE_TEST = /^apps\/app\/src\/.*\.test\.tsx?$/;
+
+/** Anything else at the root can reach any workspace, so it validates
+ *  everything but deploys nothing. */
+const UNKNOWN_PATH: PathRule = [
+  [],
+  ["allWorkspaces", "checkPackages", "runWeb", ...APP_BUILDS],
+];
+
+function ruleFor(file: string): PathRule {
+  if (APP_SOURCE_TEST.test(file)) return [[], ["runAppTests"], [APP]];
+  return (
+    PATH_RULES.find(([paths]) => paths.some((path) => covers(path, file))) ??
+    UNKNOWN_PATH
+  );
+}
+
+function draftOf(lanes: Lane[], filters: string[] = []): Draft {
+  return { on: new Set(lanes), filters: new Set(filters) };
+}
+
+export function classifyPaths(changedFiles: string[] | null): Draft {
+  if (changedFiles === null) return draftOf(["runChecks", ...EVERYTHING]);
+  const draft = draftOf([]);
+  for (const file of changedFiles) {
+    if (isIgnored(file)) {
+      // Prettier still reads Markdown, except in the scratch folders.
+      if (file.endsWith(".md") && !isScratch(file)) draft.on.add("runChecks");
+      continue;
+    }
+    const [, lanes, filters = []] = ruleFor(file);
+    draft.on.add("runChecks");
+    for (const lane of lanes) draft.on.add(lane);
+    for (const filter of filters) draft.filters.add(filter);
+  }
+  return draft;
+}
+
+/** What each manual target runs. `auto` follows the changed paths instead. */
+const TARGETS: Record<
+  Exclude<DispatchTarget, "auto">,
+  [lanes: Lane[], filters?: string[]]
+> = {
+  web: [WEB_ALL, [WEB]],
+  app: [["runAppTests", "runAppBrowser", "runAppBuild", "deployApp"], [APP]],
+  desktop: [[...APP_BUILDS, "runDesktop"], [APP]],
+  android: [
+    ["runAppBuild", "runAndroid"],
+    [ANDROID, APP],
+  ],
+  native: [["isRelease", "runAndroid"]],
+  all: [["isRelease", "runAndroid", ...WEB_ALL, ...CHECKS_ALL]],
+  validate: [[...CHECKS_ALL, "runWeb", ...APP_BUILDS, "runAppBrowser"]],
 };
 
-/** The check lane hashes every workspace, so one key covers the whole graph. */
-export function checksCacheKeyPaths(appDirectories: string[]): string[] {
-  return [
-    "bun.lock",
-    "turbo.json",
-    "eslint.config.mjs",
-    "packages",
-    ...appDirectories.map((name) => `apps/${name}`),
-  ];
-}
+/** Targets that deploy or publish, so they need main. */
+const MAIN_ONLY_TARGETS: DispatchTarget[] = ["all", "native", "web", "app"];
 
-export function hashCacheKey(treeShas: string[]): string {
-  return createHash("sha256")
-    .update(treeShas.join("\n"))
-    .digest("hex")
-    .slice(0, 16);
-}
+// ── Versions and origin ─────────────────────────────────────────────────────
 
-export function fallbackCacheKey(commit: string): string {
-  const trimmed = commit.trim();
-  if (trimmed.length >= 16) return trimmed.slice(0, 16);
-  return hashCacheKey([trimmed === "" ? "no-commit" : trimmed]);
-}
-
-export function assertVersion(value: string, label: string): void {
-  if (!VERSION_PATTERN.test(value)) {
+function assertVersion(value: string, label: string): void {
+  if (!VERSION_PATTERN.test(value))
     throw new PlanError(
       `${label} must be two numeric parts (0.41), got '${value}'`,
     );
-  }
 }
 
+/** Negative, zero or positive, comparing each part as a whole number. */
 export function compareVersions(left: string, right: string): number {
   assertVersion(left, "version");
   assertVersion(right, "version");
-  const [leftMajor, leftMinor] = left.split(".").map(Number);
-  const [rightMajor, rightMinor] = right.split(".").map(Number);
-  if (leftMajor !== rightMajor) return leftMajor < rightMajor ? -1 : 1;
-  if (leftMinor !== rightMinor) return leftMinor < rightMinor ? -1 : 1;
-  return 0;
+  const [leftMajor = 0, leftMinor = 0] = left.split(".").map(Number);
+  const [rightMajor = 0, rightMinor = 0] = right.split(".").map(Number);
+  return leftMajor - rightMajor || leftMinor - rightMinor;
 }
 
-/**
- * Accepts `https://host[:port]` or a bare host[:port] and returns the origin
- * the pipeline's URL checks expect. Plain HTTP and paths fail loudly.
- */
+/** `https://host[:port]` or a bare host[:port] as an HTTPS origin. Plain HTTP
+ *  and paths fail loudly. */
 export function normalizeAppOrigin(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed === "") return "";
-  if (/^http:\/\//i.test(trimmed)) {
+  if (/^http:\/\//i.test(trimmed))
     throw new PlanError("APP_URL must use HTTPS");
-  }
   const host = trimmed.replace(/^https:\/\//i, "").replace(/\/+$/, "");
   const origin = `https://${host}`;
-  if (!ORIGIN_PATTERN.test(origin)) {
+  if (!ORIGIN_PATTERN.test(origin))
     throw new PlanError("APP_URL must be an HTTPS origin or bare hostname");
-  }
   return origin;
 }
 
-export function isIgnoredPath(path: string): boolean {
-  if (IGNORED_FILES.has(path)) return true;
-  if (path.endsWith(".md")) return true;
-  return IGNORED_DIRECTORIES.some(
-    (directory) =>
-      path === directory.slice(0, -1) || path.startsWith(directory),
+// ── The plan ────────────────────────────────────────────────────────────────
+
+/** Only main's own pushes and automatic runs can turn into a release. */
+export function needsLiveReleaseCheck(
+  input: Pick<PlanInput, "event" | "ref" | "changedFiles" | "dispatchTarget">,
+): boolean {
+  return (
+    input.ref === MAIN &&
+    (input.event === "push" ||
+      (input.event === "workflow_dispatch" &&
+        input.dispatchTarget === "auto")) &&
+    classifyPaths(input.changedFiles).on.has("needsR2Check")
   );
 }
 
-/**
- * The same paths in the shape the workflow's `push` trigger lists them. A YAML
- * trigger cannot import this, so plan-pipeline.test.ts compares the two and
- * fails when one side gains a path the other never learned.
- */
-export function pushIgnorePaths(): string[] {
-  return [
-    "**/*.md",
-    ...IGNORED_DIRECTORIES.map((directory) => `${directory}**`),
-    ...IGNORED_FILES,
-  ];
-}
-
-/** Ignored changes still need a format check when Prettier would read them. */
-function isFormattableMarkdown(path: string): boolean {
-  if (!path.endsWith(".md")) return false;
-  return !IGNORED_DIRECTORIES.some((directory) => path.startsWith(directory));
-}
-
-type EffectsDraft = ChangeEffects & { filters: Set<string> };
-
-function emptyEffects(): EffectsDraft {
-  return {
-    runChecks: false,
-    checkPackages: false,
-    checkHooks: false,
-    checkCi: false,
-    formatFull: false,
-    allWorkspaces: false,
-    turboFilters: [],
-    runWeb: false,
-    runAppTests: false,
-    runAppBrowser: false,
-    runAppBuild: false,
-    runElectronBuild: false,
-    deployWeb: false,
-    deployApp: false,
-    needsR2Check: false,
-    nativeAndroid: false,
-    filters: new Set<string>(),
-  };
-}
-
-/**
- * Filters are sorted so a plan reads the same whatever order git lists the
- * changed files in.
- */
-function finishEffects(draft: EffectsDraft): ChangeEffects {
-  const { filters, ...effects } = draft;
-  return { ...effects, turboFilters: [...filters].sort() };
-}
-
-function addFilters(draft: EffectsDraft, ...filters: string[]): void {
-  for (const filter of filters) draft.filters.add(filter);
-}
-
-/** Unknown base: validate everything, deploy every Worker, check R2. */
-function applyFullFallback(draft: EffectsDraft): void {
-  draft.runChecks = true;
-  draft.checkPackages = true;
-  draft.checkHooks = true;
-  draft.checkCi = true;
-  draft.formatFull = true;
-  draft.allWorkspaces = true;
-  draft.runWeb = true;
-  draft.runAppTests = true;
-  draft.runAppBrowser = true;
-  draft.runAppBuild = true;
-  draft.runElectronBuild = true;
-  draft.deployWeb = true;
-  draft.deployApp = true;
-  draft.needsR2Check = true;
-  draft.nativeAndroid = true;
-}
-
-export function classifyPaths(changedFiles: string[] | null): ChangeEffects {
-  const draft = emptyEffects();
-  if (changedFiles === null) {
-    applyFullFallback(draft);
-    return finishEffects(draft);
-  }
-  let codeChanged = false;
-  for (const file of changedFiles) {
-    if (isIgnoredPath(file)) continue;
-    codeChanged = true;
-    applyPath(draft, file);
-  }
-  // A documentation-only change still runs Prettier on the changed files, and
-  // the gate has nothing to wait for when even Prettier has no input.
-  draft.runChecks =
-    codeChanged || changedFiles.some((file) => isFormattableMarkdown(file));
-  return finishEffects(draft);
-}
-
-function applyPath(draft: EffectsDraft, file: string): void {
-  if (PRETTIER_CONFIG_FILES.has(file)) {
-    draft.formatFull = true;
-    return;
-  }
-  if (file.startsWith(".husky/")) {
-    draft.checkHooks = true;
-    return;
-  }
-  // The root scripts folder is the CI toolchain, and the `checks` job lints
-  // and tests it, so a change anywhere in it reruns those lanes.
-  if (file.startsWith(".github/") || file.startsWith("scripts/")) {
-    applyCiPath(draft, file);
-    return;
-  }
-  if (file === "eslint.config.mjs") {
-    // Lint configuration only: every workspace lints, nothing deploys.
-    draft.allWorkspaces = true;
-    draft.checkPackages = true;
-    return;
-  }
-  if (file === "turbo.json" || file.startsWith("packages/tsconfig/")) {
-    // Task graph and shared TypeScript settings reach every workspace build.
-    draft.allWorkspaces = true;
-    draft.runWeb = true;
-    draft.runAppTests = true;
-    draft.runAppBuild = true;
-    draft.runElectronBuild = true;
-    return;
-  }
-  if (DEPENDENCY_FILES.has(file)) {
-    applyDependencyChange(draft);
-    return;
-  }
-  if (file.startsWith("packages/shared/")) {
-    applySharedPackageChange(draft);
-    return;
-  }
-  if (file.startsWith("packages/app-core/")) {
-    applyAppCoreChange(draft);
-    return;
-  }
-  if (file.startsWith("packages/")) {
-    // An unlisted shared package reaches the web and app bundles alike.
-    applySharedPackageChange(draft);
-    return;
-  }
-  if (file.startsWith("apps/web/")) {
-    draft.runWeb = true;
-    draft.deployWeb = true;
-    addFilters(draft, WEB_FILTER);
-    return;
-  }
-  if (file.startsWith("apps/android/")) {
-    draft.needsR2Check = true;
-    draft.nativeAndroid = true;
-    addFilters(draft, ANDROID_FILTER);
-    return;
-  }
-  if (file.startsWith("apps/app/")) {
-    applyAppPath(draft, file);
-    return;
-  }
-  // Anything else at the root (bunfig.toml, lint-staged config) can reach any
-  // workspace, so validate everything but deploy nothing.
-  draft.allWorkspaces = true;
-  draft.checkPackages = true;
-  draft.runWeb = true;
-  draft.runAppTests = true;
-  draft.runAppBuild = true;
-  draft.runElectronBuild = true;
-}
-
-function applyCiPath(draft: EffectsDraft, file: string): void {
-  draft.checkCi = true;
-  if (file === "scripts/ci/ensure-d1-database.ts") {
-    // The website Worker creates its D1 database through this script.
-    draft.runWeb = true;
-    addFilters(draft, WEB_FILTER);
-  }
-  if (file === "scripts/ci/ensure-r2-bucket.ts") {
-    // Both the release publish and the app deploy ensure the bucket.
-    draft.runAppTests = true;
-    addFilters(draft, APP_FILTER);
-  }
-  if (file.startsWith(".github/actions/setup-playwright/")) {
-    draft.runWeb = true;
-    draft.runAppBrowser = true;
-    addFilters(draft, WEB_FILTER, APP_FILTER);
-  }
+/** Branch and manifest guards. The planner runs them before it touches the
+ *  network, so a bad manifest fails in a second. */
+function assertPlanInputs(
+  input: Pick<
+    PlanInput,
+    "event" | "ref" | "appVersion" | "minAppVersion" | "dispatchTarget"
+  >,
+): void {
+  const { event, ref, appVersion, minAppVersion, dispatchTarget } = input;
   if (
-    file === ".github/workflows/pipeline.yml" ||
-    file.startsWith(".github/actions/setup-workspace/")
-  ) {
-    // The pipeline itself changed: prove every lane still builds, without
-    // deploying unchanged Workers and without ten browser shards.
-    draft.runWeb = true;
-    draft.runAppTests = true;
-    draft.runAppBuild = true;
-    draft.runElectronBuild = true;
-    addFilters(draft, WEB_FILTER, APP_FILTER);
-  }
+    event === "workflow_dispatch" &&
+    MAIN_ONLY_TARGETS.includes(dispatchTarget) &&
+    ref !== MAIN
+  )
+    throw new PlanError("Deploy and release targets must run from main.");
+  assertVersion(appVersion, "version");
+  assertVersion(minAppVersion, "minAppVersion");
+  if (compareVersions(minAppVersion, appVersion) > 0)
+    throw new PlanError(
+      `minAppVersion (${minAppVersion}) is above version (${appVersion}). Bump version to the floor or above it.`,
+    );
 }
 
-function applyDependencyChange(draft: EffectsDraft): void {
-  draft.allWorkspaces = true;
-  draft.checkPackages = true;
-  draft.formatFull = true;
-  draft.runWeb = true;
-  draft.runAppTests = true;
-  draft.runAppBrowser = true;
-  draft.runAppBuild = true;
-  draft.runElectronBuild = true;
-  draft.deployWeb = true;
-  draft.deployApp = true;
-  draft.needsR2Check = true;
-}
-
-function applySharedPackageChange(draft: EffectsDraft): void {
-  draft.checkPackages = true;
-  addFilters(draft, WEB_FILTER, APP_FILTER);
-  draft.runWeb = true;
-  draft.runAppTests = true;
-  draft.runAppBrowser = true;
-  draft.runAppBuild = true;
-  draft.runElectronBuild = true;
-  draft.deployWeb = true;
-  draft.deployApp = true;
-  draft.needsR2Check = true;
-}
-
-/** app-core ships only into the business app, so web stays untouched. */
-function applyAppCoreChange(draft: EffectsDraft): void {
-  draft.checkPackages = true;
-  addFilters(draft, APP_FILTER);
-  draft.runAppTests = true;
-  draft.runAppBrowser = true;
-  draft.runAppBuild = true;
-  draft.runElectronBuild = true;
-  draft.deployApp = true;
-  draft.needsR2Check = true;
-}
-
-function applyAppPath(draft: EffectsDraft, file: string): void {
-  addFilters(draft, APP_FILTER);
-  if (file === "apps/app/eslint.config.mjs") {
-    // Lint configuration only: the app lints, no bundle changes.
-    return;
-  }
-  if (isAppTestPath(file)) {
-    draft.runAppTests = true;
-    return;
-  }
-  if (isAppBrowserPath(file)) {
-    draft.runAppBrowser = true;
-    return;
-  }
-  if (file.startsWith("apps/app/scripts/dev-mode/")) {
-    // The Dev mode bundle feeds both the unit tests and the browser suite.
-    draft.runAppTests = true;
-    draft.runAppBrowser = true;
-    return;
-  }
-  if (isAppElectronPath(file)) {
-    draft.runAppTests = true;
-    draft.runAppBuild = true;
-    draft.runElectronBuild = true;
-    draft.needsR2Check = true;
-    return;
-  }
-  if (isAppServerPath(file)) {
-    // Worker assets need the renderer build, but no browser shard.
-    draft.runAppTests = true;
-    draft.runAppBuild = true;
-    draft.deployApp = true;
-    return;
-  }
-  if (file === "apps/app/scripts/publish-releases.ts") {
-    draft.runAppTests = true;
-    draft.needsR2Check = true;
-    return;
-  }
-  draft.runAppTests = true;
-  draft.runAppBrowser = true;
-  draft.runAppBuild = true;
-  draft.runElectronBuild = true;
-  draft.deployApp = true;
-  draft.needsR2Check = true;
-}
-
-function isAppTestPath(file: string): boolean {
-  if (file.startsWith("apps/app/tests/unit/")) return true;
-  if (file.startsWith("apps/app/tests/api/")) return true;
-  return /^apps\/app\/src\/.*\.test\.tsx?$/.test(file);
-}
-
-function isAppBrowserPath(file: string): boolean {
-  return (
-    file.startsWith("apps/app/tests/ui/") ||
-    file === "apps/app/playwright.config.ts"
-  );
-}
-
-function isAppElectronPath(file: string): boolean {
-  return (
-    file.startsWith("apps/app/electron/") ||
-    file === "apps/app/electron-builder.yml" ||
-    file === "apps/app/scripts/package-electron.ts" ||
-    file === "apps/app/scripts/skip-node-modules.cjs" ||
-    file === "apps/app/tsconfig.electron.json"
-  );
-}
-
-function isAppServerPath(file: string): boolean {
-  return (
-    file.startsWith("apps/app/src/server/") ||
-    file.startsWith("apps/app/drizzle/") ||
-    file === "apps/app/wrangler.jsonc" ||
-    file === "apps/app/scripts/migrate-db.ts" ||
-    file === "apps/app/tsconfig.server.json"
-  );
-}
-
-type PlanDraft = PlanFlags & {
-  filters: Set<string>;
-  allWorkspaces: boolean;
-  needsR2Check: boolean;
-  nativeAndroid: boolean;
-  initialRelease: boolean;
-};
-
-function emptyPlan(): PlanDraft {
-  return {
-    runChecks: false,
-    checkPackages: false,
-    checkHooks: false,
-    checkCi: false,
-    formatFull: false,
-    runWeb: false,
-    runAppTests: false,
-    runAppBrowser: false,
-    runAppBuild: false,
-    runElectronBuild: false,
-    deployWeb: false,
-    deployApp: false,
-    isRelease: false,
-    runDesktop: false,
-    runAndroid: false,
-    publishReleases: false,
-    filters: new Set<string>(),
-    allWorkspaces: false,
-    needsR2Check: false,
-    nativeAndroid: false,
-    initialRelease: false,
-  };
-}
-
-function planFlags(draft: PlanDraft): PlanFlags {
-  return {
-    runChecks: draft.runChecks,
-    checkPackages: draft.checkPackages,
-    checkHooks: draft.checkHooks,
-    checkCi: draft.checkCi,
-    formatFull: draft.formatFull,
-    runWeb: draft.runWeb,
-    runAppTests: draft.runAppTests,
-    runAppBrowser: draft.runAppBrowser,
-    runAppBuild: draft.runAppBuild,
-    runElectronBuild: draft.runElectronBuild,
-    deployWeb: draft.deployWeb,
-    deployApp: draft.deployApp,
-    isRelease: draft.isRelease,
-    runDesktop: draft.runDesktop,
-    runAndroid: draft.runAndroid,
-    publishReleases: draft.publishReleases,
-  };
-}
-
-function applyEffects(draft: PlanDraft, effects: ChangeEffects): void {
-  draft.runChecks = effects.runChecks;
-  draft.checkPackages = effects.checkPackages;
-  draft.checkHooks = effects.checkHooks;
-  draft.checkCi = effects.checkCi;
-  draft.formatFull = effects.formatFull;
-  draft.runWeb = effects.runWeb;
-  draft.runAppTests = effects.runAppTests;
-  draft.runAppBrowser = effects.runAppBrowser;
-  draft.runAppBuild = effects.runAppBuild;
-  draft.runElectronBuild = effects.runElectronBuild;
-  draft.deployWeb = effects.deployWeb;
-  draft.deployApp = effects.deployApp;
-  draft.needsR2Check = effects.needsR2Check;
-  draft.nativeAndroid = effects.nativeAndroid;
-  draft.allWorkspaces = effects.allWorkspaces;
-  for (const filter of effects.turboFilters) draft.filters.add(filter);
-}
-
-/**
- * Release pushes always publish a web bundle and desktop installers. Android
- * packaging is kept for native Android changes, the initial release and
- * explicit native targets, so an ordinary app/UI release never waits for an
- * APK it does not need.
- */
-function applyRelease(draft: PlanDraft): void {
-  draft.runChecks = true;
-  draft.runAppTests = true;
-  draft.runAppBrowser = true;
-  draft.runAppBuild = true;
-  draft.runElectronBuild = true;
-  draft.runDesktop = true;
-  draft.runAndroid =
-    draft.runAndroid || draft.nativeAndroid || draft.initialRelease;
-  draft.publishReleases = true;
-  draft.deployApp = true;
-  draft.filters.add(APP_FILTER);
-  if (draft.runAndroid) draft.filters.add(ANDROID_FILTER);
-}
-
-function applyDispatchTarget(draft: PlanDraft, target: DispatchTarget): void {
-  draft.runChecks = true;
-  switch (target) {
-    case "auto":
-      return;
-    case "web":
-      draft.runWeb = true;
-      draft.deployWeb = true;
-      draft.filters.add(WEB_FILTER);
-      return;
-    case "app":
-      draft.runAppTests = true;
-      draft.runAppBrowser = true;
-      draft.runAppBuild = true;
-      draft.deployApp = true;
-      draft.filters.add(APP_FILTER);
-      return;
-    case "desktop":
-      draft.runAppTests = true;
-      draft.runAppBuild = true;
-      draft.runElectronBuild = true;
-      draft.runDesktop = true;
-      draft.filters.add(APP_FILTER);
-      return;
-    case "android":
-      draft.runAppBuild = true;
-      draft.runAndroid = true;
-      draft.filters.add(ANDROID_FILTER);
-      draft.filters.add(APP_FILTER);
-      return;
-    case "native":
-      draft.isRelease = true;
-      draft.runAndroid = true;
-      return;
-    case "all":
-      draft.isRelease = true;
-      draft.runAndroid = true;
-      draft.runWeb = true;
-      draft.deployWeb = true;
-      draft.allWorkspaces = true;
-      draft.checkPackages = true;
-      draft.checkCi = true;
-      draft.checkHooks = true;
-      draft.formatFull = true;
-      return;
-    case "validate":
-      draft.allWorkspaces = true;
-      draft.checkPackages = true;
-      draft.checkCi = true;
-      draft.checkHooks = true;
-      draft.formatFull = true;
-      draft.runWeb = true;
-      draft.runAppTests = true;
-      draft.runAppBrowser = true;
-      draft.runAppBuild = true;
-      draft.runElectronBuild = true;
-      return;
-  }
-}
-
-/** A live release makes the plan a native release. */
+/** Marks the draft a release when the repository is ahead of R2. */
 function applyLiveRelease(
-  draft: PlanDraft,
+  { on }: Draft,
   live: VersionedRelease,
   version: string,
-  notices: string[],
-): void {
+): string[] {
   if (live.kind === "missing") {
-    draft.isRelease = true;
-    draft.initialRelease = true;
-    notices.push(
+    on.add("isRelease").add("runAndroid");
+    return [
       "No live release found (404), so this triggers the initial native release.",
-    );
-    return;
+    ];
   }
   assertVersion(live.version, "live release version");
   const order = compareVersions(version, live.version);
-  if (order < 0) {
+  if (order < 0)
     throw new PlanError(
       `Live release v${live.version} is above repo version v${version}: refusing to publish a downgrade.`,
     );
-  }
   if (order > 0) {
-    draft.isRelease = true;
-    return;
+    on.add("isRelease");
+    return [];
   }
-  draft.isRelease = false;
-  notices.push(
+  return [
     `App version ${version} is already live on R2, so native packaging and web-bundle publication are skipped. Bump apps/app/package.json version to publish a release.`,
-  );
+  ];
 }
 
-function canFetchLiveRelease(
-  event: PipelineEvent,
-  target: DispatchTarget,
-  ref: string,
-): boolean {
-  if (ref !== "refs/heads/main") return false;
-  if (event === "push") return true;
-  return event === "workflow_dispatch" && target === "auto";
-}
-
-export function needsLiveReleaseCheck(input: {
-  event: PipelineEvent;
-  ref: string;
-  changedFiles: string[] | null;
-  dispatchTarget?: DispatchTarget;
-}): boolean {
-  const target = input.dispatchTarget ?? "auto";
-  if (!canFetchLiveRelease(input.event, target, input.ref)) return false;
-  return classifyPaths(input.changedFiles).needsR2Check;
-}
-
-/**
- * The workflow word-splits this straight into Turbo's argument list, so the
- * flags belong here: a bare `@kataria-syntex/web...` would reach Turbo as a
- * task name and fail with "Could not find task".
- */
-export function turboFilterOutput(plan: PipelinePlan): string {
-  if (plan.allWorkspaces) return "ALL";
-  return plan.turboFilters.map((filter) => `--filter=${filter}`).join(" ");
-}
-
-/**
- * The branch and manifest guards, split out so the planner can apply them
- * before it touches the network: an invalid manifest must fail in a second,
- * not after a release check against R2.
- */
-export function assertPlanInputs(input: {
-  event: PipelineEvent;
-  ref: string;
-  appVersion: string;
-  minAppVersion: string;
-  dispatchTarget?: DispatchTarget;
-}): void {
-  const dispatchTarget = input.dispatchTarget ?? "auto";
-  if (
-    input.event === "workflow_dispatch" &&
-    MAIN_ONLY_TARGETS.has(dispatchTarget)
-  ) {
-    if (input.ref !== "refs/heads/main") {
-      throw new PlanError("Deploy and release targets must run from main.");
-    }
-  }
-  assertVersion(input.appVersion, "version");
-  assertVersion(input.minAppVersion, "minAppVersion");
-  if (compareVersions(input.minAppVersion, input.appVersion) > 0) {
-    throw new PlanError(
-      `minAppVersion (${input.minAppVersion}) is above version (${input.appVersion}). Bump version to the floor or above it.`,
-    );
-  }
+/** Every release publishes a web bundle and desktop installers. The APK is
+ *  built only for a native Android change, the first release or an explicit
+ *  target, so an ordinary release never waits for one. */
+function applyRelease({ on, filters }: Draft): void {
+  const lanes: Lane[] = [
+    "runChecks",
+    ...APP_BUILDS,
+    "runAppBrowser",
+    "runDesktop",
+    "publishReleases",
+    "deployApp",
+  ];
+  for (const lane of lanes) on.add(lane);
+  filters.add(APP);
+  if (on.has("nativeAndroid")) on.add("runAndroid");
+  if (on.has("runAndroid")) filters.add(ANDROID);
 }
 
 export function computePlan(input: PlanInput): PipelinePlan {
-  const event = input.event;
-  const dispatchTarget = input.dispatchTarget ?? "auto";
-  const ref = input.ref;
-
-  assertPlanInputs({
-    event,
-    ref,
-    appVersion: input.appVersion,
-    minAppVersion: input.minAppVersion,
-    dispatchTarget,
-  });
+  const { event, ref, changedFiles, dispatchTarget, appVersion } = input;
+  assertPlanInputs(input);
   const appOrigin = normalizeAppOrigin(input.appUrl);
 
-  const isMain = ref === "refs/heads/main";
-  const allowsDeploy =
-    isMain && (event === "push" || event === "workflow_dispatch");
-  const explicit = event === "workflow_dispatch" && dispatchTarget !== "auto";
-
-  const draft = emptyPlan();
-  if (explicit) applyDispatchTarget(draft, dispatchTarget);
-  else applyEffects(draft, classifyPaths(input.changedFiles));
-
   const notices: string[] = [];
-  if (!explicit && input.changedFiles === null && event === "push") {
-    notices.push(
-      "Changed files are unknown, so every validation and deploy lane runs.",
-    );
+  let draft: Draft;
+  if (event === "workflow_dispatch" && dispatchTarget !== "auto") {
+    const [lanes, filters] = TARGETS[dispatchTarget];
+    draft = draftOf(["runChecks", ...lanes], filters);
+  } else {
+    draft = classifyPaths(changedFiles);
+    if (changedFiles === null && event === "push")
+      notices.push(
+        "Changed files are unknown, so every validation and deploy lane runs.",
+      );
   }
+  const { on, filters } = draft;
 
-  const needsLive =
-    canFetchLiveRelease(event, dispatchTarget, ref) && draft.needsR2Check;
+  const needsLive = needsLiveReleaseCheck(input);
   if (needsLive) {
-    if (!input.liveRelease) {
+    if (!input.liveRelease)
       throw new PlanError(
         "The live release version is required to plan this push.",
       );
-    }
-    applyLiveRelease(draft, input.liveRelease, input.appVersion, notices);
+    notices.push(...applyLiveRelease(draft, input.liveRelease, appVersion));
   }
-  if (draft.isRelease) applyRelease(draft);
-  if (!allowsDeploy) {
-    draft.deployWeb = false;
-    draft.deployApp = false;
-    draft.publishReleases = false;
+  if (on.has("isRelease")) applyRelease(draft);
+  if (ref !== MAIN || event === "pull_request") {
+    on.delete("deployWeb");
+    on.delete("deployApp");
+    on.delete("publishReleases");
   }
+  if (changedFiles !== null && changedFiles.length > MAX_CHANGED_FILES)
+    on.add("formatFull");
 
-  const requiresOrigin =
-    draft.deployApp ||
-    draft.runDesktop ||
-    draft.runAndroid ||
-    draft.publishReleases ||
-    needsLive;
-  if (requiresOrigin && appOrigin === "") {
+  if (
+    appOrigin === "" &&
+    (needsLive ||
+      on.has("deployApp") ||
+      on.has("runDesktop") ||
+      on.has("runAndroid"))
+  )
     throw new PlanError(
       "Set the repository variable APP_URL (app FQDN, no trailing slash) before deploying or building native apps.",
     );
-  }
 
-  const changedFiles = input.changedFiles;
-  const formatFull =
-    draft.formatFull ||
-    (changedFiles !== null && changedFiles.length > MAX_CHANGED_FILES);
-  const changedFilesJson =
-    !formatFull && changedFiles !== null && changedFiles.length > 0
-      ? JSON.stringify(changedFiles)
-      : "[]";
-  const uploadAppRenderer =
-    draft.deployApp || draft.runDesktop || draft.runAndroid;
-  const uploadAppElectron = draft.runDesktop;
-
-  const plan: PipelinePlan = {
-    ...planFlags(draft),
-    turboFilters: [...draft.filters].sort(),
-    allWorkspaces: draft.allWorkspaces,
+  return {
     event,
-    dispatchTarget,
     ref,
     changedFiles,
-    changedFilesJson,
-    formatFull,
-    appOrigin,
-    appVersion: input.appVersion,
+    dispatchTarget,
+    appVersion,
     minAppVersion: input.minAppVersion,
-    cacheKeys: input.cacheKeys ?? {
-      checks: fallbackCacheKey(input.fallbackSha ?? ""),
-      web: fallbackCacheKey(input.fallbackSha ?? ""),
-    },
-    uploadAppRenderer,
-    uploadAppElectron,
-    usesHandoffArtifacts:
-      draft.deployWeb || uploadAppRenderer || uploadAppElectron,
+    cacheKeys: input.cacheKeys,
+    on,
+    // Sorted, so a plan reads the same whatever order git lists the files in.
+    turboFilters: [...filters].sort(),
+    appOrigin,
     notices,
-    summary: "",
-    stepSummary: "",
   };
-  plan.summary = summarize(plan);
-  plan.stepSummary = renderStepSummary(plan);
-  return plan;
 }
 
-function laneNames(plan: PipelinePlan): string[] {
-  const names: string[] = [];
-  if (plan.runWeb) names.push("web");
-  if (plan.runAppTests) names.push("app-tests");
-  if (plan.runAppBrowser) names.push("app-browser");
-  if (plan.runAppBuild) names.push("app-build");
-  if (plan.runElectronBuild) names.push("electron");
-  return names;
+// ── Reports and outputs ─────────────────────────────────────────────────────
+
+const list = (values: string[]) =>
+  values.length > 0 ? values.join(", ") : "none";
+
+function named(plan: PipelinePlan, names: [Lane, string][]): string {
+  return list(names.filter(([lane]) => plan.on.has(lane)).map(([, n]) => n));
 }
 
-function deployNames(plan: PipelinePlan): string[] {
-  const names: string[] = [];
-  if (plan.deployWeb) names.push("web");
-  if (plan.deployApp) names.push("app");
-  if (plan.runDesktop) names.push("desktop");
-  if (plan.runAndroid) names.push("android");
-  if (plan.publishReleases) names.push("releases");
-  return names;
-}
-
-function sum(plan: PipelinePlan): string[] {
-  const names: string[] = [];
-  // Turbo only runs for a filtered or a full workspace list; a Markdown-only
-  // pull request runs Prettier and nothing else, so it must not claim
-  // typecheck and lint.
-  if (plan.runChecks) {
-    if (plan.allWorkspaces || plan.turboFilters.length > 0) {
-      names.push("typecheck", "lint");
-    } else if (!plan.formatFull) {
-      names.push("format");
-    }
+/** The plan in words, for the one-line log and the step summary. */
+function describePlan(plan: PipelinePlan) {
+  const { on, changedFiles } = plan;
+  // Turbo runs only for a filtered or a full workspace list; a Markdown-only
+  // pull request runs Prettier and nothing else.
+  const checks: string[] = [];
+  if (on.has("runChecks")) {
+    if (on.has("allWorkspaces") || plan.turboFilters.length > 0)
+      checks.push("typecheck", "lint");
+    else if (!on.has("formatFull")) checks.push("format");
   }
-  if (plan.checkPackages) names.push("packages lint");
-  if (plan.checkHooks) names.push("hook scripts");
-  if (plan.checkCi) names.push("CI scripts");
-  if (plan.formatFull) names.push("full format");
-  return names;
+  if (on.has("checkPackages")) checks.push("packages lint");
+  if (on.has("checkHooks")) checks.push("hook scripts");
+  if (on.has("checkCi")) checks.push("CI scripts");
+  if (on.has("formatFull")) checks.push("full format");
+  return {
+    files:
+      plan.event === "workflow_dispatch" && plan.dispatchTarget !== "auto"
+        ? `${plan.dispatchTarget} target`
+        : changedFiles === null
+          ? "changed files unknown"
+          : `${changedFiles.length} changed ${changedFiles.length === 1 ? "file" : "files"}`,
+    checks: list(checks),
+    lanes: named(plan, [
+      ["runWeb", "web"],
+      ["runAppTests", "app-tests"],
+      ["runAppBrowser", "app-browser"],
+      ["runAppBuild", "app-build"],
+      ["runElectronBuild", "electron"],
+    ]),
+    deploys: named(plan, [
+      ["deployWeb", "web"],
+      ["deployApp", "app"],
+      ["runDesktop", "desktop"],
+      ["runAndroid", "android"],
+      ["publishReleases", "releases"],
+    ]),
+    release: on.has("isRelease") ? `v${plan.appVersion}` : "no",
+  };
 }
 
-/** One line for GITHUB_OUTPUT: no newlines, the job log shows it as is. */
-function fileLabel(plan: PipelinePlan): string {
-  if (plan.event === "workflow_dispatch" && plan.dispatchTarget !== "auto") {
-    return `${plan.dispatchTarget} target`;
-  }
-  if (plan.changedFiles === null) return "changed files unknown";
-  const count = plan.changedFiles.length;
-  return `${count} changed ${count === 1 ? "file" : "files"}`;
-}
-
-function summarize(plan: PipelinePlan): string {
-  const eventLabel =
+/** One line, because GITHUB_OUTPUT takes no newlines. */
+export function summarize(plan: PipelinePlan): string {
+  const text = describePlan(plan);
+  const event =
     plan.event === "workflow_dispatch"
       ? `workflow_dispatch(${plan.dispatchTarget})`
       : plan.event;
   return [
-    `${eventLabel} on ${plan.ref}`,
-    fileLabel(plan),
-    `checks: ${list(sum(plan))}`,
-    `lanes: ${list(laneNames(plan))}`,
-    `deploy: ${list(deployNames(plan))}`,
-    `release: ${plan.isRelease ? `v${plan.appVersion}` : "no"}`,
+    `${event} on ${plan.ref}`,
+    text.files,
+    `checks: ${text.checks}`,
+    `lanes: ${text.lanes}`,
+    `deploy: ${text.deploys}`,
+    `release: ${text.release}`,
   ].join(" · ");
 }
 
-function renderStepSummary(plan: PipelinePlan): string {
+export function renderStepSummary(plan: PipelinePlan): string {
+  const text = describePlan(plan);
   const target =
     plan.event === "workflow_dispatch" ? ` (${plan.dispatchTarget})` : "";
+  const filters = plan.on.has("allWorkspaces")
+    ? "ALL"
+    : plan.turboFilters.join(" ");
   const lines = [
     "### Pipeline plan",
     "",
-    `\`${plan.event}${target}\` on \`${plan.ref}\` · ${fileLabel(plan)} · app \`${plan.appVersion}\` (floor \`${plan.minAppVersion}\`)`,
+    `\`${plan.event}${target}\` on \`${plan.ref}\` · ${text.files} · app \`${plan.appVersion}\` (floor \`${plan.minAppVersion}\`)`,
     "",
-    `- Checks: ${list(sum(plan))}`,
-    `- Lanes: ${list(laneNames(plan))}`,
-    `- Deploys: ${list(deployNames(plan))}`,
-    `- Release: ${plan.isRelease ? `v${plan.appVersion}` : "no"}`,
-    `- Filters: ${filterLabel(plan)}`,
+    `- Checks: ${text.checks}`,
+    `- Lanes: ${text.lanes}`,
+    `- Deploys: ${text.deploys}`,
+    `- Release: ${text.release}`,
+    `- Filters: ${filters === "" ? "none" : `\`${filters}\``}`,
   ];
   if (plan.appOrigin !== "") lines.push(`- App origin: \`${plan.appOrigin}\``);
   for (const notice of plan.notices) lines.push(`- Note: ${notice}`);
   return `${lines.join("\n")}\n`;
 }
 
-function list(values: string[]): string {
-  return values.length > 0 ? values.join(", ") : "none";
+/** Every key the workflow reads. `turbo_filters` is "ALL", empty, or ready-made
+ *  `--filter=` flags: the workflow word-splits it straight into Turbo, where a
+ *  bare pattern would be read as a task name. */
+export function planOutputs(plan: PipelinePlan): Record<string, string> {
+  const { on, changedFiles } = plan;
+  const flag = (...lanes: Lane[]) => String(lanes.some((l) => on.has(l)));
+  return {
+    run_checks: flag("runChecks"),
+    check_packages: flag("checkPackages"),
+    check_hooks: flag("checkHooks"),
+    check_ci: flag("checkCi"),
+    format_full: flag("formatFull"),
+    changed_files_json:
+      on.has("formatFull") || changedFiles === null
+        ? "[]"
+        : JSON.stringify(changedFiles),
+    turbo_filters: on.has("allWorkspaces")
+      ? "ALL"
+      : plan.turboFilters.map((filter) => `--filter=${filter}`).join(" "),
+    run_web: flag("runWeb"),
+    run_app_tests: flag("runAppTests"),
+    run_app_browser: flag("runAppBrowser"),
+    run_app_build: flag("runAppBuild"),
+    run_electron_build: flag("runElectronBuild"),
+    upload_app_renderer: flag("deployApp", "runDesktop", "runAndroid"),
+    upload_app_electron: flag("runDesktop"),
+    deploy_web: flag("deployWeb"),
+    deploy_app: flag("deployApp"),
+    run_desktop: flag("runDesktop"),
+    run_android: flag("runAndroid"),
+    publish_releases: flag("publishReleases"),
+    uses_handoff_artifacts: flag(
+      "deployWeb",
+      "deployApp",
+      "runDesktop",
+      "runAndroid",
+    ),
+    app_origin: plan.appOrigin,
+    app_version: plan.appVersion,
+    cache_key_checks: plan.cacheKeys.checks,
+    cache_key_web: plan.cacheKeys.web,
+    plan_summary: summarize(plan),
+  };
 }
 
-/** The summary names the patterns, not the CLI flags the output carries. */
-function filterLabel(plan: PipelinePlan): string {
-  if (plan.allWorkspaces) return "`ALL`";
-  const filters = plan.turboFilters.join(" ");
-  return filters === "" ? "none" : `\`${filters}\``;
+/** GITHUB_OUTPUT is one `key=value` a line, so a value with a newline could
+ *  add a key of its own. */
+export function formatOutputs(outputs: Record<string, string>): string {
+  return Object.entries(outputs)
+    .map(([key, value]) => {
+      if (value.includes("\n"))
+        throw new PlanError(`Output ${key} must be a single line.`);
+      return `${key}=${value}\n`;
+    })
+    .join("");
 }
 
-function flag(value: boolean): string {
-  return value ? "true" : "false";
-}
-
-/** Every key the workflow reads, in the order the plan documents them. */
-export function planOutputs(plan: PipelinePlan): [string, string][] {
-  return [
-    ["run_checks", flag(plan.runChecks)],
-    ["check_packages", flag(plan.checkPackages)],
-    ["check_hooks", flag(plan.checkHooks)],
-    ["check_ci", flag(plan.checkCi)],
-    ["format_full", flag(plan.formatFull)],
-    ["changed_files_json", plan.changedFilesJson],
-    ["turbo_filters", turboFilterOutput(plan)],
-    ["run_web", flag(plan.runWeb)],
-    ["run_app_tests", flag(plan.runAppTests)],
-    ["run_app_browser", flag(plan.runAppBrowser)],
-    ["run_app_build", flag(plan.runAppBuild)],
-    ["run_electron_build", flag(plan.runElectronBuild)],
-    ["upload_app_renderer", flag(plan.uploadAppRenderer)],
-    ["upload_app_electron", flag(plan.uploadAppElectron)],
-    ["deploy_web", flag(plan.deployWeb)],
-    ["deploy_app", flag(plan.deployApp)],
-    ["is_release", flag(plan.isRelease)],
-    ["run_desktop", flag(plan.runDesktop)],
-    ["run_android", flag(plan.runAndroid)],
-    ["publish_releases", flag(plan.publishReleases)],
-    ["uses_handoff_artifacts", flag(plan.usesHandoffArtifacts)],
-    ["app_origin", plan.appOrigin],
-    ["app_version", plan.appVersion],
-    ["cache_key_checks", plan.cacheKeys.checks],
-    ["cache_key_web", plan.cacheKeys.web],
-    ["plan_summary", plan.summary],
-  ];
-}
-
-export function writePlanOutputs(path: string, plan: PipelinePlan): void {
-  const lines = planOutputs(plan).map(([key, value]) => {
-    if (value.includes("\n")) {
-      throw new PlanError(`Output ${key} must be a single line.`);
-    }
-    return `${key}=${value}\n`;
-  });
-  appendFileSync(path, lines.join(""));
-}
-
-// ---------------------------------------------------------------------------
-// Git, manifest and network edges. The logic above never needs these.
-// ---------------------------------------------------------------------------
+// ── Git, manifest and network edges ─────────────────────────────────────────
 
 export type GitRunner = (args: string[]) => { ok: boolean; stdout: string };
 
 export function createGitRunner(root: string): GitRunner {
   return (args) => {
     const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-    return {
-      ok: !result.error && result.status === 0,
-      stdout: result.stdout ?? "",
-    };
+    return { ok: result.status === 0, stdout: result.stdout ?? "" };
   };
 }
 
-export type DiffInputs = {
-  event: PipelineEvent;
-  pushBefore: string;
-  pushSha: string;
-  prBaseSha: string;
-  dispatchTarget?: DispatchTarget;
-};
-
-/**
- * `-z` separates paths with NUL, so git never C-quotes a name: a space, a
- * quote or a non-ASCII character reaches the format step exactly as it is.
- */
-function splitNull(text: string): string[] {
-  return text.split("\0").filter((path) => path !== "");
-}
-
-/**
- * Resolves the changed files, or null when the base cannot be trusted: a new
- * branch, a force-push or a rebase makes the previous commit the wrong base,
- * and a wrong list would skip lanes that must run.
- */
+/** The changed files, or null when the base cannot be trusted: after a new
+ *  branch, a force-push or a rebase the previous commit is the wrong base, and
+ *  a wrong list would skip lanes that must run. */
 export function resolveChangedFiles(
-  input: DiffInputs,
+  input: {
+    event: PipelineEvent;
+    dispatchTarget: DispatchTarget;
+    pushBefore: string;
+    pushSha: string;
+    prBaseSha: string;
+  },
   git: GitRunner,
 ): { changedFiles: string[] | null; notes: string[] } {
-  const target = input.dispatchTarget ?? "auto";
-  if (input.event === "workflow_dispatch" && target !== "auto") {
-    // An explicit target decides every lane, so no diff is needed.
+  const { event, pushSha: head } = input;
+  // An explicit target decides every lane, so no diff is needed.
+  if (event === "workflow_dispatch" && input.dispatchTarget !== "auto")
     return { changedFiles: null, notes: [] };
-  }
+
   const isCommit = (ref: string) =>
     git(["cat-file", "-e", `${ref}^{commit}`]).ok;
-  const diffNames = (args: string[]) => {
-    const result = git(["diff", "--name-only", "-z", ...args]);
-    return result.ok ? splitNull(result.stdout) : null;
-  };
   const unknown = (reason: string) => ({
     changedFiles: null,
     notes: [`${reason}. Falling back to every validation and deploy lane.`],
   });
+  const diff = (...range: string[]) => {
+    // `-z` separates paths with NUL, so git never quotes an unusual name.
+    const result = git(["diff", "--name-only", "-z", ...range]);
+    return result.ok
+      ? { changedFiles: result.stdout.split("\0").filter(Boolean), notes: [] }
+      : unknown("git diff failed");
+  };
 
-  if (input.event === "push") {
-    const before = input.pushBefore.trim();
-    const after = input.pushSha.trim();
+  if (event === "push") {
+    const before = input.pushBefore;
     if (before === "") return unknown("No previous commit in this push");
     if (/^0+$/.test(before)) return unknown("This push created the branch");
-    if (!isCommit(before)) {
+    if (!isCommit(before))
       return unknown(`Commit ${before.slice(0, 7)} is not in this clone`);
-    }
-    if (!git(["merge-base", "--is-ancestor", before, after]).ok) {
+    if (!git(["merge-base", "--is-ancestor", before, head]).ok)
       return unknown("The previous commit is not an ancestor (force-push)");
-    }
-    const files = diffNames([before, after]);
-    return files === null
-      ? unknown("git diff failed")
-      : { changedFiles: files, notes: [] };
+    return diff(before, head);
   }
-
-  if (input.event === "pull_request") {
-    const base = input.prBaseSha.trim();
-    const head = input.pushSha.trim();
+  if (event === "pull_request") {
+    const base = input.prBaseSha;
     if (base === "") return unknown("No pull request base commit");
-    if (!isCommit(base)) {
+    if (!isCommit(base))
       return unknown(`Base commit ${base.slice(0, 7)} is not in this clone`);
-    }
-    if (!git(["merge-base", base, head]).ok) {
+    if (!git(["merge-base", base, head]).ok)
       return unknown("The pull request has no merge base");
-    }
-    // Three dots compare against the merge base, so unrelated changes on main
-    // since the branch point never count as part of the pull request.
-    const files = diffNames([`${base}...${head}`]);
-    return files === null
-      ? unknown("git diff failed")
-      : { changedFiles: files, notes: [] };
+    // Three dots compare against the merge base, so changes on main since the
+    // branch point never count as part of the pull request.
+    return diff(`${base}...${head}`);
   }
-
-  if (!isCommit("HEAD~1")) {
-    return unknown("The branch has a single commit");
-  }
-  const files = diffNames(["HEAD~1", "HEAD"]);
-  return files === null
-    ? unknown("git diff failed")
-    : { changedFiles: files, notes: [] };
+  return isCommit("HEAD~1")
+    ? diff("HEAD~1", "HEAD")
+    : unknown("The branch has a single commit");
 }
 
-export const EVENT_NAMES = [
-  "push",
-  "pull_request",
-  "workflow_dispatch",
-] as const;
-
-export function parseEvent(value: string): PipelineEvent {
-  const wanted = value.trim();
-  const match = EVENT_NAMES.find((event) => event === wanted);
-  if (match === undefined) {
+function oneOf<T extends string>(
+  name: string,
+  allowed: readonly T[],
+  value: string,
+): T {
+  const match = allowed.find((option) => option === value);
+  if (match === undefined)
     throw new PlanError(
-      `EVENT_NAME must be push, pull_request or workflow_dispatch, got '${value}'`,
+      `${name} must be one of ${allowed.join(", ")}, got '${value}'`,
     );
-  }
   return match;
 }
 
-export function parseDispatchTarget(value: string): DispatchTarget {
-  const trimmed = value.trim();
-  const wanted = trimmed === "" ? "auto" : trimmed;
-  const match = DISPATCH_TARGETS.find((target) => target === wanted);
-  if (match !== undefined) return match;
-  throw new PlanError(
-    `DISPATCH_TARGET must be one of ${DISPATCH_TARGETS.join(", ")}, got '${value}'`,
-  );
-}
-
-export function readAppManifest(root: string): {
-  version: string;
+function readAppManifest(root: string): {
+  appVersion: string;
   minAppVersion: string;
 } {
-  const text = readFileSync(join(root, "apps/app/package.json"), "utf8");
-  const parsed: unknown = JSON.parse(text);
-  if (parsed === null || typeof parsed !== "object") {
-    throw new PlanError("apps/app/package.json is not a JSON object.");
-  }
-  const manifest = parsed as { version?: unknown; minAppVersion?: unknown };
-  return {
-    version: typeof manifest.version === "string" ? manifest.version : "",
-    minAppVersion:
-      typeof manifest.minAppVersion === "string"
-        ? manifest.minAppVersion
-        : "0.0",
-  };
+  const { version = "", minAppVersion = "0.0" } = JSON.parse(
+    readFileSync(join(root, "apps/app/package.json"), "utf8"),
+  ) as { version?: string; minAppVersion?: string };
+  return { appVersion: version, minAppVersion };
 }
 
-export function readAppDirectories(root: string): string[] {
-  try {
-    return readdirSync(join(root, "apps"), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-  } catch {
-    return [];
-  }
+function shortHash(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
 
-/**
- * The committed workspace list, so an untracked directory under apps/ cannot
- * enter the cache key: `rev-parse HEAD:apps/<untracked>` would fail and drop
- * every key to the commit SHA, which misses the cache on every push.
- *
- * The trailing slash matters: `ls-tree HEAD apps` lists the `apps` tree itself,
- * while `ls-tree HEAD apps/` lists its children, one line per workspace.
- */
-export function readAppDirectoriesFromGit(
-  git: GitRunner,
-  fallback: () => string[] = () => [],
-): string[] {
-  const result = git(["ls-tree", "--name-only", "HEAD", "apps/"]);
-  if (!result.ok) return fallback();
-  const names = result.stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .map((line) => line.slice(line.lastIndexOf("/") + 1));
-  return names.length > 0 ? names.sort() : fallback();
-}
-
-export function computeCacheKeys(
-  git: GitRunner,
-  commit: string,
-  appDirectories: string[],
-): Record<CacheKeyKind, string> {
-  const fallback = fallbackCacheKey(commit);
+/** One key per cached lane, from the committed trees it reads. When git cannot
+ *  answer, the commit itself is the key, which only misses the cache. */
+export function computeCacheKeys(git: GitRunner, commit: string): CacheKeys {
   const keyFor = (paths: string[]): string => {
-    const shas: string[] = [];
-    for (const path of paths) {
-      const result = git(["rev-parse", `HEAD:${path}`]);
-      if (!result.ok) return fallback;
-      shas.push(result.stdout.trim());
-    }
-    return hashCacheKey(shas);
+    const trees = paths.map((path) => git(["rev-parse", `HEAD:${path}`]));
+    return trees.every((tree) => tree.ok)
+      ? shortHash(trees.map((tree) => tree.stdout.trim()).join("\n"))
+      : commit.slice(0, 16).padEnd(16, "0");
   };
+  // From the commit, not the disk: an untracked folder under apps/ has no tree
+  // and would drop the key to the commit on every push.
+  const apps = git(["ls-tree", "--name-only", "HEAD", "apps/"]).stdout;
   return {
-    checks: keyFor(checksCacheKeyPaths(appDirectories)),
-    web: keyFor(CACHE_KEY_PATHS.web),
+    checks: keyFor([
+      "bun.lock",
+      "turbo.json",
+      "eslint.config.mjs",
+      "packages",
+      ...apps.split("\n").filter(Boolean).sort(),
+    ]),
+    web: keyFor([
+      "bun.lock",
+      "turbo.json",
+      "packages/shared",
+      "packages/tsconfig",
+      "apps/web",
+    ]),
   };
 }
 
-export type FetchImpl = (url: string, init: RequestInit) => Promise<Response>;
-export type SleepImpl = (milliseconds: number) => Promise<void>;
-
-export type LiveReleaseFetch = {
-  origin: string;
-  checkSha: string;
-  fetchImpl?: FetchImpl;
-  sleep?: SleepImpl;
-  attempts?: number;
-  timeoutMs?: number;
-  retryDelayMs?: number;
+export type Network = {
+  fetch: (url: string, init: RequestInit) => Promise<Response>;
+  sleep: (milliseconds: number) => Promise<unknown>;
 };
 
-/**
- * Reads the published app version from R2. A 404 is a first release; a
- * transient failure never falls through to "release", because publishing on a
- * guess could push a downgrade or package the wrong version.
- */
-export async function fetchLiveRelease(
-  options: LiveReleaseFetch,
-): Promise<VersionedRelease> {
-  if (options.origin === "") {
-    throw new PlanError("APP_URL is required to check the live release.");
-  }
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const sleep =
-    options.sleep ??
-    ((milliseconds: number) =>
-      new Promise<void>((resolve) => {
-        setTimeout(resolve, milliseconds);
-      }));
-  const attempts = options.attempts ?? 3;
-  const timeoutMs = options.timeoutMs ?? 10_000;
-  const retryDelayMs = options.retryDelayMs ?? 2_000;
-  const url = `${options.origin}/releases/app/android/latest.json?check=${encodeURIComponent(options.checkSha)}`;
-  let failure = "";
+const FETCH_ATTEMPTS = 3;
+const FETCH_TIMEOUT_MS = 10_000;
+const FETCH_RETRY_MS = 2_000;
 
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+/** The published app version on R2. A 404 is a first release; a failure never
+ *  falls through to "release", because publishing on a guess could push a
+ *  downgrade. */
+export async function fetchLiveRelease(
+  origin: string,
+  checkSha: string,
+  network: Network,
+): Promise<VersionedRelease> {
+  if (origin === "")
+    throw new PlanError("APP_URL is required to check the live release.");
+  const url = `${origin}/releases/app/android/latest.json?check=${encodeURIComponent(checkSha)}`;
+  let failure = "";
+  for (let attempt = 1; attempt <= FETCH_ATTEMPTS; attempt += 1) {
+    if (attempt > 1) await network.sleep(FETCH_RETRY_MS);
     let response: Response;
     try {
-      response = await fetchImpl(url, {
+      response = await network.fetch(url, {
         headers: { "Cache-Control": "no-cache" },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
     } catch (error) {
       failure = `network error: ${errorMessage(error)}`;
-      if (attempt < attempts) {
-        await sleep(retryDelayMs);
-        continue;
-      }
-      break;
+      continue;
     }
     if (response.status === 404) return { kind: "missing" };
-    if (response.ok) {
-      let body: unknown;
-      try {
-        body = await response.json();
-      } catch {
-        throw new PlanError("The live release manifest is not valid JSON.");
-      }
-      const version =
-        body !== null && typeof body === "object"
-          ? (body as { version?: unknown }).version
-          : undefined;
-      if (typeof version !== "string" || !VERSION_PATTERN.test(version)) {
-        throw new PlanError(
-          `The live release manifest has an invalid version (${String(version)}).`,
-        );
-      }
-      return { kind: "live", version };
-    }
     if (response.status >= 500) {
       failure = `HTTP ${response.status}`;
-      if (attempt < attempts) {
-        await sleep(retryDelayMs);
-        continue;
-      }
-      break;
+      continue;
     }
-    // Other client errors never recover by retrying.
-    throw new PlanError(
-      `Live release check failed with HTTP ${response.status}.`,
-    );
+    if (!response.ok)
+      throw new PlanError(
+        `Live release check failed with HTTP ${response.status}.`,
+      );
+    const body: unknown = await response.json().catch(() => {
+      throw new PlanError("The live release manifest is not valid JSON.");
+    });
+    const version =
+      body !== null && typeof body === "object" && "version" in body
+        ? body.version
+        : undefined;
+    if (typeof version !== "string" || !VERSION_PATTERN.test(version))
+      throw new PlanError(
+        `The live release manifest has an invalid version (${String(version)}).`,
+      );
+    return { kind: "live", version };
   }
   throw new PlanError(
-    `Live release check failed after ${attempts} attempts (${failure}).`,
+    `Live release check failed after ${FETCH_ATTEMPTS} attempts (${failure}).`,
   );
 }
 
-export type PlannerOptions = {
-  env: Record<string, string | undefined>;
-  root?: string;
-  git?: GitRunner;
-  fetchImpl?: FetchImpl;
-  sleep?: SleepImpl;
-  log?: (message: string) => void;
-};
-
 /** The CI entry point: resolve inputs, fetch the live version, write outputs. */
-export async function runPlanner(
-  options: PlannerOptions,
-): Promise<PipelinePlan> {
-  const env = options.env;
-  const root = options.root ?? process.cwd();
-  const git = options.git ?? createGitRunner(root);
-  const log = options.log ?? ((message: string) => console.log(message));
+export async function runPlanner(options: {
+  env: Record<string, string | undefined>;
+  root: string;
+  git: GitRunner;
+  network: Network;
+  log: (message: string) => void;
+}): Promise<PipelinePlan> {
+  const { root, git, log } = options;
+  const env = (name: string) => (options.env[name] ?? "").trim();
 
-  const event = parseEvent(env.EVENT_NAME ?? "");
-  const dispatchTarget = parseDispatchTarget(env.DISPATCH_TARGET ?? "");
-  const ref = (env.GITHUB_REF ?? "").trim();
-  const pushSha = (env.PUSH_SHA ?? "").trim();
-  const appUrl = env.APP_URL ?? "";
-
-  const diff = resolveChangedFiles(
+  const event = oneOf("EVENT_NAME", EVENT_NAMES, env("EVENT_NAME"));
+  const dispatchTarget = oneOf(
+    "DISPATCH_TARGET",
+    DISPATCH_TARGETS,
+    env("DISPATCH_TARGET") || "auto",
+  );
+  const pushSha = env("PUSH_SHA");
+  const appUrl = env("APP_URL");
+  const { changedFiles, notes } = resolveChangedFiles(
     {
       event,
       dispatchTarget,
-      pushBefore: env.PUSH_BEFORE ?? "",
+      pushBefore: env("PUSH_BEFORE"),
       pushSha,
-      prBaseSha: env.PR_BASE_SHA ?? "",
+      prBaseSha: env("PR_BASE_SHA"),
     },
     git,
   );
-  for (const note of diff.notes) log(note);
+  notes.forEach(log);
 
-  const manifest = readAppManifest(root);
-  // The branch and manifest guards run before the release check, so a bad
-  // manifest or a target on the wrong branch fails in a second, not after
-  // three retries against R2.
-  assertPlanInputs({
-    event,
-    ref,
-    appVersion: manifest.version,
-    minAppVersion: manifest.minAppVersion,
-    dispatchTarget,
-  });
-
-  let liveRelease: VersionedRelease | undefined;
-  if (
-    needsLiveReleaseCheck({
-      event,
-      dispatchTarget,
-      ref,
-      changedFiles: diff.changedFiles,
-    })
-  ) {
-    liveRelease = await fetchLiveRelease({
-      origin: normalizeAppOrigin(appUrl),
-      checkSha: pushSha,
-      fetchImpl: options.fetchImpl,
-      sleep: options.sleep,
-    });
-  }
-
-  const plan = computePlan({
+  const input = {
     event,
     dispatchTarget,
-    ref,
-    changedFiles: diff.changedFiles,
-    appVersion: manifest.version,
-    minAppVersion: manifest.minAppVersion,
+    ref: env("GITHUB_REF"),
+    changedFiles,
     appUrl,
+    ...readAppManifest(root),
+  };
+  assertPlanInputs(input);
+  const liveRelease = needsLiveReleaseCheck(input)
+    ? await fetchLiveRelease(
+        normalizeAppOrigin(appUrl),
+        pushSha,
+        options.network,
+      )
+    : undefined;
+  const plan = computePlan({
+    ...input,
     liveRelease,
-    cacheKeys: computeCacheKeys(
-      git,
-      pushSha,
-      readAppDirectoriesFromGit(git, () => readAppDirectories(root)),
-    ),
+    cacheKeys: computeCacheKeys(git, pushSha),
   });
 
   for (const notice of plan.notices) log(`::notice::${notice}`);
-  log(plan.summary);
-  const outputPath = (env.GITHUB_OUTPUT ?? "").trim();
-  if (outputPath !== "") writePlanOutputs(outputPath, plan);
-  const summaryPath = (env.GITHUB_STEP_SUMMARY ?? "").trim();
-  if (summaryPath !== "") appendFileSync(summaryPath, plan.stepSummary);
+  log(summarize(plan));
+  const outputPath = env("GITHUB_OUTPUT");
+  if (outputPath !== "")
+    appendFileSync(outputPath, formatOutputs(planOutputs(plan)));
+  const summaryPath = env("GITHUB_STEP_SUMMARY");
+  if (summaryPath !== "") appendFileSync(summaryPath, renderStepSummary(plan));
   return plan;
 }
 
 if (import.meta.main) {
+  const root = process.cwd();
   try {
-    await runPlanner({ env: process.env });
+    await runPlanner({
+      env: process.env,
+      root,
+      git: createGitRunner(root),
+      network: { fetch, sleep: Bun.sleep },
+      log: console.log,
+    });
   } catch (error) {
     console.error(`::error::${errorMessage(error)}`);
     process.exit(1);

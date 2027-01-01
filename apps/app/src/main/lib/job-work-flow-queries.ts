@@ -100,7 +100,6 @@ export function jobWorkLotsQuery(
   return infiniteQueryOptions({
     queryKey: flowQueryKeys.lots(account, criteria),
     initialPageParam: undefined as JobWorkLotCursor | undefined,
-    maxPages: 5,
     queryFn: ({ pageParam, signal }) =>
       listJobWorkLots(criteria, pageParam, signal),
     getNextPageParam: (page) => page.next ?? undefined,
@@ -148,7 +147,6 @@ export function orderRowsQuery(
   return infiniteQueryOptions({
     queryKey: flowQueryKeys.orderRows(account, criteria),
     initialPageParam: undefined as OrderRowCursor | undefined,
-    maxPages: 5,
     queryFn: ({ pageParam, signal }) =>
       listOrderRows(criteria, pageParam, signal),
     getNextPageParam: (page) => page.next ?? undefined,
@@ -187,8 +185,9 @@ export function homeLaneQuery(
 }
 
 /**
- * Invalidates all caches touched by a job work, return, reject, order or
- * delivery write.
+ * Marks everything an order, challan, return or reject can change as stale:
+ * the registers, the board, the balances and the recycle bin. Call it once for
+ * a write, because each call reads the lists on screen again.
  */
 export async function invalidateFlowQueries(company?: string) {
   const account = registerAccountKey(useAuth.getState().user);

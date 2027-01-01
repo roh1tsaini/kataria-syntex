@@ -412,7 +412,7 @@ export function CameraAccessPanel({
     return (
       <div className="camera-scanner-state" role="alert" data-camera-access>
         <TriangleAlert className="size-7" aria-hidden />
-        <h2>Couldn’t check camera access</h2>
+        <h2>Could not check camera access</h2>
         <p>{access.checkError}</p>
         <LoadingButton
           size="lg"

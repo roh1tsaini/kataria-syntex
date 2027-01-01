@@ -64,7 +64,7 @@ export type DeliveryChallanView = {
   groupByLot?: boolean;
 };
 
-export type DeliveryChallanTotals = {
+type DeliveryChallanTotals = {
   boxes: number;
   cheese: number;
   grossKg: number;
@@ -116,7 +116,7 @@ export function challanExtras(view: DeliveryChallanView): Extra[] {
   );
 }
 
-export type ChallanColumn = {
+type ChallanColumn = {
   label: string;
   width: number;
   align?: "left" | "right";
